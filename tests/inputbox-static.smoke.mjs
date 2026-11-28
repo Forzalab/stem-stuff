@@ -398,7 +398,7 @@ async function shot(page, name, sel) {
   catch (e) { console.log("shot skip", name, e.message.slice(0, 120)); }
 }
 for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-  const w = vp.width, { ctx, page } = await fresh(true, vp);
+  const w = vp.width, { ctx, page } = await fresh(true, vp), Z = w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C (Tony Nov 28): keys, fields and radii are rem, so they are 60 / 22.5 x Z (the root font / 16)
   await step(`${w}: IB-5 multi key outside the box`, async () => {
     await go(page, "PSY_K1A");
     await page.mouse.move(0, 0);
@@ -408,7 +408,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     }));
     /* KEY-ALL (Tony Nov 25): every open part shows its key; an empty box dims it and makes it inert (disabled), the slot stays 60px */
     assert.deepEqual(empty.map(p => p.hidden), [false, false], "an empty part shows its key, dimmed: " + JSON.stringify(empty));
-    assert.ok(empty.every(p => p.dis && p.op < 0.6 && near(p.kw, 60)), "an empty part's key is inert + dimmed in the 60px slot: " + JSON.stringify(empty));
+    assert.ok(empty.every(p => p.dis && p.op < 0.6 && near(p.kw, 60 * Z)), "an empty part's key is inert + dimmed in the 60px slot: " + JSON.stringify(empty));
     assert.ok(empty[0].w > 0, "the multi field measured");
     await shot(page, `ib5-${w}-empty-app.png`, "#q");
     const boxW = empty[0].w;
@@ -424,7 +424,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     });
     assert.equal(typed.bHidden, true, "the other part's key stays visible but inert");
     assert.equal(typed.kop, 1, "a typed part's key is full");
-    assert.ok(near(typed.kw, 60, 1.2) && near(typed.kh, 60, 1.2), `key ${typed.kw}x${typed.kh} (want 60x60; the focused field lifts x1.014 and the key rides in it)`);
+    assert.ok(near(typed.kw, 60 * Z, 1.2) && near(typed.kh, 60 * Z, 1.2), `key ${typed.kw}x${typed.kh} (want 60x60; the focused field lifts x1.014 and the key rides in it)`);
     assert.ok(typed.kl >= typed.fr + 8, `key is not outside the box: left ${typed.kl} vs box right ${typed.fr}`);
     assert.ok(typed.kl >= typed.fr + 11 && typed.kl <= typed.fr + 14, `key gap ${(typed.kl - typed.fr).toFixed(1)} (want 12)`);
     assert.ok(near(typed.kt, typed.ft, 1.5), `key is level with the box: ${typed.kt} vs ${typed.ft}`);
@@ -497,7 +497,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await page.locator("#q .mparts .part > .ff").first().hover().catch(() => {});
     const hoverSh = await page.evaluate(() => getComputedStyle(document.querySelector("#q .mparts .part > .ff")).boxShadow);
     assert.equal(m.kind, "multi");
-    assert.ok(near(m.h, 60), `field height ${m.h} (want 60)`);
+    assert.ok(near(m.h, 60 * Z), `field height ${m.h} (want ${60 * Z})`);
     assert.equal(m.edgeStyle, "none", `SHIPPED KEY: the resting box has no edge (${m.edgeStyle} ${m.edgeW})`);
     assert.equal(m.edgeW, "0px", `rest edge width ${m.edgeW}`);
     assert.equal(m.skin.bw, "0px", `rest border width ${m.skin.bw}`);
@@ -531,9 +531,9 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await page.locator("#q .mparts .part:first-child input.ans").focus();
     await page.waitForTimeout(520);
     const focus = await liftOf(page, "#q .mparts .part:first-child .ff");
-    const liftR = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? "22.5px" : "18px");
+    const liftR = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? 22.5 : 18);
     assert.equal(focus.tr, SCALE, `focus lifts in place (IB-2): ${focus.tr}`);
-    assert.equal(focus.r, liftR, `focus keeps the Soft-lift squircle (${focus.r}, want ${liftR})`);
+    assert.ok(Math.abs(parseFloat(focus.r) - liftR * Z) <= .05, `focus keeps the Soft-lift squircle (${focus.r}, want ${liftR})`);
     assert.equal(focus.bw, "0px", `focus keeps the borderless well: ${JSON.stringify(focus)}`);
     assert.match(focus.sh, /0px 0px 0px 2px/, "focus: the 2px --action ring: " + focus.sh);
     assert.match(focus.sh, /0px 2px 5px 0px inset/, "focus: the well stays under the ring: " + focus.sh);
@@ -561,7 +561,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     const m = await page.evaluate(MET);
     const sEdge = await edgeLine(page, "#q > .ff#ff");
     assert.equal(m.kind, "single");
-    assert.ok(near(m.h, 60), `field height ${m.h} (want 60)`);
+    assert.ok(near(m.h, 60 * Z), `field height ${m.h} (want ${60 * Z})`);
     assert.equal(m.edgeStyle, "none", `SHIPPED KEY: the resting box has no edge (${m.edgeStyle} ${m.edgeW})`);
     assert.equal(m.edgeW, "0px", `rest edge width ${m.edgeW}`);
     assert.equal(m.skin.bw, "0px", `rest border width ${m.skin.bw}`);
@@ -576,7 +576,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.ok(Math.abs(parseFloat(m.unitSize) - 16 * m.z) <= .5, `unit size ${m.unitSize}`);   // typescale Major Third, Tony Nov 25 (was 17px)
     assert.match(m.unitFamily, /Atkinson/i, "unit face is Atkinson: " + m.unitFamily);
     assert.ok(m.key, "the Check key is on the page");
-    assert.ok(near(m.key.w, 60, 1.2) && near(m.key.h, 60, 1.2), `key ${m.key.w}x${m.key.h} (want 60x60; x1.014 while the field is focused)`);
+    assert.ok(near(m.key.w, 60 * Z, 1.2) && near(m.key.h, 60 * Z, 1.2), `key ${m.key.w}x${m.key.h} (want 60x60; x1.014 while the field is focused)`);
     assert.ok(m.key.left >= m.boxRight + 11 && m.key.left <= m.boxRight + 13, `key sits 12px right of the box: ${m.key.left} vs ${m.boxRight}`);
     assert.ok(near(m.key.top, m.boxTop, 1), `key is level with the box: ${m.key.top} vs ${m.boxTop}`);
     if (w >= 900) {
@@ -679,10 +679,10 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await page.locator("#ans").focus();
     await page.waitForTimeout(520);
     const f = await liftOf(page, sel);
-    const liftR = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? "22.5px" : "18px");
+    const liftR = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? 22.5 : 18);
     assert.equal(f.tr, SCALE, `focus lifts in place: ${f.tr}`);
     assert.notEqual(f.tr, rest.tr, "rest is not lifted");
-    assert.equal(f.r, liftR, `focus radius ${f.r} (want ${liftR})`);
+    assert.ok(Math.abs(parseFloat(f.r) - liftR * Z) <= .05, `focus radius ${f.r} (want ${liftR})`);
     assert.match(f.sh, /0px 0px 0px 2px/, "the 2px --action focus ring: " + f.sh);
     assert.match(f.sh, /0px 2px 5px 0px inset/, "the well stays under the ring: " + f.sh);
     assert.match(f.sh, /0px 2px 4px/, "the near shadow: " + f.sh);
@@ -753,8 +753,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await settled(page, "#q #ff > .nx");
     const g = await page.evaluate(() => { const ff = document.querySelector("#q #ff"), f = ff.getBoundingClientRect(), n = ff.querySelector(":scope > .nx").getBoundingClientRect(); return { rbox: ff.classList.contains("rbox"), h: f.height, fRight: f.right, nLeft: n.left, nW: n.width, nH: n.height }; });
     assert.equal(g.rbox, false, "ui-v7 still builds the reveal pill (.rbox)");
-    assert.ok(near(g.h, 60), `the closed box left the 60px typed box: ${g.h}`);
-    assert.ok(near(g.nW, 60) && near(g.nH, 60) && g.nLeft >= g.fRight + 10, `Next is not the 60px key outside the box: ${JSON.stringify(g)}`);
+    assert.ok(near(g.h, 60 * Z), `the closed box left the 60px typed box: ${g.h}`);
+    assert.ok(near(g.nW, 60 * Z) && near(g.nH, 60 * Z) && g.nLeft >= g.fRight + 10, `Next is not the 60px key outside the box: ${JSON.stringify(g)}`);
     return `box h ${g.h}, Next ${g.nW}x${g.nH} at +${(g.nLeft - g.fRight).toFixed(1)}`;
   });
   await step(`${w}: single Next takes the outer key slot`, async () => {
@@ -788,7 +788,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       const log = [];
       for (const bw of [286, 400]) {
         const r = await speedOf(page, bw);
-        assert.ok(Math.abs(r.w - bw) <= 1 && Math.abs(r.h - 60) <= 1, `box ${r.w}x${r.h} (want ${bw}x60)`);
+        assert.ok(Math.abs(r.w - bw) <= 1 && Math.abs(r.h - 60 * Z) <= 1, `box ${r.w}x${r.h} (want ${bw}x${60 * Z})`);
         assert.equal(r.steps.length, 8, `eight samples on ${r.w}x${r.h}: ${JSON.stringify(r.steps)}`);
         const exp = r.P / 8;
         r.steps.forEach((d, i) => assert.ok(Math.abs(d - exp) <= exp * .10,
@@ -850,7 +850,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   await step(`${w}: MC key (#mcGo) is the 60px OUT key in .chk`, async () => {   // KEY-ONE: 56 near-white -> the one 60px --chip key (verdict-v7.css §key)
     await go(page, "PSY_C1A");
     const m = await page.evaluate(MET);
-    assert.ok(m.mc && near(m.mc.w, 60) && near(m.mc.h, 60), `#mcGo ${JSON.stringify(m.mc)}`);
+    assert.ok(m.mc && near(m.mc.w, 60 * Z) && near(m.mc.h, 60 * Z), `#mcGo ${JSON.stringify(m.mc)}`);
     assert.equal(m.mc.inChk, true, "#mcGo still lives in .chk");
     return `${m.mc.w}x${m.mc.h} in .chk`;
   });

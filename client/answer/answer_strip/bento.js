@@ -188,13 +188,14 @@
     ws = [].map.call(pr.children, function (e) { return e.getBoundingClientRect().width; });
     pr.remove();
     for (C = 3; C > 1; C--) {
-      inner = (R - (C - 1) * GAP) / C - flowPad(chs[0]);
-      if ((R - (C - 1) * GAP) / C >= FLOW_MINW && ws.every(function (w) { return w <= inner - 1; })) return C;
+      var g = gapPx(); inner = (R - (C - 1) * g) / C - flowPad(chs[0]);
+      if ((R - (C - 1) * g) / C >= FLOW_MINW && ws.every(function (w) { return w <= inner - 1; })) return C;
     }
     return 1;
   }
   /* MIXED ROWS (user, Nov 24): c = widest column count whose every option fits one line; rows are split as evenly as possible (larger rows first), fewest rows on a tie, so the grid has NEVER a hole:
      5 @ c=3 -> 3+2, 7 -> 3+2+2, 4 -> 2+2, 3 @ c=2 -> 2+1 (the lone tile spans the full width). A row of k tiles = k equal spans of a 6-column grid; k <= c, so each tile still fits its text. */
+  function gapPx() { return .5 * (parseFloat(getComputedStyle(H).fontSize) || 16); }   // ZOOM-C: the flow tile gap is .5rem (bento.css), 8px at 16px root
   function flowRows(n, c) {
     var best = null, k, rows, base, extra, r, i, sz;
     if (c <= 1) return null;
@@ -207,21 +208,21 @@
     return best.sizes;
   }
   /* MCX-2 TEXT look: the column count of the equal-tile bento grid. 2 columns by default (TXT_MAXC; window.stemMcCols forces 1..3: the design-lab / mock hook), 1 when, in a 2-column tile, ANY choice would wrap to more than
-     TXT_LINES (2) lines or the tile would be narrower than 10rem. The probe is a hidden block of the tile's real words width (tile - 1rem - 2.75rem padding - the 1.625rem letter column) in the choices' own font. */
+     TXT_LINES (2) lines or the tile would be narrower than 10rem. The probe is a hidden block of the tile's real words width (tile - 1rem left - 1rem right padding (2.75rem for pick-all's tick box) - the letter column) in the choices' own font. */
   var TXT_MAXC = 2, TXT_LINES = 2;
   function textCols(chs, R) {
     var forced = Math.max(0, Math.min(3, window.stemMcCols | 0)), t0 = chs[0].querySelector(".opt .txt"), cs = getComputedStyle(t0), rem = parseFloat(getComputedStyle(H).fontSize) || 16;
     if (forced) return Math.min(forced, chs.length);
-    var lh = parseFloat(cs.lineHeight) || 28, pr = D.createElement("div"), es, c, tile, w, ok;
+    var lh = parseFloat(cs.lineHeight) || 28, pr = D.createElement("div"), es, c, tile, w, ok, all = chs[0].parentNode.classList.contains("all"), padR = all ? 2.75 : 1;   // MCX-4: the right padding is 1rem (single choice, plus a 1rem float on its first line) or 2.75rem (pick-all's tick box column)
     pr.className = "mc-probe"; pr.setAttribute("aria-hidden", "true");
     es = chs.map(function (ch) {
       var t = ch.querySelector(".opt .txt"), e = D.createElement("div");
       e.style.cssText = "display:block;box-sizing:border-box;overflow-wrap:break-word;font-size:" + cs.fontSize + ";line-height:" + cs.lineHeight + ";letter-spacing:0;font-family:" + cs.fontFamily + ";font-weight:" + cs.fontWeight;
-      e.innerHTML = t ? t.innerHTML : ""; pr.appendChild(e); return e;
+      e.innerHTML = (all ? "" : '<i style="float:right;width:1rem;height:' + lh + 'px"></i>') + (t ? t.innerHTML : ""); pr.appendChild(e); return e;   // single choice: the 1rem float that keeps the first line clear of the verdict mark (bento.css MCX-4)
     });
     D.body.appendChild(pr);
     for (c = Math.min(TXT_MAXC, chs.length); c > 1; c--) {
-      tile = (R - (c - 1) * GAP) / c; w = tile - rem * (1 + 2.75 + 1.125 + .5);
+      tile = (R - (c - 1) * gapPx()) / c; w = tile - rem * (1 + padR + 1.125 + .5);
       if (tile < rem * 10) continue;
       es.forEach(function (e) { e.style.width = w + "px"; });
       ok = es.every(function (e) { return Math.round(e.getBoundingClientRect().height / lh) <= TXT_LINES; });
@@ -233,7 +234,7 @@
   function flowLayout(g, chs, R) {
     if (mo) mo.disconnect();
     clear(g);
-    var txt = !g.classList.contains("all") && g.dataset.cs !== "math";   // MCX-1: choice_style text (the default) = the equal-tile text grid (textCols), no letter-clear (the letter has its own grid column)
+    var txt = g.dataset.cs !== "math";   // MCX-1 / MCX-4: choice_style text (the default; pick-all too) = the equal-tile text grid (textCols), no letter-clear (the letter has its own grid column)
     var tc = txt ? textCols(chs, R) : 0, C = txt ? 1 : flowCols(chs, R);
     cur = { g: g, chs: chs, R: R, flow: true };
     var sizes = txt ? null : flowRows(chs.length, C), spans = [];

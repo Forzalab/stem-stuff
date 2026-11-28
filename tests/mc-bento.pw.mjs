@@ -148,9 +148,9 @@ await step("flag off: no mosaic, today's 1px --line edge, no change", async () =
 const flowMeasure = p => p.evaluate(() => {
   const g = document.querySelector("#q .choices"), os = [...g.querySelectorAll(".opt")], rs = os.map(o => o.getBoundingClientRect()), body = document.querySelector("#problem .blocks");
   const gr = g.getBoundingClientRect(), tops = {}; rs.forEach(r => (tops[Math.round(r.top)] ||= []).push(r));
-  const rowList = Object.values(tops), text = g.dataset.cs !== "math" && !g.classList.contains("all"), c0 = Math.max(...rowList.map(a => a.length)), mid = (gr.left + gr.right) / 2;
+  const rowList = Object.values(tops), text = g.dataset.cs !== "math", c0 = Math.max(...rowList.map(a => a.length)), mid = (gr.left + gr.right) / 2;
   const edge = a => Math.abs(a[0].left - gr.left) < 1.5 && Math.abs(a[a.length - 1].right - gr.right) < 1.5;
-  // math / pick-all: every row has equal widths and runs edge to edge (no hole). MCX-2 text look: ALL tiles one width and one height; a full row runs edge to edge, a short last row is CENTRED (|its middle - the grid's middle| < 1.5)
+  // math: every row has equal widths and runs edge to edge (no hole). MCX-2 / MCX-4 text look (single choice AND pick-all): ALL tiles one width and one height; a full row runs edge to edge, a short last row is CENTRED (|its middle - the grid's middle| < 1.5)
   const rowsOk = text ? new Set(rs.map(r => Math.round(r.width))).size === 1 && new Set(rs.map(r => Math.round(r.height))).size === 1 && rowList.every(a => a.length === c0 ? edge(a) : Math.abs((a[0].left + a[a.length - 1].right) / 2 - mid) < 1.5)
     : rowList.every(a => new Set(a.map(r => Math.round(r.width))).size === 1 && edge(a));
   return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, rowsOk, sizes: rowList.map(a => a.length), cols: Math.max(...rowList.map(a => a.length)), mode: g.dataset.bento, fill: g.dataset.fill || "", ws: [...new Set(rs.map(r => Math.round(r.width)))], xs: [...new Set(rs.map(r => Math.round(r.left)))].length,
@@ -186,7 +186,7 @@ await step("shared answer letter (MCX-2): MC (text look) + pick-all = the choice
     assert.equal(m.tt, "uppercase", `shared letter transform @${W} ${code}: ${m.tt}`);
     assert.equal(m.color, "rgb(100, 114, 154)", `shared letter colour @${W} ${code}: ${m.color} (--ink-letter, dimmer than --ink-qnum)`);
     if (!m.all) assert.ok(Math.abs(m.x - (m.gx + 16 * m.z)) <= 1, `MC letter sits 1rem inside its tile @${W} ${code}: ${m.x} vs grid ${m.gx} + ${16 * m.z}`);
-    else assert.equal(m.mcpl, W === 390 ? 20 : 32, `pick-all --mc-pl @${W}: ${m.mcpl}`);
+    else assert.equal(m.mcpl, W === 390 ? 1.25 : 2, `pick-all --mc-pl @${W} (rem, ZOOM-C): ${m.mcpl}`);
     await c.close();
   }
 });

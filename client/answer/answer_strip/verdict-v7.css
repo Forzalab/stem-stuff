@@ -21,7 +21,7 @@ html.ui-v7 .ff.bad *, html.ui-v7 .ff.rbox.cue:not(.ok) * { border: 0; box-shadow
 html.ui-v7 .ff { --mc-right: #0c2c22; --wrong-deep: #33141f; --correct-deep: #0b2a1f; }
 html.ui-v7 .ff.rbox.ok { background: var(--mc-right); }
 html.ui-v7 #q .ff.bad .btn-go { background: var(--wrong-deep); box-shadow: var(--shadow-raise); border: 0; border-radius: 12px; }
-html.ui-v7 .ff.rbox.ok .vk { width: 44px; height: 44px; align-self: center; border-radius: 12px; background: var(--correct-deep); box-shadow: var(--shadow-raise); }
+html.ui-v7 .ff.rbox.ok .vk { width: 2.75rem; height: 2.75rem; align-self: center; border-radius: .75rem; background: var(--correct-deep); box-shadow: var(--shadow-raise); }
 /* the orange corner dot on the judged row (app.css "Cluck has help here", an indicator, not a button) stays; under ui-v7 it is a small rounded square (no circles) with no outline ring */
 html.ui-v7 :is(.ch:has(> .opt.wrong), #ff.ff:has(> .vk:is([data-v="i-x"], [data-v="i-lock"])), .part:has(> .ff > .vk:is([data-v="i-x"], [data-v="i-lock"])))::after { border-radius: 3px !important; outline: 0 !important; content: none !important; }   /* Tony Nov 23: drop the DOT-1 help dot on v7 */
 /* the retry-wait countdown (app.css .btn-go.waiting::before, a conic sweep that read as a wedge): kept as a cue, calmer. The X slot is a solid --wrong-deep; the countdown is a thin
@@ -205,7 +205,7 @@ html.ui-v7 #q .ff :is(input, textarea), html.ui-v7 #q .ff :is(input, textarea)::
           (bad = --wrong-fill / --wrong, ok = --correct-fill / --correct) · HOLD 600ms · EXIT 200ms back to the arrow (wrong -> .35 until the
           answer changes; right -> normal --chip / --ink Next). No dash draw on the key (the chip / box marks keep #766's .vmark-live draw). */
 html.ui-v7 {
-  --key-out: 60px; --key-in: 60px; --key-duck: 44px; --key-inset: 8px; --key-gap: 12px;
+  --key-out: 3.75rem; --key-in: 3.75rem; --key-duck: 2.75rem; --key-inset: .5rem; --key-gap: .75rem;   /* ZOOM-C (Tony Nov 28): rem, the keys scale with the text */
   --key-r-out: var(--r-card); --key-r-in: calc(var(--r-tile) - var(--key-inset));
   --key-face: var(--chip); --key-ink: var(--ink);
   --key-off: .35;

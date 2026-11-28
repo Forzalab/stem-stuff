@@ -4716,6 +4716,7 @@
       "code": "CSCI26_A7K",
       "title": "De Morgan: choose all",
       "type": "mc",
+      "choice_style": "math",
       "pick": "all",
       "body": [
         {
@@ -4773,6 +4774,7 @@
       "code": "CSCI26_A8F",
       "title": "Counting: fix the false ones",
       "type": "mc",
+      "choice_style": "text",
       "pick": "all",
       "fix": {
         "type": "num",

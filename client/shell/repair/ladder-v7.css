@@ -4,10 +4,10 @@
    card = --sheet (navy-800); chip = --chip (navy-600); picked chip = --action-fill; ghost (not yet answerable) = the chip step blended into the card; locked others = the card fill, dim text;
    the input is a well (--page + --well). The only outline left is the 2px focus ring. Warm (--help) stays only as the small accents it always was (the pill,
    the Check button): CONTRAST-PORT = dark ink on orange, never light text, and no warm-brown chip on the navy card. No circles (the auto-filled step number is a rounded square). */
-html.ui-v7 .rp, html.ui-v7 section.wl { --rp-bg: var(--cb-well); --rp-edge: color-mix(in srgb, var(--line) 40%, transparent);
-  --rp-tab-x: calc(var(--s5) + 1.25rem + var(--s2)); }   /* LADDER-BG (Tony Nov 26: "darker background"): the card sits on --cb-well (#060b1b, the input well navy) not --sheet; the soft --line 40% ring keeps it apart from --page (1.04:1 alone). --rp-tab-x = the card's s5 padding + the .rp-body indent = the input box's left edge on BOTH ladders */
-html.ui-v7 .rp { background: var(--rp-bg); box-shadow: inset 0 0 0 1px var(--rp-edge); border: 0; border-radius: 16px; padding: var(--s5); }
-html.ui-v7 section.wl { background: var(--rp-bg); box-shadow: inset 0 0 0 1px var(--rp-edge); border: 0; border-radius: 16px; padding: var(--s5); padding-top: calc(var(--s5) + 10px); }
+html.ui-v7 .rp, html.ui-v7 section.wl { --rp-bg: color-mix(in oklab, var(--cb-well) 40%, var(--card));
+  --rp-tab-x: calc(var(--s5) + 1.25rem + var(--s2)); }   /* LADDER-BG (Tony Nov 26: "darker background"; Nov 28: "no border"): the card sits on --rp-bg, 40% input-well navy over --card (a step lighter than the old --cb-well so it separates from --page with NO edge), lifted by the soft --lift-drop shadow; the 1px --line ring is gone. --rp-tab-x = the card's s5 padding + the .rp-body indent = the input box's left edge on BOTH ladders */
+html.ui-v7 .rp { background: var(--rp-bg); box-shadow: var(--lift-drop); border: 0; border-radius: 16px; padding: var(--s5); }
+html.ui-v7 section.wl { background: var(--rp-bg); box-shadow: var(--lift-drop); border: 0; border-radius: 16px; padding: var(--s5); padding-top: calc(var(--s5) + 10px); }
 html.ui-v7 section.wl .rp { background: none; box-shadow: none; padding: 0; border-radius: 0; }
 html.ui-v7 .rp .rp-step { border-top: 0; padding: var(--s3) 0; }          /* the divider rules go: more room between steps instead (one rule for both ladders) */
 html.ui-v7 .rp-n[data-auto] { border-radius: 8px; }
@@ -26,7 +26,7 @@ html.ui-v7 .rp .rp-locked .rp-chip.rp-picked { border: 0; background: var(--acti
 html.ui-v7 .rp .rp-locked .rp-in { border: 0; color: var(--ink); }
 
 /* the Final answer input: a recessed well, no edge; the 2px focus ring is the only outline */
-html.ui-v7 .rp .rp-in { border: 0; border-radius: 12px; background: var(--page); box-shadow: var(--well), inset 0 0 0 1px var(--rp-edge); color: var(--ink); }
+html.ui-v7 .rp .rp-in { border: 0; border-radius: 12px; background: var(--page); box-shadow: var(--well); color: var(--ink); }
 html.ui-v7 .rp .rp-in:focus { border: 0; box-shadow: var(--well); outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 
 /* Check / Next: no edge; on the warm welcome sheet they stay --help-ink on --help (7.67:1, welcome.css), elsewhere --action */
@@ -77,8 +77,8 @@ html.ui-v7 .rp .rp-step[data-state="active"] .rp-label { font-weight: var(--w-em
 html.ui-v7 .rp .rp-num { flex-wrap: nowrap; gap: 13.5px; align-items: center; }
 html.ui-v7 .rp .rp-check { --key-g-arrow: path("M5 12 L8.5 12 L12 12 L15.5 12 L19 12 M13 6 L16 9 L19 12 L16 15 L13 18");
   --key-g-spin: path("M12 4.5 L16.57 6.05 L19.24 10.06 L18.93 14.87 L15.75 18.5 M12 19.5 L7.43 17.95 L4.76 13.94 L5.07 9.13 L8.25 5.5");
-  display: grid; place-items: center; flex: none; width: 60px; height: 60px; min-width: 60px; min-height: 60px; margin: 0; padding: 0; border: 0;
-  border-radius: calc(18px * var(--r-k)); background: var(--chip); color: var(--ink); box-shadow: none;
+  display: grid; place-items: center; flex: none; width: 3.75rem; height: 3.75rem; min-width: 3.75rem; min-height: 3.75rem; margin: 0; padding: 0; border: 0;
+  border-radius: calc(1.125rem * var(--r-k)); background: var(--chip); color: var(--ink); box-shadow: none;
   transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), color 200ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms cubic-bezier(0.2, 0, 0, 1), transform 120ms ease-out; }
 @supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-check { corner-shape: superellipse(var(--corner-k-s)); } }
 html.ui-v7 .rp .rp-check .ib1-go { display: block; width: 24px; height: 24px; overflow: visible; }
@@ -120,8 +120,8 @@ html.ui-v7 .rp .rp-step[data-state] .rp-val { color: var(--correct-on); }
    Focus = the 75% --action edge (no lift). The input itself is bare (no fill, edge, ring). */
 html.ui-v7 .rp .rp-field { --ans-field: color-mix(in oklab, var(--cb-well, #060b1b) 60%, var(--page)); --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);
   --ib-well: inset 0 2px 5px rgb(0 0 0 / .5);
-  display: flex; align-items: baseline; gap: 8px; box-sizing: border-box; flex: 0 1 16rem; min-width: 0; height: 60px; padding: 0 17.5px; background: var(--ans-field);
-  border: 0; border-radius: calc(18px * var(--r-k)); box-shadow: var(--ib-well); }   /* SHIPPED-KEY design review: no thin resting edge, no lit bottom lip */
+  display: flex; align-items: baseline; gap: .5rem; box-sizing: border-box; flex: 0 1 16rem; min-width: 0; height: 3.75rem; padding: 0 1.09375rem; background: var(--ans-field);
+  border: 0; border-radius: calc(1.125rem * var(--r-k)); box-shadow: var(--ib-well); }   /* SHIPPED-KEY design review: no thin resting edge, no lit bottom lip */
 @supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-field { corner-shape: superellipse(var(--corner-k-s)); } }
 html.ui-v7 .rp .rp-field:focus-within { border: 0; box-shadow: var(--ib-well), 0 0 0 2px color-mix(in srgb, var(--action) 75%, transparent); }
 html.ui-v7 .rp .rp-field > .rp-in.rp-in { flex: 1 1 auto; min-width: 0; width: auto; height: 54px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: 0;
@@ -136,4 +136,16 @@ html.ui-v7 .rp .rp-field > .rp-unit { flex: none; font: 400 var(--fs-0)/1 var(--
   html.ui-v7 .rp { padding-top: calc(var(--s5) - 8px); }
   html.ui-v7 section.wl { padding-top: calc(var(--s5) + 2px); }
   html.ui-v7 .rp .rp-step { padding: var(--s2) 0; }
+}
+
+/* LADDER-SCALE (Tony Nov 28, #778 item 8; item 7 "so many borders": one separation cue only, the soft shadow on the card, no ring / dividers / chip lines).
+   a) the orange tab was tight: more inner room (6 / 14 / 6 / 10) and a smaller word (14px, was the 16px body step).
+   c) the content reads a little larger than the tab: on desktop (>= 900px, the side-column layout) the ladder body, chips and keys take 18px / 24px (rem: ZOOM-C scales them),
+      chips 48 high. Phones keep 16 / 20 (LADDER-SHORT needs the docked-toast room at 360x640). */
+html.ui-v7 .rp-tab { gap: .375rem; padding: .375rem .875rem .375rem .625rem; font-size: .875rem; line-height: 1.25rem; }
+html.ui-v7 .rp-tab .wl-duck { width: 1.125rem; height: 1.125rem; }
+@media (min-width: 900px) {
+  html.ui-v7 .rp { font-size: 1.125rem; line-height: 1.5rem; }
+  html.ui-v7 .rp :is(.rp-chip, .rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
+  html.ui-v7 .rp .rp-chip, html.ui-v7 .rp .rp-val, html.ui-v7 .rp .rp-wrong { min-height: 3rem; }
 }

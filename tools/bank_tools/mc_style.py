@@ -35,7 +35,7 @@ def main(argv):
         n = {"text": 0, "math": 0, "kept": 0}
         math = []
         for p in probs:
-            if not isinstance(p, dict) or p.get("type") != "mc" or p.get("pick") == "all":   # pick-all keeps its own layout: no field
+            if not isinstance(p, dict) or p.get("type") != "mc":   # pick-all too (MCX-4, Tony Nov 28: the same field and the same equal-tile look)
                 continue
             if "choice_style" in p and not force:
                 n["kept"] += 1

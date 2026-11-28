@@ -100,7 +100,7 @@
   --gut: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
   /* size tokens: button, the fields that hold one (button + 2 x 2px border), its icon, the column. Desktop raises them (see the end of this file) */
   --bw: 1px; --ring: 2px;   /* borders (STYLE.md 2.6): ONE line weight, dashed or solid (tone carries meaning, not width); one keyboard ring (2px, an outline) */
-  --btn: 48px; --fld: calc(var(--btn) + 4px); --ico: 24px; --col: 52rem;
+  --btn: 3rem; --fld: calc(var(--btn) + .25rem); --ico: 1.5rem; --col: 52rem;
   /* elevation: two-part shadow, tighter part fades as the layer rises (Refactoring UI, "Creating depth") */
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);
   --shadow-2: 0 8px 16px -6px rgb(0 0 0 / 0.6), 0 1px 2px rgb(0 0 0 / 0.4);   /* the verdict drawer + finger bar (STYLE §2.7) */
@@ -117,7 +117,7 @@ html.ui-v7 {
   /* CORNER-K (Tony Nov 28): ONE site-wide squircle exponent. 1 = plain round, larger = squarer. --corner-k-s (keys, fields, formula card) keeps the old 1.52/2 ratio, floor 1. */
   --corner-k: 1.5; --corner-k-s: max(1, calc(var(--corner-k) * 0.76));
   --r-opt: var(--r-card);   /* option tile radius = card radius (family A, Tony Nov 28) */
-  --r-k: 1; --r-card: calc(20px * var(--r-k)); --r-tile: calc(16px * var(--r-k)); --r-chip: calc(6px * var(--r-k));
+  --r-k: 1; --r-card: calc(1.25rem * var(--r-k)); --r-tile: calc(1rem * var(--r-k)); --r-chip: calc(.375rem * var(--r-k));   /* ZOOM-C (Tony Nov 28): radii in rem, so corners grow with the text (100% at 1080 -> 110% at 1920) */
   --lift: inset 0 1px 0 hsl(225 60% 90% / .08), 0 1px 2px hsl(230 80% 2% / .6), 0 6px 16px -4px hsl(230 80% 2% / .55);   /* the top bar's raise (progbar.css BAR-DEPTH) as a token */
   --lift-drop: 0 1px 2px hsl(230 80% 2% / .6), 0 6px 16px -4px hsl(230 80% 2% / .55);   /* ICK4-FLOAT: the cards float with the bar's drop only, no lit top (Tony Nov 14: a lit top on a resting tile reads as a border) */
   --shadow-soft: var(--lift-drop);   /* POPOVER-V7 (Tony Nov 19): the popover floats on --lift-drop; the alias exists because style.test's shadow allowlist names --shadow-soft, not --lift-drop */
@@ -133,7 +133,7 @@ html.ui-v7 {
   --lit-action: inset 0 1px 0 #74b8ff;   /* hand-picked lighter blue, same hue as --action */
   --shadow-raise: 0 1px 2px hsl(230 80% 2% / .6);   /* REVIEW2 --shadow-1 */
   --action-edge: rgb(90 169 255 / .3);   /* KEYF-V7 (Tony Nov 18): the action blue as a quiet 1px frame (mock hintbox/v71 --action-edge); reuse for any blue-tinted frame */
-  --r-sticker: 20px;   /* TOAST-R4 (Tony Nov 27): the reward-sticker radius, a NAMED exception to --r-card (docs/design/STYLE.md §10); rewards.css --rw-r-m maps to it */
+  --r-sticker: 1rem;   /* TOAST-R4 (Tony Nov 27, 20; Tony Nov 28 picked 16): the toast / reward-sticker radius, a NAMED exception to --r-card (docs/design/STYLE.md §10); rewards.css --rw-r-m and the row toast (toast.css) read it */
   --duck-line: .5px;   /* TOAST-R4: the outline of the duck art inside toasts (rewards.css, toast.css) */
   --r-surface: 16px;   /* the mock surface radius (v71), kept as the token name for new ui-v7 surfaces; rules write 16px (style.test radius list) */
   --press: inset 0 1px 2px rgb(0 0 0 / 0.4);
