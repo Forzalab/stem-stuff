@@ -275,7 +275,7 @@ Recipes (sketches, not full files):
   "groups": [ { "label": "initial", "bars": [ { "label": "$K$", "value": 0 }, { "label": "$U_g$", "value": 8, "color": "c2" } ] },
               { "label": "final",   "bars": [ { "label": "$K$", "value": 8, "color": "c1" }, { "label": "$U_g$", "value": 0 } ] } ] }
 ```
-Values can be negative.
+Values can be negative. A value of 0 draws no bar body: an open point in the bar's colour sits on the zero line. `unit` gets its own row above the top tick label. Ticks are 1-2-5 steps from zero; when `min` is below zero the step drops far enough to show a negative tick (`min: -2` shows -2, 0, 2 ... 10).
 
 ## kind: circuit (logic gates)
 ```json

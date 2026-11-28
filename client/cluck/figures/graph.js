@@ -744,6 +744,7 @@
     const raw = span / Math.max(2, Math.floor(px / 56)), p = 10 ** Math.floor(Math.log10(raw));
     return [1, 2, 5, 10].map(f => f * p).find(v => v >= raw);
   }
+  const niceBelow = v => { const p = 10 ** Math.floor(Math.log10(v)); return [5, 2, 1].map(f => f * p).find(f => f <= v + 1e-9); };   // the 1-2-5 step at or under v
   function ticks(min, max, step) { const out = []; for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
   const fmt = v => v < 0 ? "−" + Math.abs(v) : String(v);
 
@@ -826,20 +827,25 @@
   function bars(g) {
     return (W, pad, k) => {
       TIER = 1;                                        // a bar is a shape; its grid lines carry their own data-tier 0
-      const H = 240, pl = pad.l + 18, pr = pad.r, pt = pad.t + 4, pb = pad.b + 48;
+      const H = 240, pl = pad.l + 18, pr = pad.r, pt = pad.t + 4 + (g.unit ? 22 : 0), pb = pad.b + 48;   // a unit gets its own row above the top tick label (TQ-035D5F: it sat on it, I-LBL-1)
       const n = g.groups.reduce((a, gr) => a + gr.bars.length, 0), gaps = g.groups.length - 1;
       const bw = Math.max(20, Math.min(48, (W - pl - pr - gaps * 24 - n * 8) / n));
       const inner = n * (bw + 8) + gaps * 24, x0 = pl + ((W - pl - pr) - inner) / 2 + 4;
-      const sy = (H - pt - pb) / (g.max - g.min), Y = v => pt + (g.max - v) * sy, step = niceStep(g.max - g.min, H - pt - pb);
+      const sy = (H - pt - pb) / (g.max - g.min), Y = v => pt + (g.max - v) * sy;
+      let step = niceStep(g.max - g.min, H - pt - pb);
+      /* a floor below zero must show a tick below zero: a step wider than |min| left only 0 and 10 for min -2 .. max 10 (TQ-035D5F).
+         Drop to the 1-2-5 step that fits under |min| when its ticks still sit >= 22 px apart; else keep the wide step. */
+      if (g.min < 0 && step > -g.min) { const f = niceBelow(-g.min); if (f * sy >= 22) step = f; }
       let s = "", x = x0;
+      const zeros = [];
       for (const v of ticks(g.min, g.max, step)) { s += line([[pl, Y(v)], [W - pr, Y(v)]], "var(--grid)", SW.grid); k.label(fmt(v), [pl - 4, Y(v)], "w", "", "tick"); }
-      if (g.unit) k.label(g.unit, [pl - 4, pt - 2], "nw", "", "tick");
+      if (g.unit) k.label(g.unit, [pl - 4, pt - 14], "nw", "", "tick");
       g.groups.forEach((gr, gi) => {
         const start = x;
         gr.bars.forEach((b, i) => {
           const cc = b.color || ["c1", "c2", "c3", "ink"][i % 4], c = col(cc), y = Math.min(Y(b.value), Y(0)), h = Math.abs(Y(b.value) - Y(0));
-          s += h < 2 ? `<rect x="${n2(x)}" y="${n2(Y(0) - 1)}" width="${n2(bw)}" height="2" style="fill:${c}"/>`
-                     : `<rect x="${n2(x)}" y="${n2(y)}" width="${n2(bw)}" height="${n2(h)}" rx="2" style="fill:${c}"/>`;
+          if (h < 0.5) zeros.push([x + bw / 2, cc]);        // a zero value: no bar body, an open point on the zero line (below), not a 2px sliver
+          else s += `<rect x="${n2(x)}" y="${n2(y)}" width="${n2(bw)}" height="${n2(h)}" rx="2" style="fill:${c}"/>`;
           k.label(b.label, [x + bw / 2, H - pb + 4], "s", cc);
           x += bw + 8;
         });
@@ -848,6 +854,8 @@
       });
       TIER = 0;                                        // the zero line is a frame line, after the bars
       s += line([[pl, Y(0)], [W - pr, Y(0)]], col("ink"), SW.axis);
+      TIER = 1;
+      for (const [zx, zc] of zeros) s += pointSvg(zx, Y(0), { open: true, color: zc });   // drawn over the zero line, in the bar's own colour
       return { svg: s, H };
     };
   }
