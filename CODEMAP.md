@@ -145,7 +145,7 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `.github/workflows/box.yml` | The tandem box (titodori-1) flake hunt: after a tests run on main, never gating, never in `all.needs`. | CI, flaky hunt |
 | `client/answer/explain_box/explain-box.css` | Styles of the explain box. | explain box look |
 | `client/answer/explain_box/explain-box.js` | Explain box: auto-growing textarea + edit-history snapshots (docs/design/EXPLAIN-BOX.md). | the explain box |
-| `client/labs/` | Design labs: standalone `*-lab.html` pages (login, mini, popover, repair, welcome). | a lab page |
+| `client/labs/` | Design labs: standalone `*-lab.html` pages (login, mini, popover, repair, welcome). `decisions-lab.html` + `mcx-pickall` / `mcx-gutter` / `toast-duck` / `zoom-rem` / `mcx-gap` labs (+ `zoom-rem-frame.html`, `decisions-lab.css`) = #778 open calls, option A vs B on the real CSS (static copies of the live DOM; each B is an override scoped to its wrapper in decisions-lab.css). | a lab page |
 
 ## Section-level depth (big files)
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" class="ui-v7">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoom frame</title>
+<!-- frame for zoom-rem-lab.html: one answer tile row at a given root font size. ?mode=px keeps the hard-coded px sizes (now), ?mode=rem writes the same sizes in rem. ?fs=16|17.6 = the root font size in px (ZOOM-C: 100% at 1080, 110% at 1920). -->
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/fonts/atkinson.css">
+<link rel="stylesheet" href="../answer/drill_core/app.css">
+<link rel="stylesheet" href="../answer/answer_strip/strip.css">
+<link rel="stylesheet" href="../answer/answer_strip/bento.css">
+<link rel="stylesheet" href="../answer/answer_strip/verdict-v7.css">
+<link rel="stylesheet" href="decisions-lab.css">
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), fs = parseFloat(q.get("fs")) || 16, mode = q.get("mode") === "rem" ? "rem" : "px";
+  document.documentElement.style.fontSize = fs + "px"; document.documentElement.dataset.mode = mode;
+})();
+</script>
+</head>
+<body class="frame">
+<div class="zbox"><div class="choices bento flow" data-cs="text" data-bento="flow" data-cols="2" style="--bc: 4;"><div class="ch" style="grid-column: 1 / span 2;"><button type="button" class="opt" role="radio" aria-checked="false" tabindex="-1"><span class="badge" aria-hidden="true">A</span><span class="txt">Plan B, roughly 9 times more</span></button></div><div class="ch" style="grid-column: 3 / span 2;"><button type="button" class="opt wrong" role="radio" aria-checked="false" tabindex="-1"><span class="badge" aria-hidden="true">B</span><span class="txt">Plan A, roughly 4 times more</span><span class="vg" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 6l12 12" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"></path><path pathLength="1" d="M19 6L7 18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></button></div></div><div class="zrow"><span class="zkey" aria-hidden="true">Check</span><span class="zsq" aria-hidden="true">duck</span></div><p class="znote"></p></div>
+<script>document.querySelector(".znote").textContent = "gap " + getComputedStyle(document.querySelector(".choices")).columnGap + " · key " + getComputedStyle(document.querySelector(".zkey")).width + " · corner " + getComputedStyle(document.querySelector(".opt")).borderTopLeftRadius;</script>
+</body>
+</html>
