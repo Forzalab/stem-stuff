@@ -163,6 +163,7 @@ const startPen = (page, i) => page.evaluate(async i => {
   const D = await import("/client/cluck/figures/drawin.js");
   const h = window.__dw[i], r = D.drawIn(h.ph, { fresh: true });
   h.r = r; h.anims = h.ph.getAnimations({ subtree: true });
+  h.anims = h.anims.filter(a => { if (!a.effect.getKeyframes()[0].filter) return true; a.cancel(); return false; });   // FOCUS PULL blur off: this step measures painted stroke pixels
   for (const a of h.anims) { a.pause(); a.currentTime = 0; }   // frozen at t=0: every stroke still waits
   return r.total;
 }, i);
@@ -186,6 +187,8 @@ try {
       const mid = await probe(page, m.i);
       assert.ok(mid.running > 0, "animations are running mid-draw");
       assert.ok(mid.offsets > 0, "no stroke is part-drawn (dashoffset never left 0)");
+      const fp = await page.evaluate(i => window.__dw[i].ph.getAnimations({ subtree: true }).map(a => a.effect.getKeyframes()).filter(k => k[0].filter).map(k => k.map(f => [f.filter, +f.offset.toFixed(2)])), m.i);
+      assert.deepEqual(fp, [[["blur(12px)", 0], ["blur(0px)", 0.6], ["blur(0px)", 1]]], "FOCUS PULL: one blur(12px) -> blur(0px) over the first 60% of the draw, sharp after");
       assert.equal(errs.length, 0, errs.join(" | "));
     });
     await step(`${w}: after total + 100 ms the figure is final, no inline dash left`, async () => {
