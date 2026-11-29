@@ -2,12 +2,16 @@
 /* AC11.1 weekly CI metrics for the tests.yml workflow runs. Pure functions over the runs list; the CLI reads it
    from `gh api` (default) or a file.
    usage: node tools/operations/ci-stats.mjs [--days 7] [--file runs.json]
+          --flaky: also the flaky rate (FLAKE-VISIBILITY): needs each run's flaky-block-* artifact (gh run download) or
+          --flaky-file <map.json> ({"<run id>": ["spec", ...]}); --json <path> writes the result, --md <path> the summary text.
           --file: a saved `gh api repos/<repo>/actions/workflows/tests.yml/runs` body (or its workflow_runs array).
    Metrics this input can carry (run timestamps, attempts, conclusions). Not carried by runs JSON, so printed as
    "n/a" with the source they need: merge -> live p90 (ship.yml + PR merge times), first-attempt flake rate and jail size
    (flaky.txt + per-attempt job logs), lane max/min ratio (run-all.sh --plan), ship refusals (ship.yml logs). */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MIN = 60_000;
@@ -41,9 +45,67 @@ export function summarize(runs) {
   };
 }
 
+/* FLAKE-VISIBILITY: the flaky rate = runs where a spec failed once and passed on its in-lane retry (flaky.txt non-empty) / runs that
+   handed in flaky data. runs = tests.yml runs; flakyByRun = { [run id]: string[] } (a run with no entry has no data: not counted).
+   Only completed main pushes and pull_request runs count (dispatch bench/mutant runs are not the suite). */
+export function flakeStats(runs, flakyByRun) {
+  const known = (r) => Array.isArray(flakyByRun[r.id]);
+  const rows = runs.filter((r) => r.status === "completed" && (r.event === "push" ? r.head_branch === "main" : r.event === "pull_request"));
+  const group = (rs) => {
+    const withData = rs.filter(known), flaky = withData.filter((r) => flakyByRun[r.id].length > 0);
+    return { runs: rs.length, with_data: withData.length, flaky_runs: flaky.length, flaky_percent: share(flaky.length, withData.length) };
+  };
+  const count = new Map();
+  for (const r of rows.filter(known)) for (const spec of new Set(flakyByRun[r.id])) count.set(spec, (count.get(spec) || 0) + 1);
+  const top = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([spec, runs]) => ({ spec, runs }));
+  return {
+    all: group(rows),
+    main: group(rows.filter((r) => r.event === "push")),
+    pr: group(rows.filter((r) => r.event === "pull_request")),
+    top_specs: top,
+  };
+}
+
+export function formatFlake(f, days, topN = 10) {
+  const line = (name, g) => `| ${name} | ${g.runs} | ${g.with_data} | ${g.flaky_runs} | ${g.flaky_percent === null ? "n/a" : g.flaky_percent + "%"} |`;
+  return [
+    `### flaky rate, last ${days} day(s)`,
+    "flaky rate = runs with a retry-passed spec / runs that have flaky data (target: attempt-1 green >= 90%, i.e. <= 10%)",
+    "",
+    "| runs | total | with data | flaky | rate |",
+    "|---|---|---|---|---|",
+    line("main + PR", f.all), line("main push", f.main), line("pull request", f.pr),
+    "",
+    f.top_specs.length ? `top flaky specs (runs they flaked in):` : "no flaky spec in the window.",
+    ...f.top_specs.slice(0, topN).map((t) => `- \`${t.spec}\`: ${t.runs}`),
+  ].join("\n");
+}
+
+// gh glue: each run's flaky-block-* artifact holds flaky.txt (one spec per line). No artifact / failed download = no data (key absent).
+export function collectFlaky(runs) {
+  const out = {};
+  for (const r of runs.filter((x) => x.status === "completed")) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ci-stats-"));
+    try {
+      const dl = spawnSync("gh", ["run", "download", String(r.id), "--pattern", "flaky-block-*", "--dir", dir], { encoding: "utf8" });
+      if (dl.status !== 0) continue;
+      const specs = new Set();
+      let seen = false;
+      for (const d of fs.readdirSync(dir)) {
+        const f = path.join(dir, d, "flaky.txt");
+        if (!d.startsWith("flaky-block-") || !fs.existsSync(f)) continue;
+        seen = true;
+        for (const l of fs.readFileSync(f, "utf8").split("\n")) if (l.trim()) specs.add(l.trim());
+      }
+      if (seen) out[r.id] = [...specs];
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  return out;
+}
+
 export const NOT_IN_RUNS_JSON = [
   "merge -> live p90 (needs ship.yml runs and PR merge times)",
-  "first-attempt flake rate (needs per-attempt job conclusions)",
+  "first-attempt flake rate (needs per-attempt job conclusions; --flaky gives the retry-passed rate from flaky-block-* artifacts)",
   "jail size (needs flaky.txt)",
   "lane max/min ratio (needs run-all.sh --plan output)",
   "ship refusals (needs ship.yml logs)",
@@ -88,7 +150,18 @@ function main(argv) {
   }
   const cutoff = Date.now() - days * 86_400_000;
   const inWindow = file ? runs.filter((r) => Date.parse(r.created_at) >= cutoff) : runs;
-  console.log(format(summarize(inWindow), days));
+  const text = format(summarize(inWindow), days);
+  console.log(text);
+  if (argv.includes("--flaky") || arg("--flaky-file", null)) {
+    const ff = arg("--flaky-file", null);
+    const map = ff ? JSON.parse(fs.readFileSync(ff, "utf8")) : collectFlaky(inWindow);
+    const f = flakeStats(inWindow, map);
+    const md = formatFlake(f, days);
+    console.log("\n" + md);
+    const jp = arg("--json", null), mp = arg("--md", null);
+    if (jp) fs.writeFileSync(jp, JSON.stringify({ days, summary: summarize(inWindow), flaky: f }, null, 2) + "\n");
+    if (mp) fs.writeFileSync(mp, "```\n" + text + "\n```\n\n" + md + "\n");
+  }
   return 0;
 }
 

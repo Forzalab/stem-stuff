@@ -142,7 +142,7 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `docs/MC.md` | Multiple choice (A–G) and hints. | MC answers, hints |
 | `archive/` | Old mockups, shots and prototype pages (`archive/design/`, `archive/try/`). Not shipped; kept for reference. | an old mockup or prototype |
 | `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages moved to `archive/try/`. | views demo |
-| `.github/workflows/` | CI: tests.yml, box.yml (self-hosted flake hunt after a tests run: never gating), stress.yml (dispatch: one spec x n under CPU load), ship.yml (+ SHIP_MODE: auto-ship.yml, culprit.yml), prune.yml, spend.yml. | CI |
+| `.github/workflows/` | CI: tests.yml, box.yml (self-hosted flake hunt after a tests run: never gating), stress.yml (dispatch: one spec x n under CPU load), ship.yml (+ SHIP_MODE: auto-ship.yml, culprit.yml), prune.yml, spend.yml, flake-report.yml (weekly flaky rate + top flaky specs via tools/operations/ci-stats.mjs --flaky; read-only). | CI |
 | `.github/workflows/box.yml` | The tandem box (titodori-1) flake hunt: after a tests run on main, never gating, never in `all.needs`. | CI, flaky hunt |
 | `client/answer/explain_box/explain-box.css` | Styles of the explain box. | explain box look |
 | `client/answer/explain_box/explain-box.js` | Explain box: auto-growing textarea + edit-history snapshots (docs/design/EXPLAIN-BOX.md). | the explain box |

@@ -355,7 +355,7 @@ jobs:
     if: always() && (vars.SHIP_MODE == 'pr-green' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (needs.all.outputs.tickets != '' || needs.postdeploy.outputs.tickets != '') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: { issues: write, contents: read }
+    permissions: { issues: write, contents: read, pull-requests: write }   # pull-requests: write = the PR-comment fallback sink (FLAKE-VISIBILITY)
     continue-on-error: true   # never gating: a ticket job failure must not change the run conclusion the ship gate reads
     concurrency: { group: flake-tickets, cancel-in-progress: false }   # one writer at a time (the issue body is read-modify-write)
     steps:
@@ -364,14 +364,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TICKETS: ${{ needs.all.outputs.tickets }},${{ needs.postdeploy.outputs.tickets }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         # CI-ARCH bug (Nov 16): Issues are disabled on this repo, so the gh call fails; a ticket write must never red a run (it gates ship).
         # Fallback = the ticket lands in the job summary + a ::warning:: (the flaky-block-* artifacts keep the names too).
+        # FLAKE-VISIBILITY: the fallback is now a visible sink with no new secret: flake-tickets.md in the job summary + an artifact,
+        # and (PR runs) one deduped comment on the PR that flaked (ci-flake-ticket.mjs --fallback). flake-report.yml lists the top specs weekly.
         run: |
           T="$(tr ',' '\n' <<<"$TICKETS" | grep . | sort -u | paste -sd, -)"
           node tools/operations/ci-flake-ticket.mjs "$T" "$RUN_URL" || {
-            echo "::warning::flake ticket not filed (issues off or API error): $T"
-            { echo "### flake tickets (not filed: issues off)"; tr ',' '\n' <<<"$T" | sed "s|^|- [ ] |; s|\$| ($RUN_URL)|"; } >>"$GITHUB_STEP_SUMMARY"
+            echo "::warning::flake ticket not filed as an issue (issues off or API error): $T"
+            node tools/operations/ci-flake-ticket.mjs --fallback "$T" "$RUN_URL" || { echo "::warning::flake fallback sink failed"; tr ',' '\n' <<<"$T" | sed "s|^|- [ ] |; s|\$| ($RUN_URL)|" >flake-tickets.md; }
+            cat flake-tickets.md >>"$GITHUB_STEP_SUMMARY"
           }
+      - if: always() && hashFiles('flake-tickets.md') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-tickets-${{ github.run_id }}
+          path: flake-tickets.md
+          retention-days: 90
   # P5: the post-deploy verdict. The main push run IS the post-deploy full run. Confirmed red (a spec failed twice) -> dispatch ship.yml
   # mode=rollback to the last-known-good and, when the red covers more than one merge, the culprit matrix. An unjailed flaky spec only files a ticket
   # (the red run keeps the gate strict). A jailed flake or an infra failure (retry.yml reruns it) does nothing.
