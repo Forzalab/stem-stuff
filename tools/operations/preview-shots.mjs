@@ -142,7 +142,13 @@ async function main() {
         await hideBanner(q); await centre(q); await q.waitForTimeout(300);
       });
       // the Cluck ask bar in its three states (phone: through the Ask Cluck button, the sheet)
-      const askOpen = async (q, tried = false) => { if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null)); else if (tried) await q.click("#cluckBtn", { force: true }); /* phone: the sheet, as the Ask Cluck button opens it */ await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 10000 }); await q.waitForTimeout(700); };
+      const askOpen = async (q, tried = false) => {
+        for (let k = 0; ; k++) {   /* up to 3 opens: the sheet can miss one while a try's reply is still streaming in */
+          if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null)); else if (tried) await q.click("#cluckBtn", { force: true });   // phone: the sheet, as the Ask Cluck button opens it
+          try { await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 8000 }); break; } catch (e) { if (k >= 2) throw e; await q.waitForTimeout(1500); }
+        }
+        await q.waitForTimeout(700);
+      };
       // The scenes run on the HOME question: N4C has no Cluck on the deploy ("404: Cluck not found"). One graded wrong try (a typed value, else the first choice) unlocks the bar.
       const home = async q => { await q.goto(base + (process.env.PREVIEW_HOME || "/"), { waitUntil: "load" });   /* PREVIEW_HOME=/#CODE: a local run (no Exam 4 front bank) */ await q.waitForFunction(() => !document.querySelector("#splash"), null, { timeout: 20000 });
         await q.waitForSelector("#q", { timeout: 20000 }); await q.evaluate(() => document.fonts.ready); await q.waitForTimeout(1000);
