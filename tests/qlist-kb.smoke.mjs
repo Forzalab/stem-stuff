@@ -20,8 +20,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = +(process.argv[2] || 8831), BASE = `http://localhost:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "qlistkb-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
-/* 16 rows: more than the phones' list cap (32rem / 60svh), so the list scrolls and a middle row can be centred */
-const CODES = Array.from({ length: 16 }, (_, i) => `CALC1_K${String(i + 1).padStart(2, "0")}`);
+/* 30 rows: more than the phones' list cap (32rem / 60svh), so the list scrolls and the 15th row can be centred */
+const CODES = Array.from({ length: 30 }, (_, i) => `CALC1_K${String(i + 1).padStart(2, "0")}`);
+const CURRENT = CODES[14];                    // the 15th row: deep enough that centring needs a real scroll
 writeFileSync(join(BANKS, "BANK_QK12.json"), JSON.stringify({ v: 20261022,
   problems: CODES.map((c, i) => ({ code: c, type: "num", answer: "2", body: [{ type: "text", md: `Kb ${i + 1}: 1 + 1` }] })) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)],
@@ -64,8 +65,8 @@ async function phone(browser, v7) {
     await booted(page);
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")), v7, "the ui-v7 flag did not land");
 
-    await page.evaluate(() => { location.hash = "#CALC1_K06"; });
-    await opened(page, CODES[5]);
+    await page.evaluate(c => { location.hash = "#" + c; }, CURRENT);
+    await opened(page, CURRENT);
     await page.click("#qlistBtn");
     await listOpen(page);
     await page.focus("#code");
@@ -120,8 +121,8 @@ async function desktop(browser) {
   try {
     await page.goto(BASE + "/#BANK_QK12");
     await booted(page);
-    await page.evaluate(() => { location.hash = "#CALC1_K06"; });
-    await opened(page, CODES[5]);
+    await page.evaluate(c => { location.hash = "#" + c; }, CURRENT);
+    await opened(page, CURRENT);
     await page.click("#qlistBtn");
     await listOpen(page);
     await page.focus("#code");
