@@ -8,7 +8,8 @@
 #   both skipped   -> also when plan.stamped = true: a main push whose tree already has a FULL green stamp from a same-repo PR run (SHIP_MODE pr-green, P4)
 # The fast pipe (dispatch pipe=fast, or a PR push while its full run is in flight) never gives a full verdict: exit 1.
 # live-ok (VISUAL-PR GATE, tools/operations/ci-live-ok.sh) must be success on a pull_request; skipped elsewhere.
-# Inputs (env): LIVE_OK, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
+# webkit (WEBKIT-CI, blocking since Tony Nov 28) must be success on a pull_request; skipped elsewhere.
+# Inputs (env): LIVE_OK, WEBKIT, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
 set -uo pipefail
 
 if [ "${INPUT_PIPE:-}" = fast ] || [ "${PIPE:-}" = fast ]; then
@@ -45,5 +46,12 @@ case "${LIVE_OK:-}" in
   *) fail "live-ok: ${LIVE_OK:-missing} (a PR needs label nonvisual, or visual + the Tony-cleared label)" ;;
 esac
 
-if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block all accounted for)"; fi
+# WEBKIT-CI: the iPhone-risk specs on WebKit block; the job only runs on pull_request (and does its own scope check inside).
+case "${WEBKIT:-}" in
+  success) ;;
+  skipped) [ "${EVENT:-}" != pull_request ] || fail "webkit skipped on a pull_request" ;;
+  *) fail "webkit: ${WEBKIT:-missing}" ;;
+esac
+
+if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, webkit all accounted for)"; fi
 exit "$bad"
