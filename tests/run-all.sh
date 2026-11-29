@@ -72,8 +72,10 @@ declare -A PART_ENV=(
   [next-cue@2]="NC_MODE=diet"
   [upload-replace@1]="UR_ONLY=^393:"   # by width (every step opens its own context); no spaces: the env is split on whitespace
   [upload-replace@2]="UR_ONLY=^1280:"
-  [smokes@1]="SMOKES_SHARD=1/2"      # tests/*.smoke.mjs by position (even / odd): the lane ran 677 s whole in CI (Nov 28), a 16 min lane in a 20 min block; two halves of ~340 s each
-  [smokes@2]="SMOKES_SHARD=2/2"
+  [smokes@1]="SMOKES_SHARD=1/4"      # tests/*.smoke.mjs in 4 parts (smokes.pw.mjs PIN: the heavy ones apart): CI 1266 s whole on 59e5d2c, the even / odd halves were 940 + 326 s and block 1/4 ran 17 of its 20 min
+  [smokes@2]="SMOKES_SHARD=2/4"
+  [smokes@3]="SMOKES_SHARD=3/4"
+  [smokes@4]="SMOKES_SHARD=4/4"
   [desk-layout@1]="SIZES=720x800,721x800,1024x768"     # by size (W129; each size opens its own contexts): the breakpoint, then laptops,
   [desk-layout@2]="SIZES=1280x720,1366x768,1440x900"   # then big screens + zoom; commas only (the env is split on whitespace)
   [desk-layout@3]="SIZES=1920x1080,2560x1440,1366x768@1.25,1366x768@1.5"
@@ -186,7 +188,7 @@ weight() {
     retry-wait) echo 49 ;;   # local estimate: 49.0 s, STEM_TODAY=2026-10-23, shared server (not CI-measured)
     tab-countdown) echo 20 ;;   # local estimate, shares the retry-wait clock setup (not CI-measured)
     cluck-drag) echo 20 ;;   # local estimate (not CI-measured)
-    smokes) echo 677 ;; smokes@1) echo 372 ;; smokes@2) echo 305 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 (run 46150377912, Nov 28; the weight was 60 for 9 on Nov 20, so the planner put it in a 16 min lane and block 1/4 ran into its 20 min cap); halves = local split of the same run
+    smokes) echo 1266 ;; smokes@1) echo 460 ;; smokes@2) echo 330 ;; smokes@3) echo 300 ;; smokes@4) echo 180 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the pinned split, estimates
     calc) echo 18 ;;   # Calc Coach smoke (calc-coach.js), own server + fixture bank, 390 only
     calc-pick) echo 8 ;;   # the calculator model picker smoke (calc-pick.js), own server, 390 only; local ~6 s
     welcome-first) echo 8 ;;   # the once-per-user welcome redirect (welcome-first.js), own server; local ~5 s
@@ -274,7 +276,7 @@ tags() {
     stages@phone|stages@desk) echo "@logic @fast-time" ;;   # 160 PR-B: the page clock is paused and moved by hand (clock.runFor)
     autosave|bank|blind|choose-all|choose-all-spam|done|easy|flight|incident|mcclick|mode-reset|nav-stable|ios-back|net-retry|next-dead|prefix) echo "@logic @real-time" ;;
     part-feedback|reveal|rewards|splash|telemetry|update|upload-replace@1|upload-replace@2) echo "@logic @real-time" ;;
-    guard|cluck-drag|smokes@1|smokes@2) echo "@layout @real-time" ;;   # W104 sleeping guard, own server
+    guard|cluck-drag|smokes@1|smokes@2|smokes@3|smokes@4) echo "@layout @real-time" ;;   # W104 sleeping guard, own server
     queue-walk|redo-note|next-reset|tab-countdown) echo "@logic @real-time" ;;   # the real 2 s SPAM_MS gate, every run (Tony, round 2; overscroll is the 4th)
     retry-wait) echo "@logic @fast-time" ;;   # these install page.clock today
     welcome) echo "@layout @real-time" ;;

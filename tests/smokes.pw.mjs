@@ -6,9 +6,12 @@ import { readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-// SMOKES_SHARD=N/M (run-all.sh PART_ENV smokes@1 / smokes@2): every M-th smoke by sorted position, so the lane splits in halves (it took 677 s whole in CI and a 20 min block ran out of time, Nov 28); no env = all of them
+// SMOKES_SHARD=N/M (run-all.sh PART_ENV smokes@1..4): a part of the smokes. The heavy ones are pinned to their own part (CI, 59e5d2c: the even / odd halves took 940 s and 326 s, because
+// mc-tile-type, inputbox-static and ask-align all landed in one); the rest go round-robin by sorted position. No env = all of them.
+const PIN = { "mc-tile-type": 0, "inputbox-static": 1, "ask-align": 1, "ask-glass": 2, "mc-align": 2 };   // 0-based part of 4
 const [sn, sm] = (process.env.SMOKES_SHARD || "1/1").split("/").map(Number);
-const files = readdirSync(HERE).filter(f => f.endsWith(".smoke.mjs")).sort().filter((_, i) => i % sm === sn - 1);
+const files = readdirSync(HERE).filter(f => f.endsWith(".smoke.mjs")).sort()
+  .filter((f, i) => sm === 1 || (f.replace(/\.smoke\.mjs$/, "") in PIN && sm === 4 ? PIN[f.replace(/\.smoke\.mjs$/, "")] : i % sm) === sn - 1);
 let bad = 0;
 for (const f of files) {
   const t = Date.now(), r = spawnSync(process.execPath, [join(HERE, f)], { stdio: "inherit", timeout: 240e3 });
