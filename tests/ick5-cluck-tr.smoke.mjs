@@ -64,7 +64,7 @@ async function card(page, vp) {
     assert.notEqual(g.pos, "fixed", "position is still fixed"); assert.equal(g.flt, "right", `computed float is ${g.flt}`);
   });
   await step(`${vp} AC2: 44x44, --ick5-size drives it (56 -> 56x56)`, async () => {
-    let g = await geo(page); assert.ok(near(g.w, 44, .5) && near(g.h, 44, .5), `default box ${g.w}x${g.h}`);
+    let g = await geo(page), z = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16); assert.ok(near(g.w, 44 * z, .5) && near(g.h, 44 * z, .5), `default box ${g.w}x${g.h} (2.75rem = 44 x ${z.toFixed(3)}, ZOOM-C)`);
     await page.evaluate(() => document.documentElement.style.setProperty("--ick5-size", "56px"));
     try { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); g = await geo(page);
       assert.ok(near(g.w, 56, .5) && near(g.h, 56, .5), `--ick5-size:56px -> ${g.w}x${g.h}`); }
