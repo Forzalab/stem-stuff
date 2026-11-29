@@ -100,6 +100,7 @@ async function drawerH(w, flag) {
     return await page.evaluate(() => document.querySelector("#q .vdrawer:not([hidden])").getBoundingClientRect().height);
   } finally { await page.context().close(); }
 }
+const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: the root font / 16 at a width; keys, fields and radii are rem (Tony Nov 28)
 const ZERO = "0px 0px 0px 0px", HAIR = "1px 1px 1px 1px";   // HAIR: ICK PR-A, the one --edge-hair round a text field
 const W = [390, 1366];
 try {
@@ -109,8 +110,9 @@ try {
       try {
         await page.waitForSelector('#q section.wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
         await settled(page, "#q section.wl");
-        const bg = await page.evaluate(() => getComputedStyle(document.querySelector("#q section.wl")).backgroundColor);
-        assert.equal(bg, "rgb(6, 11, 27)", "the ladder card sits on --cb-well");
+        const [bg, tokenBg, shadow] = await page.evaluate(() => { const c = document.querySelector("#q section.wl"), e = document.createElement("i"); e.style.background = getComputedStyle(c).getPropertyValue("--rp-bg"); document.body.append(e); const t = getComputedStyle(e).backgroundColor; e.remove(); return [getComputedStyle(c).backgroundColor, t, getComputedStyle(c).boxShadow]; });
+        assert.equal(bg, tokenBg, "the ladder card sits on --rp-bg (Tony Nov 28: a step lighter than --cb-well, no ring)");
+        assert.ok(!/inset/.test(shadow) && shadow !== "none", "no 1px ring: the card is lifted by the soft drop shadow only: " + shadow);
         await page.click('#q section.wl .rp-step[data-state="active"] .rp-chip >> nth=1');              // a wrong tap: the hint card
         const hint = await page.waitForSelector("#q section.wl .rp-miss:not([hidden])", { state: "visible", timeout: 6000 });
         /* the live hint is a random line (CI drew a long one that fills the row), so the shrink-wrap is asserted on a short probe card in the same ladder */
@@ -147,7 +149,7 @@ try {
             name: key.textContent.trim(), dis: key.disabled, op: cs.opacity, unitIn: !!u && u.left >= f.left && u.right <= f.right, radius: cs.borderTopLeftRadius };
         });
         const idle = await read();
-        assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.unitIn], [60, 60, 13.5, 60, true, "Check", true, "0.35", true], "idle key: " + JSON.stringify(idle));
+        assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "0.35", true], "idle key: " + JSON.stringify(idle));
         await inp.fill("3.7");
         await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check')).opacity >= .999, null, { timeout: 3000 });
         const ready = await read();
@@ -301,8 +303,8 @@ try {
       assert.equal(m.text, rest.color, "right text = the resting ink: " + m.text);
       const plain = await page.evaluate(() => { const ff = document.querySelector("#q .ff.ok"); const cs = getComputedStyle(ff), i = getComputedStyle(ff.querySelector("input"));
         return { bg: cs.backgroundColor, bw: cs.borderTopWidth, r: cs.borderTopLeftRadius, color: i.color }; });
-      const tile = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? "20px" : "16px");   // ICK4-SQUIRCLE-C: --r-tile x 1.25 under corner-shape
-      assert.deepEqual(plain, { bg: rest.bg, bw: "0px", r: tile, color: rest.color }, "the plain judged-right box keeps the resting ground + ink (SPEC §7 BACKGROUND): " + JSON.stringify(plain));
+      const tile = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? 20 : 16);   // ICK4-SQUIRCLE-C: --r-tile x 1.25 under corner-shape
+      assert.ok(Math.abs(parseFloat(plain.r) - tile * ZOf(w)) <= .05, "tile radius (rem, ZOOM-C): " + plain.r); plain.r = "ok"; assert.deepEqual(plain, { bg: rest.bg, bw: "0px", r: "ok", color: rest.color }, "the plain judged-right box keeps the resting ground + ink (SPEC §7 BACKGROUND): " + JSON.stringify(plain));
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `right-${w}.png`) });
     } finally { await page.context().close(); }
   });
@@ -417,17 +419,21 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 5): the Check button is an apple squircle (--r-tile); the focused field is the Soft-lift 18px squircle (corner-shape superellipse: ICK4-SQUIRCLE-C, IB-2)`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 5): the Check key = --key-r-out (family A = --r-card) on the --corner-k squircle; the focused field is the Soft-lift 18px squircle on --corner-k-s (CORNER-K, IB-2)`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await page.locator("#ff :is(input, textarea)").first().fill("1.5");
       await page.waitForFunction(() => document.querySelector("#ff :is(input, textarea)").value === "1.5");
       const m = await page.evaluate(() => { const b = document.querySelector("#q #ff.ff .send"), ff = document.querySelector("#q #ff.ff"), cs = getComputedStyle(b), fs = getComputedStyle(ff);
-        return { supports: CSS.supports("corner-shape", "superellipse(1.52)"), btn: cs.cornerShape, btnR: cs.borderTopLeftRadius, well: fs.cornerShape, wellR: fs.borderTopLeftRadius }; });
-      if (m.supports) { assert.match(m.btn, /superellipse|squircle/, "button corner-shape: " + JSON.stringify(m)); assert.match(m.well, /superellipse|squircle/, "well corner-shape: " + JSON.stringify(m)); }
-      assert.equal(m.btnR, m.supports ? "22.5px" : "18px", "SOFT-LIFT §5 key = 18 x --r-k: " + JSON.stringify(m));
-      assert.equal(m.wellR, m.supports ? "22.5px" : "18px", "focused field = the Soft-lift 18px squircle, not the tile (IB-2): " + JSON.stringify(m));
+        // resolve the TOKENS (CORNER-K): a probe inside #q reads --key-r-out / --corner-k / --corner-k-s the same way the key does
+        const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--key-r-out);corner-shape:superellipse(var(--corner-k))"; b.parentElement.appendChild(pr);
+        const pk = getComputedStyle(pr), exp = { keyR: pk.borderTopLeftRadius, keyShape: pk.cornerShape }; pr.style.cssText = "position:absolute;visibility:hidden;border-radius:calc(1.125rem * var(--r-k));corner-shape:superellipse(var(--corner-k-s))";
+        exp.wellR = pk.borderTopLeftRadius; exp.wellShape = pk.cornerShape; pr.remove();
+        return { supports: CSS.supports("corner-shape", "superellipse(1.52)"), btn: cs.cornerShape, btnR: cs.borderTopLeftRadius, well: fs.cornerShape, wellR: fs.borderTopLeftRadius, exp }; });
+      if (m.supports) { assert.equal(m.btn, m.exp.keyShape, "key corner-shape = superellipse(--corner-k): " + JSON.stringify(m)); assert.equal(m.well, m.exp.wellShape, "well corner-shape = superellipse(--corner-k-s): " + JSON.stringify(m)); }
+      assert.equal(m.btnR, m.exp.keyR, "key radius = --key-r-out (family A: --r-card): " + JSON.stringify(m));
+      assert.equal(m.wellR, m.exp.wellR, "focused field = the Soft-lift 18 x --r-k squircle, not the tile (IB-2): " + JSON.stringify(m));
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });

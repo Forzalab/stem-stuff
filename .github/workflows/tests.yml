@@ -2,7 +2,7 @@
 name: tests
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]   # live-ok: a label change must re-run the verdict (VISUAL-PR GATE)
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]   # live-ok: a label or draft-state change must re-run the verdict (VISUAL-PR GATE)
   push:
     branches: [main]
   schedule:
@@ -240,7 +240,7 @@ jobs:
       - if: always()
         run: grep 'fast total' fast.log >>"$GITHUB_STEP_SUMMARY" || true
   webkit:   # WEBKIT-CI (G6.1): ~60% of users are on iPhone, CI is Chromium. PRs that touch client CSS/JS also run a few iPhone-risk specs on WebKit.
-    # Not in `all` yet (report-only until it has a green history); PR events only. No grid probe exists in tests/ yet: add it to WK_SPECS when it lands.
+    # Blocking since Tony Nov 28: a need of `all` (ci-all-verdict.sh WEBKIT); PR events only (skipped elsewhere, `all` accepts that). No grid probe exists in tests/ yet: add it to WK_SPECS when it lands.
     needs: decide
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && !cancelled() && github.event_name == 'pull_request' && needs.decide.outputs.pipe != 'fast'
     runs-on: ubuntu-24.04
@@ -290,6 +290,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
@@ -301,7 +302,7 @@ jobs:
   # the one required check: branch protection wants a check named exactly `all`; green only if plan, unit and every block are
   # AC0.2: never skipped (`if: always()`, every pipe). Fast pipe = red "fast pipe only"; skips only for docs-only / zero-.pw (tools/operations/ci-all-verdict.sh)
   all:
-    needs: [decide, plan, unit, block, live-ok]
+    needs: [decide, plan, unit, block, live-ok, webkit]
     if: always()
     runs-on: ubuntu-24.04
     outputs:
@@ -318,6 +319,7 @@ jobs:
       UNIT: ${{ needs.unit.result }}
       BLOCK: ${{ needs.block.result }}
       LIVE_OK: ${{ needs.live-ok.result }}
+      WEBKIT: ${{ needs.webkit.result }}
       DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
       SKIP_BLOCK: ${{ needs.plan.outputs.skip_block }}
     steps:
@@ -355,7 +357,7 @@ jobs:
     if: always() && (vars.SHIP_MODE == 'pr-green' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (needs.all.outputs.tickets != '' || needs.postdeploy.outputs.tickets != '') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: { issues: write, contents: read }
+    permissions: { issues: write, contents: read, pull-requests: write }   # pull-requests: write = the PR-comment fallback sink (FLAKE-VISIBILITY)
     continue-on-error: true   # never gating: a ticket job failure must not change the run conclusion the ship gate reads
     concurrency: { group: flake-tickets, cancel-in-progress: false }   # one writer at a time (the issue body is read-modify-write)
     steps:
@@ -364,14 +366,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TICKETS: ${{ needs.all.outputs.tickets }},${{ needs.postdeploy.outputs.tickets }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         # CI-ARCH bug (Nov 16): Issues are disabled on this repo, so the gh call fails; a ticket write must never red a run (it gates ship).
         # Fallback = the ticket lands in the job summary + a ::warning:: (the flaky-block-* artifacts keep the names too).
+        # FLAKE-VISIBILITY: the fallback is now a visible sink with no new secret: flake-tickets.md in the job summary + an artifact,
+        # and (PR runs) one deduped comment on the PR that flaked (ci-flake-ticket.mjs --fallback). flake-report.yml lists the top specs weekly.
         run: |
           T="$(tr ',' '\n' <<<"$TICKETS" | grep . | sort -u | paste -sd, -)"
           node tools/operations/ci-flake-ticket.mjs "$T" "$RUN_URL" || {
-            echo "::warning::flake ticket not filed (issues off or API error): $T"
-            { echo "### flake tickets (not filed: issues off)"; tr ',' '\n' <<<"$T" | sed "s|^|- [ ] |; s|\$| ($RUN_URL)|"; } >>"$GITHUB_STEP_SUMMARY"
+            echo "::warning::flake ticket not filed as an issue (issues off or API error): $T"
+            node tools/operations/ci-flake-ticket.mjs --fallback "$T" "$RUN_URL" || { echo "::warning::flake fallback sink failed"; tr ',' '\n' <<<"$T" | sed "s|^|- [ ] |; s|\$| ($RUN_URL)|" >flake-tickets.md; }
+            cat flake-tickets.md >>"$GITHUB_STEP_SUMMARY"
           }
+      - if: always() && hashFiles('flake-tickets.md') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-tickets-${{ github.run_id }}
+          path: flake-tickets.md
+          retention-days: 90
   # P5: the post-deploy verdict. The main push run IS the post-deploy full run. Confirmed red (a spec failed twice) -> dispatch ship.yml
   # mode=rollback to the last-known-good and, when the red covers more than one merge, the culprit matrix. An unjailed flaky spec only files a ticket
   # (the red run keeps the gate strict). A jailed flake or an infra failure (retry.yml reruns it) does nothing.
