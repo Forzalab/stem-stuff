@@ -29,7 +29,7 @@ mkdirSync(BANKS);
 const STARTER = "Why does the torque use sin here?";
 const P = (n, extra) => ({ code: `CALC1_AG${n}`, title: `AG ${n}`, type: "num", answer: "42", body: [{ type: "text", md: `How many students are in the lab (${n})? Say it as a number.` }],
   saccharine: { title: `AG ${n}`, key: "Tick: 42" }, ...extra });
-writeFileSync(join(BANKS, "BANK_AGL.json"), JSON.stringify({ v: 1, problems: [P(1, { starter: STARTER }), P(2, {})] }));
+writeFileSync(join(BANKS, "BANK_AGL.json"), JSON.stringify({ v: 20261022, problems: [P(1, { starter: STARTER }), P(2, {})] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
 await serverUp(BASE);

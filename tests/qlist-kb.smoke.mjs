@@ -22,7 +22,7 @@ const TMP = mkdtempSync(join(tmpdir(), "qlistkb-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 /* 16 rows: more than the phones' list cap (32rem / 60svh), so the list scrolls and a middle row can be centred */
 const CODES = Array.from({ length: 16 }, (_, i) => `CALC1_K${String(i + 1).padStart(2, "0")}`);
-writeFileSync(join(BANKS, "BANK_QK12.json"), JSON.stringify({ v: 1,
+writeFileSync(join(BANKS, "BANK_QK12.json"), JSON.stringify({ v: 20261022,
   problems: CODES.map((c, i) => ({ code: c, type: "num", answer: "2", body: [{ type: "text", md: `Kb ${i + 1}: 1 + 1` }] })) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)],
   { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
