@@ -90,6 +90,14 @@ async function main() {
         await p.waitForFunction(() => [...document.querySelectorAll(".rp-step")].every(s => s.dataset.state === "done"), null, { timeout: 10000 });
         await p.waitForTimeout(400);
       });
+      if (V.name !== "1920") {   // FIG-DRAW-IN focus pull (cluck-draw-focus): a Cluck reply's live figure frozen at points of its draw (labs/draw-focus-lab.html ?at=<ms>)
+        for (const t of [500, 1500, 2600, 4000]) {
+          const what = "draw-focus-" + t;
+          try { await p.goto(base + "/client/labs/draw-focus-lab.html?at=" + t, { waitUntil: "load" }); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(1200);
+            await p.screenshot({ path: join(out, `${V.name}-${what}.png`), fullPage: true }); console.log("shot", V.name, what); }
+          catch (e) { fails.push(`${V.name}-${what}: ${e.message.split("\n")[0]}`); console.error("shot FAILED", V.name, what, e.message.split("\n")[0]); }
+        }
+      }
       await ctx.close();
     }
   } finally { await browser.close(); }
