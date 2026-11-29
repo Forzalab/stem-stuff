@@ -23,7 +23,7 @@ const tmp = mkdtempSync(join(tmpdir(), "flight-")), banks = join(tmp, "banks"), 
 mkdirSync(banks); mkdirSync(SHOTS, { recursive: true });
 const SENTINEL = "Zq7xSENTINELwv";
 const txt = md => [{ type: "text", md }];
-writeFileSync(join(banks, "BANK_FLY.json"), JSON.stringify({ v: 1, problems: [
+writeFileSync(join(banks, "BANK_FLY.json"), JSON.stringify({ v: 20261022, problems: [
   { code: "CALC1_FL1", title: "Fl 1", type: "text", answer: "derivative", body: txt("Which word? " + Array(40).fill("Long line. ".repeat(8)).join("\n\n")) },
   { code: "CALC1_FL2", title: "Fl 2", type: "mc", shuffle: false, body: txt("Pick one."), correct: "a", choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })),
     saccharine: { title: "Fl 2", key: "Tick: a", slip: { b: "Two is not one." } } }] }));

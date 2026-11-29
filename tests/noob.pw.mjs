@@ -26,8 +26,8 @@ const ANS = Object.fromEntries(CODES.map((c, i) => [c, String(i + 3)]));
 const item = (c, i) => ({ code: c, type: "num", answer: ANS[c], body: [{ type: "text", md: `Ramp ${i + 1}: 2 + ${i + 1}` }],
   ...(TIER[c] ? { noob: { tier: TIER[c] } } : {}), ...(TIER[c] === 0 ? { saccharine: { dead: true } } : {}) });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 1, problems: CODES.map(item) }));
-writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 1, problems: [1, 2].map(n => ({ code: `CALC1_O0${n}`, type: "num", answer: "1", body: [{ type: "text", md: `Other ${n}` }] })) }));
+writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 20261022, problems: CODES.map(item) }));
+writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 20261022, problems: [1, 2].map(n => ({ code: `CALC1_O0${n}`, type: "num", answer: "1", body: [{ type: "text", md: `Other ${n}` }] })) }));
 
 /* pin the queue's salt (nav.js shown() keeps hist, which deadOpen reads): one whose opener is two dead-easy, so slot 4 (the first review slot) has nothing older to re-show */
 const { qNew, qShow, qAnswer, ramp, rampAnswer } = await import("../client/pure_logic_modules/shuffle.mjs");

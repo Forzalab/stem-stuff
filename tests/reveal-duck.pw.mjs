@@ -22,7 +22,7 @@ mkdirSync(BANKS);
 const num = n => ({ code: `PHYS_RD${n}`, title: `Roll ${n}`, type: "num", answer: "1.38", tol: 0.01, unit: "m/s", how: "Number only, in m/s.", body: [{ type: "text", md: `Roll ${n}: how fast at the bottom?` }],
   wrong: [{ value: "1.636", error: "spin", hint: "QUACK. Spin." }, { value: "0.650", error: "trig", hint: "QUACK. Trig." }], saccharine: { title: `Roll ${n}`, key: "Answer: 1.38", slip: {} } });
 const mc = { code: "PHYS_RDM", title: "Pick", type: "mc", shuffle: false, body: [{ type: "text", md: "Pick one." }], correct: "a", choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })) };
-writeFileSync(join(BANKS, "BANK_RDK.json"), JSON.stringify({ v: 1, problems: [num(1), num(2), mc] }));
+writeFileSync(join(BANKS, "BANK_RDK.json"), JSON.stringify({ v: 20261022, problems: [num(1), num(2), mc] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 let failures = 0;

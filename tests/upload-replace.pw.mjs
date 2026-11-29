@@ -24,9 +24,9 @@ const SHOTS = process.argv[3] || "";
 const TMP = mkdtempSync(join(tmpdir(), "upreplace-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 const num = (code, answer, md) => ({ code, type: "num", answer, body: [{ type: "text", md }] });
-const file = (name, problems) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 1, problems })) });
+const file = (name, problems) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 20261022, problems })) });
 /* hosted: two questions the server has (a bank file is the only place serve.py reads them from here) */
-writeFileSync(join(BANKS, "BANK_HOST.json"), JSON.stringify({ v: 1, problems: [num("PHYS_H01", "2", "HOSTED-ONE: 1 + 1"), num("PHYS_H02", "3", "HOSTED-TWO: 1 + 2")] }));
+writeFileSync(join(BANKS, "BANK_HOST.json"), JSON.stringify({ v: 20261022, problems: [num("PHYS_H01", "2", "HOSTED-ONE: 1 + 1"), num("PHYS_H02", "3", "HOSTED-TWO: 1 + 2")] }));
 
 const A = ["CALC1_ZA1", "CALC1_ZA2", "CALC1_ZA3"].map((c, i) => num(c, "2", `Alpha ${i + 1} old: 1 + 1`));
 const B = ["CALC1_ZB1", "CALC1_ZB2", "CALC1_ZB3"].map((c, i) => num(c, "2", `Beta ${i + 1}: 1 + 1`));

@@ -44,7 +44,7 @@ const ITEMS = [
   { code: "CALC1_DV7", type: "num", answer: "5", tol: 0.01, welcome: true, noob: { tier: 1 }, body: txt("What is $2+3$?"), repair: WELCOME_LADDER }
 ];
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_DRAW.json"), JSON.stringify({ v: 1, problems: ITEMS }));
+writeFileSync(join(BANKS, "BANK_DRAW.json"), JSON.stringify({ v: 20261022, problems: ITEMS }));
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_DRAW",
   STEM_FRONT_TITLE: "Draw", STEM_TODAY: "2026-11-03", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });

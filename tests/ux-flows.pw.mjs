@@ -43,20 +43,20 @@ const row = (id, md) => ({ id, md });
 const abcd = () => ["one", "two", "three", "four"].map((md, i) => row("abcd"[i], md));
 const q5 = n => ({ code: `CALC1_W0${n}`, type: "mc", shuffle: false, body: [{ type: "text", md: `Five ${n}: pick a.` }], correct: "a",
   choices: ["one", "two", "three"].map((md, i) => row("abc"[i], md)) });
-writeFileSync(join(banks, "BANK_QW5.json"), JSON.stringify({ v: 1, problems: [1, 2, 3, 4, 5].map(q5) }));
+writeFileSync(join(banks, "BANK_QW5.json"), JSON.stringify({ v: 20261022, problems: [1, 2, 3, 4, 5].map(q5) }));
 /* a sugar question with a layer: Cluck, rewards, a title. correct a; b and c have hints. */
 const real = (code, n, x = {}) => ({ code, type: "mc", shuffle: false, body: [{ type: "text", md: `Real ${n}: pick a.` }], choices: abcd(), correct: "a",
   wrong: [{ choice: "b", hint: "QUACK. Not b." }, { choice: "c", hint: "QUACK. Not c." }],
   saccharine: { title: `Practice Exam 2, Question ${n}`, key: "Use: $F = ma$\nAnswer: a", slip: { b: "b slip", c: "c slip" }, ...(x.sg || {}) } });
 const UXS = Array.from({ length: 12 }, (_, i) => real(`CALC1_UX${String(i + 1).padStart(2, "0")}`, i + 1, i === 2 ? { sg: { part: ["WE_THM"] } } : {}));
-writeFileSync(join(banks, "BANK_UXS.json"), JSON.stringify({ v: 1, problems: UXS }));
+writeFileSync(join(banks, "BANK_UXS.json"), JSON.stringify({ v: 20261022, problems: UXS }));
 writeFileSync(join(banks, "formula-sheet.json"), JSON.stringify({ v: 1, groups: [{ name: "Work and Energy", rows: [{ id: "WE_THM", tex: "W_{net} = \\Delta K" }] }] }));
 /* a snack with an original and its worked solution (rewards.pw.mjs shape): the "See reference solution" fold */
 const SOL = ["Use: $F = kx$", "$F = 2 \\cdot 3 = 6$ N", "Answer: 6 N"];
 const snack = (code, before, q) => ({ ...real(code, 9), sugar_only: true, body: [{ type: "text", md: "Snack: $k = 4\\ \\text{N/m}$, pick a." }],
   saccharine: { title: `Practice Exam 2, Question ${q}: k changed`, key: "Use: a", snack: true, before,
     original: { q, body: [{ type: "text", md: "Snack: $k = 2\\ \\text{N/m}$, pick a." }], solution: SOL } } });
-writeFileSync(join(banks, "BANK_UXK.json"), JSON.stringify({ v: 1, problems: [real("CALC1_UK1", 1), snack("CALC1_UKS", "CALC1_UK1", 7)] }));
+writeFileSync(join(banks, "BANK_UXK.json"), JSON.stringify({ v: 20261022, problems: [real("CALC1_UK1", 1), snack("CALC1_UKS", "CALC1_UK1", 7)] }));
 /* F (#97): split_alone parent with its own row titles + a plain split parent (True/False rows), easy.pw.mjs P.split shape */
 const SPLIT = {
   alone: { code: "CALC1_SA1", title: "Parent title", type: "mc", pick: "all", shuffle: false,
@@ -71,17 +71,17 @@ const SPLIT = {
       { sub: "CALC1_SP1A", stem: "True or false: first.", answer: "true", slip: "First is true." },
       { sub: "CALC1_SP1B", stem: "True or false: second.", answer: "false", slip: "Second is false." }] } },
 };
-writeFileSync(join(banks, "BANK_SPL.json"), JSON.stringify({ v: 1, problems: [SPLIT.alone, SPLIT.plain] }));
+writeFileSync(join(banks, "BANK_SPL.json"), JSON.stringify({ v: 20261022, problems: [SPLIT.alone, SPLIT.plain] }));
 const CA1 = { code: "CALC1_CA1", type: "mc", pick: "all", shuffle: false, body: [{ type: "text", md: "Which are even?" }],
   choices: [row("a", "two"), row("b", "three"), row("c", "four")], correct: ["a", "c"],
   wrong: [{ choice: "b", hint: "QUACK. 3 is odd." }], miss: "QUACK. Missing one.", saccharine: { title: "Fixture choose-all", key: "Tick: a, c", slip: { b: "3 is odd." } } };
 /* multi-part (done.pw.mjs CALC1_D08), choose-all, a free-form number */
-writeFileSync(join(banks, "BANK_MLT.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_D08", type: "multi", body: [{ type: "text", md: "Multi" }],
+writeFileSync(join(banks, "BANK_MLT.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_D08", type: "multi", body: [{ type: "text", md: "Multi" }],
   parts: [{ type: "num", answer: "1", prompt: "one" }, { type: "num", answer: "2", prompt: "two", wrong: [{ match: "3", hint: "HINT-D08b" }] }] },
   CA1, { code: "CALC1_N01", type: "num", answer: "13", body: [{ type: "text", md: "A free-form number: type 13." }] }] }));
 /* an upload (a student's problems.json) */
 const UPLOAD = join(tmp, "problems.json");
-writeFileSync(UPLOAD, JSON.stringify({ v: 1, problems: [1, 2, 3].map(n => ({ ...q5(n), code: `CALC1_U0${n}`, body: [{ type: "text", md: `Upload ${n}: pick a.` }] })) }));
+writeFileSync(UPLOAD, JSON.stringify({ v: 20261022, problems: [1, 2, 3].map(n => ({ ...q5(n), code: `CALC1_U0${n}`, body: [{ type: "text", md: `Upload ${n}: pick a.` }] })) }));
 
 /* serve.py on a free port (tests/queue-walk.pw.mjs bootstrap; stdio ignored = non-TTY, so the Q4 guard never prompts). Killed by its own handle only. */
 const serve = (root, port, tag) => spawn("python3", [join(root, "server", "http_server", "serve.py"), String(port)], { cwd: root,

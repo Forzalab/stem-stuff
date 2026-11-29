@@ -24,7 +24,7 @@ const sac = title => ({ title, key: "Use: a\nAnswer: a", slip: { b: "b slip" } }
 const num = (code, answer, unit, extra = {}) => ({ code, type: "num", body: [{ type: "text", md: `${code}: type ${answer}.` }], answer,
   ...(unit != null ? { unit } : {}), nudge: "QUACK. Try again.", saccharine: sac(code), ...extra });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_UN1.json"), JSON.stringify({ v: 1, problems: [
+writeFileSync(join(BANKS, "BANK_UN1.json"), JSON.stringify({ v: 20261022, problems: [
   num("PHYS_U01", "2.02", "m/s^2", { twist: true }),
   num("PHYS_U02", "3.5", ""),
   num("PHYS_U03", "7", null),

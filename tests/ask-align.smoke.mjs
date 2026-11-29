@@ -19,7 +19,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), PORT = +(proce
 const SHOTS = process.argv[3] || ""; if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TRIES = join(mkdtempSync(join(tmpdir(), "askal-")), "tries.json");
 const P = (code, md) => ({ code, type: "num", answer: "42", tol: 0.01, wish: true, how: "Number only.", body: [{ type: "text", md }] });
-const FILE = { v: 1, problems: [P("PSY_T61", "What is six times seven? Say it as a number."), P("PSY_T62", "What is six times eight? Say it as a number.")] };
+const FILE = { v: 20261022, problems: [P("PSY_T61", "What is six times seven? Say it as a number."), P("PSY_T62", "What is six times eight? Say it as a number.")] };
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_TRIES: TRIES, STEM_TODAY: "2026-10-23" }, stdio: "ignore" });
 await serverUp(BASE);
 let fails = 0;

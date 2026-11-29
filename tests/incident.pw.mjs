@@ -23,7 +23,7 @@ const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8877", BAS
 const tmp = mkdtempSync(join(tmpdir(), "inc-")), banks = join(tmp, "banks"), SHOTS = process.argv[3] || tmp;
 mkdirSync(banks); mkdirSync(SHOTS, { recursive: true });
 const txt = md => [{ type: "text", md }];
-writeFileSync(join(banks, "BANK_INC.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_INC1", title: "Inc 1", type: "mc", shuffle: false,
+writeFileSync(join(banks, "BANK_INC.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_INC1", title: "Inc 1", type: "mc", shuffle: false,
   body: txt("Pick one."), correct: "a", choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })),
   saccharine: { title: "Inc 1", key: "Tick: a", slip: { b: "Two is not one." } } }] }));
 /* a stub OpenRouter: out of credit (402) when `broke`, else a short reply */

@@ -29,7 +29,7 @@ const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8896", BAS
 const TMP = mkdtempSync(join(tmpdir(), "sendmorph-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 const txt = md => [{ type: "text", md }];
-writeFileSync(join(BANKS, "BANK_SMR.json"), JSON.stringify({ v: 1, problems: [{
+writeFileSync(join(BANKS, "BANK_SMR.json"), JSON.stringify({ v: 20261022, problems: [{
   code: "CALC1_SM1", title: "Send morph", type: "num", answer: "42", body: txt("How many students are in the lab? Say it as a number."),
   saccharine: { title: "Send morph", key: "Tick: 42" } }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_BANKS: BANKS,

@@ -24,7 +24,7 @@ const ITEMS = [["PHYS_MQ3", "X3 Q3 third, practice"], ["PHYS_OQ1", "Quiz 11 Q1: 
   ["PHYS_WQ1", "X3 Q1 twin first numbers"], ["PHYS_MQ2", "X3 Q2 second, practice"], ["PHYS_DQ1", "Warm-up one"], ["PHYS_DQ2", "Warm-up two"]];
 const ANS = Object.fromEntries(ITEMS.map(([c], i) => [c, String(i + 3)]));
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_P3X.json"), JSON.stringify({ v: 1, problems: ITEMS.map(([code, title], i) => ({ code, title, type: "num", answer: ANS[code],
+writeFileSync(join(BANKS, "BANK_P3X.json"), JSON.stringify({ v: 20261022, problems: ITEMS.map(([code, title], i) => ({ code, title, type: "num", answer: ANS[code],
   nudge: "Check the units of your answer.", body: [{ type: "text", md: `${title}: 2 + ${i + 1}` }], ...(/^PHYS_DQ/.test(code) ? { saccharine: { dead: true } } : {}) })) }));
 /* the queue salt pinned to one whose opener is TWO dead-easy (shuffle.mjs deadOpen): "/" opens on a dead-easy (never on X3 Q1, so ?mock=1
    must navigate after app.js's first load), and the mock's first Next must beat the opener's second dead-easy */

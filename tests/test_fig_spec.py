@@ -33,7 +33,7 @@ class FigSpec(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         for name, items in (("BANK_P3X", ITEMS), ("BANK_ZZZ", [item("PHYS_TB1", "diver in a pool", "A diver floats. Find the buoyant force.")])):
             with open(os.path.join(self.d, name + ".json"), "w") as f:
-                json.dump({"v": 1, "problems": items}, f)
+                json.dump({"v": 20261022, "problems": items}, f)
         self.ps = [mock.patch.object(serve, "BANKS", self.d), mock.patch.dict(os.environ, {"CLUCK_FIG_SPEC": "p3x"})]
         for p in self.ps:
             p.start()

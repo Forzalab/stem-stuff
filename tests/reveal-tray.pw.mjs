@@ -31,7 +31,7 @@ const PROBS = [1, 2].map(n => ({ code: `PHYS_RT${n}`, title: `Roll ${n}`, type: 
   wrong: [{ value: "1.636", error: "spin", hint: "QUACK. A rolling ball also spins. Where is the rotational kinetic energy?" }, { value: "0.650", error: "trig", hint: "QUACK. Height along a slope uses which trig function?" }],
   saccharine: { title: `Roll ${n}`, key: "Use: energy with spin\nAnswer: 1.38", slip: { "1.636": "Left out the spin." } }, ...(n === 2 ? { twist: true } : {}) }));
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_RTR.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(BANKS, "BANK_RTR.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const stub = createServer(async (req, res) => {                              // a stub OpenRouter (the tray needs a live Cluck), as cluck-v2
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }

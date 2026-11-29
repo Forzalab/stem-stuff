@@ -25,8 +25,8 @@ const welcome = { code: "PHYS_PWQ1", type: "num", answer: "4", form: "8/2", tol:
   body: [{ type: "text", md: "Pressure of $8\\ \\text{N}$ over $2\\ \\text{m}^2$, in $\\text{Pa}$." }],
   repair: { steps: [{ id: "answer", label: "Final answer", kind: "num" }] } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_P3X.json"), JSON.stringify({ v: 1, problems: [welcome, num("PHYS_PA1", 1), num("PHYS_PA2", 2)] }));
-writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 1, problems: [num("OTH_W01", 1)] }));
+writeFileSync(join(BANKS, "BANK_P3X.json"), JSON.stringify({ v: 20261022, problems: [welcome, num("PHYS_PA1", 1), num("PHYS_PA2", 2)] }));
+writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 20261022, problems: [num("OTH_W01", 1)] }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_P3X", STEM_FRONT_TITLE: "Exam 3",
   STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json"), STEM_CRAM: CRAM }, stdio: "ignore" });

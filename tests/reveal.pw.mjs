@@ -24,7 +24,7 @@ const mc = (code, n, choices) => ({ code, type: "mc", shuffle: false, body: [{ t
   choices: choices.map((md, i) => ({ id: "abcde"[i], md })), correct: "a",
   wrong: [{ choice: "b", hint: "QUACK. Not b." }, { choice: "c", hint: "QUACK. Not c." }], saccharine: sac(`Question ${n}`) });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_RV12.json"), JSON.stringify({ v: 1, problems: [
+writeFileSync(join(BANKS, "BANK_RV12.json"), JSON.stringify({ v: 20261022, problems: [
   mc("CALC1_V01", 1, ["one", "two", "three"]),
   { code: "CALC1_V02", type: "num", body: [{ type: "text", md: "Q2: type 2.02." }], answer: "2.02", nudge: "QUACK. Try again.", saccharine: sac("Question 2") },
   mc("CALC1_V03", 3, ["one", "two"]),

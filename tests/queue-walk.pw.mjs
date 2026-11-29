@@ -30,7 +30,7 @@ if (!/^https?:/.test(ARG)) {
   for (const f of readdirSync(BANKS)) if (/^BANK_\w+\.json$/.test(f)) symlinkSync(join(BANKS, f), join(banks, f));
   const q5 = n => ({ code: `CALC1_W0${n}`, type: "mc", shuffle: false, body: [{ type: "text", md: `Five ${n}: pick a.` }], correct: "a",
     choices: ["one", "two", "three"].map((md, i) => ({ id: "abc"[i], md })) });
-  writeFileSync(join(banks, "BANK_QW5.json"), JSON.stringify({ v: 1, problems: [1, 2, 3, 4, 5].map(q5) }));
+  writeFileSync(join(banks, "BANK_QW5.json"), JSON.stringify({ v: 20261022, problems: [1, 2, 3, 4, 5].map(q5) }));
   OWN = true;
   srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), ARG], { env: { ...process.env, STEM_BANKS: banks, STEM_FRONT: "BANK_P2X", STEM_FRONT_TITLE: "Exam 2", STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });   // the front bank as it was when this walk was written
   await serverUp(BASE);
