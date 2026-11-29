@@ -4,15 +4,15 @@
    card = --sheet (navy-800); chip = --chip (navy-600); picked chip = --action-fill; ghost (not yet answerable) = the chip step blended into the card; locked others = the card fill, dim text;
    the input is a well (--page + --well). The only outline left is the 2px focus ring. Warm (--help) stays only as the small accents it always was (the pill,
    the Check button): CONTRAST-PORT = dark ink on orange, never light text, and no warm-brown chip on the navy card. No circles (the auto-filled step number is a rounded square). */
-html.ui-v7 .rp, html.ui-v7 section.wl { --rp-bg: var(--cb-well); --rp-edge: color-mix(in srgb, var(--line) 40%, transparent);
-  --rp-tab-x: calc(var(--s5) + 1.25rem + var(--s2)); }   /* LADDER-BG (Tony Nov 26: "darker background"): the card sits on --cb-well (#060b1b, the input well navy) not --sheet; the soft --line 40% ring keeps it apart from --page (1.04:1 alone). --rp-tab-x = the card's s5 padding + the .rp-body indent = the input box's left edge on BOTH ladders */
-html.ui-v7 .rp { background: var(--rp-bg); box-shadow: inset 0 0 0 1px var(--rp-edge); border: 0; border-radius: 16px; padding: var(--s5); }
-html.ui-v7 section.wl { background: var(--rp-bg); box-shadow: inset 0 0 0 1px var(--rp-edge); border: 0; border-radius: 16px; padding: var(--s5); padding-top: calc(var(--s5) + 10px); }
+html.ui-v7 .rp, html.ui-v7 section.wl { --rp-bg: color-mix(in oklab, var(--cb-well) 40%, var(--card));
+  --rp-tab-x: calc(var(--s5) + 1.25rem + var(--s2)); }   /* LADDER-BG (Tony Nov 26: "darker background"; Nov 28: "no border"): the card sits on --rp-bg, 40% input-well navy over --card (a step lighter than the old --cb-well so it separates from --page with NO edge), lifted by the soft --lift-drop shadow; the 1px --line ring is gone. --rp-tab-x = the card's s5 padding + the .rp-body indent = the input box's left edge on BOTH ladders */
+html.ui-v7 .rp { background: var(--rp-bg); box-shadow: var(--lift-drop); border: 0; border-radius: 16px; padding: var(--s5); }
+html.ui-v7 section.wl { background: var(--rp-bg); box-shadow: var(--lift-drop); border: 0; border-radius: 16px; padding: var(--s5); }   /* same box as .rp: the welcome card and the ladder card differ by colour tokens only (Tony Nov 28) */
 html.ui-v7 section.wl .rp { background: none; box-shadow: none; padding: 0; border-radius: 0; }
 html.ui-v7 .rp .rp-step { border-top: 0; padding: var(--s3) 0; }          /* the divider rules go: more room between steps instead (one rule for both ladders) */
 html.ui-v7 .rp-n[data-auto] { border-radius: 8px; }
 /* typescale: ladder leading on the 4px grid (16/20) so the docked toast fits 360x640 */
-html.ui-v7 .rp { line-height: 20px; }
+html.ui-v7 :is(.rp, section.wl) { line-height: 20px; }
 
 /* chips: a fill step on the card, no edge */
 html.ui-v7 .rp .rp-chip { border: 0; border-radius: 12px; background: var(--chip); color: var(--ink); }
@@ -26,7 +26,7 @@ html.ui-v7 .rp .rp-locked .rp-chip.rp-picked { border: 0; background: var(--acti
 html.ui-v7 .rp .rp-locked .rp-in { border: 0; color: var(--ink); }
 
 /* the Final answer input: a recessed well, no edge; the 2px focus ring is the only outline */
-html.ui-v7 .rp .rp-in { border: 0; border-radius: 12px; background: var(--page); box-shadow: var(--well), inset 0 0 0 1px var(--rp-edge); color: var(--ink); }
+html.ui-v7 .rp .rp-in { border: 0; border-radius: 12px; background: var(--page); box-shadow: var(--well); color: var(--ink); }
 html.ui-v7 .rp .rp-in:focus { border: 0; box-shadow: var(--well); outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 
 /* Check / Next: no edge; on the warm welcome sheet they stay --help-ink on --help (7.67:1, welcome.css), elsewhere --action */
@@ -61,7 +61,7 @@ html.ui-v7 .hintcard-t { min-width: 0; }
    FONT-SPLIT: the card's intro line is the shared orange tab (.rp-tab, welcome.css: --help-ink on --help, the duck) on BOTH ladders now; everything else is Atkinson Hyperlegible Next
    (--font) on the 1.25 scale: body / labels / chips / buttons / unit --fs-0 16, meta (why:) --fs--1 12.8. Numbers tabular, lines balance / pretty so no one-word widow.
    (the sheet is #0d142a here; --action-on 9.8:1, --ink 17.0:1, --muted 9.1:1, dark ink on --action 8.3:1: AA text everywhere.) */
-html.ui-v7 .rp { font-family: var(--font); font-size: var(--fs-0); }
+html.ui-v7 :is(.rp, section.wl) { font-family: var(--font); font-size: var(--fs-0); }
 html.ui-v7 .rp .rp-line em { font-weight: 400; }                                  /* the *action* aside keeps its italic, lighter than the line it leads */
 html.ui-v7 .rp :is(.rp-label, .rp-ask, .rp-q, .rp-val, .rp-miss, .rp-done, .rp-later) { text-wrap: pretty; }
 html.ui-v7 .rp .rp-n { font-variant-numeric: tabular-nums; }
@@ -77,10 +77,10 @@ html.ui-v7 .rp .rp-step[data-state="active"] .rp-label { font-weight: var(--w-em
 html.ui-v7 .rp .rp-num { flex-wrap: nowrap; gap: 13.5px; align-items: center; }
 html.ui-v7 .rp .rp-check { --key-g-arrow: path("M5 12 L8.5 12 L12 12 L15.5 12 L19 12 M13 6 L16 9 L19 12 L16 15 L13 18");
   --key-g-spin: path("M12 4.5 L16.57 6.05 L19.24 10.06 L18.93 14.87 L15.75 18.5 M12 19.5 L7.43 17.95 L4.76 13.94 L5.07 9.13 L8.25 5.5");
-  display: grid; place-items: center; flex: none; width: 60px; height: 60px; min-width: 60px; min-height: 60px; margin: 0; padding: 0; border: 0;
-  border-radius: calc(18px * var(--r-k)); background: var(--chip); color: var(--ink); box-shadow: none;
+  display: grid; place-items: center; flex: none; width: 3.75rem; height: 3.75rem; min-width: 3.75rem; min-height: 3.75rem; margin: 0; padding: 0; border: 0;
+  border-radius: calc(1.125rem * var(--r-k)); background: var(--chip); color: var(--ink); box-shadow: none;
   transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), color 200ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms cubic-bezier(0.2, 0, 0, 1), transform 120ms ease-out; }
-@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-check { corner-shape: superellipse(1.52); } }
+@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-check { corner-shape: superellipse(var(--corner-k-s)); } }
 html.ui-v7 .rp .rp-check .ib1-go { display: block; width: 24px; height: 24px; overflow: visible; }
 html.ui-v7 .rp .rp-check .ib1-go path { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; d: var(--key-g-arrow); transition: d 200ms cubic-bezier(0.2, 0, 0, 1); }
 html.ui-v7 .rp .rp-check .rp-check-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -120,9 +120,9 @@ html.ui-v7 .rp .rp-step[data-state] .rp-val { color: var(--correct-on); }
    Focus = the 75% --action edge (no lift). The input itself is bare (no fill, edge, ring). */
 html.ui-v7 .rp .rp-field { --ans-field: color-mix(in oklab, var(--cb-well, #060b1b) 60%, var(--page)); --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);
   --ib-well: inset 0 2px 5px rgb(0 0 0 / .5);
-  display: flex; align-items: baseline; gap: 8px; box-sizing: border-box; flex: 0 1 16rem; min-width: 0; height: 60px; padding: 0 17.5px; background: var(--ans-field);
-  border: 0; border-radius: calc(18px * var(--r-k)); box-shadow: var(--ib-well); }   /* SHIPPED-KEY design review: no thin resting edge, no lit bottom lip */
-@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-field { corner-shape: superellipse(1.52); } }
+  display: flex; align-items: baseline; gap: .5rem; box-sizing: border-box; flex: 0 1 16rem; min-width: 0; height: 3.75rem; padding: 0 1.09375rem; background: var(--ans-field);
+  border: 0; border-radius: calc(1.125rem * var(--r-k)); box-shadow: var(--ib-well); }   /* SHIPPED-KEY design review: no thin resting edge, no lit bottom lip */
+@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-field { corner-shape: superellipse(var(--corner-k-s)); } }
 html.ui-v7 .rp .rp-field:focus-within { border: 0; box-shadow: var(--ib-well), 0 0 0 2px color-mix(in srgb, var(--action) 75%, transparent); }
 html.ui-v7 .rp .rp-field > .rp-in.rp-in { flex: 1 1 auto; min-width: 0; width: auto; height: 54px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: 0;
   font-family: var(--font-input); font-size: var(--fs-2); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -133,7 +133,25 @@ html.ui-v7 .rp .rp-field > .rp-unit { flex: none; font: 400 var(--fs-0)/1 var(--
    viewport the step rows give back 8px each (12 -> 8 vertical padding) instead of the field shrinking away from the typed box, and the card's top padding gives 8px more (the measured
    docked-toast slot at 360x640 had 0px to spare: one CI font metric taller and the toast had no place at all). */
 @media (max-height: 700px) {
-  html.ui-v7 .rp { padding-top: calc(var(--s5) - 8px); }
-  html.ui-v7 section.wl { padding-top: calc(var(--s5) + 2px); }
+  html.ui-v7 :is(.rp, section.wl) { padding-top: calc(var(--s5) - 8px); }
   html.ui-v7 .rp .rp-step { padding: var(--s2) 0; }
 }
+
+/* LADDER-SCALE (Tony Nov 28, #778 item 8; item 7 "so many borders": one separation cue only, the soft shadow on the card, no ring / dividers / chip lines).
+   a) the orange tab was tight: more inner room (6 / 14 / 6 / 10) and a smaller word (14px, was the 16px body step).
+   c) the content reads a little larger than the tab: on desktop (>= 900px, the side-column layout) the ladder body, chips and keys take 18px / 24px (rem: ZOOM-C scales them),
+      chips 48 high. Phones keep 16 / 20 (LADDER-SHORT needs the docked-toast room at 360x640). */
+html.ui-v7 .rp-tab { gap: .375rem; padding: .375rem .875rem .375rem .625rem; font-size: .875rem; line-height: 1.25rem; }
+html.ui-v7 .rp-tab .wl-duck { width: 1.125rem; height: 1.125rem; }
+@media (min-width: 900px) {
+  html.ui-v7 :is(.rp, section.wl) { font-size: 1.125rem; line-height: 1.5rem; }
+  html.ui-v7 .rp :is(.rp-chip, .rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
+  html.ui-v7 .rp .rp-chip, html.ui-v7 .rp .rp-val, html.ui-v7 .rp .rp-wrong { min-height: 3rem; }
+}
+
+/* WELCOME = LADDER (Tony Nov 28: "the welcome card and the ladder card differ ONLY by colouring"): the welcome-only layout rules of welcome.css are shared by both cards, the
+   chip / tab / pill sizing is the .rp block above (section.wl wraps an .rp), the card box is one rule. Hanging step marker (the ▸ left of the number, numbers stay in one column),
+   one head wrap rule. The duck in the tab is the same #i-duck sprite symbol (labs inline it). */
+html.ui-v7 :is(.rp, section.wl) .rp-n { position: relative; }
+html.ui-v7 :is(.rp, section.wl) .rp-step[data-state="active"] .rp-n::before { position: absolute; right: 100%; margin-right: 2px; }
+html.ui-v7 :is(.rp, section.wl) .rp-head { flex-wrap: wrap; }
