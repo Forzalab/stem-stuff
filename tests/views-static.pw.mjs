@@ -28,7 +28,7 @@ const FIX = JSON.parse(readFileSync(join(ROOT, "tests/fixtures/livefig.json"), "
 const TMP = mkdtempSync(join(tmpdir(), "views-static-")), BANKS = join(TMP, "banks");
 const P = { ...FIX.problem, code: "CALC1_VS1", shuffle: false, saccharine: { ...FIX.problem.saccharine, title: "Rough ramp" } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_VS1.json"), JSON.stringify({ v: 1, problems: [P] }));
+writeFileSync(join(BANKS, "BANK_VS1.json"), JSON.stringify({ v: 20261022, problems: [P] }));
 
 const GEO = 'root = View([ramp])\nramp = Geometry("A 0,0; B 4,0; C 4,2.3; P 2,1.15", ["seg(A,B)", "seg(B,C)", "seg(C,A)", "right(B,A,C)", "angle(A,B,C,30°)", "dim(A,C,1.2 m)", "arrow(P,C,push)"], "The ramp at 30 degrees, the push up it.")';
 const TABLE = 'root = View([t])\nt = Table(["step", "you", "the fix"], [["friction", "added", "taken away"], ["spring", "x", "x squared"]])';

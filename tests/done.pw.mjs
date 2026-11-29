@@ -29,7 +29,7 @@ async function stop() { if (!srv) return; const s = srv; srv = null; s.kill(); a
 const restart = async () => { await stop(); await start(); };
 
 const num = (code, answer, md, wrong) => ({ code, type: "num", answer, body: [{ type: "text", md }], ...(wrong ? { wrong } : {}) });
-const BANK = { v: 1, problems: [
+const BANK = { v: 20261022, problems: [
   num("CALC1_D01", "2", "Fresh: 1 + 1"),
   num("CALC1_D02", "3", "One X: 1 + 2", [{ match: "4", hint: "HINT-D02 you added one too many", error: "arith" }]),
   num("CALC1_D03", "4", "XX: 2 + 2"),

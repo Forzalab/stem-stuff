@@ -32,7 +32,7 @@ const multi = { code: "PHYS_FP4", title: "Two counts", type: "multi", how: "Two 
   parts: [{ prompt: "How many are in $A \\cup B$?", type: "num", answer: "14", unit: "", tol: 0.0001 }, { prompt: "How many are in exactly one set?", type: "num", answer: "11", unit: "", tol: 0.0001 }],
   saccharine: { title: "Two counts", key: "Use: inclusion-exclusion\nAnswer: 14, 11" } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_CBT.json"), JSON.stringify({ v: 1, problems: [roll, mcq, multi] }));
+writeFileSync(join(BANKS, "BANK_CBT.json"), JSON.stringify({ v: 20261022, problems: [roll, mcq, multi] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }

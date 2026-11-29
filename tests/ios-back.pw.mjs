@@ -21,7 +21,7 @@ const TMP = mkdtempSync(join(tmpdir(), "iosback-")), BANKS = join(TMP, "banks");
 const num = (code, answer, md) => ({ code, type: "num", answer, body: [{ type: "text", md }] });
 const CODES = ["CALC1_N01", "CALC1_N02", "CALC1_N03", "CALC1_N04"];
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_IB12.json"), JSON.stringify({ v: 1, problems: CODES.map((c, i) => num(c, String(i + 2), `Back ${i + 1}: 1 + ${i + 1}`)) }));
+writeFileSync(join(BANKS, "BANK_IB12.json"), JSON.stringify({ v: 20261022, problems: CODES.map((c, i) => num(c, String(i + 2), `Back ${i + 1}: 1 + ${i + 1}`)) }));
 
 const { qFresh } = await import("../client/pure_logic_modules/shuffle.mjs");   // pin the queue's salt so Next plays file order
 const SEED = Array.from({ length: 2000 }, (_, i) => "k" + i).find(s => qFresh(CODES, s).every((c, i) => c === CODES[i]));

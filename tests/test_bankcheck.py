@@ -22,8 +22,8 @@ import bankcheck  # noqa: E402
 import serve  # noqa: E402
 
 BANKCHECK = os.path.join(paths.tool("bank_tools"), "bankcheck.py")
-SUNSET = serve.SUNSET.isoformat()
-BEFORE = (serve.SUNSET - datetime.timedelta(days=1)).isoformat()
+CUTOFF = datetime.date(serve.CUTOFF // 10000, serve.CUTOFF // 100 % 100, serve.CUTOFF % 100)   # the Version table's newest row
+BEFORE = (CUTOFF - datetime.timedelta(days=1)).isoformat()
 # a problem the schema accepts: code shape PREFIX_XXXX, a num with an answer
 GOOD = {"code": "PSY6_A001", "type": "num", "answer": "4", "body": [{"type": "text", "md": "2 + 2"}]}
 
@@ -36,8 +36,8 @@ def _p(**kw):
 ROWS = [
     ("bad name", "BANK_PSY6TOOLONG.json", {"v": 20261022, "problems": [GOOD]}, None, ("fail", ["B-NAME"])),
     ("broken json", "BANK_PSY6.json", "{ not json", None, ("fail", ["B-JSON"])),
-    ("v1 at sunset", "BANK_PSY6.json", {"v": 1, "problems": [GOOD]}, SUNSET, ("fail", ["B-VER"])),
-    ("v1 one day before", "BANK_PSY6.json", {"v": 1, "problems": [GOOD]}, BEFORE, ("warn", ["B-VER"])),
+    ("v1 at cutoff", "BANK_PSY6.json", {"v": 1, "problems": [GOOD]}, CUTOFF.isoformat(), ("fail", ["B-VER"])),
+    ("v1 one day before", "BANK_PSY6.json", {"v": 1, "problems": [GOOD]}, BEFORE, ("fail", ["B-VER"])),
     ("empty", "BANK_PSY6.json", {"v": 20261022, "problems": []}, None, ("fail", ["B-EMPTY"])),
     ("all hidden", "BANK_PSY6.json", {"v": 20261022, "problems": [_p(saccharine={"hide": True})]}, None, ("fail", ["B-HIDDEN"])),
     ("num without answer", "BANK_PSY6.json", {"v": 20261022, "problems": [{k: v for k, v in GOOD.items() if k != "answer"}]}, None,

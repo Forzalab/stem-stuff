@@ -20,7 +20,7 @@ const num = (code, n) => ({ code, type: "num", answer: String(n + 2), body: [{ t
 const welcome = { code: "PHYS_TC1", type: "num", answer: "4", form: "8/2", tol: 0.01, welcome: true, noob: { tier: 1 }, saccharine: { title: "Piston", key: "Use: P = F/A\nAnswer: 4", slip: {} },
   body: [{ type: "text", md: "A $2\\ \\text{m}$ wide piston carries $8\\ \\text{N}$ over $2\\ \\text{m}^2$. Find the pressure, in $\\text{Pa}$." }],
   repair: { steps: [{ id: "answer", label: "Final answer", kind: "num" }] } };
-writeFileSync(join(BANKS, "BANK_FHT.json"), JSON.stringify({ v: 1, problems: [welcome, ...Array.from({ length: 12 }, (_, i) => num("PHYS_TC" + (i + 2), i + 1))] }));
+writeFileSync(join(BANKS, "BANK_FHT.json"), JSON.stringify({ v: 20261022, problems: [welcome, ...Array.from({ length: 12 }, (_, i) => num("PHYS_TC" + (i + 2), i + 1))] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_FHT", STEM_FRONT_TITLE: "Exam 3", STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });

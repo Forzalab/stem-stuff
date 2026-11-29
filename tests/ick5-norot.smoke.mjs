@@ -24,7 +24,7 @@ const PORT = +(process.argv[2] || 8867), BASE = `http://127.0.0.1:${PORT}`;
 const TRIES = join(mkdtempSync(join(tmpdir(), "ick5-norot-")), "tries.json");
 /* one sugar problem with a wish layer: stemBrainrotWanted() is sugar + wish, so brainrot wants to mount (desktop: the dock;
    phone before ICK5: the 44x96 stashed handle) */
-const FILE = { v: 1, problems: [{ code: "CSCI26_U01", title: "Practice, Question 1", type: "mc", how: "Pick one", wish: true, shuffle: false,
+const FILE = { v: 20261022, problems: [{ code: "CSCI26_U01", title: "Practice, Question 1", type: "mc", how: "Pick one", wish: true, shuffle: false,
   body: [{ type: "text", md: "Which number is even?" }],
   choices: ["2", "3", "4", "5"].map((md, i) => ({ id: "abcd"[i], md })), correct: ["a"] }] };
 

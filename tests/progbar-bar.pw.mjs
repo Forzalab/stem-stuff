@@ -24,7 +24,7 @@ const real = (code, n) => ({ code, type: "mc", shuffle: false, body: [{ type: "t
 const multi = code => ({ code, type: "multi", body: [{ type: "text", md: "Two parts." }], saccharine: sac(9),
   parts: [{ type: "num", answer: "1", prompt: "one" }, { type: "num", answer: "2", prompt: "two" }] });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_PB1.json"), JSON.stringify({ v: 1, problems: [1, 2, 3, 4, 5].map(n => real("CALC1_P0" + n, n)).concat([multi("CALC1_PM1")]) }));
+writeFileSync(join(BANKS, "BANK_PB1.json"), JSON.stringify({ v: 20261022, problems: [1, 2, 3, 4, 5].map(n => real("CALC1_P0" + n, n)).concat([multi("CALC1_PM1")]) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 

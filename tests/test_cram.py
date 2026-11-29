@@ -12,7 +12,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ (for paths)
 import paths
 sys.path.insert(0, paths.SERVER_DIR)
-os.environ.setdefault("STEM_TODAY", "2026-11-04")   # v:1 fixture banks load (the runners pin it too)
 os.environ.setdefault("STEM_TRIES", os.path.join(tempfile.mkdtemp(prefix="stem-tries-"), "tries.json"))
 from http_server import serve  # noqa: E402
 
@@ -33,7 +32,7 @@ class Cram(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         for name, codes in (("BANK_P3X", INTEL + ["PHYS_ZZ9", "CALC1_ZZ9"]), ("BANK_ZZZ", ["PHYS_MC4"])):
             with open(os.path.join(self.d, name + ".json"), "w") as f:
-                json.dump({"v": 1, "problems": [item(c) for c in codes]}, f)
+                json.dump({"v": 20261022, "problems": [item(c) for c in codes]}, f)
         self.ps = [mock.patch.object(serve, "BANKS", self.d)]
         for p in self.ps:
             p.start()

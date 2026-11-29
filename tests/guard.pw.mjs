@@ -22,7 +22,7 @@ const tmp = mkdtempSync(join(tmpdir(), "w104-")), banks = join(tmp, "banks");
 mkdirSync(banks);
 const mc = n => ({ code: `CALC1_G4M${n}`, title: `W104 mc ${n}`, type: "mc", shuffle: false, body: [{ type: "text", md: `Mc ${n}: pick one.` }], correct: "a",
   choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })) });
-writeFileSync(join(banks, "BANK_G104.json"), JSON.stringify({ v: 1, problems: [mc(1), mc(2)] }));
+writeFileSync(join(banks, "BANK_G104.json"), JSON.stringify({ v: 20261022, problems: [mc(1), mc(2)] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 let failures = 0;

@@ -31,7 +31,7 @@ const real = (code, n) => ({ code, type: "mc", shuffle: false, body: [{ type: "t
   correct: "a", wrong: [{ choice: "b", hint: "QUACK. Not b." }, { choice: "c", hint: "QUACK. Not c." }],
   saccharine: { title: `Practice Exam 2, Question ${n}`, key: "Use: a\nAnswer: a", slip: { b: "b slip" } } });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_BF12.json"), JSON.stringify({ v: 1, problems: [1, 2, 3, 4, 5, 6].map(n => real(`CALC1_B0${n}`, n)) }));
+writeFileSync(join(BANKS, "BANK_BF12.json"), JSON.stringify({ v: 20261022, problems: [1, 2, 3, 4, 5, 6].map(n => real(`CALC1_B0${n}`, n)) }));
 /* a stub OpenRouter (tests/easy.pw.mjs): Cluck's text in 3 pieces, so the chip shows after a wrong try */
 const parts = ["POOF! Pick a.\n", "Use: a\n", "Answer: a. Egg-cellent."];
 const stub = createServer(async (req, res) => {

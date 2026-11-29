@@ -255,10 +255,9 @@ _profiles = {}                               # bank path -> its "profile" (SCHEM
 _versions = {}                               # bank path -> its "v" (1 or yyyymmdd), 1 when absent
 
 # ---------------- bank versions (SCHEMA.md Version table; docs/design/HANDOFF-slips-v2.md rule 8) ----------------
-# A bank with v < CUTOFF (no v = 1) loads with a banner until SUNSET; from SUNSET on (Pacific date) it does not load, and
-# GET /b/<code>.json carries the same message instead of problems. problems.json (the built-in file) is not a bank: never dropped.
+# A bank with v < CUTOFF (no v = 1) is retired (the sunset is over, Tony Nov 28): it does not load, and
+# GET /b/<code>.json carries a "retired" message instead of problems. problems.json (the built-in file) is not a bank: never dropped.
 CUTOFF = 20261022                            # = slips.CUTOFF: the newest Version-table row
-SUNSET = datetime.date(2026, 11, 5)          # older banks stop loading on this date
 try:
     PT = zoneinfo.ZoneInfo("America/Los_Angeles")
 except zoneinfo.ZoneInfoNotFoundError:       # a host with no tz database: PST all year (at worst an hour late in summer)
@@ -266,8 +265,7 @@ except zoneinfo.ZoneInfoNotFoundError:       # a host with no tz database: PST a
 
 
 def today():
-    """the date the sunset is checked against, in Pacific time (Tony's clock). STEM_TODAY=yyyy-mm-dd pins it (the test runners
-    pin a pre-sunset date so v:1 fixture banks keep loading after the real sunset). Unit tests may also patch serve.today."""
+    """today's date in Pacific time (Tony's clock; the cram clock reads it). STEM_TODAY=yyyy-mm-dd pins it. Unit tests may also patch serve.today."""
     pinned = os.environ.get("STEM_TODAY", "").strip()
     if pinned:
         try:
@@ -278,11 +276,11 @@ def today():
 
 
 def bank_notice(code, v):
-    """(message, dropped) for a bank: ("BANK_X must be updated by 2026-11-05", False) before SUNSET, (..., True) from it;
+    """(message, dropped) for a bank: ("BANK_X is retired: update it to v 20261022 or newer", True) for a bank older than CUTOFF;
     (None, False) for a bank at CUTOFF or newer."""
     if v >= CUTOFF:
         return None, False
-    return f"{code} must be updated by {SUNSET.isoformat()}", today() >= SUNSET
+    return f"{code} is retired: update it to v {CUTOFF} or newer", True
 
 
 def _bank_files():
@@ -1065,8 +1063,7 @@ def front():
 
 def bank_payload(code, sid, mode="sugar", store=None):
     """GET /b/<code>.json ("last" = this browser's last bank): {code, problems, marks, at}; None if there's no such bank.
-    Opening a bank makes it this browser's last one (docs/design/BANK.md). An old bank (bank_notice) adds "banner" before SUNSET;
-    from SUNSET it is {code, problems: [], dropped: <the same message>} and is not made the last one.
+    Opening a bank makes it this browser's last one (docs/design/BANK.md). An old bank (bank_notice) is {code, problems: [], dropped: <the same message>} and is not made the last one.
     store = the route's TriesStore (the flag on): one load for the marks and the place. A brand-new id that only views
     (GET /b/last) gets no record; an explicit bank open still remembers the place."""
     all_banks = banks()
@@ -1119,8 +1116,6 @@ def bank_payload(code, sid, mode="sugar", store=None):
     gap = _index()["gaps"].get(code)
     if gap is not None:
         out["burst_gap_s"] = gap                 # T22: only when the bank sets it
-    if note:
-        out["banner"] = note                     # SCHEMA.md Version table: older than CUTOFF, before SUNSET
     fc, ft = front()
     if code == fc:
         out["front"] = ft                        # the front bank: its bar title + noob ramp (nav.js front())

@@ -20,20 +20,20 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = +(process.argv[2] || 8819), BASE = `http://localhost:${PORT}`;
 const TRIES = join(mkdtempSync(join(tmpdir(), "chooseall-")), "tries.json");
 const CODE = "CSCI26_A7K";
-const FILE = { v: 1, problems: [{ code: "CSCI26_U01", type: "mc", pick: "all", shuffle: false, body: [{ type: "text", md: "Even numbers?" }],
+const FILE = { v: 20261022, problems: [{ code: "CSCI26_U01", type: "mc", pick: "all", shuffle: false, body: [{ type: "text", md: "Even numbers?" }],
   choices: [{ id: "a", md: "2" }, { id: "b", md: "3" }, { id: "c", md: "4" }, { id: "d", md: "5" }, { id: "e", md: "None of these", lock: true }],
   correct: ["a", "c"], miss: "QUACK. U01 miss", wrong: ["b", "d", "e"].map(c => ({ choice: c, error: "misread", hint: `QUACK. U01 ${c}` })) }] };
 /* its own file: an upload opens the first problem in this browser's shuffled list order (offline.js first()), so a second problem in
    FILE would open instead of U01 half the time.
    prove mode + a locked "None of these" (PHYS_NPT, Oct 3: ticking None left the other rows blank, so Check never lit up) */
-const FILE2 = { v: 1, problems: [{ code: "CSCI26_U02", type: "mc", pick: "all", shuffle: false, fix: { type: "num", how: "a number" }, body: [{ type: "text", md: "Squares?" }],
+const FILE2 = { v: 20261022, problems: [{ code: "CSCI26_U02", type: "mc", pick: "all", shuffle: false, fix: { type: "num", how: "a number" }, body: [{ type: "text", md: "Squares?" }],
     choices: [{ id: "a", md: "$2^2 = 4$" }, { id: "b", md: "$3^2 = 8$" }, { id: "c", md: "None of these", lock: true }, { id: "d", md: "$4^2 = 15$" }],
     correct: ["a"], miss: "QUACK. U02 miss",
     wrong: [{ choice: "b", error: "misread", hint: "QUACK. U02 b", fix: { answer: "9" } }, { choice: "d", error: "misread", hint: "QUACK. U02 d", fix: { answer: "16" } },
       { choice: "c", error: "other", hint: "QUACK. U02 none" }] }] };
 
 /* a quiz grid (CHOOSE-ALL.md §2b): 2 rows, the key is "neither" (nothing ticked); its own file, as above */
-const FILE3 = { v: 1, problems: [{ code: "CSCI26_U03", type: "mc", pick: "all", grid: true, shuffle: false, body: [{ type: "text", md: "Base and step?" }],
+const FILE3 = { v: 20261022, problems: [{ code: "CSCI26_U03", type: "mc", pick: "all", grid: true, shuffle: false, body: [{ type: "text", md: "Base and step?" }],
   choices: [{ id: "a", md: "Good base case" }, { id: "b", md: "Good inductive step" }], correct: [], miss: "QUACK. U03 miss",
   wrong: ["a", "b"].map(c => ({ choice: c, error: "misread", hint: `QUACK. U03 ${c}` })) }] };
 
@@ -333,7 +333,7 @@ try {
   await step("upload grid: a right 'tick none' turns every row and Next to the right look (live and after a reload)", async () => {
     await p6.goto(BASE + "/");
     const [fc] = await Promise.all([p6.waitForEvent("filechooser"), p6.click("#upload")]);
-    await fc.setFiles({ name: "grid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 1, problems: [{ ...FILE3.problems[0], code: "CSCI26_U04" }] })) });
+    await fc.setFiles({ name: "grid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 20261022, problems: [{ ...FILE3.problems[0], code: "CSCI26_U04" }] })) });
     await opened(p6, "CSCI26_U04");
     await p6.click("#mcGo");                                      // zero ticks = the key
     await p6.waitForFunction(() => window.__drill.state.finished, null, { timeout: 4000 });

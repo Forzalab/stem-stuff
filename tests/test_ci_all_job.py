@@ -43,7 +43,7 @@ class AllJobNeverSkipped(unittest.TestCase):
 
     def test_needs_every_job_it_judges(self):
         needs = re.search(r"^    needs:\s*\[(.*)\]", all_job(), re.M).group(1)
-        self.assertEqual({n.strip() for n in needs.split(",")}, {"decide", "plan", "unit", "block", "live-ok", "webkit"})
+        self.assertEqual({n.strip() for n in needs.split(",")}, {"decide", "plan", "unit", "block", "live-ok", "blast-scour", "webkit"})
 
     def test_runs_the_verdict_script(self):
         self.assertIn("tools/operations/ci-all-verdict.sh", all_job())

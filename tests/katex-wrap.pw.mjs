@@ -34,7 +34,7 @@ if (!SURVEY) {
       "Escape speed ratio $\\left(1+\\dfrac{h}{R}\\right)^{-1/2}$!", "Power: $P = mgv\\sin\\theta = 71 \\times 9.80 \\times 2.7 \\times \\sin 26^\\circ$ watts."]),
     mc("CALC1_KW4", ["$\\frac{1}{2}$", "$\\dfrac{1}{2}$", "$\\dfrac{1}{\\sqrt{2}} \\approx 0.707$", "$\\frac{1}{\\sqrt{2}} \\approx 0.707$"]),   // owner, Oct 6: \frac rows were tiny
   ];
-  writeFileSync(join(BANKS, "BANK_KW1.json"), JSON.stringify({ v: 1, problems: P }));
+  writeFileSync(join(BANKS, "BANK_KW1.json"), JSON.stringify({ v: 20261022, problems: P }));
 }
 const codes = readdirSync(BANKS).filter(f => /^BANK_[A-Z0-9]{3,6}\.json$/.test(f))
   .flatMap(f => JSON.parse(readFileSync(join(BANKS, f), "utf8")).problems.filter(p => p.type === "mc").map(p => p.code));

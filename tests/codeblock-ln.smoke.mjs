@@ -16,7 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = +(process.argv[2] || 8841), BASE = `http://127.0.0.1:${PORT}`;
 const TRIES = join(mkdtempSync(join(tmpdir(), "cb-ln-")), "tries.json");
 const CODE = ["#include <iostream>", "int main() {", "  int total = 0;", "  for (int i = 0; i < 5; i++) {", "    total += i * 2;", "  }", "  std::cout << total << std::endl;", "  return 0;", "}"].join("\n");
-const FILE = { v: 1, problems: [{ code: "CSCI26_U01", type: "mc", pick: "one", shuffle: false,
+const FILE = { v: 20261022, problems: [{ code: "CSCI26_U01", type: "mc", pick: "one", shuffle: false,
   body: [{ type: "text", md: "What does this print?\n\n```cpp\n" + CODE + "\n```" }], choices: ["20", "10"].map((md, i) => ({ id: "ab"[i], md })), correct: ["a"], miss: "QUACK. miss", wrong: [{ choice: "b", error: "misread", hint: "QUACK. b" }] }] };
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_TRIES: TRIES }, stdio: "ignore" });
 process.on("exit", () => srv.kill());
