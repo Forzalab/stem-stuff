@@ -1,1 +1,3 @@
 Scripts run by .github/workflows or by hand on a live incident: CI train (batch.sh, ci-batch/gate/pipe/retry/select/ship/flake-ticket.mjs, prod-smoke.mjs: tests.yml, retry.yml, ship.yml), anthropic_spend.py (spend.yml), prune-branches.sh (prune.yml), incident.py; owner: ops.
+
+blast-radius.mjs: pre-push check for global token changes (see its header). `node tools/operations/blast-radius.mjs --list` prints the specs a diff vs origin/main can break; no flag runs them and exits 1 on red; `--install` adds an opt-in git pre-push hook (never forced); `BLAST_SKIP=1` skips loudly; `--self-test` is its fixture smoke.
