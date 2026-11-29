@@ -128,6 +128,7 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `tools/repo_checks/client_paths.py` | Static path checker: dangling import/src/href/url in client files. | dangling path, checks |
 | `tests/` | All tests; run with tests/run-all.sh (--quick for the fast tier). | test or fixture |
 | `tests/smokes.pw.mjs` | CI lane that runs every `tests/*.smoke.mjs` in turn (each boots its own server). A new feature smoke joins CI just by its name. | adding a feature smoke |
+| `tests/darkreader-lock.test.mjs` | Every served `.html` outside `archive/`, `tests/` and `node_modules/` carries `<meta name="darkreader-lock">` and a dark `color-scheme` in `<head>`; walks the repo, so a new lab/demo page is guarded. | a new served HTML page; Dark Reader repaints the site |
 | `tests/inputbox-static.smoke.mjs` | Soft lift smoke: IB-1..IB-5 static look, focus lift, thinking ring, verdict ring, multi key, the typed letter (shared 16/24 600 uppercase --ink-qnum on its 22px hang column), 390 + 1280, flag off; IB-7 = the miss hint card's gap under the grey hint (mock 12 +-4, single + multi); GAP-BAND step = card meets the answer panel (no band), grey hint under each box, parts 16 apart. | the typed-answer look or motion |
 | `client/rewards/` | Coin and star fx scripts and icons. | rewards fx |
 | `client/resources/texts/` | Cluck line pools (JS data) and payload spec. | Cluck wording |
