@@ -57,7 +57,7 @@ html.ui-v7 .col .ai-box .cl { position: relative; inset: auto; z-index: auto; bo
     <div class="clock" id="clkL"></div><div class="bar"><i id="barL"></i></div>
   </section>
   <section class="col">
-    <div class="head"><h2>MIDDLE: pen + blur</h2><div class="say">Blurry sketch, and the pen draws over it as it fades.</div></div>
+    <div class="head"><h2>MIDDLE: pen, blur lifts</h2><div class="say">The pen draws blurry. Each line is sharper than the last.</div></div>
     <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
       <div class="wtext"><p class="md">Here is the box on the ramp.</p><div class="stage" id="stageC"></div></div></div></div></div></div>
     <div class="clock" id="clkC"></div><div class="bar"><i id="barC"></i></div>
@@ -108,14 +108,20 @@ function runR() {
   sk.animate([{ opacity: 0 }, { opacity: .55, offset: .12 }, { opacity: .7, offset: T.skel / (T.skel + T.sharpen) }, { opacity: 0 }], { duration: T.skel + T.sharpen, fill: "both" });
   return T.skel + T.sharpen;
 }
-const D = 300, FADE_END = 1500;                         // pen + blur: the pen starts 300 ms in, the blur is gone by 1500 ms
+/* pen + blur (Tony Nov 28 17:09): no separate sketch. The real pen-trace runs, slowed so it lasts GOAL ms, and ONE blur on the whole figure
+   lifts from 12 px to 0 across that time: the first strokes are drawn very blurry, each later one lands sharper, the last stroke + labels land crisp. */
+const GOAL = 1800, BLUR0 = 12;
 function runC() {
   const st = document.getElementById("stageC"); st.textContent = "";
-  const fig = mk(st), sk = skeletonOf(fig); st.append(sk);
-  const r = drawIn(fig, { fresh: true });
-  for (const a of document.getAnimations()) { if (fig.contains(a.effect && a.effect.target)) { const tm = a.effect.getTiming(); a.effect.updateTiming({ delay: (tm.delay || 0) + D }); } }
-  sk.animate([{ opacity: 0 }, { opacity: .7, offset: .15 }, { opacity: .7, offset: .45 }, { opacity: 0 }], { duration: FADE_END, fill: "both" });
-  return Math.max(FADE_END, D + r.total);
+  const fig = mk(st); fig.classList.add("fx");
+  const r = drawIn(fig, { fresh: true }), k = r.total > 0 ? GOAL / r.total : 1;
+  for (const a of document.getAnimations()) {
+    if (!fig.contains(a.effect && a.effect.target)) continue;
+    const tm = a.effect.getTiming();
+    a.effect.updateTiming({ delay: (tm.delay || 0) * k, duration: tm.duration * k });
+  }
+  fig.animate([{ filter: `blur(${BLUR0}px)` }, { filter: "blur(0px)" }], { duration: GOAL, easing: "linear", fill: "both" });
+  return GOAL;
 }
 let tL = 0, tR = 0, tC = 0;
 function cycle() { tL = runL(); tR = runR(); tC = runC(); if (AT !== null) setTimeout(freeze, 60); }
@@ -124,7 +130,7 @@ function show(t) {
   const phase = (ms, a, b, c) => ms < a ? "blank" : ms < b ? "drawing" : "done";
   document.getElementById("clkL").textContent = (t / 1000).toFixed(1) + " s  " + (t < tL ? "pen drawing" : "done");
   document.getElementById("clkR").textContent = (t / 1000).toFixed(1) + " s  " + (t < T.skel ? "blurry sketch" : t < tR ? "coming into focus" : "done");
-  document.getElementById("clkC").textContent = (t / 1000).toFixed(1) + " s  " + (t < D ? "blurry sketch" : t < tC ? "pen draws, blur fades" : "done");
+  document.getElementById("clkC").textContent = (t / 1000).toFixed(1) + " s  " + (t < tC ? "pen draws, focus pulls in" : "done");
   document.getElementById("barC").style.width = Math.min(100, t / tC * 100) + "%";
   document.getElementById("barL").style.width = Math.min(100, t / Math.max(1, tL) * 100) + "%";
   document.getElementById("barR").style.width = Math.min(100, t / tR * 100) + "%";

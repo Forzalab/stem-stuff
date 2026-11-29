@@ -91,7 +91,7 @@ async function main() {
         await p.waitForTimeout(400);
       });
       if (V.name !== "1920") {   // mock-type-skel only: the two lab pages (full page; the skeleton lab frozen at ?at=<ms> so stills show the motion)
-        const labs = [["lab-type-scale", "/client/labs/type-scale-lab.html"], ...[250, 800, 1550, 2600].map(t => ["lab-skeleton-" + t, "/client/labs/cluck-skeleton-lab.html?at=" + t])];
+        const labs = [["lab-type-scale", "/client/labs/type-scale-lab.html"], ...[250, 600, 1000, 1400, 2000].map(t => ["lab-skeleton-" + t, "/client/labs/cluck-skeleton-lab.html?at=" + t])];
         for (const [what, path] of labs) {
           try { await p.goto(base + path, { waitUntil: "load" }); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(1200);
             await p.screenshot({ path: join(out, `${V.name}-${what}.png`), fullPage: true }); console.log("shot", V.name, what); }
