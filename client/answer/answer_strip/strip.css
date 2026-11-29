@@ -95,7 +95,7 @@ html.ui-v7 #q .mparts .part > .ff:not(.rbox) {
   --lo: rgb(0 0 0 / .3);
   --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);   /* SINK: kept as the focus / hover strength reference; the RESTING edge is gone (Tony Nov 26 shipped key review) */
   --ib-well: inset 0 2px 5px rgb(0 0 0 / .5);   /* SHIPPED-KEY: only the dark top inset; the 1px lit bottom lip is gone (design review) */
-  box-sizing: border-box; height: 60px; padding: 0 17.5px; gap: 8px; align-items: baseline;
+  box-sizing: border-box; height: 3.75rem; padding: 0 1.09375rem; gap: .5rem; align-items: baseline;
 }
 /* the REST skin only. Judged (.ok/.bad), cue (out of tries) and the reveal pill (.rbox) keep the live verdict skin from verdict-v7.css:
    fill, zero edge, raise shadow and tile radius must win there. */
@@ -103,13 +103,13 @@ html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):not(:
 html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within) {
   background: var(--ans-field);
   border: 0;                                                       /* SHIPPED-KEY design review: the resting box has no thin edge; the well carries it */
-  border-radius: calc(18px * var(--r-k));
+  border-radius: calc(1.125rem * var(--r-k));
   box-shadow: var(--ib-well);
   transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .18s cubic-bezier(.22,.61,.36,1);   /* IB-2: the lift eases home on blur (.18s, feel-better pass) */
 }
 @supports (corner-shape: superellipse(2)) {
   html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within),
-  html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within) { corner-shape: superellipse(1.52); }
+  html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within) { corner-shape: superellipse(var(--corner-k-s)); }
 }
 /* IB-5: the multi part's Check moved OUTSIDE the field (verdict-v7.css §key), so the value gets the mock's 17.5px inset at
    rest and no in-box key room; a judged part keeps 48 for the in-box .vk (the live tick / cross slot). */
@@ -135,7 +135,7 @@ html.ui-v7 #q > .ff#ff:not(.proof):not(.rbox) > :is(.lead, .unit),
 html.ui-v7 #q .mparts .part > .ff:not(.rbox) > :is(.lead, .unit) { font: 400 var(--fs-0)/1 var(--font-input); color: var(--muted); }
 
 /* the single box leaves room for its key outside: 60 key + 12 gap = 72; the box fills the column on every width, no desktop cap (Tony Nov 25: the empty gap right of the box was wrong, "expand to the col width") */
-html.ui-v7 #q > .ff#ff:not(.proof, .rbox) { width: calc(100% - 72px); }
+html.ui-v7 #q > .ff#ff:not(.proof, .rbox) { width: calc(100% - var(--key-out) - var(--key-gap)); }   /* the key slot (60 + 12) follows the key token, ZOOM-C */
 /* Next takes the key's outside slot on the single box: verdict-v7.css §key (one rule set for every Check and Next) */
 
 /* multi-part row: B HANGING INDEX LETTER (Tony Nov 25: "B", uppercase). Two axes: 36 (card text edge) = the letter, the box edge and the grey hint; 54 = the prompt and the value
@@ -152,7 +152,7 @@ html.ui-v7 .mparts .part {
   /* IB-5: the third column is the part key's OUTSIDE slot (12 gap + 60 key), reserved even while the key is hidden, so the box never
      changes width as the student types. The prompt spans the key column; "ht" is declared in every template, else the empty .phint's
      undefined area adds implicit 0px columns and their gaps squeeze the row. */
-  grid-template-columns: calc(18px + var(--s1)) minmax(0, 1fr) 72px; grid-template-areas: "mk pr pr" "bx bx ." "hw hw hw" "ht ht ht";
+  grid-template-columns: calc(18px + var(--s1)) minmax(0, 1fr) calc(var(--key-out) + var(--key-gap)); grid-template-areas: "mk pr pr" "bx bx ." "hw hw hw" "ht ht ht";
   column-gap: 0; row-gap: 0; align-items: baseline;
   /* BENTO rows: each part spans the 4 row tracks of the parts grid as a SUBGRID, so a, b in one row share prompt / box / hint tracks (a 2-line prompt in b pushes both boxes down together); the 16px between parts is bottom padding (it lands in the last track) */
   grid-row: span 4; grid-template-rows: subgrid; padding-bottom: var(--s4);
@@ -191,14 +191,14 @@ html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-
   --ib-ring: color-mix(in srgb, var(--action) 75%, transparent);   /* SHIPPED-KEY: focus is the mock's 2px ring + the lift, never a 1.5px edge */
   background: var(--ans-field);
   border: 0;
-  border-radius: calc(18px * var(--r-k));
+  border-radius: calc(1.125rem * var(--r-k));
   transform: scale(1.014);
   box-shadow: inset 0 2px 5px rgb(0 0 0 / .5), 0 0 0 2px var(--ib-ring), 0 2px 4px var(--lo), 0 12px 26px -8px var(--lo);   /* SINK: the lift keeps the inset well + the focus ring */
   transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .18s cubic-bezier(.22,.61,.36,1);   /* feel-better: a lift is a response, not a scene */
 }
 @supports (corner-shape: superellipse(2)) {
   html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within,
-  html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within { corner-shape: superellipse(1.52); }
+  html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within { corner-shape: superellipse(var(--corner-k-s)); }
 }
 /* the key press: the stronger/weaker edge paints at once, then the focus colour eases back (the transition home is on the focus rule above) */
 html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2="add"],
@@ -240,12 +240,12 @@ html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-
    The ring layer is inserted/removed by strip.js only while html.grading names this field (single typed #ff; a multi part while it is .g-on). ===== */
 html.ui-v7 #q .ib3-ring,
 html.ui-v7 #q .ib3-glow {
-  position: absolute; z-index: 2; inset: -1.5px; border-radius: calc(18px * var(--r-k) + 1.5px); corner-shape: inherit;   /* concentric: box radius + the 1.5px outset (was inherit, a tighter ring corner) */
+  position: absolute; z-index: 2; inset: -1.5px; border-radius: calc(1.125rem * var(--r-k) + 1.5px); corner-shape: inherit;   /* concentric: box radius + the 1.5px outset (was inherit, a tighter ring corner) */
   padding: 3.5px; pointer-events: none; overflow: hidden;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-html.ui-v7 #q .ib3-glow { inset: -3px; border-radius: calc(18px * var(--r-k) + 3px); padding: 6.5px; filter: blur(7px); opacity: .45; }
+html.ui-v7 #q .ib3-glow { inset: -3px; border-radius: calc(1.125rem * var(--r-k) + 3px); padding: 6.5px; filter: blur(7px); opacity: .45; }
 html.ui-v7 #q .ib3-spin {
   position: absolute; left: 50%; top: 50%; width: calc(100% + 160px); aspect-ratio: 1;
   translate: -50% -50%; border-radius: 50%; pointer-events: none;   /* no permanent will-change: the WAAPI transform promotes the layer while it runs */
@@ -291,7 +291,7 @@ html.ui-v7.grading #q .mparts .part.g-on > .ff:not(.ok):not(.bad):not(.cue):not(
    the arc start; a RESTORED verdict stays still. Reduced motion: the same layers at their final rotations, the icon shown with no draw
    or scale. ===== */
 html.ui-v7 #q .ib4-ring {
-  position: absolute; z-index: 2; inset: -1.5px; border-radius: calc(18px * var(--r-k) + 1.5px); corner-shape: inherit;   /* concentric: box radius + the 1.5px outset (was inherit, a tighter ring corner) */
+  position: absolute; z-index: 2; inset: -1.5px; border-radius: calc(1.125rem * var(--r-k) + 1.5px); corner-shape: inherit;   /* concentric: box radius + the 1.5px outset (was inherit, a tighter ring corner) */
   padding: 3.5px; pointer-events: none; overflow: hidden;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);

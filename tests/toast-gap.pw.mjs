@@ -50,7 +50,7 @@ const geo = p => p.evaluate(() => {
   const t = document.querySelector(".stoast.on"); if (!t) return null;
   const r = s => { const e = t.querySelector(s); return e ? e.getBoundingClientRect().toJSON() : null; };
   const img = t.querySelector(".stoast-duck img");
-  return { card: t.getBoundingClientRect().toJSON(), box: r(".stoast-duck"), words: r(".stoast-b"), title: r(".stoast-t"), x: r(".stoast-x"), src: img ? img.getAttribute("src") : null,
+  return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, card: t.getBoundingClientRect().toJSON(), box: r(".stoast-duck"), words: r(".stoast-b"), title: r(".stoast-t"), x: r(".stoast-x"), src: img ? img.getAttribute("src") : null,
     titleH: t.querySelector(".stoast-t").getBoundingClientRect().height, row: t.classList.contains("stoast-v7"), one: t.classList.contains("stoast-1l"), text: t.querySelector(".stoast-t").textContent };
 });
 const shown = p => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length && t.dataset.done === "1"; }, null, { timeout: 9000 });
@@ -70,10 +70,10 @@ async function beat(p, o, w, mood, opts = {}) {
 }
 /* TOAST-DYN rule (approved design change, replaces the fixed 80 box / gap 32): box square, 44 + gap 12 for 1 line, 64 + gap 16 for 2-3 lines */
 function geom(g, tag) {
-  const one = g.one, want = one ? 44 : 64, gap = one ? 12 : 16;
-  assert.ok(Math.abs(g.box.width - g.box.height) < 0.5 && Math.abs(g.box.width - want) < 0.5, `${tag}: duck box ${want} square (${one ? "1 line" : "multi"}), got ${g.box.width}x${g.box.height}`);
+  const one = g.one, want = (one ? 44 : 64) * g.z, gap = (one ? 12 : 16) * g.z;   // ZOOM-C (Tony Nov 28): the row toast's box and gap are rem
+  assert.ok(Math.abs(g.box.width - g.box.height) < 0.5 && Math.abs(g.box.width - want) < 0.5, `${tag}: duck box ${want.toFixed(1)} square (${one ? "1 line" : "multi"}), got ${g.box.width}x${g.box.height}`);
   assert.ok(Math.abs(g.words.left - (g.box.right + gap)) <= 1, `${tag}: words start at box right + ${gap} (box ${g.box.right}, words ${g.words.left})`);
-  assert.ok(g.x.width >= 44 && g.x.height >= 44, `${tag}: close hit area >= 44`);
+  assert.ok(g.x.width >= 44 * g.z - .5 && g.x.height >= 44 * g.z - .5, `${tag}: close hit area >= 44`);
 }
 /* one title line = its line-height + 1px of rounding. typescale Major Third, Tony Nov 25: the title is step 1, 20/28 (was 18/24, so 25); two lines would be 56 */
 const ONE_LINE = 29;
