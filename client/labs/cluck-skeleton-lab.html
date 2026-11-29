@@ -18,19 +18,20 @@
 <style>
 /* lab chrome only (not product CSS) */
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/24px "Schibsted Grotesk", system-ui, sans-serif; }
-main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+main { max-width: 1360px; margin: 0 auto; padding: 24px 16px 48px; }
 h1 { margin: 0 0 4px; font-size: 24px; line-height: 32px; }
 .lede { margin: 0 0 16px; color: var(--muted); }
 .cols { display: grid; grid-template-columns: 1fr; gap: 32px; }
-@media (min-width: 900px) { .cols { grid-template-columns: 1fr 1fr; gap: 24px; } }
+@media (min-width: 1100px) { .cols { grid-template-columns: 1fr 1fr 1fr; gap: 24px; } }
 .col { min-width: 0; }
 .head { margin: 0 0 12px; }
 .head h2 { margin: 0; font-size: 20px; line-height: 28px; }
 .head .say { color: var(--muted); }
 html.ui-v7 .col .ai-box .cl { position: relative; inset: auto; z-index: auto; border: 0; border-radius: 10px; overflow: hidden; }   /* the app pins the sheet (position: fixed); here it sits in the flow */
-.ai-box { border-radius: 10px; overflow: hidden; }
+.ai-box { border-radius: 10px; overflow: hidden; width: 100%; max-width: 100%; box-sizing: border-box; }
 .stage { position: relative; }
-.stage .fig { min-height: 220px; }
+.stage .fig { min-height: 220px; max-width: 100%; overflow: hidden; }
+.wtext, .msg, .cl-bd { min-width: 0; }
 .skel { position: absolute; inset: 0; pointer-events: none; }
 .skel svg { width: 100%; height: 100%; display: block; }
 .fx { will-change: filter, opacity; }
@@ -56,6 +57,12 @@ html.ui-v7 .col .ai-box .cl { position: relative; inset: auto; z-index: auto; bo
     <div class="clock" id="clkL"></div><div class="bar"><i id="barL"></i></div>
   </section>
   <section class="col">
+    <div class="head"><h2>MIDDLE: pen + blur</h2><div class="say">Blurry sketch, and the pen draws over it as it fades.</div></div>
+    <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
+      <div class="wtext"><p class="md">Here is the box on the ramp.</p><div class="stage" id="stageC"></div></div></div></div></div></div>
+    <div class="clock" id="clkC"></div><div class="bar"><i id="barC"></i></div>
+  </section>
+  <section class="col">
     <div class="head"><h2>RIGHT: blurry sketch first</h2><div class="say">A soft grey sketch first, then the figure sharpens.</div></div>
     <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
       <div class="wtext"><p class="md">Here is the box on the ramp.</p><div class="stage" id="stageR"></div></div></div></div></div></div>
@@ -73,7 +80,8 @@ const BLOCK = {"type": "graph", "kind": "scene", "alt": "Box on a ramp rising to
 const Q = new URLSearchParams(location.search), AT = Q.has("at") ? +Q.get("at") : null, LOOP = Q.get("loop") !== "0";
 const PERIOD = 6500;                                   // one loop: motion, then a hold on the finished figure
 const T = { skel: 1100, sharpen: 900 };                // right side: sketch shows 0 - 1100 ms, sharpens 1100 - 2000 ms
-const mk = st => { const f = document.createElement("div"); f.className = "fig wfig wview"; st.append(f); try { Graph.render(f, BLOCK); } catch (e) { f.textContent = BLOCK.alt; } return f; };   // attached first: graph.js sizes the svg from its container
+const mk = st => { st.style.zoom = ""; const f = document.createElement("div"); f.className = "fig wfig wview"; st.append(f); try { Graph.render(f, BLOCK); } catch (e) { f.textContent = BLOCK.alt; } /* fit: the figure has a minimum drawn width; on a narrow column zoom the whole stage down so nothing scrolls (labels scale with it) */
+  const sv = f.querySelector("svg"), vb = sv && sv.viewBox && sv.viewBox.baseVal, w = Math.max(f.scrollWidth, sv ? sv.getBoundingClientRect().width : 0, vb ? vb.width : 0); f.style.position = "absolute"; const cw = st.clientWidth; f.style.position = "";   /* out of flow for one read: the column width without the figure pushing it wider */ st.style.zoom = w > cw + 1 ? String(cw / w) : ""; return f; };   // attached first: graph.js sizes the svg from its container
 
 function skeletonOf(fig) {                              // a grey outline-only copy: no labels, no fills, thick soft strokes, blurred
   const svg = fig.querySelector("svg").cloneNode(true);
@@ -100,13 +108,24 @@ function runR() {
   sk.animate([{ opacity: 0 }, { opacity: .55, offset: .12 }, { opacity: .7, offset: T.skel / (T.skel + T.sharpen) }, { opacity: 0 }], { duration: T.skel + T.sharpen, fill: "both" });
   return T.skel + T.sharpen;
 }
-let tL = 0, tR = 0;
-function cycle() { tL = runL(); tR = runR(); if (AT !== null) setTimeout(freeze, 60); }
+const D = 300, FADE_END = 1500;                         // pen + blur: the pen starts 300 ms in, the blur is gone by 1500 ms
+function runC() {
+  const st = document.getElementById("stageC"); st.textContent = "";
+  const fig = mk(st), sk = skeletonOf(fig); st.append(sk);
+  const r = drawIn(fig, { fresh: true });
+  for (const a of document.getAnimations()) { if (fig.contains(a.effect && a.effect.target)) { const tm = a.effect.getTiming(); a.effect.updateTiming({ delay: (tm.delay || 0) + D }); } }
+  sk.animate([{ opacity: 0 }, { opacity: .7, offset: .15 }, { opacity: .7, offset: .45 }, { opacity: 0 }], { duration: FADE_END, fill: "both" });
+  return Math.max(FADE_END, D + r.total);
+}
+let tL = 0, tR = 0, tC = 0;
+function cycle() { tL = runL(); tR = runR(); tC = runC(); if (AT !== null) setTimeout(freeze, 60); }
 function freeze() { document.getAnimations().forEach(a => { try { a.pause(); a.currentTime = AT; } catch (e) {} }); show(AT); }
 function show(t) {
   const phase = (ms, a, b, c) => ms < a ? "blank" : ms < b ? "drawing" : "done";
   document.getElementById("clkL").textContent = (t / 1000).toFixed(1) + " s  " + (t < tL ? "pen drawing" : "done");
   document.getElementById("clkR").textContent = (t / 1000).toFixed(1) + " s  " + (t < T.skel ? "blurry sketch" : t < tR ? "coming into focus" : "done");
+  document.getElementById("clkC").textContent = (t / 1000).toFixed(1) + " s  " + (t < D ? "blurry sketch" : t < tC ? "pen draws, blur fades" : "done");
+  document.getElementById("barC").style.width = Math.min(100, t / tC * 100) + "%";
   document.getElementById("barL").style.width = Math.min(100, t / Math.max(1, tL) * 100) + "%";
   document.getElementById("barR").style.width = Math.min(100, t / tR * 100) + "%";
 }
