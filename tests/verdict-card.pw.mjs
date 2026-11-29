@@ -102,6 +102,7 @@ const geo = page => page.evaluate(() => {
     nxBg: nx && getComputedStyle(nx).backgroundColor, nxD: nx && (getComputedStyle(nx.querySelector("svg.ib1-go path")).d || ""), vkBg: vk && getComputedStyle(vk).backgroundColor, vkLabel: vk && vk.getAttribute("aria-label"), vkDuck: !!(vk && vk.querySelector(".vk-duck")), vw: innerWidth, sw: document.documentElement.scrollWidth };
 });
 const W = [360, 390, 768, 1366];
+const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
 const near = (a, b, m) => assert.ok(Math.abs(a - b) <= 1, `${m}: ${a} vs ${b}`);
 try {
   if (process.env.GEO) for (const w of W) for (const right of [true, false]) { const p = await judge(w, "v7", right); console.log(w, right ? "right" : "wrong", JSON.stringify(await geo(p))); await p.context().close(); }
@@ -113,7 +114,7 @@ try {
       if (right) {
         assert.equal(g.lines.length, 1, JSON.stringify(g.lines)); assert.ok(!g.lines[0].inDrawer && !g.lines[0].shown && /That's it! The answer is 1\.38/.test(g.lines[0].text), "the verdict line stays in the DOM (live region), visually hidden: " + JSON.stringify(g.lines));
         // KEY-ONE (was: one pill, row + Next touch, verdict fill, green Next): the box keeps its resting ground and full squircle; Next is the 60px key 12px right of it, in the green verdict tint
-        near(g.nx.w, 60, "Next is the 60px key"); near(g.nx.h, 60, "Next is the 60px key"); near(g.nx.t, g.ff.t, "same top"); near(g.nx.b, g.ff.b, "same bottom");
+        near(g.nx.w, 60 * ZOf(w), "Next is the 60px key (3.75rem)"); near(g.nx.h, 60 * ZOf(w), "Next is the 60px key (3.75rem)"); near(g.nx.t, g.ff.t, "same top"); near(g.nx.b, g.ff.b, "same bottom");
         assert.ok(g.nx.l - g.ff.r >= 11 && g.nx.l - g.ff.r <= 13.5, `Next sits one key gap right of the box: ${g.nx.l - g.ff.r}`); assert.ok(g.nx.r <= g.q.r + 1, "the key ends inside the group");
         near(g.ff.l, g.q.l, "the box starts at the row's left edge");
         assert.equal(g.nxBw, "0px 0px 0px 0px"); assert.equal(g.nfBw, "0px 0px 0px 0px", "no plate edge in the key");
