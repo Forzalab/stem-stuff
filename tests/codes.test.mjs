@@ -214,9 +214,8 @@ test("the file name never decides: offline.js ingest reads f.name only to label 
   for (const l of uses) assert.ok(/\.json\$|names\.set\(p\.code, s\.flag \|\| f\.name\)|bad\.push\(f\.name\)|keep\.push\(\{ name: f\.name/.test(l), "a decision on the file name? " + l.trim());
 });
 
-test("bank versions (SCHEMA.md Version table): bankNotice reads the banner / dropped line of GET /b/<code>.json", () => {
-  const msg = "BANK_PSY6 must be updated by 2026-11-05";
-  assert.deepEqual(C.bankNotice({ code: "BANK_PSY6", problems: [{ code: "PSY_A01" }], banner: msg }), { banner: msg, dropped: "" });
+test("bank versions (SCHEMA.md Version table): bankNotice reads the retired line of GET /b/<code>.json", () => {
+  const msg = "BANK_PSY6 is retired: update it to v 20261022 or newer";
   assert.deepEqual(C.bankNotice({ code: "BANK_PSY6", problems: [], dropped: msg }), { banner: "", dropped: msg });
   assert.deepEqual(C.bankNotice({ code: "BANK_NEW1", problems: [{ code: "PSY_A01" }] }), { banner: "", dropped: "" });   // v >= 20261022: nothing
   for (const b of [null, undefined, { banner: 1, dropped: {} }]) assert.deepEqual(C.bankNotice(b), { banner: "", dropped: "" });
@@ -224,7 +223,8 @@ test("bank versions (SCHEMA.md Version table): bankNotice reads the banner / dro
   const app = read("client/answer/drill_core/app.js");
   assert.match(app, /if \(nb\.dropped\) \{ (incident\("bank", "dropped", at\); )?if \(!quiet\) entryMsg\(nb\.dropped, "warn"\); return false; \}/);   // BANKCHECK: the dropped branch also emits the bank incident line   // the line, not "not found"
   assert.match(app, /el\.className = codes\.BANNER_CLASS;[^\n]*panel\.prepend\(el\)/);                       // top of #qlist
-  assert.match(read("server/http_server/serve.py"), /return f"\{code\} must be updated by \{SUNSET\.isoformat\(\)\}"/);
+  assert.match(read("server/http_server/serve.py"), /return f"\{code\} is retired: update it to v \{CUTOFF\} or newer", True/);
+  assert.match(read("server/http_server/serve.py"), /return \{"code": code, "problems": \[\], "dropped": note\}/);   // bank_payload: the retired message, never problems
 });
 
 test("inheritTol: a topic tol rides on every unit of its problems as topic_tol; tolOf order question > topic > bank (todo 32)", () => {

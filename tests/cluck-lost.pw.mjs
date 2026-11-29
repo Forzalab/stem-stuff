@@ -22,7 +22,7 @@ const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8893", BAS
 const tmp = mkdtempSync(join(tmpdir(), "clost-")), banks = join(tmp, "banks"), SHOTS = process.argv[3] || tmp;
 mkdirSync(banks); mkdirSync(SHOTS, { recursive: true });
 const txt = md => [{ type: "text", md }];
-writeFileSync(join(banks, "BANK_CLS.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_CLS1", title: "Lost 1", type: "mc", shuffle: false,
+writeFileSync(join(banks, "BANK_CLS.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_CLS1", title: "Lost 1", type: "mc", shuffle: false,
   body: txt("A rectangle spins about its left edge. Which torque speeds it up?"), correct: "a",
   choices: ["0.70 kN m", "1.4 kN m", "2.8 kN m", "6.7 kN m"].map((md, i) => ({ id: "abcd"[i], md })),
   wrong: [{ choice: "b", error: "misread", hint: "QUACK. Which masses sit on the axis?" }], saccharine: { title: "Lost 1", key: "Tick: a" } }] }));

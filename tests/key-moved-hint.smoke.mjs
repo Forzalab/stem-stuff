@@ -17,7 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), PORT = +(proce
 const SHOTS = process.argv[3] || join(ROOT, "tests", "out"); mkdirSync(SHOTS, { recursive: true });
 const TRIES = join(mkdtempSync(join(tmpdir(), "keymoved-")), "tries.json");
 const mc = (code, md) => ({ code, type: "mc", how: "Pick one.", body: [{ type: "text", md }], choices: [{ id: "a", md: "The cart speeds up" }, { id: "b", md: "The cart slows down" }, { id: "c", md: "It stays at one speed" }], answer: "a" });
-const FILE = { v: 1, problems: [
+const FILE = { v: 20261022, problems: [
   mc("PSY_K01", "A cart rolls down a ramp from rest. What happens to its speed as it rolls?"),
   mc("PSY_K02", "A ball is thrown straight up. At the top of its flight, what is true about its speed?"),
   { code: "PSY_K03", type: "num", answer: "42", tol: 0.01, how: "Number only.", body: [{ type: "text", md: "What is 6 times 7?" }] },
@@ -86,7 +86,7 @@ await step("typed item and flag off show none", async () => {
   await c1.close();
   const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   await c2.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
-  const p2 = await open(c2, true, { v: 1, problems: [FILE.problems[2]] }, "PSY_K03"); await p2.waitForTimeout(1500);
+  const p2 = await open(c2, true, { v: 20261022, problems: [FILE.problems[2]] }, "PSY_K03"); await p2.waitForTimeout(1500);
   assert.equal(await toastUp(p2), null, "typed item");
   assert.equal(await p2.evaluate(() => localStorage.getItem("stem-key-moved-1")), null);
   await c2.close();

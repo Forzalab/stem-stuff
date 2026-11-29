@@ -26,7 +26,7 @@ const note = { field: "physics", concept: "work-energy", asked: "a", need: "fric
   reproduces: true, gap: "misconception", evidence: "pick a", confidence: "high" };
 const P = { ...FIX.problem, code: "CALC1_LF1", shuffle: false, saccharine: { ...FIX.problem.saccharine, title: "Rough ramp", note: { a: note } } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_LF1.json"), JSON.stringify({ v: 1, problems: [P] }));
+writeFileSync(join(BANKS, "BANK_LF1.json"), JSON.stringify({ v: 20261022, problems: [P] }));
 
 const fence = g => "```fig\n" + JSON.stringify(g) + "\n```";
 const leak = FIX.invalid.find(c => c.why === "leak").fig;

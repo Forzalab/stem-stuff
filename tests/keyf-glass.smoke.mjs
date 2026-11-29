@@ -24,7 +24,7 @@ const ROWS = [
   { id: "KE", tex: "K = \\frac{1}{2}mv^2", doc: { purpose: "Kinetic energy.", sym: [{ s: "m", m: "mass", u: "kg" }, { s: "v", m: "speed", u: "m/s" }] } },
   { id: "DY", tex: "\\Delta y = v_{y,0}t - \\tfrac12 gt^2", doc: { purpose: "Height in free fall." } }];
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Glass", rows: ROWS }] }));
-writeFileSync(join(BANKS, "BANK_KGS.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_KG1", title: "CALC1_KG1", type: "expr", var: "x",
+writeFileSync(join(BANKS, "BANK_KGS.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_KG1", title: "CALC1_KG1", type: "expr", var: "x",
   points: [1, 2, 3], body: [{ type: "text", md: "Type $x$." }], answer: "x", saccharine: { title: "CALC1_KG1", part: ["KE", "DY"] } }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });

@@ -24,7 +24,6 @@ sys.argv = [sys.argv[0]]  # serve.py reads argv at import
 import tempfile  # noqa: E402
 TMP = tempfile.mkdtemp(prefix="stem-tries-")
 os.environ["STEM_TRIES"] = os.path.join(TMP, "tries.json")   # never write the real tries.json (the Http server inherits it)
-os.environ["STEM_TODAY"] = "2026-10-23"   # pre-sunset: v:1 fixture banks keep loading (serve.today); the Http server inherits it
 os.environ.setdefault("CLUCK_SUBJECT", "0")   # the subject pass has its own tests (tests/test_subject_pass.py)
 from http_server import serve  # noqa: E402
 
@@ -1225,7 +1224,7 @@ class Banks(unittest.TestCase):
         serve.BANKS = tempfile.mkdtemp(prefix="stem-b-")
         serve.TRIES = os.path.join(tempfile.mkdtemp(prefix="stem-bt-"), "tries.json")
         codes = ["CALC1_T6B", "CALC1_A9R", "CALC1_X2P"]
-        self.write("BANK_AB12", {"v": 1, "problems": [BANK[c] for c in codes] + [
+        self.write("BANK_AB12", {"v": 20261022, "problems": [BANK[c] for c in codes] + [
             {"code": "CALC1_ZB1", "type": "num", "answer": "2", "body": [{"type": "text", "md": "1 + 1"}]}]})
         with open(os.path.join(serve.BANKS, "notabank.json"), "w") as f:
             f.write("{")
@@ -1240,7 +1239,7 @@ class Banks(unittest.TestCase):
     def test_multi_with_mc_parts_unfolds(self):                               # B0: BANK_P2H10 Q1(a) "9" -> "Can't read 9"
         mc = lambda c: {"type": "mc", "choices": [{"id": "a", "md": "1"}, {"id": "b", "md": "2"}, {"id": "c", "md": "9"}], "correct": c,
                         "wrong": [{"choice": "a", "error": "sign", "hint": "QUACK."}]}
-        self.write("BANK_MU12", {"v": 1, "problems": [{"code": "PHYS_MU1", "type": "multi", "title": "Q1", "how": "Pick one.",
+        self.write("BANK_MU12", {"v": 20261022, "problems": [{"code": "PHYS_MU1", "type": "multi", "title": "Q1", "how": "Pick one.",
             "body": [{"type": "text", "md": "Givens."}], "parts": [dict(mc("c"), label="a", prompt="(a) $m_1$"), dict(mc("b"), label="b")]}]})
         ps = serve.problems()
         self.assertNotIn("PHYS_MU1", ps)
@@ -1255,7 +1254,7 @@ class Banks(unittest.TestCase):
     def test_formula_card_and_keys_stay_server_side(self):                    # docs/design/EASY.md
         self.write("formula-sheet", {"v": 1, "groups": [{"name": "Work and Energy", "rows": [{"id": "WE_THM", "tex": "W = \\Delta K"}]}]})
         p = dict(BANK["CALC1_X2P"], code="CALC1_FK1", part=["WE_THM", "NOPE"], key="Use: $W = \\Delta K$", slip={"a": "sign"}, tip="Add the areas.")
-        self.write("BANK_FK12", {"v": 1, "problems": [p]})
+        self.write("BANK_FK12", {"v": 20261022, "problems": [p]})
         self.assertNotIn("formula-sheet", serve.banks())                       # the sheet is not a bank
         easy = serve.public(serve.view(serve.problems()["CALC1_FK1"], "sugar"), "f1")
         self.assertEqual(easy["formulas"], [{"id": "WE_THM", "group": "Work and Energy", "tex": "W = \\Delta K"}])   # unknown id skipped
@@ -1274,7 +1273,7 @@ class Banks(unittest.TestCase):
         p = dict(BANK["CALC1_X2P"], code="CALC1_LD1", saccharine={"title": "Ladder", "part": ["KE", "L_CONS", "BADDOC"], "ladder": ld})
         q = dict(BANK["CALC1_X2P"], code="CALC1_LD2", saccharine={"title": "No ladder", "part": ["KE"]})
         r = dict(BANK["CALC1_X2P"], code="CALC1_LD3", saccharine={"title": "Dead ladder", "part": ["KE"], "ladder": {"arrows": [{"from": "KE", "to": "L_CONS"}]}})
-        self.write("BANK_LD12", {"v": 1, "problems": [p, q, r]})
+        self.write("BANK_LD12", {"v": 20261022, "problems": [p, q, r]})
         fs = serve.sheet()
         self.assertEqual(fs["KE"]["doc"], doc)
         self.assertNotIn("doc", fs["L_CONS"]); self.assertNotIn("doc", fs["BADDOC"])      # no doc, or not a dict: none
@@ -1292,7 +1291,7 @@ class Banks(unittest.TestCase):
         self.write("formula-sheet", {"v": 1, "groups": [{"name": "Work and Energy", "rows": [{"id": "WE_THM", "tex": "W = \\Delta K"}]}]})
         p = dict(BANK["CALC1_X2P"], code="CALC1_SB1", title="Original", saccharine={"title": "Practice Exam 2, Question 7: mass doubled",
                  "tip": "Add the areas.", "part": ["WE_THM"], "key": "Answer: b) 3", "slip": {"a": "sign"}, "narration": "POOF. Three."})
-        self.write("BANK_SB12", {"v": 1, "problems": [p]})
+        self.write("BANK_SB12", {"v": 20261022, "problems": [p]})
         raw = serve.problems()["CALC1_SB1"]
         sw, dt = serve.public(serve.view(raw, "sugar"), "n1"), serve.public(serve.view(raw, "diet"), "n1")
         self.assertEqual((sw["title"], sw["tip"], [f["id"] for f in sw["formulas"]]), ("Practice Exam 2, Question 7: mass doubled", "Add the areas.", ["WE_THM"]))
@@ -1313,7 +1312,7 @@ class Banks(unittest.TestCase):
                                 "split": [{"sub": "CSCI26_SP1A", "stem": "True or false: row A.", "answer": "true", "slip": "A is true.", "narration": "A says"},
                                           {"sub": "CSCI26_SP1B", "stem": "True or false: row B.", "answer": "false", "slip": "B is false.", "tip": "Look at B."}]})
         gone = dict(BANK["CALC1_X2P"], code="CALC1_HD1", saccharine={"hide": True, "key": "k"})
-        self.write("BANK_SP12", {"v": 1, "problems": [gone, pick, BANK["CALC1_T6B"]]})
+        self.write("BANK_SP12", {"v": 20261022, "problems": [gone, pick, BANK["CALC1_T6B"]]})
         sugar_codes = [p["code"] for p in serve.bank_payload("BANK_SP12", "x1", "sugar")["problems"]]
         diet_codes = [p["code"] for p in serve.bank_payload("BANK_SP12", "x1", "diet")["problems"]]
         self.assertEqual(sugar_codes, ["CSCI26_SP1A", "CSCI26_SP1B", "CALC1_T6B"])                # hidden gone, parent replaced in place
@@ -1336,7 +1335,7 @@ class Banks(unittest.TestCase):
         five = dict(pick, code="CSCI26_SP5", saccharine={"title": "Q12", "key": "k", "split": [{"sub": "CSCI26_SP5A", "stem": "Seat force at the top?",
                     "choices": [{"id": i, "md": m} for i, m in zip("abcde", ["$mg+x$", "$mg-x$", "$mg$", "$x-mg$", "$x$"])], "answer": "b",
                     "slip": {"a": "Bottom sign.", "c": "No circle."}, "tip": "At the top, minus.", "narration": "Row says"}]})
-        self.write("BANK_SP5", {"v": 1, "problems": [five]})
+        self.write("BANK_SP5", {"v": 20261022, "problems": [five]})
         r5 = serve.lookup("CSCI26_SP5A", "sugar")
         self.assertEqual((r5["correct"], len(r5["choices"]), serve.max_tries(r5)), ("b", 5, 2))                 # main's v3 row: its own 5-choice mc, 2 tries
         w = serve.grade(r5, "x5", {"choice": "a"})
@@ -1354,7 +1353,7 @@ class Banks(unittest.TestCase):
                 {"sub": "CSCI26_AL1B", "stem": "What is the weight?\n\nUse $g = 9.80\\ \\text{m/s}^2$.", "answer": "true"}]
         on = dict(BANK["CSCI26_A7K"], code="CSCI26_AL1", body=body, saccharine={"title": "Q7: true or false rows", "key": "k", "split_alone": True, "split": rows})
         off = dict(on, code="CSCI26_AL2", saccharine={"title": "Q7: true or false rows", "key": "k", "split": [dict(r, sub=r["sub"].replace("AL1", "AL2")) for r in rows]})
-        self.write("BANK_AL12", {"v": 1, "problems": [on, off]})
+        self.write("BANK_AL12", {"v": 20261022, "problems": [on, off]})
         a = serve.public(serve.view(serve.lookup("CSCI26_AL1A", "sugar"), "sugar"), "x")
         texts = [b["md"] for b in a["body"] if b.get("type") == "text"]
         self.assertEqual(texts[0], "A puck slides.")                                 # the choose-all line is gone, the setup stays
@@ -1376,9 +1375,9 @@ class Banks(unittest.TestCase):
                                                       "original": {"q": 1, "body": [{"type": "text", "md": "The original."}], "solution": ["Use: k", "Answer: 3"]}})
         reals = [pick, BANK["CALC1_T6B"], BANK["CALC1_A9R"]]
         snacks = [snack("CALC1_SK1", "CSCI26_SN1B"), snack("CALC1_SK2", "CALC1_A9R"), snack("CALC1_SK3", "CALC1_A9R"), snack("CALC1_SK4", "CALC1_NOPE")]
-        self.write("BANK_SN1", {"v": 1, "problems": reals})
+        self.write("BANK_SN1", {"v": 20261022, "problems": reals})
         plain = json.dumps(serve.bank_payload("BANK_SN1", "d1", "diet"))
-        self.write("BANK_SN1", {"v": 1, "problems": [snacks[3], reals[0], snacks[0], reals[1], snacks[1], snacks[2], reals[2]]})
+        self.write("BANK_SN1", {"v": 20261022, "problems": [snacks[3], reals[0], snacks[0], reals[1], snacks[1], snacks[2], reals[2]]})
         self.assertEqual(json.dumps(serve.bank_payload("BANK_SN1", "d1", "diet")), plain)          # diet: byte for byte the bank without snacks
         self.assertEqual([p["code"] for p in serve.bank_payload("BANK_SN1", "s1", "sugar")["problems"]],
                          ["CALC1_SK4", "CSCI26_SN1A", "CALC1_SK1", "CSCI26_SN1B", "CALC1_T6B", "CALC1_SK2", "CALC1_SK3", "CALC1_A9R"])   # before its target; no target = where it was
@@ -1398,7 +1397,7 @@ class Banks(unittest.TestCase):
 
     def test_dead_easy(self):                                                   # T28: sugar only, one try, "dead" travels, nothing else leaks
         deads = json.load(open(os.path.join(ROOT, "tests", "fixtures", "dead-easy.json")))["problems"]
-        self.write("BANK_DE1", {"v": 1, "problems": [deads[0], BANK["CALC1_T6B"], deads[1]]})
+        self.write("BANK_DE1", {"v": 20261022, "problems": [deads[0], BANK["CALC1_T6B"], deads[1]]})
         diet = "stem-mode=diet; stem-mode-v=2"
         self.assertEqual([p["code"] for p in serve.bank_payload("BANK_DE1", "d1", "diet")["problems"]], ["CALC1_T6B"])   # diet never sees them
         for call in (("GET", "/p/PHYS_ZDA.json", diet, b""), ("POST", "/check", diet, json.dumps({"code": "PHYS_ZDA", "choice": "a"}).encode())):
@@ -1442,7 +1441,7 @@ class Banks(unittest.TestCase):
     def test_front_default_is_exam4(self):                                    # Tony Nov 23: the front bank is the Exam 4 main bank
         """A fresh browser's "last" bank is BANK_P4X "Exam 4" (not BANK_P3Q, the OpenUI test bank); its payload names it the front
         bank ("front": its bar title), which is the one place nav.js learns it. STEM_FRONT[_TITLE] pins a spec's own front; "" = off."""
-        self.write("BANK_P4X", {"v": 1, "problems": [BANK["CALC1_T6B"]]})
+        self.write("BANK_P4X", {"v": 20261022, "problems": [BANK["CALC1_T6B"]]})
         env = {k: v for k, v in os.environ.items() if k not in ("STEM_FRONT", "STEM_FRONT_TITLE")}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(serve.front(), ("BANK_P4X", "Exam 4"))
@@ -1460,9 +1459,9 @@ class Banks(unittest.TestCase):
     def test_former_front_returner_gets_the_front(self):                      # Tony, Oct 26: "yes send returners to exam 3"
         """A browser whose last bank is a former front (BANK_P2X) reopens "/" on the current front; an explicit BANK_P2X still opens
         P2X, any other last bank stays, and STEM_FRONT="" (front door off) keeps the last bank as it was."""
-        self.write("BANK_P4X", {"v": 1, "problems": [BANK["CALC1_T6B"]]})
-        self.write("BANK_P2X", {"v": 1, "problems": [BANK["CALC1_A9R"]]})
-        self.write("BANK_PSY6", {"v": 1, "problems": [BANK["CALC1_X2P"]]})
+        self.write("BANK_P4X", {"v": 20261022, "problems": [BANK["CALC1_T6B"]]})
+        self.write("BANK_P2X", {"v": 20261022, "problems": [BANK["CALC1_A9R"]]})
+        self.write("BANK_PSY6", {"v": 20261022, "problems": [BANK["CALC1_X2P"]]})
         env = {k: v for k, v in os.environ.items() if k not in ("STEM_FRONT", "STEM_FRONT_TITLE")}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             serve.bank_payload("BANK_P2X", "r1")                                   # an Exam 2 regular
@@ -1475,7 +1474,7 @@ class Banks(unittest.TestCase):
             os.remove(os.path.join(serve.BANKS, "BANK_P4X.json"))
             serve.bank_payload("BANK_P2X", "r5")
             self.assertEqual(serve.bank_payload("last", "r5")["code"], "BANK_P2X")      # the front bank not shipped: theirs, not nothing
-            self.write("BANK_P4X", {"v": 1, "problems": [BANK["CALC1_T6B"]]})
+            self.write("BANK_P4X", {"v": 20261022, "problems": [BANK["CALC1_T6B"]]})
         with unittest.mock.patch.dict(os.environ, dict(env, STEM_FRONT=""), clear=True):
             serve.bank_payload("BANK_P2X", "r3")
             self.assertEqual(serve.bank_payload("last", "r3")["code"], "BANK_P2X")     # the front door off: nothing redirects
@@ -1500,7 +1499,7 @@ class Banks(unittest.TestCase):
 
     def test_duplicate_code_first_wins(self):
         other = dict(BANK["CALC1_T6B"], answer="999")
-        self.write("BANK_CD34", {"v": 1, "problems": [other]})
+        self.write("BANK_CD34", {"v": 20261022, "problems": [other]})
         self.assertEqual(serve.problems()["CALC1_T6B"]["answer"], BANK["CALC1_T6B"]["answer"])   # problems.json first
         self.assertEqual(serve.banks()["BANK_CD34"], ["CALC1_T6B"])
 
@@ -1511,9 +1510,9 @@ class Banks(unittest.TestCase):
 
 
 class BankVersions(unittest.TestCase):
-    """SCHEMA.md Version table / HANDOFF-slips-v2 rule 8: a bank with v < 20261022 (no v = 1) loads with a banner before 2026-11-05
-    and does not load from that date (the same message instead). The clock is serve.today, patched here."""
-    MSG = "{} must be updated by 2026-11-05"
+    """SCHEMA.md Version table: a bank with v < 20261022 (no v = 1) is retired and never loads (GET /b/<code>.json says so);
+    a bank at the cutoff or newer loads with no banner."""
+    MSG = "{} is retired: update it to v 20261022 or newer"
 
     def setUp(self):
         self.old = serve.BANKS, serve.TRIES
@@ -1530,8 +1529,26 @@ class BankVersions(unittest.TestCase):
     def tearDown(self):
         serve.BANKS, serve.TRIES = self.old
 
-    def on(self, y, m, d):
-        return unittest.mock.patch.object(serve, "today", lambda: serve.datetime.date(y, m, d))
+    def test_old_banks_do_not_load(self):
+        for bank, code in (("BANK_VONE", "CALC1_VO1"), ("BANK_VNO", "CALC1_VN1")):
+            b = serve.bank_payload(bank, "s2")
+            self.assertEqual(b, {"code": bank, "problems": [], "dropped": self.MSG.format(bank)})
+            self.assertNotIn(code, serve.problems())
+            self.assertEqual(json.loads(serve.dispatch("GET", f"/b/{bank}.json")[2])["dropped"], self.MSG.format(bank))
+            self.assertEqual(serve.dispatch("GET", f"/p/{code}.json")[0], 404)
+        self.assertEqual(set(serve.banks()), {"BANK_VNEW"})
+        self.assertIsNone(serve.bank_payload("last", "s2"))          # a dropped bank never becomes this browser's last one
+
+    def test_a_current_bank_never_has_a_banner(self):
+        b = serve.bank_payload("BANK_VNEW", "s3")
+        self.assertFalse({"banner", "dropped"} & set(b))
+        self.assertEqual([p["code"] for p in b["problems"]], ["CALC1_VW1"])
+
+    def test_bank_notice(self):
+        self.assertEqual(serve.bank_notice("BANK_X1Y", 1), (self.MSG.format("BANK_X1Y"), True))
+        self.assertEqual(serve.bank_notice("BANK_X1Y", 20261021), (self.MSG.format("BANK_X1Y"), True))
+        self.assertEqual(serve.bank_notice("BANK_X1Y", 20261022), (None, False))
+        self.assertEqual(serve.bank_notice("BANK_X1Y", 20270101), (None, False))
 
     def test_cutoff_matches_slips(self):
         import importlib.util                                         # the root slips.py by path (tools/bank_tools/slips.py has the same name)
@@ -1545,59 +1562,11 @@ class BankVersions(unittest.TestCase):
         self.assertIsInstance(serve.today(), serve.datetime.date)
 
     def test_stem_today_pins_the_clock(self):
-        """STEM_TODAY=yyyy-mm-dd is the clock the sunset reads (no patching of serve.today): 11-06 drops a v:1 bank, 11-04 keeps it."""
-        for day, dropped in (("2026-11-06", True), ("2026-11-05", True), ("2026-11-04", False)):
-            with unittest.mock.patch.dict(os.environ, {"STEM_TODAY": day}):
-                self.assertEqual(serve.today(), serve.datetime.date.fromisoformat(day))
-                self.assertEqual("BANK_VONE" not in serve.banks(), dropped, day)
-                self.assertEqual(serve.bank_payload("BANK_VONE", "s9").get("dropped") is not None, dropped, day)
+        """STEM_TODAY=yyyy-mm-dd pins serve.today (the cram clock reads it); a bad pin falls back to the real clock."""
+        with unittest.mock.patch.dict(os.environ, {"STEM_TODAY": "2026-11-04"}):
+            self.assertEqual(serve.today(), serve.datetime.date(2026, 11, 4))
         with unittest.mock.patch.dict(os.environ, {"STEM_TODAY": "not-a-date"}), contextlib.redirect_stderr(io.StringIO()):
-            self.assertIsInstance(serve.today(), serve.datetime.date)       # a bad pin falls back to the real clock
-
-    def test_before_the_sunset_old_banks_load_with_a_banner(self):
-        with self.on(2026, 11, 4):
-            for bank, code in (("BANK_VONE", "CALC1_VO1"), ("BANK_VNO", "CALC1_VN1")):
-                b = serve.bank_payload(bank, "s1")
-                self.assertEqual(b["banner"], self.MSG.format(bank))
-                self.assertNotIn("dropped", b)
-                self.assertEqual([p["code"] for p in b["problems"]], [code])
-                self.assertIn(code, serve.problems())
-            self.assertEqual(set(serve.banks()), {"BANK_VONE", "BANK_VNO", "BANK_VNEW"})
-
-    def test_from_the_sunset_old_banks_do_not_load(self):
-        with self.on(2026, 11, 5):
-            for bank, code in (("BANK_VONE", "CALC1_VO1"), ("BANK_VNO", "CALC1_VN1")):
-                b = serve.bank_payload(bank, "s2")
-                self.assertEqual(b, {"code": bank, "problems": [], "dropped": self.MSG.format(bank)})
-                self.assertNotIn(code, serve.problems())
-                self.assertEqual(json.loads(serve.dispatch("GET", f"/b/{bank}.json")[2])["dropped"], self.MSG.format(bank))
-                self.assertEqual(serve.dispatch("GET", f"/p/{code}.json")[0], 404)
-            self.assertEqual(set(serve.banks()), {"BANK_VNEW"})
-            self.assertIsNone(serve.bank_payload("last", "s2"))          # a dropped bank never becomes this browser's last one
-
-    def test_the_index_follows_the_clock(self):
-        with self.on(2026, 11, 4):
-            self.assertIn("BANK_VONE", serve.banks())
-        with self.on(2026, 11, 5):
-            self.assertNotIn("BANK_VONE", serve.banks())
-        with self.on(2026, 11, 4):
-            self.assertIn("BANK_VONE", serve.banks())
-
-    def test_a_current_bank_never_has_a_banner(self):
-        for day in ((2026, 10, 23), (2026, 11, 4), (2026, 11, 5), (2027, 1, 1)):
-            with self.on(*day):
-                b = serve.bank_payload("BANK_VNEW", "s3")
-                self.assertFalse({"banner", "dropped"} & set(b), day)
-                self.assertEqual([p["code"] for p in b["problems"]], ["CALC1_VW1"])
-
-    def test_bank_notice(self):
-        with self.on(2026, 11, 4):
-            self.assertEqual(serve.bank_notice("BANK_X1Y", 1), ("BANK_X1Y must be updated by 2026-11-05", False))
-            self.assertEqual(serve.bank_notice("BANK_X1Y", 20261021), ("BANK_X1Y must be updated by 2026-11-05", False))
-            self.assertEqual(serve.bank_notice("BANK_X1Y", 20261022), (None, False))
-        with self.on(2026, 11, 5):
-            self.assertEqual(serve.bank_notice("BANK_X1Y", 1), ("BANK_X1Y must be updated by 2026-11-05", True))
-            self.assertEqual(serve.bank_notice("BANK_X1Y", 20270101), (None, False))
+            self.assertIsInstance(serve.today(), serve.datetime.date)
 
 
 class BankVField(unittest.TestCase):
@@ -1684,7 +1653,7 @@ class Explain(unittest.TestCase):
         os.environ["OPENROUTER_API_KEY"] = "sk-test"
         p = dict(BANK["CALC1_X2P"], code="CALC1_XP1", key="Use: $W = \\Delta K$\nAnswer: b) 3", slip={"a": "Dropped the sign."})
         with open(os.path.join(serve.BANKS, "BANK_XP12.json"), "w") as f:
-            json.dump({"v": 1, "problems": [p]}, f)
+            json.dump({"v": 20261022, "problems": [p]}, f)
         serve._asked.clear()
         serve._chats.clear()
         serve._starters.clear()
@@ -1990,7 +1959,7 @@ class Explain(unittest.TestCase):
         p = dict(BANK["CALC1_X2P"], code="CALC1_XP1", key="Answer: b) 3", slip={"a": "Dropped the sign."},
                  note={"a": {k: v for k, v in self.NOTE.items() if k != "on_topic"}})
         with open(os.path.join(serve.BANKS, "BANK_XP12.json"), "w") as f:
-            json.dump({"v": 1, "problems": [p]}, f)
+            json.dump({"v": 20261022, "problems": [p]}, f)
         self.assertEqual(self.ask()[0], 200)
         self.assertEqual(self.gates, [])
         self.assertIn("NOTE:\nconcept: work-energy", self.seen[0][1]["messages"][1]["content"])

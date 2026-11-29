@@ -28,7 +28,7 @@ const filler = Array.from({ length: 26 }, (_, i) => { const n = i + 3, c = "PHYS
 /* TITLE-EXAMQ: appended LAST so the filler question numbers above stay 3..28 (the stable-layout step walks up to q28) */
 const examq = { code: "PHYS_QE3", title: "Q1 · Net torque about the axle", type: "num", answer: "2", tol: 0.01, unit: "", how: "Number only.",
   wrong: [{ value: "3", error: "off", hint: "QUACK. Recheck." }], body: [{ type: "text", md: "A wrench turns a bolt. What is the net torque about the axle?" }], saccharine: { title: "Q1 · Net torque about the axle", key: "Answer: 2" } };
-writeFileSync(join(BANKS, "BANK_QCS.json"), JSON.stringify({ v: 1, problems: [short, long, ...filler, examq] }));
+writeFileSync(join(BANKS, "BANK_QCS.json"), JSON.stringify({ v: 20261022, problems: [short, long, ...filler, examq] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_QCS", STEM_FRONT_TITLE: "Exam 3",
   STEM_TODAY: "2026-11-03", STEM_TRIES: join(TMP, "tries.json"), CLAUDE_API: "" }, stdio: "ignore" });
 await serverUp(BASE);

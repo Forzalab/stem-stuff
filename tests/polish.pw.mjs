@@ -18,7 +18,7 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); }
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 600)); }
 }
-const BANK = { v: 1, problems: [
+const BANK = { v: 20261022, problems: [
   { code: "CALC1_ZZ9", type: "mc", body: [{ type: "text", md: "Solve for $x$:\n\n$$x + 2 = 11$$" }], correct: "a",
     choices: [{ id: "a", md: "$9$" }, { id: "b", md: "$13$" }, { id: "c", md: "$-9$" }, { id: "d", md: "$22$" }] },
   { code: "CALC1_ZZ8", type: "num", answer: "3", body: [{ type: "text", md: "What is $1 + 2$?" }] }] };

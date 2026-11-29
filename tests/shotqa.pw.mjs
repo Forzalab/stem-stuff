@@ -31,7 +31,7 @@ const FIX = JSON.parse(readFileSync(join(ROOT, "tests/fixtures/livefig.json"), "
 const TMP = mkdtempSync(join(tmpdir(), "shotqa-")), BANKS = join(TMP, "banks");
 const P = { ...FIX.problem, code: "CALC1_VS1", shuffle: false, saccharine: { ...FIX.problem.saccharine, title: "Rough ramp" } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_SQ1.json"), JSON.stringify({ v: 1, problems: [P] }));
+writeFileSync(join(BANKS, "BANK_SQ1.json"), JSON.stringify({ v: 20261022, problems: [P] }));
 
 const fence = (lang, body) => "```" + lang + "\n" + body + "\n```";
 const NOFORCE = { type: "graph", kind: "scene", alt: "A block.", marks: [{ mark: "body", at: [0, 0], shape: "box", w: 1, h: 0.5 }] };   // the gate drops it

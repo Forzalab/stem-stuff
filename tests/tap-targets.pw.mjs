@@ -40,8 +40,8 @@ const LUI = {
       miss: { d: "You used the diameter. What do you square in the area? QUACK." },
       why: { q: "Why half?", opts: ["the diameter is the radius", "you halve it for the second student", "area uses the radius, and the radius is half the diameter"], ok: 2 } },
     { id: "answer", label: "Final answer", kind: "num" }] } };
-writeFileSync(join(BANKS, "BANK_LUI.json"), JSON.stringify({ v: 1, problems: [LUI] }));
-writeFileSync(join(BANKS, "BANK_FCC.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_FC1", title: "CALC1_FC1", type: "expr", var: "x", points: [1, 2, 3], snack: true,
+writeFileSync(join(BANKS, "BANK_LUI.json"), JSON.stringify({ v: 20261022, problems: [LUI] }));
+writeFileSync(join(BANKS, "BANK_FCC.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_FC1", title: "CALC1_FC1", type: "expr", var: "x", points: [1, 2, 3], snack: true,
   body: [{ type: "text", md: "Type $x$." }], answer: "x", saccharine: { title: "CALC1_FC1", part: FC.map(r => r.id) } }] }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Tap", rows: [...FC, { id: "PRESSURE", tex: "P=\\frac{F}{A}" }, { id: "DENSITY", tex: "\\rho=\\frac{M}{V}" }, { id: "P_DEPTH", tex: "P=P_0+\\rho g h" }] }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
