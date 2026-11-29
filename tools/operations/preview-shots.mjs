@@ -144,8 +144,13 @@ async function main() {
       // the Cluck ask bar in its three states (phone: through the Ask Cluck button, the sheet)
       const askOpen = async (q, tried = false) => {
         for (let k = 0; ; k++) {   /* up to 3 opens: the sheet can miss one while a try's reply is still streaming in */
+          if (k && !V.desktop) {   /* a retry must really re-open: close first (Escape + cluck.js's own close), let the sheet go, then open again */
+            await q.keyboard.press("Escape");
+            await q.evaluate(() => { if (typeof window.stemCluckClose === "function") window.stemCluckClose(); });
+            await q.waitForTimeout(400);
+          }
           if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null)); else if (tried) await q.click("#cluckBtn", { force: true });   // phone: the sheet, as the Ask Cluck button opens it
-          try { await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 8000 }); break; } catch (e) { if (k >= 2) throw e; await q.waitForTimeout(1500); }
+          try { await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 15000 }); break; } catch (e) { if (k >= 2) throw e; await q.waitForTimeout(1500); }
         }
         await q.waitForTimeout(700);
       };
@@ -157,7 +162,7 @@ async function main() {
         await q.waitForSelector("#ans, #q .opt", { timeout: 10000 }); await q.waitForTimeout(500); };
       const oneTry = async q => {
         if (await q.$("#ans")) { await q.click("#ans"); await q.keyboard.type("7"); await q.keyboard.press("Enter"); } else { await (await q.$$("#q .opt"))[0].click(); await q.click("#mcGo"); }   // typed like a student (the key events the grader waits for)
-        await q.waitForTimeout(2200);
+        await q.waitForTimeout(3500);   // let the try settle: the reply render clears and refills the footer, so askOpen must not land mid-stream
       };
       const unlocked = async q => { await q.waitForFunction(() => { const f = document.querySelector("#cluck .cl-fi .ask"), t = f && f.querySelector("textarea"); return !!t && !t.disabled && !f.classList.contains("locked") && !f.classList.contains("opening") && !f.classList.contains("sweep"); }, null, { timeout: 12000 }); await q.waitForTimeout(700); };
       await scene("ask-locked", false, async q => { await home(q); await hideBanner(q); await askOpen(q); });
