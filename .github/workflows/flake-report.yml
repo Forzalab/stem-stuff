@@ -1,0 +1,39 @@
+# FLAKE-VISIBILITY (flake-review Part A item 5): the scheduled flaky-rate report. Runs tools/operations/ci-stats.mjs --flaky over the
+# last 7 days of tests.yml runs (main pushes + PR runs), writes the rate + the top flaky specs to the job summary and an artifact.
+# Read-only: no secret, no issue, no commit. Never gating (nothing needs it).
+name: flake-report
+on:
+  schedule:
+    - cron: "41 11 * * 1"    # weekly, Monday
+  workflow_dispatch:
+    inputs:
+      days: { description: "window in days", default: "7" }
+permissions:
+  contents: read
+  actions: read    # gh api runs + gh run download of the flaky-block-* artifacts
+concurrency:
+  group: flake-report
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.repository == 'Forzalab/stem-stuff'   # never on forks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - name: flaky rate + top flaky specs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAYS: ${{ inputs.days || '7' }}
+        run: |
+          node tools/operations/ci-stats.mjs --days "$DAYS" --flaky --json flake-report.json --md flake-report.md
+          cat flake-report.md >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flake-report-${{ github.run_id }}
+          path: |
+            flake-report.json
+            flake-report.md
+          retention-days: 90

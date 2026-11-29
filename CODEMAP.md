@@ -119,6 +119,7 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `client/shell/stale_reload.js` | BRIDGE stub (todo 167): a stale page's old .js URL reloads once after a service-worker update. | old URLs, stale pages |
 | `tools/operations/` | Workflow + incident scripts (CI train batch.sh/ci-*.mjs, spend, prune). | CI, ops |
 | `tools/operations/ci-live-ok.sh` | VISUAL-PR GATE verdict of the `live-ok` job (a need of `all`, ci-all-verdict.sh): labels nonvisual = pass, visual needs live-ok-tony, neither = fail; draft PRs and dependabot[bot] authors pass (exempt). Smoke: `tests/test_ci_all_job.py` (LiveOk). | the visual-PR gate, PR labels in CI |
+| `tools/operations/blast-radius.mjs` | BLAST-RADIUS pre-push check (flake-review Part B item 2): finds the global tokens a diff changed (custom props on :root / html, root font-size), lists every spec / smoke that reads them or their old literal values, runs exactly that list, exits 1 until green. `--list` = dry run, `BLAST_SKIP=1` = loud skip, `--install` = opt-in git pre-push hook, `--self-test` = fixture smoke. | a global token change before push; the blast list; the pre-push hook |
 | `tools/bank_tools/` | Bank checks + edits (slips.py, schema-check.mjs, tol.py, fig_png.mjs). | banks, problems |
 | `tools/client_generators/` | Write app files (gen_views.py, rw_icons.py, split-app.mjs). | generate, views |
 | `tools/benchmarks/` | Bench + replay scripts, jev-model.mjs. | bench, perf |
@@ -141,7 +142,7 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `docs/MC.md` | Multiple choice (A–G) and hints. | MC answers, hints |
 | `archive/` | Old mockups, shots and prototype pages (`archive/design/`, `archive/try/`). Not shipped; kept for reference. | an old mockup or prototype |
 | `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages moved to `archive/try/`. | views demo |
-| `.github/workflows/` | CI: tests.yml, box.yml (self-hosted flake hunt after a tests run: never gating), stress.yml (dispatch: one spec x n under CPU load), ship.yml (+ SHIP_MODE: auto-ship.yml, culprit.yml), prune.yml, spend.yml. | CI |
+| `.github/workflows/` | CI: tests.yml, box.yml (self-hosted flake hunt after a tests run: never gating), stress.yml (dispatch: one spec x n under CPU load), ship.yml (+ SHIP_MODE: auto-ship.yml, culprit.yml), prune.yml, spend.yml, flake-report.yml (weekly flaky rate + top flaky specs via tools/operations/ci-stats.mjs --flaky; read-only). | CI |
 | `.github/workflows/box.yml` | The tandem box (titodori-1) flake hunt: after a tests run on main, never gating, never in `all.needs`. | CI, flaky hunt |
 | `client/answer/explain_box/explain-box.css` | Styles of the explain box. | explain box look |
 | `client/answer/explain_box/explain-box.js` | Explain box: auto-growing textarea + edit-history snapshots (docs/design/EXPLAIN-BOX.md). | the explain box |
