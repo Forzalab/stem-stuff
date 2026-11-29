@@ -31,7 +31,7 @@ const CODE = [
 ].join("\n");
 const P = [{ code: "CSCI26_CB1", type: "mc", body: [{ type: "text", md: "What does the program print for $s$?\n\n```cpp\n" + CODE + "\n```" }],
   choices: [{ id: "a", md: "10" }, { id: "b", md: "30" }, { id: "c", md: "```cpp\nint s = 1 + 9;\n```" }, { id: "d", md: "20" }], correct: "a" }];
-writeFileSync(join(BANKS, "BANK_CB1.json"), JSON.stringify({ v: 1, problems: P }));
+writeFileSync(join(BANKS, "BANK_CB1.json"), JSON.stringify({ v: 20261022, problems: P }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 

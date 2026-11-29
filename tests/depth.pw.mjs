@@ -26,7 +26,7 @@ const mc = code => ({ code, type: "mc", shuffle: false, body: [{ type: "text", m
   correct: "a", wrong: [{ choice: "b", hint: "QUACK. Not b." }, { choice: "c", hint: "QUACK. Not c." }], saccharine: sac(1) });
 const num = code => ({ code, title: "Plain number", type: "num", answer: "4", body: [{ type: "text", md: "What is 2 + 2?" }], noob: { tier: 1 }, saccharine: sac(2) });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_DP1.json"), JSON.stringify({ v: 1, problems: [mc("CALC1_DP01"), num("CALC1_DP02")] }));
+writeFileSync(join(BANKS, "BANK_DP1.json"), JSON.stringify({ v: 20261022, problems: [mc("CALC1_DP01"), num("CALC1_DP02")] }));
 copyFileSync(join(ROOT, "tests/fixtures/proof-bank.json"), join(BANKS, "BANK_PRF.json"));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);

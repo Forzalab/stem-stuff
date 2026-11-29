@@ -22,7 +22,7 @@ const PORT = +(process.argv[2] || 8824), BASE = `http://localhost:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "navst-")), BANKS = join(TMP, "banks");
 const num = (code, answer, md) => ({ code, type: "num", answer, body: [{ type: "text", md }] });
 const CODES = ["CALC1_N01", "CALC1_N02", "CALC1_N03", "CALC1_N04"];
-const BANK = { v: 1, problems: CODES.map((c, i) => num(c, String(i + 2), `Stable ${i + 1}: 1 + ${i + 1}`)) };
+const BANK = { v: 20261022, problems: CODES.map((c, i) => num(c, String(i + 2), `Stable ${i + 1}: 1 + ${i + 1}`)) };
 mkdirSync(BANKS);
 writeFileSync(join(BANKS, "BANK_NV12.json"), JSON.stringify(BANK));
 const MC = { code: "CALC1_M01", type: "mc", correct: "a", shuffle: false, body: [{ type: "text", md: "Pick A. " + "Long text. ".repeat(120) }],
@@ -30,12 +30,12 @@ const MC = { code: "CALC1_M01", type: "mc", correct: "a", shuffle: false, body: 
 /* with a presolved key (saccharine), so the XP strip shows in the bar: the dim test needs it */
 const sweet = n => ({ code: `CALC1_D0${n}`, type: "mc", shuffle: false, body: [{ type: "text", md: `Dim ${n}: pick a.` }],
   choices: [{ id: "a", md: "one" }, { id: "b", md: "two" }], correct: "a", saccharine: { title: `Practice Exam 2, Question ${n}`, key: "Answer: a" } });
-writeFileSync(join(BANKS, "BANK_NV56.json"), JSON.stringify({ v: 1, problems: [sweet(1), sweet(2), sweet(3)] }));
+writeFileSync(join(BANKS, "BANK_NV56.json"), JSON.stringify({ v: 20261022, problems: [sweet(1), sweet(2), sweet(3)] }));
 /* a question longer than a phone screen, for the pinned top bar */
 const longQ = n => ({ code: `CALC1_L0${n}`, type: "mc", correct: "a", shuffle: false, body: [{ type: "text", md: `Long ${n}. ` + "A long question goes on and on. ".repeat(160) }],
   choices: [{ id: "a", md: "right" }, { id: "b", md: "nope" }] });
-writeFileSync(join(BANKS, "BANK_NV78.json"), JSON.stringify({ v: 1, problems: [longQ(1), longQ(2)] }));
-writeFileSync(join(BANKS, "BANK_NV34.json"), JSON.stringify({ v: 1, problems: [MC, num("CALC1_M02", "2", "1 + 1")] }));
+writeFileSync(join(BANKS, "BANK_NV78.json"), JSON.stringify({ v: 20261022, problems: [longQ(1), longQ(2)] }));
+writeFileSync(join(BANKS, "BANK_NV34.json"), JSON.stringify({ v: 20261022, problems: [MC, num("CALC1_M02", "2", "1 + 1")] }));
 
 const { qFresh, qNew, qShow, qPick } = await import("../client/pure_logic_modules/shuffle.mjs");   // pin the queue's salt so it plays file order (it was the shuffle seed)
 const SEED = Array.from({ length: 2000 }, (_, i) => "k" + i).find(s => qFresh(CODES, s).every((c, i) => c === CODES[i]));

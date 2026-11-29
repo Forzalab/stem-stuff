@@ -15,7 +15,7 @@ try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_m
 
 const BASE = process.argv[2] || "http://localhost:8812";
 const SHOTS = process.argv[3] || "";
-const BANK = { v: 1, problems: [
+const BANK = { v: 20261022, problems: [
   { code: "CALC1_ZZ9", type: "num", answer: "2", body: [{ type: "text", md: "What is $1 + 1$?" }] },
   { code: "CALC1_ZZ8", type: "num", answer: "3", body: [{ type: "text", md: "What is $1 + 2$?" }] }] };
 

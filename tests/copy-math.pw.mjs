@@ -30,7 +30,7 @@ const txt = md => [{ type: "text", md }];
 const SAC = { title: "Copy math", key: "Use: $K = \\frac{1}{2}mv^2$\nAnswer: sqrt(x^2+16)/2", part: ["KE", "VF"], slip: { b: "Not b." } };
 const STEM = "The speed is $v = 3\\,\\text{m/s}$ here. Energy: $\\frac{1}{2}mv^2$.\n\n$$\\begin{aligned} a &= b+c \\\\ &= d\\end{aligned}$$";
 const ANSWER = "sqrt(x^2+16)/2";
-writeFileSync(join(BANKS, "BANK_CPM.json"), JSON.stringify({ v: 1, problems: [
+writeFileSync(join(BANKS, "BANK_CPM.json"), JSON.stringify({ v: 20261022, problems: [
   { code: "CALC1_CM1", title: "Copy 1", type: "expr", var: "x", points: [1, 2, 3], body: txt(STEM), answer: ANSWER, saccharine: SAC },
   { code: "CALC1_CM2", title: "Copy 2", type: "expr", var: "x", points: [1, 2, 3], body: txt("Type the same answer."), answer: ANSWER, saccharine: SAC },
   { code: "CALC1_CM3", title: "Copy 3", type: "mc", shuffle: false, body: txt("Pick one."), correct: "a",

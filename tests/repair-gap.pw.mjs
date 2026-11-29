@@ -35,7 +35,7 @@ const welcome = {
   ] }
 };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_GAP.json"), JSON.stringify({ v: 1, problems: [welcome] }));
+writeFileSync(join(BANKS, "BANK_GAP.json"), JSON.stringify({ v: 20261022, problems: [welcome] }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Fluids", rows: [
   { id: "PRESSURE", tex: "P=\\frac{F}{A}" }, { id: "DENSITY", tex: "\\rho=\\frac{M}{V}" }, { id: "P_DEPTH", tex: "P=P_0+\\rho g h" }] }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_GAP", STEM_FRONT_TITLE: "Exam 3",

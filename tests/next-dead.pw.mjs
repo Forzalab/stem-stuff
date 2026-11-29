@@ -27,17 +27,17 @@ const TMP = mkdtempSync(join(tmpdir(), "nextdead-")), BANKS = join(TMP, "banks")
 mkdirSync(BANKS);
 const num = (code, answer, md, extra = {}) => ({ code, type: "num", answer, body: [{ type: "text", md }], ...extra });
 const P2X = Array.from({ length: 8 }, (_, i) => num(`PHYS_P0${i + 1}`, String(i + 2), `Phys ${i + 1}: 1 + ${i + 1}`, { topic: `t${i % 3}` }));
-writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 1, problems: P2X }));
-writeFileSync(join(BANKS, "BANK_ONE.json"), JSON.stringify({ v: 1, problems: [P2X[0]] }));
+writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 20261022, problems: P2X }));
+writeFileSync(join(BANKS, "BANK_ONE.json"), JSON.stringify({ v: 20261022, problems: [P2X[0]] }));
 /* an uploaded file with custom-prefix codes and no "bank" flag (T15): nothing of it loads, and it says why */
 const ODD = ["BEAR_001", "BEAR_002", "BEAR_003"].map((c, i) => num(c, "2", `Odd ${i + 1}: 1 + 1`));
-const oddFile = { name: "ODD.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 1, problems: ODD })) };
+const oddFile = { name: "ODD.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 20261022, problems: ODD })) };
 /* an upload with one good code and two that cannot open */
 const MIX = [num("PHYS_M01", "2", "Mix 1: 1 + 1"), num("BEAR_002", "2", "Mix 2"), num("CSCI26_TOOLONG7", "2", "Mix 3")];
-const mixFile = { name: "MIX.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 1, problems: MIX })) };
+const mixFile = { name: "MIX.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 20261022, problems: MIX })) };
 /* a fine upload (codes CODE_RE takes), the bear bank's shape */
 const FINE = ["CSCI26_BAA", "CSCI26_BAB", "CSCI26_BAC", "CSCI26_BAD"].map((c, i) => num(c, "2", `Fine ${i + 1}: 1 + 1`));
-const fineFile = { name: "FINE.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 1, problems: FINE })) };
+const fineFile = { name: "FINE.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 20261022, problems: FINE })) };
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);

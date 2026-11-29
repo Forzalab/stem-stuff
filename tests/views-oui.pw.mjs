@@ -26,7 +26,7 @@ const note = { field: "physics", concept: "work-energy", asked: "a", need: "fric
   reproduces: true, gap: "misconception", evidence: "pick a", confidence: "high" };
 const P = { ...FIX.problem, code: "CALC1_LF1", shuffle: false, saccharine: { ...FIX.problem.saccharine, title: "Rough ramp", note: { a: note } } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_LF1.json"), JSON.stringify({ v: 1, problems: [P] }));
+writeFileSync(join(BANKS, "BANK_LF1.json"), JSON.stringify({ v: 20261022, problems: [P] }));
 
 const PROG = 'root = View([ramp])\nramp = Geometry("A 0,0; B 4,0; C 4,2.3; P 2,1.15", ["seg(A,B)", "seg(B,C)", "seg(C,A)", "right(B,A,C)", "angle(A,B,C,30°)", "dim(A,C,1.2 m)", "arrow(P,C,push)"], "The ramp at 30 degrees, the push up it.")';
 const OUI = "```openui\n" + PROG + "\n```";

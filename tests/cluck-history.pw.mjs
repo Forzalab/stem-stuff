@@ -29,7 +29,7 @@ PROBS.push({ code: "CALC1_CHIST2", title: "Long", type: "mc", shuffle: false, bo
   choices: [{ id: "a", md: "return 1;" }, { id: "b", md: LONGC }, { id: "c", md: "x" }, { id: "d", md: "y" }], saccharine: { title: "Long", key: "Tick: a", slip: { b: "No loop." } } });
 PROBS.push({ code: "CALC1_CHIST3", title: "Grid", type: "mc", pick: "all", grid: true, shuffle: false, body: [{ type: "text", md: "Tick every true option." }], correct: ["a"],
   choices: [{ id: "a", md: "Good base" }, { id: "b", md: "Good step" }], saccharine: { title: "Grid", key: "Tick: a", slip: { b: "The step is not good." } } });
-writeFileSync(join(banks, "BANK_CHIST.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CHIST.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }

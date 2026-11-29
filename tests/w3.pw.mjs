@@ -34,7 +34,7 @@ const mc = { code: "CALC1_W3MC", title: "MC", type: "mc", shuffle: false, body: 
   choices: ["1.20 J", "1.80 J", "2.40 J", "3.60 J"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: "MC", key: "Tick: b", part: ["FA", "FB", "FC"], slip: { c: "Three is not two." } },
   repair: { steps: [{ id: "answer", label: "Final answer", kind: "pick" }] } };
 const num = n => ({ code: `CALC1_W3N${n}`, title: `Num ${n}`, type: "num", body: [{ type: "text", md: `Find the work (${n}).` }], answer: "42", saccharine: { title: `Num ${n}`, key: "Answer: 42", part: ["FA", "FB", "FC"] } });
-writeFileSync(join(banks, "BANK_WTHR.json"), JSON.stringify({ v: 1, problems: [mc, num(1), num(2)] }));
+writeFileSync(join(banks, "BANK_WTHR.json"), JSON.stringify({ v: 20261022, problems: [mc, num(1), num(2)] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }

@@ -21,7 +21,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8891", BASE = `http://127.0.0.1:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "sheetlag-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_SHL.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_SHL1", title: "SHL 1", type: "num", answer: "42", body: [{ type: "text", md: "How many students are in the lab? Say it as a number." }],
+writeFileSync(join(BANKS, "BANK_SHL.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_SHL1", title: "SHL 1", type: "num", answer: "42", body: [{ type: "text", md: "How many students are in the lab? Say it as a number." }],
   saccharine: { title: "SHL 1", key: "Tick: 42" } }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });

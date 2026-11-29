@@ -23,7 +23,7 @@ const SHOT = process.env.SHOT_DIR || "";
 const sac = { title: "Notes off", tip: "Pressure = force / area.", key: "$P=F/A$\nAnswer: 4" };
 const prob = { code: "PHYS_DA1", title: "Notes off", type: "num", answer: "4", body: [{ type: "text", md: "What is 2 + 2?" }], noob: { tier: 1 }, saccharine: sac };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_DNO.json"), JSON.stringify({ v: 1, problems: [prob] }));
+writeFileSync(join(BANKS, "BANK_DNO.json"), JSON.stringify({ v: 20261022, problems: [prob] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_DNO", STEM_FRONT_TITLE: "Exam 3", STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 let failures = 0;

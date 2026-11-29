@@ -26,7 +26,7 @@ const ANS = Object.fromEntries(CODES.map((c, i) => [c, String(i + 3)]));
 const item = (c, i) => ({ code: c, type: "num", answer: ANS[c], body: [{ type: "text", md: `Item ${i + 1}: 2 + ${i + 1}` }], noob: { tier: SPEC[c][0] },
   ...(SPEC[c][1] ? { twin: "a", parent_template: SPEC[c][1], title: "twin" } : { title: "template" }) });
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_P3X.json"), JSON.stringify({ v: 1, problems: CODES.map(item) }));
+writeFileSync(join(BANKS, "BANK_P3X.json"), JSON.stringify({ v: 20261022, problems: CODES.map(item) }));
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_P3X", STEM_FRONT_TITLE: "Exam 3", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
