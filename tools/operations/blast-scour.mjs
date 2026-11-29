@@ -14,7 +14,7 @@
                         false-positive item with an empty reason. No network.
           --scope       env FILES (newline list), AUTHOR, HEAD_REF: print `run=true|false` + `reason=...` (the job's skip rule).
           --self-test   fixture smoke (fake API response, no git, no network) and exit
-   env:   OPENCODE_API_KEY  bearer key (never printed). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below),
+   env:   OPENCODE_API_KEY  bearer key (never printed). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below),
           SCOUR_CHUNK_CHARS (default 120000 of diff per call), SCOUR_MAX_CHUNKS (default 12; more = scour unavailable),
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
@@ -36,8 +36,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MODEL = "deepseek-v4.1-flash";   // OpenCode Zen model id (GET https://opencode.ai/zen/v1/models); override with SCOUR_MODEL
-const BASE_URL = "https://opencode.ai/inference/openai/v1";   // chat-completions endpoint of that model
+// Tony's key is an OpenCode GO subscription (brain scripts/ow row dsf = DeepSeek flash). The pay-as-you-go Zen path
+// (https://opencode.ai/inference/openai/v1) answers 402 "Insufficient balance" for that key: never default to it.
+const MODEL = "deepseek-v4.1-flash";   // Go model id of `ow dsf`; override with SCOUR_MODEL
+const BASE_URL = "https://opencode.ai/inference/go/v1";   // Go chat-completions base (usage: <base>/usage); override with SCOUR_BASE_URL
+const EFFORT = "high";   // reasoning_effort (ow uses max for dsf, high for --high); override with SCOUR_EFFORT
 const OVERRIDE_LABEL = "scour-ok-tony";
 const OVERRIDE_MAX_MIN = 30;
 const KINDS = ["token", "literal", "js-read", "layout-math", "assert"];
@@ -254,8 +257,8 @@ export function verifyItems(items, readFile) {
 export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fetch }) {
   const res = await fetchFn(`${baseUrl}/chat/completions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: 16000, response_format: { type: "json_object" } }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "x-opencode-session": "blast-scour" },
+    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: 32000, reasoning_effort: process.env.SCOUR_EFFORT || EFFORT, response_format: { type: "json_object" } }),
     signal: AbortSignal.timeout(240000),
   });
   const body = await res.text();
