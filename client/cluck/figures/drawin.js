@@ -172,9 +172,11 @@ function diagOf(svg) {
 }
 
 /**
- * drawIn(root, { fresh }) -> { total, cancel }
+ * drawIn(root, { fresh, maxMarks }) -> { total, cancel }
  * Animates every not-yet-drawn figure svg in root (a Cluck reply's .wfig) when the reply is fresh. A Steps anchor,
  * a legend sample, an icon, KaTeX's own svg and the static <img> fallback are never touched. total = ms, cancel = stop now.
+ * maxMarks (default 60) is the perf cap: a figure with more animated marks gets one 150 ms fade; a lab that shows the
+ * whole pen trace of a bigger scene (labs/draw-focus-lab.html) may raise it.
  */
 export function drawIn(root, opts = {}) {
   const none = { total: 0, cancel() {} };
@@ -191,6 +193,7 @@ export function drawIn(root, opts = {}) {
   else for (const s of root.querySelectorAll("svg")) svgs.push(s);
   const keep = svgs.filter(s => !s.closest(skip) && !s.hasAttribute("data-drawn"));
   if (!keep.length) return none;
+  const maxMarks = opts.maxMarks > 0 ? +opts.maxMarks : T.maxMarks;
   const anims = [], touched = [];
   let total = 0, over = false;
   const restore = t => {
@@ -209,7 +212,7 @@ export function drawIn(root, opts = {}) {
     svg.setAttribute("data-drawn", "");
     const fig = figureOf(svg, win);
     if (!fig.units.length && !fig.labels.length) continue;
-    if (fig.units.length + fig.labels.length > T.maxMarks) {           // perf: one quiet fade, not 60+ pens
+    if (fig.units.length + fig.labels.length > maxMarks) {             // perf: one quiet fade, not 60+ pens
       const to = num(win.getComputedStyle(svg).opacity, 1);
       anims.push(svg.animate([{ opacity: 0 }, { opacity: String(to) }], { duration: T.fill, easing: "ease-out", fill: "backwards" }));
       total = Math.max(total, T.fill);

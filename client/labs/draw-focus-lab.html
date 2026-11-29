@@ -65,7 +65,7 @@ function run() {
   const sv = f.querySelector("svg"), w = sv ? sv.viewBox.baseVal.width : 0;
   f.style.position = "absolute"; const cw = st.clientWidth; f.style.position = "";      // narrow column: zoom the stage down so nothing scrolls
   if (w > cw + 1) st.style.zoom = String(cw / w);
-  return drawIn(f, { fresh: true }).total;
+  return drawIn(f, { fresh: true, maxMarks: Infinity }).total;   // the demo scene is 69 marks, over drawIn's 60-mark perf cap: show its whole ~4.5 s pen trace, not the 150 ms fade
 }
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
   let total = run();
