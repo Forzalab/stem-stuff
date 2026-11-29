@@ -47,7 +47,7 @@ const welcome = {
   ] }
 };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_DSK.json"), JSON.stringify({ v: 1, problems: [welcome, num(PLAIN, 1), num("PHYS_DA2", 2)] }));
+writeFileSync(join(BANKS, "BANK_DSK.json"), JSON.stringify({ v: 20261022, problems: [welcome, num(PLAIN, 1), num("PHYS_DA2", 2)] }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Fluids", rows: [
   { id: "PRESSURE", tex: "P=\\frac{F}{A}" }, { id: "DENSITY", tex: "\\rho=\\frac{M}{V}" }, { id: "P_DEPTH", tex: "P=P_0+\\rho g h" }] }] }));
 

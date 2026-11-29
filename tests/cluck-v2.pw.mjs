@@ -41,7 +41,7 @@ const PROBS = [1, 2, 3].map(n => ({ code: `CALC1_CVT${n}`, title: `V2 ${n}`, typ
   saccharine: n === 3 ? { title: `V2 ${n}` } : { title: `V2 ${n}`, key: "Tick: a", slip: { b: "Half of it." } } }));   // CV3: no Cluck key
 PROBS.push({ code: "CALC1_CVT4", title: "V2 4", type: "num", answer: "42", body: txt("How many students are in the lab (4)?"),
   saccharine: { title: "V2 4", key: "Tick: 42" } });   // a numeric item: the wrong values are free text
-writeFileSync(join(banks, "BANK_CVT.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CVT.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const SHORT = ["Only the part of gravity along the ramp speeds it up.\n", "Tick: a. Egg-cellent."];
 const stubPicks = [];
 const stub = createServer(async (req, res) => {

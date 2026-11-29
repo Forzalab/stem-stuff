@@ -26,7 +26,7 @@ mkdirSync(banks); mkdirSync(SHOTS, { recursive: true });
 const txt = md => [{ type: "text", md }];
 const PROBS = [1, 2].map(n => ({ code: `CALC1_CDR${n}`, title: `Drag ${n}`, type: "mc", shuffle: false, body: txt(`A car rounds a flat curve (${n}). Pick one.`), correct: "a",
   choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: `Drag ${n}`, key: "Tick: a", slip: { b: "Two is not one." } } }));
-writeFileSync(join(banks, "BANK_CDRAG.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CDRAG.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const REPLY = ["POOF! A wish is a wish.\n", "Tick: a. Egg-cellent."];
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;

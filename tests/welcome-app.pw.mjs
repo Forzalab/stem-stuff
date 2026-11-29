@@ -36,8 +36,8 @@ const welcome = {
   ] }
 };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 1, problems: [num("PHYS_WA1", 1, 1), welcome, num("PHYS_WA2", 2, 1), num("PHYS_WB1", 3, 2)] }));
-writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 1, problems: [1, 2].map(n => num(`CALC1_W0${n}`, n, 1)) }));
+writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 20261022, problems: [num("PHYS_WA1", 1, 1), welcome, num("PHYS_WA2", 2, 1), num("PHYS_WB1", 3, 2)] }));
+writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 20261022, problems: [1, 2].map(n => num(`CALC1_W0${n}`, n, 1)) }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Fluids", rows: [
   { id: "PRESSURE", tex: "P=\\frac{F}{A}" }, { id: "DENSITY", tex: "\\rho=\\frac{m}{V}" }] }] }));
 
