@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" class="ui-v7">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Type scale lab</title>
+<!-- Mock for Tony (Nov 28): the same real screen drawn twice. LEFT = the live type scale (app.css :root, Major Third 1.25, --fs--2..--fs-5, #756).
+     RIGHT = Tony's Nov 23 4px-rule pick S2 (12 / 16 / 16 / 32 / 48, line heights on 4px; brain projects/calc/_files/type-scale-4px/mock.html).
+     Open: python3 server/http_server/serve.py 8815, then http://localhost:8815/client/labs/type-scale-lab.html (try 390 and 1440 wide).
+     Only the font-size tokens differ between the two columns (the .s2 block below); every other rule is the real app CSS. The px tags are MEASURED
+     from the real computed style by the script at the foot, nothing is typed by hand. Static author-time content; nothing is fetched.
+     How S2 lands on the live step names (our reading, for Tony to correct): 12 = steps -2 and -1, 16 = steps 0 and 1 (answer text drops from 20),
+     32 = steps 2 and 3 (title), 48 = steps 4 and 5 (the big number). -->
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/fonts/atkinson.css">
+<link rel="stylesheet" href="../answer/drill_core/app.css">
+<link rel="stylesheet" href="../answer/answer_strip/strip.css">
+<link rel="stylesheet" href="../answer/answer_strip/bento.css">
+<link rel="stylesheet" href="../answer/answer_strip/verdict-v7.css">
+<link rel="stylesheet" href="../cluck/cluck_btn/cluckbtn.css">
+<link rel="stylesheet" href="../answer/qcard/qcard.css">
+<link rel="stylesheet" href="../shell/toast/toast.css">
+<style>
+/* lab chrome only (not product CSS) */
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/24px "Schibsted Grotesk", system-ui, sans-serif; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 32px; }
+.lede { margin: 0 0 16px; color: var(--muted); font-size: 16px; line-height: 24px; }
+.cols { display: grid; grid-template-columns: 1fr; gap: 32px; }
+@media (min-width: 1000px) { .cols { grid-template-columns: 1fr 1fr; gap: 24px; } }
+.col { min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; }
+.head h2 { margin: 0; font-size: 20px; line-height: 28px; }
+.head .say { color: var(--muted); font-size: 16px; line-height: 24px; }
+.sim { position: relative; }
+.sim > * + * { margin-top: 16px; }
+.px { position: absolute; z-index: 9; right: 4px; padding: 0 6px; border-radius: 6px; background: #ffd23f; color: #111; font: 700 12px/18px ui-monospace, Menlo, monospace; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 3px rgb(0 0 0 / .4); }
+.table { width: 100%; margin-top: 16px; border-collapse: collapse; font: 400 14px/20px ui-monospace, Menlo, monospace; }
+.table td, .table th { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.table .d { color: #ffd23f; }
+/* lab-only: show the toast in the flow (the app pins it with position: fixed) */
+.sim .stoast { position: relative; left: auto; top: auto; visibility: visible; max-width: none; width: fit-content; animation: none; }
+.sim #problem { margin: 0; }
+.sim .ai-box { border-radius: 10px; overflow: hidden; }
+.sim .ai-box .cl { position: relative; inset: auto; z-index: auto; border: 0; border-radius: 10px; overflow: hidden; }   /* the app pins the sheet (position: fixed); here it sits in the flow */
+/* RIGHT column = S2: only these tokens change. 12 / 16 / 16 / 32 / 48 on the live step names; line heights on 4px (16 / 24 / 24 / 40 / 56). */
+.s2 { --fs--2: 12px; --lh--2: 16px; --fs--1: 12px; --lh--1: 16px; --fs-0: 16px; --lh-0: 24px; --fs-1: 16px; --lh-1: 24px;
+      --fs-2: 32px; --lh-2: 40px; --fs-3: 32px; --lh-3: 40px; --fs-4: 48px; --lh-4: 56px; --fs-5: 48px; --lh-5: 56px;
+      --t-xs: var(--fs--1); --t-sm: var(--fs-0); --t-md: var(--fs-0); --t-lg: var(--fs-1); --t-xl: var(--fs-2); --t-2xl: var(--fs-4); --t-reply: var(--fs-0); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-go" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-duck" viewBox="0 0 24 24"><path d="M9 4.5a4 4 0 0 1 4 4c0 1-.3 1.8-.8 2.5H17c1.5 0 2.7-.8 3.3-2 .8 1 1.2 2.3 1.2 3.7 0 4-3.4 6.8-8 6.8H9c-3.3 0-5.5-2.2-5.5-5 0-1.8 1-3.3 2.4-4.2A4 4 0 0 1 9 4.5z" fill="currentColor"/><path d="M12.8 7.8l3.4.9-3.4.9z" fill="var(--c2)"/><circle cx="9.8" cy="7.9" r="1" fill="var(--paper)"/></symbol>
+<symbol id="i-duck-line" viewBox="0 0 24 24"><mask id="i-duck-eye" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><circle cx="9" cy="7" r="1.2" fill="#000"/></mask><g mask="url(#i-duck-eye)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" d="M12.6 11a4.2 4.2 0 1 0-6.9-.9C4.1 11 3 12.7 3 14.7 3 17.7 5.4 20 8.6 20H14c4 0 7-2.6 7-6.2 0-1.3-.4-2.5-1-3.4-.7 1-1.8 1.6-3.2 1.6z"/><path d="M13.6 6.6l2.9.9-2.9 1.1"/></g></symbol>
+</defs></svg>
+<main>
+<h1>Type scale: live vs 4px rule</h1>
+<p class="lede">Same screen, two text-size sets. Yellow tags show the real size: font size / line height, in px.</p>
+<div class="cols">
+  <section class="col" id="live">
+    <div class="head"><h2>LEFT: live now</h2><span class="say">Sizes grow by 1.25 each step (16, 20, 25, 31, 39, 49).</span></div>
+    <div class="sim" data-sim></div>
+  </section>
+  <section class="col s2" id="s2">
+    <div class="head"><h2>RIGHT: 4px rule (S2)</h2><span class="say">Only 12, 16, 32, 48. Every line height is a multiple of 4.</span></div>
+    <div class="sim" data-sim></div>
+  </section>
+</div>
+<table class="table" id="diff"></table>
+</main>
+
+<template id="scene">
+  <article class="p qc7 qbr qpin qshort" id="problem" data-code="DEMO_Q2">
+    <button type="button" class="cluckbtn" aria-label="Ask Cluck" data-st="ready"><svg class="cb-duck" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-duck-line"></use></svg><span class="cb-t">Ask Cluck</span></button>
+    <span class="qkicker" aria-hidden="true" style="margin-top: 86.5px;">DEMO_Q2</span>
+    <div class="qghostbox" aria-hidden="true"><div class="qghost" data-n="2" style="--qd: 1; --lsb: 5px;"><i style="--k:0">2</i><i style="--k:1">2</i><i style="--k:2">2</i><i style="--k:3">2</i><i style="--k:4">2</i><i style="--k:5">2</i></div></div>
+    <div class="qfrost" aria-hidden="true"></div>
+    <div class="blocks" style="margin-top: 58px;"><h2 class="qhead" data-px="Question title">Solve for x</h2>
+      <div class="qtext"><div class="md qlead" data-px="Question text">A small box holds 11 marbles after you add 2. How many were in the box at the start? Find x when x + 2 = 11.</div></div>
+      <div class="qmeta"><span class="qexam">questions · q2</span></div></div>
+  </article>
+  <div class="q" id="q"><div class="choices bento flow" role="radiogroup" aria-label="Choices" data-bento="flow" data-rows="3+2" style="--bc: 6;">
+    <div class="ch" style="grid-column: span 2;"><button type="button" class="opt" role="radio" aria-checked="false" data-l="A"><span class="badge" aria-hidden="true">A</span><span class="txt" data-px="Choice text">5.5</span></button></div>
+    <div class="ch" style="grid-column: span 2;"><button type="button" class="opt" role="radio" aria-checked="false" data-l="B"><span class="badge" aria-hidden="true">B</span><span class="txt">-9</span></button></div>
+    <div class="ch" style="grid-column: span 2;"><button type="button" class="opt" role="radio" aria-checked="false" data-l="C"><span class="badge" aria-hidden="true">C</span><span class="txt">22</span></button></div>
+    <div class="ch" style="grid-column: span 3;"><button type="button" class="opt" role="radio" aria-checked="true" data-l="D"><span class="badge" aria-hidden="true">D</span><span class="txt">9</span></button></div>
+    <div class="ch" style="grid-column: span 3;"><button type="button" class="opt" role="radio" aria-checked="false" data-l="E"><span class="badge" aria-hidden="true">E</span><span class="txt">13</span></button></div>
+  </div></div>
+  <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
+    <div class="wtext"><p class="md" data-px="Cluck message">Take away 2 from both sides. Then x is 11 minus 2. Try it with your marbles.</p></div></div><p class="cl-verify" data-px="Small note">verify b4 use lol</p></div></div></div>
+  <div class="stoast stoast-v7 stoast-1l on" role="status"><span class="stoast-duck" aria-hidden="true"><img alt="" width="64" height="64" src="../rewards/icons/duck8-start.webp"></span>
+    <div class="stoast-b"><p class="stoast-t" data-px="Toast title">Saved. 2 of 7 done.</p><p class="stoast-s" data-px="Toast line">Nice pace, keep going.</p></div></div>
+</template>
+
+<script>
+"use strict";
+document.querySelectorAll("[data-sim]").forEach(s => s.append(document.getElementById("scene").content.cloneNode(true)));
+const f = n => Math.round(parseFloat(n) * 100) / 100;
+const rows = {};
+function tag() {
+  document.querySelectorAll(".px").forEach(p => p.remove());
+  for (const sim of document.querySelectorAll("[data-sim]")) {
+    const id = sim.closest(".col").id, base = sim.getBoundingClientRect();
+    sim.querySelectorAll("[data-px]").forEach(el => {
+      const cs = getComputedStyle(el), fs = f(cs.fontSize), lh = cs.lineHeight === "normal" ? "normal" : f(cs.lineHeight);
+      (rows[el.dataset.px] ||= {})[id] = fs + " / " + lh;
+      const r = el.getBoundingClientRect(), p = document.createElement("span");
+      p.className = "px"; p.textContent = fs + " / " + lh; p.style.top = (r.bottom - base.top - 20) + "px";
+      sim.append(p);
+    });
+  }
+  const t = document.getElementById("diff");
+  t.innerHTML = "<tr><th>Text</th><th>Live</th><th>4px rule</th><th>Change</th></tr>" + Object.entries(rows).map(([k, v]) => {
+    const a = v.live, b = v.s2, d = parseFloat(b) - parseFloat(a);
+    return `<tr><td>${k}</td><td>${a}</td><td>${b}</td><td class="d">${d === 0 ? "same" : (d > 0 ? "+" : "") + f(d) + " px"}</td></tr>`;
+  }).join("");
+}
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { tag(); setTimeout(tag, 400); });
+addEventListener("resize", tag);
+</script>
+</body>
+</html>

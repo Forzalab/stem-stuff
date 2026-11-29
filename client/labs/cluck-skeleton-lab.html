@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en" class="ui-v7">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cluck skeleton lab</title>
+<!-- Mock for Tony (Nov 28, CLUCK-DRAW-SKELETON ask Nov 22): Cluck draws one figure, two ways, each a short loop.
+     LEFT = live: the pen-trace draw-in (FIG-DRAW-IN, figures/drawin.js, called exactly as cluck.js does: drawIn(root, { fresh: true })).
+     RIGHT = a soft blurred wireframe of the same figure first, then the real figure sharpens in over it (lab-only CSS + Web Animations below; no product file changed).
+     The figure is a real graph.js scene: the PHYS_F3N block from server/data/problems.json (box on a 30 degree ramp, three forces).
+     Open: python3 server/http_server/serve.py 8815, then http://localhost:8815/client/labs/cluck-skeleton-lab.html (serve over http: drawin.js is an ES module).
+     ?at=<ms> freezes both loops at that time (used for the still frames); ?loop=0 plays once. -->
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/fonts/atkinson.css">
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../answer/drill_core/app.css">
+<link rel="stylesheet" href="../cluck/openui_views/views.css">
+<style>
+/* lab chrome only (not product CSS) */
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/24px "Schibsted Grotesk", system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 32px; }
+.lede { margin: 0 0 16px; color: var(--muted); }
+.cols { display: grid; grid-template-columns: 1fr; gap: 32px; }
+@media (min-width: 900px) { .cols { grid-template-columns: 1fr 1fr; gap: 24px; } }
+.col { min-width: 0; }
+.head { margin: 0 0 12px; }
+.head h2 { margin: 0; font-size: 20px; line-height: 28px; }
+.head .say { color: var(--muted); }
+html.ui-v7 .col .ai-box .cl { position: relative; inset: auto; z-index: auto; border: 0; border-radius: 10px; overflow: hidden; }   /* the app pins the sheet (position: fixed); here it sits in the flow */
+.ai-box { border-radius: 10px; overflow: hidden; }
+.stage { position: relative; }
+.stage .fig { min-height: 220px; }
+.skel { position: absolute; inset: 0; pointer-events: none; }
+.skel svg { width: 100%; height: 100%; display: block; }
+.fx { will-change: filter, opacity; }
+.clock { margin-top: 8px; font: 700 12px/16px ui-monospace, Menlo, monospace; color: #ffd23f; }
+.bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--line); }
+.bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #ffd23f; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-go" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-duck" viewBox="0 0 24 24"><path d="M9 4.5a4 4 0 0 1 4 4c0 1-.3 1.8-.8 2.5H17c1.5 0 2.7-.8 3.3-2 .8 1 1.2 2.3 1.2 3.7 0 4-3.4 6.8-8 6.8H9c-3.3 0-5.5-2.2-5.5-5 0-1.8 1-3.3 2.4-4.2A4 4 0 0 1 9 4.5z" fill="currentColor"/><path d="M12.8 7.8l3.4.9-3.4.9z" fill="var(--c2)"/><circle cx="9.8" cy="7.9" r="1" fill="var(--paper)"/></symbol>
+<symbol id="i-duck-line" viewBox="0 0 24 24"><mask id="i-duck-eye" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><circle cx="9" cy="7" r="1.2" fill="#000"/></mask><g mask="url(#i-duck-eye)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" d="M12.6 11a4.2 4.2 0 1 0-6.9-.9C4.1 11 3 12.7 3 14.7 3 17.7 5.4 20 8.6 20H14c4 0 7-2.6 7-6.2 0-1.3-.4-2.5-1-3.4-.7 1-1.8 1.6-3.2 1.6z"/><path d="M13.6 6.6l2.9.9-2.9 1.1"/></g></symbol>
+</defs></svg>
+<main>
+<h1>Cluck drawing a figure</h1>
+<p class="lede">Same ramp figure, two ways to show it. Each plays again and again.</p>
+<div class="cols">
+  <section class="col">
+    <div class="head"><h2>LEFT: live now</h2><div class="say">A pen draws the lines one by one, then the labels.</div></div>
+    <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
+      <div class="wtext"><p class="md">Here is the box on the ramp.</p><div class="stage" id="stageL"></div></div></div></div></div></div>
+    <div class="clock" id="clkL"></div><div class="bar"><i id="barL"></i></div>
+  </section>
+  <section class="col">
+    <div class="head"><h2>RIGHT: blurry sketch first</h2><div class="say">A soft grey sketch first, then the figure sharpens.</div></div>
+    <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
+      <div class="wtext"><p class="md">Here is the box on the ramp.</p><div class="stage" id="stageR"></div></div></div></div></div></div>
+    <div class="clock" id="clkR"></div><div class="bar"><i id="barR"></i></div>
+  </section>
+</div>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/math.min.js"></script>
+<script src="../cluck/figures/graph.js"></script>
+<script type="module">
+import { drawIn } from "../cluck/figures/drawin.js";
+/* PHYS_F3N from server/data/problems.json, verbatim: a box on a 30 degree ramp, weight, normal and friction arrows */
+const BLOCK = {"type": "graph", "kind": "scene", "alt": "Box on a ramp rising to the right at 30 degrees. Weight points straight down, the normal force points out of the ramp, kinetic friction points up the ramp.", "marks": [{"mark": "incline", "at": [0, 0], "base": 4, "angle": 30, "label": "$30^\\circ$"}, {"mark": "body", "shape": "box", "at": [1.755, 1.36], "w": 0.8, "h": 0.6, "angle": 30}, {"mark": "force", "at": [1.755, 1.36], "angle": 270, "len": 1.2, "color": "c1", "label": "$m\\vec g$"}, {"mark": "force", "at": [1.755, 1.36], "frame": 30, "angle": 90, "len": 1.04, "color": "c2", "label": "$\\vec N$"}, {"mark": "force", "at": [1.755, 1.36], "frame": 30, "angle": 0, "len": 0.35, "color": "c3", "label": "$\\vec f_k$"}]};
+const Q = new URLSearchParams(location.search), AT = Q.has("at") ? +Q.get("at") : null, LOOP = Q.get("loop") !== "0";
+const PERIOD = 6500;                                   // one loop: motion, then a hold on the finished figure
+const T = { skel: 1100, sharpen: 900 };                // right side: sketch shows 0 - 1100 ms, sharpens 1100 - 2000 ms
+const mk = st => { const f = document.createElement("div"); f.className = "fig wfig wview"; st.append(f); try { Graph.render(f, BLOCK); } catch (e) { f.textContent = BLOCK.alt; } return f; };   // attached first: graph.js sizes the svg from its container
+
+function skeletonOf(fig) {                              // a grey outline-only copy: no labels, no fills, thick soft strokes, blurred
+  const svg = fig.querySelector("svg").cloneNode(true);
+  svg.querySelectorAll("text, foreignObject, .lbl, .katex, .gm-label").forEach(n => n.remove());
+  svg.querySelectorAll("*").forEach(n => {
+    n.removeAttribute("class"); n.removeAttribute("data-tier");
+    if (!/^(g|svg|defs)$/i.test(n.tagName)) { n.style.fill = "none"; n.style.stroke = "#8a93a8"; n.style.strokeWidth = "3"; n.style.strokeDasharray = "none"; n.style.opacity = "1"; n.style.filter = "none"; }
+    if (/^(marker|path)$/i.test(n.tagName) && n.closest("marker")) { n.style.fill = "#8a93a8"; }
+  });
+  const d = document.createElement("div"); d.className = "skel"; d.style.filter = "blur(5px)"; d.append(svg); return d;
+}
+
+function runL() {
+  const st = document.getElementById("stageL"); st.textContent = "";
+  const fig = mk(st);
+  const r = drawIn(fig, { fresh: true });
+  return r.total;
+}
+function runR() {
+  const st = document.getElementById("stageR"); st.textContent = "";
+  const fig = mk(st); fig.classList.add("fx");
+  const sk = skeletonOf(fig); st.append(sk);
+  fig.animate([{ opacity: 0, filter: "blur(14px)" }, { opacity: 0, filter: "blur(14px)", offset: T.skel / (T.skel + T.sharpen) }, { opacity: 1, filter: "blur(0px)" }], { duration: T.skel + T.sharpen, easing: "ease-out", fill: "both" });
+  sk.animate([{ opacity: 0 }, { opacity: .55, offset: .12 }, { opacity: .7, offset: T.skel / (T.skel + T.sharpen) }, { opacity: 0 }], { duration: T.skel + T.sharpen, fill: "both" });
+  return T.skel + T.sharpen;
+}
+let tL = 0, tR = 0;
+function cycle() { tL = runL(); tR = runR(); if (AT !== null) setTimeout(freeze, 60); }
+function freeze() { document.getAnimations().forEach(a => { try { a.pause(); a.currentTime = AT; } catch (e) {} }); show(AT); }
+function show(t) {
+  const phase = (ms, a, b, c) => ms < a ? "blank" : ms < b ? "drawing" : "done";
+  document.getElementById("clkL").textContent = (t / 1000).toFixed(1) + " s  " + (t < tL ? "pen drawing" : "done");
+  document.getElementById("clkR").textContent = (t / 1000).toFixed(1) + " s  " + (t < T.skel ? "blurry sketch" : t < tR ? "coming into focus" : "done");
+  document.getElementById("barL").style.width = Math.min(100, t / Math.max(1, tL) * 100) + "%";
+  document.getElementById("barR").style.width = Math.min(100, t / tR * 100) + "%";
+}
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  cycle();
+  if (AT !== null) return;
+  let t0 = performance.now();
+  const tick = () => { const t = performance.now() - t0; show(Math.min(t, PERIOD)); if (t > PERIOD) { if (!LOOP) return; t0 = performance.now(); cycle(); } requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+</script>
+</body>
+</html>
