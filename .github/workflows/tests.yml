@@ -2,7 +2,7 @@
 name: tests
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]   # live-ok: a label change must re-run the verdict (VISUAL-PR GATE)
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]   # live-ok: a label or draft-state change must re-run the verdict (VISUAL-PR GATE)
   push:
     branches: [main]
   schedule:
@@ -240,7 +240,7 @@ jobs:
       - if: always()
         run: grep 'fast total' fast.log >>"$GITHUB_STEP_SUMMARY" || true
   webkit:   # WEBKIT-CI (G6.1): ~60% of users are on iPhone, CI is Chromium. PRs that touch client CSS/JS also run a few iPhone-risk specs on WebKit.
-    # Not in `all` yet (report-only until it has a green history); PR events only. No grid probe exists in tests/ yet: add it to WK_SPECS when it lands.
+    # Blocking since Tony Nov 28: a need of `all` (ci-all-verdict.sh WEBKIT); PR events only (skipped elsewhere, `all` accepts that). No grid probe exists in tests/ yet: add it to WK_SPECS when it lands.
     needs: decide
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && !cancelled() && github.event_name == 'pull_request' && needs.decide.outputs.pipe != 'fast'
     runs-on: ubuntu-24.04
@@ -290,6 +290,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
@@ -354,7 +355,7 @@ jobs:
   # the one required check: branch protection wants a check named exactly `all`; green only if plan, unit and every block are
   # AC0.2: never skipped (`if: always()`, every pipe). Fast pipe = red "fast pipe only"; skips only for docs-only / zero-.pw (tools/operations/ci-all-verdict.sh)
   all:
-    needs: [decide, plan, unit, block, live-ok, blast-scour]
+    needs: [decide, plan, unit, block, live-ok, blast-scour, webkit]
     if: always()
     runs-on: ubuntu-24.04
     outputs:
@@ -372,6 +373,7 @@ jobs:
       BLOCK: ${{ needs.block.result }}
       LIVE_OK: ${{ needs.live-ok.result }}
       BLAST_SCOUR: ${{ needs.blast-scour.result }}
+      WEBKIT: ${{ needs.webkit.result }}
       DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
       SKIP_BLOCK: ${{ needs.plan.outputs.skip_block }}
     steps:

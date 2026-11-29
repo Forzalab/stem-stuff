@@ -12,12 +12,17 @@
 #   A `nonvisual` label on such a diff FAILS, always: relabel it visual and use Tony's typed-approval flow.
 #   There is no owner override: the automation that labels PRs authenticates as the repo owner, so an
 #   owner-sender check would be forgeable.
+#   draft (Tony Nov 28): a draft PR passes: exempt until it is marked ready (the workflow re-runs on ready_for_review).
+# Also input (env): DRAFT = github.event.pull_request.draft (true/false).
 # Also input (env): AUTHOR = github.event.pull_request.user.login.
 # The workflow runs the BASE ref's copy of this script (git show <base sha>:tools/operations/ci-live-ok.sh), so a PR
 # cannot edit its own gate; .github/CODEOWNERS covers workflow and tools/operations/ci-* changes.
 set -uo pipefail
 if [ "${AUTHOR:-}" = "dependabot[bot]" ]; then
   echo "live-ok: dependabot PR, exempt"; exit 0
+fi
+if [ "${DRAFT:-}" = "true" ]; then
+  echo "live-ok: draft PR, exempt until it is marked ready"; exit 0
 fi
 L=$(printf '%s\n' "${LABELS:-}" | tr ',' '\n' | sed 's/^ *//;s/ *$//')
 has() { printf '%s\n' "$L" | grep -qx -- "$1"; }

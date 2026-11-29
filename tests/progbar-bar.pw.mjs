@@ -151,7 +151,7 @@ try {
   await step("flag ON @1280: one row, list left | notches centred (166 wide, 16x24, gap 5) | nav right; HUD sits under, no overlap", async () => {
     const [c, p] = await fresh(browser, "on", 1280, 720);
     const g = await geo(p);
-    assert.equal(Math.round(g.tile.w), 166); assert.equal(Math.round(g.tile.h), 52);
+    assert.equal(Math.round(g.tile.w), 166); assert.equal(Math.round(g.tile.h), Math.round(52 * (1 + (1280 - 1080) / 8400)), "tile height 3.25rem = 52 x the ZOOM-C root factor at 1280");
     assert.ok(g.ns.every(n => Math.abs(n.w - 16) < 0.6 && Math.abs(n.h - 24) < 0.6), JSON.stringify(g.ns));
     assert.ok(g.list.r < g.tile.x && g.tile.x + g.tile.w < g.nav.x, "left to right"); assert.ok(Math.abs(g.list.y - g.tile.y) < 1 && Math.abs(g.nav.y - g.tile.y) < 1, "one row");
     assert.ok(Math.abs((g.tile.x + g.tile.w / 2) - g.vw / 2) < 140, "notch tile near the centre");
