@@ -10,8 +10,8 @@
 //   WAAPI only (delay + fill:'backwards'); an undrawn stroke waits at offset +-(dash+1) with dasharray "dash dash+2", in the
 //   element's dash units: getTotalLength() is user units, but a vector-effect:non-scaling-stroke element paints its dash in
 //   screen px, so its dash is scaled by getScreenCTM (sqrt |det|). No round-cap dot shows at either end of the wait.
-//   FOCUS PULL (Tony Nov 28, mock mocks-tq cluck-skeleton-lab): the figure svg also carries ONE filter blur(12px) -> blur(0) animation, linear, as long as its whole
-//   timeline, so the first strokes land very blurry, each later one sharper, and the last stroke + labels land crisp. fill 'backwards' only: nothing stays on after.
+//   FOCUS PULL (Tony Nov 28, mock mocks-tq cluck-skeleton-lab): the figure svg also carries ONE filter blur(12px) -> blur(0) animation, linear, over the first 60% of its whole
+//   timeline (Tony Nov 28 17:48), then sharp to the end: the first strokes land very blurry, each later one sharper, the last stroke + labels land crisp. fill 'backwards' only: nothing stays on after.
 //   After the last mark the animations cancel and the inline dash styles go, so a later resize / zoom draws the finished figure.
 // WHEN: a FRESH reply only (cluck.js wishStart sets wish.fresh). A cached/history reply, a reload and a redraw that reuses a
 //   drawn node are static. One svg animates once (data-drawn). prefers-reduced-motion: reduce or a hidden page: no animation.
@@ -19,7 +19,7 @@
 // TIERS: views.js by the classes it emits (gm-*, ed/hd, nd/cm, vw-doodle b/o/k/w/e), graph.js by data-tier + .lbl, else tier 1.
 // PURE: orderTier() and timelineOf() are DOM-free (tests/fig-drawin.smoke.mjs checks the order and the clamp).
 const EASE = "cubic-bezier(.6,0,.15,1)";
-const T = { strokeRef: 260, strokeMin: 120, strokeMax: 400, fill: 150, label: 120, stagger: 40, lift: 4, gap: 90, maxMarks: 60, blur: 12 };   // blur: px at the first stroke, FOCUS PULL (Tony Nov 28): one linear blur over the whole draw, 0 when the last stroke + labels land
+const T = { strokeRef: 260, strokeMin: 120, strokeMax: 400, fill: 150, label: 120, stagger: 40, lift: 4, gap: 90, maxMarks: 60, blur: 12, blurEnd: 0.6 };   // blur: px at the first stroke, FOCUS PULL (Tony Nov 28): one linear blur over the first 60% of the draw (blurEnd), sharp from 60% to 100%
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
@@ -235,7 +235,7 @@ export function drawIn(root, opts = {}) {
       if (!(to > 0)) continue;
       anims.push(f.el.animate([{ fillOpacity: 0 }, { fillOpacity: String(to) }], { duration: f.dur, delay: f.start, easing: "linear", fill: "backwards" }));
     }
-    if (tl.total > 0) anims.push(svg.animate([{ filter: `blur(${T.blur}px)` }, { filter: "blur(0px)" }], { duration: tl.total, easing: "linear", fill: "backwards" }));
+    if (tl.total > 0) anims.push(svg.animate([{ filter: `blur(${T.blur}px)`, offset: 0 }, { filter: "blur(0px)", offset: T.blurEnd }, { filter: "blur(0px)", offset: 1 }], { duration: tl.total, easing: "linear", fill: "backwards" }));
     for (const l of tl.labels) {
       const to = num(win.getComputedStyle(l.el).opacity, 1);
       anims.push(l.el.animate([{ opacity: 0, translate: `0 ${T.lift}px` }, { opacity: String(to), translate: "0 0" }], { duration: l.dur, delay: l.start, easing: "ease-out", fill: "backwards" }));

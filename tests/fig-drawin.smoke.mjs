@@ -187,8 +187,8 @@ try {
       const mid = await probe(page, m.i);
       assert.ok(mid.running > 0, "animations are running mid-draw");
       assert.ok(mid.offsets > 0, "no stroke is part-drawn (dashoffset never left 0)");
-      const fp = await page.evaluate(i => window.__dw[i].ph.getAnimations({ subtree: true }).map(a => a.effect.getKeyframes()).filter(k => k[0].filter).map(k => [k[0].filter, k[k.length - 1].filter]), m.i);
-      assert.deepEqual(fp, [["blur(12px)", "blur(0px)"]], "FOCUS PULL: one blur(12px) -> blur(0px) on the figure svg while it draws");
+      const fp = await page.evaluate(i => window.__dw[i].ph.getAnimations({ subtree: true }).map(a => a.effect.getKeyframes()).filter(k => k[0].filter).map(k => k.map(f => [f.filter, +f.offset.toFixed(2)])), m.i);
+      assert.deepEqual(fp, [[["blur(12px)", 0], ["blur(0px)", 0.6], ["blur(0px)", 1]]], "FOCUS PULL: one blur(12px) -> blur(0px) over the first 60% of the draw, sharp after");
       assert.equal(errs.length, 0, errs.join(" | "));
     });
     await step(`${w}: after total + 100 ms the figure is final, no inline dash left`, async () => {
