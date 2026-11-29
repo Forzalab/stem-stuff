@@ -583,7 +583,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       // Tony Nov 25: no 400px cap; the box fills the column and only the 60px key + 12px gap stay outside on its right
       assert.equal(m.maxW, "none", `single box max-width ${m.maxW} (no cap)`);
       const col = await page.evaluate(() => document.querySelector("#q > .ff#ff").parentElement.clientWidth);
-      assert.ok(near(m.boxW, col - 72, 1), `single box ${m.boxW} wide: it fills the column ${col} minus the 72px key slot`);
+      assert.ok(near(m.boxW, col - 72 * Z, 1), `single box ${m.boxW} wide: it fills the column ${col} minus the 72px key slot (4.5rem, x Z)`);
     }
     assert.ok(m.overflow <= 0, `sideways overflow ${m.overflow}px at ${w}`);
     await page.locator("#ans").focus();

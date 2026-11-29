@@ -135,7 +135,7 @@ html.ui-v7 #q > .ff#ff:not(.proof):not(.rbox) > :is(.lead, .unit),
 html.ui-v7 #q .mparts .part > .ff:not(.rbox) > :is(.lead, .unit) { font: 400 var(--fs-0)/1 var(--font-input); color: var(--muted); }
 
 /* the single box leaves room for its key outside: 60 key + 12 gap = 72; the box fills the column on every width, no desktop cap (Tony Nov 25: the empty gap right of the box was wrong, "expand to the col width") */
-html.ui-v7 #q > .ff#ff:not(.proof, .rbox) { width: calc(100% - 72px); }
+html.ui-v7 #q > .ff#ff:not(.proof, .rbox) { width: calc(100% - var(--key-out) - var(--key-gap)); }   /* the key slot (60 + 12) follows the key token, ZOOM-C */
 /* Next takes the key's outside slot on the single box: verdict-v7.css §key (one rule set for every Check and Next) */
 
 /* multi-part row: B HANGING INDEX LETTER (Tony Nov 25: "B", uppercase). Two axes: 36 (card text edge) = the letter, the box edge and the grey hint; 54 = the prompt and the value
@@ -152,7 +152,7 @@ html.ui-v7 .mparts .part {
   /* IB-5: the third column is the part key's OUTSIDE slot (12 gap + 60 key), reserved even while the key is hidden, so the box never
      changes width as the student types. The prompt spans the key column; "ht" is declared in every template, else the empty .phint's
      undefined area adds implicit 0px columns and their gaps squeeze the row. */
-  grid-template-columns: calc(18px + var(--s1)) minmax(0, 1fr) 4.5rem; grid-template-areas: "mk pr pr" "bx bx ." "hw hw hw" "ht ht ht";
+  grid-template-columns: calc(18px + var(--s1)) minmax(0, 1fr) calc(var(--key-out) + var(--key-gap)); grid-template-areas: "mk pr pr" "bx bx ." "hw hw hw" "ht ht ht";
   column-gap: 0; row-gap: 0; align-items: baseline;
   /* BENTO rows: each part spans the 4 row tracks of the parts grid as a SUBGRID, so a, b in one row share prompt / box / hint tracks (a 2-line prompt in b pushes both boxes down together); the 16px between parts is bottom padding (it lands in the last track) */
   grid-row: span 4; grid-template-rows: subgrid; padding-bottom: var(--s4);
