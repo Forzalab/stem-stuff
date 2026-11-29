@@ -9,7 +9,8 @@
 # The fast pipe (dispatch pipe=fast, or a PR push while its full run is in flight) never gives a full verdict: exit 1.
 # live-ok (VISUAL-PR GATE, tools/operations/ci-live-ok.sh) must be success on a pull_request; skipped elsewhere.
 # webkit (WEBKIT-CI, blocking since Tony Nov 28) must be success on a pull_request; skipped elsewhere.
-# Inputs (env): LIVE_OK, WEBKIT, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
+# blast-scour (BLAST-SCOUR gate) must be success or skipped; BLAST_SCOUR unset is ignored.
+# Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
 set -uo pipefail
 
 if [ "${INPUT_PIPE:-}" = fast ] || [ "${PIPE:-}" = fast ]; then
@@ -53,5 +54,11 @@ case "${WEBKIT:-}" in
   *) fail "webkit: ${WEBKIT:-missing}" ;;
 esac
 
-if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, webkit all accounted for)"; fi
+# BLAST-SCOUR gate (tools/operations/blast-scour.mjs): success, or skipped (it only runs on a pull_request; it skips itself green on dependabot / no-code diffs). Unset = an old caller: ignored.
+case "${BLAST_SCOUR-success}" in
+  success|skipped) ;;
+  *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: needs scour-ok-tony)" ;;
+esac
+
+if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit all accounted for)"; fi
 exit "$bad"

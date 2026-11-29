@@ -299,10 +299,63 @@ jobs:
           # The real PR diff (GitHub API), not a local merge-ref guess.
           FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')"
           LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" FILES="$FILES" bash "$RUNNER_TEMP/ci-live-ok.sh"
+  blast-scour:   # BLAST-SCOUR gate (brain projects/calc/topics/blast-scour-gate-spec.md): token-scan + LLM scour of what a PR's diff can break; status store = .blast/pr-<N>.jsonl committed by the PR's Claude. pull_request only; skips (green) on dependabot and on a diff with no code
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { pull-requests: read, contents: read }   # NEVER writes: the job cannot push to the PR branch
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }   # the PR head itself (not the merge ref): .blast/ and the delta since the last scoured sha live there
+      - id: gate
+        run: |
+          set -euo pipefail
+          # Like live-ok: run the BASE ref's copy of the scripts so a PR cannot edit its own gate.
+          mkdir -p "$RUNNER_TEMP/gate"
+          if ! git show "$BASE_SHA:tools/operations/blast-scour.mjs" > "$RUNNER_TEMP/gate/blast-scour.mjs" 2>/dev/null; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::blast-scour is not on the base ref yet: skipped (bootstraps with its own PR)"; exit 0
+          fi
+          git show "$BASE_SHA:tools/operations/blast-radius.mjs" > "$RUNNER_TEMP/gate/blast-radius.mjs"
+          FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --scope | tee -a "$GITHUB_OUTPUT"
+      - id: scour
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true   # the artifact + the instructions below must still happen; the last step turns this into red
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt
+      - if: always() && steps.scour.outputs.items_changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: blast-scour-pr-${{ github.event.pull_request.number }}
+          path: .blast/pr-${{ github.event.pull_request.number }}.jsonl
+          overwrite: true
+          retention-days: 14
+      - if: always() && steps.scour.outputs.items_changed == 'true'
+        run: |
+          {
+            echo "### blast-scour found new or changed items"
+            echo "The job never pushes. Download artifact \`blast-scour-pr-$PR\` (this run), save it as \`.blast/pr-$PR.jsonl\` in the PR branch, mark each item (status remedied or false-positive with a reason, or ask-user), commit and push."
+            echo '```'; cat scour-table.txt; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always() && steps.gate.outputs.run == 'true'
+        run: node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --pr "$PR" --check
+      - if: always() && steps.scour.outcome == 'failure'
+        run: echo "::error::scour unavailable (see the scour step; needs scour-ok-tony override when the API is down)"; exit 1
   # the one required check: branch protection wants a check named exactly `all`; green only if plan, unit and every block are
   # AC0.2: never skipped (`if: always()`, every pipe). Fast pipe = red "fast pipe only"; skips only for docs-only / zero-.pw (tools/operations/ci-all-verdict.sh)
   all:
-    needs: [decide, plan, unit, block, live-ok, webkit]
+    needs: [decide, plan, unit, block, live-ok, blast-scour, webkit]
     if: always()
     runs-on: ubuntu-24.04
     outputs:
@@ -319,6 +372,7 @@ jobs:
       UNIT: ${{ needs.unit.result }}
       BLOCK: ${{ needs.block.result }}
       LIVE_OK: ${{ needs.live-ok.result }}
+      BLAST_SCOUR: ${{ needs.blast-scour.result }}
       WEBKIT: ${{ needs.webkit.result }}
       DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
       SKIP_BLOCK: ${{ needs.plan.outputs.skip_block }}

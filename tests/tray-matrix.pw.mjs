@@ -42,7 +42,7 @@ PROBS.push({ code: "CALC1_CVT6", title: "V2 6", type: "mc", shuffle: false, corr
 PROBS.push({ code: "CALC1_CVT5", title: "V2 5", type: "multi", body: txt("Trace the loop for n = 5."),
   parts: [{ label: "a", prompt: "What is i when the test fails?", type: "num", answer: "6", tol: 0.0001 }, { label: "b", prompt: "What does it return?", type: "num", answer: "10", tol: 0.0001 }],
   saccharine: { title: "V2 5", key: "Tick: 6, 10" } });
-writeFileSync(join(banks, "BANK_CVT.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CVT.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const SHORT = ["Only the part of gravity along the ramp speeds it up.\n", "Tick: a. Egg-cellent."];
 const stubPicks = [];
 const stub = createServer(async (req, res) => {

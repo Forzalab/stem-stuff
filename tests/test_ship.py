@@ -257,7 +257,7 @@ class PrintBanks(unittest.TestCase):
 
 class Gate(unittest.TestCase):
     """The bank gate: a bank set with one bank failing slips.py --strict or the "problems" schema stops before any Vercel step; a clean
-    set (an older bank only warns) gets to `vercel deploy`. Vercel is a fake npx on PATH that logs its args; the root is a git repo with
+    set gets to `vercel deploy`; an old bank (v < CUTOFF) also stops it (retired: the server would not load it). Vercel is a fake npx on PATH that logs its args; the root is a git repo with
     an origin, so the run gets as far as a real one
     The fake root has server/data/problems.json and the committed server/data/banks/figs PNGs; the banks go in server/data/banks/."""
     FILES = ("tools/build_and_ship/ship.sh", "tools/build_and_ship/brain_banks.py", "tools/build_and_ship/version.sh", "tools/bank_tools/slips.py", "tools/bank_tools/tol.py", "tools/bank_tools/schema-check.mjs",
@@ -329,14 +329,23 @@ class Gate(unittest.TestCase):
         with open(self.log) as f:
             return " deploy" in f.read()
 
-    def test_a_clean_set_deploys_and_an_old_bank_only_warns(self):
+    def test_a_clean_set_deploys(self):
         self.bank("ok", "BANK_GOOD")
-        self.bank("ok", "BANK_OLD", v=1, form=None)                       # v1, no form: still ships
-        r = self.ship("ok", STEM_TODAY="2026-11-04")   # the day before SUNSET: v1 only warns (past it, bankcheck B-VER stops the deploy, the server would drop it)
-        self.assertIn("BANK_OLD v1: stops loading 2026-11-05", r.stderr)
+        r = self.ship("ok")
         self.assertNotIn("BANK_GOOD v", r.stderr)
         self.assertIn("demo ready: https://t.vercel.app", r.stdout, r.stderr)
         self.assertTrue(self.deployed())
+
+    def test_an_old_bank_stops_the_deploy(self):
+        self.bank("ok", "BANK_GOOD")
+        self.bank("ok", "BANK_OLD", v=1, form=None)                       # v1: retired, so the gate refuses the set
+        r = self.ship("ok", STEM_TODAY="2026-11-04")                      # the old date no longer rescues it: v alone decides
+        self.assertIn("BANK_OLD v1: stops loading 2026-11-05", r.stderr)
+        self.assertIn("B-VER", r.stderr)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("nothing deployed", r.stderr)
+        self.assertNotIn("deploying", r.stdout)
+        self.assertFalse(self.deployed())
 
     def test_live_deploys_main_only(self):
         r = self.ship(None, mode="live", SHIP_REF="b-train")

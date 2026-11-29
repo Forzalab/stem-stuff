@@ -23,7 +23,7 @@ const TMP = mkdtempSync(join(tmpdir(), "prefix-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 const num = (code, answer, md) => ({ code, type: "num", answer, body: [{ type: "text", md }] });
 const P2X = Array.from({ length: 4 }, (_, i) => num(`PHYS_P0${i + 1}`, String(i + 2), `Hosted phys ${i + 1}`));
-writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 1, problems: P2X }));
+writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 20261022, problems: P2X }));
 const json = o => ({ name: "x.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(o)) });
 const file = (name, o) => ({ ...json(o), name });
 const BEAR = ["BEAR_QAA", "BEAR_QAB"].map((c, i) => num(c, "2", `Bear ${i + 1}: 1 + 1`));
@@ -76,7 +76,7 @@ try {
 
     await step(`${V}: a flagged bank loads, shows the bank id, survives a reload, opens by link, ignores the file name`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, file("x.json", { v: 1, bank: "BANK_BEAR", problems: BEAR }));
+      await upload(page, file("x.json", { v: 20261022, bank: "BANK_BEAR", problems: BEAR }));
       await openedAny(page, ["BEAR_QAA", "BEAR_QAB"]);
       await quiet(page);
       assert.equal(await label(page), "BANK_BEAR", "the label is the flag, not x.json");
@@ -85,7 +85,7 @@ try {
       assert.equal(await msg(page), "", "restore() says nothing");
       await page.evaluate(() => { location.hash = "BEAR_QAB"; }); await opened(page, "BEAR_QAB");
       await typeCode(page, "bear qaa"); await opened(page, "BEAR_QAA");
-      await upload(page, file("y (1).json", { v: 1, bank: "BANK_BEAR", problems: BEAR }));
+      await upload(page, file("y (1).json", { v: 20261022, bank: "BANK_BEAR", problems: BEAR }));
       await openedAny(page, ["BEAR_QAA", "BEAR_QAB"]);
       await quiet(page);
       assert.equal(await label(page), "BANK_BEAR", "same text, other file name, same result");
@@ -94,7 +94,7 @@ try {
 
     await step(`${V}: custom codes with no flag: Bank flag missing, nothing opens (red)`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, file("bear.json", { v: 1, problems: BEAR }));
+      await upload(page, file("bear.json", { v: 20261022, problems: BEAR }));
       await waitMsg(page, "Bank flag missing");
       assert.ok(await toneIs(page, "--wrong"));
       assert.ok(await page.isHidden("#freeze"), "a problem opened");
@@ -103,16 +103,16 @@ try {
 
     await step(`${V}: wrong, invalid and reserved flags`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, json({ v: 1, bank: "BANK_XYZ", problems: BEAR })); await waitMsg(page, "Prefix must match flag");
-      await upload(page, json({ v: 1, bank: "bear", problems: BEAR })); await waitMsg(page, "Bank flag invalid");
-      await upload(page, json({ v: 1, bank: "BANK_DIET", problems: [num("DIET_ABC", "1", "d"), num("DIET_ABD", "1", "d")] })); await waitMsg(page, "Prefix is reserved");
+      await upload(page, json({ v: 20261022, bank: "BANK_XYZ", problems: BEAR })); await waitMsg(page, "Prefix must match flag");
+      await upload(page, json({ v: 20261022, bank: "bear", problems: BEAR })); await waitMsg(page, "Bank flag invalid");
+      await upload(page, json({ v: 20261022, bank: "BANK_DIET", problems: [num("DIET_ABC", "1", "d"), num("DIET_ABD", "1", "d")] })); await waitMsg(page, "Prefix is reserved");
       assert.ok(await page.isHidden("#freeze"), "a problem opened");
       await ctx.close();
     });
 
     await step(`${V}: a mixed file (PSY_ + BEAR_, no flag): PSY_ loads, yellow-state line`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, json({ v: 1, problems: [num("PSY_ABC", "1", "Psy one"), ...BEAR] }));
+      await upload(page, json({ v: 20261022, problems: [num("PSY_ABC", "1", "Psy one"), ...BEAR] }));
       await opened(page, "PSY_ABC");
       await waitMsg(page, "Bank flag missing");
       assert.ok(await toneIs(page, "--ink"), "warn is not red and not green");
@@ -122,7 +122,7 @@ try {
 
     await step(`${V}: a warn line after a partial upload may open the dock: it is on screen, whole, and the page still works`, async () => {
       const { ctx, page } = await fresh(browser, { width: vp.width, height: vp.width < 600 ? 659 : vp.height });
-      await upload(page, json({ v: 1, problems: [num("PSY_ABC", "1", "Psy one"), ...BEAR] }));
+      await upload(page, json({ v: 20261022, problems: [num("PSY_ABC", "1", "Psy one"), ...BEAR] }));
       await opened(page, "PSY_ABC"); await waitMsg(page, "Bank flag missing");
       const r = await page.evaluate(() => {
         const e = document.querySelector("#entryMsg"), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
@@ -134,7 +134,7 @@ try {
 
     await step(`${V}: built-ins unchanged: an upload overrides the hosted copy (Q4), BANK_P2X and #CALC1_T6B still open`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, file("mine.json", { v: 1, problems: [num("PHYS_P01", "9", "UPLOADED OVERRIDE")] }));
+      await upload(page, file("mine.json", { v: 20261022, problems: [num("PHYS_P01", "9", "UPLOADED OVERRIDE")] }));
       await opened(page, "PHYS_P01");
       assert.match(await page.textContent("#blocks"), /UPLOADED OVERRIDE/, "the upload won");
       await quiet(page);
@@ -150,7 +150,7 @@ try {
       await waitMsg(page, "BEAR_QAA needs BANK_BEAR");
       assert.ok(await toneIs(page, "--wrong"));
       await page.evaluate(() => { location.hash = "CALC1_ZZZ"; }); await waitMsg(page, "QUACKK, code not found.");
-      await upload(page, json({ v: 1, bank: "BANK_BEAR", problems: BEAR }));
+      await upload(page, json({ v: 20261022, bank: "BANK_BEAR", problems: BEAR }));
       await openedAny(page, ["BEAR_QAA", "BEAR_QAB"]);
       await page.evaluate(() => { location.hash = "BEAR_ZZZ"; }); await waitMsg(page, "QUACKK, code not found.");
       await ctx.close();
@@ -165,14 +165,14 @@ try {
       await upload(page, raw("c.json", '{"a":1}')); await waitMsg(page, "Not a bank file");
       await upload(page, raw("d.json", '{"v":1,"problems":[],"pad":"' + "x".repeat(8 * 1024 * 1024 + 10) + '"}')); await waitMsg(page, "File too big");
       await upload(page, { name: "e.txt", mimeType: "text/plain", buffer: Buffer.from("hi") }); await waitMsg(page, "Not a JSON file");
-      await upload(page, json({ v: 1, problems: [{ code: "PSY_ABC" }] })); await waitMsg(page, "No problems found");
+      await upload(page, json({ v: 20261022, problems: [{ code: "PSY_ABC" }] })); await waitMsg(page, "No problems found");
       assert.ok(await page.isHidden("#freeze"));
       await ctx.close();
     });
 
     await step(`${V}: some problems malformed: Loaded 1, skipped 1 (warn), a stale colour never survives`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, json({ v: 1, problems: [num("PSY_ABC", "1", "Psy one"), { code: "PSY_ABD" }] }));
+      await upload(page, json({ v: 20261022, problems: [num("PSY_ABC", "1", "Psy one"), { code: "PSY_ABD" }] }));
       await opened(page, "PSY_ABC"); await waitMsg(page, "Loaded 1, skipped 1");
       assert.ok(await toneIs(page, "--ink"));
       await typeCode(page, "NOPE_ZZZ");
@@ -183,7 +183,7 @@ try {
 
     await step(`${V}: paste: max_val stays in the scratchpad; a known custom code goes to the code box`, async () => {
       const { ctx, page } = await fresh(browser, vp);
-      await upload(page, json({ v: 1, bank: "BANK_BEAR", problems: BEAR }));
+      await upload(page, json({ v: 20261022, bank: "BANK_BEAR", problems: BEAR }));
       await openedAny(page, ["BEAR_QAA", "BEAR_QAB"]);
       const paste = text => page.evaluate(t => {
         const el = document.querySelector("#scratch"), dt = new DataTransfer(); dt.setData("text/plain", t);

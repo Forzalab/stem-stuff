@@ -4,8 +4,10 @@
    that reads it or asserts its OLD literal value, run exactly that list locally, and fail until it is green.
    Why: #778 found the specs of one global change wave by wave in CI (9 test-fix commits); the list was knowable before the push.
 
-   usage: node tools/operations/blast-radius.mjs [--list] [--base <ref>] [--head <ref>] [--worktree] [--repo <dir>] [--force]
+   usage: node tools/operations/blast-radius.mjs [--list [--json]] [--base <ref>] [--head <ref>] [--worktree] [--repo <dir>] [--force]
           --list        dry mode: print the spec list (one path per line on stdout, the why on stderr), run nothing
+          --json        with --list: ONE JSON object on stdout instead of paths (blast-scour.mjs seeds its items from it):
+                        { base, changed, tokens: [{ name, old, now, files }], specs: [{ file, why: [..], hits: [{ token, line, kind, text }] }] }
           (no flag)     list + run: pw specs via `SPECS="..." tests/run-all.sh`, smokes via `node tests/<x>.smoke.mjs`,
                         *.test.mjs via `node --test`. Exit 1 if any fails (or the base ref is missing), 0 if all green or nothing global changed.
           --base <ref>  diff against merge-base(<ref>, head); default origin/main (falls back to main)
@@ -300,7 +302,17 @@ export function analyse({ repo, base, head = "HEAD", worktree = false }) {
   const list = blastList(files, terms, changed.filter(f => isSpec(f) && files[f] !== undefined && files[f] !== ""));
   let parts = new Map();
   try { parts = partsFromRunAll(readMany(repo, newRef, ["tests/run-all.sh"])["tests/run-all.sh"]); } catch { /* no parts table */ }
-  return { base: b, changed, tokens, terms, list, units: unitsFor([...list.keys()], parts), notes };
+  return { base: b, changed, tokens, terms, list, files, units: unitsFor([...list.keys()], parts), notes };
+}
+
+// --list --json payload: the listed specs with their per-token line hits (up to 5 per token; a helper-only spec has none).
+export function listJson(a) {
+  const specs = [...a.list].map(([file, why]) => {
+    const hits = [];
+    for (const t of a.terms) for (const h of hitsIn(a.files[file] || "", t).slice(0, 5)) hits.push({ token: t.name, line: h.line, kind: h.kind, text: h.text });
+    return { file, why, hits };
+  });
+  return { base: a.base, changed: a.changed, tokens: a.tokens.map(t => ({ name: t.name, old: t.old, now: t.now, files: [...new Set(t.files)] })), specs };
 }
 
 /* == §run == */
@@ -385,6 +397,9 @@ function selfTest() {
   eq([...blastList(files, [], ["tests/f.test.mjs"]).keys()], [], "no token = nothing runs, even for an edited spec");
   eq([...blastList(files, terms, ["tests/f.test.mjs"]).keys()].includes("tests/f.test.mjs"), true, "an edited spec rides along when a token changed");
   eq(unitsFor(["tests/a.pw.mjs", "tests/b.smoke.mjs", "tests/f.test.mjs", "tests/x.pw.mjs"], new Map([["x", ["x@1", "x@2"]]])).map(u => u.kind + ":" + u.name), ["pw:a", "smoke:b.smoke.mjs", "node:f.test.mjs", "pw:x@1", "pw:x@2"], "run units + parts");
+  const lj = listJson({ base: { ref: "main", sha: "x" }, changed: ["a.css"], tokens: [{ name: "--r-card", old: ["18px"], now: ["22.5px"], files: ["a.css", "a.css"] }], terms, files, list: blastList(files, terms) });
+  eq(lj.specs.map(s => s.file), ["tests/a.pw.mjs", "tests/b.smoke.mjs", "tests/d.pw.mjs"], "--json lists the same specs");
+  eq(lj.specs[0].hits[0].token, "--key-r-out", "--json carries the per-token hit"); eq(lj.tokens[0].files, ["a.css"], "--json dedups token files");
   console.log("blast-radius self-test: ok");
   return 0;
 }
@@ -411,6 +426,7 @@ function main(argv) {
   try { a = analyse({ repo, base: arg("--base"), head, worktree: has("--worktree") }); }
   catch (e) { console.error("blast-radius: " + e.message + "\n(BLAST_SKIP=1 skips this check, loudly)"); return list ? 2 : 1; }
   report(a);
+  if (list && has("--json")) { console.log(JSON.stringify(listJson(a))); return 0; }
   if (list) { for (const f of a.list.keys()) console.log(f); return 0; }
   if (!a.units.length) { console.error("blast-radius: nothing to run."); return 0; }
   const stampFile = path.join(repo, git(repo, ["rev-parse", "--git-path", "blast-radius-ok"]).out.trim());

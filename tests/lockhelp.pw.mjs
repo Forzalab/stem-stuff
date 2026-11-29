@@ -31,7 +31,7 @@ const mk = (code, n) => ({ code, title: code, type: "mc", shuffle: false,
   body: txt(`A 2.0 kg block starts from rest and slides 3.0 m down a frictionless ramp tilted at 30 degrees (${code}). How fast is it moving at the bottom?`), correct: "a",
   choices: ["5.4 m/s", "2.7 m/s", "7.7 m/s", "9.8 m/s"].slice(0, n).map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: code, key: "Tick: a", slip: { b: "Half of it." } } });
 const PROBS = [mk("CALC1_LHP1", 4), mk("CALC1_LHP2", 4), mk("CALC1_LHP3", 2), mk("CALC1_LHP4", 4)];   // LH3: a 2-choice mc = ONE try
-writeFileSync(join(banks, "BANK_LHP.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_LHP.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }

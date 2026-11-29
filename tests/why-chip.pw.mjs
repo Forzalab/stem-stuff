@@ -29,7 +29,7 @@ const PROBS = [
             { label: "b", prompt: "What does it return?", type: "num", answer: "10", tol: 0.0001 }],
     saccharine: { title: "Why 2", key: "It stops at i = 6 and returns 10." } },
 ];
-writeFileSync(join(banks, "BANK_WHY.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_WHY.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"),
   OPENROUTER_API_KEY: "sk-test", CLAUDE_API: "" }, stdio: "ignore" });
 await serverUp(BASE);

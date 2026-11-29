@@ -20,7 +20,7 @@ const tmp = mkdtempSync(join(tmpdir(), "ct-")), banks = join(tmp, "banks"); mkdi
 const txt = md => [{ type: "text", md }];
 const PROBS = [1, 2].map(n => ({ code: `CALC1_CT${n}`, title: `CT ${n}`, type: "mc", shuffle: false, body: txt(`Question ${n}: pick one.`), correct: "a",
   choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: `CT ${n}`, key: "Tick: a", slip: { b: "Two is not one." } } }));
-writeFileSync(join(banks, "BANK_CTL.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CTL.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const parts = ["POOF! A wish is a wish.\n", "Use: $W = \\Delta K$\n", "Tick: a. Egg-cellent."];
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;

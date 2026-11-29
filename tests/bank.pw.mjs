@@ -1,5 +1,5 @@
 // Practice banks (docs/design/BANK.md): type BANK_XXX, the list button reads the code, the bank reopens where it was
-// (this browser's pointer, else the server's), upload vs bank, unknown bank, the old-bank banner (SCHEMA.md Version table).
+// (this browser's pointer, else the server's), upload vs bank, unknown bank, an old bank's retired message (SCHEMA.md Version table).
 // Starts its own serve.py with a throwaway banks/ folder and tries.json:
 //   node tests/bank.pw.mjs [port] [shotDir]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -22,16 +22,18 @@ try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_m
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = +(process.argv[2] || 8819), BASE = `http://localhost:${PORT}`;
-const PORT2 = await freePort(), BASE2 = `http://localhost:${PORT2}`;   // a second server, its clock past SUNSET (the dropped step); PORT + 1 was never checked free
-const PIN_DAY = "2026-11-04", PAST_SUNSET = "2026-11-06";   // BANK_AB12 (v 1) loads with its banner on PIN_DAY
+const PORT2 = await freePort(), BASE2 = `http://localhost:${PORT2}`;   // a second server for the retired-bank step (v 1 is retired at any date); PORT + 1 was never checked free
+const PIN_DAY = "2026-11-04", PAST_SUNSET = "2026-11-06";   // the servers' STEM_TODAY pins (no longer gate a bank: the sunset is over)
 const SHOTS = process.argv[3] || "";
 const TMP = mkdtempSync(join(tmpdir(), "bank-")), BANKS = join(TMP, "banks");
 const num = (code, answer, md) => ({ code, type: "num", answer, body: [{ type: "text", md }] });
-const BANK = { v: 1, problems: [num("CALC1_B01", "2", "Bank one: 1 + 1"), num("CALC1_B02", "3", "Bank two: 1 + 2"), num("CALC1_B03", "4", "Bank three: 2 + 2")] };
-const FILE = { v: 1, problems: [num("CALC1_U01", "1", "Upload one"), num("CALC1_U02", "2", "Upload two")] };
+const BANK = { v: 20261022, problems: [num("CALC1_B01", "2", "Bank one: 1 + 1"), num("CALC1_B02", "3", "Bank two: 1 + 2"), num("CALC1_B03", "4", "Bank three: 2 + 2")] };
+const FILE = { v: 20261022, problems: [num("CALC1_U01", "1", "Upload one"), num("CALC1_U02", "2", "Upload two")] };
+const OLD = { v: 1, problems: [num("CALC1_O01", "2", "Old one: 1 + 1")] };
 (await import("node:fs")).mkdirSync(BANKS);
 writeFileSync(join(BANKS, "BANK_AB12.json"), JSON.stringify(BANK));
-/* a bank at the newest Version-table row: never a banner. BANK_AB12 (v 1) shows one until 2026-11-05 (the server's real clock) */
+writeFileSync(join(BANKS, "BANK_OL12.json"), JSON.stringify(OLD));   // below CUTOFF: always retired
+/* a bank at the newest Version-table row: never a banner */
 writeFileSync(join(BANKS, "BANK_NW12.json"), JSON.stringify({ v: 20261022, problems: [{ ...num("CALC1_N01", "2", "New one: 1 + 1"), form: "1+1" }] }));
 
 /* the order is a per-bank queue with a random salt (docs/design/plans/QUEUE.md): pin a salt that plays file order for both tiny banks,
@@ -95,7 +97,6 @@ try {
       assert.equal((await page.innerText("#qlistName")).trim(), "BANK_AB12");
       assert.ok(await page.$("#qlistBtn svg.ico"), "the list icon stays");
       assert.deepEqual(await rowTexts(page), ["1Bank one: 1 + 1", "2Bank two: 1 + 2", "3Bank three: 2 + 2"]);
-      assert.equal(await page.textContent("#qlist .bank-banner.entry-msg.warn"), "BANK_AB12 must be updated by 2026-11-05");   // v 1: the banner tops the list
       const r = await page.locator("#qlistBtn").boundingBox();
       assert.ok(r.height >= 48, "list button under 48px");
       if (vname === "phone") {
@@ -159,13 +160,13 @@ try {
     await step(`${vname}: healthy banks gave no bank incident line or page error`, () => watch.assertClean());
     await ctx.close();
   }
-  await step("v 1 bank past SUNSET: incident reason dropped, the server's message on screen", async () => {
+  await step("v 1 bank: retired, the server's message on screen", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
     const watch = watchBank(page);
     await page.goto(BASE2 + "/"); await boot(page);
-    await typeCode(page, "bank ab12");
-    await page.waitForFunction(() => /must be updated by/.test(document.querySelector("#entryMsg")?.textContent || ""), null, { timeout: 4000 });
+    await typeCode(page, "bank ol12");
+    await page.waitForFunction(() => document.querySelector("#entryMsg")?.textContent === "BANK_OL12 is retired: update it to v 20261022 or newer", null, { timeout: 4000 });
     assert.deepEqual(watch.lines.map(j => [j.where, j.reason, j.status]), [["bank", "dropped", 200]], "want one dropped line: " + JSON.stringify(watch.lines));
     await ctx.close();
   });

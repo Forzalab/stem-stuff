@@ -35,7 +35,7 @@ const MOCK = process.env.MOCK || "/tmp/claude-0/-home-user-stem-stuff/e68c7368-b
 if (SHOTS) { try { mkdirSync(SHOTS, { recursive: true }); } catch (e) { console.log("SHOTS dir unavailable:", e.message); } }
 const TRIES = join(mkdtempSync(join(tmpdir(), "ibstatic-")), "tries.json");
 const T = (md) => [{ type: "text", md }];
-const FILE = { v: 1, problems: [
+const FILE = { v: 20261022, problems: [
   { code: "PSY_M1A", type: "multi", how: "Number only in each box.", body: T("Two sets, $A$ and $B$."), parts: [
     { label: "a", prompt: "How many are in $A\\cup B$?", type: "num", answer: "14" },
     { label: "b", prompt: "How many are in exactly one set?", type: "num", answer: "11" },

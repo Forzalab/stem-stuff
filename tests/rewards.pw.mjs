@@ -31,7 +31,7 @@ const snack = (code, before, q, solution) => ({ ...real(code, 9), sugar_only: tr
     original: { q, body: [{ type: "text", md: "Snack: $k = 2\\ \\text{N/m}$, pick a." }], solution } } });
 const SOL = ["Use: $F = kx$", "$F = 2 \\cdot 3 = 6$ N", "Answer: 6 N"];
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_RW12.json"), JSON.stringify({ v: 1, problems: [
+writeFileSync(join(BANKS, "BANK_RW12.json"), JSON.stringify({ v: 20261022, problems: [
   real("CALC1_R01", 1), real("CALC1_R02", 2), real("CALC1_R03", 3), snack("CALC1_S01", "CALC1_R01", 7, SOL), snack("CALC1_S02", "CALC1_R03", 7, SOL)] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);

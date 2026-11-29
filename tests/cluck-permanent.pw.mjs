@@ -32,7 +32,7 @@ const txt = md => [{ type: "text", md }];
 const PROBS = [1, 2].map(n => ({ code: `CALC1_CPM${n}`, title: `Perm ${n}`, type: "mc", shuffle: false,
   body: txt(`A 2.0 kg block starts from rest and slides 3.0 m down a frictionless ramp tilted at 30 degrees (${n}). How fast is it moving at the bottom?`), correct: "a",
   choices: ["5.4 m/s", "2.7 m/s", "7.7 m/s", "9.8 m/s"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: `Perm ${n}`, key: "Tick: a", slip: { b: "Half of it." } } }));
-writeFileSync(join(banks, "BANK_CPM.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CPM.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const SHORT = ["Only the part of gravity along the ramp speeds it up.\n", "Tick: a. Egg-cellent."];
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
