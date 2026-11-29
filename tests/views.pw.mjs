@@ -78,7 +78,7 @@ for (const W of [390, 1280]) {
     assert.ok(await page.$("#v1 .nd.rec") && await page.$("#v1 .ed.skip"), "step 4 draws recorded-only and not-examined");
     assert.ok(await page.$("#v4 .vw-fallback .vw-doodle.duck"), "every statement dropped -> the duck");
     assert.ok(await page.$("#v5 .vw-doodle.heart"));
-    const [dh, cap] = await page.$eval("#v4 .vw-doodle svg", e => [e.getBoundingClientRect().height, Math.min(innerHeight * 0.28, 3 * parseFloat(getComputedStyle(e).getPropertyValue("--btn")))]);
+    const [dh, cap] = await page.$eval("#v4 .vw-doodle svg", e => [e.getBoundingClientRect().height, Math.min(innerHeight * 0.28, 3 * (() => { const q = document.createElement("i"); q.style.cssText = "position:absolute;width:var(--btn)"; document.body.append(q); const w = q.getBoundingClientRect().width; q.remove(); return w; })())]);   // --btn is 3rem now (ZOOM-C): measure it, never parseFloat the token
     assert.ok(dh > 40 && dh <= cap + 8, `doodle height ${dh} within the figure slot (${cap})`);   // + the outline drawn past the box
     assert.ok(await page.$("#v2 .vw-reveal:not(.open) .vw-lock"), "a visible locked row");
     assert.equal(await page.$$eval("#v2 .vw-pill.wrong", e => e.map(x => x.textContent).join()), "4", "the earlier pick is pre-struck");
