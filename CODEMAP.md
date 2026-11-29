@@ -115,8 +115,6 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `tools/build_and_ship/` | Build + ship the site (build_public.py, bundle.py, ship.sh, openui/). | build, deploy |
 | `tools/build_and_ship/splash_skeleton.mjs` | SKELETON-SPLASH generator: measures the real v7 page per bucket (phone 390, tablet 768, desk 1280, desk+brainrot) with the vendored auto-skeleton core and rewrites the launch splash in index.html between the SK markers (static blocks + CSS); also writes splash_skeleton.layouts.json. Run when the card / bar / tile CSS changes. | the launch splash look, its buckets, its colours |
 | `client/vendor/auto-skeleton.js` | auto-skeleton core 0.1.1 @419cfad (MIT), build-time only: measure() + renderSkeleton() used by splash_skeleton.mjs; not loaded by the page. Do not edit. | never, unless re-vendoring |
-| `tools/build_and_ship/bridge_gen.py` | Writes vercel.json bridge rules (stub rewrites + 307 redirects) from the rename map; BRIDGE, todo 167. | old URLs, vercel.json |
-| `client/shell/stale_reload.js` | BRIDGE stub (todo 167): a stale page's old .js URL reloads once after a service-worker update. | old URLs, stale pages |
 | `tools/operations/` | Workflow + incident scripts (CI train batch.sh/ci-*.mjs, spend, prune). | CI, ops |
 | `tools/operations/ci-live-ok.sh` | VISUAL-PR GATE verdict of the `live-ok` job (a need of `all`, ci-all-verdict.sh): labels nonvisual = pass, visual needs live-ok-tony, neither = fail. Smoke: `tests/test_ci_all_job.py` (LiveOk). | the visual-PR gate, PR labels in CI |
 | `tools/bank_tools/` | Bank checks + edits (slips.py, schema-check.mjs, tol.py, fig_png.mjs). | banks, problems |
