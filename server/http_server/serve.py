@@ -100,7 +100,7 @@ PORT = int(sys.argv[1]) if MAIN and len(sys.argv) > 1 else 5567
 BANK = os.path.abspath(sys.argv[2]) if MAIN and len(sys.argv) > 2 else os.path.join(DATA, "problems.json")
 BANKS = os.environ.get("STEM_BANKS") or os.path.join(DATA, "banks")   # practice banks: banks/BANK_XXX.json (docs/design/BANK.md)
 MAX_TRIES = 2  # tries for everything except a 2-choice mc (max_tries)
-PUBLIC = ("code", "title", "type", "pick", "fix", "var", "body", "ask", "how", "tries", "tip", "formulas", "ladder", "wish", "snack", "dead", "before", "original", "noob", "welcome", "twin", "parent_template", "exam_q", "grid", "starter")
+PUBLIC = ("code", "title", "type", "pick", "fix", "var", "body", "ask", "how", "tries", "tip", "formulas", "ladder", "wish", "snack", "dead", "before", "original", "noob", "welcome", "twin", "parent_template", "exam_q", "grid", "starter", "choice_style")
 DEFAULT_NUDGE = "Time to consult the duck oracle."
 FIX_NUDGE = "All ducks almost in a row... check your math carefully."
 NONE_MISS = "QUACK. Any unticked options? Hmmm. ಠ\u2060_\u2060ಠ"
@@ -152,34 +152,6 @@ def blocked(path):
     low = p.lower()
     return (p in BLOCK or low in BLOCK or p.startswith(BLOCK_PREFIX) or low.startswith(BLOCK_PREFIX)
             or (p.count("/") == 1 and low.endswith(".py")) or low == "/2" or low == "/scratch")
-
-
-# BRIDGE (temporary, todo 167): why = old URLs keep working after the client/ move; delete by BX (first Monday >= 7 days after B merges); map = shared/temporary_rename_map/rename-map.json
-RENAME_MAP = os.path.join(ROOT, "shared", "temporary_rename_map", "rename-map.json")
-_bridge_rules = None
-
-
-def bridge(path):
-    """Old URL -> ("stub", None) for a moved .js/.mjs (route serves client/shell/stale_reload.js), ("redirect", new URL) for anything else,
-    None otherwise. Only an active map, only bridge:true entries, never a file still on disk. Map loaded once (module cache)."""
-    global _bridge_rules
-    if _bridge_rules is None:
-        try:
-            with open(RENAME_MAP, encoding="utf-8") as f:
-                m = json.load(f)
-        except (OSError, ValueError):
-            m = {}
-        on = isinstance(m, dict) and m.get("active") is True
-        _bridge_rules = [(e["old"], e["new"]) for e in m.get("entries", []) if e.get("bridge") is True] if on else []
-    rel = posixpath.normpath(urllib.parse.unquote(path)).lstrip("/")
-    if not rel or rel == "." or os.path.isfile(os.path.join(ROOT, rel)):
-        return None
-    for old, new in _bridge_rules:
-        if rel == old or (old.endswith("/") and rel.startswith(old)):
-            if rel.endswith((".js", ".mjs")):
-                return ("stub", None)
-            return ("redirect", "/" + new + rel[len(old):])
-    return None
 
 
 BUNDLE_DIRS = ("", "client/answer/drill_core", "client/answer/explain_box", "client/answer/navigation", "client/answer/answer_strip",
@@ -283,10 +255,9 @@ _profiles = {}                               # bank path -> its "profile" (SCHEM
 _versions = {}                               # bank path -> its "v" (1 or yyyymmdd), 1 when absent
 
 # ---------------- bank versions (SCHEMA.md Version table; docs/design/HANDOFF-slips-v2.md rule 8) ----------------
-# A bank with v < CUTOFF (no v = 1) loads with a banner until SUNSET; from SUNSET on (Pacific date) it does not load, and
-# GET /b/<code>.json carries the same message instead of problems. problems.json (the built-in file) is not a bank: never dropped.
+# A bank with v < CUTOFF (no v = 1) is retired (the sunset is over, Tony Nov 28): it does not load, and
+# GET /b/<code>.json carries a "retired" message instead of problems. problems.json (the built-in file) is not a bank: never dropped.
 CUTOFF = 20261022                            # = slips.CUTOFF: the newest Version-table row
-SUNSET = datetime.date(2026, 11, 5)          # older banks stop loading on this date
 try:
     PT = zoneinfo.ZoneInfo("America/Los_Angeles")
 except zoneinfo.ZoneInfoNotFoundError:       # a host with no tz database: PST all year (at worst an hour late in summer)
@@ -294,8 +265,7 @@ except zoneinfo.ZoneInfoNotFoundError:       # a host with no tz database: PST a
 
 
 def today():
-    """the date the sunset is checked against, in Pacific time (Tony's clock). STEM_TODAY=yyyy-mm-dd pins it (the test runners
-    pin a pre-sunset date so v:1 fixture banks keep loading after the real sunset). Unit tests may also patch serve.today."""
+    """today's date in Pacific time (Tony's clock; the cram clock reads it). STEM_TODAY=yyyy-mm-dd pins it. Unit tests may also patch serve.today."""
     pinned = os.environ.get("STEM_TODAY", "").strip()
     if pinned:
         try:
@@ -306,11 +276,11 @@ def today():
 
 
 def bank_notice(code, v):
-    """(message, dropped) for a bank: ("BANK_X must be updated by 2026-11-05", False) before SUNSET, (..., True) from it;
+    """(message, dropped) for a bank: ("BANK_X is retired: update it to v 20261022 or newer", True) for a bank older than CUTOFF;
     (None, False) for a bank at CUTOFF or newer."""
     if v >= CUTOFF:
         return None, False
-    return f"{code} must be updated by {SUNSET.isoformat()}", today() >= SUNSET
+    return f"{code} is retired: update it to v {CUTOFF} or newer", True
 
 
 def _bank_files():
@@ -1093,8 +1063,7 @@ def front():
 
 def bank_payload(code, sid, mode="sugar", store=None):
     """GET /b/<code>.json ("last" = this browser's last bank): {code, problems, marks, at}; None if there's no such bank.
-    Opening a bank makes it this browser's last one (docs/design/BANK.md). An old bank (bank_notice) adds "banner" before SUNSET;
-    from SUNSET it is {code, problems: [], dropped: <the same message>} and is not made the last one.
+    Opening a bank makes it this browser's last one (docs/design/BANK.md). An old bank (bank_notice) is {code, problems: [], dropped: <the same message>} and is not made the last one.
     store = the route's TriesStore (the flag on): one load for the marks and the place. A brand-new id that only views
     (GET /b/last) gets no record; an explicit bank open still remembers the place."""
     all_banks = banks()
@@ -1147,8 +1116,6 @@ def bank_payload(code, sid, mode="sugar", store=None):
     gap = _index()["gaps"].get(code)
     if gap is not None:
         out["burst_gap_s"] = gap                 # T22: only when the bank sets it
-    if note:
-        out["banner"] = note                     # SCHEMA.md Version table: older than CUTOFF, before SUNSET
     fc, ft = front()
     if code == fc:
         out["front"] = ft                        # the front bank: its bar title + noob ramp (nav.js front())
@@ -5721,24 +5688,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def bridged(self, hit, head=False):                  # BRIDGE: hit from bridge(); stub = rewrite (200 JS), redirect = 307
-        kind, target = hit
-        if kind == "redirect":
-            q = self.path.partition("?")[2]               # keep the query, as Vercel redirects do (?live was lost)
-            self.send_response(307)
-            self.send_header("Location", target + ("?" + q if q else ""))
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        with open(os.path.join(ROOT, "client", "shell", "stale_reload.js"), "rb") as f:
-            data = f.read()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/javascript; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        if not head:
-            self.wfile.write(data)
-
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
@@ -5761,10 +5710,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if blocked(path):
             self.send_error(404)
-            return
-        hit = bridge(path)
-        if hit:
-            self.bridged(hit, head)
             return
         res = dispatch("GET", path, self.headers.get("Cookie", ""))
         if res:

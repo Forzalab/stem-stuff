@@ -1,5 +1,5 @@
 {
-  "v": 1,
+  "v": 20261022,
   "note": "Ladder pilot (lane 3, Tony Oct 21): the saccharine.part + saccharine.ladder for 4 BANK_P3Q items (brain phys2a-exam3-bank). The orc merges these into the brain bank; ids are formula-sheet.json v3 ids (tests/fixtures/formula-sheet-pilot.json has the 8 rows). Authored by Claude, needs Tony's read. No final numbers, no letters. Each mid has a `use` (\"Use it for\") and a `why` (\"Why this\"): text by Tony, Oct 23 (tooltip authoring rules).",
   "items": [
     { "code": "PHYS_Z3X", "title": "Q11 Q4(e): new rotational energy", "part": ["KE"],

@@ -29,7 +29,7 @@ const num = (code, title, extra = {}) => ({ code, title, type: "num", body: [{ t
   answer: "4", unit: "m", nudge: "QUACK. Try again.", saccharine: sac(title), ...extra });
 mkdirSync(BANKS);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-writeFileSync(join(BANKS, "BANK_TW1.json"), JSON.stringify({ v: 1, problems: [
+writeFileSync(join(BANKS, "BANK_TW1.json"), JSON.stringify({ v: 20261022, problems: [
   num("PHYS_W01", "Made-up Set, Question 1", { twist: true }),
   num("PHYS_W02", "Made-up Set, Question 2"),
   { code: "PHYS_W03", title: "Made-up Set, Question 3", type: "mc", twist: true, body: [{ type: "text", md: "PHYS_W03: pick a." }],

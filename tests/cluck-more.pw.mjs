@@ -25,7 +25,7 @@ mkdirSync(banks); mkdirSync(SHOTS, { recursive: true });
 const txt = md => [{ type: "text", md }];
 const PROBS = [1, 2].map(n => ({ code: `CALC1_CMR${n}`, title: `More ${n}`, type: "mc", shuffle: false, body: txt(`A car rounds a flat curve at 45 m/s (${n}). Pick one.`), correct: "a",
   choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: `More ${n}`, key: "Tick: a", slip: { b: "Two is not one." } } }));
-writeFileSync(join(banks, "BANK_CMORE.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_CMORE.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 /* a stub OpenRouter: a LONG reply (prose + display math, the mock's) or a short one, in pieces 60 ms apart */
 const LONG = ["Friction is the only thing turning the car, so it has to supply the whole centripetal force:\n\n$$\\mu_s m g = \\frac{m v^2}{r}$$\n\n",
   "The mass cancels on both sides, so you never needed it. Solve for $r$, the smallest radius that still holds the car:\n\n$$r = \\frac{v^2}{\\mu_s g}$$\n\n",

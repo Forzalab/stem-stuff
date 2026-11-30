@@ -17,7 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), PORT = +(proce
 const TRIES = join(mkdtempSync(join(tmpdir(), "ick5tr-")), "tries.json");
 const LONG = "A cart rolls down a straight ramp with a steady acceleration. The ramp is 3.5 meters long and the cart starts from rest at the top. A student times the cart with a phone and writes the time on a sticky note. Another student measures the length of the ramp with a metal tape and records it twice. The two students then compare their numbers and argue about which measurement is more trustworthy. Before they answer, decide which quantity is the dependent one and which is the independent one, then explain how repeating each measurement would change the uncertainty in the final result. Finally, say which assumption you would check first if the measured time disagreed with the prediction, and why that one matters most.";
 if (LONG.length < 400) throw new Error("ICK5 AC6 body is under 400 chars");
-const FILE = { v: 1, problems: [
+const FILE = { v: 20261022, problems: [
   { code: "PSY_T51", type: "num", answer: "42", tol: 0.01, wish: true, how: "Number only.", body: [{ type: "text", md: LONG }] },
   { code: "PSY_T52", type: "proof", how: "Say it in your own words.", body: [{ type: "text", md: "Maya must pick a phone this week and has time to read about each one. Leo does not care and is tired. Both see the same ad. Predict who is moved more by strong facts and who by a famous star. Explain why." }],
     proof: { reference: "Maya is motivated and able, so she uses the central route. Leo is low in motivation and ability, so he uses the peripheral route.", must: ["central route for Maya", "peripheral route for Leo"], hint: "QUACK. Who is ready to think hard?" } },
@@ -54,7 +54,8 @@ const geo = page => page.evaluate(() => {
 });
 const look = page => page.evaluate(() => { const b = document.getElementById("cluckBtn"), cs = getComputedStyle(b), px = v => parseFloat(v) || 0;
   const p = document.createElement("i"); p.style.background = "var(--chip)"; document.body.append(p); const chip = getComputedStyle(p).backgroundColor; p.remove();
-  return { aria: b.getAttribute("aria-disabled"), bg: cs.backgroundColor, chip, duck: getComputedStyle(b.querySelector(".cb-duck")).color, shadow: cs.boxShadow, btw: px(cs.borderTopWidth),
+  p.style.boxShadow = "var(--shadow-2)"; document.body.append(p); const shadow2 = getComputedStyle(p).boxShadow; p.remove();
+  return { aria: b.getAttribute("aria-disabled"), bg: cs.backgroundColor, chip, shadow2, duck: getComputedStyle(b.querySelector(".cb-duck")).color, shadow: cs.boxShadow, btw: px(cs.borderTopWidth),
     rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(px) }; });
 const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_INK = "rgb(122, 138, 174)", near = (a, b, d) => Math.abs(a - b) <= d;
 async function card(page, vp) {
@@ -63,7 +64,7 @@ async function card(page, vp) {
     assert.notEqual(g.pos, "fixed", "position is still fixed"); assert.equal(g.flt, "right", `computed float is ${g.flt}`);
   });
   await step(`${vp} AC2: 44x44, --ick5-size drives it (56 -> 56x56)`, async () => {
-    let g = await geo(page); assert.ok(near(g.w, 44, .5) && near(g.h, 44, .5), `default box ${g.w}x${g.h}`);
+    let g = await geo(page), z = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16); assert.ok(near(g.w, 44 * z, .5) && near(g.h, 44 * z, .5), `default box ${g.w}x${g.h} (2.75rem = 44 x ${z.toFixed(3)}, ZOOM-C)`);
     await page.evaluate(() => document.documentElement.style.setProperty("--ick5-size", "56px"));
     try { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); g = await geo(page);
       assert.ok(near(g.w, 56, .5) && near(g.h, 56, .5), `--ick5-size:56px -> ${g.w}x${g.h}`); }
@@ -73,11 +74,11 @@ async function card(page, vp) {
     const g = await geo(page); assert.ok(g, "no #cluckBtn");
     assert.ok(near(g.r, g.cb.r, 1.5), `right ${g.r} vs content right ${g.cb.r}`); assert.ok(near(g.t, g.cb.t, 3), `top ${g.t} vs content top ${g.cb.t}`);
   });
-  await step(`${vp} AC4: tangerine ready / --chip slate + #7a8aae duck off (CLUCK-BTN-DISABLED), no shadow, no top border, four equal corners`, async () => {
-    const shape = (s, when) => { assert.equal(s.shadow, "none", `${when}: box-shadow ${s.shadow}`);
+  await step(`${vp} AC4: tangerine ready / --chip slate + #7a8aae duck off (CLUCK-BTN-DISABLED), ready raised with --shadow-2 (Tony Nov 27: AC4 superseded) / off flat, no top border, four equal corners`, async () => {
+    const shape = (s, when, raised) => { if (raised) assert.equal(s.shadow, s.shadow2, `${when}: box-shadow ${s.shadow} != --shadow-2 ${s.shadow2}`); else assert.equal(s.shadow, "none", `${when}: box-shadow ${s.shadow}`);
       assert.equal(s.btw, 0, `${when}: border-top-width ${s.btw}`); assert.ok(s.rad.every(x => x > 0 && near(x, s.rad[0], .01)), `${when}: radii ${s.rad.join(" ")}`); };
     await settled(page, "#cluckBtn"); const a = await look(page); assert.equal(a.aria, null, "Nov 22: ready before the first try (no first state)");
-    assert.equal(a.bg, TANGERINE, `ready: background ${a.bg}`); assert.equal(a.duck, INK, `ready duck ${a.duck}`); shape(a, "ready");
+    assert.equal(a.bg, TANGERINE, `ready: background ${a.bg}`); assert.equal(a.duck, INK, `ready duck ${a.duck}`); shape(a, "ready", true);
     /* synth off (data-st + aria-disabled): the disabled squircle is the --chip slate, duck #7a8aae, not tangerine (Tony Nov 23, option A) */
     const was = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { st: b.dataset.st, ad: b.getAttribute("aria-disabled") }; });
     await page.evaluate(() => { const b = document.getElementById("cluckBtn"); b.dataset.st = "off"; b.setAttribute("aria-disabled", "true"); });

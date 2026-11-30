@@ -21,7 +21,7 @@ const PORT = +(process.argv[2] || 8837), BASE = `http://127.0.0.1:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "verdict-morph-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 const txt = md => [{ type: "text", md }];
-const FILE = { v: 1, problems: [
+const FILE = { v: 20261022, problems: [
   { code: "PROBE_TY1", type: "num", answer: "4", tol: 0.01, body: txt("What is $2+2$?") },
   { code: "PROBE_MC1", type: "mc", body: txt("Pick the even one."), choices: [{ id: "a", md: "2" }, { id: "b", md: "3" }, { id: "c", md: "5" }], correct: "a" },
   { code: "PROBE_MU1", type: "multi", body: txt("Add them."), parts: [

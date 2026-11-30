@@ -8,7 +8,8 @@
   position: fixed; z-index: 50; left: 0; top: 0; visibility: hidden; box-sizing: border-box; max-width: calc(100vw - 32px);
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 12px 4px 12px 16px;
   background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-3);
-  color: var(--ink); font: var(--w-body, 400) var(--t-md, 1.0625rem)/var(--lh-0, 24px) var(--font, system-ui, sans-serif);
+  /* ZOOM-C: even whole-px leading so the words centre on whole px beside the 44px close (a fractional rem line height left them on .5) */
+  color: var(--ink); font: var(--w-body, 400) var(--t-md, 1.0625rem)/round(var(--lh-0, 24px), 2px) var(--font, system-ui, sans-serif);
 }
 .stoast.on { visibility: visible; animation: stoast-in .2s ease-out backwards; }
 .stoast.out { animation: stoast-out .15s ease-in forwards; }
@@ -55,17 +56,18 @@ html.ui-v7 .stoast { border-width: 0; border-radius: 16px; background: var(--flo
    close in the top-right corner (its 44 hit box sits in the 40 px right padding, so no word runs under it). Fit-content height, no border. */
 html.ui-v7 .stoast.stoast-v7 {
   grid-template-columns: 80px minmax(0, 1fr); column-gap: 32px; row-gap: 0; align-items: center;
-  padding: 24px 40px 24px 24px; border: 0; border-radius: 24px; background: var(--float); box-shadow: var(--shadow-3);
+  padding: 24px 40px 24px 24px; border: 0; border-radius: var(--r-sticker, 16px); background: var(--float); box-shadow: var(--shadow-3);
   font: var(--w-body, 400) var(--fs-0)/var(--lh-0) var(--font, system-ui, sans-serif); color: var(--ink);
 }
 html.ui-v7 .stoast.stoast-v7.on { animation: stoast-in .2s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) backwards; }
 html.ui-v7 .stoast.stoast-v7.out { animation: stoast-out .15s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) forwards; }
 /* TOAST-DYN (owner approved): box + padding + gap scale with the message line count (toast.js fit() sets .stoast-1l after layout, 1 line only):
    1 line = 44 box, 14 padding (duck inset = vertical padding, r2), gap 12; 2-3 lines = 64 box, 16 padding, gap 16. Right padding keeps the 44 close clear. */
-html.ui-v7 .stoast.stoast-v7 { --td: 64px; grid-template-columns: var(--td) minmax(0, 1fr); column-gap: 16px; padding: 16px 40px 16px 16px; }
-html.ui-v7 .stoast.stoast-v7.stoast-1l { --td: 44px; column-gap: 12px; padding: 14px 40px 14px 14px; }
+html.ui-v7 .stoast.stoast-v7 { --td: 4rem; grid-template-columns: var(--td) minmax(0, 1fr); column-gap: 1rem; padding: 1rem 2.5rem 1rem 1rem; }
+html.ui-v7 .stoast.stoast-v7.stoast-1l { --td: 2.75rem; column-gap: .75rem; padding: .875rem 2.5rem .875rem .875rem; }
 html.ui-v7 .stoast-v7 .stoast-duck { display: block; width: var(--td); height: var(--td); }
 html.ui-v7 .stoast-v7 .stoast-duck img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+html.ui-v7 .stoast-v7 .stoast-duck img { filter: drop-shadow(.5px 0 0 var(--help-deep, #8a4a00)) drop-shadow(-.5px 0 0 var(--help-deep, #8a4a00)) drop-shadow(0 .5px 0 var(--help-deep, #8a4a00)) drop-shadow(0 -.5px 0 var(--help-deep, #8a4a00)); }   /* TOAST-R4: duck outline 0.5px (--duck-line) */
 html.ui-v7 .stoast.stoast-v7.stoast-1l .stoast-duck img { transform: scale(1.3); }   /* the webp has transparent padding: the visible duck fills ~90% of the 44 box */
 html.ui-v7 .stoast-v7 .stoast-b { display: block; min-width: 0; }
 html.ui-v7 .stoast-v7 .stoast-t { margin: 0; font: 600 var(--fs-1)/var(--lh-1) var(--font, system-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -74,24 +76,11 @@ html.ui-v7 .stoast-v7 .stoast-s[hidden] { display: none; }
 /* ICK PR-A (Tony Nov 17, ICK-R2 8a): the row's capsule/countdown bar is gone from the v7 toast; the toast keeps its auto-hide timer (toast.js) */
 html.ui-v7 .stoast-v7 .stoast-bar { display: none; }
 html.ui-v7 .stoast-v7 .stoast-h { font-weight: 600; }
-html.ui-v7 .stoast-v7 .stoast-x { position: absolute; top: 8px; right: 0; width: 44px; height: 44px; display: grid; place-items: center; }
+html.ui-v7 .stoast-v7 .stoast-x { position: absolute; top: .5rem; right: 0; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; }
 html.ui-v7 .stoast-v7 .stoast-x svg { width: 16px; height: 16px; }   /* 16 px glyph = ~11 px ink */
 
-/* ---------- the "moved" hint (toast.js hint(); Tony Nov 27, PR #769 moved the MC key to #mcGo; ui-v7 only, never in the queue) ----------
-   The row toast surface (--float, --shadow-3, radius 16, no edge, --ink) as a bubble beside the key: icon left (--muted, 20px, the key arrow),
-   words right (--fs-0 / 24, the bold word 600), a caret on the right edge pointing at the key. A tap anywhere closes it (toast.js). No free colours. */
-.stoast-hint { display: none; }
-html.ui-v7 .stoast-hint {
-  position: fixed; z-index: 50; left: 0; top: 0; visibility: hidden; display: flex; align-items: center; gap: var(--s2, 8px); box-sizing: border-box;
-  width: max-content; padding: 12px 16px 12px 12px; border-radius: 16px; background: var(--float); color: var(--ink); box-shadow: var(--shadow-3);
-  font: var(--w-body, 400) var(--fs-0, 1rem)/24px var(--font, system-ui, sans-serif); pointer-events: none;
-}
-html.ui-v7 .stoast-hint.on { visibility: visible; animation: stoast-hint-in .2s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) backwards; }
-html.ui-v7 .stoast-hint::after {   /* the caret: a rotated square on the right edge, centred, pointing at the key */
-  content: ""; position: absolute; right: -6px; top: calc(50% - 7px); width: 14px; height: 14px; transform: rotate(45deg); background: inherit; border-radius: 0 3px 0 0;
-}
-html.ui-v7 .stoast-hint .ico { flex: none; width: 20px; height: 20px; color: var(--muted); }
-html.ui-v7 .stoast-hint-t { margin: 0; white-space: pre-line; }   /* the copy carries its own line break: "key?" / "It's here now." */
-html.ui-v7 .stoast-hint-t b { font-weight: 600; }
-@keyframes stoast-hint-in { from { opacity: 0; transform: translateX(-6px); } }
-@media (prefers-reduced-motion: reduce) { html.ui-v7 .stoast-hint.on { animation: stoast-fade .2s linear backwards; } }
+/* ---------- the key-moved hint's ring (app.js keyMovedHint): the app's one focus ring (--ring solid --focus, offset 2, verdict-v7.css §key)
+   drawn on #mcGo while the toast shows, with two soft pulses of the offset (2 -> 5 -> 2). Reduced motion: the same ring, static. No new colour. */
+html.ui-v7 #q .chk > #mcGo.key-hint { outline: var(--ring) solid var(--focus); outline-offset: 2px; animation: key-hint-pulse .9s ease-in-out 2; }
+@keyframes key-hint-pulse { 50% { outline-offset: 5px; } }
+@media (prefers-reduced-motion: reduce) { html.ui-v7 #q .chk > #mcGo.key-hint { animation: none; } }

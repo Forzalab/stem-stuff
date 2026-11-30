@@ -27,7 +27,7 @@ const snack = { ...real, code: "CALC1_B02", sugar_only: true, body: [{ type: "te
   saccharine: { title: "Practice Exam 2, Question 1: masses doubled", key: "Answer: b", snack: true, before: "CALC1_B01",
     original: { q: 1, body: [{ type: "text", md: "The original question 1." }], solution: ["Use: $p = mv$", "Answer: 2.0 m/s"] } } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_BL12.json"), JSON.stringify({ v: 1, problems: [real, snack] }));
+writeFileSync(join(BANKS, "BANK_BL12.json"), JSON.stringify({ v: 20261022, problems: [real, snack] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 

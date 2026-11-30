@@ -48,11 +48,11 @@ const BUOY = { id: "BUOY", tex: "B = \\rho_{fluid} V_{fluid\\ displaced}\\, g,\\
   ex: "ρ=1000 kg/m³, V=0.0020 m³ submerged → B = 1000·0.0020·9.8 = 19.6 N", purpose: "Buoyant force (the push up from a fluid on a thing in it): density of the fluid times the volume it displaces times g. A boat, a ball under water, a balloon." } };
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Work and Energy",
   rows: [{ id: "WE_THM", tex: "W_{net} = \\Delta K" }, { id: "W_AREA", tex: "W = \\text{area under } F\\text{-}x" }] }, ...pilotSheet.groups, { name: "Buoyancy", exam: [3], rows: [BUOY] }] }));
-writeFileSync(join(BANKS, "BANK_BUO.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_BU1", title: "Buoyancy", type: "num", body: [{ type: "text", md: "A long formula." }], answer: "4",
+writeFileSync(join(BANKS, "BANK_BUO.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_BU1", title: "Buoyancy", type: "num", body: [{ type: "text", md: "A long formula." }], answer: "4",
   saccharine: { title: "Buoyancy", part: ["BUOY", "I_SUM"] } }] }));
 /* ladder lane 3: the pilot's one-formula item (Q11 Q4e: mid pieces only) and its 4-formula item (Q11 Q5: mid pieces; the old chain arrows are gone, KEYF-CLEAN) as CALC1 numerics */
 const lad = (code, it) => ({ code, title: it.title, type: "num", body: [{ type: "text", md: "Ladder pilot." }], answer: "4", saccharine: { title: it.title, part: it.part, ladder: it.ladder } });
-writeFileSync(join(BANKS, "BANK_LAD.json"), JSON.stringify({ v: 1, problems: [lad("CALC1_LD1", pilot.find(i => i.code === "PHYS_Z3X")), lad("CALC1_LD2", pilot.find(i => i.code === "PHYS_PGX"))] }));
+writeFileSync(join(BANKS, "BANK_LAD.json"), JSON.stringify({ v: 20261022, problems: [lad("CALC1_LD1", pilot.find(i => i.code === "PHYS_Z3X")), lad("CALC1_LD2", pilot.find(i => i.code === "PHYS_PGX"))] }));
 P.split = { code: "CALC1_E04", type: "mc", pick: "all", shuffle: false, body: [{ type: "text", md: "Two rows." }, { type: "text", md: "Tap a row to tick it." }],
   choices: [row("a", "first"), row("b", "second")], correct: ["a"], miss: "QUACK. Missing one.",
   saccharine: { title: "Practice Exam 2, Question 4", key: "Tick: a", part: ["WE_THM"], split: [
@@ -63,13 +63,13 @@ P.long = { code: "CALC1_L01", title: "Long one", type: "num", answer: "4",
   body: Array.from({ length: 24 }, (_, i) => ({ type: "text", md: `Line ${i + 1} of a long problem: $W = F d$ holds here.` })),
   saccharine: { title: "Long one", part: ["WE_THM", "W_AREA"] } };
 /* W91 (Tony, Oct 26): answering never moves the layout. A typed sugar numeric with Cluck's key (so the corner shows) */
-writeFileSync(join(BANKS, "BANK_W91.json"), JSON.stringify({ v: 1, problems: [{ code: "CALC1_W91", title: "Typed one", type: "num", body: [{ type: "text", md: "Type 4." }], answer: "4",
+writeFileSync(join(BANKS, "BANK_W91.json"), JSON.stringify({ v: 20261022, problems: [{ code: "CALC1_W91", title: "Typed one", type: "num", body: [{ type: "text", md: "Type 4." }], answer: "4",
   saccharine: { title: "Typed one", key: "Use: $x = 4$", part: ["WE_THM"] } }] }));
-writeFileSync(join(BANKS, "BANK_LONG.json"), JSON.stringify({ v: 1, problems: [P.long] }));
-writeFileSync(join(BANKS, "BANK_EZ12.json"), JSON.stringify({ v: 1, problems: [P.all, P.none, P.prove, P.split] }));
+writeFileSync(join(BANKS, "BANK_LONG.json"), JSON.stringify({ v: 20261022, problems: [P.long] }));
+writeFileSync(join(BANKS, "BANK_EZ12.json"), JSON.stringify({ v: 20261022, problems: [P.all, P.none, P.prove, P.split] }));
 /* every title shares "Term: ": the list still shows one row per question, number + whole title, no shared-prefix header (owner, Oct 6) */
 const term = (n, w) => ({ code: `CALC1_TR${n}`, title: `Term: ${w}`, type: "num", body: [{ type: "text", md: `Type ${n}.` }], answer: String(n) });
-writeFileSync(join(BANKS, "BANK_TRM.json"), JSON.stringify({ v: 1, problems: [term(1, "one"), term(2, "two"), term(3, "three")] }));
+writeFileSync(join(BANKS, "BANK_TRM.json"), JSON.stringify({ v: 20261022, problems: [term(1, "one"), term(2, "two"), term(3, "three")] }));
 /* a stub OpenRouter: streams Cluck's text in 3 pieces, 150 ms apart (docs/design/EASY.md Phase 4) */
 const parts = ["POOF! A wish is a wish.\n", "Use: $W = \\Delta K$\n", "$$\nv = 2\n$$\n", "Tick: a, c. Egg-cellent."];   // $$ on lines of their own: what live models send
 let asked = 0, gate = null, release = () => {};   // gate: a promise the next stream waits on before its first piece (one stream only)
@@ -673,12 +673,12 @@ try {
     await zp.waitForSelector("#rot.docked", { timeout: 6000 });
     const m = await zp.evaluate(() => {
       const v = [...document.querySelectorAll("#rot .vid")].map(x => x.getBoundingClientRect()), ta = document.querySelector("#cluck").getBoundingClientRect();   // BIG PLAN V1: the notes column is Cluck's box on desktop sugar (no #scratch)
-      return { gap: Math.round(v[1].left - v[0].right), side: Math.abs(v[0].top - v[1].top) < 1, notes: Math.round(ta.height),
+      return { zf: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, gap: Math.round(v[1].left - v[0].right), side: Math.abs(v[0].top - v[1].top) < 1, notes: Math.round(ta.height),
         handle: parseFloat(getComputedStyle(document.querySelector("#sash"), "::before").top), hscroll: document.documentElement.scrollWidth > innerWidth,
         above: Math.round(document.querySelector(".top").getBoundingClientRect().top), below: Math.round(innerHeight - document.querySelector("main").getBoundingClientRect().bottom) };
     });
     await z.close();
-    assert.equal(m.gap, 24, "variant B: 24px between the videos");
+    assert.ok(Math.abs(m.gap - 24 * m.zf) <= .5, "variant B: 24px between the videos (x root font-size / 16, ZOOM-C): " + m.gap);
     assert.ok(m.side, "videos side by side");
     assert.ok(m.notes <= 3600 - 100, `Cluck box fits the window (${m.notes}px; BIG PLAN V1: it fills the column, the old 800px notes cap is for the diet pad)`);
     assert.ok(Math.abs(m.handle - Math.round(3600 / 2 - 24)) <= 1, `divider handle mid-window, no 16rem cap (${m.handle}px)`);

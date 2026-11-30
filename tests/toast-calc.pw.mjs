@@ -23,7 +23,7 @@ const welcome = { code: "PHYS_TC1", type: "num", answer: "4", form: "8/2", tol: 
   body: [{ type: "text", md: "A $2\\ \\text{m}$ wide piston carries $8\\ \\text{N}$ over $2\\ \\text{m}^2$. Find the pressure, in $\\text{Pa}$." }],
   repair: { steps: [{ id: "who", label: "Which force presses down?", kind: "pick", opts: [{ id: "a", md: "the load's" }, { id: "b", md: "the air's" }], ok: "a" }, { id: "answer", label: "Final answer", kind: "num" }] } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_TCT.json"), JSON.stringify({ v: 1, problems: [welcome, num("PHYS_TC2", 1), num("PHYS_TC3", 2)] }));
+writeFileSync(join(BANKS, "BANK_TCT.json"), JSON.stringify({ v: 20261022, problems: [welcome, num("PHYS_TC2", 1), num("PHYS_TC3", 2)] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_TCT", STEM_FRONT_TITLE: "Exam 3",
   STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);

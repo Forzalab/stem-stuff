@@ -26,7 +26,7 @@ const BASE = `http://127.0.0.1:${port}`;
 const tmp = mkdtempSync(join(tmpdir(), "os-")), banks = join(tmp, "banks");
 mkdirSync(banks);
 const num = n => ({ code: `CALC1_P3${n}`, type: "num", body: [{ type: "text", md: `What is 2 + 2? (${n})` }], answer: "4" });
-writeFileSync(join(banks, "BANK_P3Q.json"), JSON.stringify({ v: 1, problems: [num("A"), num("B")] }));
+writeFileSync(join(banks, "BANK_P3Q.json"), JSON.stringify({ v: 20261022, problems: [num("A"), num("B")] }));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 if (!pw[ENGINE] || typeof pw[ENGINE].launch !== "function") { console.log(`FAIL engine: PW_BROWSER=${ENGINE} is not a Playwright engine (chromium|firefox|webkit)`); process.exit(1); }

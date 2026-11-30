@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" class="ui-v7">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Draw focus lab</title>
+<!-- FIG-DRAW-IN focus pull (Tony Nov 28): a Cluck reply with a live figure (graph.js scene PHYS_F3N from problems.json), drawn by the REAL drawIn(root, { fresh: true }).
+     The pen trace now also carries one blur(12px) -> blur(0) over the whole draw. This page only hosts it and can freeze it: ?at=<ms> pauses every animation at that time
+     (tools/operations/preview-shots.mjs takes its stills that way); no ?at = it loops. Open over http (drawin.js is an ES module):
+     python3 server/http_server/serve.py 8815, then http://localhost:8815/client/labs/draw-focus-lab.html -->
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/fonts/atkinson.css">
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../answer/drill_core/app.css">
+<link rel="stylesheet" href="../cluck/openui_views/views.css">
+<style>
+/* lab chrome only (not product CSS) */
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/24px "Schibsted Grotesk", system-ui, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 32px; }
+.lede { margin: 0 0 16px; color: var(--muted); }
+.cols { display: grid; grid-template-columns: 1fr; gap: 32px; }
+.col { min-width: 0; }
+.head { margin: 0 0 12px; }
+.head h2 { margin: 0; font-size: 20px; line-height: 28px; }
+.head .say { color: var(--muted); }
+html.ui-v7 .col .ai-box .cl { position: relative; inset: auto; z-index: auto; border: 0; border-radius: 10px; overflow: hidden; }   /* the app pins the sheet (position: fixed); here it sits in the flow */
+.ai-box { border-radius: 10px; overflow: hidden; width: 100%; max-width: 100%; box-sizing: border-box; }
+.stage { position: relative; }
+.stage .fig { min-height: 220px; max-width: 100%; overflow: hidden; }
+.wtext, .msg, .cl-bd { min-width: 0; }
+.clock { margin-top: 8px; font: 700 12px/16px ui-monospace, Menlo, monospace; color: #ffd23f; }
+.bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--line); }
+.bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #ffd23f; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-go" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-duck" viewBox="0 0 24 24"><path d="M9 4.5a4 4 0 0 1 4 4c0 1-.3 1.8-.8 2.5H17c1.5 0 2.7-.8 3.3-2 .8 1 1.2 2.3 1.2 3.7 0 4-3.4 6.8-8 6.8H9c-3.3 0-5.5-2.2-5.5-5 0-1.8 1-3.3 2.4-4.2A4 4 0 0 1 9 4.5z" fill="currentColor"/><path d="M12.8 7.8l3.4.9-3.4.9z" fill="var(--c2)"/><circle cx="9.8" cy="7.9" r="1" fill="var(--paper)"/></symbol>
+<symbol id="i-duck-line" viewBox="0 0 24 24"><mask id="i-duck-eye" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><circle cx="9" cy="7" r="1.2" fill="#000"/></mask><g mask="url(#i-duck-eye)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" d="M12.6 11a4.2 4.2 0 1 0-6.9-.9C4.1 11 3 12.7 3 14.7 3 17.7 5.4 20 8.6 20H14c4 0 7-2.6 7-6.2 0-1.3-.4-2.5-1-3.4-.7 1-1.8 1.6-3.2 1.6z"/><path d="M13.6 6.6l2.9.9-2.9 1.1"/></g></symbol>
+</defs></svg>
+<main>
+<h1>Cluck draws a figure</h1>
+<p class="lede">The pen draws blurry, and each line is sharper than the last.</p>
+<div class="cols"><section class="col">
+  <div class="ai-box ai-skin"><div class="cl"><div class="cl-bd"><div class="msg"><span class="av" aria-hidden="true"><svg class="ico"><use href="#i-duck"></use></svg></span>
+    <div class="wtext"><p class="md">Here is the box on the ramp.</p><div class="stage" id="stage"></div></div></div></div></div></div>
+  <div class="clock" id="clk"></div>
+</section></div>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/math.min.js"></script>
+<script src="../cluck/figures/graph.js"></script>
+<script type="module">
+import { drawIn } from "../cluck/figures/drawin.js";
+const BLOCK = {"type": "graph", "kind": "scene", "alt": "Box on a ramp rising to the right at 30 degrees. Weight points straight down, the normal force points out of the ramp, kinetic friction points up the ramp.", "marks": [{"mark": "incline", "at": [0, 0], "base": 4, "angle": 30, "label": "$30^\\circ$"}, {"mark": "body", "shape": "box", "at": [1.755, 1.36], "w": 0.8, "h": 0.6, "angle": 30}, {"mark": "force", "at": [1.755, 1.36], "angle": 270, "len": 1.2, "color": "c1", "label": "$m\\vec g$"}, {"mark": "force", "at": [1.755, 1.36], "frame": 30, "angle": 90, "len": 1.04, "color": "c2", "label": "$\\vec N$"}, {"mark": "force", "at": [1.755, 1.36], "frame": 30, "angle": 0, "len": 0.35, "color": "c3", "label": "$\\vec f_k$"}]};
+const AT = new URLSearchParams(location.search).has("at") ? +new URLSearchParams(location.search).get("at") : null;
+function run() {
+  const st = document.getElementById("stage"); st.style.zoom = ""; st.textContent = "";
+  const f = document.createElement("div"); f.className = "fig wfig wview"; st.append(f);
+  try { Graph.render(f, BLOCK); } catch (e) { f.textContent = BLOCK.alt; }
+  const sv = f.querySelector("svg"), w = sv ? sv.viewBox.baseVal.width : 0;
+  f.style.position = "absolute"; const cw = st.clientWidth; f.style.position = "";      // narrow column: zoom the stage down so nothing scrolls
+  if (w > cw + 1) st.style.zoom = String(cw / w);
+  return drawIn(f, { fresh: true, maxMarks: Infinity }).total;   // the demo scene is 69 marks, over drawIn's 60-mark perf cap: show its whole ~4.5 s pen trace, not the 150 ms fade
+}
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  let total = run();
+  if (AT !== null) { setTimeout(() => { document.getAnimations().forEach(a => { try { a.pause(); a.currentTime = AT; } catch (e) {} }); document.getElementById("clk").textContent = (AT / 1000).toFixed(1) + " s of " + (total / 1000).toFixed(1) + " s"; }, 60); return; }
+  const loop = () => { total = run(); document.getElementById("clk").textContent = "draw " + (total / 1000).toFixed(1) + " s"; setTimeout(loop, total + 1800); };
+  loop();
+});
+</script>
+</body>
+</html>

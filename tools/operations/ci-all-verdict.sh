@@ -7,7 +7,10 @@
 #   block skipped  -> only on a docs-only diff, or a zero-.pw affected PR (plan.skip_block = true)
 #   both skipped   -> also when plan.stamped = true: a main push whose tree already has a FULL green stamp from a same-repo PR run (SHIP_MODE pr-green, P4)
 # The fast pipe (dispatch pipe=fast, or a PR push while its full run is in flight) never gives a full verdict: exit 1.
-# Inputs (env): INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
+# live-ok (VISUAL-PR GATE, tools/operations/ci-live-ok.sh) must be success on a pull_request; skipped elsewhere.
+# webkit (WEBKIT-CI, blocking since Tony Nov 28) must be success on a pull_request; skipped elsewhere.
+# blast-scour (BLAST-SCOUR gate) must be success or skipped; BLAST_SCOUR unset is ignored.
+# Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
 set -uo pipefail
 
 if [ "${INPUT_PIPE:-}" = fast ] || [ "${PIPE:-}" = fast ]; then
@@ -37,5 +40,25 @@ case "${BLOCK:-}" in
   *) fail "block: ${BLOCK:-missing}" ;;
 esac
 
-if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block all accounted for)"; fi
+# VISUAL-PR GATE: live-ok must pass on a pull_request; it only runs there, so skipped is fine on push/schedule/dispatch.
+case "${LIVE_OK:-}" in
+  success) ;;
+  skipped) [ "${EVENT:-}" != pull_request ] || fail "live-ok skipped on a pull_request" ;;
+  *) fail "live-ok: ${LIVE_OK:-missing} (a PR needs label nonvisual, or visual + the Tony-cleared label)" ;;
+esac
+
+# WEBKIT-CI: the iPhone-risk specs on WebKit block; the job only runs on pull_request (and does its own scope check inside).
+case "${WEBKIT:-}" in
+  success) ;;
+  skipped) [ "${EVENT:-}" != pull_request ] || fail "webkit skipped on a pull_request" ;;
+  *) fail "webkit: ${WEBKIT:-missing}" ;;
+esac
+
+# BLAST-SCOUR gate (tools/operations/blast-scour.mjs): success, or skipped (it only runs on a pull_request; it skips itself green on dependabot / no-code diffs). Unset = an old caller: ignored.
+case "${BLAST_SCOUR-success}" in
+  success|skipped) ;;
+  *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: needs scour-ok-tony)" ;;
+esac
+
+if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit all accounted for)"; fi
 exit "$bad"

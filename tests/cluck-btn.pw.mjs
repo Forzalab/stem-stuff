@@ -32,7 +32,7 @@ const multi = { code: "PHYS_FP4", title: "Two counts", type: "multi", how: "Two 
   parts: [{ prompt: "How many are in $A \\cup B$?", type: "num", answer: "14", unit: "", tol: 0.0001 }, { prompt: "How many are in exactly one set?", type: "num", answer: "11", unit: "", tol: 0.0001 }],
   saccharine: { title: "Two counts", key: "Use: inclusion-exclusion\nAnswer: 14, 11" } };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_CBT.json"), JSON.stringify({ v: 1, problems: [roll, mcq, multi] }));
+writeFileSync(join(BANKS, "BANK_CBT.json"), JSON.stringify({ v: 20261022, problems: [roll, mcq, multi] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
@@ -78,6 +78,7 @@ const open2 = async (w, code, flag = "v7") => { const p = await open(w, flag, "#
 const typeAnswer = async (page, v) => { await skipRetryWait(page); const f = page.locator("#ff :is(input, textarea)").first(); await f.fill(v); await f.press("Enter"); };
 const toastText = page => page.evaluate(() => { const t = document.getElementById("toast"); return t && t.classList.contains("on") ? t.textContent.trim() : ""; });
 const W = [390, 1366];
+const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
 try {
   for (const [code, kind] of [["PHYS_FP2", "typed"], ["PHYS_FP3", "mc"], ["PHYS_FP4", "multi"]]) for (const w of W) await step(`${w}: ${kind}: one ready Ask Cluck button (no first state), the tangerine squircle at the card's top right (ICK5), >= 44px`, async () => {
     const page = await open2(w, code);
@@ -90,10 +91,10 @@ try {
       assert.equal(g.parent, "problem", "AC1: not a child of #problem: " + g.parent);
       assert.notEqual(g.pos, "fixed", "AC1: still the fixed edge tab: " + g.pos);
       assert.equal(g.flt, "right", "AC1: computed float is " + g.flt);
-      assert.ok(Math.abs(g.br.w - 44) <= .5 && Math.abs(g.br.h - 44) <= .5, "AC2: box is not 44x44: " + JSON.stringify(g.br));
+      assert.ok(Math.abs(g.br.w - 44 * ZOf(w)) <= .5 && Math.abs(g.br.h - 44 * ZOf(w)) <= .5, "AC2: box is not 44x44 (2.75rem): " + JSON.stringify(g.br));
       assert.ok(Math.abs(g.br.r - g.cb.r) <= 1.5, "AC3: right edge " + g.br.r + " vs content right " + g.cb.r);
       assert.ok(Math.abs(g.br.t - g.cb.t) <= 3, "AC3: top " + g.br.t + " vs content top " + g.cb.t);
-      assert.equal(g.bg, "rgb(255, 166, 62)", "ICK5 AC4: tangerine = --help"); assert.equal(g.shadow, "none", "ICK5 AC4: no shadow");
+      assert.equal(g.bg, "rgb(255, 166, 62)", "ICK5 AC4: tangerine = --help"); /* Tony Nov 27: ICK5 AC4 superseded, ready squircle raised with --shadow-2 (locked / pressed = none; tests/cluck-raise.smoke.mjs) */ assert.ok(g.shadow !== "none" && g.shadow.includes("16px"), "ICK5 AC4 (Nov 27): ready = raised with --shadow-2: " + g.shadow);
       assert.equal(g.ladder, 0, "no other entry on the page: " + g.ladder); assert.ok(g.sw <= g.vw, "no sideways scroll");
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `cluckbtn-${kind}-${w}.png`) });
       assert.deepEqual(page.errs, [], "page errors");

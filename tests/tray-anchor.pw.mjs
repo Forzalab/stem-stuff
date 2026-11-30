@@ -41,11 +41,11 @@ const PROBS = [
     wrong: [{ choice: "a", error: "misread", hint: "QUACK. Look at the base." }], saccharine: { title: "Pick", key: "Pick: b", slip: { a: "The base." } } },
 ];
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_TAA.json"), JSON.stringify({ v: 1, problems: [PROBS[0]] }));
-writeFileSync(join(BANKS, "BANK_TAB.json"), JSON.stringify({ v: 1, problems: [PROBS[1]] }));
-writeFileSync(join(BANKS, "BANK_TAC.json"), JSON.stringify({ v: 1, problems: [PROBS.find(p => p.code === "PHYS_TA3")] }));
-writeFileSync(join(BANKS, "BANK_TAD.json"), JSON.stringify({ v: 1, problems: [PROBS.find(p => p.code === "PHYS_TA4")] }));
-writeFileSync(join(BANKS, "BANK_TAE.json"), JSON.stringify({ v: 1, problems: [PROBS.find(p => p.code === "PHYS_TA5")] }));
+writeFileSync(join(BANKS, "BANK_TAA.json"), JSON.stringify({ v: 20261022, problems: [PROBS[0]] }));
+writeFileSync(join(BANKS, "BANK_TAB.json"), JSON.stringify({ v: 20261022, problems: [PROBS[1]] }));
+writeFileSync(join(BANKS, "BANK_TAC.json"), JSON.stringify({ v: 20261022, problems: [PROBS.find(p => p.code === "PHYS_TA3")] }));
+writeFileSync(join(BANKS, "BANK_TAD.json"), JSON.stringify({ v: 20261022, problems: [PROBS.find(p => p.code === "PHYS_TA4")] }));
+writeFileSync(join(BANKS, "BANK_TAE.json"), JSON.stringify({ v: 20261022, problems: [PROBS.find(p => p.code === "PHYS_TA5")] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }

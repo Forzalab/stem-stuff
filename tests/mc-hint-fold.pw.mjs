@@ -31,7 +31,7 @@ const PROB = {
   wrong: LETTERS.filter(id => id !== "d").map(id => ({ choice: id, error: "misread", hint: "QUACK. This trap hint must be seen." })),
   saccharine: { title: "Seven tiles", key: "Pick: d", slip: { a: "Trap." } }
 };
-writeFileSync(join(BANKS, "BANK_HF1.json"), JSON.stringify({ v: 1, problems: [PROB] }));
+writeFileSync(join(BANKS, "BANK_HF1.json"), JSON.stringify({ v: 20261022, problems: [PROB] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS,
   STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);

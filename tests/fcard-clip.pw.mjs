@@ -35,7 +35,7 @@ const ROWS = [
   { id: "WIDE", tex: "F_B = \\rho_{fluid} V_{sub} g = \\rho_{fluid}\\left(\\frac{m_{obj}}{\\rho_{obj}}\\right) g = m_{obj}\\, g\\, \\frac{\\rho_{fluid}}{\\rho_{obj}} = W_{apparent} + T_{rope}" }];
 const PROBS = [["CALC1_FC1", ["KE", "VMAG"]], ["CALC1_FC2", ["VAVG", "VRMS", "KEP", "DY"]], ["CALC1_FC3", ["WIDE", "KE2"]]];
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Clip", rows: ROWS }] }));
-writeFileSync(join(BANKS, "BANK_FCC.json"), JSON.stringify({ v: 1, problems: PROBS.map(([code, part]) => ({ code, title: code, type: "expr", var: "x",
+writeFileSync(join(BANKS, "BANK_FCC.json"), JSON.stringify({ v: 20261022, problems: PROBS.map(([code, part]) => ({ code, title: code, type: "expr", var: "x",
   points: [1, 2, 3], body: [{ type: "text", md: "Type $x$." }], answer: "x", saccharine: { title: code, part } })) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });

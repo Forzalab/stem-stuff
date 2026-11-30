@@ -26,7 +26,7 @@ const NOTE = "Gravity pulled you back for review.";
 const PROBS = Array.from({ length: 8 }, (_, i) => ({ code: `CALC1_RDN${i + 1}`, title: `Redo ${i + 1}`, type: "mc", shuffle: false,
   body: [{ type: "text", md: `Redo ${i + 1}: pick a.` }], correct: "a", choices: ["one", "two", "three", "four"].map((md, j) => ({ id: "abcd"[j], md })),
   saccharine: { title: `Practice Exam 2, Question ${i + 1}`, key: "Tick: a", slip: { b: "Not b.", c: "Not c." } } }));
-writeFileSync(join(banks, "BANK_RDN.json"), JSON.stringify({ v: 1, problems: PROBS }));
+writeFileSync(join(banks, "BANK_RDN.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"),
   OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
 await serverUp(BASE);
