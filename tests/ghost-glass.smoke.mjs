@@ -1,8 +1,10 @@
 // GHOST-HYBRID-FROST smoke (Tony Nov 23): ONE frost look on the v7 question card — variant 3, the glass lens (a static displacement lens + frost).
 // Loads it at 390 and 1280, hides the text, screenshots the card, and takes the WORST WCAG ratio of the text colour against every background pixel inside
-// the text-line boxes that cross the numeral (>= 4.5 required). Also checks the sheet covers the WHOLE card (inset 0, the card's radius: no inner rect edge),
-// that it is ONE backdrop-filtered layer (phone-safe) using the static lens #qg-lens, that the numeral can still read as a number through it (lens blur in px,
-// numeral paint alpha), that ?gv= is ignored (the variants are gone), and that flag off leaves no glass.
+// the text-line boxes that cross the FINAL stacked glyph (every visible copy + the ghost box opacity + the frost), >= 4.5 required. Also checks the
+// effective front-copy opacity (copy opacity x every ancestor up through .qghostbox) is <= .25 (the old box was .6), so the trail cannot creep back;
+// the sheet covers the WHOLE card (inset 0, the card's radius: no inner rect edge), that it is ONE backdrop-filtered layer (phone-safe) using the static
+// lens #qg-lens, that the numeral can still read as a number through it (lens blur in px, numeral paint alpha), that ?gv= is ignored (the variants are
+// gone), and that flag off leaves no glass.
 // Own serve.py, uploaded bank.   node tests/ghost-glass.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -40,13 +42,21 @@ async function measure(vp) {
   const { ctx, page } = await fresh(true, vp);
   const info = await page.evaluate(() => {
     const p = document.getElementById("problem"), num = p.querySelector(".qghost i:nth-child(2)"), pr = p.getBoundingClientRect();
-    const st = getComputedStyle(num), nr = num.getBoundingClientRect(), rows = [];
+    const st = getComputedStyle(num), rows = [];
+    const box = p.querySelector(":scope > .qghostbox"), bs = box && getComputedStyle(box);
+    const gh = p.querySelector(".qghost"), copies = gh ? [...gh.children] : [];
+    const op = e => parseFloat(getComputedStyle(e).opacity);
+    // effective opacity of a copy = its own x .qghost x .qghostbox (the whole stack that paints it)
+    const eff = el => { let o = 1, n = el; while (n && n !== p) { o *= op(n); n = n.parentElement; } return o; };
+    const glyphs = copies.map(el => ({ el, display: getComputedStyle(el).display, o: eff(el) })).filter(g => g.display !== "none" && g.o > 0);
+    const gr = glyphs.map(g => g.el.getBoundingClientRect());
+    const frontOpacity = glyphs.reduce((m, g) => Math.max(m, g.o), 0), boxOpacity = bs ? parseFloat(bs.opacity) : 1;
     const qf = p.querySelector(":scope > .qfrost"), lens = document.getElementById("qg-lens");
     const qr = qf && qf.getBoundingClientRect(), qs = qf && getComputedStyle(qf), ps = getComputedStyle(p);
     p.querySelectorAll(".qhead, .qsetup, .qlead").forEach(e => { const rg = document.createRange(); rg.selectNodeContents(e);
-      for (const q of rg.getClientRects()) if (q.width > 2 && q.right > nr.left && q.left < nr.right && q.bottom > nr.top && q.top < nr.bottom) rows.push({ x: q.left - pr.left, y: q.top - pr.top, w: q.width, h: q.height, ink: getComputedStyle(e).color }); });
+      for (const q of rg.getClientRects()) if (q.width > 2 && gr.some(nr => q.right > nr.left && q.left < nr.right && q.bottom > nr.top && q.top < nr.bottom)) rows.push({ x: q.left - pr.left, y: q.top - pr.top, w: q.width, h: q.height, ink: getComputedStyle(e).color }); });
     const blur = lens && lens.querySelector("feGaussianBlur") ? lens.querySelector("feGaussianBlur").getAttribute("stdDeviation") : "";
-    return { filter: st.filter, scrim: !!p.querySelector(":scope > .qscrim i"), rows, gvAttr: document.documentElement.hasAttribute("data-gv"),
+    return { filter: st.filter, frontOpacity, boxOpacity, copies: glyphs.length, scrim: !!p.querySelector(":scope > .qscrim i"), rows, gvAttr: document.documentElement.hasAttribute("data-gv"),
       frost: !!qf, frostFilter: qf ? qs.backdropFilter : "",
       box: { x: qr && qr.left - pr.left, y: qr && qr.top - pr.top, w: qr && qr.width, h: qr && qr.height,
         radius: qs && qs.borderTopLeftRadius, cardRadius: ps.borderTopLeftRadius, cardW: pr.width, cardH: pr.height },
@@ -69,7 +79,7 @@ async function measure(vp) {
   assert.ok(info.blur > 0 && info.blur <= 4, "the lens frost is <= 4px on the numeral (" + info.blur.toFixed(2) + "px)");
   // Tony locked the numeral body at .30 (22f8349: ghost .30 / .20); it was .42 before. The text-on-numeral contrast >= 4.5 check below still guards readability.
   assert.ok(info.paint >= 0.30, "the numeral body is raised enough to read (" + info.paint + " alpha)");
-  assert.ok(info.rows.length, "some text line crosses the numeral");
+  assert.ok(info.rows.length, "some text line crosses the stacked glyph");
   await page.addStyleTag({ content: "#problem .blocks, #problem .blocks * { color: transparent !important; text-shadow: none !important; -webkit-text-stroke: 0 !important; } #problem > button { visibility: hidden !important; }" });
   await page.waitForTimeout(150);
   const box = await page.evaluate(() => { const r = document.getElementById("problem").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
@@ -86,13 +96,15 @@ async function measure(vp) {
     }
     return { worst, inkWorst, rows: rows.length };
   }, { b64: shot.toString("base64"), rows: info.rows });
-  await ctx.close(); return px;
+  await ctx.close(); return { ...px, frontOpacity: info.frontOpacity, boxOpacity: info.boxOpacity, copies: info.copies };
 }
 async function step(name, fn) { try { const v = await fn(); console.log("ok  ", name, v ?? ""); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 700)); } }
-for (const w of [390, 1280]) await step(`contrast at ${w} (text on numeral, worst pixel >= 4.5)`, async () => {
+for (const w of [390, 1280]) await step(`final glyph at ${w} (stacked contrast >= 4.5, front opacity <= .25)`, async () => {
   const r = await measure({ width: w, height: w < 500 ? 844 : 800 });
-  console.log(`     ${w}px: worst contrast ${r.worst.toFixed(2)}:1 over ${r.rows} lines crossing the numeral (ink ${r.inkWorst})`);
+  console.log(`     ${w}px: worst contrast ${r.worst.toFixed(2)}:1 over ${r.rows} lines crossing the stacked glyph (ink ${r.inkWorst}); front-copy effective opacity ${r.frontOpacity.toFixed(2)} (box ${r.boxOpacity}, ${r.copies} visible copies)`);
+  assert.ok(r.copies > 0, "at least one visible glyph copy");
   assert.ok(r.worst >= 4.5, `contrast ${r.worst.toFixed(2)} < 4.5`);
+  assert.ok(r.frontOpacity <= 0.25, `effective front-copy opacity ${r.frontOpacity.toFixed(3)} > 0.25 (old .6)`);
 });
 await step("?gv= is ignored (one look only)", async () => {
   const { ctx, page } = await fresh(true, { width: 390, height: 844 }, "&gv=4");
