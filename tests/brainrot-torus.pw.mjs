@@ -58,10 +58,10 @@ try {
     await page.waitForSelector("#rot.docked .vid");
     const pick = await page.evaluate(() => {
       const shelf = document.querySelector("#rot .shelf").getBoundingClientRect(), duo = document.querySelector("#rot .duo:not(.dupe)").getBoundingClientRect();
-      const t = [...document.querySelectorAll("#rot .duo:not(.dupe) .vid")].map(v => ({ k: +v.dataset.k, rel: v.getBoundingClientRect().top - duo.top })).find(v => v.rel >= 0);
+      const t = [...document.querySelectorAll("#rot .duo:not(.dupe) .vid")].map(v => ({ k: +v.dataset.k, rel: v.getBoundingClientRect().top - shelf.top })).find(v => v.rel >= 60 && v.rel + 40 < shelf.height);
       return t ? { k: t.k, rel: t.rel, H: duo.height, top: shelf.top, cx: shelf.left + shelf.width / 2, cy: shelf.top + shelf.height / 2 } : null;
     });
-    assert.ok(pick, "the hero is the block's reference (the wheel wraps by the block height)");
+    assert.ok(pick, "a tile sits inside the window (60px below the top; its 40px top band is fully visible)");
     await page.mouse.move(pick.cx, pick.cy);
     await page.mouse.wheel(0, pick.H + 60); await settled(page, "#rot");
     const ys = await page.$$eval(`#rot .vid[data-k="${pick.k}"]`, vs => vs.map(v => v.getBoundingClientRect().top));

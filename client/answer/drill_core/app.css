@@ -947,17 +947,26 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rot .vid { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow-3); }
 .rot.drag .vid { box-shadow: var(--shadow-4); }
 .rot .vid iframe { position: absolute; left: -18%; top: -18%; width: 136%; height: 136%; border: 0; pointer-events: none; }   /* the whole duo drags; the oversize crops YouTube's title strip and logo */
-/* PR-E: one visual state per tile, the skeleton XOR the video. The skeleton is a wireframe (outline + cross, site palette tokens, no fill,
-   no spinner, no animation); the tile's player stays loaded but invisible until its own player reports playing. */
+/* AUTO-SKELETON (shared with the launch splash): the base look lifted out of index.html's SK block. The splash keeps its inline copy;
+   the brainrot tiles use this one, so the block / shimmer / fade is the same look in both places. */
+.auto-skeleton { position: relative; display: block; width: 100%; overflow: hidden; contain: layout style paint; --_c: var(--auto-skeleton-color, rgba(128, 128, 128, .18)); --_h: var(--auto-skeleton-highlight, rgba(128, 128, 128, .34)); }
+.auto-skeleton__block { position: absolute; overflow: hidden; pointer-events: none; background-color: var(--_c); }
+.auto-skeleton[data-animate="true"] .auto-skeleton__block::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--_x) * -1); width: var(--auto-skeleton-w); background: linear-gradient(90deg, transparent 0%, var(--_h) 50%, transparent 100%); transform: translateX(-100%); animation: auto-skeleton-sweep var(--auto-skeleton-duration, 1.6s) linear infinite; }
+@keyframes auto-skeleton-sweep { to { transform: translateX(100%); } }
+.auto-skeleton--fading { opacity: 0; transition: opacity var(--auto-skeleton-fade, 200ms) ease-out; }
+@media (prefers-reduced-motion: reduce) { .auto-skeleton[data-animate="true"] .auto-skeleton__block::after { animation: none; content: none; } }
+/* PR-E: one visual state per tile, the skeleton XOR the video. The tile's player stays loaded but invisible until its own player reports
+   playing. The skeleton is the splash's .auto-skeleton__block--media look (same --_c / --_h / 2s sweep / sk-in fade), not an outline. */
 .rot .vid .sk { display: none; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--line);
-  background:
-    linear-gradient(to top right, transparent calc(50% - .5px), var(--edge) calc(50% - .5px), var(--edge) calc(50% + .5px), transparent calc(50% + .5px)),
-    linear-gradient(to bottom right, transparent calc(50% - .5px), var(--edge) calc(50% - .5px), var(--edge) calc(50% + .5px), transparent calc(50% + .5px)); }
+  --auto-skeleton-color: #141d36; --auto-skeleton-highlight: #29385e; --auto-skeleton-duration: 2s; --auto-skeleton-w: 100%; --_x: 0;
+  animation: sk-in .12s ease-out .12s both; }
+.rot .vid .sk .auto-skeleton__block--media { inset: 0; width: auto; height: auto; border-radius: inherit; }
 .rot .vid[data-state="skeleton"] .sk { display: block; }
 .rot .vid[data-state="skeleton"] iframe { visibility: hidden; }
 .rot .vid[data-state="video"] .sk { display: none; }
 .rot .vid[data-state="video"] iframe { visibility: visible; }
+@keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rot .vid .sk { animation: none; } }
 .rot.parked { transform: translate(-300vw, 0) !important; pointer-events: none; }   /* warmed, out of sight */
 .rot .ctl { position: absolute; z-index: 1; top: var(--s1); right: var(--s1); display: flex; gap: var(--s1); opacity: 0; pointer-events: none; transition: opacity .3s ease-out; }
 .rot:hover .ctl, .rot.show .ctl, .rot:focus-within .ctl { opacity: 1; pointer-events: auto; }
@@ -1042,7 +1051,7 @@ html.ui-v7 .rot.docked .shelf .fade { display: none; }
 html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); grid-auto-rows: auto; gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom) */
   width: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; scroll-snap-type: none; }
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
-html.ui-v7 .rot.docked .vid { grid-area: var(--a); width: auto; height: auto; aspect-ratio: 9 / 16; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }
+html.ui-v7 .rot.docked .vid { grid-area: var(--a); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* PR-E: the fixed 4px row height (brainrot.js fitRows) is the tile height, so the tile stays ~9:16 without aspect-ratio */
 html.ui-v7 .rot.docked .vid.hero { border-radius: 16px; cursor: auto; }
 /* cover-crop: a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 136% of the tile's height, centred; the title strip and logo fall outside. */
 html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -164.92%; top: -18%; width: 429.83%; height: 136%; }

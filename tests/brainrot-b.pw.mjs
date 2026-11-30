@@ -62,8 +62,10 @@ try {
     for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { const a = vs[i], b = vs[j]; assert.ok(Math.min(a.r, b.r) - Math.max(a.x, b.x) <= 1 || Math.min(a.b, b.b) - Math.max(a.y, b.y) <= 1, `tiles ${i} and ${j} overlap`); }
     assert.ok(Math.abs(Math.max(...vs.map(v => v.b)) - duo.b) <= 1 && Math.abs(Math.min(...vs.map(v => v.y)) - duo.y) <= 1 && Math.abs(Math.max(...vs.map(v => v.r)) - duo.r) <= 1, "the tiles' union reaches every edge of the grid");
     assert.ok(vs.every(v => { const q = v.h / v.w; return q > 1.55 && q < 1.95; }), "every tile is portrait ~9:16: " + JSON.stringify(vs.map(v => +(v.h / v.w).toFixed(3))));
+    assert.ok(vs.every(v => Math.abs(((v.y - duo.y) % 4 + 4) % 4) < 0.01 || Math.abs(((v.y - duo.y) % 4 + 4) % 4 - 4) < 0.01), "every tile's top is on 4 from the grid's top: " + JSON.stringify(vs.map(v => v.y - duo.y)));
+    assert.ok(vs.every(v => v.h % 4 === 0 || Math.abs(v.h % 4 - 4) < 0.01 || Math.abs(v.h % 4) < 0.01) || vs.every(v => (v.h + 8) % 4 === 0), "heights: whole rows");
     const shapes = new Set(vs.map(v => Math.round(v.w / 10) + "x" + Math.round(v.h / 10)));
-    assert.ok(shapes.size >= 3, "a real mix of row sizes (full / half / third): " + [...shapes]);
+    assert.equal(shapes.size, 3, "1+2+2+3 rows = exactly 3 tile sizes (full, half, third): " + [...shapes]);
     const big = () => page.$$eval("#rot .duo:not(.dupe) .vid", es => es.findIndex(e => e.classList.contains("hero")));
     assert.equal(await big(), 0);
     assert.ok(vs[0].w > vs[1].w * 1.9 && vs[0].h > vs[2].h * 1.9, "the hero is the 2x2");

@@ -1,6 +1,6 @@
 // BRAINROT-SKELETON smoke (PR-E, Nov 30): the docked v7 bento is all portrait 9:16, every tile's player is preloaded at mount
-// (no data-src / loading="lazy" / IntersectionObserver loading), and each tile shows a wireframe skeleton until ITS player reports
-// playing. A tile whose embed 404s never plays, so it stays skeleton. Network is throttled with CDP Network.emulateNetworkConditions.
+// (no data-src / loading="lazy" / IntersectionObserver loading), and each tile shows the splash's auto-skeleton block until ITS player
+// reports playing. A tile whose embed 404s never plays, so it stays skeleton. Network is throttled with CDP Network.emulateNetworkConditions.
 // The stub player speaks the YouTube IFrame postMessage protocol; it reports playing only when the test asks, so the skeleton state
 // is deterministic (not a race with the clock). Own serve.py + a one-problem sugar bank; no request leaves for YouTube.
 // usage: node tests/brainrot-skeleton.smoke.mjs [port]
@@ -93,7 +93,7 @@ const until = async (get, what, tries = 80) => { for (let i = 0; i < tries; i++)
 const NO_BLACK_WHITE = ["rgb(0, 0, 0)", "rgb(255, 255, 255)"];
 
 try {
-  await step("throttled mount: all 8 tiles are preloaded (src, no lazy/data-src), portrait 9:16, wireframe skeletons; no spinner, no black/white box, no hole", async () => {
+  await step("throttled mount: all 8 tiles are preloaded (src, no lazy/data-src), portrait 9:16, splash auto-skeleton blocks; no spinner, no black/white box, no hole", async () => {
     const { c, page } = await open();
     const st = await tiles(page);
     assert.equal(st.length, 8, "8 docked tiles");

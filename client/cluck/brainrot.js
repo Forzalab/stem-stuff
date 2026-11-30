@@ -28,8 +28,9 @@
    full-width interlocked bento (LAYOUT below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap swaps the hero and the tapped tile's grid cells (CSS custom property only, no iframe move).
    Height budget: window = 40% of the column x --rot-dock-k (.62, Nov 22 "scale down size of brainrot" on desktop); Cluck sheet keeps its header + ask at 768.
    PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows (1+2+2+3 for 8, LAYOUT below). ALL players are preloaded at mount (no data-src,
-   no loading="lazy", no IntersectionObserver loading). Each tile is a wireframe skeleton until ITS player reports playing; then the video shows. One state per tile: skeleton XOR video, never both,
-   never neither, never a black box. A player that errors / 404s stays skeleton (a swap, if one happens, starts the new player on the skeleton again).
+   no loading="lazy", no IntersectionObserver loading). Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows. The tiles are YouTube iframes, not
+   <video> elements, so there is no canplaythrough: the IFrame API's onStateChange 1 (playing) is the iframe equivalent of a video that can play through, and it is the switch. One state per tile:
+   skeleton XOR video, never both, never neither, never a black box. A player that errors / 404s stays skeleton (a swap, if one happens, starts the new player on the skeleton again).
    DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 torus creeps up 24 px/s by itself; it rests on hover, drag, focus, a hidden tab, stash, and prefers-reduced-motion (driftGo below).
    ICK5-NOROT (Tony Nov 18): width < 900px = none of it, no handle. Phones stay off for good (Tony Nov 20): the phone tab above is history. */
 (() => {
@@ -118,7 +119,7 @@
      over postMessage (enablejsapi=1; origin= = it posts to this page only; the Referer already carries the origin, so YouTube learns
      nothing new): the page sends {"event":"listening"} every 250 ms until the player answers, then asks for onError and onStateChange,
      the same protocol YouTube's www-widgetapi.js speaks, without loading that script (one more script from YouTube, for 3 messages).
-     onStateChange 1 = playing: that is PR-E's readiness gate; until it arrives the tile is the wireframe skeleton. Swapped codes
+     onStateChange 1 = playing: that is PR-E's readiness gate; until it arrives the tile is the auto-skeleton block. Swapped codes
      (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding
      off. Not 153 (no Referer): every video would fail the same. tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
   const YT = "https://www.youtube-nocookie.com", DEAD = [2, 5, 100, 101, 150], shown = new Set(VIDS.map(v => v[0]));
@@ -170,16 +171,17 @@
   function playing(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
-  let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
+  let el = null, duo = null, world = null, shelf = null, dupes = [], order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null, rotInit = false;
   const desk = () => innerWidth >= 720;
   const docked = () => root.classList.contains("side");                // side by side: its own slot above the notes
   let userMin = false;                                                   // the – button, the only way to fold it when docked
   /* shown by default, muted, playing; only you fold it (Tony, Oct 6: "must mute autoplay and shown by default, u can hide later").
      Gone: the fold while Cluck's sheet is open (Oct 5) and the fold under reduced motion, which made "Show" a dead click */
   const width = () => (desk() && !v7() ? 320 : 176);   // v7: the corner is two 84px 9:16 players + 8 gap, whatever the screen
-  /* one tile: its card, the wireframe skeleton, the Playing chip and its iframe. PR-E: every iframe gets its src at mount (no data-src,
-     no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports playing. */
-  const vidHTML = ([id, t, short], i) => `<div class="vid${short ? " short" : ""}" data-k="${i}" data-state="skeleton" aria-busy="true"><span class="sk skeleton" aria-hidden="true"></span><span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span><iframe src="${src(id)}" title="${esc(t)}, muted" allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`;
+  /* one tile: its card, the shared auto-skeleton block, the Playing chip and its iframe. PR-E: every iframe gets its src at mount (no
+     data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports playing. The skeleton is the
+     SAME auto-skeleton look as the launch splash (client/vendor/auto-skeleton.js + index.html's SK block), not a new outline. */
+  const vidHTML = ([id, t, short], i) => `<div class="vid${short ? " short" : ""}" data-k="${i}" data-state="skeleton" aria-busy="true"><span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span><span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span><iframe src="${src(id)}" title="${esc(t)}, muted" allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`;
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -190,7 +192,7 @@
     /* the torus (html.ui-v7 only): three more copies of the mosaic make a 2 x 2 world, so the window wraps on both axes. PR-E preloads
        every copy too (no lazy): each copy keeps its own skeleton until its own player plays. The copies are hidden outside the docked dock. */
     const lay = LAYOUT[VIDS.length] || LAYOUT[5];
-    const dupes = v7() ? [1, 2, 3].map(() => { const d = document.createElement("div"); d.className = "duo dupe"; d.setAttribute("aria-hidden", "true");
+    dupes = v7() ? [1, 2, 3].map(() => { const d = document.createElement("div"); d.className = "duo dupe"; d.setAttribute("aria-hidden", "true");
       d.innerHTML = VIDS.map((v, i) => vidHTML(v, i)).join(""); return d; }) : [];
     duo.querySelectorAll("iframe").forEach(listen);
     for (const d of dupes) d.querySelectorAll("iframe").forEach(listen);
@@ -261,9 +263,28 @@
       v.classList.toggle("hero", slot === 0);
     });
   }
+  /* PR-E 4px grid: each row's height is the portrait height of its tile width, rounded to 4px. The grid rows are fixed and every tile
+     stretches to its row, so every tile top and height is on 4 (the old brainrot-b grid check) and every tile stays ~9:16. */
+  function fitRows() {
+    if (!duo) return;
+    const w = duo.getBoundingClientRect().width;
+    if (!w) return;
+    const lay = LAYOUT[VIDS.length] || LAYOUT[5], rows = lay[0];
+    const gap = parseFloat(getComputedStyle(duo).gap) || 8;
+    const col = (w - 5 * gap) / 6;
+    const spans = Array(rows).fill(0);
+    for (const [r, , , cw] of lay[2]) spans[r - 1] = Math.max(spans[r - 1], cw);
+    const hs = spans.map(s => Math.max(4, Math.round((s * col + (s - 1) * gap) * 16 / 9 / 4) * 4));
+    const tpl = hs.map(h => h + "px").join(" ");
+    for (const d of [duo, ...dupes]) d.style.gridTemplateRows = tpl;
+    if (!rotInit && rows > 1) { mv.y = hs[0] + gap - 60; rotInit = true; }   // start with the next row's top 40px band 60 below the window top (the old torus pick)
+    paint();
+  }
   /* the torus input (docked v7): the window is a 2 x 2 world of the mosaic (duo + three copies), moved by the offset mv.x / mv.y, wrapped to one block
      (W x H), so going past an edge shows the opposite one. Wheel and touch / pointer drag move it (rAF, transform only); a fling coasts unless reduced motion.
-     The wheel is the one non-passive listener: it is the dock's own, and only while the pointer is over the dock (no page scroll there). */
+     The wheel is the one non-passive listener: it is the dock's own, and only while the pointer is over the dock (no page scroll there).
+     fitRows() starts the world at the first row boundary - 60, so the next row's top 40px band is inside the window (the old torus pick);
+     the portrait tiles are taller than the 40% window, so a full tile cannot fit. */
   const mv = { x: 0, y: 0, vx: 0, vy: 0, raf: 0, coast: 0, drag: null, suppress: false };
   const wrap = (v, m) => m > 0 ? ((v % m) + m) % m : 0;
   function paint() {
@@ -369,7 +390,7 @@
       el.classList.toggle("stashed", stashed);
       link.dataset.act = stashed ? "open" : "min"; link.setAttribute("aria-expanded", String(!stashed));
       link.textContent = (stashed ? "Show" : "Hide") + " curated brainrot";
-      tiles(); driftGo();
+      tiles(); fitRows(); driftGo();
       window.stemLayout?.();                                 // the notes under it re-fill now, before paint: the column keeps its height (W129 L4: no re-centred page)
       return;
     }
