@@ -1025,7 +1025,7 @@ function sashEnd(e) {
   const k = mtKind();
   if (!d.moved) { dragR = null; setRatio(nextDown(k, mtRatio(k))); return; }
   let r = dragR; dragR = null;
-  r = !d.side && r < 1 / 6 ? 0 : near(k, r);                                    // phone only folds to "answer only"; desktop goes to the nearest anchor, then setRatio clamps both floors
+  r = !d.side && r < 1 / 6 ? 0 : d.side && r <= d.rmin ? d.rmin : near(k, r);   // phone answer-only; desktop full-left stops on the question floor (never the 52px strip)
   setRatio(r);
 }
 sash.addEventListener("pointerup", sashEnd);

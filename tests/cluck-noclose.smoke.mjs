@@ -165,7 +165,7 @@ await step("1280->721 diet: a desktop resize re-applies Cluck's floor (no drag)"
   await cluckOpen(page);
   await page.evaluate(() => document.documentElement.style.setProperty("--col-min", "0px"));   // test page only: the JS resize clamp is what is under test
   await page.setViewportSize({ width: 721, height: 800 });
-  await page.waitForTimeout(400);                                                              // the resize clamp is debounced (120 ms)
+  await page.waitForFunction(() => document.querySelector("#work").getBoundingClientRect().width >= 320, null, { timeout: 2000 });   // the step fails on timeout
   await settled(page);
   const s = await state(page);
   assert.ok(s.work && s.workW >= 320, `after 1280->721 Cluck >= 320: ${JSON.stringify(s)}`);
