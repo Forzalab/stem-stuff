@@ -2,7 +2,8 @@
 //   1280 sugar: no close control in the DOM (red-first); Escape is a guard (main already kept the sugar box open).
 //   1280 diet:  no X / no return row; Escape keeps the sheet and the column; #qback (with the list open) closes the list, not Cluck;
 //              the strip drawer's Escape closes the drawer while Cluck stays (the stale stemCluckModal signal).
-//   1280/721 diet: the sash dragged fully right leaves Cluck's column >= 320px; 721 is the JS floor (CSS --col-min is sugar-only).
+//   1280/721 diet: the sash dragged fully right leaves Cluck's column >= 320px; 721 is the JS floor (the test drops the CSS backstop in-page).
+//   1280->721 diet: a desktop resize with no drag re-applies the floor (Cluck >= 320); a full-left drag leaves the question >= 300px at both widths.
 // Own serve.py + fixture bank.   node tests/cluck-noclose.smoke.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -60,17 +61,19 @@ async function cluckOpen(page) {
 const state = page => page.evaluate(() => {
   const vis = s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== "none"; };
   const w = document.querySelector("#work").getBoundingClientRect(), d = document.querySelector(".vdrawer:not([hidden])");
+  const q = document.querySelector("#freeze").getBoundingClientRect();
   return { side: document.documentElement.classList.contains("side"), gone: document.documentElement.classList.contains("cl-gone"),
-    open: window.stemCluckOpen(), modal: window.stemCluckModal(), box: vis("#cluck"), work: vis("#work"), workW: Math.round(w.width), sash: vis("#sash"),
-    x: document.querySelectorAll("#cluck .cl-x").length, back: document.querySelectorAll("#clBack").length,
+    open: window.stemCluckOpen(), box: vis("#cluck"), work: vis("#work"), workW: Math.round(w.width), qW: Math.round(q.width), sash: vis("#sash"),
+    x: document.querySelectorAll("#cluck .cl-x").length, xShown: [...document.querySelectorAll("#cluck .cl-x")].some(e => e.getClientRects().length > 0),
+    back: document.querySelectorAll("#clBack").length,
     qback: vis("#qback"), list: !!document.querySelector("#qlist") && !document.querySelector("#qlist").hidden,
     drawer: !!d && d.getClientRects().length > 0 };
 });
 const noClose = s => {
   assert.ok(s.side && s.box && s.open, "the sheet is open on desktop: " + JSON.stringify(s));
   assert.equal(s.x, 0, "no close control in the DOM at 1280: " + JSON.stringify(s));
+  assert.equal(s.xShown, false, "no visible close control at 1280: " + JSON.stringify(s));
   assert.equal(s.back, 0, "no Show him return row: " + JSON.stringify(s));
-  assert.equal(s.modal, false, "desktop Cluck is not modal (it owns no Escape / Back): " + JSON.stringify(s));
 };
 const dragRight = async (page, width) => {
   const b = await page.locator("#sash").boundingBox();
@@ -78,6 +81,14 @@ const dragRight = async (page, width) => {
   const y = b.y + Math.min(200, b.height / 2), x0 = b.x + b.width / 2;
   await page.mouse.move(x0, y); await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + (width - 10 - x0) * i / 12, y);
+  await page.mouse.up(); await settled(page);
+};
+const dragLeft = async (page) => {
+  const b = await page.locator("#sash").boundingBox();
+  assert.ok(b && b.width > 0, "the sash is on screen: " + JSON.stringify(b));
+  const y = b.y + Math.min(200, b.height / 2), x0 = b.x + b.width / 2;
+  await page.mouse.move(x0, y); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + (10 - x0) * i / 12, y);
   await page.mouse.up(); await settled(page);
 };
 
@@ -127,7 +138,6 @@ await step("1280 diet: the strip drawer's Escape closes the drawer, Cluck stays"
   await cluckOpen(page);
   let s = await state(page);
   assert.ok(s.drawer && s.open, "drawer and diet Cluck both open: " + JSON.stringify(s));
-  assert.equal(s.modal, false, "desktop Cluck no longer owns Escape: " + JSON.stringify(s));
   await page.keyboard.press("Escape"); await settled(page);
   s = await state(page);
   assert.equal(s.drawer, false, "Escape closed the strip drawer: " + JSON.stringify(s));
@@ -140,9 +150,38 @@ for (const width of [1280, 721]) {
   await step(`${width} diet: the sash dragged fully right leaves Cluck >= 320px (no fold)`, async () => {
     const page = await open({ diet: true, width });
     await cluckOpen(page);
+    await page.evaluate(() => document.documentElement.style.setProperty("--col-min", "0px"));   // test page only: isolate the JS floor from the CSS backstop
     await dragRight(page, width);
     const s = await state(page);
     assert.ok(s.work && s.workW >= 320, `Cluck's column >= 320 after a fully-right drag: ${JSON.stringify(s)}`);
+    assert.ok(!s.gone && s.open, "the column and the sheet stay: " + JSON.stringify(s));
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
+}
+
+await step("1280->721 diet: a desktop resize re-applies Cluck's floor (no drag)", async () => {
+  const page = await open({ diet: true });
+  await cluckOpen(page);
+  await page.evaluate(() => document.documentElement.style.setProperty("--col-min", "0px"));   // test page only: the JS resize clamp is what is under test
+  await page.setViewportSize({ width: 721, height: 800 });
+  await page.waitForTimeout(400);                                                              // the resize clamp is debounced (120 ms)
+  await settled(page);
+  const s = await state(page);
+  assert.ok(s.work && s.workW >= 320, `after 1280->721 Cluck >= 320: ${JSON.stringify(s)}`);
+  assert.ok(!s.gone && s.open, "the column and the sheet stay: " + JSON.stringify(s));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+for (const width of [1280, 721]) {
+  await step(`${width} diet: a full-left drag leaves the question >= 300px (never the 52px strip)`, async () => {
+    const page = await open({ diet: true, width });
+    await cluckOpen(page);
+    await page.evaluate(() => document.documentElement.style.setProperty("--q-min", "0px"));    // test page only: isolate the JS question floor
+    await dragLeft(page);
+    const s = await state(page);
+    assert.ok(s.qW >= 300, `question column >= 300 after a full-left drag: ${JSON.stringify(s)}`);
     assert.ok(!s.gone && s.open, "the column and the sheet stay: " + JSON.stringify(s));
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
