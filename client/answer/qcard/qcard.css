@@ -303,14 +303,14 @@ html.ui-v7 #problem.qc7.qbr .qghostbox { -webkit-mask-image: radial-gradient(140
 html.ui-v7 #problem.qc7.qbr .qghost i:nth-child(2) { --o: 1; color: transparent; -webkit-background-clip: text; background-clip: text; filter: url(#qg-glass);
   background-image: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / .08) 46%, transparent 62%), linear-gradient(160deg, rgb(120 147 226 / .30), rgb(56 80 148 / .20)); }   /* Tony's locked values: ghost body .30 / .20, sheen .08 */
 /* SWISS-GLYPH (Tony Nov 26): the glyph steps back (box opacity .6: ~2.6:1 to ~1.8:1 against the card, still a shape) and the dark blurred scrim pills behind the words are gone (qcard.js scrims removed): the words read on the dimmer glyph itself.
-   GHOST-40 (Nov 30): the one box knob dims the WHOLE rendered glyph to 0.4x (.6 -> .24). Under .qbr only ONE copy is visible (GHOST-ONE hides n+3) and the
+   GHOST-40 (Nov 30): the one box knob dims the WHOLE rendered glyph to 0.4x (.6 -> .24; the measured rendered gain through glass/frost is ~0.29x). Under .qbr only ONE copy is visible (GHOST-ONE hides n+3) and the
    per-copy masks are off (QBR-MASK): the box opacity scales that single glass glyph (body + sheen + rim filter) as one. The smoke measures the rendered
    luminance gain (not a computed opacity product) against origin/main; the text contrast is only a readability guard on that front copy. */
 html.ui-v7 #problem.qc7.qbr .qghostbox { opacity: .24; }
 @media (prefers-reduced-transparency: reduce) {
-  html.ui-v7 #problem.qc7.qbr .qghostbox { display: none; }
+  html.ui-v7 #problem.qc7 .qghostbox { display: none; }
 }
-html.ui-v7.fx-dim-a11y #problem.qc7.qbr .qghostbox { display: none; }
+html.ui-v7.fx-dim-a11y #problem.qc7 .qghostbox { display: none; }
 
 /* == §frost == GHOST-HYBRID-FROST (Tony Nov 23, pick 3): ONE liquid-glass sheet over the WHOLE question card (inset 0, inherit the card's radius), between the
    card background + ghost numeral (below) and the text (blocks z 1, above). No inner rect: the sheet IS the card. qcard.js builds the static SVG displacement lens

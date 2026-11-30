@@ -1,7 +1,8 @@
 // GHOST-HYBRID-FROST smoke (Tony Nov 23): ONE frost look on the v7 question card — variant 3, the glass lens (a static displacement lens + frost).
 // Loads it at 390 and 1280, hides the text, and screenshots the card twice: ghost SHOWN vs ghost HIDDEN. The rendered ghost's max luminance gain over
-// the card background must be <= 0.45 x the value measured on origin/main (3420956, 2026-11-30; MAIN_GAIN below). The contrast check is a readability
-// GUARD only: it samples the same single visible copy (nth-child(2)) as before, not new stacked coverage. Also checks the sheet covers the WHOLE card,
+// the card background must stay between 0.15x and 0.40x the value measured on origin/main (3420956, 2026-11-30; MAIN_GAIN below), so a vanished ghost
+// fails the floor and a raised body fails the ceiling. The contrast check is a readability GUARD only: it samples the same single visible copy
+// (nth-child(2)) as before, not new stacked coverage. Also checks the sheet covers the WHOLE card,
 // one backdrop-filtered layer, the static lens, the numeral paint alpha floor AND ceiling .30, reduced transparency / fx-dim-a11y cut the ghost box
 // (display:none), ?gv= is ignored (the variants are gone), and flag off leaves no glass.
 // Own serve.py, uploaded bank.   node tests/ghost-glass.smoke.mjs [port]
@@ -106,12 +107,14 @@ async function measure(vp) {
   await ctx.close(); return px;
 }
 async function step(name, fn) { try { const v = await fn(); console.log("ok  ", name, v ?? ""); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 700)); } }
-// RENDERED-DIM proof: the value below was measured on origin/main (3420956) on 2026-11-30 with this exact shown-vs-hidden pair. This branch must be <= 0.45x.
+// RENDERED-DIM proof: the value below was measured on origin/main (3420956) on 2026-11-30 with this exact shown-vs-hidden pair.
+// Floor 0.15x: a ghost that vanishes (opacity 0) fails. Ceiling 0.40x: the owner's "x0.4" (the rendered gain is ~0.29x through the glass/frost).
 const MAIN_GAIN = { 390: 0.02650, 1280: 0.02494 };   // origin/main 3420956, measured 2026-11-30
-for (const w of [390, 1280]) await step(`ghost at ${w} (rendered gain <= 0.45 x main; front-copy contrast guard >= 4.5)`, async () => {
+for (const w of [390, 1280]) await step(`ghost at ${w} (0.15x <= rendered gain <= 0.40x main; front-copy contrast guard >= 4.5)`, async () => {
   const r = await measure({ width: w, height: w < 500 ? 844 : 800 });
-  console.log(`     ${w}px: rendered gain ${r.gain.toFixed(5)} (main ${MAIN_GAIN[w]}, limit ${(0.45 * MAIN_GAIN[w]).toFixed(5)}); contrast guard ${r.worst.toFixed(2)}:1 over ${r.rows} front-copy lines (ink ${r.inkWorst})`);
-  assert.ok(r.gain <= 0.45 * MAIN_GAIN[w], `rendered gain ${r.gain.toFixed(5)} > 0.45 x main ${MAIN_GAIN[w]} (${(0.45 * MAIN_GAIN[w]).toFixed(5)})`);
+  console.log(`     ${w}px: rendered gain ${r.gain.toFixed(5)} (main ${MAIN_GAIN[w]}, limits ${(0.15 * MAIN_GAIN[w]).toFixed(5)}..${(0.40 * MAIN_GAIN[w]).toFixed(5)}); contrast guard ${r.worst.toFixed(2)}:1 over ${r.rows} front-copy lines (ink ${r.inkWorst})`);
+  assert.ok(r.gain >= 0.15 * MAIN_GAIN[w], `rendered gain ${r.gain.toFixed(5)} < 0.15 x main ${MAIN_GAIN[w]} (${(0.15 * MAIN_GAIN[w]).toFixed(5)})`);
+  assert.ok(r.gain <= 0.40 * MAIN_GAIN[w], `rendered gain ${r.gain.toFixed(5)} > 0.40 x main ${MAIN_GAIN[w]} (${(0.40 * MAIN_GAIN[w]).toFixed(5)})`);
   assert.ok(r.worst >= 4.5, `contrast ${r.worst.toFixed(2)} < 4.5`);
 });
 const cut = page => page.evaluate(() => { const b = document.querySelector("#problem > .qghostbox"), r = b && b.getBoundingClientRect(); return { display: b ? getComputedStyle(b).display : null, w: r ? r.width : 0, h: r ? r.height : 0, area: r ? r.width * r.height : 0 }; });
@@ -119,7 +122,6 @@ await step("reduced transparency (media): the ghost box is CUT, not a dim copy",
   const { ctx, page } = await fresh(true, { width: 390, height: 844 });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
-  await page.waitForTimeout(100);
   const r = await cut(page);
   assert.equal(r.display, "none", "prefers-reduced-transparency must display:none the ghost box: " + JSON.stringify(r));
   assert.equal(r.area, 0, "no ghost glyph box is painted: " + JSON.stringify(r));
@@ -128,9 +130,18 @@ await step("reduced transparency (media): the ghost box is CUT, not a dim copy",
 await step("fx-dim-a11y: the ghost box is CUT, not a dim copy", async () => {
   const { ctx, page } = await fresh(true, { width: 390, height: 844 });
   await page.evaluate(() => document.documentElement.classList.add("fx-dim-a11y"));
-  await page.waitForTimeout(100);
   const r = await cut(page);
   assert.equal(r.display, "none", "html.fx-dim-a11y must display:none the ghost box: " + JSON.stringify(r));
+  assert.equal(r.area, 0, "no ghost glyph box is painted: " + JSON.stringify(r));
+  await ctx.close();
+});
+await step("non-.qbr ?qcecho=tl: the cut still applies", async () => {
+  const { ctx, page } = await fresh(true, { width: 390, height: 844 }, "&qcecho=tl");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+  const r = await page.evaluate(() => { const p = document.getElementById("problem"), b = p.querySelector(":scope > .qghostbox"), q = b && b.getBoundingClientRect(); return { qbr: p.classList.contains("qbr"), display: b ? getComputedStyle(b).display : null, area: q ? q.width * q.height : 0 }; });
+  assert.equal(r.qbr, false, "test setup: ?qcecho=tl is non-.qbr: " + JSON.stringify(r));
+  assert.equal(r.display, "none", "prefers-reduced-transparency cuts the non-.qbr ghost box too: " + JSON.stringify(r));
   assert.equal(r.area, 0, "no ghost glyph box is painted: " + JSON.stringify(r));
   await ctx.close();
 });
@@ -150,7 +161,7 @@ await step("engine guard: Firefox UA gets the plain 3px frost, no lens (SVG back
   assert.ok(r.frost, "the frost sheet still renders"); assert.equal(r.attr, false, "data-qf-lens is absent"); assert.equal(r.lens, false, "no #qg-lens filter");
   assert.equal(r.bf, "blur(3px)", "plain 3px frost: " + r.bf); await ctx.close();
 });
-await step("option B: perf dims (forced slow probe, Firefox Android UA) keep the real frost; reduced transparency / Save-Data = filter-blur fallback", async () => {
+await step("option B: perf dims keep the real frost; reduced transparency / Save-Data drop the frost and CUT the ghost", async () => {
   const FF = "Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0";
   const read = page => page.evaluate(() => { const q = document.querySelector("#problem > .qfrost"), g = document.querySelector("#problem .qghostbox"), c = document.documentElement.classList, gr = g.getBoundingClientRect();
     return { dim: c.contains("fx-dim"), a11y: c.contains("fx-dim-a11y"), bf: q ? getComputedStyle(q).backdropFilter : null, gf: getComputedStyle(g).filter, gd: getComputedStyle(g).display, ga: gr.width * gr.height, why: window.stemFx.why }; });
