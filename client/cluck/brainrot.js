@@ -24,9 +24,12 @@
    them (never over the picture, always shown). And phones SHOW it (the Oct 17 "phones get none" rule is lifted under ui-v7): a phone starts stashed as a 44x96 tab
    jutting from the screen edge whose background is a clipped slice of the playing first video (the live iframe itself, shown through the tab: nothing moves, so no
    reload, no ytimg request, and it really plays); tap = expands the corner. Sugar mode only, as before. Zero borders, radii 16 / 12, gaps on 4 8 12 16 24 32.
-   BRAINROT-B2 (Tony, Nov 14, "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): docked v7 is now 8 videos (all 8 categories, one each) in a
-   full-width interlocked bento (LAYOUT below: hero 2x2 + tall + wide + small, 12-col grid, gap 8, every video cover-cropped to its tile; app.css BRAINROT-B2 block). Lazy rule unchanged: the first 3 iframes load at once,
-   the rest only when their tile is >= 10% in view. A tap swaps the hero and the tapped tile's grid cells (CSS custom property only, no iframe move). Height budget: window = 40% of the column x --rot-dock-k (.62, Nov 22 "scale down size of brainrot" on desktop), tile unit --R x the same k, Cluck sheet keeps its header + ask at 768.
+   BRAINROT-B2 (Tony, Nov 14, "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): docked v7 is 8 videos (all 8 categories, one each) in a
+   full-width interlocked bento (LAYOUT below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap swaps the hero and the tapped tile's grid cells (CSS custom property only, no iframe move).
+   Height budget: window = 40% of the column x --rot-dock-k (.62, Nov 22 "scale down size of brainrot" on desktop); Cluck sheet keeps its header + ask at 768.
+   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows (1+2+2+3 for 8, LAYOUT below). ALL players are preloaded at mount (no data-src,
+   no loading="lazy", no IntersectionObserver loading). Each tile is a wireframe skeleton until ITS player reports playing; then the video shows. One state per tile: skeleton XOR video, never both,
+   never neither, never a black box. A player that errors / 404s stays skeleton (a swap, if one happens, starts the new player on the skeleton again).
    DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 torus creeps up 24 px/s by itself; it rests on hover, drag, focus, a hidden tab, stash, and prefers-reduced-motion (driftGo below).
    ICK5-NOROT (Tony Nov 18): width < 900px = none of it, no handle. Phones stay off for good (Tony Nov 20): the phone tab above is history. */
 (() => {
@@ -46,14 +49,19 @@
   const any = a => a[Math.floor(Math.random() * a.length)];
   const N = Math.min(document.documentElement.classList.contains("ui-v7") ? 8 : 5, CATS.length);   // B2 (Tony, Nov 14): 8 under html.ui-v7 only; flag off keeps the 5 of before
   const PICK = shuffle(CATS.map((_, i) => i)).slice(0, N), VIDS = PICK.map(c => any(CATS[c][1]));   // BRAINROT-B2: up to 8 random categories (all of them today), one video each, new every load (Tony, Oct 26: 3; Oct 29: 6; Oct 31: "5 total"; Nov 14: "add more videos"); the corner shows 2 (app.css)
-  /* BRAINROT-B2 bento: the docked v7 mosaic's cells by tile count: [rows, [[row, unit col, units tall, units wide] per tile]] on the 12-col grid (a unit = 3 cols); slot 0 = the hero (2x2), then
-     tall (1x2) / wide (2x1) / small (1x1) ones, interlocked, no holes. A tap swaps the hero's cells with the tapped tile's (grid-area only; the iframes never move). */
-  const area = (r, c, h, w) => `${r} / ${c * 3 - 2} / ${r + h} / ${(c + w) * 3 - 2}`;
+  /* PR-E bento: the docked v7 mosaic's slots by tile count: [rows, cols, [[row, col, rows tall, cols wide] per tile]] on a 6-col grid. Every
+     tile is portrait ~9:16 (app.css), so every row spans all 6 columns and the rows stack: 1+2+2+3 for 8, no holes. Slot 0 = the hero (full
+     width); a tap swaps the hero's area with the tapped tile's (grid-area only; the iframes never move). */
+  const area = (r, c, h, w) => `${r} / ${c} / ${r + h} / ${c + w}`;
   const LAYOUT = {
-    8: [4, [[1, 1, 2, 2], [1, 3, 2, 1], [1, 4, 1, 1], [2, 4, 2, 1], [3, 1, 2, 1], [3, 2, 1, 2], [4, 2, 1, 2], [4, 4, 1, 1]]],
-    7: [3, [[1, 1, 2, 2], [1, 3, 2, 1], [1, 4, 1, 1], [2, 4, 2, 1], [3, 1, 1, 1], [3, 2, 1, 1], [3, 3, 1, 1]]],
-    6: [3, [[1, 1, 2, 2], [1, 3, 2, 1], [1, 4, 1, 1], [2, 4, 2, 1], [3, 1, 1, 2], [3, 3, 1, 1]]],
-    5: [2, [[1, 1, 2, 2], [1, 3, 1, 1], [1, 4, 1, 1], [2, 3, 1, 1], [2, 4, 1, 1]]],
+    8: [4, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 3], [3, 4, 1, 3], [4, 1, 1, 2], [4, 3, 1, 2], [4, 5, 1, 2]]],
+    7: [4, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 3], [3, 4, 1, 3], [4, 1, 1, 3], [4, 4, 1, 3]]],
+    6: [3, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 2], [3, 3, 1, 2], [3, 5, 1, 2]]],
+    5: [3, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 3], [3, 4, 1, 3]]],
+    4: [2, 6, [[1, 1, 1, 6], [2, 1, 1, 2], [2, 3, 1, 2], [2, 5, 1, 2]]],
+    3: [2, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3]]],
+    2: [1, 6, [[1, 1, 1, 3], [1, 4, 1, 3]]],
+    1: [1, 6, [[1, 1, 1, 6]]],
   };
   const esc = t => t.replace(/[&"<]/g, c => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;" })[c]);
   const RM = matchMedia("(prefers-reduced-motion: reduce)");
@@ -108,19 +116,28 @@
      is swapped in its slot: an unused video of the same category, else of any category; never one shown before on this page. Nothing left
      (or 3 swaps in one slot: then it's the browser, not the videos) = the slot keeps YouTube's own message. The player says so
      over postMessage (enablejsapi=1; origin= = it posts to this page only; the Referer already carries the origin, so YouTube learns
-     nothing new): the page sends {"event":"listening"} every 250 ms until the player answers, then asks for onError, the same protocol
-     YouTube's www-widgetapi.js speaks, without loading that script (one more script from YouTube, for 3 messages). Swapped codes
+     nothing new): the page sends {"event":"listening"} every 250 ms until the player answers, then asks for onError and onStateChange,
+     the same protocol YouTube's www-widgetapi.js speaks, without loading that script (one more script from YouTube, for 3 messages).
+     onStateChange 1 = playing: that is PR-E's readiness gate; until it arrives the tile is the wireframe skeleton. Swapped codes
      (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding
      off. Not 153 (no Referer): every video would fail the same. tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
   const YT = "https://www.youtube-nocookie.com", DEAD = [2, 5, 100, 101, 150], shown = new Set(VIDS.map(v => v[0]));
-  const slots = [], tl = [], byFrame = new WeakMap();   // tl[i]: tile i (its category, swap budget); its copies in the torus share it
+  const slots = [], tl = [];   // tl[i]: tile i (its category, swap budget); its copies in the torus share it
+  /* PR-E: one visual state per tile, the skeleton XOR the video (never both, never neither). */
+  function setState(s, state) {
+    const v = s.f.parentElement;
+    if (!v) return;
+    v.dataset.state = state;
+    v.setAttribute("aria-busy", state === "video" ? "false" : "true");
+  }
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [] };
-    const s = { f, say, T, t: 0, heard: false, gone: false, want: true, paused: false };   // want: the tile shows in the dock window (watch)
-    T.slots.push(s); slots.push(s); byFrame.set(f, s);
+    const s = { f, say, T, t: 0, heard: false, gone: false, want: true, paused: false };
+    T.slots.push(s); slots.push(s);
     f.addEventListener("load", () => {
       clearInterval(s.t); s.heard = s.gone = false;
+      setState(s, "skeleton");   // a reload (a swap) starts on the skeleton again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
     });
@@ -132,66 +149,53 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c;
-    for (const o of T.slots) { o.gone = true; o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // every copy of the tile takes the new video at once
+    for (const o of T.slots) { o.gone = true; setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // every copy of the tile takes the new video at once
   }
-  function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a copy not loaded yet takes it when it shows
+  function setSrc(f, url) { f.src = url; }   // every iframe has a src at mount (PR-E), so a swap is a plain reload
   addEventListener("message", e => {
     const s = e.origin === YT && slots.find(x => x.f.contentWindow === e.source);
     if (!s || s.gone) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event === "readyToListen") return s.say({ event: "listening" });   // www-widgetapi.js answers it the same way
-    if (!s.heard) { s.heard = true; s.say({ event: "command", func: "addEventListener", args: ["onError"] }); if (!s.want) playing(s, false); }
-    if (m.event === "onError" && DEAD.includes(m.info)) swap(s);
+    if (!s.heard) {
+      s.heard = true;
+      s.say({ event: "command", func: "addEventListener", args: ["onError"] });
+      s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
+      if (!s.want) playing(s, false);
+    }
+    if (m.event === "onStateChange" && m.info === 1) setState(s, "video");   // playing: this tile's own player is ready
+    if (m.event === "onError" && DEAD.includes(m.info)) { setState(s, "skeleton"); swap(s); }
   });
-  /* the torus (html.ui-v7, docked): a tile plays only while it shows in the dock's window; the rest are paused over the YouTube postMessage commands */
+  /* every preloaded tile plays (muted); the one pause is ICK5-NOROT, when the dock is hidden below 900. */
   function playing(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
-  let watching = false;
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
-  function watchPlay() {
-    const on = torus();
-    if (on === watching || !watch) return; watching = on;
-    if (on) el.querySelectorAll(".vid").forEach(v => watch.observe(v));
-    else { watch.disconnect(); for (const s of slots) { s.want = true; playing(s, true); } }
-  }
 
-  let el = null, duo = null, world = null, shelf = null, watch = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
+  let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
   const desk = () => innerWidth >= 720;
   const docked = () => root.classList.contains("side");                // side by side: its own slot above the notes
   let userMin = false;                                                   // the – button, the only way to fold it when docked
   /* shown by default, muted, playing; only you fold it (Tony, Oct 6: "must mute autoplay and shown by default, u can hide later").
      Gone: the fold while Cluck's sheet is open (Oct 5) and the fold under reduced motion, which made "Show" a dead click */
   const width = () => (desk() && !v7() ? 320 : 176);   // v7: the corner is two 84px 9:16 players + 8 gap, whatever the screen
-  /* one tile: its card, the Playing chip and its iframe (data-src = loads when the tile shows in the dock's window, see watch) */
-  const vidHTML = ([id, t, short], i, lazy) => `<div class="vid${short ? " short" : ""}" data-k="${i}"><span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span><iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`;
+  /* one tile: its card, the wireframe skeleton, the Playing chip and its iframe. PR-E: every iframe gets its src at mount (no data-src,
+     no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports playing. */
+  const vidHTML = ([id, t, short], i) => `<div class="vid${short ? " short" : ""}" data-k="${i}" data-state="skeleton" aria-busy="true"><span class="sk skeleton" aria-hidden="true"></span><span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span><iframe src="${src(id)}" title="${esc(t)}, muted" allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`;
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
     shelf = document.createElement("div"); shelf.className = "shelf";   // the dock's window (docked v7: a fixed height, the torus wraps inside it)
     duo = document.createElement("div"); duo.className = "duo";
-    duo.innerHTML = VIDS.map((v, i) => vidHTML(v, i, i > 2)).join("");
+    duo.innerHTML = VIDS.map((v, i) => vidHTML(v, i)).join("");
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
-    /* the torus (html.ui-v7 only): three more copies of the mosaic make a 2 x 2 world, so the window wraps on both axes. A copy's iframe loads only when its
-       tile shows in the window (watch); the copies are hidden outside the docked dock (app.css .dupe) */
+    /* the torus (html.ui-v7 only): three more copies of the mosaic make a 2 x 2 world, so the window wraps on both axes. PR-E preloads
+       every copy too (no lazy): each copy keeps its own skeleton until its own player plays. The copies are hidden outside the docked dock. */
     const lay = LAYOUT[VIDS.length] || LAYOUT[5];
     const dupes = v7() ? [1, 2, 3].map(() => { const d = document.createElement("div"); d.className = "duo dupe"; d.setAttribute("aria-hidden", "true");
-      d.innerHTML = VIDS.map((v, i) => vidHTML(v, i, true)).join(""); return d; }) : [];
+      d.innerHTML = VIDS.map((v, i) => vidHTML(v, i)).join(""); return d; }) : [];
     duo.querySelectorAll("iframe").forEach(listen);
     for (const d of dupes) d.querySelectorAll("iframe").forEach(listen);
-    for (const d of [duo, ...dupes]) d.style.setProperty("--rows", lay[0]);
+    for (const d of [duo, ...dupes]) { d.style.setProperty("--rows", lay[0]); d.style.setProperty("--cols", lay[1]); }
     world = document.createElement("div"); world.className = "world"; world.append(duo, ...dupes);
-    watch = new IntersectionObserver(es => es.forEach(e => {
-      const f = e.target.querySelector("iframe"), s = byFrame.get(f); if (!s) return;
-      s.want = e.isIntersecting;
-      if (s.want && !f.hasAttribute("src") && f.dataset.src) { f.src = f.dataset.src; f.removeAttribute("data-src"); }
-      playing(s, s.want);
-    }), { root: shelf, threshold: [0] });
-    /* 4-5 (docked only: the corner keeps 2) wait until the row is scrolled to them: loading="lazy" alone still loads a frame a few
-       screens off (Chromium's lazy-load margin), so their src goes in when the frame first shows inside the box (Tony, Oct 29) */
-    const later = [...duo.querySelectorAll("iframe[data-src]")];
-    if (later.length && !v7()) {   // docked v7: the torus loads them (watch)
-      const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting || e.intersectionRatio < 0.1) return; io.unobserve(e.target); const f = e.target.querySelector("iframe"); f.src = f.dataset.src; f.removeAttribute("data-src"); }), { threshold: [0.1] });
-      later.forEach(f => io.observe(f.parentElement));   // a tenth in view: the few px of the 4th that peek past the 3rd are not a scroll
-    }
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
     const hd = document.createElement("div"); hd.className = "rot-hd";      // docked only (app.css): the column's label row
@@ -252,7 +256,7 @@
   function cells() {
     const lay = LAYOUT[VIDS.length] || LAYOUT[5];
     el.querySelectorAll(".vid[data-k]").forEach(v => {
-      const slot = order.indexOf(+v.dataset.k), a = lay[1][slot];
+      const slot = order.indexOf(+v.dataset.k), a = lay[2][slot];
       if (a) v.style.setProperty("--a", area(...a));
       v.classList.toggle("hero", slot === 0);
     });
@@ -357,7 +361,6 @@
     el.classList.toggle("docked", dock);
     if (dock) { Object.assign(el.style, { left: "", right: "", top: "", bottom: "", transform: "" }); stashed = userMin; }
     else if (was) stashed = userMin || innerHeight < 700;   // back to the floating corner's own rule (a short window: it would cover the page)
-    watchPlay();
   }
   function place(animate) {
     if (!el) return;
@@ -398,6 +401,7 @@
     on = want;
     el.hidden = !want && !warm;                              // diet / hidden for the session: gone
     if (NOROT.matches) for (const s of slots) { s.want = false; playing(s, false); }   // ICK5-NOROT: a desktop window dragged narrow hides the built dock and pauses its players; the iframes stay (a move reloads them)
+    else for (const s of slots) { s.want = true; playing(s, true); }   // back across 900: every preloaded tile plays again
     el.classList.toggle("parked", warm);                     // sugar, just not now (pad page, keyboard...): off screen, still buffering
     el.inert = warm; el.setAttribute("aria-hidden", String(warm));
     if (want) requestAnimationFrame(() => place(false));

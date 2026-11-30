@@ -119,18 +119,18 @@ await step("153 (no Referer: every video would fail the same) is not swapped", a
   await c.close();
 });
 
-await step("8 categories, 5 slots (W135b): a dead one is swapped for its category's unused video, never one waiting in slots 4-6", async () => {
+await step("8 categories, 5 slots (PR-E): all 5 are preloaded at mount; a dead one is swapped for its category's unused video", async () => {
   const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1"), v(x.repeat(10) + "2")]]);
   const first = new Map();
   const { c, page, ids, seen } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
   const at0 = await ids();
   assert.equal(new Set(at0.map(id => catOf(cats, id))).size, 5, `5 slots, 5 categories: ${at0}`);
-  await until(() => first.size >= 3, "slots 1-3 load (4-6 wait for a scroll)");   // slots 1-3 load (4-6 wait for a scroll)
+  assert.ok(await page.$$eval("#rot iframe", fs => fs.every(f => f.hasAttribute("src") && !f.hasAttribute("data-src"))), "all 5 slots have their src at mount");
+  await until(() => first.size >= 5, "all 5 slots load at mount");   // PR-E: no scroll, no lazy slot
   await page.waitForFunction(dead => [...document.querySelectorAll("#rot iframe")].every(f => !dead.some(d => (f.src || f.dataset.src).includes("/embed/" + d))), [...first.values()], { timeout: 8000 });
   const now = await ids();
   assert.equal(new Set(now).size, 5, `no repeat across all 5: ${now} (asked ${seen})`);
   assert.deepEqual(now.map(id => catOf(cats, id)), at0.map(id => catOf(cats, id)), "each slot stays in its category");
-  assert.deepEqual(now.slice(3), at0.slice(3), "slots 4-6 untouched, still unloaded");
   await c.close();
 });
 
