@@ -25,7 +25,7 @@ import { markNums } from "../pure_logic_modules/chg.mjs";
 import { build, stringify } from "../resources/texts/payload.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
 import { $, S, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
-import { clBackSync, clEl, clGoneSet, clPerm, clPlace } from "../cluck/cluck.js";
+import { clEl, clPerm, clPlace } from "../cluck/cluck.js";
 Object.defineProperties(bridge, {   // read (or set) from another part as bridge.<name> (split-app.mjs)
   FXL: { get: () => FXL, enumerable: true },
   applyMT: { get: () => applyMT, enumerable: true },
@@ -784,7 +784,19 @@ try { mtMem = JSON.parse(localStorage.getItem("stem-mt") || "{}") || {}; } catch
 const mtKind = () => sideMQ.matches ? "desk" : "phone";
 const near = (k, r) => ANCH[k].reduce((a, b) => Math.abs(b - r) < Math.abs(a - r) ? b : a);
 const mtDef = k => k === "phone" ? 1 / 3 : 3 / 5;                                 // phone: a big pad. desktop: question + answer 3 : brainrot + Cluck 2 (Tony, Nov 22 21:08; was 2:1)
-function mtRatio(k = mtKind()) { const r = mtMem[k]; return typeof r === "number" ? near(k, r) : mtDef(k); }
+/* NO-CLOSE (Tony Nov 30): the sash changes the ratio only; Cluck's column never folds and never reaches 0 width. The floor is 320px:
+   the ask bar's measured need is 307px (see the CSS CLUCK-COL-MIN note), 320 leaves slack for its "5 left" + Send at Firefox's wider face.
+   CSS --col-min (20.5rem = 328) stays the visual backstop; this keeps the ratio itself honest, so a fully-right drag cannot ask for a
+   column under the floor (at 1280 the 3/5 anchor already leaves ~499, at 721 the floor caps the ratio at ~0.51 instead of 3/5). */
+const MT_CLUCK_MIN = 320;
+function mtMaxRatio(k = mtKind()) {
+  if (k !== "desk") return Math.max(...ANCH[k]);                                 // phones unchanged
+  const m = mainEl.getBoundingClientRect(), cs = getComputedStyle(mainEl), rs = getComputedStyle(root);
+  const gap = (parseFloat(rs.getPropertyValue("--s6")) || 2) * (parseFloat(rs.fontSize) || 16);
+  const avail = m.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - gap;   // the grid's 100% minus the sash
+  return avail > MT_CLUCK_MIN ? Math.max(0, Math.min(Math.max(...ANCH.desk), 1 - MT_CLUCK_MIN / avail)) : Math.max(...ANCH.desk);
+}
+function mtRatio(k = mtKind()) { const r = mtMem[k]; return Math.min(mtMaxRatio(k), typeof r === "number" ? near(k, r) : mtDef(k)); }
 const nextDown = (k, r) => { const a = ANCH[k], i = a.indexOf(near(k, r)); return i > 0 ? a[i - 1] : a[a.length - 1]; };   // 1/2 -> 1/3 -> sliver/strip -> top -> 1/2
 const anchorName = (k, r) => r === 0 ? (k === "desk" ? "question folded" : "answer only") : "question " + ANAME(r);
 let dragR = null, mtFit = true, mtNeed = 0;                                                  // mtFit: the tile hugs its content until the handle is used
@@ -796,27 +808,26 @@ function padRule() {
 }
 const padGone = () => !sideMQ.matches && root.classList.contains("no-pad");   // phone sugar: the pad has no way in
 function applyMT() {
-  const side = sideMQ.matches && !!S, k = mtKind(), gone = side && bridge.clGone;
+  const side = sideMQ.matches && !!S, k = mtKind();
   if (sideMQ.matches || !S) bridge.mtOpen = false;
   const pf = isProof();
   if (pf && !sideMQ.matches && proofTyping()) { bridge.mtOpen = true; bridge.mtForced = true; }   // a proof item while typing: the split (question tile on top, the proof pane below)
   else if (bridge.mtForced) { bridge.mtOpen = false; bridge.mtForced = false; }
   const r = dragR != null ? dragR : mtRatio(k), on = side || bridge.mtOpen;
   root.classList.toggle("side", side);
-  root.classList.toggle("cl-gone", gone);                                      // Cluck's column dismissed: one centred column (DISMISS.md)
   padRule();
   root.classList.toggle("sugar", modeOf() === "sugar");                  // Cluck's world: sugar-only bits wear the AI skin (app.css)
   root.classList.toggle("mt", bridge.mtOpen);
   dispatchEvent(new CustomEvent("stem:layers"));                              // nav.js: the iOS Back button
   const fit = bridge.mtOpen && mtFit && dragR == null;
   root.classList.toggle("mt-fit", fit);
-  root.classList.toggle("mt-r0", on && !gone && !fit && dragR == null && r === 0);
+  root.classList.toggle("mt-r0", on && !fit && dragR == null && r === 0);
   root.classList.toggle("mt-drag", dragR != null);
   root.style.setProperty("--r", r);
   root.classList.toggle("mt-q", bridge.mtOpen && !pf && bridge.mtTile === "q");
   root.classList.toggle("mt-a", bridge.mtOpen && !pf && bridge.mtTile === "a");
   root.classList.toggle("pad-off", !!S && !sideMQ.matches && !bridge.mtOpen);         // phones: no pad on the page, the button opens it
-  sash.hidden = !on || gone; mtMode.hidden = !bridge.mtOpen || pf; pstrip.hidden = !(side && !gone && r === 0 && dragR == null);
+  sash.hidden = !on; mtMode.hidden = !bridge.mtOpen || pf; pstrip.hidden = !(side && r === 0 && dragR == null);
   mtMode.dataset.pane = bridge.mtTile === "q" ? "problem" : "scratch";
   mtMode.setAttribute("aria-label", bridge.mtTile === "q" ? "Show answer" : "Show question");
   mtExp.hidden = side || !bridge.mtOpen || pf;                                               // the collapse corner of the pad page only
@@ -825,12 +836,11 @@ function applyMT() {
   mtExp.title = mtExp.getAttribute("aria-label");
   /* a11y only (WAI-ARIA window splitter), never shown */
   sash.setAttribute("aria-orientation", side ? "vertical" : "horizontal");
-  sash.setAttribute("aria-valuemin", "0"); sash.setAttribute("aria-valuemax", String(Math.round(Math.max(...ANCH[k]) * 100)));
+  sash.setAttribute("aria-valuemin", "0"); sash.setAttribute("aria-valuemax", String(Math.round(mtMaxRatio(k) * 100)));
   sash.setAttribute("aria-valuenow", String(Math.round(r * 100)));
   sash.setAttribute("aria-valuetext", anchorName(k, r));
   sash.setAttribute("aria-label", `Question size: ${anchorName(k, r)}. Tap for ${anchorName(k, nextDown(k, r))}`);
   if (on) layoutMT(); else mtCap = null;
-  clBackSync();
   if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) bridge.clClose();   // the box opens by itself; it leaves when the window or mode no longer has the column
   if (noteAt() && !noteAt().getClientRects().length) hideToast();               // its anchor just went away (q | a when the page closes)
   fabSync();
@@ -899,6 +909,7 @@ function workRest() {                                                           
 function mtSave() { try { localStorage.setItem("stem-mt", JSON.stringify(mtMem)); } catch { /* private mode: defaults next time */ } }
 function setRatio(r, animate = true) {
   const k = mtKind();
+  r = Math.min(r, mtMaxRatio(k));                                               // NO-CLOSE: Cluck's column keeps its 320px floor
   mtFit = false;
   mtMem[k] = r; if (r > 0) mtMem[k + "Last"] = r;
   mtSave();
@@ -983,7 +994,7 @@ sash.addEventListener("pointerdown", e => {
   const m = mainEl.getBoundingClientRect(), cs = getComputedStyle(mainEl), side = sideMQ.matches;
   const a = side ? m.left + parseFloat(cs.paddingLeft) : m.top + parseFloat(cs.paddingTop);
   const len = (side ? m.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : m.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) - 16;
-  mtDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, a, len, side, moved: false };
+  mtDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, a, len, side, moved: false, rmax: mtMaxRatio() };
   try { sash.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
 });
 sash.addEventListener("pointermove", e => {
@@ -991,8 +1002,7 @@ sash.addEventListener("pointermove", e => {
   if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
   d.moved = true;
   const pos = (d.side ? e.clientX : e.clientY) - d.a - 8;
-  d.raw = pos / d.len;                                                           // past 85% to the right (desktop): the column goes (DISMISS.md)
-  dragR = Math.min(Math.max(...ANCH[mtKind()]), Math.max(0.06, pos / d.len));
+  dragR = Math.min(d.rmax, Math.max(0.06, pos / d.len));                         // NO-CLOSE: a drag past the right edge stops at the floor, it never folds the column
   applyMT();
 });
 function sashEnd(e) {
@@ -1000,7 +1010,6 @@ function sashEnd(e) {
   mtDrag = null;
   const k = mtKind();
   if (!d.moved) { dragR = null; setRatio(nextDown(k, mtRatio(k))); return; }
-  if (d.side && d.raw > 0.85 && !clPerm()) { dragR = null; clGoneSet(true); return; }       // the mirror of the strip: dragged to the right edge = dismissed, the ratio is kept
   let r = dragR; dragR = null;
   r = r < (d.side ? 0.2 : 1 / 6) ? 0 : near(k, r);                              // past 20% to the left (desktop) / a sixth (phone): the strip / sliver
   setRatio(r);
