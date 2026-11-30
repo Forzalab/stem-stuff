@@ -303,12 +303,14 @@ html.ui-v7 #problem.qc7.qbr .qghostbox { -webkit-mask-image: radial-gradient(140
 html.ui-v7 #problem.qc7.qbr .qghost i:nth-child(2) { --o: 1; color: transparent; -webkit-background-clip: text; background-clip: text; filter: url(#qg-glass);
   background-image: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / .08) 46%, transparent 62%), linear-gradient(160deg, rgb(120 147 226 / .30), rgb(56 80 148 / .20)); }   /* Tony's locked values: ghost body .30 / .20, sheen .08 */
 /* SWISS-GLYPH (Tony Nov 26): the glyph steps back (box opacity .6: ~2.6:1 to ~1.8:1 against the card, still a shape) and the dark blurred scrim pills behind the words are gone (qcard.js scrims removed): the words read on the dimmer glyph itself.
-   GHOST-40 (Nov 30): the one box knob now dims the WHOLE rendered stack to 0.4x (.6 -> .24): every copy's --o, the per-copy masks and the glass filter scale together.
-   tests/ghost-glass.smoke.mjs pins the effective front-copy opacity at <= .25 and the text contrast over this final stack at 390 + 1280. */
+   GHOST-40 (Nov 30): the one box knob dims the WHOLE rendered glyph to 0.4x (.6 -> .24). Under .qbr only ONE copy is visible (GHOST-ONE hides n+3) and the
+   per-copy masks are off (QBR-MASK): the box opacity scales that single glass glyph (body + sheen + rim filter) as one. The smoke measures the rendered
+   luminance gain (not a computed opacity product) against origin/main; the text contrast is only a readability guard on that front copy. */
 html.ui-v7 #problem.qc7.qbr .qghostbox { opacity: .24; }
 @media (prefers-reduced-transparency: reduce) {
-  html.ui-v7 #problem.qc7.qbr .qghost i:nth-child(2) { --o: .08; color: #5b6a9a; -webkit-background-clip: border-box; background-clip: border-box; background-image: none; filter: none; }
+  html.ui-v7 #problem.qc7.qbr .qghostbox { display: none; }
 }
+html.ui-v7.fx-dim-a11y #problem.qc7.qbr .qghostbox { display: none; }
 
 /* == §frost == GHOST-HYBRID-FROST (Tony Nov 23, pick 3): ONE liquid-glass sheet over the WHOLE question card (inset 0, inherit the card's radius), between the
    card background + ghost numeral (below) and the text (blocks z 1, above). No inner rect: the sheet IS the card. qcard.js builds the static SVG displacement lens
@@ -317,13 +319,12 @@ html.ui-v7 #problem.qc7.qbr .qghostbox { opacity: .24; }
 html.ui-v7 #problem.qc7 > .qfrost { position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit; corner-shape: inherit;
   -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 html.ui-v7[data-qf-lens="1"] #problem.qc7 > .qfrost { -webkit-backdrop-filter: url(#qg-lens); backdrop-filter: url(#qg-lens); }
-/* no sheet when transparency is reduced (solid card; the §ghost-glass rule above already flattens the numeral and drops the scrim) + the weak-device fallback */
+/* no sheet when transparency is reduced (solid card; the §ghost-glass rule above CUTS the ghost box entirely, display:none) + the weak-device fallback */
 @media (prefers-reduced-transparency: reduce) { html.ui-v7 #problem.qc7 > .qfrost { display: none; } }
 /* Tony Nov 26: the real frost stays on for every perf reason (html.fx-dim from cores / probe / iOS / memory does NOT touch it: option B). Only a USER choice
-   (html.fx-dim-a11y = reduced transparency or Save-Data, set by fx.js) or a browser without backdrop-filter drops it, and then (option A) the glyph stays
-   softened by a plain filter blur on the ghost box itself (same 3px; works everywhere, incl. Firefox). */
+   (html.fx-dim-a11y = reduced transparency or Save-Data, set by fx.js) drops it; the §ghost-glass rule cuts the ghost box (display:none, not a dim copy).
+   A browser without backdrop-filter keeps the ghost softened by a plain filter blur (same 3px; works everywhere, incl. Firefox). */
 html.ui-v7.fx-dim-a11y #problem.qc7 > .qfrost { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-html.ui-v7.fx-dim-a11y #problem.qc7 .qghostbox { -webkit-filter: blur(3px); filter: blur(3px); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { html.ui-v7 #problem.qc7 .qghostbox { -webkit-filter: blur(3px); filter: blur(3px); } }
 
 
