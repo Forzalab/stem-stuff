@@ -53,16 +53,23 @@ try {
     assert.ok(await page.$eval("#work .cl-ft .ask", e => { const r = e.getBoundingClientRect(); const f = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!f && (f === e || e.contains(f)); }), "the ask field is not covered");
     await c.close();
   });
-  await step("v7 desktop 1366x768: a wheel of one block height + 60px wraps: the tile lands where the wrap says, and the page does not scroll", async () => {
+  await step("v7 desktop 1366x768: after wheeling a later row into the window, a wheel of one block height + 60px wraps: the tile lands where the wrap says, and the page does not scroll", async () => {
     const { c, page } = await open({ width: 1366, height: 768 }, true);
     await page.waitForSelector("#rot.docked .vid");
+    const setup = await page.evaluate(() => {
+      const shelf = document.querySelector("#rot .shelf").getBoundingClientRect(), duo = document.querySelector("#rot .duo:not(.dupe)").getBoundingClientRect();
+      const t = [...document.querySelectorAll("#rot .duo:not(.dupe) .vid")].map(v => ({ k: +v.dataset.k, rel: v.getBoundingClientRect().top - duo.top })).find(v => v.rel > 61);
+      return t ? { pre: t.rel - 61, H: duo.height, top: shelf.top, cx: shelf.left + shelf.width / 2, cy: shelf.top + shelf.height / 2 } : null;
+    });
+    assert.ok(setup, "a later row is tall enough to wheel into the window");
+    await page.mouse.move(setup.cx, setup.cy);
+    await page.mouse.wheel(0, setup.pre); await settled(page, "#rot");   // the product starts at the top; the test wheels a row into the window
     const pick = await page.evaluate(() => {
       const shelf = document.querySelector("#rot .shelf").getBoundingClientRect(), duo = document.querySelector("#rot .duo:not(.dupe)").getBoundingClientRect();
       const t = [...document.querySelectorAll("#rot .duo:not(.dupe) .vid")].map(v => ({ k: +v.dataset.k, rel: v.getBoundingClientRect().top - shelf.top })).find(v => v.rel >= 60 && v.rel + 40 < shelf.height);
-      return t ? { k: t.k, rel: t.rel, H: duo.height, top: shelf.top, cx: shelf.left + shelf.width / 2, cy: shelf.top + shelf.height / 2 } : null;
+      return t ? { k: t.k, rel: t.rel, H: duo.height, top: shelf.top } : null;
     });
-    assert.ok(pick, "a tile sits inside the window (60px below the top; its 40px top band is fully visible)");
-    await page.mouse.move(pick.cx, pick.cy);
+    assert.ok(pick, "a tile sits inside the window (60px below the top; its 40px top band is fully visible) after the wheel");
     await page.mouse.wheel(0, pick.H + 60); await settled(page, "#rot");
     const ys = await page.$$eval(`#rot .vid[data-k="${pick.k}"]`, vs => vs.map(v => v.getBoundingClientRect().top));
     const want = pick.top + (((pick.rel - 60) % pick.H) + pick.H) % pick.H;

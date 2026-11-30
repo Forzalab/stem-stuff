@@ -96,15 +96,21 @@ await step("a video that can't be embedded (150) is swapped for an unused one of
   await c.close();
 });
 
-await step("its category used up: the tile stays skeleton; no other category is borrowed", async () => {
+await step("its category used up: another category's unused video takes the slot; nothing left: the other slot stays skeleton (no loop)", async () => {
   const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2")]], ["B", [v("bbbbbbbbbb1")]], ["C", [v("cccccccccc1")]]];
-  const { c, page, ids, seen, told } = await open(cats, id => (id[0] === "a" ? 0 : 101));
-  const at0 = await ids();
-  await until(() => told.length >= 2, "B and C reported 101");
-  await page.waitForTimeout(500);                                       // keep: quiet window — the asserts below prove no borrow
-  assert.deepEqual(await ids(), at0, `a dead slot borrowed another category: ${await ids()} (initial ${at0})`);
-  assert.equal(seen.length, 3, `a replacement was requested: ${seen}`);
-  assert.equal(await allSkeleton(page), true, "the dead tiles stay skeleton");
+  const { c, page, ids, seen, told, other } = await open(cats, id => (id[0] === "a" ? 0 : 101));
+  await until(() => told.includes("bbbbbbbbbb1") && told.includes("cccccccccc1"), "B and C reported 101");
+  assert.equal(told.length, 2, `B and C reported 101: ${told}`);
+  await page.waitForFunction(() => [...document.querySelectorAll("#rot iframe")].filter(f => f.src.includes("/embed/aaaaaaaaaa")).length === 2, null, { timeout: 8000 });
+  await page.waitForTimeout(500);                                       // keep: quiet window — the asserts below prove no stray swap (a negative needs one)
+  const now = await ids();
+  assert.equal(new Set(now).size, 3, `no repeat: ${now}`);
+  assert.deepEqual(now.filter(id => id[0] === "a").sort(), ["aaaaaaaaaa1", "aaaaaaaaaa2"], `the one free video took a dead slot: ${now}`);
+  assert.equal(now.filter(id => id[0] !== "a").length, 1, `the other dead slot is left as it was: ${now}`);
+  assert.equal(seen.filter(id => id[0] === "a").length, 2, `each A video was loaded once: ${seen}`);
+  assert.equal(seen.length, 4, `3 initial + 1 borrow: ${seen}`);
+  assert.deepEqual(other, [], "a request went to YouTube");
+  assert.equal(await allSkeleton(page), true, "the dead slots stay skeleton");
   await c.close();
 });
 
