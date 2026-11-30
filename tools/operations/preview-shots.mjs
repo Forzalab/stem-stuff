@@ -157,7 +157,8 @@ async function main() {
             await q.evaluate(() => { if (typeof window.stemCluckClose === "function") window.stemCluckClose(); });
             await q.waitForTimeout(400);
           }
-          if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null)); else if (tried) await q.click("#cluckBtn", { force: true });   // phone: the sheet, as the Ask Cluck button opens it
+          if (tried) await q.click("#cluckBtn", { force: true });   // after a try, every width opens like a student: the button's clEnter starts an unstarted wish (stemClOpen skips it -> footer hidden, the 390 ask-ready timeout)
+          else if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null));   // phone, no try yet: the sheet, as the Ask Cluck button opens it
           try { await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 15000 }); break; } catch (e) { if (k >= 2) throw e; await q.waitForTimeout(1500); }
         }
         await q.waitForTimeout(700);
