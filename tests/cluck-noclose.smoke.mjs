@@ -1,8 +1,9 @@
-// NO-CLOSE smoke (Tony Nov 30): Cluck's column never closes on desktop (html.side). At 1280:
-//   no close control in the DOM (#cluck .cl-x, #clBack); Escape leaves the sheet and the column up; the sash dragged fully right
-//   keeps Cluck's column >= the 320px floor (no html.cl-gone, no folded column). Sugar (the permanent box) + diet (a sheet opened
-//   through stemClOpen, where the old X / Escape / sash-dismiss paths were still live). Phones keep the X: tests/cluck-permanent.pw.mjs @phone.
-// Own serve.py + uploaded bank.   node tests/cluck-noclose.smoke.mjs [port]
+// NO-CLOSE smoke (Tony Nov 30): on desktop (html.side) NO user path closes Cluck's column, in sugar AND diet; phones unchanged.
+//   1280 sugar: no close control in the DOM (red-first); Escape is a guard (main already kept the sugar box open).
+//   1280 diet:  no X / no return row; Escape keeps the sheet and the column; #qback (with the list open) closes the list, not Cluck;
+//              the strip drawer's Escape closes the drawer while Cluck stays (the stale stemCluckModal signal).
+//   1280/721 diet: the sash dragged fully right leaves Cluck's column >= 320px; 721 is the JS floor (CSS --col-min is sugar-only).
+// Own serve.py + fixture bank.   node tests/cluck-noclose.smoke.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -22,7 +23,7 @@ const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8897", BAS
 const tmp = mkdtempSync(join(tmpdir(), "noclose-")), banks = join(tmp, "banks");
 mkdirSync(banks);
 const txt = md => [{ type: "text", md }];
-const PROB = { code: "CALC1_NC1", title: "No close", type: "mc", shuffle: false,
+const PROB = { code: "CALC1_NC1", title: "No close", type: "mc", shuffle: false, wish: true,
   body: txt("A 2.0 kg block starts from rest and slides 3.0 m down a frictionless ramp tilted at 30 degrees. How fast is it moving at the bottom?"), correct: "a",
   choices: ["5.4 m/s", "2.7 m/s", "7.7 m/s", "9.8 m/s"].map((md, i) => ({ id: "abcd"[i], md })) };
 writeFileSync(join(banks, "BANK_NC1.json"), JSON.stringify({ v: 20261022, problems: [PROB] }));
@@ -35,9 +36,12 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function open(diet) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
+async function open({ diet = false, width = 1280 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { try {
+    localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9");
+    localStorage.setItem("stem-wish", JSON.stringify([0, 0, 0, 0, 0].map(() => Date.now())));   // the prefetch cap: a wrong answer keeps the chip, no /explain call
+  } catch { /* */ } });
   if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
@@ -45,40 +49,51 @@ async function open(diet) {
   await page.goto(BASE + "/#BANK_NC1");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await settled(page);
-  if (!diet) await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 5000 });   // the permanent box opens by itself
-  else {
-    await page.evaluate(() => window.stemClOpen("explain", null, false));                          // diet: the sheet is the live dismiss path on main
-    await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 5000 });
-  }
-  await settled(page, "#cluck");
+  if (!diet) await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 5000 });   // the permanent sugar box opens by itself
   return page;
+}
+async function cluckOpen(page) {
+  await page.evaluate(() => window.stemClOpen("explain", null, false));
+  await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 5000 });
+  await settled(page, "#cluck");
 }
 const state = page => page.evaluate(() => {
   const vis = s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== "none"; };
-  const w = document.querySelector("#work").getBoundingClientRect();
+  const w = document.querySelector("#work").getBoundingClientRect(), d = document.querySelector(".vdrawer:not([hidden])");
   return { side: document.documentElement.classList.contains("side"), gone: document.documentElement.classList.contains("cl-gone"),
-    open: window.stemCluckOpen(), box: vis("#cluck"), work: vis("#work"), workW: Math.round(w.width), sash: vis("#sash"),
-    x: document.querySelectorAll("#cluck .cl-x").length, xShown: [...document.querySelectorAll("#cluck .cl-x")].some(e => e.getClientRects().length > 0),
-    back: document.querySelectorAll("#clBack").length };
+    open: window.stemCluckOpen(), modal: window.stemCluckModal(), box: vis("#cluck"), work: vis("#work"), workW: Math.round(w.width), sash: vis("#sash"),
+    x: document.querySelectorAll("#cluck .cl-x").length, back: document.querySelectorAll("#clBack").length,
+    qback: vis("#qback"), list: !!document.querySelector("#qlist") && !document.querySelector("#qlist").hidden,
+    drawer: !!d && d.getClientRects().length > 0 };
 });
 const noClose = s => {
   assert.ok(s.side && s.box && s.open, "the sheet is open on desktop: " + JSON.stringify(s));
   assert.equal(s.x, 0, "no close control in the DOM at 1280: " + JSON.stringify(s));
   assert.equal(s.back, 0, "no Show him return row: " + JSON.stringify(s));
+  assert.equal(s.modal, false, "desktop Cluck is not modal (it owns no Escape / Back): " + JSON.stringify(s));
+};
+const dragRight = async (page, width) => {
+  const b = await page.locator("#sash").boundingBox();
+  assert.ok(b && b.width > 0, "the sash is on screen: " + JSON.stringify(b));
+  const y = b.y + Math.min(200, b.height / 2), x0 = b.x + b.width / 2;
+  await page.mouse.move(x0, y); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + (width - 10 - x0) * i / 12, y);
+  await page.mouse.up(); await settled(page);
 };
 
-await step("1280 sugar: no X / no return row in the DOM; Escape keeps the column", async () => {
-  const page = await open(false);
+await step("1280 sugar: no close control in the DOM (red); Escape stays (guard)", async () => {
+  const page = await open();
   noClose(await state(page));
   await page.keyboard.press("Escape"); await settled(page);
   const s = await state(page);
-  assert.ok(s.open && s.box && s.work && s.workW > 0 && !s.gone, "Escape keeps Cluck and the column: " + JSON.stringify(s));
+  assert.ok(s.open && s.box && s.work && s.workW > 0 && !s.gone, "Escape guard: Cluck and the column stay: " + JSON.stringify(s));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
 
-await step("1280 diet: no X / no return row; Escape keeps the sheet and the column", async () => {
-  const page = await open(true);
+await step("1280 diet: no X / no row; Escape keeps the sheet and the column", async () => {
+  const page = await open({ diet: true });
+  await cluckOpen(page);
   noClose(await state(page));
   await page.keyboard.press("Escape"); await settled(page);
   const s = await state(page);
@@ -87,20 +102,52 @@ await step("1280 diet: no X / no return row; Escape keeps the sheet and the colu
   await page.context().close();
 });
 
-await step("1280 diet: the sash dragged fully right leaves Cluck >= 320px (no fold)", async () => {
-  const page = await open(true);
-  const b = await page.locator("#sash").boundingBox();
-  assert.ok(b && b.width > 0, "the sash is on screen: " + JSON.stringify(b));
-  const y = b.y + Math.min(200, b.height / 2), x0 = b.x + b.width / 2;
-  await page.mouse.move(x0, y); await page.mouse.down();
-  for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + (1280 - 10 - x0) * i / 12, y);
-  await page.mouse.up(); await settled(page);
-  const s = await state(page);
-  assert.ok(s.work && s.workW >= 320, "Cluck's column >= 320 after a fully-right drag: " + JSON.stringify(s));
-  assert.ok(!s.gone && s.open, "the column and the sheet stay: " + JSON.stringify(s));
+await step("1280 diet: #qback closes the list, never Cluck", async () => {
+  const page = await open({ diet: true });
+  await page.click("#qlistBtn");
+  await page.waitForFunction(() => !document.querySelector("#qlist").hidden, null, { timeout: 3000 });
+  await page.evaluate(() => document.documentElement.classList.add("ios", "dock-bottom", "qnav-on"));   // the iOS Back button's CSS home
+  await cluckOpen(page);
+  await page.evaluate(() => { document.querySelector("#qback").style.display = "inline-grid"; });       // desktop harness: show the real iOS Back control
+  let s = await state(page);
+  assert.ok(s.open && s.list && s.qback, "Cluck and the list are open, #qback is up: " + JSON.stringify(s));
+  await page.evaluate(() => document.querySelector("#qback").click()); await settled(page);   // the handler's own click: no pointerdown layout shift
+  s = await state(page);
+  assert.ok(s.open && s.box && !s.gone, "#qback leaves Cluck open: " + JSON.stringify(s));
+  assert.equal(s.list, false, "#qback closed the list instead: " + JSON.stringify(s));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
+
+await step("1280 diet: the strip drawer's Escape closes the drawer, Cluck stays", async () => {
+  const page = await open();                                     // sugar first: the verdict drawer needs its chip
+  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.waitForFunction(() => { const d = document.querySelector(".vdrawer:not([hidden])"); return !!d && d.getClientRects().length > 0; }, null, { timeout: 5000 });
+  await page.evaluate(() => { document.cookie = "stem-mode=diet; Path=/; SameSite=Lax"; document.cookie = "stem-mode-v=2; Max-Age=31536000; Path=/; SameSite=Lax"; });   // the drawer is still up; Cluck re-opens as diet (perm false)
+  await cluckOpen(page);
+  let s = await state(page);
+  assert.ok(s.drawer && s.open, "drawer and diet Cluck both open: " + JSON.stringify(s));
+  assert.equal(s.modal, false, "desktop Cluck no longer owns Escape: " + JSON.stringify(s));
+  await page.keyboard.press("Escape"); await settled(page);
+  s = await state(page);
+  assert.equal(s.drawer, false, "Escape closed the strip drawer: " + JSON.stringify(s));
+  assert.ok(s.open && s.box && !s.gone, "Cluck stayed open: " + JSON.stringify(s));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+for (const width of [1280, 721]) {
+  await step(`${width} diet: the sash dragged fully right leaves Cluck >= 320px (no fold)`, async () => {
+    const page = await open({ diet: true, width });
+    await cluckOpen(page);
+    await dragRight(page, width);
+    const s = await state(page);
+    assert.ok(s.work && s.workW >= 320, `Cluck's column >= 320 after a fully-right drag: ${JSON.stringify(s)}`);
+    assert.ok(!s.gone && s.open, "the column and the sheet stay: " + JSON.stringify(s));
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
+}
 
 await browser.close(); srv.kill();
 console.log(failures ? `${failures} FAILED` : "cluck-noclose smoke: all ok");

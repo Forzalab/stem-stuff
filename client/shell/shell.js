@@ -790,7 +790,7 @@ const mtDef = k => k === "phone" ? 1 / 3 : 3 / 5;                               
    column under the floor (at 1280 the 3/5 anchor already leaves ~499, at 721 the floor caps the ratio at ~0.51 instead of 3/5). */
 const MT_CLUCK_MIN = 320;
 function mtMaxRatio(k = mtKind()) {
-  if (k !== "desk") return Math.max(...ANCH[k]);                                 // phones unchanged
+  if (k !== "desk" || sash.hidden) return Math.max(...ANCH[k]);                   // phones, and no sash on screen: no pixel clamp, no layout read
   const m = mainEl.getBoundingClientRect(), cs = getComputedStyle(mainEl), rs = getComputedStyle(root);
   const gap = (parseFloat(rs.getPropertyValue("--s6")) || 2) * (parseFloat(rs.fontSize) || 16);
   const avail = m.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - gap;   // the grid's 100% minus the sash

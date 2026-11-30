@@ -529,8 +529,8 @@ function wishPaint() {
     if (w && cl && cl.open && cl.tab === "explain" && !w.off && !(V7() && w.idle)) { if (bridge.origEl) clTab("steps", false); else clClose(); }   // (v7: the idle wish on a phone sheet is the pre-try box: the opener, the starter chip, the locked strip; it stays) the auto-open found nothing to explain (a press: the sheet says Cluck is off)
     window.stemCluckBtn?.sync(); return;
   }
-  const perm = clPerm();                                                   // V2: the permanent box is never "the way back": the chip stays (the strip tray's Ask Cluck, the verdict's See steps)
-  const off = perm ? false : bridge.sideMQ.matches ? w.open                       // desktop: while the sheet shows Cluck, "Hide" is noise (Tony, Oct 5: variant a); closed, it is the way back
+  const perm = clPerm();                                                   // V2: the permanent box is never "the way back": the chip stays (the strip tray's Ask Cluck, the verdict's See steps). NO-CLOSE: on desktop the chip never closes it either
+  const off = perm ? false : bridge.sideMQ.matches ? w.open                       // desktop: while the sheet shows Cluck the chip is noise (Tony, Oct 5: variant a); NO-CLOSE: the sheet cannot close, so the chip is no way back
     : !!bridge.origEl && w.started && !w.failed;                                   // phone + a snack: one way in, the "Compare with a similar solution" card (Tony, Oct 5, TODO C); "Explain my mistake" / "Try again" stay
   el.hidden = off;
   el.toggleAttribute("data-box", perm && !!w.open);                          // V2: what hiding #wish did to the spent preview (app.css), for the permanent box
@@ -560,7 +560,7 @@ function wishPaint() {
     else if (!w.started || w.failed) wishRetry(w);
     else if (btn.matches(".cue-ok") && w.key && w.key !== ckKey(w.code, S.tries.at(-1))) { clOpen("explain", ENTRY); clCompare(w); return; }   // right after a miss: the text explains the miss
     else if (perm && w.open) { clAskFocus(); return; }                      // the box is always open: the chip goes to its ask field
-    else if (w.open) { clClose(); return; }
+    else if (w.open) { if (bridge.sideMQ.matches) { clAskFocus(); return; } clClose(); return; }   // NO-CLOSE: a desktop chip never closes the sheet; it is not a way back (phones unchanged)
     clOpen("explain", btn.matches(".cl-cta") ? ".cl-peek .cl-cta" : ENTRY);
   });
   bridge.layoutFreeze();
@@ -758,10 +758,10 @@ function cluckToast() {
 }
 /* the student closes that remain: a tap on the dim, the phone X, phone Escape / iOS Back. NO-CLOSE (Tony Nov 30): on desktop
    none of them close the sheet or fold the column; the sheet leaves down first on a phone (UIP5), every programmatic close stays instant */
-function clUserClose(dismiss) {
+function clUserClose() {
   if (!cl || !cl.open || clPerm()) return;
-  if (dismiss === true && bridge.sideMQ.matches) return;                  // NO-CLOSE: desktop keeps the column (no X, no Escape close)
-  if (!bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose();
+  if (bridge.sideMQ.matches) return;                                      // NO-CLOSE: no desktop user path closes the sheet (dim, X, Escape, iOS Back, chip)
+  if (!bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose();
 }
 function clClose(force) {                                                  // force: clReset only (a new question empties the box, applyMT opens it again)
   if (!cl || !cl.open || (clPerm() && !force)) return;
@@ -802,15 +802,15 @@ function clEnter() {
   else if (!w.started || w.failed) wishRetry(w);
   else if (cueOk && w.key && w.key !== ckKey(w.code, S.tries.at(-1))) { clOpen("explain", ENTRY); clCompare(w); return true; }
   else if (clPerm() && w.open) { clAskFocus(); return true; }
-  else if (w.open) { clClose(); return true; }
+  else if (w.open) { if (bridge.sideMQ.matches) { clAskFocus(); return true; } clClose(); return true; }   // NO-CLOSE: a desktop entry never closes it
   clOpen("explain", ENTRY);
   return true;
 }
 window.stemCluckAsk = { state: clAvail, enter: clEnter };
 window.stemCluckOpen = () => !!cl && cl.open;
-window.stemCluckClose = () => clUserClose(false);                               // nav.js: the iOS Back button closes the sheet
+window.stemCluckClose = () => clUserClose(false);                               // nav.js: the phone iOS Back button closes the sheet; desktop is blocked (NO-CLOSE)
 window.stemClOpen = (tab, from, auto) => clOpen(tab, from, auto);   // lockhelp.js: "Open help panel"
-window.stemCluckModal = () => !!cl && cl.open && !cl.perm;                 // Cluck's sheet is in the way (toast yields; a phone Escape closes it): not the permanent box (BIG PLAN V1)
+window.stemCluckModal = () => !!cl && cl.open && !cl.perm && !bridge.sideMQ.matches;   // NO-CLOSE: Cluck never owns Escape / iOS Back / toasts on desktop; a phone sheet is still modal
 window.stemLayout = () => { if (S) bridge.layoutFreeze(); };                        // brainrot.js: the docked players folded / unfolded; the notes take the room in the same frame (W129 L4)
 window.stemIdleTap = () => {
   const w = wish;
