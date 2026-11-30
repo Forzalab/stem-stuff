@@ -30,27 +30,31 @@ async function step(name, fn) { try { await fn(); console.log("ok  ", name); } c
 const b = await launchBrowser(pw, { args: ["--no-sandbox"] });
 
 /* the stub player: answers the page's listening protocol; reports onStateChange 1 only on the test's test-play message, so a tile
-   cannot become video before the test says so. A 404 embed is served by the route and never speaks. */
-const stub = `<!doctype html><body style="margin:0;background:#14233a"><script>
+   cannot become video before the test says so. A dead embed (code) reports onError and is served as a 404; the page swaps it to the
+   same category's unused video, whose stub (code 0) can play. A dead stub never reports playing. */
+const stub = (code = 0) => `<!doctype html><body style="margin:0;background:#14233a"><script>
 const q = new URLSearchParams(location.search), id = location.pathname.split("/").pop(), origin = q.get("origin");
-let slot = 0;
+let slot = 0, told = false;
 const post = (event, info) => parent.postMessage(JSON.stringify({ event, info, id: slot, channel: "widget" }), origin);
 addEventListener("message", e => {
   let m; try { m = JSON.parse(e.data); } catch { return; }
   if (Number.isInteger(m.id)) slot = m.id;
   if (m.event === "listening") post("initialDelivery", {});
-  if (m.event === "test-play") { post("onStateChange", 1); fetch("/__playing/" + id); }
+  if (${code} && !told && m.event === "command" && m.func === "addEventListener" && m.args[0] === "onError") { told = true; post("onError", ${code}); }
+  if (!${code} && m.event === "test-play") { post("onStateChange", 1); fetch("/__playing/" + id); }
 });
 </script></body>`;
 
 const YT = "https://www.youtube-nocookie.com";
-const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [[x.repeat(10) + "1", `Video ${x}`, 0]]]);
-const dead = cats[0][1][0][0];
+const v = (id, short = 0) => [id, `Video ${id}`, short];
+const catOf = (cats, id) => cats.findIndex(([, vs]) => vs.some(x => x[0] === id));
+const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1")]]);
 
-/* one desktop page on the sugar question; dead = an embed id whose route is a 404. -> { c, page, playing } */
-async function open(deadId = null) {
+/* one desktop page on the sugar question; cats = the fixture CATS, deadCats = category indexes whose FIRST requested video is served as
+   a 404 stub that reports onError. -> { c, page, playing, seen } */
+async function open(cats, deadCats = new Set()) {
   const c = await b.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: "block", reducedMotion: "reduce" });
-  const playing = [];
+  const playing = [], seen = [], deadIds = new Set();
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
     const res = await r.fetch(), js = await res.text();
     const body = js.replace(/(\/\* list:start[^\n]*\n).*?(\n *\/\/ list:end)/s, (_, a, z) => `${a}  const CATS = ${JSON.stringify(cats)};${z}`);
@@ -60,9 +64,11 @@ async function open(deadId = null) {
   await c.route(/youtube|ytimg|googlevideo/, async r => {
     const u = new URL(r.request().url());
     if (u.origin === YT && u.pathname.startsWith("/embed/")) {
-      const id = u.pathname.split("/").pop();
-      if (id === deadId) return r.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>404</title><body>gone</body>" });
-      return r.fulfill({ contentType: "text/html", body: stub });
+      const id = u.pathname.split("/").pop(), cat = catOf(cats, id);
+      const dead = deadCats.has(cat) && (deadIds.has(id) || !seen.some(x => catOf(cats, x) === cat));
+      if (dead) deadIds.add(id);
+      seen.push(id);
+      return r.fulfill({ status: dead ? 404 : 200, contentType: "text/html", body: stub(dead ? 150 : 0) });
     }
     if (u.origin === YT && u.pathname.startsWith("/__playing/")) { playing.push(u.pathname.split("/").pop()); return r.fulfill({ body: "" }); }
     return r.abort();
@@ -75,9 +81,9 @@ async function open(deadId = null) {
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 120, downloadThroughput: 2 * 1024 * 1024 / 8, uploadThroughput: 1 * 1024 * 1024 / 8, connectionType: "cellular3g" });
   await page.goto(BASE + "/?slow=0#" + Q, { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#ans", { timeout: 20000 });
-  await page.waitForFunction(n => document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid").length === n, 8, { timeout: 20000 });
+  await page.waitForFunction(n => document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid").length === n, Math.min(8, cats.length), { timeout: 20000 });
   await settled(page, "#rot");
-  return { c, page, playing };
+  return { c, page, playing, seen };
 }
 const tiles = page => page.$$eval("#rot.docked .duo:not(.dupe) .vid", vs => vs.map(v => {
   const sk = v.querySelector(".sk"), f = v.querySelector("iframe"), r = v.getBoundingClientRect();
@@ -94,7 +100,7 @@ const NO_BLACK_WHITE = ["rgb(0, 0, 0)", "rgb(255, 255, 255)"];
 
 try {
   await step("throttled mount: all 8 tiles are preloaded (src, no lazy/data-src), portrait 9:16, splash auto-skeleton blocks; no spinner, no black/white box, no hole", async () => {
-    const { c, page } = await open();
+    const { c, page } = await open(cats);
     const st = await tiles(page);
     assert.equal(st.length, 8, "8 docked tiles");
     for (const [i, t] of st.entries()) {
@@ -114,7 +120,7 @@ try {
   });
 
   await step("after each tile's own player plays: every tile is the video, the skeleton is gone, and the XOR holds on every tile", async () => {
-    const { c, page, playing } = await open();
+    const { c, page, playing } = await open(cats);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "all skeleton before play");
     await play(page);
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
@@ -130,24 +136,36 @@ try {
     await c.close();
   });
 
-  await step("a tile whose embed 404s never plays: it stays skeleton (iframe hidden) while the other 7 become video", async () => {
-    const { c, page, playing } = await open(dead);
+  await step("a 404 tile is skeleton, then its same-category replacement plays", async () => {
+    const cats3 = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2", 1)]], ["B", [v("bbbbbbbbbb1"), v("bbbbbbbbbb2")]], ["C", [v("cccccccccc1"), v("cccccccccc2")]]];
+    const { c, page, playing, seen } = await open(cats3, new Set([0]));
+    const aIds = cats3[0][1].map(x => x[0]), aSeen = seen.filter(id => aIds.includes(id));
+    const deadId = aSeen[0], spare = aIds.find(id => id !== deadId);
+    await page.waitForFunction(d => [...document.querySelectorAll("#rot iframe")].every(f => !f.src.includes("/embed/" + d)), deadId, { timeout: 8000 });
+    await until(() => seen.includes(spare), "the replacement was requested");
+    const mid = await page.$$eval("#rot .vid", (vs, s) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + s)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, spare);
+    assert.deepEqual(mid, { state: "skeleton", video: false, sk: true }, "the tile is skeleton while the replacement loads");
+    await play(page);
+    await page.waitForFunction(s => [...document.querySelectorAll("#rot .vid")].some(v => v.querySelector("iframe").src.includes("/embed/" + s) && v.dataset.state === "video"), spare, { timeout: 12000 });
+    await until(() => new Set(playing).size === 3, "all 3 players reported playing");
+    const fin = await page.$$eval("#rot .vid", (vs, s) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + s)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, spare);
+    assert.deepEqual(fin, { state: "video", video: true, sk: false }, "the replacement plays as the video");
+    assert.equal([...new Set(seen)].filter(id => id === deadId).length, 1, `the 404 id was requested once: ${[...new Set(seen)]}`);
+    await c.close();
+  });
+
+  await step("a category with no spare stays skeleton", async () => {
+    const { c, page, playing, seen } = await open(cats, new Set([0]));
+    const deadId = cats[0][1][0][0];
+    await page.waitForTimeout(500);   // keep: quiet window — the dead slot's swap attempt has run
+    const d = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
+    assert.deepEqual(d, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton");
+    assert.equal(new Set(seen).size, 8, `only the 8 initial embeds: ${[...new Set(seen)]}`);
     await play(page);
     await page.waitForFunction(n => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].filter(v => v.dataset.state === "video").length === n, 7, { timeout: 12000 });
     await until(() => new Set(playing).size === 7, "the 7 good players reported playing");
-    await page.waitForTimeout(600);   // keep: quiet window — the asserts below prove the 404 tile never flips after the others are up
-    const st = await page.$$eval("#rot.docked .duo:not(.dupe) .vid", (vs, deadId) => vs.map(v => {
-      const f = v.querySelector("iframe"), sk = v.querySelector(".sk");
-      return { dead: f.src.includes("/embed/" + deadId), state: v.dataset.state, video: getComputedStyle(f).visibility !== "hidden",
-        sk: getComputedStyle(sk).display !== "none" && sk.getBoundingClientRect().width > 0 };
-    }), dead);
-    const d = st.find(t => t.dead), good = st.filter(t => !t.dead);
-    assert.ok(d, "the 404 tile is there");
-    assert.equal(d.state, "skeleton", "the 404 tile stays skeleton");
-    assert.equal(d.video, false, "the 404 tile's iframe stays hidden");
-    assert.ok(d.sk, "the 404 tile's skeleton stays visible");
-    assert.ok(good.every(t => t.state === "video" && t.video && !t.sk), "the other 7 are video, no skeleton");
-    assert.ok(!playing.includes(dead), "the 404 tile never reported playing");
+    const after = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
+    assert.deepEqual(after, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton while the other 7 play");
     await c.close();
   });
 } finally { await b.close(); srv.kill(); }

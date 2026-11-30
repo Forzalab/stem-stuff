@@ -30,7 +30,7 @@
    PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows (1+2+2+3 for 8, LAYOUT below). ALL players are preloaded at mount (no data-src,
    no loading="lazy", no IntersectionObserver loading). Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows. The tiles are YouTube iframes, not
    <video> elements, so there is no canplaythrough: the IFrame API's onStateChange 1 (playing) is the iframe equivalent of a video that can play through, and it is the switch. One state per tile:
-   skeleton XOR video, never both, never neither, never a black box. A player that errors / 404s stays skeleton: no swap, no black frame.
+   skeleton XOR video, never both, never neither, never a black box. A DEAD player shows the skeleton while its slot takes the category's next unused video (W105); if the category has none left, it stays skeleton.
    DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 torus creeps up 24 px/s by itself; it rests on hover, drag, focus, a hidden tab, stash, and prefers-reduced-motion (driftGo below).
    ICK5-NOROT (Tony Nov 18): width < 900px = none of it, no handle. Phones stay off for good (Tony Nov 20): the phone tab above is history. */
 (() => {
@@ -113,16 +113,18 @@
     if (f.matches(":hover") || Date.now() - lastTab < 800) return;               // the user chose the player
     if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); else f.blur();
   }, 0));
-  /* A player that reports an error keeps its skeleton (PR-E): the old W105 swap to an unused video is retired, so an errored tile never
-     turns into a different video and never shows a black frame. The player says so over postMessage (enablejsapi=1; origin= = it posts
-     to this page only; the Referer already carries the origin, so YouTube learns nothing new): the page sends {"event":"listening"} every
-     250 ms until the player answers, then asks for onError and onStateChange, the same protocol YouTube's www-widgetapi.js speaks,
-     without loading that script (one more script from YouTube, for 3 messages). onStateChange 1 = playing: that is PR-E's readiness gate;
-     until it arrives the tile is the auto-skeleton block. The tiles are YouTube iframes, not <video> elements, so there is no canplaythrough;
-     onStateChange 1 is the iframe equivalent. Error codes (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5
-     player, 100 removed / private, 101 + 150 embedding off; 153 no Referer. tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
-  const YT = "https://www.youtube-nocookie.com";
-  const slots = [];
+  /* W105 KEPT (owner, Nov 30): a player that reports a DEAD error shows the auto-skeleton while its slot takes its category's next unused
+     video; when the replacement reports playing, the tile shows that video. If the category has no unused video left (or the slot has burned
+     its 3 swaps), the tile stays skeleton: no black frame, no spinner. 153 is not swapped (no Referer: every video would fail the same).
+     The player says so over postMessage (enablejsapi=1; origin= = it posts to this page only; the Referer already carries the origin, so
+     YouTube learns nothing new): the page sends {"event":"listening"} every 250 ms until the player answers, then asks for onError and
+     onStateChange, the same protocol YouTube's www-widgetapi.js speaks, without loading that script (one more script from YouTube, for 3
+     messages). onStateChange 1 = playing: that is PR-E's readiness gate; until it arrives the tile is the auto-skeleton block. The tiles are
+     YouTube iframes, not <video> elements, so there is no canplaythrough; onStateChange 1 is the iframe equivalent. Error codes
+     (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding off.
+     tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
+  const YT = "https://www.youtube-nocookie.com", DEAD = [2, 5, 100, 101, 150], shown = new Set(VIDS.map(v => v[0]));
+  const slots = [], tl = [];   // tl[i]: tile i (its category, swap budget); its copies in the torus share it
   /* PR-E: one visual state per tile, the skeleton XOR the video (never both, never neither). */
   function setState(s, state) {
     const v = s.f.parentElement;
@@ -132,18 +134,28 @@
   }
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
-    const s = { f, say, t: 0, heard: false, failed: false, want: true, paused: false };
-    slots.push(s);
+    const T = tl[i] ??= { c: PICK[i], left: 3, slots: [] };
+    const s = { f, say, T, t: 0, heard: false, gone: false, want: true, paused: false };
+    T.slots.push(s); slots.push(s);
     f.addEventListener("load", () => {
-      clearInterval(s.t); s.heard = s.failed = false;
-      setState(s, "skeleton");   // a reload starts on the skeleton again
+      clearInterval(s.t); s.heard = s.gone = false;
+      setState(s, "skeleton");   // a reload (a swap) starts on the skeleton again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
     });
   }
+  function swap(s) {
+    const T = s.T, free = CATS[T.c][1].filter(v => !shown.has(v[0]));   // PR-E: the same category only; no cross-category borrow
+    if (!free.length || T.left < 1) return;
+    T.left--;
+    const [id, t, short] = any(free);
+    shown.add(id);
+    for (const o of T.slots) { o.gone = true; setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // every copy of the tile takes the new video at once
+  }
+  function setSrc(f, url) { f.src = url; }   // every iframe has a src at mount (PR-E), so a swap is a plain reload
   addEventListener("message", e => {
     const s = e.origin === YT && slots.find(x => x.f.contentWindow === e.source);
-    if (!s) return;
+    if (!s || s.gone) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event === "readyToListen") return s.say({ event: "listening" });   // www-widgetapi.js answers it the same way
     if (!s.heard) {
@@ -152,8 +164,8 @@
       s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
       if (!s.want) playing(s, false);
     }
-    if (m.event === "onStateChange" && m.info === 1 && !s.failed) setState(s, "video");   // playing: this tile's own player is ready
-    if (m.event === "onError") { s.failed = true; setState(s, "skeleton"); }   // an errored player stays skeleton
+    if (m.event === "onStateChange" && m.info === 1) setState(s, "video");   // playing: this tile's own player is ready
+    if (m.event === "onError") { setState(s, "skeleton"); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
   /* every preloaded tile plays (muted); the one pause is ICK5-NOROT, when the dock is hidden below 900. */
   function playing(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }

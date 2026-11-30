@@ -1,9 +1,10 @@
-// PR-E error behavior: the preloaded tiles are YouTube iframes; a player that reports onError (150, 153, etc.) keeps its auto-skeleton
-// block and is never swapped for another video (the old W105 swap is retired). Every slot is preloaded at mount. No request leaves for
-// YouTube: brainrot.js is served with a small fixture CATS block, and every youtube-nocookie /embed/<id> is a stub player that speaks the
-// IFrame API's postMessage protocol (the page sends {"event":"listening"} until it hears back, then a "command" addEventListener onError;
-// the player answers with {"event":"onError","info":<code>} posted to the embed URL's origin parameter, so a missing / wrong origin = no
-// message = red). The stub never reports playing, so a non-error tile also stays skeleton; the new skeleton smoke covers the playing switch.
+// W105 swap kept (owner, Nov 30): a dead player shows the auto-skeleton while its slot takes its category's next unused video; the
+// replacement shows when its player reports playing. If the category has no unused video left, the tile stays skeleton (no cross-category
+// borrow). Every slot is preloaded at mount. No request leaves for YouTube: brainrot.js is served with a small fixture CATS block, and every
+// youtube-nocookie /embed/<id> is a stub player that speaks the IFrame API's postMessage protocol (the page sends {"event":"listening"}
+// until it hears back, then a "command" addEventListener onError; the player answers with {"event":"onError","info":<code>} posted to the
+// embed URL's origin parameter, so a missing / wrong origin = no message = red). The stub never reports playing, so a swapped tile stays
+// skeleton in this test; the skeleton smoke covers the replacement's playing switch.
 // usage: node tests/brainrot.pw.mjs http://localhost:8812
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -76,29 +77,34 @@ await step("the embed asks for the JS API, for this page's origin only (enablejs
   await c.close();
 });
 
-await step("a video that can't be embedded (150) stays skeleton: no replacement is requested, the other slots stay", async () => {
+await step("a video that can't be embedded (150) is swapped for an unused one of the same category; the others stay", async () => {
   const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2", 1)]], ["B", [v("bbbbbbbbbb1"), v("bbbbbbbbbb2")]], ["C", [v("cccccccccc1"), v("cccccccccc2")]]];
   const first = new Map();                                              // the first id asked for in each category is dead
-  const { c, page, ids, seen, told } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
-  const at0 = await ids();
+  const { c, page, ids, seen, told, other } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
   await until(() => first.size >= 3 && told.length >= 3, "all 3 slots asked for their first video and reported 150");
-  await page.waitForTimeout(500);                                       // keep: quiet window — the asserts below prove no stray swap
-  assert.deepEqual(await ids(), at0, `a dead video was swapped: ${await ids()} (initial ${at0})`);
-  assert.equal(seen.length, 3, `a replacement was requested: ${seen}`);
-  assert.equal(await allSkeleton(page), true, "every errored tile stays skeleton");
+  await page.waitForFunction(dead => [...document.querySelectorAll("#rot iframe")].every(f => !dead.some(d => (f.src || f.dataset.src).includes("/embed/" + d))), [...first.values()], { timeout: 8000 });
+  const dead = [...first.values()], now = await ids();
+  assert.equal(dead.length, 3, `all 3 slots loaded: ${seen}`);
+  assert.deepEqual(now.filter(id => dead.includes(id)), [], `a dead video still shows: ${now} (dead ${dead})`);
+  assert.equal(new Set(now).size, 3, `no repeat: ${now}`);
+  assert.deepEqual(now.map(id => catOf(cats, id)).sort(), [0, 1, 2], "each slot stays in its category");
+  const a = now.find(id => id[0] === "a");
+  assert.equal(await page.$eval(`#rot iframe[src*="${a}"]`, f => [f.parentElement.classList.contains("short"), f.title].join("|")), `${a.endsWith("2")}|Video ${a}, muted`, "the new video's Short flag and title");
+  assert.deepEqual(other, [], "a request went to YouTube");
+  assert.equal(seen.length, 6, `3 initial + 3 same-category swaps: ${seen}`);
+  assert.equal(await allSkeleton(page), true, "the swapped tiles stay skeleton until the replacement plays");
   await c.close();
 });
 
-await step("a dead slot with a free video still stays skeleton: the free second video is never loaded", async () => {
-  const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2")]], ["B", [v("bbbbbbbbbb1"), v("bbbbbbbbbb2")]], ["C", [v("cccccccccc1"), v("cccccccccc2")]]];
-  const first = new Map();
-  const { c, page, ids, seen, told } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
+await step("its category used up: the tile stays skeleton; no other category is borrowed", async () => {
+  const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2")]], ["B", [v("bbbbbbbbbb1")]], ["C", [v("cccccccccc1")]]];
+  const { c, page, ids, seen, told } = await open(cats, id => (id[0] === "a" ? 0 : 101));
   const at0 = await ids();
-  await until(() => first.size >= 3 && told.length >= 3, "the 3 dead slots reported 150");
-  await page.waitForTimeout(500);
-  assert.deepEqual(await ids(), at0, "the dead ids stay; the free second videos are not loaded");
+  await until(() => told.length >= 2, "B and C reported 101");
+  await page.waitForTimeout(500);                                       // keep: quiet window — the asserts below prove no borrow
+  assert.deepEqual(await ids(), at0, `a dead slot borrowed another category: ${await ids()} (initial ${at0})`);
   assert.equal(seen.length, 3, `a replacement was requested: ${seen}`);
-  assert.equal(await allSkeleton(page), true, "the errored tiles stay skeleton");
+  assert.equal(await allSkeleton(page), true, "the dead tiles stay skeleton");
   await c.close();
 });
 
@@ -114,7 +120,7 @@ await step("153 (no Referer) also stays skeleton, with no replacement", async ()
   await c.close();
 });
 
-await step("8 categories, 5 slots (PR-E): all 5 are preloaded at mount; a dead one stays skeleton and no free video is loaded", async () => {
+await step("8 categories, 5 slots (PR-E): all 5 are preloaded at mount; a dead one is swapped for its category's unused video", async () => {
   const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1"), v(x.repeat(10) + "2")]]);
   const first = new Map();
   const { c, page, ids, seen, told } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
@@ -122,10 +128,12 @@ await step("8 categories, 5 slots (PR-E): all 5 are preloaded at mount; a dead o
   assert.equal(new Set(at0.map(id => catOf(cats, id))).size, 5, `5 slots, 5 categories: ${at0}`);
   assert.ok(await page.$$eval("#rot iframe", fs => fs.every(f => f.hasAttribute("src") && !f.hasAttribute("data-src"))), "all 5 slots have their src at mount");
   await until(() => first.size >= 5 && told.length >= 5, "all 5 slots load and report 150");
-  await page.waitForTimeout(500);                                       // keep: quiet window — the asserts below prove no swap
-  assert.deepEqual(await ids(), at0, `a dead video was swapped: ${await ids()} (initial ${at0})`);
-  assert.equal(seen.length, 5, `a replacement was requested: ${seen}`);
-  assert.equal(await allSkeleton(page), true, "the errored tiles stay skeleton");
+  await page.waitForFunction(dead => [...document.querySelectorAll("#rot iframe")].every(f => !dead.some(d => (f.src || f.dataset.src).includes("/embed/" + d))), [...first.values()], { timeout: 8000 });
+  const now = await ids();
+  assert.equal(new Set(now).size, 5, `no repeat across all 5: ${now} (asked ${seen})`);
+  assert.deepEqual(now.map(id => catOf(cats, id)), at0.map(id => catOf(cats, id)), "each slot stays in its category");
+  assert.equal(seen.length, 10, `5 initial + 5 same-category swaps: ${seen}`);
+  assert.equal(await allSkeleton(page), true, "the swapped tiles stay skeleton until the replacements play");
   await c.close();
 });
 
