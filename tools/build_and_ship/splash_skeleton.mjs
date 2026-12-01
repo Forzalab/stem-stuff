@@ -81,7 +81,7 @@ for (const [key, w, h, rot] of BUCKETS) {
     if (sh) {
       const R = sh.getBoundingClientRect();
       L.blocks = L.blocks.filter(k => {
-        if (k.kind === "control" && Math.abs(k.width - 149) < 2 && k.y < R.top) { Object.assign(k, { kind: "text", x: 1260 - 122, y: 95, width: 122, height: 13, radius: "4px" }); return true; }
+        if (k.kind === "control" && k.width > 140 && k.width < 165 && k.y < R.top) { Object.assign(k, { kind: "text", x: k.x, y: 95, width: 122, height: 13, radius: "4px" }); return true; }
         if (k.kind === "text" || k.kind === "control" || k.x < R.left - 1 || k.width < 80 || k.width > 210 || k.height > 110 || k.radius === "20px" || k.y > R.bottom) return true;
         const y1 = Math.max(k.y, R.top), y2 = Math.min(k.y + k.height, R.bottom); if (y2 - y1 < 8) return false; k.y = y1; k.height = y2 - y1; return true;
       });

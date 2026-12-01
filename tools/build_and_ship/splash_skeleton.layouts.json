@@ -1052,24 +1052,6 @@
    "height": 800,
    "blocks": [
     {
-     "x": 20.5,
-     "y": 16.4,
-     "width": 158.6,
-     "height": 50,
-     "radius": "20.4762px",
-     "kind": "control",
-     "tone": ""
-    },
-    {
-     "x": 1004.5,
-     "y": 81.2,
-     "width": 152.6,
-     "height": 44,
-     "radius": "0px",
-     "kind": "control",
-     "tone": ""
-    },
-    {
      "x": 122.9,
      "y": 93,
      "width": 20.5,
@@ -1085,6 +1067,24 @@
      "height": 20.5,
      "radius": "0px",
      "kind": "media",
+     "tone": ""
+    },
+    {
+     "x": 20.5,
+     "y": 95,
+     "width": 122,
+     "height": 13,
+     "radius": "4px",
+     "kind": "text",
+     "tone": ""
+    },
+    {
+     "x": 1004.5,
+     "y": 95,
+     "width": 122,
+     "height": 13,
+     "radius": "4px",
+     "kind": "text",
      "tone": ""
     },
     {
@@ -1107,7 +1107,7 @@
     },
     {
      "x": 756.5,
-     "y": 98.2,
+     "y": 98,
      "width": 400.6,
      "height": 712,
      "radius": "16px",
