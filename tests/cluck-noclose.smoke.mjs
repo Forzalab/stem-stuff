@@ -4,6 +4,8 @@
 //              the strip drawer's Escape closes the drawer while Cluck stays (the stale stemCluckModal signal).
 //   1280/721 diet: the sash dragged fully right leaves Cluck's column >= 320px; 721 is the JS floor (the test drops the CSS backstop in-page).
 //   1280->721 diet: a desktop resize with no drag re-applies the floor (Cluck >= 320); a full-left drag leaves the question >= 300px at both widths.
+//   390 diet: a finger drag to the top keeps the old 6% phone floor (the question tile never folds mid-drag).
+//   1280 diet first paint: --r is the 3/5 default (0.6) before any interaction; 721 with the CSS backstops has no sideways scroll.
 // Own serve.py + fixture bank.   node tests/cluck-noclose.smoke.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -37,8 +39,13 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function open({ diet = false, width = 1280 } = {}) {
+async function open({ diet = false, width = 1280, record = false, col = 0 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
+  if (col) await ctx.addInitScript(v => { addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--col", v + "px")); }, col);   // test page only: a narrow main
+  if (record) await ctx.addInitScript(() => { window.__rs = []; try {
+    new MutationObserver(() => { const v = document.documentElement.style.getPropertyValue("--r"); if (v && window.__rs.at(-1) !== v) window.__rs.push(v); })
+      .observe(document, { attributes: true, subtree: true, attributeFilter: ["style"] });
+  } catch { /* */ } });
   await ctx.addInitScript(() => { try {
     localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9");
     localStorage.setItem("stem-wish", JSON.stringify([0, 0, 0, 0, 0].map(() => Date.now())));   // the prefetch cap: a wrong answer keeps the chip, no /explain call
@@ -187,6 +194,51 @@ for (const width of [1280, 721]) {
     await page.context().close();
   });
 }
+
+/* round 5 (ask 5a): a phone finger drag to the top keeps the old 6% sliver; the question tile never folds mid-drag */
+await step("390 diet: a drag to the top keeps the question above 0 (phone floor 6%)", async () => {
+  const page = await open({ diet: true, width: 390 });
+  await page.waitForSelector("#padFab", { state: "visible", timeout: 5000 });
+  await page.click("#padFab");
+  await page.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 3000 });
+  await settled(page, "#work");
+  const b = await page.locator("#sash").boundingBox();
+  assert.ok(b && b.height > 0, "the sash is on screen: " + JSON.stringify(b));
+  const x = b.x + b.width / 2, y0 = b.y + b.height / 2;
+  await page.mouse.move(x, y0); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x, y0 + (6 - y0) * i / 12);
+  const mid = await page.evaluate(() => ({ h: document.querySelector("#freeze").getBoundingClientRect().height,
+    r: parseFloat(document.documentElement.style.getPropertyValue("--r")) }));
+  await page.mouse.up(); await settled(page);
+  assert.ok(mid.h > 0, "the question tile keeps height mid-drag: " + JSON.stringify(mid));
+  assert.ok(mid.r >= 0.06 - 1e-6, "the phone drag floor is 6%: " + JSON.stringify(mid));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+/* round 5 (ask 5b): the first --r ever written at 1280 is the 3/5 default; every width class is on before the clamp reads main.
+   --col is narrowed in the test page only: it makes the pre-side main (700) narrower than the side grid (1.7 x 700), the ordering bug's trigger */
+await step("1280 first paint: --r is the 3/5 default (0.6), no interaction", async () => {
+  const page = await open({ diet: true, record: true, col: 700 });
+  const s = await page.evaluate(() => ({ side: document.documentElement.classList.contains("side"), r: parseFloat(document.documentElement.style.getPropertyValue("--r")),
+    first: parseFloat((window.__rs || [])[0]) }));
+  assert.ok(s.side, "html.side is on at 1280: " + JSON.stringify(s));
+  assert.ok(Math.abs(s.first - 0.6) < 0.01, "the first paint is the 3/5 default: " + JSON.stringify(s));
+  assert.ok(Math.abs(s.r - 0.6) < 0.01, "the settled ratio is the 3/5 default: " + JSON.stringify(s));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+/* round 5 (ask 5c): the CSS backstops really fit at 721; 300 + 32 + 328 depends on main's padding and the scrollbar */
+await step("721 diet: the CSS backstops keep the page inside the window (no sideways scroll)", async () => {
+  const page = await open({ diet: true, width: 721 });
+  await cluckOpen(page);
+  await dragRight(page, 721);
+  const s = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  assert.ok(s.sw <= s.cw, `no horizontal overflow at 721: ${JSON.stringify(s)}`);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
 
 await browser.close(); srv.kill();
 console.log(failures ? `${failures} FAILED` : "cluck-noclose smoke: all ok");

@@ -791,8 +791,9 @@ const mtDef = k => k === "phone" ? 1 / 3 : 3 / 5;                               
 const MT_CLUCK_MIN = 320, MT_Q_MIN = 300;
 function mtAvail(k = mtKind()) {                                                   // the grid's 100% minus the sash; 0 = no sash on screen
   if (k !== "desk" || sash.hidden) return 0;
-  const m = mainEl.getBoundingClientRect(), cs = getComputedStyle(mainEl), rs = getComputedStyle(root);
-  const gap = (parseFloat(rs.getPropertyValue("--s6")) || 2) * (parseFloat(rs.fontSize) || 16);
+  const m = mainEl.getBoundingClientRect(), cs = getComputedStyle(mainEl);
+  /* the resolved middle track IS the sash, whatever --s6 is written in (rem, px or a calc); the sash's own width is the fallback */
+  const gap = parseFloat(cs.gridTemplateColumns.split(" ")[1]) || sash.offsetWidth || 0;
   return Math.max(0, m.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - gap);
 }
 function mtMaxRatio(k = mtKind()) {
@@ -827,10 +828,12 @@ function applyMT() {
   else if (bridge.mtForced) { bridge.mtOpen = false; bridge.mtForced = false; }
   const on = side || bridge.mtOpen;
   sash.hidden = !on;                                                          // set before the clamp reads it (one applyMT behind was the 1280->721 gap)
-  const r = dragR != null ? dragR : mtRatio(k);
+  /* every class that changes main's width goes on before the clamp reads it: mtAvail measures main (NO-CLOSE round 5; the first
+     paint measured the narrow non-side main and showed a wrong ratio until the next applyMT) */
   root.classList.toggle("side", side);
   padRule();
   root.classList.toggle("sugar", modeOf() === "sugar");                  // Cluck's world: sugar-only bits wear the AI skin (app.css)
+  const r = dragR != null ? dragR : mtRatio(k);
   root.classList.toggle("mt", bridge.mtOpen);
   dispatchEvent(new CustomEvent("stem:layers"));                              // nav.js: the iOS Back button
   const fit = bridge.mtOpen && mtFit && dragR == null;
@@ -1008,7 +1011,7 @@ sash.addEventListener("pointerdown", e => {
   const m = mainEl.getBoundingClientRect(), cs = getComputedStyle(mainEl), side = sideMQ.matches;
   const a = side ? m.left + parseFloat(cs.paddingLeft) : m.top + parseFloat(cs.paddingTop);
   const len = (side ? m.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : m.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) - 16;
-  mtDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, a, len, side, moved: false, rmin: mtMinRatio(), rmax: mtMaxRatio() };
+  mtDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, a, len, side, moved: false, rmin: side ? mtMinRatio() : 0.06, rmax: mtMaxRatio() };
   try { sash.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
 });
 sash.addEventListener("pointermove", e => {
