@@ -27,13 +27,15 @@
    BRAINROT-B2 (Tony, Nov 14, "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): docked v7 is 8 videos (all 8 categories, one each) in a
    full-width interlocked bento (LAYOUT below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap swaps the hero and the tapped tile's grid cells (CSS custom property only, no iframe move).
    Height budget: window = 40% of the column x --rot-dock-k (.62, Nov 22 "scale down size of brainrot" on desktop); Cluck sheet keeps its header + ask at 768.
-   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows (1+2+2+3 for 8, LAYOUT below). Only the 8 real tiles preload at mount (no data-src,
-   no loading="lazy", no IntersectionObserver loading): a torus wrap copy gets its player only after its original tile plays. Every player pauses while the dock is folded and plays again when it unfolds.
+   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows (1+2+2+3 for 8, LAYOUT below). All 8 tiles preload at mount (no data-src,
+   no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
+   the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one block; same iframe, same timestamp, no reload) and sideways motion is locked.
+   Every player pauses while the dock is folded and plays again when it unfolds.
    Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows; buffering (state 3) after the first play returns it to the skeleton until playing, and
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
    canplaythrough: the IFrame API's playing state is the iframe equivalent. One state per tile: skeleton XOR video, never both, never neither, never a black box. A DEAD player shows the skeleton while its
    slot takes the category's next unused video; an exhausted category borrows another category's unused video (W105); with no spare anywhere the tile stays skeleton.
-   DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 torus creeps up 12 px/s by itself (owner Nov 30: slower; was 24); it rests on hover, drag, focus, a hidden tab,
+   DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 window creeps up 12 px/s by itself (owner Nov 30: slower; was 24); it rests on hover, drag, focus, a hidden tab,
    stash, and prefers-reduced-motion (driftGo below).
    ICK5-NOROT (Tony Nov 18): width < 900px = none of it, no handle. Phones stay off for good (Tony Nov 20): the phone tab above is history. */
 (() => {
@@ -128,7 +130,7 @@
      (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding off.
      tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
   const YT = "https://www.youtube-nocookie.com", DEAD = [2, 5, 100, 101, 150], shown = new Set(VIDS.map(v => v[0]));
-  const slots = [], tl = [];   // tl[i]: tile i (its category, swap budget, current video); its torus copies share it
+  const slots = [], tl = [];   // tl[i]: tile i (its category, swap budget, current video); option 1: one slot per tile, no copies
   /* PR-E: one visual state per tile, the skeleton XOR the video (never both, never neither). */
   function setState(s, state) {
     const v = s.f.parentElement;
@@ -138,7 +140,7 @@
   }
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
-    const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2], copies: false };
+    const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
     const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, want: true, paused: false };
     T.slots.push(s); slots.push(s);
     f.addEventListener("load", () => {
@@ -158,25 +160,9 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // every loaded copy takes the new video at once
+    for (const o of T.slots) { o.gone = true; setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
-  function setSrc(f, url) { f.src = url; }   // a live iframe reloads; a torus copy not loaded yet takes T.id when it loads
-  /* a torus copy gets its own player only after its original tile plays (mount has 8 live players, not 32). */
-  function addFrame(v, i) {
-    if (v.querySelector("iframe")) return;
-    const T = tl[i]; if (!T) return;
-    const f = document.createElement("iframe");
-    f.src = src(T.id); f.title = `${T.title}, muted`;
-    f.allow = "autoplay; encrypted-media; picture-in-picture; compute-pressure";
-    f.referrerPolicy = "strict-origin-when-cross-origin"; f.tabIndex = -1;
-    v.classList.toggle("short", !!T.short); v.append(f);
-    const s = listen(f, i); s.want = shouldPlay();
-  }
-  function loadCopies(i) {
-    const T = tl[i]; if (!T || T.copies) return;
-    T.copies = true;
-    el.querySelectorAll(`.dupe .vid[data-k="${i}"]`).forEach(v => addFrame(v, i));
-  }
+  function setSrc(f, url) { f.src = url; }   // a live iframe reloads; only a dead-video swap (W105) changes src
   addEventListener("message", e => {
     const s = e.origin === YT && slots.find(x => x.f.contentWindow === e.source);
     if (!s || s.gone) return;
@@ -189,9 +175,9 @@
       if (!s.want) playing(s, false);
     }
     const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
-    if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; setState(s, "video"); loadCopies(s.i); }
+    if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; setState(s, "video"); }
     if (m.event === "onStateChange") {
-      if (m.info === 1) { s.played = true; setState(s, "video"); loadCopies(s.i); }   // playing: this tile's own player is ready
+      if (m.info === 1) { s.played = true; setState(s, "video"); }                   // playing: this tile's own player is ready
       else if (m.info === 3 && s.played) setState(s, "skeleton");                    // buffering after first play: back to the skeleton
       else if ((m.info === 0 || m.info === 2) && s.played) setState(s, "video");     // ended / paused: the loaded frame, not a skeleton
     }
@@ -207,34 +193,29 @@
   function playing(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
-  let el = null, duo = null, world = null, shelf = null, dupes = [], order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
+  let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
   const desk = () => innerWidth >= 720;
   const docked = () => root.classList.contains("side");                // side by side: its own slot above the notes
   let userMin = false;                                                   // the – button, the only way to fold it when docked
   /* shown by default, muted, playing; only you fold it (Tony, Oct 6: "must mute autoplay and shown by default, u can hide later").
      Gone: the fold while Cluck's sheet is open (Oct 5) and the fold under reduced motion, which made "Show" a dead click */
   const width = () => (desk() && !v7() ? 320 : 176);   // v7: the corner is two 84px 9:16 players + 8 gap, whatever the screen
-  /* one tile: its card, the shared auto-skeleton block, the Playing chip and (for the 8 real tiles) its iframe. PR-E: only the 8 real tiles
-     get an iframe at mount (no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
-     playing. A torus copy is the same shell with no iframe until its original plays. */
+  /* one tile: its card, the shared auto-skeleton block, the Playing chip and its iframe. PR-E: the 8 tiles are the only players, ever (option 1:
+     no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports playing. */
   const tileShell = (i, short) => `<div class="vid${short ? " short" : ""}" data-k="${i}" data-state="skeleton" aria-busy="true"><span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span><span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span>`;
   const vidHTML = ([id, t, short], i) => `${tileShell(i, short)}<iframe src="${src(id)}" title="${esc(t)}, muted" allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`;
-  const copyHTML = ([, , short], i) => `${tileShell(i, short)}</div>`;   // the 24 torus copies: skeleton only; addFrame() later
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
-    shelf = document.createElement("div"); shelf.className = "shelf";   // the dock's window (docked v7: a fixed height, the torus wraps inside it)
+    shelf = document.createElement("div"); shelf.className = "shelf";   // the dock's window (docked v7: a fixed height, the per-tile wrap inside it)
     duo = document.createElement("div"); duo.className = "duo";
     duo.innerHTML = VIDS.map((v, i) => vidHTML(v, i)).join("");
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
-    /* the torus (html.ui-v7 only): three more copies of the mosaic make a 2 x 2 world, so the window wraps on both axes. PR-E: a copy is
-       skeleton-only at mount; loadCopies() creates its player only after the original tile plays. The copies are hidden outside the dock. */
+    /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
     const lay = LAYOUT[VIDS.length] || LAYOUT[5];
-    dupes = v7() ? [1, 2, 3].map(() => { const d = document.createElement("div"); d.className = "duo dupe"; d.setAttribute("aria-hidden", "true");
-      d.innerHTML = VIDS.map((v, i) => copyHTML(v, i)).join(""); return d; }) : [];
     duo.querySelectorAll("iframe").forEach(listen);
-    for (const d of [duo, ...dupes]) { d.style.setProperty("--rows", lay[0]); d.style.setProperty("--cols", lay[1]); }
-    world = document.createElement("div"); world.className = "world"; world.append(duo, ...dupes);
+    duo.style.setProperty("--rows", lay[0]); duo.style.setProperty("--cols", lay[1]);
+    world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
     const hd = document.createElement("div"); hd.className = "rot-hd";      // docked only (app.css): the column's label row
@@ -244,7 +225,7 @@
     shelf.innerHTML = '<span class="fade l" aria-hidden="true"></span><span class="fade r" aria-hidden="true"></span>';
     shelf.prepend(world);
     const ends = () => { const x = duo.scrollLeft, max = duo.scrollWidth - duo.clientWidth; shelf.classList.toggle("at-start", x <= 1); shelf.classList.toggle("at-end", x >= max - 1); };
-    duo.addEventListener("scroll", ends, { passive: true }); addEventListener("resize", ends); new ResizeObserver(ends).observe(duo);
+    duo.addEventListener("scroll", ends, { passive: true }); addEventListener("resize", ends); new ResizeObserver(() => { ends(); measureTiles(); }).observe(duo);
     ends();
     el.append(hd, shelf, tab);                               // all stay put: moving an iframe reloads it, so stashing only hides the duo
     order = VIDS.map((_, i) => i); cells(); torusInput();
@@ -288,10 +269,10 @@
   function bigger(v) {
     const slot = order.indexOf(+v.dataset.k);
     if (slot < 1) return;
-    [order[0], order[slot]] = [order[slot], order[0]];   // the two trade cells; every copy follows, no iframe moves
-    cells(); tiles();
+    [order[0], order[slot]] = [order[slot], order[0]];   // the two trade cells; the iframe never moves
+    cells(); tiles(); measureTiles();   // the hero swap changes the tile tops: re-measure once (not per frame)
   }
-  /* order[slot] = the tile in that cell (slot 0 = the large one); every copy of a tile reads the same order */
+  /* order[slot] = the tile in that cell (slot 0 = the large one) */
   function cells() {
     const lay = LAYOUT[VIDS.length] || LAYOUT[5];
     el.querySelectorAll(".vid[data-k]").forEach(v => {
@@ -313,23 +294,54 @@
     for (const [r, , , cw] of lay[2]) spans[r - 1] = Math.max(spans[r - 1], cw);
     const hs = spans.map(s => Math.max(4, Math.round((s * col + (s - 1) * gap) * 16 / 9 / 4) * 4));
     const tpl = hs.map(h => h + "px").join(" ");
-    for (const d of [duo, ...dupes]) d.style.gridTemplateRows = tpl;
-    paint();   // the view starts at the top of the block: no test-shaped start offset
+    duo.style.gridTemplateRows = tpl;
+    measureTiles();   // the rows are set: re-measure the tile tops / heights, then paint (the view starts at the top of the block)
   }
-  /* the torus input (docked v7): the window is a 2 x 2 world of the mosaic (duo + three copies), moved by the offset mv.x / mv.y, wrapped to one block
-     (W x H), so going past an edge shows the opposite one. Wheel and touch / pointer drag move it (rAF, transform only); a fling coasts unless reduced motion.
-     The wheel is the one non-passive listener: it is the dock's own, and only while the pointer is over the dock (no page scroll there). The view starts
-     at the top of the block (mv = 0 / 0); the tests wheel a row into the window instead of the product starting offset. */
-  const mv = { x: 0, y: 0, vx: 0, vy: 0, raf: 0, coast: 0, drag: null, suppress: false };
+  /* the wrap input (docked v7): the window is the one mosaic (option 1: no copies), moved up by mv.y and wrapped to one block (H), so going past the
+     bottom shows the top again. Sideways motion is locked (mv.x stays 0: horizontal wheel / drag deltas are ignored). Wheel and touch / pointer drag move
+     it (rAF, transform only); a fling coasts unless reduced motion. The wheel is the one non-passive listener: it is the dock's own, and only while the
+     pointer is over the dock (no page scroll there). The view starts at the top of the block (mv = 0 / 0); the tests wheel a row into the window instead
+     of the product starting offset. */
+  const mv = { x: 0, y: 0, vy: 0, raf: 0, coast: 0, drag: null, suppress: false };
   const wrap = (v, m) => m > 0 ? ((v % m) + m) % m : 0;
-  function paint() {
-    mv.raf = 0; const r = duo.getBoundingClientRect();
-    world.style.transform = `translate3d(${-wrap(mv.x, r.width)}px, ${-wrap(mv.y, r.height)}px, 0)`;
+  /* PR-E OPTION 1: the block loops by PER-TILE wrap. A tile whose bottom left the window's top (tileTop - wy + tileH <= 0) is moved down one block
+     with its own transform; the iframe stays the same node, so it keeps playing (a transform never reloads it). Measured on mount, after fitRows / a
+     layout change / the hero swap and on resize; paint() only reads the cached tops and H, never the layout, so no frame pays for a measure. */
+  let H = 0, tileEls = [], tileTops = [], tileHs = [], wrapped = [], warnTall = false;
+  function measureTiles() {
+    if (!duo || !shelf || !torus() || !duo.offsetWidth || el.classList.contains("stashed")) return;
+    H = duo.offsetHeight;
+    tileEls = [...duo.querySelectorAll(".vid[data-k]")];
+    tileTops = tileEls.map(v => v.offsetTop); tileHs = tileEls.map(v => v.offsetHeight);
+    const tallest = Math.max(0, ...tileHs), win = shelf.clientHeight;
+    if (!warnTall && H && win && win >= H - tallest) {
+      warnTall = true;
+      console.warn(`brainrot: the dock window (${win}px) is not shorter than the block minus its tallest tile (${H - tallest}px); the per-tile wrap may show a gap`);
+    }
+    for (const v of tileEls) v.style.transform = "";   // the measured layout changed: drop any old wrap
+    wrapped = []; paint();
   }
-  function nudge(dx, dy) { mv.x += dx; mv.y += dy; if (!mv.raf) mv.raf = requestAnimationFrame(paint); }
-  function stopCoast() { cancelAnimationFrame(mv.coast); mv.coast = 0; mv.vx = mv.vy = 0; }
-  function coast() { mv.vx *= .92; mv.vy *= .92; nudge(mv.vx, mv.vy); mv.coast = Math.abs(mv.vx) + Math.abs(mv.vy) > .3 ? requestAnimationFrame(coast) : (driftGo(), 0); }
-  /* the drift (Tony, Nov 22: "the bento brainrot doesn't scroll automatically"): idle, the world creeps up by itself, DRIFT px a second, so the torus
+  function paint() {
+    mv.raf = 0;
+    const wy = wrap(mv.y, H);
+    world.style.transform = `translate3d(0, ${-wy}px, 0)`;
+    for (let i = 0; i < tileEls.length; i++) {
+      const up = H > 0 && tileTops[i] + tileHs[i] - wy <= 0;   // fully above the window's top: reappear below the last row
+      if (up === !!wrapped[i]) continue;
+      wrapped[i] = up;
+      tileEls[i].style.transform = up ? `translate3d(0, ${H}px, 0)` : "";
+    }
+  }
+  function nudge(dy) { mv.y += dy; if (!mv.raf) mv.raf = requestAnimationFrame(paint); }
+  function stopCoast() { cancelAnimationFrame(mv.coast); mv.coast = 0; mv.vy = 0; }
+  function coast() { mv.vy *= .92; nudge(mv.vy); mv.coast = Math.abs(mv.vy) > .3 ? requestAnimationFrame(coast) : (driftGo(), 0); }
+  /* leaving the dock: the corner's duo is a plain 2-up, so drop the window's transform and every tile wrap */
+  function unwrap() {
+    for (const v of tileEls) v.style.transform = "";
+    wrapped = [];
+    if (world) world.style.transform = "";
+  }
+  /* the drift (Tony, Nov 22: "the bento brainrot doesn't scroll automatically"): idle, the world creeps up by itself, DRIFT px a second, so the wrap
      shows every tile without a wheel. It rests while the pointer is over the dock, a pointer drag or a coast is on, focus is inside it, the tab is
      hidden, the dock is stashed / parked / not the v7 dock, and for good under prefers-reduced-motion. place() / the events below restart it.
      Owner Nov 30: slower scroll speed (12 px/s; was 24). */
@@ -339,7 +351,7 @@
   function driftStep(t) {
     driftRaf = 0;
     if (!drifting()) { driftT = 0; return; }
-    if (driftT) nudge(0, Math.min(t - driftT, 100) * DRIFT / 1000);   // a long gap (a throttled frame) never jumps
+    if (driftT) nudge(Math.min(t - driftT, 100) * DRIFT / 1000);   // a long gap (a throttled frame) never jumps
     driftT = t; driftRaf = requestAnimationFrame(driftStep);
   }
   function driftGo() { if (!driftRaf && drifting()) { driftT = 0; driftRaf = requestAnimationFrame(driftStep); } }
@@ -353,26 +365,26 @@
       if (!torus()) return;
       e.preventDefault(); stopCoast();
       const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-      nudge(e.deltaX * k, e.deltaY * k);
+      nudge(e.deltaY * k);   // sideways is locked (option 1): a horizontal wheel delta is ignored
     }, { passive: false });
     shelf.addEventListener("pointerdown", e => {
       mv.suppress = false;
       if (!torus() || e.button > 0) return;
-      stopCoast(); mv.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
+      stopCoast(); mv.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ly: e.clientY, moved: false };
     }, { passive: true });   // no capture yet: capturing at pointerdown retargets the click to the shelf, so a tap never reached the tile
     shelf.addEventListener("pointermove", e => {
       const d = mv.drag; if (!d || e.pointerId !== d.id) return;
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
       d.moved = true; try { shelf.setPointerCapture(e.pointerId); } catch { /* synthetic */ }   // a drag (not a tap) owns the pointer
-      const ex = e.clientX - d.lx, ey = e.clientY - d.ly; d.lx = e.clientX; d.ly = e.clientY;
-      nudge(-ex, -ey); mv.vx = .6 * mv.vx - .4 * ex; mv.vy = .6 * mv.vy - .4 * ey;
+      const ey = e.clientY - d.ly; d.ly = e.clientY;
+      nudge(-ey); mv.vy = .6 * mv.vy - .4 * ey;   // sideways is locked: only the vertical drag moves the world
     }, { passive: true });
     const release = e => {
       const d = mv.drag; if (!d || (e && e.pointerId !== d.id)) return;
       mv.drag = null;
       if (!d.moved) return;
       mv.suppress = true;   // the tap that ends a drag is not a tap on a tile
-      if (!RM.matches && Math.abs(mv.vx) + Math.abs(mv.vy) > 1) mv.coast = requestAnimationFrame(coast); else mv.vx = mv.vy = 0;
+      if (!RM.matches && Math.abs(mv.vy) > 1) mv.coast = requestAnimationFrame(coast); else mv.vy = 0;
     };
     shelf.addEventListener("pointerup", release, { passive: true }); shelf.addEventListener("pointercancel", release, { passive: true });
     shelf.addEventListener("click", e => { if (mv.suppress) { mv.suppress = false; e.stopPropagation(); e.preventDefault(); } }, true);
@@ -417,7 +429,7 @@
     const was = el.classList.contains("docked");
     el.classList.toggle("docked", dock);
     if (dock) { Object.assign(el.style, { left: "", right: "", top: "", bottom: "", transform: "" }); stashed = userMin; }
-    else if (was) stashed = userMin || innerHeight < 700;   // back to the floating corner's own rule (a short window: it would cover the page)
+    else if (was) { stashed = userMin || innerHeight < 700; unwrap(); }   // back to the floating corner's own rule (a short window: it would cover the page)
   }
   function place(animate) {
     if (!el) return;

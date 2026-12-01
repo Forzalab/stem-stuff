@@ -87,11 +87,11 @@ async function open(cats, deadCats = new Set(), autoCats = new Set()) {
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 120, downloadThroughput: 2 * 1024 * 1024 / 8, uploadThroughput: 1 * 1024 * 1024 / 8, connectionType: "cellular3g" });
   await page.goto(BASE + "/?slow=0#" + Q, { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#ans", { timeout: 20000 });
-  await page.waitForFunction(n => document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid").length === n, Math.min(8, cats.length), { timeout: 20000 });
+  await page.waitForFunction(n => document.querySelectorAll("#rot.docked .duo .vid").length === n, Math.min(8, cats.length), { timeout: 20000 });
   await settled(page, "#rot");
   return { c, page, playing, seen, told, paused, played };
 }
-const tiles = page => page.$$eval("#rot.docked .duo:not(.dupe) .vid", vs => vs.map(v => {
+const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
   const sk = v.querySelector(".sk"), f = v.querySelector("iframe"), r = v.getBoundingClientRect();
   const ss = sk && getComputedStyle(sk), fs = f && getComputedStyle(f);
   const block = sk && sk.querySelector(".auto-skeleton__block--media"), bs = block && getComputedStyle(block);
@@ -100,7 +100,7 @@ const tiles = page => page.$$eval("#rot.docked .duo:not(.dupe) .vid", vs => vs.m
     ratio: r.height / r.width, src: !!f?.getAttribute("src"), lazy: f?.getAttribute("loading"), dataSrc: f?.getAttribute("data-src"),
     spin: !!v.querySelector('[class*="spin" i], [class*="loader" i], [class*="throbber" i], [role="progressbar"]') };
 }));
-const rects = page => page.$$eval("#rot.docked .duo:not(.dupe) .vid", es => es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }));
+const rects = page => page.$$eval("#rot.docked .duo .vid", es => es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }));
 const play = page => page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-play" }), "https://www.youtube-nocookie.com"); } catch { /* 404 frame */ } }));
 const until = async (get, what, tries = 80) => { for (let i = 0; i < tries; i++) { if (get()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("never came: " + what); };
 const luminance = c => { const m = (c || "").match(/\d+(?:\.\d+)?/g); return m && m.length >= 3 ? (0.2126 * +m[0] + 0.7152 * +m[1] + 0.0722 * +m[2]) / 255 : null; };
@@ -121,7 +121,7 @@ try {
       assert.ok(t.src && !t.dataSrc && (!t.lazy || t.lazy === "eager"), `tile ${i} is preloaded at mount: src=${t.src} lazy=${t.lazy} data-src=${t.dataSrc}`);
       assert.equal(t.spin, false, `tile ${i} has no spinner`);
     }
-    const duo = await page.$eval("#rot.docked .duo:not(.dupe)", e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom }; });
+    const duo = await page.$eval("#rot.docked .duo", e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom }; });
     const vs = await rects(page);
     const hit = (x, y) => vs.filter(v => x >= v.x - 4.5 && x <= v.r + 4.5 && y >= v.y - 4.5 && y <= v.b + 4.5).length;
     for (let y = duo.y + 2; y < duo.b; y += 4) for (let x = duo.x + 2; x < duo.r; x += 4) assert.ok(hit(x, y) >= 1, `a hole in the bento at ${Math.round(x)},${Math.round(y)}`);
@@ -132,10 +132,9 @@ try {
     const { c, page, playing } = await open(cats);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "all skeleton before play");
     await play(page);
-    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
-    await page.waitForFunction(() => document.querySelectorAll("#rot iframe").length === 32, null, { timeout: 12000 });
-    assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 32, "the 24 wrap copies load only after their originals play");
+    assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still exactly the 8 players: the wrap adds no copies (option 1)");
     const st = await tiles(page);
     for (const [i, t] of st.entries()) {
       assert.equal(t.state, "video", `tile ${i} is video`);
@@ -173,7 +172,7 @@ try {
     assert.deepEqual(d, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton");
     assert.equal(new Set(seen).size, 8, `only the 8 initial embeds: ${[...new Set(seen)]}`);
     await play(page);
-    await page.waitForFunction(n => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].filter(v => v.dataset.state === "video").length === n, 7, { timeout: 12000 });
+    await page.waitForFunction(n => [...document.querySelectorAll("#rot.docked .duo .vid")].filter(v => v.dataset.state === "video").length === n, 7, { timeout: 12000 });
     await until(() => new Set(playing).size === 7, "the 7 good players reported playing");
     const after = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
     assert.deepEqual(after, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton while the other 7 play");
@@ -183,20 +182,20 @@ try {
   await step("buffering after play returns the tile to the skeleton until its player reports playing again", async () => {
     const { c, page, playing } = await open(cats);
     await play(page);
-    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     await page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-buffer" }), "https://www.youtube-nocookie.com"); } catch { /* */ } }));
-    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
     for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "skeleton", `tile ${i} buffers skeleton`); assert.ok(t.sk && !t.video, `tile ${i} skeleton visible, video hidden`); }
     await play(page);
-    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "video", `tile ${i} plays again`); assert.ok(!t.sk && t.video, `tile ${i} video visible, skeleton gone`); }
     await c.close();
   });
 
   await step("initialDelivery with playerState 1 shows the video without waiting for onStateChange", async () => {
     const { c, page } = await open([["A", [v("aaaaaaaaaa1")]]], new Set(), new Set([0]));
-    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     const st = await tiles(page);
     assert.equal(st.length, 1, "one tile");
     assert.equal(st[0].state, "video", "initialDelivery playerState 1 is playing");
@@ -207,7 +206,7 @@ try {
   await step("folding the dock pauses every player; the Show link plays them again", async () => {
     const { c, page, playing, paused, played } = await open(cats);
     await play(page);
-    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo:not(.dupe) .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     await page.evaluate(() => window.stemBrainrot.fold());
     await until(() => new Set(paused).size === 8, "all 8 primary players paused");

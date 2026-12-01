@@ -942,7 +942,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rot[hidden] { display: none; }
 .rot.snap { transition: transform .3s ease-out; }
 .rot .duo { position: relative; display: grid; gap: var(--s2); width: var(--w, 176px); }
-.rot .world { display: contents; }   /* the docked v7 torus's 2 x 2 world (below); otherwise the duo is laid out as it always was */
+.rot .world { display: contents; }   /* the docked v7 window's one-block world (below); everywhere else the duo is laid out as it always was */
 .rot.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }   /* still playing, out of sight */
 .rot .vid { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow-3); }
 .rot.drag .vid { box-shadow: var(--shadow-4); }
@@ -1035,16 +1035,15 @@ html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
 /* desktop dock (PR-E, Nov 30: "the brainrot video bento"): no box, the mosaic fills the whole notes column. Every tile is portrait 9:16, packed in
    full-width rows (brainrot.js LAYOUT: 1+2+2+3 for 8; --a = its grid-area) so there are no holes. Each tile's own player is preloaded at mount; the
    tile is a wireframe skeleton until that player reports playing, then the video (the state rules are at the file's brainrot corner block above).
-   The block is taller than the window and moves in it (the torus). */
+   The block is taller than the window and loops in it (per-tile vertical wrap, option 1). */
 /* the dock is a window onto the mosaic, 40% x --rot-dock-k (.62) of the notes column (about: column top 100 + foot 48 = 148px, the TOP-GAP band gone; 180px at least, 360px at most). The Cluck sheet takes the rest */
 html.ui-v7 .rot.docked { --rot-dock-k: .62; --rot-dock-h: clamp(calc(180px * var(--rot-dock-k)), calc((100dvh - 148px) * .4 * var(--rot-dock-k)), calc(360px * var(--rot-dock-k))); }   /* DOCK-SMALLER (Tony Nov 22, "on desktop, scale down size of brainrot"): --rot-dock-k = .62 scales the window (floor, fraction, ceiling): ~38% less tall, Cluck gets the rest */
-/* the torus (BRAINROT torus, Tony Nov 15): the window is fixed-height, the mosaic inside it is a 2 x 2 world of the same block (duo + three copies), moved by a transform.
-   The mask is a subtle fade at its top and bottom edge */
+/* the wrap (BRAINROT wrap, option 1, Tony Nov 30): the window is fixed-height, the one mosaic inside it (duo) is moved up by a transform; every tile whose bottom
+   left the window's top is translated down one block (brainrot.js paint), so the loop has no copies. The mask is a subtle fade at its top and bottom edge */
 html.ui-v7 .rot.docked .shelf { height: var(--rot-dock-h); overflow: hidden; overflow: clip; position: relative;   /* clip: nothing may scroll the window (scrollIntoView) */ touch-action: none; overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
 html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows; the tiles keep playing muted (NOROT is the only pause) */
-html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 200%; display: grid; grid-template-columns: 1fr 1fr; will-change: transform; }
-html.ui-v7 .rot:not(.docked) .dupe { display: none; }   /* the copies are for the docked window only */
+html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 100%; display: block; will-change: transform; }
 html.ui-v7.side #work.cl-on .rot.docked .vid { height: auto; }
 html.ui-v7 .rot.docked .shelf { container-type: inline-size; }
 html.ui-v7 .rot.docked .shelf .fade { display: none; }
