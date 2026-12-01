@@ -138,7 +138,7 @@ const growth = async (page, what) => { await put(page, MULTI); const g = await g
   });
   await step("06c typed text wrapped when narrow, window widened: the field refits to one line", async () => {
     await page.setViewportSize({ width: 900, height: 800 }); await nap(page, 400);
-    await put(page, "this question is typed on a narrow window and wraps"); const n = await geo(page); assert.ok(n.h > 60, `did not wrap at 900 (${n.h}px)`);
+    await put(page, "typed on a narrow window and wraps"); const n = await geo(page); assert.ok(n.h > 60, `did not wrap at 900 (${n.h}px)`);
     await page.setViewportSize({ width: 2133, height: 1200 }); await nap(page, 500);
     const w = await one(page, "widened with text"); await put(page, ""); await page.setViewportSize({ width: 1280, height: 800 }); await nap(page, 400);
     return `narrow h=${n.h.toFixed(0)} -> wide ${fmt(w)} || ` + await chk(page, "back 1280");
