@@ -858,7 +858,7 @@ function applyMT() {
   sash.setAttribute("aria-valuetext", anchorName(k, r));
   sash.setAttribute("aria-label", `Question size: ${anchorName(k, r)}. Tap for ${anchorName(k, nextDown(k, r))}`);
   if (on) layoutMT(); else mtCap = null;
-  if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) bridge.clClose();   // the box opens by itself; it leaves when the window or mode no longer has the column
+  if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) { if (sideMQ.matches) bridge.cl.perm = false; else bridge.clClose(); }   // NO-CLOSE (Tony Nov 30): desktop diet keeps the sheet as a normal open one, no close path; phones close. the box opens by itself; it leaves when the window or mode no longer has the column
   if (noteAt() && !noteAt().getClientRects().length) hideToast();               // its anchor just went away (q | a when the page closes)
   fabSync();
 }

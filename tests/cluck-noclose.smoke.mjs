@@ -1,5 +1,6 @@
 // NO-CLOSE smoke (Tony Nov 30): on desktop (html.side) NO user path closes Cluck's column, in sugar AND diet; phones unchanged.
 //   1280 sugar: no close control in the DOM (red-first); Escape is a guard (main already kept the sugar box open).
+//   1280 sugar -> diet: the mode flip through the code bar (DIET_<code>) keeps the sheet, the box and the column open.
 //   1280 diet:  no X / no return row; Escape keeps the sheet and the column; #qback (with the list open) closes the list, not Cluck;
 //              the strip drawer's Escape closes the drawer while Cluck stays (the stale stemCluckModal signal).
 //   1280/721 diet: the sash dragged fully right leaves Cluck's column >= 320px; 721 is the JS floor (the test drops the CSS backstop in-page).
@@ -105,6 +106,20 @@ await step("1280 sugar: no close control in the DOM (red); Escape stays (guard)"
   await page.keyboard.press("Escape"); await settled(page);
   const s = await state(page);
   assert.ok(s.open && s.box && s.work && s.workW > 0 && !s.gone, "Escape guard: Cluck and the column stay: " + JSON.stringify(s));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("1280 sugar -> diet: the mode flip keeps Cluck's sheet open", async () => {
+  const page = await open();
+  let s = await state(page);
+  assert.ok(s.side && s.open && s.box, "sugar: the sheet is open: " + JSON.stringify(s));
+  await page.evaluate(() => { document.querySelector("#code").value = "DIET_CALC1_NC1"; document.querySelector("#entry").requestSubmit(); });   // the app's own mode flip (the bar may be folded: no typing)
+  await settled(page);
+  await page.waitForFunction(() => document.cookie.includes("stem-mode=diet"), null, { timeout: 5000 });
+  await settled(page);
+  s = await state(page);
+  assert.ok(s.open && s.box && s.work, "diet flip: the sheet, the box and the column stay: " + JSON.stringify(s));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
