@@ -22,6 +22,7 @@ const FILE = { v: 20261022, problems: [
   { code: "PSY_T52", type: "proof", how: "Say it in your own words.", body: [{ type: "text", md: "Maya must pick a phone this week and has time to read about each one. Leo does not care and is tired. Both see the same ad. Predict who is moved more by strong facts and who by a famous star. Explain why." }],
     proof: { reference: "Maya is motivated and able, so she uses the central route. Leo is low in motivation and ability, so he uses the peripheral route.", must: ["central route for Maya", "peripheral route for Leo"], hint: "QUACK. Who is ready to think hard?" } },
   { code: "PSY_T53", type: "text", answer: "yes", accept: ["true"], how: "Type yes or no.", body: [{ type: "text", md: "Is the number 4 even?" }] },
+  { code: "PSY_T54", type: "num", title: "Cart rolling down a straight ramp", answer: "42", tol: 0.01, how: "Number only.", body: [{ type: "text", md: "A cart starts from rest and rolls down a 3.5 meter ramp." }] },
 ] };
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_TRIES: TRIES, STEM_TODAY: "2026-10-23" }, stdio: "ignore" });
 await serverUp(BASE);
@@ -172,8 +173,26 @@ try {
     await ph.page.waitForTimeout(250);   // keep: observation window; a wrong version moves it a task after focus
     const g = await geo(ph.page); assert.equal(g.parent, "problem", `focus moved the button (parent ${g.parent})`); assert.equal(g.inbox, false, "cb-inbox on a non-proof item");
   });
+  await step("390x844 L2: the phone still shows Ask Cluck (no side layout)", async () => {
+    const v = await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, box: b && b.getBoundingClientRect().width }; });
+    assert.equal(v.side, false, "390 unexpectedly has html.side"); assert.notEqual(v.display, "none", `390: Ask Cluck is hidden (display ${v.display})`); assert.ok(v.box > 0, `390: Ask Cluck box is ${v.box}px`);
+  });
   await ph.ctx.close();
-  const dk = await fresh(true, { width: 1280, height: 800 }); await card(dk.page, "1280"); await dk.ctx.close();
+  const dk = await fresh(true, { width: 1280, height: 800 });
+  await step("1280x800 L2: side layout hides Ask Cluck and the title reaches the card's inner right edge", async () => {
+    await go(dk.page, "PSY_T54");
+    const r = await dk.page.evaluate(() => {
+      const b = document.getElementById("cluckBtn"), p = document.getElementById("problem"), t = p && p.querySelector(".blocks > .qhead");
+      if (!b || !p || !t) return null;
+      const pcs = getComputedStyle(p), pr = p.getBoundingClientRect();
+      const innerR = pr.right - (parseFloat(pcs.paddingRight) || 0) - (parseFloat(pcs.borderRightWidth) || 0);
+      return { side: document.documentElement.classList.contains("side"), display: getComputedStyle(b).display, offsetParent: !!b.offsetParent, innerR, titleR: t.getBoundingClientRect().right, title: t.textContent.trim() };
+    });
+    assert.ok(r, "no #cluckBtn / #problem / .qhead"); assert.equal(r.side, true, "1280 is not in the side layout");
+    assert.ok(r.display === "none" || r.offsetParent === null, `1280: Ask Cluck is still visible (display ${r.display})`);
+    assert.ok(r.innerR - r.titleR <= 24, `1280: title right ${r.titleR} vs card inner right ${r.innerR} (${r.title})`);
+  });
+  await dk.ctx.close();
   await step("AC10: no ui-v7: the button does not exist or is not tangerine", async () => {
     const off = await fresh(false, { width: 1280, height: 800 });
     try { await off.page.waitForTimeout(300);   // keep: deferred cluckbtn.js mounts after load
