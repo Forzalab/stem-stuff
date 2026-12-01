@@ -63,7 +63,9 @@ def build(out):
         shutil.rmtree(out)
     for d, dirs, files in os.walk(ROOT):
         rel = os.path.relpath(d, ROOT)
-        dirs[:] = [x for x in dirs if not (x in SKIP_DIRS and rel == ".") and x not in ("node_modules", "__pycache__", ".git")]
+        # nothing whose name starts with "." at the repo root ships (.env*, .blast/, .pytest_cache/, ...)
+        dirs[:] = [x for x in dirs if not (rel == "." and (x in SKIP_DIRS or x.startswith(".")))
+                   and x not in ("node_modules", "__pycache__", ".git")]
         for f in files:
             if rel == "." and (f in SKIP_FILES or f.startswith(".") or f.endswith(".py")):   # dotfiles (.env*, .vercelignore); root *.py = server code, never ships
                 continue
