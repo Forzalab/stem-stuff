@@ -1,0 +1,81 @@
+---
+name: codemap-answer-ui
+description: The v7 answer surfaces (answer strip, typed fields, MC / pick-all bento tiles, verdict key, question card) with edges, change checklist and tests.
+type: codemap-area
+status: active
+verified: 2026-12-01 @ 57d2ec5
+aliases: [answer strip, bento, verdict key, qcard, IB-1..IB-7, MCX, typed field]
+up: ../CODEMAP.md
+---
+
+# answer-ui: strip, tiles, key, card (behind html.ui-v7)
+
+Purpose: the look and motion of answering; app.js builds the answer DOM and these files observe it (MutationObserver / drill:problem) and restyle or re-lay it.
+Non-goals: no grading or answer state ([drill](drill.md) app.js); no Cluck logic ([cluck](cluck.md)); nothing when `html.ui-v7` is off. Design rationale lives in CSS block comments and docs/design/, not here.
+
+## Files
+
+| path | owns | open when you touch |
+|---|---|---|
+| `client/answer/answer_strip/strip.js` | Answer strip: typed, MC, pick-all, multi-part. IB-2 key-press nudge (`[data-ib2]`), IB-3 THINKING ring (ib3Start / ib3Run / ib3Sync, transform-only WAAPI, input readOnly while `html.grading`), IB-4 VERDICT ring (ib4Sweep / ib4Sync / ib4Judge). | the answer strip, a typed field's key-press nudge, the thinking ring, the verdict ring |
+| `client/answer/answer_strip/strip.css` | Answer strip styles; IB blocks at the file foot (html.ui-v7): IB-1 static typed field, IB-2 focus + typing motion, IB-3 thinking ring, IB-4 verdict ring, IB-5 multi key column, IB-7 miss-hint gap, SINK well, HINT-UNDER `.phow`. Sizes are in the block comments. | strip look, typed-answer field look, multi key slot, focus lift, the thinking / verdict ring, the miss hint gap |
+| `client/answer/answer_strip/bento_feat.js` | bento4 pure (no DOM): classify each option (TOKEN/SHORT/WIDE/TALL/LONG) from probe measures -> shape prefs + hero weight. Smoke: `tools/audits/bento_feat_smoke.mjs`. | bento content class |
+| `client/answer/answer_strip/bento_cost.js` | bento4 pure (no DOM): ordered exact-cover top-K search + variety cost (W weights) + seeded pick; node cap + time guard; stacked fallback. Smoke: `tools/audits/bento4_smoke.mjs`. | bento layout search, tile shape / ambition tuning (W block) |
+| `client/answer/answer_strip/bento_fill.js` | PHONE-FILL pure (no DOM), <= 480px: tile weight from text length, linear-partition rows, 60-column spans, row-height stretch. | phone MC / pick-all justified rows |
+| `client/answer/answer_strip/bento.js` | MC + pick-all options behind `html.ui-v7`: FLOW layout (flowLayout / flowCols); `choice_style` from `.choices[data-cs]` picks `text` (textCols, 2 equal columns; `window.stemMcCols` forces 1..3) or `math` (flowCols). The older mosaic + phone-fill code is kept, unused. | MC / pick-all tile layout |
+| `client/answer/answer_strip/bento.css` | MC / pick-all option look under `html.ui-v7`: state by fill (no borders); `.fill` phone rows (section C); section E swiss tile; section F MCX-1 TEXT (equal tiles, words left) vs MATH (centred) keyed on `.choices[data-cs]`; MCX-4 pick-all same look. Sizes in rem (ZOOM-C). Smoke: `tests/mc-tile-type.smoke.mjs`. | MC option colours, tile look |
+| `client/answer/answer_strip/verdict-v7.css` | Verdict under `html.ui-v7`: the verdict slot is the Cluck button; §key = the ONE Check / Next key of every answer family (typed #ansGo, multi .send, MC / pick-all #mcGo, proof); its `<path>` morphs arrow -> spin -> cross / tick via CSS `d` (driven by app.js keyVerdict); §ick4-wrap = proof field `.pwrap > #ans[contenteditable]`. Anchors: §proof-v7 §ick4-wrap §verdict-morph §key §vmark. | verdict slot, joined row + Next, the Check key, key stages |
+| `client/answer/qcard/qcard.js` | Question card hero behind `html.ui-v7` (QCARD-SWISS v2): last sentence -> big title, ghost numeral, Twist chip to the meta row, ASK-PIN strip, anchor() = ANCHOR-BOTTOM, shortText() -> `.qshort`; §ghost-glass (glassDefs, scrims), §frost (one `.qfrost` sheet + lens()). | question card layout, title / setup split, the ask pin, the bottom anchor, the glass, the frost lens |
+| `client/answer/qcard/qcard.css` | Hero card look under `html.ui-v7`: Swiss grid (--qpad), ghost numeral, sticky ask strip, §ick5-tr = Ask Cluck squircle floated top right (--ick5-size knob), GAP-BAND. Anchors: §ick5-tr §ick4-squircle §fig-top §ghost-glass §frost. Smokes: `tests/ghost-glass.smoke.mjs`, `tests/cluck-raise.smoke.mjs`. | question card look, ghost numeral, the Ask Cluck squircle, the frost sheet |
+
+## Entry points
+- strip.js: MutationObserver on the answer DOM. bento.js: `drill:problem` + MutationObserver. qcard.js: `drill:problem` / `drill:bank` + MutationObservers.
+- Key look: verdict-v7.css §key; key logic: app.js keyVerdict / keyReset / keyBusy ([files/app.js.md](files/app.js.md)).
+
+## Edges out
+- bento.js -[calls]-> bento_feat.js:stemBentoFeat, bento_cost.js:stemBentoCost, bento_fill.js:stemBentoFill | window globals
+- bento_cost.js -[calls]-> bento_feat.js:stemBentoFeat
+- bento.js -[reads]-> DOM .choices[data-cs], event drill:problem
+- strip.js -[reads]-> html.grading, field verdict classes
+- qcard.js -[calls]-> titles.mjs | dynamic import
+- qcard.js -[reads]-> event drill:problem, drill:bank
+- qcard.css:§ick5-tr -[styles]-> cluckbtn.js button
+- verdict-v7.css:§key -[styles]-> app.js keys #ansGo, #mcGo, .send, .nx
+- *.css (this area) -[reads]-> app.css :root tokens `--ans-letter-*`, `--fs-*`, `--action*`, `--ink*`
+
+## Edges in (top cross-area; full list: `grep -rn -- "-> bento" codemap/`)
+- fx.js -[writes]-> html.ui-v7 | turns this area on
+- app.js -[writes]-> answer DOM, html.grading, field verdict classes, .choices[data-cs] (from bank field `choice_style`)
+- sw.js -[precaches]-> every file in this area
+- splash_skeleton.mjs -[reads]-> rendered card / bar / tile CSS
+
+## Tests
+- Closest PW: tests/mc-bento.pw.mjs, tests/strip-layers.pw.mjs, tests/strip-layers-mc.pw.mjs, tests/qcard.pw.mjs, tests/verdict-card.pw.mjs (characterization).
+- Smokes (lane tests/smokes.pw.mjs): inputbox-static, mc-tile-type, mc7, mc-align, ghost-glass, cluck-raise, verdict-draw, verdict-morph, key-moved-hint.
+- Closest unit: none in tests/; tools/audits/bento_feat_smoke.mjs + bento4_smoke.mjs (node).
+- Harness/Seam: bento_feat / bento_cost / bento_fill = pure node (globals, no DOM); the rest DOM -> PW. Seam: `window.stemMcCols`.
+- NOT COVERED: bento pure halves in CI (tests/run-all.sh names neither tools/audits smoke); the unused mosaic path.
+
+## Invariants
+- IB-3 / IB-4 rings move by transform only under a static mask; reduced motion = static ring.
+- With `html.ui-v7` off these files are inert (inputbox-static.smoke.mjs flag-off case).
+
+## Change checklist
+- Class or DOM shape app.js renders -> strip.js / bento.js / qcard.js observers + selectors here -> the closest PW above.
+- `choice_style` values -> app.js renderQuestion, bento.js, bento.css section F, tools/bank_tools/mc_style.py, SCHEMA.md -> mc-tile-type smoke.
+- Key geometry (60px / 44px) -> verdict-v7.css §key, strip.css IB-5 -> inputbox-static + mc-tile-type smokes.
+- Card / tile / bar CSS -> rerun tools/build_and_ship/splash_skeleton.mjs.
+- A token read here -> `node tools/operations/blast-radius.mjs --list`.
+
+## Traps
+- Tiles lay out wrong after a script reorder -> bento globals missing -> keep feat -> cost -> fill -> bento order in index.html.
+- `grep '== §ick12-key =='` finds nothing -> §ick12-key / §ib1-key / §ib5-key are names in notes, not anchors -> grep the selector instead.
+- A smoke fails only flag-off -> a v7 rule leaked outside `html.ui-v7` -> scope the selector.
+
+## Why
+- Unified answer input (IB-1..IB-7): Why -> brain:projects/calc/topics/inputbox-redesign.md (2026-11-24) [accepted]
+- One key for every answer type, shape-morphing stages: Why -> #769 (2026-11-26) [accepted]
+- Swiss type ratio card vs MC tiles: Why -> #762 (2026-11-26) [accepted]
+- v7 NO-BORDER / state by fill: Why -> brain:projects/calc/topics/ui-v7-decisions.md (2026-11-14) [accepted]
+- Desktop hides Ask Cluck on the card: Why -> #798 (2026-12-01) [accepted]
+- Unused mosaic code kept in bento.js: Why -> (unrecorded)

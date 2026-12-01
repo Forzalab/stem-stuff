@@ -1,0 +1,90 @@
+---
+name: codemap-figures-views
+description: What Cluck draws (graph.js figures, draw-in, figcheck, the figure language prototype) and the OpenUI Lang view renderer (views.js + shared/openui registry), with edges, blast radius and tests.
+type: codemap-area
+status: active
+verified: 2026-12-01 @ 57d2ec5
+aliases: [figures, graph.js, drawin, figcheck, OpenUI views, views.js, registry.json, library.json, figure language]
+up: ../CODEMAP.md
+---
+
+# figures-views: figures and reply views
+
+Purpose: the client half of what Cluck renders: graph blocks drawn as SVG (graph.js), checked (figcheck.js), drawn in (drawin.js), and ```openui fences rendered by views.js from shared/openui/.
+Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py in [server](server.md)); no reply stream or cache ([cluck](cluck.md)); no new reply format (OpenUI Lang only).
+
+## Files
+
+| path | owns | open when you touch |
+|---|---|---|
+| `client/cluck/figures/graph.js` | SVG renderer of graph blocks, `Graph.render(el, block)`: JSON prep, marks (surface, incline, poly), scene pre-pass (surfacesOf), label layout (mount, drawMarks), cartesian, circuit, network. Writes `data-tier` (FIG-DRAW-IN tier 0 frame, 1 shape, 2 detail), never the semantic `ly1/ly2/ly3` layer. Has a CODEMAP header. | a figure looks wrong: a mark, axis, circuit, network or label placement |
+| `client/cluck/figures/drawin.js` | FIG-DRAW-IN: pen-trace draw-in of a FRESH Cluck reply figure, `drawIn(root, { fresh }) -> { total, cancel }`: tiers 0 -> 3, timing rules, focus pull blur; pure `orderTier` + `timelineOf`; one figure animates once (`data-drawn`); reduced motion, hidden page, Steps anchor and the static `<img>` never animate; >60 marks = one fade. | a reply figure draws in wrong or must not animate; the tier table |
+| `client/cluck/figures/figcheck.js` | Figure invariants: checks a drawn figure and picks auto hues (`globalThis.FigCheck`). | figure rules, auto colours |
+| `client/cluck/figure_language/layout-core.mjs` | The streamed, constraint-checked figure language (prototype): parseStatement, createSession (DAG of points + shapes), overlap findings + push vectors, Layer/Union, ghosts, sceneSummary for the LLM, layoutView (labels). Plain ESM, no DOM. Has a CODEMAP header; § list in [files/layout-core.mjs.md](files/layout-core.mjs.md). | layout engine, figure placement rules, a parse or overlap finding, label placement |
+| `client/cluck/figure_language/layout-docs.mjs` | The figure language's LLM docs (progressive disclosure) + the built-in scenes of the Figure Lab mockup. | figure language docs or lab scenes |
+| `client/cluck/figures/formula-figs.js` | Small pictures for formula-sheet rows (`FormulaFigs`). | formula sheet figures |
+| `client/cluck/openui_views/views.js` | OpenUI Lang renderer in the browser: register / render / stream / mountView, class Session (per-statement paint + error boundary), drawGraph, drawGeometry, components View Head Text Table Graph Geometry Callout Answer Steps Hints Predict Reveal Doodle. Has a CODEMAP header. | a Cluck reply view renders wrong; add or change a view component |
+| `client/cluck/openui_views/views-lib.js` | Component list of the stem view library (from shared/openui/library.json). | add a view component |
+| `client/cluck/openui_views/views.css` | Styles of the views. | view look |
+| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. | view components |
+| `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages are in `archive/try/`. | views demo |
+
+graph.js sections (`grep -n '== §name ==' client/cluck/figures/graph.js`): §json-prep (numify, fnOf, prepMark, norm) · §marks (the S table: surface, incline, poly, seg, arc, circle, dim, rope; LAYER) · §scene-model (surfacesOf, inclines, forces) · §layout (mount, drawMarks, axisMinOf: label overlap / clip) · §axis-cross (crossesOf, crossPlan) · §figcheck (figModel, figFindings) · §degrade (degrade, figReport, niceStep, ticks) · §cartesian (cartesian, bars) · §circuit (circuitLayout, place, gateBody, pinStop, circuit) · §network (networkLayout, network) · §entry (prep, render).
+
+views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`): §dom-helpers (register, h, fill, rich, icon, button; no innerHTML) · §statements (splitStatements, rootIds, capError) · §session (Session, mountView, render, stream; Reveal patch merge) · §figure-marks (graphModel, drawGraph, geoModel, drawGeometry, sample, chips, table) · §l0 (View, Head, Text, Legend, Table with Tug / Flip fallbacks, Graph, Geometry) · §l1 (Callout, Answer) · §steps (litMarks, sayMap, texHue, texNode, Steps) · §hints · §predict-reveal · §doodle.
+
+## Entry points
+- `Graph.render(el, block)` (graph.js §entry); `drawIn(root, { fresh })` (drawin.js); `FigCheck.*` (figcheck.js).
+- views.js `mountView` / `render` / `stream` (§session); `createSession` (layout-core.mjs §session).
+
+## Edges out
+- graph.js -[calls]-> figcheck.js:FigCheck | figModel / figFindings; FigCheck.qmark is set by app.js from texfix.mjs
+- graph.js -[calls]-> telemetry.js:stemT | §degrade figReport
+- graph.js -[writes]-> DOM svg data-tier | read by drawin.js
+- drawin.js -[reads]-> DOM svg data-tier, data-drawn
+- views.js -[calls]-> openui-lang.mjs:createParser, mergeStatements | client/vendor (vendored lang-core)
+- views.js -[calls]-> texfix.mjs, figcheck.js, views-lib.js | imports
+- views-lib.js -[reads]-> shared/openui/library.json | JSON import
+- layout-core.mjs -[calls]-> figcheck.js, layout-docs.mjs
+- tools/client_generators/gen_views.py -[writes]-> shared/openui/library.json, views-lib list | from registry.json; edit the registry, never the JSON
+
+## Edges in (top cross-area; full list: `grep -rn -- "-> views.js" codemap/`)
+- cluck.js -[calls]-> views.js (dynamic import), drawin.js (import), graph.js:Graph.render
+- app.js, repair.js, welcome.js -[calls]-> graph.js:Graph.render | figures in questions and ladders
+- app.js -[calls]-> formula-figs.js:FormulaFigs, figcheck.js:FigCheck
+- minicluck.js -[calls]-> views.js | dynamic import (lab page only)
+- views_gate.py, oui.py -[reads]-> shared/openui/registry.json, library.json | the server gate ([server](server.md))
+- oui.py -[mirrors]-> openui-lang.mjs | Python port of lang-core 1.0.2
+- index.html -[loads]-> figcheck.js (module), graph.js, formula-figs.js; modulepreload views.js, drawin.js
+
+## Tests
+- Closest PW: tests/views.pw.mjs, tests/views-static.pw.mjs, tests/views-oui.pw.mjs (real serve.py + fake Claude), tests/livefig.pw.mjs, tests/axis-cross.pw.mjs, tests/geomarks.pw.mjs, tests/layers.pw.mjs, tests/figstream.pw.mjs. Smokes: fig-drawin, figcard.
+- Closest unit: tests/figcheck.test.mjs, tests/scene.test.mjs, tests/layout-core.test.mjs, tests/views.test.mjs, tests/views-render.test.mjs, tests/formula-figs.test.mjs, tests/openui.test.mjs, tests/layers.test.mjs.
+- Harness/Seam: figcheck / layout-core / drawin orderTier + timelineOf = pure node; views.js unit tests run on tests/views-dom.mjs (a tiny fake DOM, exactly the calls views.js makes); graph.js is reached by PW (axis-cross, geomarks, layers) and tests/livefig.test.mjs.
+- NOT COVERED: layout-core.mjs in a page (no importer outside tests and the docs generator).
+
+## Invariants
+- figcheck never mutates its input (tests/INVARIANTS.md I12).
+- Figures use palette hues + 3 shade layers only; auto-hue never green / red (CLAUDE.md figure amendment).
+- library.json is generated from registry.json (views-lib.js header).
+- A figure animates once; reduced motion never animates (drawin.js).
+
+## Change checklist
+- Component in registry.json -> rerun tools/client_generators/gen_views.py (library.json + views-lib), views.js component, oui.py / views_gate.py schema, shared/openui/prompt docs -> tests/views.test.mjs + tests/test_views_gate.py.
+- Graph block field -> graph.js §json-prep, SCHEMA.md "graph blocks", banks using it, serve.py livefig -> tests/livefig.test.mjs + tests/test_livefig.py.
+- `data-tier` values -> graph.js writers, drawin.js tier table, views.js drawGraph / drawGeometry -> fig-drawin smoke.
+- figcheck rules or auto hues -> graph.js, views.js, layout-core.mjs -> tests/figcheck.test.mjs + tests/scene.test.mjs.
+- Vendored openui-lang.mjs version -> oui.py port -> tests/openui-canon.mjs (1.0 conformance over the vendored lang-core) + tests/test_oui.py.
+
+## Traps
+- A layout-core.mjs change shows nowhere in the app -> it is a prototype no page loads -> test via tests/layout-core.test.mjs and labs.
+- `FigCheck` undefined in graph.js -> figcheck.js (module) moved after graph.js (defer) in index.html -> keep figcheck.js first.
+- library.json edit lost -> it is generated -> edit shared/openui/registry.json and rerun gen_views.py.
+
+## Why
+- OpenUI Lang = the one render standard: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
+- Palette hues + 3 layers, auto-hue: Why -> CLAUDE.md "Figure amendment" (2026-11-01) [accepted]
+- Steps with one anchor figure + lit parts: Why -> CLAUDE.md "Stepper amendment" (2026-11-08) · brain:projects/calc/topics/cluck-stepper-spec-2026-11-08.md [accepted]
+- FIG-DRAW-IN pen trace + focus pull: Why -> #751 (2026-11-26), #788 (2026-11-29) [accepted]
+- Figure error rubric: Why -> brain:projects/calc/topics/figure-rubric.md (2026-11-01) [accepted]
+- layout-core.mjs kept as an unwired prototype: Why -> (unrecorded)

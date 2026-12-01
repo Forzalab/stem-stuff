@@ -1,0 +1,106 @@
+---
+name: codemap-build-ci
+description: Build, ship, service worker, CI, tests, repo checks, hooks, generators, audits, labs, vendor and archive, with edges, blast radius and tests.
+type: codemap-area
+status: active
+verified: 2026-12-01 @ 57d2ec5
+aliases: [sw.js, precache, vercel, build_public, ship.sh, CI, tests.yml, run-all.sh, blast-radius, blast-scour, live-ok, codemap.py, hooks]
+up: ../CODEMAP.md
+---
+
+# build-ci: how code gets checked, built and shipped
+
+Purpose: tests/run-all.sh is the one test runner (local and CI, sharded by .github/workflows/tests.yml); tools/build_and_ship/ builds public/ and ships; sw.js precaches the shell; gates on top: live-ok, blast-scour, codemap map.
+Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-side guard logic (codemap-first.sh only forwards to it).
+
+## Files
+
+| path | owns | open when you touch |
+|---|---|---|
+| `sw.js` | Service worker: precache list BASE, cache rules, VERSION stamp. | a new root file must work offline; cache bugs |
+| `vercel.json` | Vercel routes (rewrites to api/index), function files (includeFiles), build command. | Vercel config |
+| `deploy.sh` | One-shot install and deploy by hand. | by-hand deploy |
+| `tools/build_and_ship/` | Build + ship the site (build_public.py, bundle.py, ship.sh, brain_banks.py, version.sh). | build, deploy |
+| `tools/build_and_ship/splash_skeleton.mjs` | SKELETON-SPLASH generator: measures the real v7 page per bucket (phone 390, tablet 768, desk 1280, desk+brainrot) with the vendored auto-skeleton core and rewrites the splash in index.html between the SK markers; writes splash_skeleton.layouts.json. Run when the card / bar / tile CSS changes. | the launch splash look, its buckets, its colours |
+| `client/vendor/auto-skeleton.js` | auto-skeleton core 0.1.1 @419cfad (MIT), build-time only: measure() + renderSkeleton() used by splash_skeleton.mjs; not loaded by the page. Do not edit. | never, unless re-vendoring |
+| `client/vendor/` | KaTeX, fonts, libs (openui-lang.mjs, marked, math.js, confetti). Do not edit. | never, unless updating a lib |
+| `tools/operations/` | Workflow + incident scripts (CI train batch.sh / ci-*.mjs, spend, prune). | CI, ops |
+| `tools/operations/ci-live-ok.sh` | VISUAL-PR GATE verdict of the `live-ok` job (a need of `all`): label nonvisual = pass, visual needs live-ok-tony, neither = fail; drafts and dependabot[bot] pass. Smoke: `tests/test_ci_all_job.py` (LiveOk). | the visual-PR gate, PR labels in CI |
+| `tools/operations/blast-radius.mjs` | BLAST-RADIUS pre-push check: the global tokens a diff changed (custom props on :root / html, root font-size) -> every spec / smoke that reads them or their old values -> runs that list. `--list`, `--list --json`, `BLAST_SKIP=1`, `--install` (pre-push hook), `--self-test`. | a global token change before push; the blast list; the pre-push hook |
+| `tools/operations/blast-scour.mjs` | BLAST-SCOUR gate: seeds from `blast-radius.mjs --list --json`, adds an LLM scour (OpenCode API, `OPENCODE_API_KEY`, `SCOUR_MODEL`) over the diff, keeps statuses in `.blast/pr-<N>.jsonl`; `--check` exits 1 on any open item. CI job `blast-scour` (a need of `all`; runs the base ref's copy; override label `scour-ok-tony`). | the blast-scour gate, `.blast/` JSONL, the OpenCode call |
+| `tools/repo_checks/` | Repo checks (move_inventory, codemap, mutants). | checks, refactor |
+| `tools/repo_checks/client_paths.py` | Static path checker: dangling import/src/href/url in client files. | dangling path, checks |
+| `tools/client_generators/` | Write app files (gen_views.py, rw_icons.py, split-app.mjs, gen_figure_docs.mjs, jargon.py). | generate, views |
+| `tools/benchmarks/` | Bench + replay scripts, jev-model.mjs. | bench, perf |
+| `tools/audits/` | UI screenshots + measures (button_audit, dogfood, splash_shots, bento galleries + smokes). | audit, UI |
+| `tests/` | All tests; run with tests/run-all.sh (--quick for the fast tier). | test or fixture |
+| `tests/smokes.pw.mjs` | CI lane that runs every `tests/*.smoke.mjs` in turn (each boots its own server). A new smoke joins CI by its name. | adding a feature smoke |
+| `tests/darkreader-lock.test.mjs` | Every served `.html` outside archive/, tests/, node_modules/ carries `<meta name="darkreader-lock">` and a dark `color-scheme`; walks the repo, so a new page is guarded. | a new served HTML page; Dark Reader repaints the site |
+| `tests/inputbox-static.smoke.mjs` | Soft-lift smoke of the typed answer: IB-1..IB-5 look, focus lift, thinking + verdict rings, multi key, typed letter, 390 + 1280, flag off; IB-7 miss hint gap; GAP-BAND step. | the typed-answer look or motion |
+| `.github/workflows/` | CI: tests.yml, box.yml, stress.yml, ship.yml (+ SHIP_MODE: auto-ship.yml, culprit.yml), prune.yml, spend.yml, flake-report.yml, jail.yml, retry.yml. | CI |
+| `.github/workflows/box.yml` | The tandem box (titodori-1) flake hunt: after a tests run on main, never gating, never in `all.needs`. | CI, flaky hunt |
+| `.claude/hooks/codemap-first.sh` | Repo CODEMAP-first gate: pipes the PreToolUse hook JSON to brain `scripts/w147-guard.sh` (E6) when present, else allows. Registered in `.claude/settings.json`. | the CODEMAP-first hook, Claude Code hook setup |
+| `client/labs/` | Design labs: standalone `*-lab.html` pages (login, mini, popover, repair, welcome, welcome-v7, draw-focus). | a lab page |
+| `archive/` | Old mockups, shots and prototype pages (`archive/design/`, `archive/try/`). Not shipped; kept for reference. | an old mockup or prototype |
+
+## Entry points
+- `tests/run-all.sh` (`--quick`, `--fast`, `--list`, `--plan B L`, `--affected <file>...`, `SPECS=...`); shard 1 of a full run also runs unittest, npm, batch and `codemap.py map`.
+- `.github/workflows/tests.yml` (plan -> block lanes -> all); `ship.yml` (demo | live, `ref=`); `vercel.json` buildCommand = build_public.py.
+
+## Edges out
+- sw.js -[precaches]-> index.html + every client script / style the page loads (BASE) | cache-first shell
+- build_public.py -[writes]-> public/, sw.js VERSION "stem-<PR>-<sha>" | skips server/, tests/, tools/, archive/, docs/, banks
+- ship.sh -[calls]-> brain_banks.py, tools/bank_tools/slips.py --strict, schema check, fig_png.mjs | bank + figure gates before deploy
+- vercel.json -[loads]-> api/index.py + includeFiles; -[hooks]-> no-cache on sw.js, version.json
+- tests.yml -[calls]-> tests/run-all.sh --plan / --quick / --affected, tools/operations/ci-select.mjs, ci-pipe.mjs, ci-ship.mjs, sleep-ratchet.mjs
+- run-all.sh -[calls]-> tools/repo_checks/codemap.py map, tests/handmaps/gen-auto.mjs (--affected)
+- blast-scour.mjs -[calls]-> blast-radius.mjs --list --json; OpenCode API; -[writes]-> .blast/pr-<N>.jsonl
+- blast-radius.mjs -[reads]-> the diff's :root / html custom props (app.css tokens) -> spec list
+- codemap-first.sh -[calls]-> brain scripts/w147-guard.sh (E6) | allows when the brain is absent
+- splash_skeleton.mjs -[writes]-> index.html between SK markers, splash_skeleton.layouts.json; -[calls]-> auto-skeleton.js
+- gen_views.py -[writes]-> shared/openui/library.json, views-lib list; split-app.mjs -[writes]-> app.js / cluck.js / shell.js split
+
+## Edges in (top cross-area; full list: `grep -rn -- "-> sw.js" codemap/`)
+- offline.js -[loads]-> sw.js | registration, update bar (update.pw.mjs)
+- every PR -[hooks]-> tests.yml, live-ok, blast-scour | `all` needs them
+- every agent tool call in this repo -[hooks]-> codemap-first.sh (PreToolUse)
+
+
+## Tests
+- Closest unit: tests/offline.test.mjs (sw.js routing), tests/run-all.test.mjs, tests/handmaps.test.mjs, tests/ci-*.test.mjs, tests/test_ci_all_job.py, tests/test_vercel.py, tests/test_ship.py, tests/test_bundle.py, tests/test_codemap_fix.py, tests/test_client_paths.py, tests/darkreader-lock.test.mjs, tests/lint-tags.test.mjs.
+- Closest PW: tests/update.pw.mjs (new SW version bar), tests/splash.pw.mjs.
+- Slow invariants: `node --test tests/invariants.slow.mjs`.
+- Harness/Seam: node / python / bash scripts with fixture repos or `--self-test` (blast-radius; blast-scour with a fake API reply).
+- NOT COVERED: build_public.py names tests/test_build_public.py, which is not in tests/; client fetch path vs route (I9).
+
+## Invariants
+- Every index.html script (and what it imports) is in sw.js BASE (tests/INVARIANTS.md I5).
+- Every .pw spec has a weight() line and runs exactly once across shards (I7); tags match the code (I8).
+- An unmapped file never selects fewer tests than its whole pipe (I1); index.html and sw.js select ALL layout units (I4).
+- Every PR carries `visual` or `nonvisual`; a visual PR needs `live-ok-tony` (live-ok job).
+- Every code file has a CODEMAP row; CI runs `codemap.py map` check-only.
+
+## Change checklist
+- New page script -> sw.js BASE, index.html, CODEMAP row -> tests/invariants.slow.mjs, tests/rails/side-artifacts.mjs.
+- New served .html -> darkreader meta + color-scheme -> tests/darkreader-lock.test.mjs.
+- New spec -> weight() + tags in run-all.sh -> `bash tests/run-all.sh --list`, tests/lint-tags.test.mjs; a new smoke joins smokes.pw.mjs by name.
+- run-all.sh flag -> tests.yml callers -> tests/run-all.test.mjs, tests/invariants.slow.mjs (I6).
+- vercel.json includeFiles -> every lazily imported server module -> tests/test_vercel.py.
+- A job in `all.needs` -> tools/operations/ci-all-verdict.sh -> tests/test_ci_all_job.py.
+- A file moved / added / removed -> `python3 tools/repo_checks/codemap.py fix`, fill TODO rows -> `codemap.py map` = PASS.
+
+## Traps
+- auto.tsv edits vanish -> tests/handmaps/auto.tsv is regenerated on every `--affected` and gitignored -> edit hand.tsv.
+- A blast-scour.mjs fix does not apply to its own PR -> CI runs the base ref's copy -> expect the effect after merge.
+- Deploy shows the old page -> sw.js shell is cache-first -> check the VERSION stamp (build_public.py) and the update bar.
+
+## Why
+- CI architecture (shards, lanes, plan): Why -> brain:projects/calc/topics/ci-arch-plan-2026-11-16.md (2026-11-16) [accepted]
+- Vercel + service worker + offline: Why -> brain:projects/calc/topics/stem-stuff-vercel.md (#34) [accepted]
+- Live-site screenshots as the UI acceptance bar: Why -> #779 (2026-11-27) [accepted]
+- live-ok visual-PR gate: Why -> #780 (2026-11-27) [accepted]
+- blast-radius pre-push + flake report: Why -> #789 (2026-11-28) · brain:projects/calc/topics/flake-review.md (2026-11-28) [accepted]
+- blast-scour LLM gate: Why -> #790 (2026-11-29) · brain:projects/calc/topics/blast-scour-gate-spec.md (2026-11-28) [accepted]
+- Dark Reader opt-out + CI guard: Why -> #791 (2026-11-29) [accepted]
+- CODEMAP + codemap.py fix / map: Why -> brain:projects/calc/topics/codemap-fix.md (2026-11-11) [accepted]
+- Test picker `--affected` + hand map: Why -> (unrecorded)
