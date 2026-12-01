@@ -2,6 +2,7 @@
 //   empty field   = one line (height <= 50px) and the placeholder line's centre within 2px of the send button's centre;
 //   one typed line = the same for the caret line; many lines grow the field, clearing it (any way) shrinks it back to one line.
 // Each state prints one line: ok/FAIL + the numbers (h = field height, d = line centre minus button centre, px).
+// L2 (Tony Nov 30): on desktop the side layout keeps Cluck's column open and hides #cluckBtn, so open() asks through window.stemCluckAsk.enter() (what a button press did).
 // Own serve.py + an uploaded bank; /explain and /chat are stubbed (no LLM).   node tests/ask-align.smoke.mjs [port] [shots dir]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -58,7 +59,7 @@ async function open(vp, o = {}) {
   await page.click("#ans"); await page.keyboard.type("7"); await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 }); await page.waitForTimeout(1000);
   if (phone) await page.evaluate(() => window.stemClOpen("explain", null));
-  else await page.click("#cluckBtn", { force: true });
+  else await page.evaluate(() => window.stemCluckAsk.enter());   // L2: desktop hides #cluckBtn (Cluck's column is already there); enter() is the action a button press ran
   await page.waitForSelector(TA, { state: "visible", timeout: 8000 });
   await page.waitForFunction(sel => { const t = document.querySelector(sel); return !!t && !t.disabled; }, TA, { timeout: 10000 });
   await settled(page, "#cluck");
