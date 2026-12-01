@@ -290,15 +290,15 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     assert.equal(await page.getAttribute("#sash", "role"), "separator");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/flow-desktop-1440.png` });
   });
-  await step("1440 the divider: tap = next (default 3/5 -> 1/2 -> 1/3 -> strip -> 3/5), double-click = 1/2, a drag snaps; never the pad under the problem", async () => {
+  await step("1440 the divider: tap = next (default 3/5 -> 1/2 -> 1/3 -> 3/5, never a strip: NO-CLOSE), double-click = 1/2, a drag snaps; never the pad under the problem", async () => {
     const { vtN, vtDone } = await vtHook(page);
     const tap = async () => { const n0 = await vtN(); await page.locator("#sash").click(); await vtDone(n0); };
     let g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) * 3 / 5) < 2, `default 3/5 (${g.fW})`);   // Tony, Nov 22 21:08: question + answer 3 : brainrot + Cluck 2
     await tap(); g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) / 2) < 2, `1/2 (${g.fW})`);
     await tap(); g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) / 3) < 2, `1/3 (${g.fW})`);
-    await tap(); assert.ok(await page.locator("#pstrip").isVisible(), "strip"); assert.equal(Math.round((await page.locator("#pstrip").boundingBox()).width), 52);
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#pstrip span")).writingMode), "vertical-rl");
+    assert.ok(await page.locator("#pstrip").isHidden(), "no strip at 1/3 (NO-CLOSE)");
     await tap(); g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) * 3 / 5) < 2, `3/5 (${g.fW})`);
+    assert.ok(await page.locator("#pstrip").isHidden(), "no strip at 3/5");
     const n1 = await vtN();
     await page.locator("#sash").dblclick(); await vtDone(n1); g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) / 2) < 2, `dblclick 1/2 (${g.fW})`);
     const s = await page.locator("#sash").boundingBox(), y = s.y + 200;
@@ -307,10 +307,8 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) / 3) < 2, `drag snapped to 1/3 (${g.fW})`);
     assert.ok(g.wL > g.fR, "pad right of the problem"); assert.ok(g.wT < g.qB, "pad not under the problem");
     assert.ok(await page.locator("#mtMode").isHidden(), "no q | a switch side by side (both are on screen)");
-    await tap();
-    assert.ok(await page.locator("#pstrip").isVisible(), "1/3 -> strip");
-    const n3 = await vtN(); await page.locator("#pstrip").click(); await vtDone(n3);
-    g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) / 3) < 2, `strip tap brings the problem back (${g.fW})`);
+    await tap(); g = await geo(); assert.ok(Math.abs(g.fW - (g.inner - 32) * 3 / 5) < 2, `1/3 -> 3/5, no strip (${g.fW})`);
+    assert.ok(await page.locator("#pstrip").isHidden(), "#pstrip stays hidden at every stop");
   });
   await step("1440 no keyboard shortcuts are shown or documented for the divider", async () => {
     const t = await page.evaluate(() => [...document.querySelectorAll("#sash, #mtMode, #pstrip")].map(e => (e.title || "") + (e.getAttribute("aria-keyshortcuts") || "")).join(""));

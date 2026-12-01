@@ -136,7 +136,9 @@ try {
   for (const right of [true, false]) await step(`1366: flag on: ${right ? "right" : "wrong"}: the one Ask Cluck button on the card opens Cluck`, async () => {
     const page = await judge(1366, "v7", right);
     try {
-      await page.locator("#cluckBtn").click();
+      const h = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, offset: !!(b && b.offsetParent) }; });
+      assert.ok(h.side && h.display === "none" && !h.offset, "1366 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(h));
+      await page.evaluate(() => window.stemCluckAsk.enter());   // L2: the hidden #cluckBtn's press action; Cluck's column is already there
       await page.waitForFunction(() => { const c = document.querySelector("#cluck"); return c && !c.hidden && c.getClientRects().length > 0; }, null, { timeout: 8000 });
     } finally { await page.context().close(); }
   });

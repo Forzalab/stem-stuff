@@ -70,7 +70,7 @@ const form = page => page.evaluate(sel => { const f = document.querySelector(sel
 const wrongTry = async (page, w) => {
   await page.click("#ans"); await page.keyboard.type("7"); await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 });
-  if (w < 500) await page.evaluate(() => window.stemClOpen("explain", null)); else await page.click("#cluckBtn", { force: true });
+  if (w < 500) await page.evaluate(() => window.stemClOpen("explain", null)); else await page.evaluate(() => window.stemCluckAsk.enter());   // L2: desktop hides #cluckBtn (Cluck's column is already there); enter() is the action a button press ran
   await page.waitForFunction(sel => { const f = document.querySelector(sel), t = f && f.querySelector("textarea"); return !!t && !t.disabled && !f.classList.contains("locked") && !f.classList.contains("opening") && !f.classList.contains("sweep"); }, FORM, { timeout: 12000 });
   await page.waitForTimeout(700); // keep: the unlock spring (44 -> 56) and the glass re-applied at the new size settle
 };
@@ -88,7 +88,13 @@ for (const w of [390, 1280]) {
     const page = await open(w);
     try {
       const b = await btn(page); assert.equal(b.why, "", "a note: " + b.why); assert.equal(b.label, "Ask Cluck");
-      await page.click("#cluckBtn"); await page.waitForSelector(FORM, { state: "visible", timeout: 8000 }); await settled(page, "#cluck");
+      if (w < 500) await page.click("#cluckBtn");   // L2: phones keep the press
+      else {
+        const h = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, offset: !!(b && b.offsetParent) }; });
+        assert.ok(h.side && h.display === "none" && !h.offset, "desktop (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(h));
+        await page.evaluate(() => window.stemCluckAsk.enter());   // L2: enter() is the action a button press ran (Cluck's column is already there)
+      }
+      await page.waitForSelector(FORM, { state: "visible", timeout: 8000 }); await settled(page, "#cluck");
       const f = await form(page); assert.ok(f.locked, "the bar is not locked"); assert.equal(f.txt, "Available after your first try.");
       assert.ok(f.inL <= 13 && f.inR <= 13 && Math.abs(f.inL - f.inR) <= 1.5, "the locked strip is inset " + f.inL + " / " + f.inR + " from the panel sides");   // Tony Nov 28: nearly the panel's full width
       assert.ok(Math.abs(f.h - 44) <= 1.5, "strip height " + f.h); assert.ok(Math.abs(f.rad - (w >= 720 ? Math.max(12, f.col - 12) : 14)) <= .5, "strip radius " + f.rad + " column " + f.col)   // desktop side column: concentric = the column radius (--r-card, 25) - the 12 inset, floor 12 (ask-glass.css --ask-r); assert.equal(f.disabled, true, "the field is not disabled");

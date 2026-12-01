@@ -94,6 +94,7 @@ wallclock_skipped() {   # 0 = skip this unit (a part skips with its base): hoste
 units() {   # every schedulable name: a spec's parts if it has any, else the spec
   local f n p
   for f in tests/*.pw.mjs; do n="$(basename "$f" .pw.mjs)"; wallclock_skipped "$n" && continue; p="$(parts_of "$n")"; if [ -n "$p" ]; then echo "$p"; else echo "$n"; fi; done
+  echo noclose   # the NO-CLOSE smoke (tests/cluck-noclose.smoke.mjs) is not a .pw spec; scheduled like one
 }
 plan_units() {   # --plan with SPECS deals exactly that subset; unset/empty = every unit (I6)
   if [ "$plan_subset" -eq 1 ]; then printf '%s\n' $SPECS; else units; fi
@@ -197,6 +198,7 @@ weight() {
     geomarks) echo 12 ;;  # wgeo U1: + the ramp contact check on chromium/firefox/webkit at 1440 + 390; U3: + labels at 1440/390/360 (graph.js + Geometry); local run ~12.5 s (CI has chromium only: ~5 s)
     reveal-box) echo 12 ;;   # W114f: own server, 4 pages (390 + 1280, right + out), local run ~12 s
     cluck-permanent@desk) echo 30 ;; cluck-permanent@phone) echo 8 ;; cluck-v2@desk) echo 40 ;; cluck-v2@phone) echo 8 ;;   # BIG PLAN V1: Cluck always open on desktop sugar, own server (estimate until CI timing)
+    noclose) echo 15 ;;   # NO-CLOSE smoke (tests/cluck-noclose.smoke.mjs): 1280 sugar/diet + 721 diet, own server; local ~12 s (estimate until CI timing)
     dot1@phone) echo 35 ;; dot1@desk) echo 35 ;;   # DOT-1: the status dot, own server, 4 kinds x states at one width + fade; local ~30 s (estimate until CI timing)
     strip-layers-mc) echo 110 ;;   # B3 PR-B2: the drawer under mc / pick-all / multi, own server; mc x 360/390/1280, pick-all + multi 390 only; local ~110 s (estimate until CI timing)
     strip-layers) echo 170 ;;   # B3 PR-B1: the verdict drawer under a typed answer, own server, 4 kinds x 3 states x 360/390/1280 + motion + duck; local run ~165 s (estimate until CI timing)
@@ -277,6 +279,7 @@ tags() {
     autosave|bank|blind|choose-all|choose-all-spam|done|easy|flight|incident|mcclick|mode-reset|nav-stable|ios-back|net-retry|next-dead|prefix) echo "@logic @real-time" ;;
     part-feedback|reveal|rewards|splash|telemetry|update|upload-replace@1|upload-replace@2) echo "@logic @real-time" ;;
     guard|cluck-drag|smokes@1|smokes@2|smokes@3|smokes@4) echo "@layout @real-time" ;;   # W104 sleeping guard, own server
+    # noclose: a virtual .smoke.mjs unit (tests/cluck-noclose.smoke.mjs). lint-tags only knows .pw specs, so it takes no tag line here; run-all still schedules it.
     queue-walk|redo-note|next-reset|tab-countdown) echo "@logic @real-time" ;;   # the real 2 s SPAM_MS gate, every run (Tony, round 2; overscroll is the 4th)
     retry-wait) echo "@logic @fast-time" ;;   # these install page.clock today
     welcome) echo "@layout @real-time" ;;
@@ -411,7 +414,7 @@ elif [ -n "$SPECS" ]; then
   for n in "${specs[@]}"; do
     case "$n" in
       *@*) [ -n "${PART_ENV[$n]+x}" ] || { echo "SPECS: no part '$n' (known: ${!PART_ENV[*]})" >&2; exit 2; } ;;
-      *) [ -f "tests/$n.pw.mjs" ] || { echo "SPECS: no tests/$n.pw.mjs" >&2; exit 2; } ;;
+      *) { [ "$n" = noclose ] || [ -f "tests/$n.pw.mjs" ]; } || { echo "SPECS: no tests/$n.pw.mjs" >&2; exit 2; } ;;
     esac
   done
 elif [ "$quick" -eq 0 ]; then
@@ -522,8 +525,10 @@ if [ "${#specs[@]}" -gt 0 ]; then
   srv_start || true   # a failed first start is caught (loud) by srv_gate at the first shared-server spec
   for name in "${specs[@]}"; do
     base_="${name%%@*}"; f="tests/$base_.pw.mjs"; penv=()   # a part runs its spec's file with the part's env
+    [ "$base_" = noclose ] && f="tests/cluck-noclose.smoke.mjs"
     [ "$base_" != "$name" ] && read -ra penv <<<"${PART_ENV[$name]}"
     case "$base_" in
+      noclose) run "$name" node "$f" "$(free_port)" ;;   # NO-CLOSE smoke: a virtual unit, no env (lint-tags does not see it)
       bank|calc|choose-all|done|katex-wrap|update|nav-stable|ios-back|easy|choose-all-spam|rewards|blind|redo-note|queue-walk|blink-fx|reveal|next-reset|livefig|figstream|figgap|caret|codeblock|incident|flight|cluck-more|dismiss|views-oui|part-feedback|noob|mock|proof|proof-timeout|proof-ladder|proof-kb|stages|copy-math|why-chip|repair-gap|welcome-app|views-static|toast-note|twin-first|desk-layout|desk-notes-off|progbar-baseline|progbar-bar|depth|toast-calc|shotqa|expr|units|twist|fcard-clip|reveal-box|guard|strip-layers|strip-layers-mc|dot1|cluck-permanent|cluck-v2|ladder-ui|reveal-tray|reveal-duck|fcard-reveal|ladderwire|tray-matrix|tray-anchor|cluck-lost|cluck-history|cluck-telemetry|lockhelp|calc-pick|welcome-first|net-retry|tap-targets|w3|wide-content|mc-bento|mc-hint-fold|brainrot-b|brainrot-torus|fport-ladder-verdict|verdict-card|cluck-btn|qcard|calc-toast|fport-hint-toast|gap-batch1|progbar-wave|cram-cta-off|smokes) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;; # TO FUTURE CLAUDE: mrege conflcits happend twice, so check b4 pushing PR
       # bank|choose-all|done|katex-wrap|update|nav-stable|easy|choose-all-spam|rewards|blind|redo|blink-fx|reveal|next-reset|livefig|codeblock|cluck-more) run "$name" node "$f" "$(free_port)" ;;
       toast-gap) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" "$TMP/shots" ;;   # TOAST-GAP: own server, shots into the run TMP

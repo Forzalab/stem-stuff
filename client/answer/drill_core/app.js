@@ -150,7 +150,7 @@ function note(text) {
   if (there && !(m && m.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }))) toast(text, at, { loose: true });
 }
 addEventListener("drill:note", e => note(String(e.detail && e.detail.text || "")));
-addEventListener("keydown", e => { if (e.key !== "Escape") return; if (noteAt()) hideToast(); else if (bridge.cl && bridge.cl.open) bridge.clUserClose(true); });   // Escape: the note, then Cluck's sheet (desktop: the X's dismiss, docs/design/DISMISS.md)
+addEventListener("keydown", e => { if (e.key !== "Escape") return; if (noteAt()) hideToast(); else if (bridge.cl && bridge.cl.open) bridge.clUserClose(true); });   // Escape: the note, then Cluck's sheet (phone only; desktop NO-CLOSE blocks it, and the strip drawer keeps its Escape)
 /* the verdict lives in the answer box, in the arrow's slot (the slot is always reserved, so nothing moves):
    i-ok right, i-x wrong with a try left (goes when the student types), i-lock out of tries. null clears it. */
 /* IB-1 (Tony Nov 24): under ui-v7 the typed tick/cross sit on the mock's ONE 24px grid, stroke 2.25 (the sprite's is 2); flag off keeps the sprite. */
@@ -904,7 +904,6 @@ function render() {
   scrollTo({ top: 0 });
   $("#pstripCode").textContent = code;
   lastEdit = null; bridge.padPeekText();
-  bridge.clGone = false;                                                                 // a new question starts side by side again: the dismiss is for this question's column (DISMISS.md)
   bridge.applyMT();
   if (isProof()) bridge.layoutDock();                                                    // the split opened by itself: the dock steps away as it does for the pad page
   bridge.layoutFreeze();
