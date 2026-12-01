@@ -16,7 +16,8 @@
   The answer step never carries its key (ok/tol/opts/miss): POST /repair/<CODE>/check {value, n} -> {ok} grades it (same 403/404; not a try);
   a miss with n >= 2 (the client's attempt count) also carries `answer` = display text (a pick / mc: the right options' md; Tony #33 A);
   a num miss graded by the item's key carries /check's {error, hint} (its `wrong`, then slips; todo 130).
-- Tries are kept in tries.json (next to this script, or $STEM_TRIES), so a restart keeps them. Tony may hand-edit it:
+- Tries live per browser and per item in the KV hash t:<sid> (120-day life; a preview deploy its own key with a 1-day life).
+  Without KV (local dev, tests) the same TriesStore keeps them in this process's memory. Tony may hand-delete a hash:
   deleting an entry resets that problem (or part) for that browser (the page sees a newer gen and drops its cached state).
 - The bank file itself, keys, logs and server files are never served.
 """
@@ -30,7 +31,7 @@
 #   §modes          sugar vs diet mode, sugar split (choose-all -> T/F rows): mode_of, sugar, hidden, sub_problem, lookup, view, public
 #   §math           sympy behind a token allowlist: to_python, evaluate
 #   §grading        number/unit/sig-fig grading, slip hints, tries store, repair_check: same, tol_of, slip_hit, state, mark, grade
-#   §tries-store    KV-FRUGAL slice 3+4: one HASH per browser + one turn key per (browser, code) behind STEM_TRIES_HASH (default off), TTLs + preview prefix: tries_hash_on, TriesStore, turns_read, turns_write
+#   §tries-store    KV-FRUGAL slice 6: the only tries path — one HASH per browser + one turn key per (browser, code), TTLs + preview prefix, the no-KV MEM backend: TriesStore, turns_read, turns_write
 #   §expr-answers   W137 expression answers + L3 diagnose: expr_mode, expr_hit, expr_l3, diagnose, expr_explain_store
 #   §incidents      S-XXXXX incident codes + one JSON log line: incident, log_incident, health_state, OutOfCredit
 #   §trace          per-request flight-recorder trace: set_trace, trace_id, log
@@ -140,7 +141,6 @@ def family_hint(fam):
 
 # Server-only or private paths: never served.
 BLOCK_PREFIX = ("/k/", "/log/", "/.git", "/tests/", "/tools/", "/server/", "/banks/", "/.env", "/scratch/")
-TRIES = os.environ.get("STEM_TRIES") or os.path.join(ROOT, "tries.json")
 BLOCK = {"/serve.py", "/deploy.sh", "/host.log", "/.host.pid", "/problems.json", "/tries.json", "/" + os.path.basename(BANK)}
 BUNDLE = os.path.join(ROOT, "stem-stuff.html")
 
@@ -872,34 +872,23 @@ def _slip_raw(form, ans, ignore):
 
 
 # (sid, code) -> {"wrong": [signatures], "done": bool, "gen": int}; a multi keeps one per part: (sid, code, i).
-# Saved to TRIES on every graded try, so a restart keeps them (docs/design/DONE.md). File keys: "sid CODE" / "sid CODE i".
+# One KV hash per browser (t:<sid>, one field per item) is the only store; a redo round's fields carry an "r<N> " tag.
 # gen: a counter; every new entry takes the next one. The page caches it; a /state gen above the cached one means
 # "this entry was deleted by hand (Tony reset it)", so the page drops its cached state instead of staying locked.
-_tries = {}
-_last = {}                  # sid -> {"bank": BANK_XXX, "at": {BANK_XXX: CODE}}: this browser's last bank and place in each
-_gen = {"n": 0, "loaded": None}
-# (sid, code) -> [[n, reveal 0|1, "<XYZ>..</XYZ>" or "", pick], ...]: every Cluck turn this browser had on that item (wish + chat), oldest first.
-# T62: n counts the turns (REVEAL yes from the 3rd), and the rest is what was sent, so a follow-up replays old turns byte for byte (prompt cache).
-# Rides in the tries blob as "cluck"; the last CLUCK_KEEP turns are kept.
-_cluck_turns = {}
+# With no KV (local dev, tests) the same store keeps its hashes in MEM, this process's memory.
 CLUCK_KEEP = 30
-_tries_lock = threading.Lock()
+_tries_lock = threading.RLock()   # the no-KV backend's lock (MEM / MEM_TURNS)
 
 
 def _tup(x):
     return tuple(_tup(y) for y in x) if isinstance(x, list) else x
 
 
-# Where tries live: the TRIES file, or (serverless, e.g. Vercel: read-only disk, no process between requests) an Upstash
-# Redis key over its REST API, picked when KV_REST_API_URL + KV_REST_API_TOKEN are set. One JSON blob either way.
+# Where tries live: an Upstash Redis hash per browser over its REST API, picked when KV_REST_API_URL + KV_REST_API_TOKEN
+# are set. Without KV the same TriesStore uses MEM below (no file, no whole-blob read anywhere).
 KV = (os.environ.get("KV_REST_API_URL"), os.environ.get("KV_REST_API_TOKEN"))
-KV_KEY = "stem:tries"
-
-
-def blob_key():
-    """the tries blob's key: KV_KEY in prod, PREVIEW_PREFIX + KV_KEY on a Vercel preview (the hash store's rule, KVF-3): an agent / bench run on a
-    preview must never read or write the students' blob, whatever STEM_TRIES_HASH says"""
-    return tries_prefix() + KV_KEY
+MEM = {}          # key -> {field: raw string}: the no-KV hash backend, the shape a KV hash has
+MEM_TURNS = {}    # turn key -> raw JSON string: the no-KV turn backend
 
 
 def _kv(*cmd):
@@ -909,73 +898,8 @@ def _kv(*cmd):
         return json.load(r).get("result")
 
 
-def _load_tries():
-    """Read TRIES once per path (tests point TRIES elsewhere); from KV, on every call (another instance may have written).
-    Missing or broken = no tries yet."""
-    if not all(KV) and _gen["loaded"] == TRIES:
-        return
-    _tries.clear()
-    _last.clear()
-    _cluck_turns.clear()
-    _gen["n"], _gen["loaded"], _gen["kv_bad"] = 0, TRIES, False
-    try:
-        if all(KV):
-            try:
-                data = json.loads(_kv("GET", blob_key()) or "{}")
-            except (OSError, ValueError):
-                _gen["kv_bad"] = True         # unread is not empty: never save over it (_save_tries)
-                raise
-        else:
-            with open(TRIES, encoding="utf-8") as f:
-                data = json.load(f)
-        _gen["n"] = int(data.get("gen", 0))
-        for k, v in data.get("tries", {}).items():
-            bits = k.split(" ")
-            key = (bits[0], bits[1], int(bits[2])) if len(bits) == 3 else (bits[0], bits[1])
-            _tries[key] = {"wrong": [_tup(w) for w in v.get("wrong", [])], "done": bool(v.get("done")), "gen": int(v.get("gen", 0))}
-        _last.update({k: v for k, v in data.get("last", {}).items() if isinstance(v, dict) and isinstance(v.get("at"), dict)})
-        for k, v in (data.get("cluck") or {}).items():
-            bits = k.split(" ")
-            if len(bits) == 2 and isinstance(v, list):
-                rows = [r for r in v if isinstance(r, list) and len(r) in (4, 5) and isinstance(r[0], int) and isinstance(r[2], str)]   # 5: a locked turn (row_locked)
-                if rows:
-                    _cluck_turns[(bits[0], bits[1])] = rows
-    except (OSError, ValueError, AttributeError, TypeError, IndexError):
-        pass
-
-
-def _save_tries():
-    data = {"gen": _gen["n"], "tries": {" ".join(map(str, k)): st for k, st in _tries.items()}, "last": _last}
-    if _cluck_turns:
-        data["cluck"] = {" ".join(k): rows for k, rows in _cluck_turns.items()}
-    if all(KV):
-        if _gen.get("kv_bad"):
-            log("tries not saved: KV was unreadable on load")
-            return
-        try:
-            _kv("SET", blob_key(), json.dumps(data), *(("EX", tries_lifetime()) if tries_prefix() else ()))   # a preview: its own key, a 1-day life
-        except (OSError, ValueError) as e:
-            log("tries not saved to KV:", e)
-        return
-    tmp = TRIES + ".tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1)
-        os.replace(tmp, TRIES)
-    except OSError as e:
-        log("tries.json not saved:", e)
-
-
-def _entry(key):
-    st = _tries.get(key)
-    if st is None:
-        _gen["n"] += 1
-        st = _tries[key] = {"wrong": [], "done": False, "gen": _gen["n"]}
-    return st
-
-
 class StoreUnread(OSError):
-    """the tries record could not be read (KV error, broken blob): that is "unknown", never "nothing tried yet" """
+    """the tries record could not be read (KV error, malformed hash): that is "unknown", never "nothing tried yet" """
 
 
 def unread_reply(p):
@@ -983,14 +907,17 @@ def unread_reply(p):
     return {"verdict": "busy", "why": "store", "triesLeft": max_tries(p), "gen": 0}
 
 
-def state(p, sid, reveal=False, snap=None, store=None, strict=False):
+def state(p, sid, reveal=False, store=None, strict=False):
     """{wrong, done, gen} for one browser and problem ({parts: [...]} for a multi). No entry: nothing tried yet, gen = the
     one it would get. reveal (sugar, T19): a unit that is out of tries also carries `correct` (a reload shows the answer again).
-    snap = (tries, gen): a caller that already read the store once (bank_payload) shares it instead of re-reading per item.
-    store = a TriesStore the route already made (the flag on): one load for the whole request.
+    store = a TriesStore the route already made: one load for the whole request.
     strict: raise StoreUnread when the record could not be read, instead of answering as if nothing was tried (the /state route)."""
-    if store is None:
-        store = _new_store()
+    store = store if store is not None else _new_store()
+    store.load(sid)
+    if strict and store.unread:
+        raise StoreUnread("tries not read")
+    tries, gen = store, store.gen
+
     def one(key):
         st = tries.get(key)
         if st is None:
@@ -999,31 +926,16 @@ def state(p, sid, reveal=False, snap=None, store=None, strict=False):
         if reveal and not st["done"] and len(st["wrong"]) >= max_tries(p):
             o["correct"] = answer_of(p["parts"][key[2]] if p["type"] == "multi" else p)
         return o
-    def build():
-        if p["type"] == "multi":
-            return {"parts": [one((sid, p["code"], i)) for i in range(len(p["parts"]))]}
-        return one((sid, p["code"]))
-    if store is not None:
-        store.load(sid)
-        if strict and store.unread:
-            raise StoreUnread("tries not read")
-        tries, gen = store, store.gen
-        return build()
-    with _tries_lock:
-        if snap is None:
-            _load_tries()
-            if strict and _gen.get("kv_bad"):
-                raise StoreUnread("tries not read")
-            tries, gen = _tries, _gen["n"]
-        else:
-            tries, gen = snap
-        return build()
+
+    if p["type"] == "multi":
+        return {"parts": [one((sid, p["code"], i)) for i in range(len(p["parts"]))]}
+    return one((sid, p["code"]))
 
 
-def mark(p, sid, snap=None, store=None):
+def mark(p, sid, store=None):
     """The list mark for one problem, as app.js wrapRec() builds it: {x: wrong tries, done: open|correct|out}; None if untried.
-    snap = (tries, gen): pass it when many marks share one store read (bank_payload). store = the route's TriesStore."""
-    st = state(p, sid, snap=snap, store=store)
+    store = the route's TriesStore (bank_payload shares one read across every mark)."""
+    st = state(p, sid, store=store)
     us = st["parts"] if "parts" in st else [st]
     ds = ["correct" if u["done"] else "out" if u["wrong"] >= max_tries(p) else "open" for u in us]
     x = sum(u["wrong"] for u in us)
@@ -1064,25 +976,15 @@ def front():
 def bank_payload(code, sid, mode="sugar", store=None):
     """GET /b/<code>.json ("last" = this browser's last bank): {code, problems, marks, at}; None if there's no such bank.
     Opening a bank makes it this browser's last one (docs/design/BANK.md). An old bank (bank_notice) is {code, problems: [], dropped: <the same message>} and is not made the last one.
-    store = the route's TriesStore (the flag on): one load for the marks and the place. A brand-new id that only views
+    store = the route's TriesStore: one load for the marks and the place. A brand-new id that only views
     (GET /b/last) gets no record; an explicit bank open still remembers the place."""
     all_banks = banks()
     wanted, store = code, store if store is not None else _new_store()
-    if store is not None:
-        store.load(sid)
-        if code == "last":
-            code = store.bank() or front()[0]                     # a new browser: the front bank (None when STEM_FRONT="")
-            if code in FORMER_FRONTS and front()[0] and code != front()[0] and front()[0] in all_banks:   # no front bank shipped: keep theirs
-                code = front()[0]                # a former front's returner: the current front (its tries and "at" stay as they were)
-        snap = None
-    else:
-        with _tries_lock:
-            _load_tries()
-            snap = (dict(_tries), _gen["n"])     # ONE read for this reply: every mark below shares it (KV-FRUGAL)
-            if code == "last":
-                code = _last.get(sid, {}).get("bank") or front()[0]   # a new browser: the front bank (None when STEM_FRONT="")
-                if code in FORMER_FRONTS and front()[0] and code != front()[0] and front()[0] in all_banks:   # no front bank shipped: keep theirs
-                    code = front()[0]            # a former front's returner: the current front (its tries and "at" stay as they were)
+    store.load(sid)
+    if code == "last":
+        code = store.bank() or front()[0]                     # a new browser: the front bank (None when STEM_FRONT="")
+        if code in FORMER_FRONTS and front()[0] and code != front()[0] and front()[0] in all_banks:   # no front bank shipped: keep theirs
+            code = front()[0]                # a former front's returner: the current front (its tries and "at" stay as they were)
     note, dropped = _index()["notes"].get(code, (None, False))
     if dropped:
         return {"code": code, "problems": [], "dropped": note}
@@ -1098,19 +1000,11 @@ def bank_payload(code, sid, mode="sugar", store=None):
         before = sugar(p).get("before") if mode == "sugar" and sugar(p).get("snack") else None
         ps += [(view(sub_problem(p, r), mode), None) for r in rows if isinstance(r, dict) and CODE_RE.match(str(r.get("sub", "")))] if rows else [(view(p, mode), before)]
     ps = snacks_placed(ps)
-    marks = {p["code"]: m for p in ps for m in [mark(p, sid, snap, store=store)] if m}
-    if store is not None:
-        at = store.at(code)
-        if (wanted != "last" or store.fields) and store.bank() != code:   # no record for a new id that only views
-            store.place(code)
-            store.save()
-    else:
-        with _tries_lock:
-            me = _last.setdefault(sid, {"bank": None, "at": {}})
-            at = me["at"].get(code)
-            if me["bank"] != code:
-                me["bank"] = code
-                _save_tries()
+    marks = {p["code"]: m for p in ps for m in [mark(p, sid, store=store)] if m}
+    at = store.at(code)
+    if (wanted != "last" or store.fields) and store.bank() != code:   # no record for a new id that only views
+        store.place(code)
+        store.save()
     live = {p["code"] for p in ps}
     out = {"code": code, "problems": [public(p, sid) for p in ps], "marks": marks, "at": at if at in live else None}
     gap = _index()["gaps"].get(code)
@@ -1125,25 +1019,13 @@ def bank_payload(code, sid, mode="sugar", store=None):
 def seen(code, sid):
     """GET /p/<code>.json: when code is in this browser's last bank, remember it as the place to reopen that bank."""
     store = _new_store()
-    if store is not None:
-        store.load(sid)
-        bank_ = store.bank()
-        if not bank_ or store.at(bank_) == code:
-            return
-        if code in banks().get(bank_, []):
-            store.place(bank_, code)             # _bank + at:<bank>, one multi-field HSET
-            store.save()
+    store.load(sid)
+    bank_ = store.bank()
+    if not bank_ or store.at(bank_) == code:
         return
-    with _tries_lock:
-        _load_tries()
-        me = _last.get(sid)
-        if not me or not me.get("bank") or me["at"].get(me["bank"]) == code:
-            return
-        bank_ = me["bank"]
     if code in banks().get(bank_, []):
-        with _tries_lock:
-            me["at"][bank_] = code
-            _save_tries()
+        store.place(bank_, code)                 # _bank + at:<bank>, one multi-field HSET
+        store.save()
 
 
 KEY_STEP = ("ok", "tol", "opts", "miss")
@@ -1159,13 +1041,8 @@ def _ladder(p, sid):
     if not isinstance(rp, dict) or not rp.get("steps") or p.get("type") == "proof" or (t or {}).get("type") == "proof":
         return 404, {"error": "no repair"}      # a proof never serves an authored ladder: no slip family blanks its steps, so they carry the answers
     store = _new_store()
-    if store is not None:
-        store.load(sid)
-        missed = {k[1] for k, st in store.entries() if st["wrong"] and (k[0] == sid or k[0].startswith(sid + ":r"))}
-    else:
-        with _tries_lock:
-            _load_tries()
-            missed = {k[1] for k, st in _tries.items() if st["wrong"] and (k[0] == sid or k[0].startswith(sid + ":r"))}
+    store.load(sid)
+    missed = {k[1] for k, st in store.entries() if st["wrong"] and (k[0] == sid or k[0].startswith(sid + ":r"))}
     if p["code"] not in missed and not (p.get("welcome") is True and t is p):
         return 403, {"error": "no wrong try yet"}
     return t, rp, missed
@@ -1192,7 +1069,7 @@ def repair_of(p, sid):
 
 
 def repair_check(p, u, sid, body):
-    """POST /repair/<code>/check {value, n}: (status, {ok, answer?}), the same 404 / 403 as GET /repair. Not a try (tries.json is untouched).
+    """POST /repair/<code>/check {value, n}: (status, {ok, answer?}), the same 404 / 403 as GET /repair. Not a try (the tries record is untouched).
     p: the item, u: its mode view (what /check grades). The template's own answer step grades by its ok (num: its tol, else the item's
     rule); a twin, or a step with no ok, by the item's own key (/check's unit_correct and tol rules; mc: the right id, pick all: "a,c").
     n: the client's 1-based attempt count on the step; a miss with n >= 2 carries `answer` (Tony #33 A) = display text: the step's ok,
@@ -1286,29 +1163,17 @@ def grade(p, sid, body, reveal=False, on=stage_off):
     if p["type"] == "proof":                 # W107: Cluck's grader is a network call, so it runs outside the tries lock
         return proof_grade(p, sid, body, rnd, reveal, on)
     store = _new_store()
-    if store is not None:
-        sid = store.round(sid, rnd)
-        key = (sid, p["code"], idx) if multi else (sid, p["code"])
-        st = store.entry_new(key)
-        if store.unread:                     # unknown is not "nothing tried": no verdict, nothing written over the record
-            return unread_reply(p)
-        out = _grade(p, st, body, multi, idx, reveal)
-        out["gen"] = st["gen"]
-        if out["verdict"] in ("correct", "wrong"):
-            store.put(key)
-            store.save()
-        return out
-    with _tries_lock:
-        _load_tries()
-        if _gen.get("kv_bad"):
-            return unread_reply(p)
-        sid = _round_sid(sid, rnd)
-        key = (sid, p["code"], idx) if multi else (sid, p["code"])
-        out = _grade(p, _entry(key), body, multi, idx, reveal)
-        out["gen"] = _tries[key]["gen"]
-        if out["verdict"] in ("correct", "wrong"):
-            _save_tries()
-        return out
+    sid = store.round(sid, rnd)
+    key = (sid, p["code"], idx) if multi else (sid, p["code"])
+    st = store.entry_new(key)
+    if store.unread:                         # unknown is not "nothing tried": no verdict, nothing written over the record
+        return unread_reply(p)
+    out = _grade(p, st, body, multi, idx, reveal)
+    out["gen"] = st["gen"]
+    if out["verdict"] in ("correct", "wrong"):
+        store.put(key)
+        store.save()
+    return out
 
 
 def round_open(p, sid, rnd, idx=None):
@@ -1316,29 +1181,13 @@ def round_open(p, sid, rnd, idx=None):
     any OTHER round it has on the unit is shut too, by the server's own record. The round number is a client number: without this check
     every new number was a fresh set of tries on any item, at any time."""
     store = _new_store()
-    if store is not None:
-        store.load(sid)
-        ents = store.entries()
-    else:
-        with _tries_lock:
-            _load_tries()
-            ents = [(k, dict(st)) for k, st in _tries.items()]
+    store.load(sid)
+    ents = store.entries()
     mine = {k[0]: st for k, st in ents if k[1] == p["code"] and (k[2] if len(k) == 3 else None) == idx and (k[0] == sid or k[0].startswith(sid + ":r"))}
 
     def shut(st):
         return bool(st) and (st["done"] or len(st["wrong"]) >= max_tries(p))
     return shut(mine.get(sid)) and all(shut(st) for name, st in mine.items() if name not in (sid, f"{sid}:r{rnd}"))
-
-
-def _round_sid(sid, rnd):
-    """the tries namespace of a redo round (sid:r<n>; the caller holds _tries_lock): one round per browser, the older rounds' entries go"""
-    if rnd is None:
-        return sid
-    sid = f"{sid}:r{rnd}"
-    old = sid.rsplit(":r", 1)[0] + ":r"
-    for k in [k for k in _tries if k[0].startswith(old) and k[0] != sid]:   # one round per browser: KV stays small
-        del _tries[k]
-    return sid
 
 
 def _round_ns(sid, b, store=None):
@@ -1347,11 +1196,8 @@ def _round_ns(sid, b, store=None):
     if rnd is not None and (isinstance(rnd, bool) or not isinstance(rnd, int) or not 0 < rnd < 2 ** 31): return False, sid
     if rnd is None:
         return None, sid
-    if store is not None:
-        return rnd, store.round(sid, rnd)
-    with _tries_lock:
-        _load_tries()
-        return rnd, _round_sid(sid, rnd)
+    store = store if store is not None else _new_store()
+    return rnd, store.round(sid, rnd)
 
 
 def fail_closed_pick(p, sid, pick, store=None):
@@ -1371,11 +1217,9 @@ def fail_closed_pick(p, sid, pick, store=None):
 
 def _open_round(p, sid, store=None):
     """a redo round under this browser + item still has a try left and is not done: an old page must not read the base as closed over it."""
-    if store is not None:
-        store.load(sid); pairs = store.entries()
-    else:
-        with _tries_lock:
-            pairs = [((k[0],) + tuple(k[1:]), st) for k, st in _tries.items()]
+    store = store if store is not None else _new_store()
+    store.load(sid)
+    pairs = store.entries()
     return any(key[1] == p["code"] and key[0].startswith(sid + ":r") and key[0][len(sid) + 2:].isdigit()
                and not st["done"] and len(st["wrong"]) < max_tries(p) for key, st in pairs)
 
@@ -1391,23 +1235,16 @@ def reveal_without_try(p, sid, rnd, turn, store=None):
     log(f"desync reveal-without-try sid={str(sid)[:8]} code={p['code']} round={rnd if rnd is not None else '-'} server={why}")
 
 
-def _turn_open(p, sid, n, pick, store=None):
+def _turn_open(p, sid, n, pick):
     """an old page over an open round: this turn's row replays as not solved / not locked"""
-    if store is not None:
-        rows = turns_read(sid, p["code"])
-        for r in rows:
-            if r[0] == n: r[1:] = [0, r[2] if len(r) > 2 else "", pick]
-        turns_write(sid, p["code"], rows)
-        return
-    with _tries_lock:
-        rows = _cluck_turns.get((sid, p["code"])) or []
-        for r in rows:
-            if r[0] == n: r[1:] = [0, r[2] if len(r) > 2 else "", pick]
-        _save_tries()
+    rows = turns_read(sid, p["code"])
+    for r in rows:
+        if r[0] == n: r[1:] = [0, r[2] if len(r) > 2 else "", pick]
+    turns_write(sid, p["code"], rows)
 
 
 def _grade(p, st, body, multi, idx, reveal=False):
-    """One try on entry st (the caller holds _tries_lock). reveal: add `correct` once the unit is shut out of tries (T19, sugar),
+    """One try on entry st (the caller owns the request's TriesStore). reveal: add `correct` once the unit is shut out of tries (T19, sugar),
     and on a pick-all miss whose ticks are all right, `kept` = those ticked ids (sugar kept rows, app.js keep())."""
 
     def left():
@@ -1502,7 +1339,7 @@ def _grade(p, st, body, multi, idx, reveal=False):
 
 
 # == §tries-store ==
-# ---------------- KV-FRUGAL slice 3+4: one HASH per browser + one turn key per (browser, code), behind STEM_TRIES_HASH (default off) ----------------
+# ---------------- KV-FRUGAL slice 6: the only tries path — one HASH per browser + one turn key per (browser, code) ----------------
 # t:<sid> fields:
 #   <CODE> / <CODE> <part>  one problem's {"wrong", "done", "gen"}; a redo round tags them "r<N> <CODE>", all in the same hash
 #   _gen                    this browser's last gen (the client compares it: a hand reset must read as newer); seeded from the clock when absent
@@ -1512,8 +1349,7 @@ def _grade(p, st, body, multi, idx, reveal=False):
 # lives in its own JSON string key (slice 4), written with one SET key val EX <ttl>: a tutor turn = 2 small writes (begin,
 # noted). Preview deploys (VERCEL_ENV=preview) write their own namespace with a 1-day life, so agent / bench runs never
 # touch student keys. One hash load per request: the route entry makes the TriesStore and passes it down; nothing here is
-# a module global.
-TRIES_HASH_ENV = "STEM_TRIES_HASH"        # one env var, default off ("1" = the hash store); the blob path stays byte for byte
+# a module global. There is no flag and no blob: without KV the same store uses MEM / MEM_TURNS (local dev, tests).
 TRIES_LIFETIME = 120 * 24 * 60 * 60       # 120 days, prod: tries + place (Tony, Nov 23)
 TURNS_TTL_S = 14 * 86400                  # 14 days, prod: one Cluck turn key (Tony, Nov 23)
 PREVIEW_LIFETIME = 24 * 60 * 60           # 1 day, preview (Tony, Nov 23): disposable keys
@@ -1525,12 +1361,8 @@ _now = time.time                          # the clock seam: the _gen floor reads
 
 
 def gen_floor():
-    """the gen a hash with no _gen starts at: seconds, above any counted (blob) gen and never backwards across a reset"""
+    """the gen a hash with no _gen starts at: seconds, above any counted gen and never backwards across a reset"""
     return int(_now())
-
-
-def tries_hash_on():
-    return os.environ.get(TRIES_HASH_ENV, "").strip() == "1"
 
 
 def tries_prefix():
@@ -1586,8 +1418,32 @@ def _kv_pipeline(*cmds):
         return json.load(r)
 
 
+def _hgetall(key):
+    """HGETALL from KV, or from MEM without KV (tests clear MEM to simulate a fresh process)"""
+    if all(KV):
+        return _kv("HGETALL", key) or []
+    with _tries_lock:
+        return [x for kv in (MEM.get(key) or {}).items() for x in kv]
+
+
+def _pipeline(*cmds):
+    """one /pipeline round trip, or the same HSET / HDEL / EXPIRE applied to MEM without KV"""
+    if all(KV):
+        return _kv_pipeline(*cmds)
+    with _tries_lock:
+        for c in cmds:
+            op, key = str(c[0]).upper(), c[1]
+            if op == "HSET":
+                MEM.setdefault(key, {}).update(zip(c[2::2], c[3::2]))
+            elif op == "HDEL":
+                h = MEM.get(key) or {}
+                for f in c[2:]:
+                    h.pop(f, None)
+        return [{"result": 1} for _ in cmds]
+
+
 def _turns_rows(raw):
-    """the stored turn rows, validated like the blob loader (len in (4, 5), int n, str xyz): bad rows dropped, ONE log line"""
+    """the stored turn rows, validated like the tries loader (len in (4, 5), int n, str xyz): bad rows dropped, ONE log line"""
     try:
         rows = json.loads(raw) if raw else []
     except (ValueError, TypeError):
@@ -1604,8 +1460,12 @@ def _turns_rows(raw):
 
 def turns_read(sid, code):
     """this (browser, code)'s Cluck turn rows from their own key: [] on a miss; a KV error is logged, never a 500"""
+    key = turns_key(sid, code)
+    if not all(KV):
+        with _tries_lock:
+            return _turns_rows(MEM_TURNS.get(key))
     try:
-        raw = _kv("GET", turns_key(sid, code))
+        raw = _kv("GET", key)
     except (OSError, ValueError) as e:
         log("turns not read from KV:", e)
         return []
@@ -1614,15 +1474,21 @@ def turns_read(sid, code):
 
 def turns_write(sid, code, rows):
     """the whole turn list in ONE SET key val EX <ttl>; a failed write is logged, as the store's save is"""
+    key = turns_key(sid, code)
+    raw = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+    if not all(KV):
+        with _tries_lock:
+            MEM_TURNS[key] = raw
+        return
     try:
-        _kv("SET", turns_key(sid, code), json.dumps(rows, ensure_ascii=False, separators=(",", ":")), "EX", turns_lifetime())
+        _kv("SET", key, raw, "EX", turns_lifetime())
     except (OSError, ValueError) as e:
         log("turns not saved to KV:", e)
 
 
 def _new_store():
-    """the per-request store when the flag is on, else None (the old blob path, untouched)"""
-    return TriesStore() if all(KV) and tries_hash_on() else None
+    """the per-request store: the KV hash store, or the same store over MEM when no KV is configured (local dev, tests)"""
+    return TriesStore()
 
 
 class TriesStore:
@@ -1645,7 +1511,7 @@ class TriesStore:
         self.fields = {}
         seeded = False
         try:
-            raw = _kv("HGETALL", tries_key(self.sid)) or []
+            raw = _hgetall(tries_key(self.sid))
         except (OSError, ValueError) as e:
             log("tries not read from KV:", e)
             self.unread = True
@@ -1716,7 +1582,7 @@ class TriesStore:
             self.dirty[f"at:{bank}"] = code
 
     def round(self, sid, rnd):
-        """the redo-round sid, dropping every other round's fields (the hash twin of _round_sid); rnd None = the base sid"""
+        """the redo-round sid, dropping every other round's fields; rnd None = the base sid"""
         if rnd is None:
             return sid
         self.load(sid)
@@ -1731,7 +1597,7 @@ class TriesStore:
         """every dirty field in ONE multi-field HSET, + EXPIRE, in ONE pipeline; a failed write is logged, as before"""
         if not self.dirty and not self.dels:
             return
-        if self.unread:                      # never write over a record we could not read (the blob path's kv_bad rule)
+        if self.unread:                      # never write over a record we could not read
             log("tries not saved: the store was unreadable on load")
             self.dirty, self.dels = {}, []
             return
@@ -1744,7 +1610,7 @@ class TriesStore:
             cmds.append(hset)
         cmds.append(["EXPIRE", key, tries_lifetime()])          # every written key has an expiry
         try:
-            res = _kv_pipeline(*cmds)
+            res = _pipeline(*cmds)
             for item in res if isinstance(res, list) else []:
                 if isinstance(item, dict) and item.get("error"):
                     log("tries not saved to KV:", item["error"])
@@ -1829,12 +1695,9 @@ def expr_hit(p, u, idx, text, tree, sig):
 
 def expr_seen(sid, code, store=None):
     """the items this browser tried this session, oldest first (server-side; never the model's guess): [(code, title)]"""
-    if store is not None:
-        codes = [k[1] for k, _ in sorted(store.entries(), key=lambda e: e[1]["gen"]) if k[0] == sid and k[1] != code]
-    else:
-        with _tries_lock:
-            _load_tries()
-            codes = [k[1] for k in _tries if k[0] == sid and k[1] != code]
+    store = store if store is not None else _new_store()
+    store.load(sid)
+    codes = [k[1] for k, _ in sorted(store.entries(), key=lambda e: e[1]["gen"]) if k[0] == sid and k[1] != code]
     out = []
     for c in codes:
         if c not in [x for x, _ in out]:
@@ -1986,16 +1849,9 @@ def diagnose(p, sid, b, store=None):
     except expr.ExprError:
         return 400, {"error": "unparsed"}
     rnd = b.get("round")
-    if store is not None:
-        rs = store.round(sid, rnd) if isinstance(rnd, int) and not isinstance(rnd, bool) and 0 < rnd < 2 ** 31 else sid
-        st = store.get((rs, p["code"], idx) if multi else (rs, p["code"]))
-        tried = bool(st) and any(isinstance(x, float) and same(val, x, u.get("tol", 1e-6)) for x in st["wrong"])
-    else:
-        with _tries_lock:
-            _load_tries()
-            rs = _round_sid(sid, rnd) if isinstance(rnd, int) and not isinstance(rnd, bool) and 0 < rnd < 2 ** 31 else sid
-            st = _tries.get((rs, p["code"], idx) if multi else (rs, p["code"]))
-            tried = bool(st) and any(isinstance(x, float) and same(val, x, u.get("tol", 1e-6)) for x in st["wrong"])
+    rs = store.round(sid, rnd) if isinstance(rnd, int) and not isinstance(rnd, bool) and 0 < rnd < 2 ** 31 else sid
+    st = store.get((rs, p["code"], idx) if multi else (rs, p["code"]))
+    tried = bool(st) and any(isinstance(x, float) and same(val, x, u.get("tol", 1e-6)) for x in st["wrong"])
     if not tried:
         return 403, {"error": "not a graded try"}
     r = expr.l1(text, u["form"], bank_g(p))
@@ -2801,7 +2657,7 @@ def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, sto
         solved = any(row_solved(r) for r in rows if r[0] == turn[0])
         locked = any(row_locked(r) for r in rows if r[0] == turn[0])
         pre = no_attempt(answer)                                  # before the first try: open, whatever the server's tries say (cluck_begin pre)
-        v4 = dict(turns=[{"role": "user", "content": v4_user(p, answer, WISH_QUERY, turn[1], xyz, solved, locked=locked)}], reveal=turn[1], closed=not pre and turn_closed((sid, p["code"]), store=store),
+        v4 = dict(turns=[{"role": "user", "content": v4_user(p, answer, WISH_QUERY, turn[1], xyz, solved, locked=locked)}], reveal=turn[1], closed=not pre and turn_closed((sid, p["code"])),
                   free=pre, facts=leak_facts(p, () if pre else pick_done(p, units_done(p, sid, store=store), answer)),
                   code=p["code"], arm=cluck_arm(_base_sid(sid)), bank=bank_block(p), fig=fig_ctx(p, answer, reveal=turn[1]), imgs=fig_images(p))
     on("write", "start")
@@ -3310,71 +3166,50 @@ def row_locked(r):
 
 
 def turn_closed(key, store=None):
-    """the newest Cluck turn row of this (sid, code) was sent on a solved or locked item: its answer may be said"""
-    if store is not None:
-        rows = turns_read(key[0], key[1])
-        r = rows[-1] if rows else None
-        return row_solved(r) or row_locked(r)
-    with _tries_lock:
-        r = (_cluck_turns.get(key) or [None])[-1]
+    """the newest Cluck turn row of this (sid, code) was sent on a solved or locked item: its answer may be said.
+    store is unused (the rows live in their own key); kept so a route can pass its one TriesStore down."""
+    rows = turns_read(key[0], key[1])
+    r = rows[-1] if rows else None
     return row_solved(r) or row_locked(r)
 
 
 def cluck_begin(p, sid, pick, store=None):
     """a Cluck turn starts on this item (the wish or a chat turn): (n, reveal). n = this browser's turns on the item so far, this one included,
-    counted server-side (its own turn key with the hash store, the tries blob otherwise; a refresh or a second wish counts: it is a turn). REVEAL (server decides): yes when the tries are
+    counted server-side (its own turn key; a refresh or a second wish counts: it is a turn). REVEAL (server decides): yes when the tries are
     used up OR solved (C) OR this is the 3rd turn or later; else no. The row keeps reveal as 2 on a solved item (row_solved).
     pre = no_attempt(pick) (the page is before its first try): never closed, never solved, never REVEAL yes, whatever the server's tries say
     (a page that sends no `round` keeps the base namespace; /explain and /chat keep it open over an open round) and however many turns came before."""
     if not v4_on():                                          # the old path counts nothing (and writes nothing)
         return 0, False
+    store = store if store is not None else _new_store()
     pre = no_attempt(pick)
     out = not pre and tries_out(p, sid, store=store)
     solved = not pre and (item_solved(p, sid, store=store) or (p.get("type") != "multi" and pick_ok(p, pick) is True))   # W110: the server's own grade, no KV
-    key = (sid, p["code"])
-    if store is not None:
-        rows = turns_read(sid, p["code"])
-        n = (rows[-1][0] + 1) if rows else 1
-        reveal = not pre and (out or solved or n >= (CRAM_REVEAL_TURN if cram_note(p["code"]) else 3))
-        rows.append([n, 2 if solved else int(reveal), "", pick] + ([True] if out and not solved else []))
-        del rows[:-CLUCK_KEEP]
-        turns_write(sid, p["code"], rows)
-        return n, reveal
-    with _tries_lock:
-        _load_tries()
-        rows = _cluck_turns.setdefault(key, [])
-        n = (rows[-1][0] + 1) if rows else 1
-        reveal = not pre and (out or solved or n >= (CRAM_REVEAL_TURN if cram_note(p["code"]) else 3))   # cram items: the stage-by-stage walk (overview + up to 5 stages) is not the "3rd ask" give-up; only later (stricter), tries-out and solved still open it
-        rows.append([n, 2 if solved else int(reveal), "", pick] + ([True] if out and not solved else []))   # [4] = True only on a locked item (tries used up, not solved): the reply must not invite a retry
-        del rows[:-CLUCK_KEEP]
-        _save_tries()
+    rows = turns_read(sid, p["code"])
+    n = (rows[-1][0] + 1) if rows else 1
+    reveal = not pre and (out or solved or n >= (CRAM_REVEAL_TURN if cram_note(p["code"]) else 3))
+    rows.append([n, 2 if solved else int(reveal), "", pick] + ([True] if out and not solved else []))
+    del rows[:-CLUCK_KEEP]
+    turns_write(sid, p["code"], rows)
     return n, reveal
 
 
 def cluck_noted(p, sid, n, xyz, store=None):
-    """the NOTE block this turn was sent with, kept for the byte-for-byte replay; returns the stored rows (newest last)"""
-    if store is not None:
-        rows = turns_read(sid, p["code"])
-        changed = False
-        for r in rows:
-            if r[0] == n and r[2] != xyz:        # r1 nit 10: no write when the turn did not change
-                r[2] = xyz
-                changed = True
-        if changed:
-            turns_write(sid, p["code"], rows)
-        return [list(r) for r in rows]
-    with _tries_lock:
-        _load_tries()
-        rows = _cluck_turns.setdefault((sid, p["code"]), [])
-        for r in rows:
-            if r[0] == n:
-                r[2] = xyz
-        _save_tries()
-        return [list(r) for r in rows]
+    """the NOTE block this turn was sent with, kept for the byte-for-byte replay; returns the stored rows (newest last).
+    store is unused (the rows live in their own key); kept so a route can pass its one TriesStore down."""
+    rows = turns_read(sid, p["code"])
+    changed = False
+    for r in rows:
+        if r[0] == n and r[2] != xyz:            # r1 nit 10: no write when the turn did not change
+            r[2] = xyz
+            changed = True
+    if changed:
+        turns_write(sid, p["code"], rows)
+    return [list(r) for r in rows]
 
 
 def cluck_arm(sid):
-    """"claude" or "deepseek": CLUCK_ARM=claude|deepseek|split (default claude since Nov 3; split was the default); split = a stable hash of the cookie id (the one tries.json
+    """"claude" or "deepseek": CLUCK_ARM=claude|deepseek|split (default claude since Nov 3; split was the default); split = a stable hash of the cookie id (the one tries hash
     uses) mod 2, so a student stays on one provider across every question and turn"""
     a = os.environ.get("CLUCK_ARM", "claude").strip().lower()   # Tony 19:41 PST Nov 3 "route ALL to claude": split / deepseek only by env
     if a in ("claude", "deepseek"):
@@ -4720,12 +4555,12 @@ def explain(cookie_header, body):
     turn = cluck_begin(p, nsid, pick, store=store)
     if rnd is None and turn and turn[1] and _open_round(p, nsid, store=store):
         turn = (turn[0], False)                      # an old page over an open round: never reveal on the base record alone
-        _turn_open(p, nsid, turn[0], pick, store=store)
+        _turn_open(p, nsid, turn[0], pick)
     reveal_without_try(p, nsid, rnd, turn, store=store)
     # F3 (desync): X-Cluck-Reveal 0|1 = this reply was written open (0) or closed / REVEAL yes (1; also unknown, no turn). The client caches only a 0
     # With v4 on, cluck_begin / _turn_open just wrote THIS request's newest turn row: when turn[1] is 0 that row is open (reveal 0, no lock),
     # so turn_closed is false from the turn tuple alone, with no second turns_read. Without v4 no row is written: the stored rows decide, as before.
-    closed = turn_closed((nsid, p["code"]), store=store) if turn and not turn[1] and not v4_on() else False
+    closed = turn_closed((nsid, p["code"])) if turn and not turn[1] and not v4_on() else False
     head = dict(head, **{"X-Cluck-Reveal": "0" if turn and not turn[1] and (no_attempt(pick) or not closed) else "1"})
     if b.get("stages") is True:
         return 200, head, _staged_relay(p, lambda on: explain_stream(p, pick, key, b.get("scratch"), nsid, turn, on, store=store), "explain")
@@ -5203,7 +5038,7 @@ def proof_judge(p, text, key, out=None, on=stage_off):
 
 
 def _proof_pre(p, st, text, reveal):
-    """the reply that needs no grader (the caller holds _tries_lock), else None"""
+    """the reply that needs no grader (the caller owns the request's TriesStore), else None"""
     left = max_tries(p) - len(st["wrong"])
     if st["done"] or left <= 0:
         out = {"verdict": "locked", "triesLeft": 0}
@@ -5216,12 +5051,12 @@ def _proof_pre(p, st, text, reveal):
 
 
 def _proof_sig(text):
-    """a proof's repeat signature: a hash of its squashed text (tries.json never holds the proof)"""
+    """a proof's repeat signature: a hash of its squashed text (the tries hash never holds the proof)"""
     return "proof:" + hashlib.sha256(squash(text).encode()).hexdigest()[:20]
 
 
 def _proof_record(p, st, text, reveal, g):
-    """the record step of a proof try, shared by the blob and hash stores: (pre-reply, reply, ladder to store)"""
+    """the record step of a proof try: (pre-reply, reply, ladder to store)"""
     pre = _proof_pre(p, st, text, reveal)                    # another tab may have used the tries meanwhile
     if pre:
         return pre, None, None
@@ -5248,26 +5083,14 @@ def proof_grade(p, sid, body, rnd, reveal=False, on=stage_off):
     text = body.get("answer")
     on("read", "start")
     store = _new_store()
-    if store is not None:
-        k = (store.round(sid, rnd), p["code"])
-        st = store.entry_new(k)
-        if store.unread:
-            return unread_reply(p)
-        pre = _proof_pre(p, st, text, reveal)
-        if pre:
-            return dict(pre, gen=st["gen"])
-        left, gen = max_tries(p) - len(st["wrong"]), st["gen"]
-    else:
-        with _tries_lock:
-            _load_tries()
-            if _gen.get("kv_bad"):
-                return unread_reply(p)
-            k = (_round_sid(sid, rnd), p["code"])
-            st = _entry(k)
-            pre = _proof_pre(p, st, text, reveal)
-            if pre:
-                return dict(pre, gen=st["gen"])
-            left, gen = max_tries(p) - len(st["wrong"]), st["gen"]
+    k = (store.round(sid, rnd), p["code"])
+    st = store.entry_new(k)
+    if store.unread:
+        return unread_reply(p)
+    pre = _proof_pre(p, st, text, reveal)
+    if pre:
+        return dict(pre, gen=st["gen"])
+    left, gen = max_tries(p) - len(st["wrong"]), st["gen"]
     key = os.environ.get("OPENROUTER_API_KEY", "")
 
     def busy(why, inc=None):
@@ -5285,28 +5108,17 @@ def proof_grade(p, sid, body, rnd, reveal=False, on=stage_off):
         return busy(why, incident("proof", "budget_cap" if why == "budget" else "upstream", provider="openrouter",
                                   err=type(e).__name__, ms=(time.time() - t0) * 1000, q=p["code"], status=getattr(e, "code", None)))
     on("record", "start")
-    if store is not None:
-        store = _new_store() or store                        # re-read: another tab may have spent a try while the grader ran
-        k = (store.round(sid, rnd), p["code"])
-        st = store.entry_new(k)
-        if store.unread:
-            return unread_reply(p)
-        pre, res, put = _proof_record(p, st, text, reveal, g)
-        if pre:
-            return dict(pre, gen=st["gen"])
-        store.put(k)
-        store.save()
-    else:
-        with _tries_lock:
-            _load_tries()
-            if _gen.get("kv_bad"):
-                return unread_reply(p)
-            st = _entry(k)
-            pre, res, put = _proof_record(p, st, text, reveal, g)
-            if pre:
-                return dict(pre, gen=st["gen"])
-            _save_tries()
-    if put:                                                  # the keys go to KV outside the lock; a failed store = no ladder (the Cluck message stays)
+    store = TriesStore()                                     # re-read: another tab may have spent a try while the grader ran
+    k = (store.round(sid, rnd), p["code"])
+    st = store.entry_new(k)
+    if store.unread:
+        return unread_reply(p)
+    pre, res, put = _proof_record(p, st, text, reveal, g)
+    if pre:
+        return dict(pre, gen=st["gen"])
+    store.put(k)
+    store.save()
+    if put:                                                  # the keys go to KV outside the record write; a failed store = no ladder (the Cluck message stays)
         att, lad = put
         try:
             pl_put(sid, p["code"], att, {s_["id"]: k_ for s_, k_ in lad})
@@ -5440,7 +5252,7 @@ def chat(cookie_header, body):
     turn = cluck_begin(p, nsid, pick, store=store)  # T62: this browser's turn on the item (REVEAL: yes from the 3rd; never when pre)
     if rnd is None and turn and turn[1] and _open_round(p, nsid, store=store):
         turn = (turn[0], False)                     # an old page over an open round: never reveal on the base record alone
-        _turn_open(p, nsid, turn[0], pick, store=store)
+        _turn_open(p, nsid, turn[0], pick)
     reveal_without_try(p, nsid, rnd, turn, store=store)
     def chunks(on=stage_off):                                   # on: the stage lines (body "stages": true), the same thinking line as /explain
         tag = "student_" + secrets.token_hex(4)                 # one random tag per request: the NOTE and Cluck see the same one
@@ -5457,7 +5269,7 @@ def chat(cookie_header, body):
         v4 = None
         if v4_on():
             rows = cluck_noted(p, nsid, turn[0], xyz_block(n), store=store)
-            v4 = dict(turns=v4_chat_turns(p, pick, history, rows), reveal=turn[1], closed=not pre and turn_closed((nsid, p["code"]), store=store), free=pre, facts=leak_facts(p, () if pre else pick_done(p, units_done(p, nsid, store=store), pick)), code=p["code"], arm=cluck_arm(sid),
+            v4 = dict(turns=v4_chat_turns(p, pick, history, rows), reveal=turn[1], closed=not pre and turn_closed((nsid, p["code"])), free=pre, facts=leak_facts(p, () if pre else pick_done(p, units_done(p, nsid, store=store), pick)), code=p["code"], arm=cluck_arm(sid),
                       bank=bank_block(p), fig=fig_ctx(p, pick, chat=True, reveal=turn[1]), imgs=fig_images(p))
         on("write", "start")
         st = _cluck_stream(context + turns, key, 250, fig_ctx(p, pick, chat=True), v4=v4, out=out)

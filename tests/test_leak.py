@@ -184,8 +184,7 @@ class Arms(unittest.TestCase):
     WANT = "Quack! (•̀ᴗ•́)\ny_H = −r cos 53°.\nSo each y is a negative piece of r.\n"
 
     def setUp(self):
-        tmp = tempfile.mkdtemp()
-        self.ps = [mock.patch.object(serve, "TRIES", os.path.join(tmp, "t.json")), mock.patch.object(serve, "KV", (None, None)),
+        self.ps = [mock.patch.object(serve, "KV", (None, None)),
                    mock.patch.dict(os.environ, {"CLAUDE_API": "sk-ant", "OPENROUTER_API_KEY": "sk-or", "CLUCK_ARM": "claude"}),
                    mock.patch.object(serve, "_wish_problem", return_value={
                        "code": "H_1", "type": "mc", "body": [{"type": "text", "md": "A motor does 52.0 J of work in 4.0 s. Power?"}],
@@ -194,8 +193,8 @@ class Arms(unittest.TestCase):
                    mock.patch.object(serve, "note", return_value=None)]
         for p in self.ps:
             p.start()
-        serve._tries.clear()
-        serve._cluck_turns.clear()
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
         serve._claude_spent.clear()
         serve._last_err.clear()
         serve._asked.clear()
@@ -222,9 +221,11 @@ class Arms(unittest.TestCase):
         return Resp(sse_or(self.reply))
 
     def go(self, fn, status=200, **body):
-        with serve._tries_lock:                                 # F4 (Tony Nov 27): the pick "a" is a recorded wrong try, as /check leaves it
-            serve._load_tries()
-            serve._entry(("e" * 32, "H_1")).update(wrong=["a"])
+        st = serve.TriesStore()                                # F4 (Tony Nov 27): the pick "a" is a recorded wrong try, as /check leaves it
+        e = st.entry_new(("e" * 32, "H_1"))
+        e["wrong"] = ["a"]
+        st.put(("e" * 32, "H_1"))
+        st.save()
         st, head, chunks = fn("sid=" + "e" * 32, json.dumps({"code": "H_1", "answer": "a", **body}).encode())
         out = b"".join(chunks).decode()
         self.assertEqual(st, status, out)
@@ -262,7 +263,7 @@ class Arms(unittest.TestCase):
         self.reply = ["Quack! Add the mass.\n", "Look again. (•̀ᴗ•́)\n\nXY", "Z:\ntries: 1\npick: a\n"]
         for arm in ("claude", "deepseek"):
             os.environ["CLUCK_ARM"] = arm
-            serve._cluck_turns.clear()
+            serve.MEM_TURNS.clear()
             serve._asked.clear()
             self.assertEqual(self.go(serve.explain)[0], "Quack! Add the mass.\nLook again. (•̀ᴗ•́)\n")
         self.assertEqual(self.calls, ["claude", "deepseek"])

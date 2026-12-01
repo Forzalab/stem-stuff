@@ -45,13 +45,6 @@ class NoCensorInProd(unittest.TestCase):
                         self.assertNotIn(mark, fh.read().lower(), os.path.join(dirpath, f))
 
 
-class TriesIsolation(unittest.TestCase):
-    def test_suite_never_uses_the_repo_tries_json(self):
-        # serve.TRIES is fixed at serve's first import, by whichever test module loads it first: every module that
-        # imports serve (directly or via tools/) must set STEM_TRIES to a temp path before that import
-        self.assertNotEqual(os.path.realpath(serve.TRIES), os.path.realpath(os.path.join(ROOT, "tries.json")))
-
-
 class Evaluate(unittest.TestCase):
     def test_values(self):
         cases = {"9/2": 4.5, "sqrt(3)": math.sqrt(3), "e^(-6)": math.exp(-6), "ln(2)": math.log(2), "log(2)": math.log(2),
@@ -361,15 +354,19 @@ class Grade(unittest.TestCase):
     def test_redo_round_bad_values(self):
         for bad in (True, "1", 0, -1, 1.0, 2 ** 31, [1]):
             self.assertEqual(self.g("CALC1_T6B", "rd2", answer="12", round=bad)["verdict"], "invalid", bad)
-        self.assertNotIn(("rd2", "CALC1_T6B"), serve._tries)
+        store = serve.TriesStore()
+        store.load("rd2")
+        self.assertIsNone(store.get(("rd2", "CALC1_T6B")))
 
     def test_redo_round_multi(self):
         self.g("CSCI26_M5V", "rd3", part=0, answer="17")
         self.g("CSCI26_M5V", "rd3", part=0, answer="1")                         # out of tries: a redo round opens only on a shut part (round_open)
         self.assertEqual(self.g("CSCI26_M5V", "rd3", part=0, answer="17", round=5)["triesLeft"], 1)   # not a repeat in the round
         self.assertEqual(self.g("CSCI26_M5V", "rd3", part=0, answer="14", round=5)["verdict"], "correct")
+        store = serve.TriesStore()
+        store.load("rd3")
         self.assertEqual(serve.state(BANK["CSCI26_M5V"], "rd3")["parts"][0], {"wrong": 2, "done": False,
-                                                                             "gen": serve._tries[("rd3", "CSCI26_M5V", 0)]["gen"]})
+                                                                             "gen": store.get(("rd3", "CSCI26_M5V", 0))["gen"]})
 
     def test_redo_round_purges_older_rounds_only(self):
         for sid in ("rd4", "rd4x"):                                             # shut the base: a round opens only on a unit out of tries (round_open)
@@ -382,8 +379,14 @@ class Grade(unittest.TestCase):
         self.g("CALC1_X2P", "rd4", choice="a", round=1)
         self.g("CALC1_T6B", "rd4x", answer="4", round=1)                       # another browser's round stays
         self.g("CALC1_T6B", "rd4", answer="4", round=2)
-        keys = {k for k in serve._tries if k[0].startswith("rd4")}
-        self.assertEqual(keys, {("rd4", "CALC1_T6B"), ("rd4", "CALC1_X2P"), ("rd4:r2", "CALC1_T6B"), ("rd4x", "CALC1_T6B"), ("rd4x:r1", "CALC1_T6B")})
+        store = serve.TriesStore()
+        store.load("rd4")
+        keys = {k for k, _ in store.entries() if k[0].startswith("rd4")}
+        self.assertEqual(keys, {("rd4", "CALC1_T6B"), ("rd4", "CALC1_X2P"), ("rd4:r2", "CALC1_T6B")})
+        store = serve.TriesStore()
+        store.load("rd4x")
+        self.assertEqual({k for k, _ in store.entries() if k[0].startswith("rd4x")},
+                         {("rd4x", "CALC1_T6B"), ("rd4x:r1", "CALC1_T6B")})
 
     def test_multi_hint_is_the_parts_own(self):
         self.assertEqual(self.g("CSCI26_M5V", "m4", part=0, answer="14.5")["hint"], BANK["CSCI26_M5V"]["nudge"])
@@ -675,26 +678,25 @@ class Families(unittest.TestCase):
 class SolvedReveals(unittest.TestCase):
     """C (Tony, Oct 21): a solved item counts as REVEAL yes for Cluck: tries_out / cluck_begin treat `done` like out of tries"""
     def setUp(self):
-        tmp = tempfile.mkdtemp()
-        self.ps = [unittest.mock.patch.object(serve, "TRIES", os.path.join(tmp, "t.json")), unittest.mock.patch.object(serve, "KV", (None, None)),
+        self.ps = [unittest.mock.patch.object(serve, "KV", (None, None)),
                    unittest.mock.patch.dict(os.environ, {"CLAUDE_API": "k"})]
         for m in self.ps:
             m.start()
-        serve._gen.update(n=0, loaded=None)
-        serve._tries.clear()
-        serve._cluck_turns.clear()
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
 
     def tearDown(self):
         for m in self.ps:
             m.stop()
 
     def unit(self, key, done=False, out=False, p=None):
-        with serve._tries_lock:
-            serve._load_tries()
-            st = serve._entry(key)
-            st["done"] = done
-            if out:
-                st["wrong"] = [("w", i) for i in range(serve.max_tries(p))]
+        st = serve.TriesStore()
+        e = st.entry_new(key)
+        e["done"] = done
+        if out:
+            e["wrong"] = [("w", i) for i in range(serve.max_tries(p))]
+        st.put(key)
+        st.save()
 
     def test_single(self):
         p = BANK["CALC1_T6B"]
@@ -702,11 +704,11 @@ class SolvedReveals(unittest.TestCase):
         self.unit(("s1", p["code"]), done=True)
         self.assertEqual((serve.tries_out(p, "s1"), serve.item_solved(p, "s1")), (True, True))
         self.assertEqual(serve.cluck_begin(p, "s1", "12"), (1, True))
-        self.assertEqual(serve._cluck_turns[("s1", p["code"])][-1][1], 2)
+        self.assertEqual(serve.turns_read("s1", p["code"])[-1][1], 2)
         self.unit(("s2", p["code"]), out=True, p=p)                                   # out of tries: reveal, not solved
         self.assertEqual((serve.tries_out(p, "s2"), serve.item_solved(p, "s2")), (True, False))
         self.assertEqual(serve.cluck_begin(p, "s2", "5"), (1, True))
-        self.assertEqual(serve._cluck_turns[("s2", p["code"])][-1][1], 1)
+        self.assertEqual(serve.turns_read("s2", p["code"])[-1][1], 1)
         self.unit(("s3", p["code"]))                                                  # tried, still open: no
         self.assertEqual(serve.cluck_begin(p, "s3", "5"), (1, False))
 
@@ -726,7 +728,7 @@ class SolvedReveals(unittest.TestCase):
             self.unit(("m2", p["code"], i), done=True)                               # every part done: solved
         self.assertEqual((serve.tries_out(p, "m2"), serve.item_solved(p, "m2")), (True, True))
         self.assertEqual(serve.cluck_begin(p, "m2", "14"), (1, True))
-        self.assertTrue(serve.row_solved(serve._cluck_turns[("m2", p["code"])][-1]))
+        self.assertTrue(serve.row_solved(serve.turns_read("m2", p["code"])[-1]))
         for i in range(n):
             self.unit(("m3", p["code"], i), out=True, p=p)                           # every part out (the old rule): still reveal
         self.assertEqual((serve.tries_out(p, "m3"), serve.item_solved(p, "m3")), (True, False))
@@ -1135,71 +1137,6 @@ class Repair(unittest.TestCase):
             self.assertEqual(self.get("CALC1_T6B", "r-404")[0], 404)
 
 
-class Persist(unittest.TestCase):
-    """tries.json: a restart keeps tries; deleting an entry by hand resets it with a newer gen (docs/design/DONE.md)."""
-    def setUp(self):
-        self.old = serve.TRIES
-        serve.TRIES = os.path.join(tempfile.mkdtemp(prefix="stem-p-"), "tries.json")
-
-    def tearDown(self):
-        serve.TRIES = self.old
-
-    def restart(self):
-        serve._gen["loaded"] = None     # what a new process does: read the file again
-
-    def test_restart_keeps_tries(self):
-        p = BANK["CALC1_T6B"]
-        self.assertEqual(serve.grade(p, "r1", {"answer": "5"})["verdict"], "wrong")
-        self.restart()
-        self.assertEqual(serve.state(p, "r1")["wrong"], 1)
-        self.assertEqual(serve.grade(p, "r1", {"answer": "5"}).get("repeat"), True)   # the old signature survived
-        self.assertEqual(serve.grade(p, "r1", {"answer": "6"})["verdict"], "wrong")
-        self.restart()
-        self.assertEqual(serve.grade(p, "r1", {"answer": "9"})["verdict"], "locked")
-
-    def test_redo_round_survives_restart(self):
-        p = BANK["CALC1_T6B"]
-        serve.grade(p, "r5", {"answer": "4"})
-        serve.grade(p, "r5", {"answer": "6"})                                    # out of tries: a redo round opens only on a shut unit (round_open)
-        self.assertEqual(serve.grade(p, "r5", {"answer": "5", "round": 3})["verdict"], "wrong")
-        with open(serve.TRIES) as f:
-            self.assertIn("r5:r3 CALC1_T6B", json.load(f)["tries"])
-        self.restart()
-        self.assertTrue(serve.grade(p, "r5", {"answer": "5", "round": 3}).get("repeat"))
-        self.assertEqual(serve.state(p, "r5")["wrong"], 2)
-
-    def test_multi_part_round_trip(self):
-        p = next(q for q in BANK.values() if q["type"] == "multi")        # per-part entries: "sid CODE i"
-        body = {"part": 1, "answer": "12345"}
-        self.assertEqual(serve.grade(p, "r2", body)["verdict"], "wrong")
-        self.restart()
-        self.assertTrue(serve.grade(p, "r2", body).get("repeat"))
-        st = serve.state(p, "r2")["parts"]
-        self.assertEqual([x["wrong"] for x in st], [0, 1] + [0] * (len(p["parts"]) - 2))
-
-    def test_hand_delete_resets_with_newer_gen(self):
-        p = BANK["CALC1_T6B"]
-        g = serve.grade(p, "r3", {"answer": "5"})["gen"]
-        serve.grade(p, "r3", {"answer": "6"})
-        with open(serve.TRIES) as f:
-            data = json.load(f)
-        del data["tries"]["r3 CALC1_T6B"]
-        with open(serve.TRIES, "w") as f:
-            json.dump(data, f)
-        self.restart()
-        s = serve.state(p, "r3")
-        self.assertEqual(s["wrong"], 0)
-        self.assertGreater(s["gen"], g)
-
-    def test_lost_file_gen_is_low(self):
-        p = BANK["CALC1_T6B"]
-        for i in range(3):
-            serve.grade(p, f"o{i}", {"answer": "5"})
-        g = serve.grade(p, "r4", {"answer": "5"})["gen"]
-        os.remove(serve.TRIES)
-        self.restart()
-        self.assertLessEqual(serve.state(p, "r4")["gen"], g)     # page keeps its lock: not a reset
-
 class VaryNeverServed(unittest.TestCase):
     """`vary` (SCHEMA.md "vary": review number sets with their own wrong/saccharine keys) is server only: public() is an allowlist."""
     def test_public_has_no_vary(self):
@@ -1220,9 +1157,10 @@ if __name__ == "__main__":
 class Banks(unittest.TestCase):
     """Practice banks (docs/design/BANK.md): banks/BANK_XXX.json, payload, marks, the last-bank pointer, blocked from serving."""
     def setUp(self):
-        self.old = serve.BANKS, serve.TRIES
+        self.old = serve.BANKS
         serve.BANKS = tempfile.mkdtemp(prefix="stem-b-")
-        serve.TRIES = os.path.join(tempfile.mkdtemp(prefix="stem-bt-"), "tries.json")
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
         codes = ["CALC1_T6B", "CALC1_A9R", "CALC1_X2P"]
         self.write("BANK_AB12", {"v": 20261022, "problems": [BANK[c] for c in codes] + [
             {"code": "CALC1_ZB1", "type": "num", "answer": "2", "body": [{"type": "text", "md": "1 + 1"}]}]})
@@ -1230,7 +1168,9 @@ class Banks(unittest.TestCase):
             f.write("{")
 
     def tearDown(self):
-        serve.BANKS, serve.TRIES = self.old
+        serve.BANKS = self.old
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
 
     def write(self, name, data):
         with open(os.path.join(serve.BANKS, name + ".json"), "w") as f:
@@ -1433,7 +1373,6 @@ class Banks(unittest.TestCase):
         serve.bank_payload("BANK_AB12", "s4")
         serve.seen("CALC1_X2P", "s4")
         serve.seen("PHYS_F3N", "s4")                     # not in the bank: the place stays
-        serve._gen["loaded"] = None                      # a restart: read tries.json again
         b = serve.bank_payload("last", "s4")
         self.assertEqual((b["code"], b["at"]), ("BANK_AB12", "CALC1_X2P"))
         self.assertIsNone(serve.bank_payload("last", "other"))
@@ -1515,9 +1454,10 @@ class BankVersions(unittest.TestCase):
     MSG = "{} is retired: update it to v 20261022 or newer"
 
     def setUp(self):
-        self.old = serve.BANKS, serve.TRIES
+        self.old = serve.BANKS
         serve.BANKS = tempfile.mkdtemp(prefix="stem-bv-")
-        serve.TRIES = os.path.join(tempfile.mkdtemp(prefix="stem-bvt-"), "tries.json")
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
         num = lambda c: {"code": c, "type": "num", "answer": "2", "form": "1+1", "body": [{"type": "text", "md": "1 + 1"}]}
         for name, v, code in (("BANK_VONE", 1, "CALC1_VO1"), ("BANK_VNO", None, "CALC1_VN1"), ("BANK_VNEW", 20261022, "CALC1_VW1")):
             doc = {"problems": [num(code)]}
@@ -1527,7 +1467,9 @@ class BankVersions(unittest.TestCase):
                 json.dump(doc, f)
 
     def tearDown(self):
-        serve.BANKS, serve.TRIES = self.old
+        serve.BANKS = self.old
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
 
     def test_old_banks_do_not_load(self):
         for bank, code in (("BANK_VONE", "CALC1_VO1"), ("BANK_VNO", "CALC1_VN1")):
@@ -1671,10 +1613,11 @@ class Explain(unittest.TestCase):
 
     def tried(self, sid, wrong=("a",)):
         """a recorded try (what /check writes): since F4 (Tony Nov 27) Cluck grades a pick only when the server has this try"""
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry((sid, "CALC1_XP1"))["wrong"] = list(wrong)
-        self.addCleanup(lambda: serve._tries.pop((sid, "CALC1_XP1"), None))
+        st = serve.TriesStore()
+        e = st.entry_new((sid, "CALC1_XP1"))
+        e["wrong"] = list(wrong)
+        st.put((sid, "CALC1_XP1"))
+        st.save()
 
     def ask(self, cookie="sid=" + "a" * 32, **body):
         self.tried(cookie[4:])

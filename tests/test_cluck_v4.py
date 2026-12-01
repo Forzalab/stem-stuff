@@ -17,7 +17,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ (for paths)
 import paths
 sys.path.insert(0, paths.SERVER_DIR)
-# serve fixes serve.TRIES at import: point it at a temp file, never the repo's tries.json
+# serve keeps no tries file: the suite runs on the in-memory backend
 os.environ.setdefault("STEM_TRIES", os.path.join(tempfile.mkdtemp(prefix="stem-tries-"), "tries.json"))
 os.environ.setdefault("CLUCK_SUBJECT", "0")   # the subject pass (its own tests: tests/test_subject_pass.py) would spend one more mocked call per reply
 from http_server import serve  # noqa: E402
@@ -137,14 +137,12 @@ class UserTurn(unittest.TestCase):
 
 class Reveal(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.patches = [mock.patch.object(serve, "TRIES", os.path.join(self.tmp, "tries.json")), mock.patch.object(serve, "KV", (None, None)),
+        self.patches = [mock.patch.object(serve, "KV", (None, None)),
                         mock.patch.dict(os.environ, {"CLAUDE_API": "k"})]
         for m in self.patches:
             m.start()
-        serve._gen.update(n=0, loaded=None)
-        serve._tries.clear()
-        serve._cluck_turns.clear()
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
         self.p = dict(P1, code="BANK_X_1")
 
     def tearDown(self):
@@ -156,34 +154,33 @@ class Reveal(unittest.TestCase):
         self.assertEqual(serve.cluck_begin(self.p, "sidB", "a"), (1, False))             # another browser: its own count
         self.assertEqual(serve.cluck_begin(dict(self.p, code="BANK_X_2"), "sidA", "a"), (1, False))   # another item too
 
-    def test_count_survives_a_restart(self):
+    def test_count_and_note_survive_the_request(self):
         serve.cluck_begin(self.p, "sidA", "a")
         serve.cluck_noted(self.p, "sidA", 1, "<XYZ>\nx\n</XYZ>")
-        serve._gen.update(loaded=None)
-        serve._cluck_turns.clear()
         self.assertEqual(serve.cluck_begin(self.p, "sidA", "a"), (2, False))
-        self.assertEqual(serve._cluck_turns[("sidA", "BANK_X_1")][0][2], "<XYZ>\nx\n</XYZ>")
+        self.assertEqual(serve.turns_read("sidA", "BANK_X_1")[0][2], "<XYZ>\nx\n</XYZ>")
 
     def test_tries_used_up_reveals(self):
         self.assertFalse(serve.tries_out(self.p, "sidT"))
-        with serve._tries_lock:
-            serve._load_tries()
-            st = serve._entry(("sidT", self.p["code"]))
-            st["wrong"] = ["a", "c"]
+        st = serve.TriesStore()
+        st.entry_new(("sidT", self.p["code"]))["wrong"] = ["a", "c"]
+        st.put(("sidT", self.p["code"]))
+        st.save()
         self.assertTrue(serve.tries_out(self.p, "sidT"))
         self.assertEqual(serve.cluck_begin(self.p, "sidT", "a"), (1, True))
 
     def solve(self, sid):
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry((sid, self.p["code"]))["done"] = True
+        st = serve.TriesStore()
+        st.entry_new((sid, self.p["code"]))["done"] = True
+        st.put((sid, self.p["code"]))
+        st.save()
 
     def test_correct_pick_reveals_on_turn_1(self):                     # C (Tony, Oct 21): a solved item is REVEAL yes from the first turn
         self.solve("sidC")
         self.assertTrue(serve.tries_out(self.p, "sidC"))
         self.assertTrue(serve.item_solved(self.p, "sidC"))
         self.assertEqual(serve.cluck_begin(self.p, "sidC", "b"), (1, True))
-        row = serve._cluck_turns[("sidC", "BANK_X_1")][0]
+        row = serve.turns_read("sidC", "BANK_X_1")[0]
         self.assertEqual(row, [1, 2, "", "b"])                         # reveal kept as 2: the replay knows the turn carried RESULT: correct
         self.assertTrue(serve.row_solved(row))
         self.assertFalse(serve.row_solved([1, 1, "", "a"]))            # out of tries (or 3rd turn): REVEAL yes, not solved
@@ -284,12 +281,14 @@ class Leaks(unittest.TestCase):
         # bench v4 C2 CEK_G3D, pick [12, 38]: part b graded right, "your 38 is right" was swapped for the nudge
         reply = "Your 38 is right, nice. Now walk around the room: add up all four sides."
         self.assertEqual(serve.leak_kind(reply, serve.leak_facts(self.MULTI)), "number")                  # nothing done: still strict
-        with mock.patch.object(serve, "TRIES", os.path.join(tempfile.mkdtemp(), "tries.json")), mock.patch.object(serve, "KV", (None, None)):
-            serve._tries.clear()
+        with mock.patch.object(serve, "KV", (None, None)):
+            serve.MEM.clear()
+            serve.MEM_TURNS.clear()
             self.assertEqual(serve.grade(self.MULTI, "sidG", {"part": 0, "answer": "12"})["verdict"], "wrong")
             self.assertEqual(serve.grade(self.MULTI, "sidG", {"part": 1, "answer": "38"})["verdict"], "correct")
             done = serve.units_done(self.MULTI, "sidG")
-            serve._tries.clear()
+            serve.MEM.clear()
+            serve.MEM_TURNS.clear()
         self.assertEqual(done, [False, True])
         self.assertIsNone(serve.leak_kind(reply, serve.leak_facts(self.MULTI, done)))
         self.assertEqual("".join(serve.v4_visible(iter([reply + "\n"]), False, serve.leak_facts(self.MULTI, done), "T")), reply + "\n")
@@ -556,17 +555,15 @@ class Layers(unittest.TestCase):
 class Handlers(unittest.TestCase):
     """/explain then /chat through serve.explain / serve.chat: the wiring, REVEAL by turn, replay of the earlier turns"""
     def setUp(self):
-        tmp = tempfile.mkdtemp()
-        self.ps = [mock.patch.object(serve, "TRIES", os.path.join(tmp, "t.json")), mock.patch.object(serve, "KV", (None, None)),
+        self.ps = [mock.patch.object(serve, "KV", (None, None)),
                    mock.patch.dict(os.environ, {"CLAUDE_API": "sk-ant", "OPENROUTER_API_KEY": "sk-or", "CLUCK_ARM": "claude"}),
                    mock.patch.object(serve, "_wish_problem", return_value=dict(P1, code="H_1")),
                    mock.patch.object(serve, "note", return_value={"on_topic": True, "concept": "power", "asked": "a", "need": "rate", "assumed": "times",
                                                                   "real": "divide", "gap": "units_scale", "evidence": "", "confidence": "high"})]
         for p in self.ps:
             p.start()
-        serve._gen.update(n=0, loaded=None)
-        serve._tries.clear()
-        serve._cluck_turns.clear()
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
         serve._claude_spent.clear()
         serve._last_err.clear()                 # a billing error in an earlier test would start the Claude cooldown
         self.bodies = []
@@ -586,9 +583,13 @@ class Handlers(unittest.TestCase):
     def tried(self, *key, wrong=("a",), done=False):
         """a recorded try on H_1 (what /check writes; key = (sid, code[, part])). Since F4 (Tony Nov 27: fail-closed) Cluck grades a pick only
         when the server has this try; with none the ask answers as pre-try."""
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry(key or ("d" * 32, "H_1")).update(wrong=list(wrong), done=done)
+        key = key or ("d" * 32, "H_1")
+        st = serve.TriesStore()
+        e = st.entry_new(key)
+        e["wrong"] = list(wrong)
+        e["done"] = done
+        st.put(key)
+        st.save()
 
     def go(self, fn, **body):
         status, _, chunks = fn("sid=" + "d" * 32, json.dumps({"code": "H_1", "answer": "a", **body}).encode())
@@ -660,9 +661,10 @@ class Handlers(unittest.TestCase):
         self.assertIn("REVEAL: no", self.pre_try_nudge())
 
     def test_pre_try_after_an_earlier_solve_is_still_a_nudge(self):     # the page is pre-try (a redo round; /chat sends no round), the base state says solved
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry(("d" * 32, "H_1"))["done"] = True
+        st = serve.TriesStore()
+        st.entry_new(("d" * 32, "H_1"))["done"] = True
+        st.put(("d" * 32, "H_1"))
+        st.save()
         ctx = self.pre_try_nudge()
         self.assertIn("REVEAL: no", ctx)
 
@@ -679,9 +681,10 @@ class Handlers(unittest.TestCase):
             self.pre_try_nudge()
 
     def test_solved_wish_then_chat(self):                              # C: a correct pick -> REVEAL yes + RESULT: correct, no nudge, replayed
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry(("d" * 32, "H_1"))["done"] = True
+        st = serve.TriesStore()
+        st.entry_new(("d" * 32, "H_1"))["done"] = True
+        st.put(("d" * 32, "H_1"))
+        st.save()
         self.reply = "Quack! My path:\n$$P = 52.0 / 4.0 = 13.0$$\nSo **b**, 13.0 W.\nHow did you get it? (•̀ᴗ•́)و\n"
         out = self.go(serve.explain, answer="b")
         self.assertEqual(out, self.reply)                                                   # the full path, letter + number, no nudge
@@ -703,10 +706,11 @@ class Handlers(unittest.TestCase):
         a0 = self.bodies[-1]["messages"][0]["content"][0]["text"]
         self.assertTrue(a0.endswith("\n\nRESULT: wrong"), a0[-80:])
         self.assertNotIn("OUT of tries", a0)
-        serve._cluck_turns.clear()
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry(("d" * 32, "H_1"))["wrong"] = ["a", "c"]                            # the tries are used up (sugar: locked)
+        serve.MEM_TURNS.clear()
+        st = serve.TriesStore()
+        st.entry_new(("d" * 32, "H_1"))["wrong"] = ["a", "c"]                            # the tries are used up (sugar: locked)
+        st.put(("d" * 32, "H_1"))
+        st.save()
         self.assertTrue(serve.tries_out(dict(P1, code="H_1"), "d" * 32))
         self.go(serve.explain)
         a1 = self.bodies[-1]["messages"][0]["content"][0]["text"]
@@ -717,19 +721,15 @@ class Handlers(unittest.TestCase):
         self.assertEqual(self.bodies[-1]["messages"][0]["content"][0]["text"], a1)
         self.assertIn("OUT of tries", json.dumps(self.bodies[-1]["messages"][-1]["content"]))   # and the follow-up turn on the locked box says it too
 
-    def test_locked_turn_survives_a_reload(self):                       # review of #403: _load_tries kept only 4-field rows, so a locked row
-        p = dict(P1, code="H_1")                                          # (5th field) vanished on the next read (KV: every call; file: a fresh instance)
-        with serve._tries_lock:
-            serve._load_tries()
-            serve._entry(("d" * 32, "H_1"))["wrong"] = ["a", "c"]
-            serve._save_tries()
+    def test_locked_turn_survives_a_read(self):                         # review of #403: the turn row keeps its 5th field on every read
+        p = dict(P1, code="H_1")
+        st = serve.TriesStore()
+        st.entry_new(("d" * 32, "H_1"))["wrong"] = ["a", "c"]
+        st.put(("d" * 32, "H_1"))
+        st.save()
         self.assertEqual(serve.cluck_begin(p, "d" * 32, "a"), (1, True))         # "a" is wrong on P1
-        self.assertTrue(serve.row_locked(serve._cluck_turns[("d" * 32, "H_1")][-1]))
-        serve._cluck_turns.clear()
-        serve._gen["loaded"] = None                                       # what another instance (or a KV read) sees: the saved blob only
-        with serve._tries_lock:
-            serve._load_tries()
-        rows = serve._cluck_turns.get(("d" * 32, "H_1"))
+        self.assertTrue(serve.row_locked(serve.turns_read("d" * 32, "H_1")[-1]))
+        rows = serve.turns_read("d" * 32, "H_1")                                # another instance reads the same turn key
         self.assertTrue(rows and serve.row_locked(rows[-1]), rows)
         self.assertEqual(serve.cluck_begin(p, "d" * 32, "a"), (2, True))  # the turn count goes on, it does not restart at 1
 
@@ -1243,7 +1243,7 @@ class PartHandlers(Handlers):
         w0 = self.bodies[-1]["messages"][0]["content"]
         self.assertNotIn("RESULT", w0[0]["text"])                           # F4: untried right pick = no verdict
         self.assertIn("REVEAL: no", w0[1]["text"])
-        serve._cluck_turns.clear()
+        serve.MEM_TURNS.clear()
         self.reply = "Yes! **6** is right. The test fails once i is 6.\n"
         self.tried("d" * 32, "H_1", 2, wrong=(), done=True)                 # /check recorded the solve of part d
         out = self.go(serve.explain, answer="6", part=2)
@@ -1275,7 +1275,7 @@ class FailClosed(Handlers):
     test_wish_then_chat_turns = test_free_question_is_not_a_wrong_try = test_real_wrong_try_keeps_not_quite = None
     test_pre_try_reply_is_a_nudge = test_pre_try_after_an_earlier_solve_is_still_a_nudge = None
     test_pre_try_third_turn_is_still_a_nudge = test_pre_try_wish_route_is_a_nudge = test_pre_try_old_chain_is_a_nudge = None
-    test_solved_wish_then_chat = test_locked_wish_tells_cluck_not_to_invite_a_retry = test_locked_turn_survives_a_reload = None
+    test_solved_wish_then_chat = test_locked_wish_tells_cluck_not_to_invite_a_retry = test_locked_turn_survives_a_read = None
     test_off_without_claude_key_or_deepseek_arm = None
     WALK = "Quack! Power is work over time.\n$$P = 52.0 / 4.0 = 13.0$$\nSo the answer is **b**, 13.0 W.\n"
     HIST = [{"role": "assistant", "content": "Ask me anything."}, {"role": "user", "content": "why?"}]
@@ -1284,11 +1284,13 @@ class FailClosed(Handlers):
         self.reply = self.WALK
         outs = []
         for pick in ("a", "b"):                                 # a wrong and a right pick, neither a recorded try
-            serve._chats.clear(); serve._cluck_turns.clear()
+            serve._chats.clear(); serve.MEM_TURNS.clear()
             outs.append(self.go(serve.chat, answer=pick, history=self.HIST))
             ctx = json.dumps(self.bodies[-1]["messages"])
             self.assertNotIn("RESULT", ctx); self.assertIn("REVEAL: no", ctx); self.assertNotIn("13.0", outs[-1])
-        self.assertEqual(len(serve._tries), 0)                  # and chat records no try
+        st = serve.TriesStore()                                  # and chat records no try
+        st.load("d" * 32)
+        self.assertEqual(st.entries(), [])
 
     def test_untried_right_pick_on_explain_is_pre_try(self):
         self.reply = self.WALK
@@ -1309,13 +1311,17 @@ class RedoRounds(Handlers):
     test_wish_then_chat_turns = test_free_question_is_not_a_wrong_try = test_real_wrong_try_keeps_not_quite = None
     test_pre_try_reply_is_a_nudge = test_pre_try_after_an_earlier_solve_is_still_a_nudge = None
     test_pre_try_third_turn_is_still_a_nudge = test_pre_try_wish_route_is_a_nudge = test_pre_try_old_chain_is_a_nudge = None
-    test_solved_wish_then_chat = test_locked_wish_tells_cluck_not_to_invite_a_retry = test_locked_turn_survives_a_reload = None
+    test_solved_wish_then_chat = test_locked_wish_tells_cluck_not_to_invite_a_retry = test_locked_turn_survives_a_read = None
     test_off_without_claude_key_or_deepseek_arm = None
     WALK = "Quack! Power is work over time.\n$$P = 52.0 / 4.0 = 13.0$$\nSo the answer is **b**, 13.0 W.\n"
 
     def record(self, sid, **st):
-        with serve._tries_lock:
-            serve._load_tries(); serve._entry((sid, "H_1")).update(st)
+        key = (sid, "H_1")
+        store = serve.TriesStore()
+        e = store.entry_new(key)
+        e.update(st)
+        store.put(key)
+        store.save()
 
     def test_round_first_miss_keeps_its_try_when_the_base_is_locked(self):   # F1a
         self.reply = self.WALK
@@ -1339,7 +1345,7 @@ class RedoRounds(Handlers):
             serve.cluck_begin(dict(P1, code="H_1"), "d" * 32, "a")
         self.go(serve.explain, answer="a", round=3)
         self.assertNotIn("REVEAL: yes", json.dumps(self.bodies[-1]["messages"]))
-        self.assertEqual(serve._cluck_turns[("d" * 32 + ":r3", "H_1")][0][0], 1)   # the round owns the turn rows
+        self.assertEqual(serve.turns_read("d" * 32 + ":r3", "H_1")[0][0], 1)   # the round owns the turn rows
 
     def test_without_a_round_the_item_behaves_as_before(self):
         self.reply = self.WALK
@@ -1356,7 +1362,7 @@ class RedoRounds(Handlers):
         out = self.go(serve.explain, answer="a")                 # an old page sends no `round`
         ctx = json.dumps(self.bodies[-1]["messages"])
         self.assertNotIn("REVEAL: yes", ctx); self.assertNotIn("OUT of tries", ctx); self.assertNotIn("13.0", out)
-        self.assertEqual(serve._cluck_turns[("d" * 32, "H_1")][-1][1], 0)   # the row replays as open too
+        self.assertEqual(serve.turns_read("d" * 32, "H_1")[-1][1], 0)   # the row replays as open too
 
 
 class LetterContract(unittest.TestCase):
