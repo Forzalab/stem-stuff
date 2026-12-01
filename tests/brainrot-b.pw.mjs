@@ -1,6 +1,6 @@
 // BRAINROT-B smoke (Tony, Nov 14: "go with bento style, the O one with the expand-jut-out button on mobile as video bkg"; phones showed it until ICK5-NOROT (Nov 18: width < 900px = none)):
 // html.ui-v7 only. Phone 390x844: a stashed 44x96 tab on the edge whose background is the live first player (clipped), tap = two 84x148 players with - / x
-// ABOVE them; desktop: PR-E full-width bento of 8 portrait 9:16 tiles in rows (1+2+2+3; the hero is the full-width row), a tap swaps a tile into the hero; no borders on any of it.
+// ABOVE them; desktop: DOCK-ROWS full-width bento of 8 portrait 9:16 tiles in 2 rows of 4 (no hero), a tap trades a tile with the first cell; no borders on any of it.
 // Flag off: a phone still gets none (the Oct 17 rule). Own serve.py + a one-problem sugar bank; YouTube is a blank stub (no request leaves).
 // usage: node tests/brainrot-b.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -49,7 +49,7 @@ try {
     assert.deepEqual(st, { shown: false, tab: 0, frames: 0 }, "brainrot on a phone: " + JSON.stringify(st));
     await c.close();
   });
-  for (const [W, H] of [[1366, 768], [1024, 768], [1920, 1080]]) await step(`v7 desktop ${W}x${H} (PR-E): full-width bento of 8 portrait 9:16 tiles in rows (1+2+2+3), no holes, zero borders; Cluck sheet still shows header + ask without page scroll; a tap swaps a tile into the hero`, async () => {
+  for (const [W, H] of [[1366, 768], [1024, 768], [1920, 1080]]) await step(`v7 desktop ${W}x${H} (DOCK-ROWS): full-width bento of 8 portrait 9:16 tiles in 2 rows of 4, no hero, no holes, zero borders; a row of tiles shows in the dock window; Cluck sheet still shows header + ask without page scroll; a tap trades a tile with the first cell`, async () => {
     const { c, page } = await open({ width: W, height: H }, true);
     await page.waitForSelector("#rot.docked .vid");
     const duo = (await rect(page, "#rot .duo"))[0], col = (await rect(page, "#work"))[0];
@@ -65,10 +65,15 @@ try {
     assert.ok(vs.every(v => Math.abs(((v.y - duo.y) % 4 + 4) % 4) < 0.01 || Math.abs(((v.y - duo.y) % 4 + 4) % 4 - 4) < 0.01), "every tile's top is on 4 from the grid's top: " + JSON.stringify(vs.map(v => v.y - duo.y)));
     assert.ok(vs.every(v => v.h % 4 === 0 || Math.abs(v.h % 4 - 4) < 0.01 || Math.abs(v.h % 4) < 0.01) || vs.every(v => (v.h + 8) % 4 === 0), "heights: whole rows");
     const shapes = new Set(vs.map(v => Math.round(v.w / 10) + "x" + Math.round(v.h / 10)));
-    assert.equal(shapes.size, 3, "1+2+2+3 rows = exactly 3 tile sizes (full, half, third): " + [...shapes]);
+    assert.equal(shapes.size, 1, "2 rows of 4 equal tiles = exactly 1 tile size: " + [...shapes]);
+    assert.equal(new Set(vs.map(v => Math.round(v.y))).size, 2, "2 tile rows");
+    assert.ok(vs.every(v => v.w <= duo.w / 3.5), "no full-width hero: every tile is a quarter of the column: " + JSON.stringify(vs.map(v => +v.w.toFixed(1))));
+    const win = (await rect(page, "#rot .shelf"))[0];
+    const showing = vs.filter(v => Math.min(v.b, win.b) - Math.max(v.y, win.y) > 24).length;
+    assert.ok(showing >= 3, `a row of tiles shows in the dock window: ${showing} tiles of ${JSON.stringify([win.h, vs[0].h])}`);
     const big = () => page.$$eval("#rot .duo:not(.dupe) .vid", es => es.findIndex(e => e.classList.contains("hero")));
     assert.equal(await big(), 0);
-    assert.ok(vs[0].w > vs[1].w * 1.9 && vs[0].h > vs[2].h * 1.9, "the hero is the 2x2");
+    assert.ok(Math.abs(vs[0].w - vs[1].w) <= 1 && Math.abs(vs[0].h - vs[1].h) <= 1, "all tiles are the same size (no hero)");
     assert.equal(await page.$eval("#rot .duo", e => { const s = getComputedStyle(e); return [s.boxShadow, s.backgroundColor, s.borderTopWidth].join("|"); }), "none|rgba(0, 0, 0, 0)|0px", "no box");
     assert.equal(await page.$$eval("#rot .duo:not(.dupe) .vid", es => es.every(e => getComputedStyle(e).borderTopWidth === "0px")), true);
     assert.ok(await page.$$eval("#rot .duo:not(.dupe) .vid", vs => { const s = document.querySelector("#rot .shelf").getBoundingClientRect(); return vs.filter(v => { const r = v.getBoundingClientRect(); return r.bottom > s.top && r.top < s.bottom && r.right > s.left && r.left < s.right; }).every(v => v.querySelector("iframe").hasAttribute("src")); }), "every tile in the window has its player loaded (the torus loads a tile when it shows)");
@@ -80,20 +85,20 @@ try {
     assert.ok(k > 0 && k < 1 && gap.dock <= gap.work.height * .4 * k + 1 && (gap.dock >= gap.work.height * .3 * k || Math.abs(gap.dock - 360 * k) < 1), `the dock is ~40% x ${k} of the column: ${gap.dock} of ${gap.work.height}`);
     assert.ok(sh.sh <= sh.ih && sh.ask <= sh.ih && sh.cl < sh.ask - 100, "Cluck's sheet fits: " + JSON.stringify(sh));
     const frames = await page.$$eval("#rot iframe", es => es.map(e => e.src)), before = vs[3];
-    /* the dock is a capped window onto a torus, so tile 4 may be out of it: wheel the world until some copy of tile k=3 shows (centre inside the window), then tap THAT copy (original or .dupe) */
+    /* tile k=3 is in the first row, so it is in the window at rest; wheel first so the drift cannot move the tap target mid-click */
     const seen = () => page.evaluate(() => { const s = document.querySelector("#rot .shelf").getBoundingClientRect(); const vs = [...document.querySelectorAll("#rot .vid[data-k='3']")];
       const i = vs.findIndex(v => { const r = v.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2; return cx > s.left + 4 && cx < s.right - 4 && cy > s.top + 20 && cy < s.bottom - 20; }); vs.forEach(v => v.removeAttribute("data-tap")); if (i >= 0) vs[i].setAttribute("data-tap", "1"); return i; });
     const sb = (await rect(page, "#rot .shelf"))[0]; await page.mouse.move(sb.x + sb.w / 2, sb.y + sb.h / 2);
     for (let i = 0; i < 40 && await seen() < 0; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(40); }   // keep: wheel step pacing
-    assert.ok(await seen() >= 0, "tile 4 can be wheeled into the window");
+    assert.ok(await seen() >= 0, "tile 4 shows in the window");
     await page.click("#rot .vid[data-tap]");
     await page.waitForFunction(() => document.querySelector("#rot .vid.hero")?.dataset.k === "3", null, { timeout: 5000 }).catch(() => {});
     await settled(page, "#rot");
-    assert.equal(await big(), 3, "the tapped one is the hero now");
-    assert.deepEqual(await page.$$eval("#rot .vid.hero", es => [...new Set(es.map(e => e.dataset.k))]), ["3"], "every copy agrees on the hero");
+    assert.equal(await big(), 3, "the tapped one is in the first cell now");
+    assert.deepEqual(await page.$$eval("#rot .vid.hero", es => [...new Set(es.map(e => e.dataset.k))]), ["3"], "the first-cell marker is on the tapped tile");
     const after = await rect(page, "#rot .duo:not(.dupe) .vid");
-    assert.ok(Math.abs(after[3].w - vs[0].w) <= 1 && Math.abs(after[3].h - vs[0].h) <= 1 && Math.abs(after[3].x - vs[0].x) <= 1, "it took the hero's cells");
-    assert.ok(Math.abs(after[0].w - before.w) <= 1 && Math.abs(after[0].h - before.h) <= 1 && Math.abs(after[0].x - before.x) <= 1, "and the old hero took its cells");
+    assert.ok(Math.abs(after[3].w - vs[0].w) <= 1 && Math.abs(after[3].h - vs[0].h) <= 1 && Math.abs(after[3].x - vs[0].x) <= 1, "it took the first cell");
+    assert.ok(Math.abs(after[0].w - before.w) <= 1 && Math.abs(after[0].h - before.h) <= 1 && Math.abs(after[0].x - before.x) <= 1, "and the old first tile took its cell");
     const now = await page.$$eval("#rot iframe", es => es.map(e => e.src));   // the wheel may load more tiles (lazy, by design); none that had a player may change or reload
     assert.deepEqual(frames.map((f, i) => f && f !== "about:blank" && f !== BASE + "/" ? now[i] : f), frames, "no loaded iframe reloaded");
     await c.close();

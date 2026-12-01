@@ -63,7 +63,7 @@ Line numbers are never kept. Moved or added a file? Run `python3 tools/repo_chec
 | `client/shell/toast/toast.js` | The one toast component (window.stemToast): stage toasts, notes. | toasts, notes |
 | `client/shell/toast/toast.css` | Styles of the toast. | toast look |
 | `client/shell/popover.js` | The one rich-context popup. | popovers |
-| `client/cluck/brainrot.js` | Brainrot corner (sugar mode only); none under 900px wide, no handle (ICK5-NOROT). | brainrot corner |
+| `client/cluck/brainrot.js` | Brainrot corner (sugar mode only); none under 900px wide, no handle (ICK5-NOROT). Docked v7 = DOCK-ROWS: a 12-col bento of full-width rows of 4 portrait 9:16 tiles (no full-width hero) so a row shows in the ~162-223px window. | brainrot corner, docked tile layout |
 | `client/calc/coach/calc-coach.js` | Calc Coach panel. | Calc Coach |
 | `client/calc/coach/calc-coach.css` | Styles of Calc Coach. | Calc Coach look |
 | `client/calc/model_picker/calc-pick.js` | Calculator model picker. | calculator picker |

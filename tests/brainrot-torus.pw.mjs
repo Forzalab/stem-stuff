@@ -75,12 +75,12 @@ try {
       return n;
     });
     await page.mouse.move(g.cx, g.cy);
-    await page.mouse.wheel(0, g.H + 100); await settled(page, "#rot");   // a whole block + 100: wy = 100 (inside the hero)
+    await page.mouse.wheel(0, g.H + 100); await settled(page, "#rot");   // a whole block + 100: wy = 100 (inside the first row)
     assert.equal(await holes(), 0, "no gap in the window after a full-block wheel");
-    assert.ok(Math.abs(await ty(0)) < 1.5, "the hero is still below the window top (not wrapped at wy = 100)");
+    assert.ok(Math.abs(await ty(0)) < 1.5, "the first tile is still below the window top (not wrapped at wy = 100)");
     await page.mouse.wheel(0, -(g.H + 200)); await settled(page, "#rot");   // back up past the top: wy = H - 100 (the seam near H)
     assert.equal(await holes(), 0, "no gap at the wrap seam (wy = H - 100)");
-    assert.ok(Math.abs(await ty(0) - g.H) < 1.5, "the hero left the top: it is translated down one block, same iframe");
+    assert.ok(Math.abs(await ty(0) - g.H) < 1.5, "the first tile left the top: it is translated down one block, same iframe");
     assert.equal(await page.evaluate(() => scrollY), 0, "the page did not scroll");
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still 8 iframes after more than a block of scroll");
     assert.deepEqual(await page.$$eval("#rot iframe", fs => fs.map(f => f.getAttribute("src"))), srcs, "no iframe src changed (no reload)");
