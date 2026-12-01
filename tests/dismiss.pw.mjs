@@ -1,10 +1,6 @@
-// Dismiss Cluck's column (desktop; docs/design/DISMISS.md, Tony Oct 20: "B4 look with H humor"). html.side: the X, Escape or the sash dragged
-// to the right edge fold the right column; one centred column, the question one type step up, no "Question" label. Under the verdict a
-// 44px+ row (#clBack) brings it back: its name is plain ("See Cluck's explanation"), its rotating line is aria-hidden, "Show him" stays.
-// Reduced motion: one static line. The humour kind is a stable hash of telemetry's own id (window.stemHk), forced by #hk=<kind>, a fixed
-// default without an id. Phones: unchanged. Own serve.py + a stub OpenRouter.
-// BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck open for good (no X, no Escape, no sash dismiss, so no #clBack row);
-// the desktop steps that dismissed it are gone (tests/cluck-permanent.pw.mjs asserts the new rule); the phone / ask-box steps stay. V3 deletes the dead code.
+// Dismiss Cluck's column (desktop): the old X / Escape / sash-dismiss and the #clBack row were removed by NO-CLOSE (Tony Nov 30); on
+// desktop (html.side, sugar and diet) no user path closes Cluck's column. This spec keeps the phone X, the ask box and the top bar's fade.
+// The desktop steps were removed when BIG PLAN V1 shipped (tests/cluck-permanent.pw.mjs asserts the rule); docs/design/DISMISS.md is history.
 //   node tests/dismiss.pw.mjs <port> [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";

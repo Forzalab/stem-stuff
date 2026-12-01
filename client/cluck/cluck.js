@@ -1,14 +1,13 @@
 // ===== CODEMAP HEADER (comment only, no logic). Map of all files: CODEMAP.md at the repo root. =====
 // FILE: cluck.js
 // WHAT: The Cluck genie, part 2 of 3 of the drill page (split-app.mjs): wish render, the reply stream and figures, Cluck's sheet, the ask field. Reaches app.js through bridge.
-// START HERE: the reply stream or cache -> §genie; a figure in a reply -> §live-figs; the peek -> §peek; the sheet or its closes -> §sheet, §dismiss; the ask box -> §ask-field.
+// START HERE: the reply stream or cache -> §genie; a figure in a reply -> §live-figs; the peek -> §peek; the sheet or its closes -> §sheet; the ask box -> §ask-field.
 // FIND A SECTION: grep -n "== §<name> ==" cluck.js   (names below; line numbers are never kept)
 // SECTIONS (in file order):
 //   §genie           the Cluck genie (easy mode, after a wrong answer)
 //   §live-figs       live figures and views in a reply
 //   §peek            the peek: start of the steps
 //   §sheet           Cluck's sheet: one home for what Cluck shows
-//   §dismiss         dismiss Cluck's column (desktop)
 //   §ask-field       the ask field
 // RELATED:
 //   app.js       part 1: owns the drill; bridge.<name> from there
@@ -28,7 +27,6 @@ Object.defineProperties(bridge, {   // read (or set) from another part as bridge
   cl: { get: () => cl, enumerable: true },   // let
   clClose: { get: () => clClose, enumerable: true },
   clUserClose: { get: () => clUserClose, enumerable: true },
-  clGone: { get: () => clGone, set: v => { clGone = v; }, enumerable: true },   // let
   clOpen: { get: () => clOpen, enumerable: true },
   qSeen: { get: () => qSeen, enumerable: true },
   wish: { get: () => wish, enumerable: true },   // let
@@ -529,16 +527,16 @@ function wishPaint() {
   if (!w || w.idle || [404, 503].includes(w.failed)) {                    // (the idle wish is the box's own opener: nothing on the page yet)
     el.hidden = true;
     if (w && cl && cl.open && cl.tab === "explain" && !w.off && !(V7() && w.idle)) { if (bridge.origEl) clTab("steps", false); else clClose(); }   // (v7: the idle wish on a phone sheet is the pre-try box: the opener, the starter chip, the locked strip; it stays) the auto-open found nothing to explain (a press: the sheet says Cluck is off)
-    clBackSync(); window.stemCluckBtn?.sync(); return;
+    window.stemCluckBtn?.sync(); return;
   }
-  const perm = clPerm();                                                   // V2: the permanent box is never "the way back": the chip stays (the strip tray's Ask Cluck, the verdict's See steps)
-  const off = perm ? false : bridge.sideMQ.matches ? w.open                       // desktop: while the sheet shows Cluck, "Hide" is noise (Tony, Oct 5: variant a); closed, it is the way back
+  const perm = clPerm();                                                   // V2: the permanent box is never "the way back": the chip stays (the strip tray's Ask Cluck, the verdict's See steps). NO-CLOSE: on desktop the chip never closes it either
+  const off = perm ? false : bridge.sideMQ.matches ? w.open                       // desktop: while the sheet shows Cluck the chip is noise (Tony, Oct 5: variant a); NO-CLOSE: the sheet cannot close, so the chip is no way back
     : !!bridge.origEl && w.started && !w.failed;                                   // phone + a snack: one way in, the "Compare with a similar solution" card (Tony, Oct 5, TODO C); "Explain my mistake" / "Try again" stay
   el.hidden = off;
   el.toggleAttribute("data-box", perm && !!w.open);                          // V2: what hiding #wish did to the spent preview (app.css), for the permanent box
   if (V7()) {                                                              // CLUCK-BTN (Tony Nov 14): no chip, no drawer, no verdict slot: the one button at the card's top right (cluckbtn.js) is the entry
     el.hidden = true; el.innerHTML = ""; el.classList.remove("cue");
-    clBackSync(); bridge.layoutFreeze(); window.stemBrainrot?.sync(); window.stemCluckBtn?.sync();
+    bridge.layoutFreeze(); window.stemBrainrot?.sync(); window.stemCluckBtn?.sync();
     return;
   }
   const cue = !!S && S.finished && S.code === w.code;                       // T17b-1: the question is closed, the duck chip under the answer (r5/B R3 REC)
@@ -562,10 +560,9 @@ function wishPaint() {
     else if (!w.started || w.failed) wishRetry(w);
     else if (btn.matches(".cue-ok") && w.key && w.key !== ckKey(w.code, S.tries.at(-1))) { clOpen("explain", ENTRY); clCompare(w); return; }   // right after a miss: the text explains the miss
     else if (perm && w.open) { clAskFocus(); return; }                      // the box is always open: the chip goes to its ask field
-    else if (w.open) { clClose(); return; }
+    else if (w.open) { if (bridge.sideMQ.matches) { clAskFocus(); return; } clClose(); return; }   // NO-CLOSE: a desktop chip never closes the sheet; it is not a way back (phones unchanged)
     clOpen("explain", btn.matches(".cl-cta") ? ".cl-peek .cl-cta" : ENTRY);
   });
-  clBackSync();                                                            // one Cluck CTA at a time (E, Tony Oct 21): "okay, but how?" up = no "Show him" row
   bridge.layoutFreeze();
   window.stemBrainrot?.sync();                                             // the corner steps off the chip / text
 }
@@ -574,15 +571,15 @@ function wishPaint() {
    One scroll, no tabs (Tony, Oct 5: variant a of archive/design/mockups/cluck-merge.html): Cluck's explanation of your miss on top (the box
    text, then the follow-up chat, the ask field pinned at the bottom), and under it the original's worked solution in a fold, "See
    reference solution" (Tony's wording). The fold is open when there is no explanation, closed after a miss. Side by side it fills the notes column (the videos, hint card and pad step aside while it is open);
-   on a phone it covers the screen under the orange head bar (Tony's image 1). The X or Escape closes it; focus goes back to its opener. */
+   on a phone it covers the screen under the orange head bar (Tony's image 1). On a phone the X or Escape closes it; desktop keeps it open
+   (NO-CLOSE, Tony Nov 30). Focus goes back to its opener when it closes. */
 const CHAT_TURNS = 5;                                                       // serve.py CHAT_TURNS: the server keeps the same count
 let cl = null;   // { el, tab, open, from }
 function clEl() {
   if (cl) return cl.el;
   const el = document.createElement("aside");
   el.id = "cluck"; el.className = "cl ai-skin ai-box"; el.hidden = true; el.setAttribute("aria-label", "Explain");
-  el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span><button type="button" class="cl-x" aria-label="Close">${icon("i-x")}</button></div>
-    <button type="button" class="cl-x cl-x2" aria-label="Close">${icon("i-x")}</button>
+  el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span></div>
     <div class="cl-bd"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
       <button type="button" class="cl-fold" id="clFold" aria-expanded="false" aria-controls="clTabSP"><span class="cl-fold-t">See reference solution</span><span class="cl-fold-n"></span>${icon("i-down")}</button>
       <div class="cl-pane" id="clTabSP"></div></div>
@@ -593,7 +590,6 @@ function clEl() {
     if (!cl.fold && S && S.orig && !S.orig.open && S.orig.lvl === 3) bridge.origPeeked();   // folded away after a solve: looking again is a peek
     cl.fold = !cl.fold; clTab(cl.fold ? "steps" : cl.tab, false);
   });
-  el.querySelectorAll(".cl-x").forEach(b => b.addEventListener("click", () => clUserClose(true)));   // desktop: the X dismisses the column (docs/design/DISMISS.md)
   cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it (no dim colour: the question stays bright)
   document.body.append(cl.dim);
   clDrag(el);
@@ -606,6 +602,17 @@ function clEl() {
   el.querySelector(".wtext").addEventListener("click", () => { const w = wish; if (w && w.open && !w.skip && !wishTyped(w)) { w.skip = true; w.at = 1; wishDraw(); } });   // a tap skips the typing
   clPlace();
   return el;
+}
+/* NO-CLOSE (Tony Nov 30): the X is a phone control only. On desktop there is no close control in the DOM; the column stays. */
+function clXSync() {
+  if (!cl) return;
+  const bar = cl.el.querySelector(".cl-bar"), has = bar.querySelector(".cl-x");
+  if (bridge.sideMQ.matches) { has?.remove(); return; }
+  if (has) return;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "cl-x"; b.setAttribute("aria-label", "Close"); b.innerHTML = icon("i-x");
+  b.addEventListener("click", () => clUserClose(true));
+  bar.append(b);
 }
 /* the phone sheet drags (Tony, Oct 13 CHATBOX PICK r2: "draggable uptop, more round, round->full animation when u dragup"; mock unified-v4 frame.js).
    One number drives it: pos = the sheet's top edge. 0 = full screen (square corners), peek = the docked top (clTop), innerHeight = gone.
@@ -716,6 +723,7 @@ function clDrag(el) {
 }
 function clPlace() {                                                        // side by side: the notes column; phone: over the page
   if (!cl) return;
+  clXSync();
   const home = bridge.sideMQ.matches ? $("#work") : document.body;
   if (cl.el.parentElement !== home) home.append(cl.el);
   $("#work").classList.toggle("cl-on", cl.open && bridge.sideMQ.matches);
@@ -723,8 +731,7 @@ function clPlace() {                                                        // s
   document.documentElement.classList.toggle("cl-open", cl.open && !bridge.sideMQ.matches);
 }
 function clOpen(tab, from, auto) {                                        // auto (the desktop default, Tony Oct 5): no focus, no scroll
-  if (clGone && bridge.sideMQ.matches) { if (auto) return; clGoneSet(false); }    // dismissed (DISMISS.md): an auto-open waits for the student; a tap brings the column back
-  window.stemT?.("cluck_open", { tab, auto: !!auto, hk: hkKind() });   // telemetry; hk = the back row's humour kind (DISMISS.md A/B)
+  window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
   clEl(); const rise = !cl.open; if (!cl.open) cl.y = scrollY;
   cl.sheetReset?.();
   cl.perm = clPerm();
@@ -738,7 +745,7 @@ function clOpen(tab, from, auto) {                                        // aut
     if (r.top < 0 || r.bottom > innerHeight) ft.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
   }
 }
-const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint, no X, no Escape, no dismiss. Phones and diet: unchanged
+const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint. NO-CLOSE (Tony Nov 30): no X, no Escape close, no dismiss on any desktop; phones keep both
 /* the first close of Cluck's sheet on this device (flag stem-ob-cluck, set only when the note was placed): a note on the way back in */
 function cluckToast() {
   if (V7()) return;                                                         // v7: no "Cluck lives in Ask Cluck" line; the one button is always at the card's top right
@@ -749,12 +756,14 @@ function cluckToast() {
     try { localStorage.setItem("stem-ob-cluck", "1"); } catch { /* shown, not kept */ }
   }, 80);
 }
-/* the three student closes (X, a tap on the dim, Escape / iOS Back): on a phone the sheet leaves down first (UIP5); every programmatic close stays instant */
-function clUserClose(dismiss) {
+/* the student closes that remain: a tap on the dim, the phone X, phone Escape / iOS Back. NO-CLOSE (Tony Nov 30): on desktop
+   none of them close the sheet or fold the column; the sheet leaves down first on a phone (UIP5), every programmatic close stays instant */
+function clUserClose() {
   if (!cl || !cl.open || clPerm()) return;
-  if (!bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose(dismiss);
+  if (bridge.sideMQ.matches) return;                                      // NO-CLOSE: no desktop user path closes the sheet (dim, X, Escape, iOS Back, chip)
+  if (!bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose();
 }
-function clClose(dismiss, force) {                                         // force: clReset only (a new question empties the box, applyMT opens it again)
+function clClose(force) {                                                  // force: clReset only (a new question empties the box, applyMT opens it again)
   if (!cl || !cl.open || (clPerm() && !force)) return;
   rpUnmount(); if (!force) cluckToast();                                   // the brown repair box goes with the sheet; the first time ever, a note says where Cluck went
   window.stemT?.("cluck_dwell");   // telemetry: ms + scrolled_pct are measured in telemetry.js
@@ -764,75 +773,7 @@ function clClose(dismiss, force) {                                         // fo
   bridge.layoutFreeze();
   dispatchEvent(new CustomEvent("stem:layers"));
   if (!bridge.sideMQ.matches && cl.y != null) scrollTo({ top: cl.y, behavior: "instant" });       // back where the student was (clTop moved the page)
-  if (dismiss === true && bridge.sideMQ.matches && !bridge.origEl) clGoneSet(true);      // desktop X / Esc: the whole column goes (DISMISS.md); with a snack's original in it, the card stays the way back
   if (cl.from && back) ($(cl.from) || $(".cl-peek .cl-cta"))?.focus({ preventScroll: true });   // the chip that opened it may be the CTA now
-}
-/* == §dismiss == */
-/* ---------- dismiss Cluck's column (desktop; docs/design/DISMISS.md, Tony Oct 20: "B4 look with H humor") ----------
-   html.side only: the X, Escape, or the sash dragged to the right edge folds the whole right column; the question column centres and
-   its type steps up. Under the verdict, one hairline row (B4) brings it back. Its sassy line rotates (H; the one humour exception in
-   chrome, STYLE.md §5); "Show him" stays put; the button's name is plain. Phones: unchanged. In memory only, never stored. */
-let clGone = false, hkT = 0, hkI = 0, hkK = null;
-const HK_IDLE = ["Cluck's bathing in the sunshine", "Cluck's waiting for breadcrumbs",   // Tony #36: one slot of the duck kind, a random pick each time it shows
-  "Cluck's paddling in place", "Cluck's counting ripples", "Cluck's practicing his waddle", "Cluck's taking a quick dip",
-  "Cluck's bobbing for snacks", "Cluck's preening, back soon", "Cluck's on a pond break", "Cluck's getting his ducks in a row"];
-const HK = {                                                                // the A/B by humour kind: one kind per device (hkKind)
-  sassy: ["Even ducks need a rest frame.", "Cluck's got lots of wisdom. One click and it's yours.", "Gravity's keeping us grounded here.", "Cluck waits for your next rub.", "Cluck's always here for you."],
-  deadpan: ["Cluck's still here, quack!", "Cluck's got the answer", "Cluck's here if needed", "Cluck remains a duck", "Cluck's on standby"],
-  duck: ["Cluck knows ducks don't cluck", HK_IDLE, "Cluck can hatch eggs. And hints, too.", "Cluck zipped his beak", "Cluck is nearby, floating"],
-  nerd: ["Cluck's resting with energy", "Feathered forces at work.", "The answer is... spaghetti waves?", "Cluck's polling for input...", "Gravity: still pulling for you."],
-};
-const HK_DEF = "deadpan";                                                   // no telemetry id (off, DNT / GPC, no key): this kind, nothing recorded
-const hkForced = (() => {                                                   // QA: #hk=<kind> (alone or after a code) or ?hk=<kind>, read once; the hash
-  try {                                                                     // loses it before boot reads the code (never "Can't open hk=...")
-    const m = /(?:^|[#?&])hk=([a-z]+)/.exec(location.hash + "&" + location.search.slice(1));
-    if (/(^#|&)hk=/.test(location.hash)) history.replaceState(history.state, "", location.pathname + location.search + location.hash.replace(/&?hk=\w*/, "").replace(/^#&/, "#").replace(/^#$/, ""));
-    return m && HK[m[1]] ? m[1] : null;
-  } catch { return null; }
-})();
-function hkKind() {
-  if (hkK) return hkK;
-  if (hkForced) return (hkK = hkForced);
-  const ks = Object.keys(HK);
-  let i = -1; try { i = window.stemHk ? window.stemHk(ks.length) : -1; } catch { i = -1; }   // telemetry.js: a stable hash of its anonymous id
-  return (hkK = Number.isInteger(i) && ks[i] ? ks[i] : HK_DEF);
-}
-function clGoneSet(on) {
-  if (clGone === on) return;
-  clGone = on;
-  if (on && cl && cl.open) { cl.auto = true; clClose(); }                  // the sash drag with the sheet open: it goes with the column
-  bridge.applyMT(); bridge.layoutFreeze();
-}
-function hkStop() { clearInterval(hkT); hkT = 0; }
-function hkShow(b, roll) {
-  const t = b.querySelector(".hk-t"), set = HK[hkKind()];
-  const l = set[hkI % set.length];
-  t.textContent = Array.isArray(l) ? l[Math.floor(Math.random() * l.length)] : l;
-  if (roll) { t.classList.remove("roll"); void t.offsetWidth; t.classList.add("roll"); }   // the line slides up into place (app.css hk-roll)
-}
-function ctaUp() { return [...document.querySelectorAll(".cl-peek .cl-cta, #wish .cue-ok, .rbox .cue-ok")].some(c => c.getClientRects().length > 0); }   // "okay, but how?" or "See Cluck's steps" on screen (Tony Oct 21: hide "Show him" beside either; a tap on either brings the column back)
-function clBackSync() {
-  const show = clGone && bridge.sideMQ.matches && !!S && !ctaUp();             // E (Tony, Oct 21): only one Cluck CTA on screen; "okay, but how?" wins
-  let b = $("#clBack");
-  if (!show) { if (b) b.hidden = true; hkStop(); return; }
-  if (!b) {
-    b = document.createElement("button"); b.type = "button"; b.id = "clBack"; b.className = "cl-back"; b.hidden = true;
-    b.setAttribute("aria-label", "See Cluck's explanation");
-    b.innerHTML = `${icon("i-duck")}<span class="hk" aria-hidden="true"><span class="hk-t"></span></span><span class="hk-go" aria-hidden="true">Show him</span>`;
-    b.addEventListener("click", clBack);
-  }
-  const home = $("#freezeIn");
-  if (b.parentElement !== home || b.nextElementSibling) home.append(b);       // under the verdict (and Cluck's chip / peek), last in the column
-  if (!b.hidden) return;
-  b.hidden = false; hkI = 0; hkShow(b, false);
-  window.stemT?.("cluck_back_seen", { hk: hkKind() });                      // the A/B exposure (telemetry.js: a no-op when off)
-  hkStop();
-  if (!bridge.reduceMQ.matches) hkT = setInterval(() => { if (b.hidden || !b.isConnected) { hkStop(); return; } hkI++; hkShow(b, true); }, 3600);   // reduced motion: one static line
-}
-function clBack() {
-  const w = wish, said = !!w && !!S && w.code === S.code && w.started && !w.failed && ![404, 503].includes(w.failed);
-  clGoneSet(false);
-  if (said || bridge.origEl) clOpen(said ? "explain" : "steps", "#clBack");
 }
 /* stemIdleTap (the Ask Cluck path, once the duck's tap): opens Cluck with no new AI call
    (T34 budget) and no auto hint (T32 pry-guard): what Cluck already has (his steps, the reference solution) opens in the sheet; else
@@ -850,7 +791,6 @@ function clEnter() {
   if (clAvail() !== "ready") return false;
   if (V7() && clPreTry()) {                                                  // the box holds Cluck's opener, the starter chip and the locked strip; the chip takes focus (the field is locked)
     if (!cl || !cl.open) clOpen("explain", ENTRY);
-    else if (clGone && bridge.sideMQ.matches) clGoneSet(false);
     const chip = cl && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length) chip.focus({ preventScroll: true });
     return true;
   }
@@ -862,15 +802,15 @@ function clEnter() {
   else if (!w.started || w.failed) wishRetry(w);
   else if (cueOk && w.key && w.key !== ckKey(w.code, S.tries.at(-1))) { clOpen("explain", ENTRY); clCompare(w); return true; }
   else if (clPerm() && w.open) { clAskFocus(); return true; }
-  else if (w.open) { clClose(); return true; }
+  else if (w.open) { if (bridge.sideMQ.matches) { clAskFocus(); return true; } clClose(); return true; }   // NO-CLOSE: a desktop entry never closes it
   clOpen("explain", ENTRY);
   return true;
 }
 window.stemCluckAsk = { state: clAvail, enter: clEnter };
 window.stemCluckOpen = () => !!cl && cl.open;
-window.stemCluckClose = () => clUserClose(false);                               // nav.js: the iOS Back button closes the sheet
+window.stemCluckClose = () => clUserClose(false);                               // nav.js: the phone iOS Back button closes the sheet; desktop is blocked (NO-CLOSE)
 window.stemClOpen = (tab, from, auto) => clOpen(tab, from, auto);   // lockhelp.js: "Open help panel"
-window.stemCluckModal = () => !!cl && cl.open && !cl.perm;                 // Cluck's sheet is in the way (toast yields, Escape is his): not the permanent box (BIG PLAN V1)
+window.stemCluckModal = () => !!cl && cl.open && !cl.perm && !bridge.sideMQ.matches;   // NO-CLOSE: Cluck never owns Escape / iOS Back / toasts on desktop; a phone sheet is still modal
 window.stemLayout = () => { if (S) bridge.layoutFreeze(); };                        // brainrot.js: the docked players folded / unfolded; the notes take the room in the same frame (W129 L4)
 window.stemIdleTap = () => {
   const w = wish;
@@ -921,7 +861,7 @@ function clTab(tab, focus) {
     const ta = cl.el.querySelector(".ask textarea");
     if (has.steps && tab === "steps") fold.focus();
     else if (bridge.sideMQ.matches && ta && !ta.disabled && !cl.el.querySelector(".cl-ft").hidden) ta.focus({ preventScroll: true });
-    else { cl.wantAsk = bridge.sideMQ.matches; [...cl.el.querySelectorAll(".cl-x")].find(b => b.getClientRects().length)?.focus({ preventScroll: true }); }   // desktop: the ask field once the text is typed; phone: no keyboard pop
+    else { cl.wantAsk = bridge.sideMQ.matches; [...cl.el.querySelectorAll(".cl-x, .cl-fold")].find(b => b.getClientRects().length)?.focus({ preventScroll: true }); }   // desktop: the ask field once the text is typed, else the fold; phone: no keyboard pop
   }
 }
 /* the thread reads like a chat (Lane 2, Oct 13): no name/time line; Cluck's text on the sheet (his avatar only beside it on desktop),
@@ -931,7 +871,7 @@ function clReset() {                                                        // a
   cl?.el.querySelector("#clTabEP .cl-quack")?.remove();                     // D72: the next explanation picks its own QUACK
   if (!cl) return;
   cl.y = null;                                                              // a new question: no scroll back to the old one
-  clClose(false, true);
+  clClose(true);
   cl.el.querySelector(".wtext").innerHTML = "";
   cl.el.querySelector(".cl-thread").innerHTML = "";
   cl.el.querySelector("#clTabEP > .cl-st")?.remove();
@@ -1194,4 +1134,4 @@ async function clSend(msg, o = {}) {                                      // o.s
 }
 
 
-export { clBackSync, clEl, clGoneSet, clPerm, clPlace };
+export { clEl, clPerm, clPlace };
