@@ -131,8 +131,10 @@
      tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
   const YT = "https://www.youtube-nocookie.com", DEAD = [2, 5, 100, 101, 150], shown = new Set(VIDS.map(v => v[0]));
   const slots = [], tl = [];   // tl[i]: tile i (its category, swap budget, current video); option 1: one slot per tile, no copies
-  /* PR-E: one visual state per tile, the skeleton XOR the video (never both, never neither). */
+  /* PR-E: one visual state per tile, the skeleton XOR the video (never both, never neither). Flag off keeps main's plain
+     tiles (no data-state, no aria-busy): the old scroller has no skeleton and its frames report nothing to wait on. */
   function setState(s, state) {
+    if (!v7()) return;
     const v = s.f.parentElement;
     if (!v) return;
     v.dataset.state = state;
@@ -162,7 +164,7 @@
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
     for (const o of T.slots) { o.gone = true; setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
-  function setSrc(f, url) { f.src = url; }   // a live iframe reloads; only a dead-video swap (W105) changes src
+  function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
     const s = e.origin === YT && slots.find(x => x.f.contentWindow === e.source);
     if (!s || s.gone) return;
@@ -200,10 +202,12 @@
   /* shown by default, muted, playing; only you fold it (Tony, Oct 6: "must mute autoplay and shown by default, u can hide later").
      Gone: the fold while Cluck's sheet is open (Oct 5) and the fold under reduced motion, which made "Show" a dead click */
   const width = () => (desk() && !v7() ? 320 : 176);   // v7: the corner is two 84px 9:16 players + 8 gap, whatever the screen
-  /* one tile: its card, the shared auto-skeleton block, the Playing chip and its iframe. PR-E: the 8 tiles are the only players, ever (option 1:
-     no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports playing. */
-  const tileShell = (i, short) => `<div class="vid${short ? " short" : ""}" data-k="${i}" data-state="skeleton" aria-busy="true"><span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span><span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span>`;
-  const vidHTML = ([id, t, short], i) => `${tileShell(i, short)}<iframe src="${src(id)}" title="${esc(t)}, muted" allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`;
+  /* one tile: its card, the shared auto-skeleton block, the Playing chip and its iframe. PR-E, v7 only: the 8 tiles are the only players,
+     ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
+     playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
+  const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}<span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span>`;
+  const vidHTML = ([id, t, short], i) => { const live = v7(), lazy = !live && i > 2;
+    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -224,6 +228,13 @@
     /* the scroll cue (docked only, app.css .shelf): a fade over the edge that has more row behind it, the box's own colour; off at that end */
     shelf.innerHTML = '<span class="fade l" aria-hidden="true"></span><span class="fade r" aria-hidden="true"></span>';
     shelf.prepend(world);
+    /* flag off keeps main's lazy 4-5: loading="lazy" alone still fetches a frame a few screens off (Chromium's lazy-load margin), so their
+       src goes in when a tenth of the tile first shows inside the scroller (v7 preloads all 8 at mount: no data-src above). */
+    const later = [...duo.querySelectorAll("iframe[data-src]")];
+    if (later.length) {
+      const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting || e.intersectionRatio < 0.1) return; io.unobserve(e.target); const f = e.target.querySelector("iframe"); f.src = f.dataset.src; f.removeAttribute("data-src"); }), { threshold: [0.1] });
+      later.forEach(f => io.observe(f.parentElement));
+    }
     const ends = () => { const x = duo.scrollLeft, max = duo.scrollWidth - duo.clientWidth; shelf.classList.toggle("at-start", x <= 1); shelf.classList.toggle("at-end", x >= max - 1); };
     duo.addEventListener("scroll", ends, { passive: true }); addEventListener("resize", ends); new ResizeObserver(() => { ends(); measureTiles(); }).observe(duo);
     ends();

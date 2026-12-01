@@ -957,10 +957,10 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 @media (prefers-reduced-motion: reduce) { .auto-skeleton[data-animate="true"] .auto-skeleton__block::after { animation: none; content: none; } }
 /* PR-E: one visual state per tile, the skeleton XOR the video. The tile's player stays loaded but invisible until its own player reports
    playing. The skeleton is the splash's .auto-skeleton__block--media look (same --_c / --_h / 2s sweep / sk-in fade), not an outline. */
-.rot .vid .sk { display: none; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+.rot .vid .sk { display: none; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   --auto-skeleton-color: #141d36; --auto-skeleton-highlight: #29385e; --auto-skeleton-duration: 2s; --auto-skeleton-w: 100%; --_x: 0;
   animation: sk-in .12s ease-out .12s both; }
-.rot .vid .sk .auto-skeleton__block--media { inset: 0; width: auto; height: auto; border-radius: inherit; }
+.rot .vid .sk .auto-skeleton__block--media { inset: 0; width: auto; height: auto; }
 .rot .vid[data-state="skeleton"] .sk { display: block; }
 .rot .vid[data-state="skeleton"] iframe { visibility: hidden; }
 .rot .vid[data-state="video"] .sk { display: none; }
