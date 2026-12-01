@@ -48,8 +48,8 @@ async function gaps(code, w, state) {
   await p.waitForFunction(() => !!document.querySelector("#q .choices")?.dataset.bento && !document.querySelector("#splash"), null, { timeout: 15000 });
   await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(500);
   const pick = async l => { await p.click(`#q .opt[data-l="${l}"]`); };
-  if (state === "wrong") { if (code === "CALC1_GP2") { await pick("B"); await p.click("#mcGo"); } else { await pick("B"); await p.click("#mcGo"); } await p.waitForTimeout(1800); }
-  if (state === "right") { if (code === "CALC1_GP2") { await pick("A"); await pick("C"); await p.click("#mcGo"); } else { await pick("A"); await p.click("#mcGo"); } await p.waitForTimeout(1800); }
+  if (state === "wrong") { if (code === "CALC1_GP2") { await pick("B"); await p.click("#mcGo"); } else { await pick("B"); await p.click("#mcGo"); } await p.waitForTimeout(1000); }
+  if (state === "right") { if (code === "CALC1_GP2") { await pick("A"); await pick("C"); await p.click("#mcGo"); } else { await pick("A"); await p.click("#mcGo"); } await p.waitForTimeout(1000); }
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(250);   // the page may have scrolled to the Check key: the sticky card would then sit over the tiles
   if (process.env.SHOTS) { mkdirSync(process.env.SHOTS, { recursive: true }); await p.evaluate(() => document.querySelector("#problem").scrollIntoView({ block: "start" })); await p.screenshot({ path: join(process.env.SHOTS, `${code}-${w}-${state}.png`) }); }
   const g = await p.evaluate(() => {
@@ -70,22 +70,25 @@ async function gaps(code, w, state) {
   await c.close(); return g;
 }
 const f = n => n == null ? "-" : n.toFixed(1), uniq = a => a.length ? Math.max(...a) - Math.min(...a) : 0;
-const table = [];
-for (const w of (process.env.W || "390,1440,1920").split(",").map(Number))
-  for (const [code, what] of [["CALC1_GP1", "MC text"], ["CALC1_GP2", "pick-all"], ["CALC1_GP3", "MC math"]].filter(c => !process.env.ONLY || c[0] === process.env.ONLY))
-    for (const state of ["open", "wrong", "right"])
-      await step(`${w}px ${what} ${state}: related gaps equal, distant groups larger`, async () => {
-        const g = await gaps(code, w, state), inner = [...g.rows, ...g.col, ...(g.cap == null ? [] : [g.cap])];
-        console.log(`      C ${f(g.C)} | rows ${g.rows.map(f).join(",")} | cols ${g.col.map(f).join(",")} | cap ${f(g.cap)} | D ${f(g.D)} | root ${g.root}`);
-        table.push([w, what, state, g]);
-        if (state === "right" && g.v) { console.log("      verdict", JSON.stringify(g.v));
-          assert.equal(g.v.bg, g.v.sel, "the right answer wears the SELECTED fill (--action-fill), got " + g.v.bg);
-          assert.notEqual(g.v.tick, g.v.green, "the verdict tick must be neutral, not --correct green");
-          if (g.v.dim != null) assert.ok(g.v.dim < 1, "the other options must be dimmed (inactive) once the verdict is in"); }
-        assert.ok(uniq(inner) <= 0.5, "tile gaps differ (col gutter vs row gaps), px: " + JSON.stringify({ rows: g.rows, col: g.col }));
-        if (g.D != null) assert.ok(Math.abs(g.C - g.D) <= 0.5, `C (card -> answers) ${f(g.C)} != D (answers -> feedback) ${f(g.D)}`);
-        assert.ok(g.C > Math.max(...inner) + 4 && (g.D == null || g.D > Math.max(...inner) + 4), `distant gaps must exceed the in-group gap: C ${f(g.C)} D ${f(g.D)} in-group ${f(Math.max(...inner))}`);
-      });
+/* the matrix stays inside the smokes lane's 240 s budget: MC text at every width and state; pick-all and MC math at 1440 (all states) and pick-all at 390 */
+const CASES = [];
+for (const w of (process.env.W || "390,1440,1920").split(",").map(Number)) {
+  for (const st of ["open", "wrong", "right"]) CASES.push([w, "CALC1_GP1", "MC text", st]);
+  if (w === 1440) for (const st of ["open", "wrong", "right"]) CASES.push([w, "CALC1_GP2", "pick-all", st], [w, "CALC1_GP3", "MC math", st]);
+  if (w === 390) for (const st of ["open", "right"]) CASES.push([w, "CALC1_GP2", "pick-all", st]);
+}
+for (const [w, code, what, state] of CASES.filter(c => !process.env.ONLY || c[1] === process.env.ONLY))
+  await step(`${w}px ${what} ${state}: related gaps equal, distant groups larger`, async () => {
+    const g = await gaps(code, w, state), inner = [...g.rows, ...g.col, ...(g.cap == null ? [] : [g.cap])];
+    console.log(`      C ${f(g.C)} | rows ${g.rows.map(f).join(",")} | cols ${g.col.map(f).join(",")} | cap ${f(g.cap)} | D ${f(g.D)} | root ${g.root}`);
+    if (state === "right" && g.v) { console.log("      verdict", JSON.stringify(g.v));
+      assert.equal(g.v.bg, g.v.sel, "the right answer wears the SELECTED fill (--action-fill), got " + g.v.bg);
+      assert.notEqual(g.v.tick, g.v.green, "the verdict tick must be neutral, not --correct green");
+      if (g.v.dim != null) assert.ok(g.v.dim < 1, "the other options must be dimmed (inactive) once the verdict is in"); }
+    assert.ok(uniq(inner) <= 0.5, "tile gaps differ (col gutter vs row gaps), px: " + JSON.stringify({ rows: g.rows, col: g.col }));
+    if (g.D != null) assert.ok(Math.abs(g.C - g.D) <= 0.5, `C (card -> answers) ${f(g.C)} != D (answers -> feedback) ${f(g.D)}`);
+    assert.ok(g.C > Math.max(...inner) + 4 && (g.D == null || g.D > Math.max(...inner) + 4), `distant gaps must exceed the in-group gap: C ${f(g.C)} D ${f(g.D)} in-group ${f(Math.max(...inner))}`);
+  });
 await browser.close(); srv.kill();
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("all ok");
