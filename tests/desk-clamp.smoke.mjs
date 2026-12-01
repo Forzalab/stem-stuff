@@ -1,5 +1,5 @@
 // DESK-CLAMP smoke (Tony Nov 30, Swiss option B): under html.ui-v7.side the pair (question column + sash + Cluck column)
-// is max-width min(84vw, 1280px), centred; at 1280 the 84vw term rules; question running text <= 65ch; a phone keeps full width.
+// is sized by LINE LENGTH (Dec 1: a 35rem question column over the .55 split, <= 84vw, <= 1280px), centred; question running text <= 65ch; a phone keeps full width.
 //   node tests/desk-clamp.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -51,7 +51,9 @@ const read = page => page.evaluate(() => {
   if (p) {   // 65ch in px from the paragraph's own computed font: a hidden inline "0" is exactly 1ch
     const t = document.createElement("span"); t.textContent = "0"; t.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
     p.appendChild(t); const ch = t.getBoundingClientRect().width; t.remove();
-    out.para = { w: p.getBoundingClientRect().width, cap: ch * 65 };
+    const cv = document.createElement("canvas").getContext("2d"), pc = getComputedStyle(p), tx = p.textContent.trim();
+    cv.font = `${pc.fontWeight} ${pc.fontSize} ${pc.fontFamily}`;
+    out.para = { w: p.getBoundingClientRect().width, cap: ch * 65, cpl: p.getBoundingClientRect().width / (cv.measureText(tx).width / tx.length) };   // cpl = characters per line of this paragraph's own text
   }
   return out;
 });
@@ -59,10 +61,10 @@ const centred = r => Math.abs(r.main.x - (r.docW - r.main.right)) <= 1;
 try {
   {
     const { ctx, page } = await open(1920, 1080);
-    await step("1920x1080: the pair is 1280 wide and centred", async () => {
+    await step("1920x1080: the pair is sized by line length (<= 1280, >= 900) and centred", async () => {
       const r = await read(page);
       assert.ok(r.v7 && r.side, "html.ui-v7.side is not on");
-      assert.ok(Math.abs(r.main.w - 1280) <= 1, `pair width ${r.main.w.toFixed(1)} (want 1280 +-1)`);
+      assert.ok(r.main.w <= 1281 && r.main.w >= 900, `pair width ${r.main.w.toFixed(1)} (want 900..1280: the 35rem measure column over the .55 split)`);
       assert.ok(centred(r), `pair not centred: left ${r.main.x.toFixed(1)}, right ${(r.docW - r.main.right).toFixed(1)}`);
     });
     await step("1920x1080: the sash and both columns live INSIDE the clamped pair", async () => {
@@ -71,28 +73,29 @@ try {
       assert.ok(Math.abs(r.freeze.w + r.sash.w + r.work.w - r.content) <= 1,
         `columns ${r.freeze.w.toFixed(1)}+${r.sash.w}+${r.work.w.toFixed(1)} do not fill the pair's ${r.content.toFixed(1)}px`);
     });
-    await step("1920x1080: a question paragraph is <= 65ch", async () => {
+    await step("1920x1080: a question paragraph is <= 65ch and 45-75 characters a line", async () => {
       const r = await read(page);
       assert.ok(r.para, "no #problem .md p");
+      assert.ok(r.para.cpl >= 45 && r.para.cpl <= 75, `question line ${r.para.cpl.toFixed(0)} characters (want 45..75)`);
       assert.ok(r.para.w <= r.para.cap + 0.5, `paragraph ${r.para.w.toFixed(1)}px is wider than 65ch (${r.para.cap.toFixed(1)}px)`);
     });
     await ctx.close();
   }
   {
     const { ctx, page } = await open(2560, 1440);
-    await step("2560x1440: the pair stays 1280 wide and centred", async () => {
+    await step("2560x1440: the pair stays <= 1280 wide and centred", async () => {
       const r = await read(page);
-      assert.ok(Math.abs(r.main.w - 1280) <= 1, `pair width ${r.main.w.toFixed(1)} (want 1280 +-1)`);
+      assert.ok(r.main.w <= 1281 && r.main.w >= 900, `pair width ${r.main.w.toFixed(1)} (want 900..1280)`);
       assert.ok(centred(r), `pair not centred: left ${r.main.x.toFixed(1)}, right ${(r.docW - r.main.right).toFixed(1)}`);
     });
     await ctx.close();
   }
   {
     const { ctx, page } = await open(1280, 800);
-    await step("1280x800: the 84vw term rules (1075 +-1)", async () => {
+    await step("1280x800: the pair never exceeds 84vw and the question line is 45-75 characters", async () => {
       const r = await read(page);
-      const want = r.vw * 0.84;
-      assert.ok(Math.abs(r.main.w - want) <= 1, `pair width ${r.main.w.toFixed(1)} (want 84vw = ${want.toFixed(1)} +-1)`);
+      assert.ok(r.main.w <= r.vw * 0.84 + 1, `pair width ${r.main.w.toFixed(1)} > 84vw = ${(r.vw * 0.84).toFixed(1)}`);
+      assert.ok(r.para.cpl >= 45 && r.para.cpl <= 75, `question line ${r.para.cpl.toFixed(0)} characters (want 45..75)`);
     });
     await ctx.close();
   }

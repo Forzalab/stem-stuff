@@ -124,12 +124,12 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='b']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
   await p.waitForFunction(() => !document.querySelector("#mcGo").disabled);
   await p.click("#mcGo");
-  await bgIs(p, "#q .opt[data-id='b']", rgb("#0c2c22"));
+  await bgIs(p, "#q .opt[data-id='b']", rgb("#102542"));
   const r = await look(p, "#q .opt[data-id='b']");
-  assert.equal(r.bw, "0px 0px 0px 0px"); assert.equal(r.bg, rgb("#0c2c22"), "right = green-900");
+  assert.equal(r.bw, "0px 0px 0px 0px"); assert.equal(r.bg, rgb("#102542"), "right = the SELECTED fill (--action-fill, MC-VERDICT Dec 1)");
   const rl = await p.evaluate(() => getComputedStyle(document.querySelector("#q .opt[data-id='b'] .badge")).color);
   console.log("      right letter " + rl + " on " + r.bg + " = " + lcr(rl, r.bg).toFixed(2) + ":1");
-  assert.ok(lcr(rl, r.bg) >= 4.5, "MCX-3: the letter on the green-900 fill keeps >= 4.5:1: " + rl + " on " + r.bg);
+  assert.ok(lcr(rl, r.bg) >= 4.5, "MCX-3: the letter on the selected fill keeps >= 4.5:1: " + rl + " on " + r.bg);
   await shot(p, "on-390-right");
   await c.close();
 });
