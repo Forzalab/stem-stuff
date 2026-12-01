@@ -3,10 +3,12 @@ name: codemap-file-app-css
 description: § anchor list of client/answer/drill_core/app.css (1995 lines, 11 anchors), what each section holds and when to open it.
 type: codemap-file
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [app.css, root tokens]
 up: ../drill.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # client/answer/drill_core/app.css
 

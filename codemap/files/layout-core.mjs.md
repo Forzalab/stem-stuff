@@ -3,10 +3,12 @@ name: codemap-file-layout-core-mjs
 description: § anchor list of client/cluck/figure_language/layout-core.mjs (1543 lines, 14 anchors), what each section holds and when to open it.
 type: codemap-file
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [layout-core.mjs, figure language engine]
 up: ../figures-views.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # client/cluck/figure_language/layout-core.mjs
 

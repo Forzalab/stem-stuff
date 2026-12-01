@@ -3,10 +3,12 @@ name: codemap-data
 description: Question data and its tools (problems.json, banks, skills, prompts, SCHEMA.md, bank checks, authoring loop, docs) with edges, blast radius and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [problems.json, banks, BANK_XXX, SCHEMA.md, prompts, bank tools, choice_style, docs]
 up: ../CODEMAP.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # data: what the server serves, and the tools that check it
 
@@ -69,8 +71,8 @@ Non-goals: nothing here is served raw ([server](server.md) sends the public view
 - Wrong slips.py edited -> server/answer_grading/slips.py = runtime, tools/bank_tools/slips.py = coverage gate -> pick by job.
 
 ## Why
-- One problems.json format + banks: Why -> [docs/design/BANK.md](../docs/design/BANK.md) (undated) [accepted]
-- Sugar / diet modes: Why -> brain:projects/calc/topics/easy-mode.md (2026-10-03) [accepted]
-- Slips gate for banks v >= 20261022: Why -> brain:projects/calc/topics/slips-decisions-2026-10.md (2026-10-22) [accepted]
+- One problems.json format + banks — type `BANK_XXX`, progress per browser, answers never leave the server: Why -> [docs/design/BANK.md](../docs/design/BANK.md) (undated) [accepted]
+- Sugar / diet modes — diet = the original, sugar = the saccharine full-key version; least resistive path: Why -> brain:projects/calc/topics/easy-mode.md (2026-10-03) [accepted]
+- Slips gate for banks v >= 20261022 — every num has `form`, no SAME; generate-and-test, never invert: Why -> brain:projects/calc/topics/slips-decisions-2026-10.md (2026-10-22) [accepted]
 - v1 banks never load (SUNSET retired): Why -> #786 (2026-11-29) [accepted]
 - MC `choice_style` (MCX-1): Why -> (unrecorded)

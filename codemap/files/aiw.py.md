@@ -3,10 +3,12 @@ name: codemap-file-aiw-py
 description: § anchor list of server/cluck_reply_checks/aiw.py (2805 lines, 12 anchors), what each section holds and when to open it.
 type: codemap-file
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [aiw.py, avoid-ai-writing detector]
 up: ../server.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # server/cluck_reply_checks/aiw.py
 

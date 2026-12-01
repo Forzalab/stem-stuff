@@ -3,10 +3,12 @@ name: codemap-build-ci
 description: Build, ship, service worker, CI, tests, repo checks, hooks, generators, audits, labs, vendor and archive, with edges, blast radius and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [sw.js, precache, vercel, build_public, ship.sh, CI, tests.yml, run-all.sh, blast-radius, blast-scour, live-ok, codemap.py, hooks]
 up: ../CODEMAP.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # build-ci: how code gets checked, built and shipped
 
@@ -35,7 +37,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 | `tools/audits/` | UI screenshots + measures (button_audit, dogfood, splash_shots, bento galleries + smokes). | audit, UI |
 | `tests/` | All tests; run with tests/run-all.sh (--quick for the fast tier). | test or fixture |
 | `tests/smokes.pw.mjs` | CI lane that runs every `tests/*.smoke.mjs` in turn (each boots its own server). A new smoke joins CI by its name. | adding a feature smoke |
-| `tests/darkreader-lock.test.mjs` | Every served `.html` outside archive/, tests/, node_modules/ carries `<meta name="darkreader-lock">` and a dark `color-scheme`; walks the repo, so a new page is guarded. | a new served HTML page; Dark Reader repaints the site |
+| `tests/darkreader-lock.test.mjs` | Every served `.html` outside archive/, tests/, node_modules/ carries `<meta name="darkreader-lock">`; every page except `calc.html` also carries a dark `color-scheme` (calc.html is the one light-mode page, lock only); walks the repo, so a new page is guarded. | a new served HTML page; Dark Reader repaints the site |
 | `tests/inputbox-static.smoke.mjs` | Soft-lift smoke of the typed answer: IB-1..IB-5 look, focus lift, thinking + verdict rings, multi key, typed letter, 390 + 1280, flag off; IB-7 miss hint gap; GAP-BAND step. | the typed-answer look or motion |
 | `.github/workflows/` | CI: tests.yml, box.yml, stress.yml, ship.yml (+ SHIP_MODE: auto-ship.yml, culprit.yml), prune.yml, spend.yml, flake-report.yml, jail.yml, retry.yml. | CI |
 | `.github/workflows/box.yml` | The tandem box (titodori-1) flake hunt: after a tests run on main, never gating, never in `all.needs`. | CI, flaky hunt |
@@ -58,12 +60,12 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - blast-radius.mjs -[reads]-> the diff's :root / html custom props (app.css tokens) -> spec list
 - codemap-first.sh -[calls]-> brain scripts/w147-guard.sh (E6) | allows when the brain is absent
 - splash_skeleton.mjs -[writes]-> index.html between SK markers, splash_skeleton.layouts.json; -[calls]-> auto-skeleton.js
-- gen_views.py -[writes]-> shared/openui/library.json, views-lib list; split-app.mjs -[writes]-> app.js / cluck.js / shell.js split
+- tools/client_generators/gen_views.py -[writes]-> shared/openui/library.json, shared/openui/prompt/*.md, shared/openui/checkers.json, SCHEMA.md views block | not views-lib.js; split-app.mjs -[writes]-> app.js / cluck.js / shell.js split
 
 ## Edges in (top cross-area; full list: `grep -rn -- "-> sw.js" codemap/`)
 - offline.js -[loads]-> sw.js | registration, update bar (update.pw.mjs)
 - every PR -[hooks]-> tests.yml, live-ok, blast-scour | `all` needs them
-- every agent tool call in this repo -[hooks]-> codemap-first.sh (PreToolUse)
+- Read / Grep / Glob / Bash tool calls in this repo -[hooks]-> codemap-first.sh (PreToolUse; `.claude/settings.json` matcher is exactly `Read|Grep|Glob|Bash`)
 
 
 ## Tests
@@ -82,7 +84,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 
 ## Change checklist
 - New page script -> sw.js BASE, index.html, CODEMAP row -> tests/invariants.slow.mjs, tests/rails/side-artifacts.mjs.
-- New served .html -> darkreader meta + color-scheme -> tests/darkreader-lock.test.mjs.
+- New served .html -> darkreader meta + color-scheme (unless it is a light-mode page like calc.html: lock only) -> tests/darkreader-lock.test.mjs.
 - New spec -> weight() + tags in run-all.sh -> `bash tests/run-all.sh --list`, tests/lint-tags.test.mjs; a new smoke joins smokes.pw.mjs by name.
 - run-all.sh flag -> tests.yml callers -> tests/run-all.test.mjs, tests/invariants.slow.mjs (I6).
 - vercel.json includeFiles -> every lazily imported server module -> tests/test_vercel.py.
@@ -95,12 +97,12 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - Deploy shows the old page -> sw.js shell is cache-first -> check the VERSION stamp (build_public.py) and the update bar.
 
 ## Why
-- CI architecture (shards, lanes, plan): Why -> brain:projects/calc/topics/ci-arch-plan-2026-11-16.md (2026-11-16) [accepted]
-- Vercel + service worker + offline: Why -> brain:projects/calc/topics/stem-stuff-vercel.md (#34) [accepted]
+- CI architecture (shards, lanes, plan) — sharded plan/lanes, interim flake rules, kill criteria: Why -> brain:projects/calc/topics/ci-arch-plan-2026-11-16.md (2026-11-16) [accepted]
+- Vercel + service worker + offline — offline needs a service worker, which needs a secure context: Why -> brain:projects/calc/topics/stem-stuff-vercel.md (#34) [accepted]
 - Live-site screenshots as the UI acceptance bar: Why -> #779 (2026-11-27) [accepted]
 - live-ok visual-PR gate: Why -> #780 (2026-11-27) [accepted]
-- blast-radius pre-push + flake report: Why -> #789 (2026-11-28) · brain:projects/calc/topics/flake-review.md (2026-11-28) [accepted]
-- blast-scour LLM gate: Why -> #790 (2026-11-29) · brain:projects/calc/topics/blast-scour-gate-spec.md (2026-11-28) [accepted]
+- blast-radius pre-push + flake report — flake rate under goal; catch determined breakage before CI: Why -> #789 (2026-11-28) · brain:projects/calc/topics/flake-review.md (2026-11-28) [accepted]
+- blast-scour LLM gate — union of deterministic token hits + LLM scour, statuses in committed `.blast/pr-<N>.jsonl`, blocks CI: Why -> #790 (2026-11-29) · brain:projects/calc/topics/blast-scour-gate-spec.md (2026-11-28) [accepted]
 - Dark Reader opt-out + CI guard: Why -> #791 (2026-11-29) [accepted]
-- CODEMAP + codemap.py fix / map: Why -> brain:projects/calc/topics/codemap-fix.md (2026-11-11) [accepted]
+- CODEMAP + codemap.py fix / map — renames from `git diff -M`, new files get TODO stubs that fail map, fix local / CI check-only: Why -> brain:projects/calc/topics/codemap-fix.md (2026-11-11) [accepted]
 - Test picker `--affected` + hand map: Why -> (unrecorded)

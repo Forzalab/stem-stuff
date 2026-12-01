@@ -3,10 +3,12 @@ name: codemap-pure-logic
 description: The pure ES modules (no DOM) the drill imports, their importers, their server mirrors and their one node test each.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [pure_logic_modules, mjs, pure modules, mirrors]
 up: ../CODEMAP.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # pure-logic: small pure modules, node-tested
 
@@ -22,7 +24,7 @@ Non-goals: no DOM, no fetch except incident.mjs (/health, /log/incident); no UI 
 | `client/pure_logic_modules/incident.mjs` | Incident codes the student can read out. | incident codes |
 | `client/pure_logic_modules/mode.mjs` | Sugar or diet mode per browser. | mode switch |
 | `client/pure_logic_modules/mycluck.mjs` | My Cluck login image (pixels + QR). | login image |
-| `client/pure_logic_modules/progbar.mjs` | Notch progress bar state: sets of 7, answered order, partial, streak run, carry (not wired yet). | progress bar rules |
+| `client/pure_logic_modules/progbar.mjs` | Notch progress bar state: sets of 7, answered order, partial, streak run, carry. Wired: app.js pbFeed imports pbSubmit/pbFull/pbNext; progbar.js reads it via pbLoad/pbView. | progress bar rules |
 | `client/pure_logic_modules/quack.mjs` | Random QUACK prefixes for hint feedback. | hint prefix |
 | `client/pure_logic_modules/texfix.mjs` | TeX fix before KaTeX: qmark braces a bare `?` after a relation so `L = ?` keeps its space. Used by app.js renderMath, views.js texNode, graph.js (via FigCheck.qmark, set by app.js). Smoke: `tests/texfix.test.mjs`. | a `?` or other TeX spacing quirk in rendered math |
 | `client/pure_logic_modules/titles.mjs` | isSlugTitle / cardTitle: is a problem title human or a slug (also read by schema-check.mjs). | a slug shown as a title; the title rule |
@@ -60,7 +62,7 @@ Non-goals: no DOM, no fetch except incident.mjs (/health, /log/incident); no UI 
 - Closest unit: one per file, tests/<name>.test.mjs (chg, codes, incident, mode, mycluck, progbar, quack, redo, sheet, shuffle, slips, speak, steps, suggest, texfix, titles). Extra: incident-opaque, force-sugar, next-dead, tries, schema.
 - Closest PW: none direct; app.js reaches them through tests/render.pw.mjs and tests/queue-walk.pw.mjs.
 - Harness/Seam: pure node (`node --test`), import and call; no DOM, no server. The test point for logic pulled out of app.js.
-- NOT COVERED: progbar.mjs "carry" (not wired yet, so no PW reaches it).
+- NOT COVERED: the P8 set-end overlay does not exist yet; the pure rules + the P4 feed/rollover are covered (tests/progbar.test.mjs, tests/progbar-baseline.pw.mjs).
 
 ## Invariants
 - No DOM in these files.
@@ -79,7 +81,7 @@ Non-goals: no DOM, no fetch except incident.mjs (/health, /log/incident); no UI 
 - Offline start misses a module -> it is not in sw.js BASE (today mycluck.mjs, redo.mjs; both unused by index.html) -> add it to BASE when wired.
 
 ## Why
-- Pure rules pulled out of DOM code (test ladder): Why -> brain:projects/calc/topics/refactor-handout.md (2026-11-07) [accepted]
-- Sugar / diet mode cookie: Why -> brain:projects/calc/topics/easy-mode.md (2026-10-03) · [docs/design/EASY.md](../docs/design/EASY.md) [accepted]
-- Slips v2 (JS twin of slips.py): Why -> brain:projects/calc/topics/slips-decisions-2026-10.md (2026-10-22) · [docs/design/HANDOFF-slips-v2.md](../docs/design/HANDOFF-slips-v2.md) [accepted]
+- Pure rules pulled out of DOM code (test ladder) — tests first, then the split, then the move: Why -> brain:projects/calc/topics/refactor-handout.md (2026-11-07) [accepted]
+- Sugar / diet mode cookie — diet = the original, sugar = the saccharine full-key version; least resistive path: Why -> brain:projects/calc/topics/easy-mode.md (2026-10-03) · [docs/design/EASY.md](../docs/design/EASY.md) [accepted]
+- Slips v2 (JS twin of slips.py) — generate-and-test mal-rules, never invert; k=2 wins: Why -> brain:projects/calc/topics/slips-decisions-2026-10.md (2026-10-22) · [docs/design/HANDOFF-slips-v2.md](../docs/design/HANDOFF-slips-v2.md) [accepted]
 - redo.mjs unwired: Why -> (unrecorded)

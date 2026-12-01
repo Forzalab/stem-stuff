@@ -3,10 +3,12 @@ name: codemap-cluck
 description: Cluck the genie on the client (cluck.js part 2, Ask button, glass Ask bar, Jev nudges, stages, mini-Cluck, brainrot, line pools) with edges, change checklist and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [Cluck, genie, cluck.js, Ask Cluck, Jev, wish, sheet]
 up: ../CODEMAP.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # cluck: the genie in the page
 
@@ -21,7 +23,7 @@ Non-goals: no prompts, leak guards or reply gates ([server](server.md)); no figu
 | `client/cluck/cluck_btn/cluckbtn.js` | The one Ask Cluck button top right of every question card, behind `html.ui-v7`: states (off / ready, aria-disabled + note), sheen, `html.cluck-ready`, FLIP morph card <-> phone proof box (mount). Reads cluck.js through `window.stemCluckAsk`. | the Ask Cluck button, its toast, its sheen triggers |
 | `client/cluck/cluck_btn/cluckbtn.css` | Ask Cluck button base chip (the card look is qcard.css §ick5-tr): chip look, disabled option A, fill sweep, sheen. | button look, motion |
 | `client/cluck/ask_glass/ask-glass.js` | R3 glass Ask bar of Cluck's sheet behind `html.ui-v7` (classic script, `window.stemAskGlass`): liquidglass lens engine (MIT, vendored), aria-hidden synced copy of the reply, locked strip + unlock, thinking light, send morph (FLIP). Firefox gets plain frost (ag-frost). Has a CODEMAP header. | the Ask bar glass look or motion, the locked strip, the thinking light, the send morph |
-| `client/cluck/ask_glass/ask-glass.css` | Glass Ask bar under `html.ui-v7`: floating footer, layers (.g-copy .g-tint .g-rim .g-haze .g-lock .g-sweep .g-think), send button, locked strip, thinking ring, fallbacks (.ag-solid, .ag-frost). | bar colours, sizes, fallbacks, thinking look |
+| `client/cluck/ask_glass/ask-glass.css` | Glass Ask bar under `html.ui-v7` only: floating footer, layers (.g-copy .g-tint .g-rim .g-haze .g-lock .g-sweep .g-think), send button, locked strip, thinking ring, fallbacks (.ag-solid, .ag-frost). Where: every rule is `html.ui-v7 ...`; the 560px desktop cap (ui-v7-decisions.md item 1) was removed Nov 28 — now the footer is the panel less a 12px inset, 56px high (ask-glass.css §footer). | bar colours, sizes, fallbacks, thinking look |
 | `client/cluck/jev_nudges/intent.js` | Event-line log and rule counters (Jev); decides the help modal. | Jev rules, help timing |
 | `client/cluck/jev_nudges/lockhelp.js` | "Let me help you with that!" modal. | lock help |
 | `client/shell/stages/stages.js` | Cluck's live step list while he works (`window.Stages`). | wait UI |
@@ -89,11 +91,11 @@ cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wis
 - A stages.js change breaks the drill -> it lives in client/shell/ but app.js and cluck.js both call it -> run both specs.
 
 ## Why
-- Replies = OpenUI Lang only: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
+- Replies = OpenUI Lang only — one render standard, not a competing 15th format: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
 - NO-CLOSE (desktop sheet never folds): Why -> #799 (2026-12-01) [accepted]
 - Reply cache + F1/F2/F3 desync fixes: Why -> #765 (2026-11-26) [accepted]
 - F4 fail-closed (no reveal without a try): Why -> #772 (2026-11-27) [accepted]
-- Chat turns, junk / injection gate: Why -> brain:projects/calc/topics/cluck-chat-gate.md (2026-10-05) [accepted]
-- Jev intent sensing: Why -> brain:projects/calc/topics/jev-constitution.md (2026-11-19) [accepted]
-- Lock help + 10 s second try: Why -> brain:projects/calc/topics/lock-help-2026-11-05.md (2026-11-05) [accepted]
+- Chat turns, junk / injection gate — 5 turns; a junk/injection gate runs before Cluck; Claude first on the pipe: Why -> brain:projects/calc/topics/cluck-chat-gate.md (2026-10-05) [accepted]
+- Jev intent sensing — Jev decides the next action first, homebrew rules as the fallback: Why -> brain:projects/calc/topics/jev-constitution.md (2026-11-19) [accepted]
+- Lock help + 10 s second try — 10 s wait, then a Jev help modal, no box: Why -> brain:projects/calc/topics/lock-help-2026-11-05.md (2026-11-05) [accepted]
 - Mini-Cluck lab-only: Why -> (unrecorded)

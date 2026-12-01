@@ -3,10 +3,12 @@ name: codemap-file-app-js
 description: § anchor list of client/answer/drill_core/app.js (2562 lines, 12 anchors), what each section holds and when to open it.
 type: codemap-file
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [app.js, drill part 1]
 up: ../drill.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # client/answer/drill_core/app.js
 

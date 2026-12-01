@@ -1,3 +1,5 @@
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
+
 # CODEMAP
 
 > ⚠️ READ THIS FIRST. Do not explore/grep/cat the code yourself before reading this map and the target file's header. Blind exploring burns your tokens. (Hook-enforced: brain w147-guard E6.)
@@ -38,15 +40,15 @@ Before an edit: brain `_files/ref/legacy-code-feathers/CIA-GUIDELINES.md` (chang
 - tests/invariants.slow.mjs + tests/split-gate.test.mjs: precache, boot assets, module edges.
 
 ## Decisions (repo-shaping; each L1 ends with its own `## Why`)
-- Replies render in OpenUI Lang only: brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18)
-- Locked design invariants: brain:projects/calc/topics/stem-stuff-invariants.md (2026-10-05)
-- Vercel + one server + service worker: brain:projects/calc/topics/stem-stuff-vercel.md (#34)
-- app.js -> 3 ES modules + bridge: brain:projects/calc/topics/app-js-split-152.md (2026-11-02)
-- Folder layout, move-only refactor: brain:projects/calc/topics/refactor-handout.md (2026-11-07)
-- v7 redesign behind html.ui-v7: brain:projects/calc/topics/ui-v7-decisions.md (2026-11-14)
-- CI architecture: brain:projects/calc/topics/ci-arch-plan-2026-11-16.md (2026-11-16)
+- Replies render in OpenUI Lang only — one render standard, never a competing 15th format: brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18)
+- Locked design invariants — students never trigger live widget codegen (gaps only); DIET = zero rewards/Cluck/duck: brain:projects/calc/topics/stem-stuff-invariants.md (2026-10-05)
+- Vercel + one server + service worker — offline needs a service worker, which needs a secure context: brain:projects/calc/topics/stem-stuff-vercel.md (#34)
+- app.js -> 3 ES modules + bridge — a worker loads one file, not the monolith; fewer merge conflicts: brain:projects/calc/topics/app-js-split-152.md (2026-11-02)
+- Folder layout, move-only refactor — test ladder first, then the split, then the layout: brain:projects/calc/topics/refactor-handout.md (2026-11-07)
+- v7 redesign behind html.ui-v7 — locked NO-BORDER / state by fill / one measured grid: brain:projects/calc/topics/ui-v7-decisions.md (2026-11-14)
+- CI architecture — sharded plan + lanes, interim flake rules, kill criteria: brain:projects/calc/topics/ci-arch-plan-2026-11-16.md (2026-11-16)
 - Live-site acceptance + visual-PR gate: CLAUDE.md, #779 + #780 (2026-11-27)
-- CODEMAP upkeep: brain:projects/calc/topics/codemap-fix.md (2026-11-11)
+- CODEMAP upkeep — renames from `git diff -M`, new files get TODO stubs that fail map, fix local / CI check-only: brain:projects/calc/topics/codemap-fix.md (2026-11-11)
 
 ## New files (TODO)
 | path | owns | open when you touch |

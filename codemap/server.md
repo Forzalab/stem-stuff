@@ -3,10 +3,12 @@ name: codemap-server
 description: The Python server (serve.py routes, grading, Cluck streams), its imported helpers (grading, reply gates, OpenUI parser, accounts, mini-Cluck) and the Vercel entry, with edges, blast radius and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [serve.py, server, routes, /check, /explain, /chat, views_gate, oui.py, aiw.py, api/index.py]
 up: ../CODEMAP.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # server: one Python process behind every route
 
@@ -65,7 +67,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 - vercel.json -[loads]-> api/index.py + includeFiles (serve, acct, expr, slips, oui, views_gate, livefig, `__init__`s, server/data/*, shared/openui/{registry,library}.json, SCHEMA.md)
 - math_engine/symbolic.py, mini.py -[calls]-> serve.py | lazy `from http_server import serve`
 - tools/client_generators/jargon.py -[calls]-> copy_gate.py ; gen_views.py -[calls]-> math_engine (tool names)
-- every PW spec -[loads]-> serve.py | specs boot their own server
+- every PW spec that opens the app -[loads]-> serve.py | its own server or run-all's shared one; the fixture / `file://` specs do not: axis-cross, geomarks, layers, popover, repair, welcome, repair-twin
 
 
 ## Tests
@@ -79,6 +81,8 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 - serve.py PROOF budget = client 25 s; mode.mjs mirrors hidden() / view() (I10).
 - Nothing in server/data/ is served; serve.py blocks `/server/`; BLOCK also lists /problems.json, /serve.py.
 - A reply that leaks the answer is replaced or cut (§prompt-v4 leak_scan; mini.leaked for /mini).
+- No live widget/visual codegen: students never trigger it; live LLM output is data only from the loaded kits, gaps only (brain:projects/calc/topics/stem-stuff-invariants.md §1).
+- DIET strips rewards / Cluck / duck: `_wish_problem` returns None outside sugar (serve.py); the authored hint card's duck icon is the one exception (stem-stuff-invariants.md).
 
 ## Change checklist
 - New route or path -> serve.py §routes, vercel.json rewrites, the client fetch caller, api/index.py -> tests/test_serve.py, tests/test_vercel.py.
@@ -95,10 +99,10 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 - Huge read cost -> serve.py is 5828 lines -> open by § anchor ([files/serve.py.md](files/serve.py.md)).
 
 ## Why
-- One server, dispatch() shared with the Vercel function: Why -> brain:projects/calc/topics/stem-stuff-vercel.md (#34) [accepted]
-- Claude first for NOTE / chat gate ("route ALL to claude"): Why -> brain:projects/calc/topics/cluck-chat-gate.md (2026-10-05) [accepted]
-- Tries store per-browser hash in KV (KV-FRUGAL): Why -> brain:projects/calc/topics/kv-frugal-2026-11-23.md (2026-11-23) [accepted]
-- Server gate for ```openui fences (oui.py port): Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
-- Slip families: Why -> brain:projects/calc/topics/slips-decisions-2026-10.md (2026-10-22) [accepted]
-- Locked design invariants: Why -> brain:projects/calc/topics/stem-stuff-invariants.md (2026-10-05) [accepted]
+- One server, dispatch() shared with the Vercel function — offline needs a service worker, which needs a secure context: Why -> brain:projects/calc/topics/stem-stuff-vercel.md (#34) [accepted]
+- Claude first for NOTE / chat gate ("route ALL to claude") — 5 chat turns, junk/injection gate before Cluck: Why -> brain:projects/calc/topics/cluck-chat-gate.md (2026-10-05) [accepted]
+- Tries store per-browser hash in KV (KV-FRUGAL) — kill O(whole DB) per request; per-browser hash + TTL is most of the win: Why -> brain:projects/calc/topics/kv-frugal-2026-11-23.md (2026-11-23) [accepted]
+- Server gate for ```openui fences (oui.py port) — one render standard, not a 15th format: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
+- Slip families — generate-and-test mal-rules, never invert; k=2 wins: Why -> brain:projects/calc/topics/slips-decisions-2026-10.md (2026-10-22) [accepted]
+- Locked design invariants — students never trigger live widget codegen (gaps only); DIET = zero rewards/Cluck/duck: Why -> brain:projects/calc/topics/stem-stuff-invariants.md (2026-10-05) [accepted]
 - math_engine kept but not imported: Why -> (unrecorded)

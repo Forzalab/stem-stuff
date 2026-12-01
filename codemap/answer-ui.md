@@ -3,10 +3,12 @@ name: codemap-answer-ui
 description: The v7 answer surfaces (answer strip, typed fields, MC / pick-all bento tiles, verdict key, question card) with edges, change checklist and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 57d2ec5
+verified: 2026-12-01 @ 7884d04
 aliases: [answer strip, bento, verdict key, qcard, IB-1..IB-7, MCX, typed field]
 up: ../CODEMAP.md
 ---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
 
 # answer-ui: strip, tiles, key, card (behind html.ui-v7)
 
@@ -44,7 +46,7 @@ Non-goals: no grading or answer state ([drill](drill.md) app.js); no Cluck logic
 - *.css (this area) -[reads]-> app.css :root tokens `--ans-letter-*`, `--fs-*`, `--action*`, `--ink*`
 
 ## Edges in (top cross-area; full list: `grep -rn -- "-> bento" codemap/`)
-- fx.js -[writes]-> html.ui-v7 | turns this area on
+- client/shell/fx.js -[writes]-> html.ui-v7 | turns this area on (not client/rewards/fx.js)
 - app.js -[writes]-> answer DOM, html.grading, field verdict classes, .choices[data-cs] (from bank field `choice_style`)
 - sw.js -[precaches]-> every file in this area
 - splash_skeleton.mjs -[reads]-> rendered card / bar / tile CSS
@@ -73,9 +75,9 @@ Non-goals: no grading or answer state ([drill](drill.md) app.js); no Cluck logic
 - A smoke fails only flag-off -> a v7 rule leaked outside `html.ui-v7` -> scope the selector.
 
 ## Why
-- Unified answer input (IB-1..IB-7): Why -> brain:projects/calc/topics/inputbox-redesign.md (2026-11-24) [accepted]
+- Unified answer input (IB-1..IB-7) — one owner per signal, so Soft lift ships with no doubled feedback: Why -> brain:projects/calc/topics/inputbox-redesign.md (2026-11-24) [accepted]
 - One key for every answer type, shape-morphing stages: Why -> #769 (2026-11-26) [accepted]
 - Swiss type ratio card vs MC tiles: Why -> #762 (2026-11-26) [accepted]
-- v7 NO-BORDER / state by fill: Why -> brain:projects/calc/topics/ui-v7-decisions.md (2026-11-14) [accepted]
+- v7 NO-BORDER / state by fill — the locked v7 grid, no border, state read from fill: Why -> brain:projects/calc/topics/ui-v7-decisions.md (2026-11-14) [accepted]
 - Desktop hides Ask Cluck on the card: Why -> #798 (2026-12-01) [accepted]
 - Unused mosaic code kept in bento.js: Why -> (unrecorded)
