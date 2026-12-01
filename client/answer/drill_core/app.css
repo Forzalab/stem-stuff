@@ -942,11 +942,31 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rot[hidden] { display: none; }
 .rot.snap { transition: transform .3s ease-out; }
 .rot .duo { position: relative; display: grid; gap: var(--s2); width: var(--w, 176px); }
-.rot .world { display: contents; }   /* the docked v7 torus's 2 x 2 world (below); otherwise the duo is laid out as it always was */
+.rot .world { display: contents; }   /* the docked v7 window's one-block world (below); everywhere else the duo is laid out as it always was */
 .rot.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }   /* still playing, out of sight */
-.rot .vid { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--field); box-shadow: var(--shadow-3); }
+.rot .vid { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow-3); }
 .rot.drag .vid { box-shadow: var(--shadow-4); }
 .rot .vid iframe { position: absolute; left: -18%; top: -18%; width: 136%; height: 136%; border: 0; pointer-events: none; }   /* the whole duo drags; the oversize crops YouTube's title strip and logo */
+/* AUTO-SKELETON (shared with the launch splash): the base look lifted out of index.html's SK block. The splash keeps its inline copy;
+   the brainrot tiles use this one, so the block / shimmer / fade is the same look in both places. */
+.auto-skeleton { position: relative; display: block; width: 100%; overflow: hidden; contain: layout style paint; --_c: var(--auto-skeleton-color, rgba(128, 128, 128, .18)); --_h: var(--auto-skeleton-highlight, rgba(128, 128, 128, .34)); }
+.auto-skeleton__block { position: absolute; overflow: hidden; pointer-events: none; background-color: var(--_c); }
+.auto-skeleton[data-animate="true"] .auto-skeleton__block::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--_x) * -1); width: var(--auto-skeleton-w); background: linear-gradient(90deg, transparent 0%, var(--_h) 50%, transparent 100%); transform: translateX(-100%); animation: auto-skeleton-sweep var(--auto-skeleton-duration, 1.6s) linear infinite; }
+@keyframes auto-skeleton-sweep { to { transform: translateX(100%); } }
+.auto-skeleton--fading { opacity: 0; transition: opacity var(--auto-skeleton-fade, 200ms) ease-out; }
+@media (prefers-reduced-motion: reduce) { .auto-skeleton[data-animate="true"] .auto-skeleton__block::after { animation: none; content: none; } }
+/* PR-E: one visual state per tile, the skeleton XOR the video. The tile's player stays loaded but invisible until its own player reports
+   playing. The skeleton is the splash's .auto-skeleton__block--media look (same --_c / --_h / 2s sweep / sk-in fade), not an outline. */
+.rot .vid .sk { display: none; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  --auto-skeleton-color: #141d36; --auto-skeleton-highlight: #29385e; --auto-skeleton-duration: 2s; --auto-skeleton-w: 100%; --_x: 0;
+  animation: sk-in .12s ease-out .12s both; }
+.rot .vid .sk .auto-skeleton__block--media { inset: 0; width: auto; height: auto; }
+.rot .vid[data-state="skeleton"] .sk { display: block; }
+.rot .vid[data-state="skeleton"] iframe { visibility: hidden; }
+.rot .vid[data-state="video"] .sk { display: none; }
+.rot .vid[data-state="video"] iframe { visibility: visible; }
+@keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rot .vid .sk { animation: none; } }
 .rot.parked { transform: translate(-300vw, 0) !important; pointer-events: none; }   /* warmed, out of sight */
 .rot .ctl { position: absolute; z-index: 1; top: var(--s1); right: var(--s1); display: flex; gap: var(--s1); opacity: 0; pointer-events: none; transition: opacity .3s ease-out; }
 .rot:hover .ctl, .rot.show .ctl, .rot:focus-within .ctl { opacity: 1; pointer-events: auto; }
@@ -1012,32 +1032,31 @@ html.ui-v7 .rot .rtab.r { border-radius: 12px 0 0 12px; background: linear-gradi
    (STYLE §2.1/§2.7: app.css shadows are tokens, and this cast is a raw value shared with the tab) */
 html.ui-v7 .rot .rtab { border-top: var(--edge-hair); border-right: var(--edge-hair); border-bottom: var(--edge-hair); }
 html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
-/* desktop dock (BRAINROT-B2, Tony Nov 14: "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): no box, the mosaic fills the whole notes column.
-   8 tiles on a 12-col grid, gap 8: --rows rows of --R px; each tile's cells come from brainrot.js LAYOUT (--a = its grid-area), 1x1 / 2x1 / 1x2 / 2x2 interlocked, no holes. No 9:16 on any tile: every video is
-   centre-cropped to its tile (cover, from the container units below). R = a unit's width x .8 (whole px, on 4); the block is taller than the window and scrolls in it (the torus). */
+/* desktop dock (PR-E, Nov 30: "the brainrot video bento"): no box, the mosaic fills the whole notes column. Every tile is portrait 9:16, packed in
+   full-width rows (brainrot.js LAYOUT: 1+2+2+3 for 8; --a = its grid-area) so there are no holes. Each tile's own player is preloaded at mount; the
+   tile is a wireframe skeleton until that player reports playing, then the video (the state rules are at the file's brainrot corner block above).
+   The block is taller than the window and loops in it (per-tile vertical wrap, option 1). */
 /* the dock is a window onto the mosaic, 40% x --rot-dock-k (.62) of the notes column (about: column top 100 + foot 48 = 148px, the TOP-GAP band gone; 180px at least, 360px at most). The Cluck sheet takes the rest */
-html.ui-v7 .rot.docked { --rot-dock-k: .62; --rot-dock-h: clamp(calc(180px * var(--rot-dock-k)), calc((100dvh - 148px) * .4 * var(--rot-dock-k)), calc(360px * var(--rot-dock-k))); }   /* DOCK-SMALLER (Tony Nov 22, "on desktop, scale down size of brainrot"): --rot-dock-k = .62 scales the window (floor, fraction, ceiling) and the unit height --R together: ~38% less tall, Cluck gets the rest */
-/* the torus (BRAINROT torus, Tony Nov 15): the window is fixed-height, the mosaic inside it is a 2 x 2 world of the same block (duo + three copies), moved by a transform.
-   The mask is a subtle fade at its top and bottom edge */
+html.ui-v7 .rot.docked { --rot-dock-k: .62; --rot-dock-h: clamp(calc(180px * var(--rot-dock-k)), calc((100dvh - 148px) * .4 * var(--rot-dock-k)), calc(360px * var(--rot-dock-k))); }   /* DOCK-SMALLER (Tony Nov 22, "on desktop, scale down size of brainrot"): --rot-dock-k = .62 scales the window (floor, fraction, ceiling): ~38% less tall, Cluck gets the rest */
+/* the wrap (BRAINROT wrap, option 1, Tony Nov 30): the window is fixed-height, the one mosaic inside it (duo) is moved up by a transform; every tile whose bottom
+   left the window's top is translated down one block (brainrot.js paint), so the loop has no copies. The mask is a subtle fade at its top and bottom edge */
 html.ui-v7 .rot.docked .shelf { height: var(--rot-dock-h); overflow: hidden; overflow: clip; position: relative;   /* clip: nothing may scroll the window (scrollIntoView) */ touch-action: none; overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows, so nothing plays (the watch pauses it) */
-html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 200%; display: grid; grid-template-columns: 1fr 1fr; will-change: transform; }
-html.ui-v7 .rot:not(.docked) .dupe { display: none; }   /* the copies are for the docked window only */
+html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows; the tiles keep playing muted (NOROT is the only pause) */
+html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 100%; display: block; will-change: transform; }
 html.ui-v7.side #work.cl-on .rot.docked .vid { height: auto; }
 html.ui-v7 .rot.docked .shelf { container-type: inline-size; }
 html.ui-v7 .rot.docked .shelf .fade { display: none; }
-html.ui-v7 .rot.docked .duo { --R: max(32px, round(down, (100cqw - var(--s5)) / 4 * .8 * var(--rot-dock-k, 1), 4px));
-  container-type: normal; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 4), var(--R)); gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom: the tile tops drifted off 4) */
+html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); grid-auto-rows: auto; gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom) */
   width: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; scroll-snap-type: none; }
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
-html.ui-v7 .rot.docked .vid { grid-area: var(--a); container-type: size; width: auto; height: auto; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }
+html.ui-v7 .rot.docked .vid { grid-area: var(--a); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* PR-E: the fixed 4px row height (brainrot.js fitRows) is the tile height, so the tile stays ~9:16 without aspect-ratio */
 html.ui-v7 .rot.docked .vid.hero { border-radius: 16px; cursor: auto; }
-/* cover-crop: the iframe is 16:9 (a Short: 9:16), 136% of what covers the tile (the title strip and logo fall outside), centred */
-html.ui-v7 .rot.docked .vid iframe { --iw: max(136cqw, 136cqh * 16 / 9); width: var(--iw); height: calc(var(--iw) * 9 / 16); left: calc((100cqw - var(--iw)) / 2); top: calc((100cqh - var(--iw) * 9 / 16) / 2); }
-html.ui-v7 .rot.docked .vid.short iframe { --iw: max(136cqw, 136cqh * 9 / 16); width: var(--iw); height: calc(var(--iw) * 16 / 9); top: calc((100cqh - var(--iw) * 16 / 9) / 2); }
+/* cover-crop: a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 136% of the tile's height, centred; the title strip and logo fall outside. */
+html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -164.92%; top: -18%; width: 429.83%; height: 136%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: -18%; top: -18%; width: 136%; height: 136%; }
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-html.ui-v7 .rot.docked .vid.hero .now { position: absolute; z-index: 1; right: var(--s3); top: var(--s3); display: flex; align-items: center; gap: var(--s1); height: 24px; padding: 0 var(--s2); border-radius: 8px; background: color-mix(in srgb, var(--scrim) 55%, transparent); color: var(--ink); font-size: var(--fs--1); font-weight: 600; line-height: var(--lh--1); pointer-events: none; }
+html.ui-v7 .rot.docked .vid.hero[data-state="video"] .now { position: absolute; z-index: 1; right: var(--s3); top: var(--s3); display: flex; align-items: center; gap: var(--s1); height: 24px; padding: 0 var(--s2); border-radius: 8px; background: color-mix(in srgb, var(--scrim) 55%, transparent); color: var(--ink); font-size: var(--fs--1); font-weight: 600; line-height: var(--lh--1); pointer-events: none; }
 html.ui-v7 .rot .now .eq { display: flex; align-items: flex-end; gap: var(--s1); height: 16px; margin-right: var(--s1); }
 html.ui-v7 .rot .now b { display: block; width: 4px; height: 8px; border-radius: 2px; background: var(--ink); }
 html.ui-v7 .rot .now b + b { height: 4px; }
