@@ -1685,6 +1685,14 @@ html.side .more { display: none; }
 html.side .sash { grid-column: 2; grid-row: 2; align-self: stretch; cursor: col-resize; }
 html.side .sash::before { position: sticky; display: block; top: calc(50dvh - 24px);   /* the grip sits mid-window (Tony, Oct 18: the 16rem cap is gone) */ left: auto; width: 4px; height: 48px; margin: 0 auto; background: var(--muted); z-index: 1; }
 html.side .sash:hover::before, html.side.mt-drag .sash::before { background: var(--ink); }
+/* FF-DRAG (Tony Nov 30: the Cluck column drag lags on Firefox desktop): each frame of a column resize, Gecko re-renders every backdrop-filter, SVG filter and blurred
+   shadow whose box or backdrop moved (measured 40 ms/frame vs 16.7 idle). While the handle drags (html.mt-drag, desktop) they pause and come back on release.
+   Gecko only: Chromium keeps them (fine there). !important on the filters: progbar.css, qcard.css and ask-glass.css set them with high specificity or !important. */
+@supports (-moz-appearance: none) {
+  html.side.mt-drag .top, html.side.mt-drag .top::before, html.side.mt-drag #problem.qc7 > .qfrost, html.side.mt-drag .ask.ag { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html.side.mt-drag #problem.qc7.qbr .qghost i { filter: none !important; }
+  html.ui-v7.side.mt-drag:not(.mt):not(.swap) :is(#problem.qc7, #cluck, .ask.ag) { box-shadow: none; }   /* out-ranks qcard.css .boxed #problem.qc7 (no !important: STYLE.md §2.7 lint) */
+}
 html.side .sash::after { top: 0; bottom: 0; height: auto; width: 48px; margin: 0 0 0 -24px; box-sizing: border-box; background: none; }   /* the 48px touch area only: no rail (Tony, Oct 18) */
 html.side #stage > #work { grid-column: 3; grid-row: 2; margin: 0; min-width: 0; }
 html.side .xb-label { margin-bottom: var(--s2); }
