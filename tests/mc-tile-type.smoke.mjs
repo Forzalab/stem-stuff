@@ -8,7 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowser } from "./pw-browser.mjs";
 import { serverUp } from "./lib/boot.mjs";
-import { measureTiles } from "./lib/mc-ink.mjs";
+
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_modules/playwright"); }
@@ -20,7 +20,41 @@ copyFileSync(join(ROOT, "tests", "fixtures", "BANK_MCAL.json"), join(BANKS, "BAN
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 let fails = 0;
-async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 700)); } }
+async function step(name, fn) { const t = Date.now(); try { await fn(); console.log("ok  ", name, `[${((Date.now() - t) / 1e3).toFixed(1)}s]`); } catch (e) { fails++; console.log("FAIL", name, `[${((Date.now() - t) / 1e3).toFixed(1)}s]`, "\n     ", String(e.message).slice(0, 700)); } }
+/* IN-PAGE INK SCAN: the tile's RGBA buffer never leaves the page. Shipping it as a JS array (Array.from(getImageData().data)) cost ~2.5 s a tile
+   over CDP (a 2-3 MB array per tile), so a text item took 17-27 s: 23 steps blew the smokes lane's 240 s budget (tests/smokes.pw.mjs:17) and the
+   browser was killed mid-run. Same maths as before; returns the letter's ink span (L) and the first line's (Tc = down to the first baseline,
+   Tf = the whole first-line box), in CSS px. */
+const scan = (p, b64, g) => p.evaluate(async ({ b64, g }) => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode();
+  const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data, S = c.width / g.w, bg = [d[0], d[1], d[2]];
+  const on = i => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 90;
+  const span = (x0, x1, y0, y1) => { let a = 1e9, z = -1; for (let y = Math.max(0, Math.floor(y0 * S)); y < Math.min(c.height, Math.ceil(y1 * S)); y++) for (let X = Math.floor(x0 * S); X < Math.min(c.width, Math.ceil(x1 * S)); X++) if (on((y * c.width + X) * 4)) { a = Math.min(a, y); z = Math.max(z, y + 1); } return z < 0 ? null : [a / S, z / S]; };
+  return { L: span(g.bx0, g.bx1, g.by0, g.by1), Tc: span(g.tx0, g.tx1, g.ty0, g.bl + 0.5), Tf: g.ty1 == null ? null : span(g.tx0, g.tx1, g.ty0, g.ty1) }; }, { b64, g });
+/* the REAL items: the geometry + ink of every tile (tests/lib/mc-ink.mjs measureTiles, with the pixel scan above so nothing big crosses CDP) */
+async function measure(p) {
+  const ls = await p.evaluate(() => [...document.querySelectorAll("#q .choices:not(.all) .opt")].map(o => o.dataset.l)), rows = [];
+  for (const l of ls) {
+    await p.evaluate(l => document.querySelector(`#q .opt[data-l="${l}"]`).scrollIntoView({ block: "center" }), l);
+    const g = await p.evaluate(l => {
+      const o = document.querySelector(`#q .opt[data-l="${l}"]`), t = o.querySelector(".txt"), b = o.querySelector(".badge"), tb = t.querySelector("p") || t, cs = getComputedStyle(t), lh = parseFloat(cs.lineHeight);
+      const probe = el => { const s = document.createElement("span"); s.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline"; el.insertBefore(s, el.firstChild); const y = s.getBoundingClientRect().bottom; s.remove(); return y; };
+      const R = o.getBoundingClientRect(), T = t.getBoundingClientRect(), B = b.getBoundingClientRect(), bl = probe(tb), lbl = probe(b);
+      const first = (tb.firstElementChild && tb.firstElementChild.matches(".katex, code") ? tb.firstElementChild : null) || [...tb.querySelectorAll(".katex, code")].find(e => e.getBoundingClientRect().top < T.top + lh) || null;
+      const kind = first ? (first.matches("code") ? "code" : "math") : "text";
+      return { x: R.x, y: R.y, w: R.width, h: R.height, bl: bl - R.y, baseDy: lbl - bl, tx0: T.left - R.x, tx1: T.right - R.x, ty0: T.top - R.y, ty1: T.top - R.y + (T.height < lh * 1.5 || (t.querySelector(".mfrac") && T.height < lh * 2.2) ? T.height : lh), bx0: B.left - R.x, bx1: B.right - R.x, by0: B.top - R.y, by1: B.bottom - R.y,
+        fw: cs.fontWeight, fs: cs.fontSize, lfs: getComputedStyle(b).fontSize, lines: Math.round(T.height / lh), kind };
+    }, l);
+    // exponents / subscripts are hidden for the scan: the eye centres the letter on the MAIN line, not on a raised 4
+    await p.addStyleTag({ content: "#q .opt .msupsub { visibility: hidden !important }" }).then(h => h.evaluate(e => { e.id = "mc-ink-style"; }));
+    const b64 = (await p.screenshot({ clip: { x: g.x, y: g.y, width: g.w, height: g.h } })).toString("base64");
+    await p.evaluate(() => document.getElementById("mc-ink-style")?.remove());
+    const { L, Tc, Tf } = await scan(p, b64, g), mid = r => (r[0] + r[1]) / 2;
+    rows.push({ l, kind: g.kind, fw: g.fw, fs: g.fs, lfs: g.lfs, lines: g.lines, baseDy: +g.baseDy.toFixed(2),
+      capDy: L && Tc ? +(mid(L) - mid(Tc)).toFixed(2) : null, fullDy: L && Tf ? +(mid(L) - mid(Tf)).toFixed(2) : null });
+  }
+  return rows;
+}
 const browser = await launchBrowser(pw);
 async function open(code, w, h) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, serviceWorkers: "block" });
@@ -62,12 +96,8 @@ for (const [w, h] of [[360, 780], [390, 844], [1280, 800]])
           const R = o.getBoundingClientRect(), T = t.getBoundingClientRect(), B = b.getBoundingClientRect();
           return { x: R.x, y: R.y, w: R.width, h: R.height, bl: bl - R.y, tx0: T.left - R.x, tx1: T.right - R.x, ty0: T.top - R.y, bx0: B.left - R.x, bx1: B.right - R.x, by0: B.top - R.y, by1: B.bottom - R.y }; }, r.l);
         const b64 = (await p.screenshot({ clip: { x: g.x, y: g.y, width: g.w, height: g.h } })).toString("base64");
-        const px = await p.evaluate(async b64 => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode(); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
-          const x = c.getContext("2d"); x.drawImage(im, 0, 0); return { w: c.width, h: c.height, d: Array.from(x.getImageData(0, 0, c.width, c.height).data) }; }, b64);
-        const bg = px.d.slice(0, 3), on = (x, y) => { const i = (y * px.w + x) * 4; return Math.abs(px.d[i] - bg[0]) + Math.abs(px.d[i + 1] - bg[1]) + Math.abs(px.d[i + 2] - bg[2]) > 90; };
-        const span = (x0, x1, y0, y1) => { let a = 1e9, z = -1; for (let y = Math.max(0, Math.floor(y0 * 2)); y < Math.min(px.h, Math.ceil(y1 * 2)); y++) for (let x = Math.floor(x0 * 2); x < Math.ceil(x1 * 2); x++) if (on(x, y)) { a = Math.min(a, y); z = Math.max(z, y + 1); } return z < 0 ? null : [a / 2, z / 2]; };
-        const L = span(g.bx0, g.bx1, g.by0, g.by1), T = span(g.tx0, g.tx1, g.ty0, g.bl + 0.5);
-        r.inkDy = L && T ? +(((L[0] + L[1]) / 2) - ((T[0] + T[1]) / 2)).toFixed(2) : null;
+        const { L, Tc } = await scan(p, b64, g);
+        r.inkDy = L && Tc ? +(((L[0] + L[1]) / 2) - ((Tc[0] + Tc[1]) / 2)).toFixed(2) : null;
       }
       console.log("      body " + res.bodyW + " | " + res.rows.map(r => `${r.l}:${r.fw}/${r.fs}/letter ${r.lfs}/${r.lines}L/dy${r.dy}/ink${r.inkDy}`).join(" "));
       if (process.env.SHOTS) { mkdirSync(process.env.SHOTS, { recursive: true }); await p.evaluate(() => document.querySelector("#q .choices").scrollIntoView({ block: "center" })); await p.screenshot({ path: join(process.env.SHOTS, `${code}-${w}.png`) }); }
@@ -80,13 +110,13 @@ for (const [w, h] of [[360, 780], [390, 844], [1280, 800]])
       assert.ok(txt.every(r => r.lx <= 36 && r.rgap <= 52), "TEXT: letter at the tile's left edge, the words' box runs to within 52px of the right edge (only the verdict glyph column; no 52px key reserve / empty-gap cap): " + JSON.stringify(txt.map(r => [r.l, r.lx, r.rgap])));
       assert.ok(mth.every(r => (r.wide || (r.lx <= 20 && r.ly <= 16)) && (r.lines > 1 || Math.abs(r.cdx) <= 1.5)), "MATH: mini letter top-left (a full-row tile: the letter joins the row), content (or the [letter + words] group) centred on the tile (<= 1.5px): " + JSON.stringify(mth.map(r => [r.l, r.wide, r.lx, r.ly, r.cdx])));
     });
-// REAL items, every content kind (Tony Nov 27): text wrapped to 2+ lines, code (`.ch code`, #767), KaTeX numbers / symbols / fraction, mixed text + KaTeX. Pixel ink scan (tests/lib/mc-ink.mjs):
+// REAL items, every content kind (Tony Nov 27): text wrapped to 2+ lines, code (`.ch code`, #767), KaTeX numbers / symbols / fraction, mixed text + KaTeX. Pixel ink scan (measure() above):
 // words + code: letter ink centre == first-line cap-line ink centre (<= 1px); math: == the whole first-line ink centre (fraction, parens), exponents ignored. Weight == body everywhere.
 const ITEMS = [["text, wrapped", "CSCI26_N4C"], ["code", "CSCI26_C2A"], ["code, 2 tiles", "CSCI26_CE25"], ["KaTeX + fraction", "CALC1_X2P"], ["KaTeX symbols", "CSCI26_D7N"], ["mixed text + KaTeX", "CSCI26_D4B"], ["text + KaTeX fraction", "CSCI26_N2A"]];
 for (const [w, h] of [[390, 844], [1440, 900]])
   for (const [what, code] of ITEMS)
     await step(`${w}px real item ${code} (${what}): letter ink centre on the first line's ink centre (<= 1px), body weight`, async () => {
-      const p = await open(code, w, h), rows = await measureTiles(p), bodyW = await p.evaluate(() => getComputedStyle(document.body).fontWeight), cs = await p.evaluate(() => document.querySelector("#q .choices").dataset.cs);
+      const p = await open(code, w, h), rows = await measure(p), bodyW = await p.evaluate(() => getComputedStyle(document.body).fontWeight), cs = await p.evaluate(() => document.querySelector("#q .choices").dataset.cs);
       console.log("      " + rows.map(r => `${r.l}:${r.kind}/${r.lines}L cap${r.capDy} full${r.fullDy}`).join(" "));
       await p.context().close();
       assert.ok(rows.length >= 2, "no single-choice tiles measured");
