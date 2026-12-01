@@ -382,6 +382,9 @@ html.grading #q .mparts .part:not(.g-on) .send::after { content: none; }
 /* == §main-column == */
 /* ---------- main column ---------- */
 main { max-width: var(--col); margin: 0 auto; padding: var(--s5) var(--gut) var(--s7); padding-bottom: max(var(--s7), env(safe-area-inset-bottom)); }
+/* DESK-CLAMP (Tony Nov 30, Swiss option B): pair = min(84vw, 1280px), centred; text <= 65ch. */
+html.ui-v7.side main { max-width: min(84vw, 1280px); margin-inline: auto; }
+html.ui-v7.side :is(#problem, #work) .md :is(p, ul, ol) { max-width: 65ch; }
 
 /* == §freeze == */
 /* ---------- freeze layer: problem + question stay on screen while you write (FREEZE.md) ---------- */
