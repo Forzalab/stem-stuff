@@ -17,8 +17,9 @@
   a miss with n >= 2 (the client's attempt count) also carries `answer` = display text (a pick / mc: the right options' md; Tony #33 A);
   a num miss graded by the item's key carries /check's {error, hint} (its `wrong`, then slips; todo 130).
 - Tries live per browser and per item in the KV hash t:<sid> (120-day life; a preview deploy its own key with a 1-day life).
-  Without KV (local dev, tests) the same TriesStore keeps them in this process's memory. Tony may hand-delete a hash:
-  deleting an entry resets that problem (or part) for that browser (the page sees a newer gen and drops its cached state).
+  Without KV (local dev, tests) the same TriesStore keeps them in memory, written through to $STEM_TRIES when it is set
+  (so a restart keeps them). Tony may hand-delete a hash: deleting an entry resets that problem (or part) for that browser
+  (the page sees a newer gen and drops its cached state).
 - The bank file itself, keys, logs and server files are never served.
 """
 # ===== CODEMAP HEADER (comment only, no logic). Map of all files: CODEMAP.md at the repo root. =====
@@ -31,7 +32,7 @@
 #   §modes          sugar vs diet mode, sugar split (choose-all -> T/F rows): mode_of, sugar, hidden, sub_problem, lookup, view, public
 #   §math           sympy behind a token allowlist: to_python, evaluate
 #   §grading        number/unit/sig-fig grading, slip hints, tries store, repair_check: same, tol_of, slip_hit, state, mark, grade
-#   §tries-store    KV-FRUGAL slice 6: the only tries path — one HASH per browser + one turn key per (browser, code), TTLs + preview prefix, the no-KV MEM backend: TriesStore, turns_read, turns_write
+#   §tries-store    KV-FRUGAL slice 6: the only tries path — one HASH per browser + one turn key per (browser, code), TTLs + preview prefix, the no-KV MEM backend (with the STEM_TRIES file write-through): TriesStore, turns_read, turns_write
 #   §expr-answers   W137 expression answers + L3 diagnose: expr_mode, expr_hit, expr_l3, diagnose, expr_explain_store
 #   §incidents      S-XXXXX incident codes + one JSON log line: incident, log_incident, health_state, OutOfCredit
 #   §trace          per-request flight-recorder trace: set_trace, trace_id, log
@@ -885,10 +886,46 @@ def _tup(x):
 
 
 # Where tries live: an Upstash Redis hash per browser over its REST API, picked when KV_REST_API_URL + KV_REST_API_TOKEN
-# are set. Without KV the same TriesStore uses MEM below (no file, no whole-blob read anywhere).
+# are set. Without KV the same TriesStore uses MEM below. $STEM_TRIES (local dev, tests) writes that MEM picture through to
+# one JSON file after every write, so a restart keeps the records; no path = pure memory, as before.
 KV = (os.environ.get("KV_REST_API_URL"), os.environ.get("KV_REST_API_TOKEN"))
+TRIES_FILE = os.environ.get("STEM_TRIES") or ""
 MEM = {}          # key -> {field: raw string}: the no-KV hash backend, the shape a KV hash has
 MEM_TURNS = {}    # turn key -> raw JSON string: the no-KV turn backend
+_file_loaded = False
+
+
+def _load_file():
+    """Read TRIES_FILE into MEM / MEM_TURNS once (the first no-KV use); missing or broken = no records yet. Caller holds the lock."""
+    global _file_loaded
+    if _file_loaded or not TRIES_FILE:
+        return
+    _file_loaded = True
+    try:
+        with open(TRIES_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        for key, fields in (data.get("hashes") or {}).items():
+            if isinstance(fields, dict):
+                MEM[key] = {name: val for name, val in fields.items() if isinstance(val, str)}
+        MEM_TURNS.update({key: raw for key, raw in (data.get("turns") or {}).items() if isinstance(raw, str)})
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+
+
+def _persist_file():
+    """Write MEM + MEM_TURNS to TRIES_FILE atomically (tmp + replace) after a MEM write. Caller holds the lock."""
+    if not TRIES_FILE:
+        return
+    tmp = TRIES_FILE + ".tmp"
+    try:
+        folder = os.path.dirname(TRIES_FILE)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "hashes": MEM, "turns": MEM_TURNS}, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, TRIES_FILE)
+    except (OSError, TypeError, ValueError) as e:
+        log("tries.json not saved:", e)
 
 
 def _kv(*cmd):
@@ -1349,7 +1386,8 @@ def _grade(p, st, body, multi, idx, reveal=False):
 # lives in its own JSON string key (slice 4), written with one SET key val EX <ttl>: a tutor turn = 2 small writes (begin,
 # noted). Preview deploys (VERCEL_ENV=preview) write their own namespace with a 1-day life, so agent / bench runs never
 # touch student keys. One hash load per request: the route entry makes the TriesStore and passes it down; nothing here is
-# a module global. There is no flag and no blob: without KV the same store uses MEM / MEM_TURNS (local dev, tests).
+# a module global. There is no flag and no blob: without KV the same store uses MEM / MEM_TURNS, and when $STEM_TRIES is
+# set those are written through to that one JSON file after every write (a restart keeps them; no path = pure memory).
 TRIES_LIFETIME = 120 * 24 * 60 * 60       # 120 days, prod: tries + place (Tony, Nov 23)
 TURNS_TTL_S = 14 * 86400                  # 14 days, prod: one Cluck turn key (Tony, Nov 23)
 PREVIEW_LIFETIME = 24 * 60 * 60           # 1 day, preview (Tony, Nov 23): disposable keys
@@ -1361,8 +1399,9 @@ _now = time.time                          # the clock seam: the _gen floor reads
 
 
 def gen_floor():
-    """the gen a hash with no _gen starts at: seconds, above any counted gen and never backwards across a reset"""
-    return int(_now())
+    """the gen a hash with no _gen starts at: seconds in prod (above any counted gen, never backwards across a reset);
+    the STEM_TRIES file backend counts from 0, so a lost file reads as lost (the cache keeps its lock), not as a reset"""
+    return 0 if TRIES_FILE and not all(KV) else int(_now())
 
 
 def tries_prefix():
@@ -1423,6 +1462,7 @@ def _hgetall(key):
     if all(KV):
         return _kv("HGETALL", key) or []
     with _tries_lock:
+        _load_file()
         return [x for kv in (MEM.get(key) or {}).items() for x in kv]
 
 
@@ -1431,6 +1471,7 @@ def _pipeline(*cmds):
     if all(KV):
         return _kv_pipeline(*cmds)
     with _tries_lock:
+        _load_file()
         for c in cmds:
             op, key = str(c[0]).upper(), c[1]
             if op == "HSET":
@@ -1439,6 +1480,7 @@ def _pipeline(*cmds):
                 h = MEM.get(key) or {}
                 for f in c[2:]:
                     h.pop(f, None)
+        _persist_file()
         return [{"result": 1} for _ in cmds]
 
 
@@ -1463,6 +1505,7 @@ def turns_read(sid, code):
     key = turns_key(sid, code)
     if not all(KV):
         with _tries_lock:
+            _load_file()
             return _turns_rows(MEM_TURNS.get(key))
     try:
         raw = _kv("GET", key)
@@ -1478,7 +1521,9 @@ def turns_write(sid, code, rows):
     raw = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
     if not all(KV):
         with _tries_lock:
+            _load_file()
             MEM_TURNS[key] = raw
+            _persist_file()
         return
     try:
         _kv("SET", key, raw, "EX", turns_lifetime())
