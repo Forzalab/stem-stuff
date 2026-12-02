@@ -238,6 +238,7 @@ html.ui-v7 #q :is(.ff#ff:not(.proof, .rbox) > :is(#ansGo, .nx), .mparts .part > 
   position: absolute; left: calc(100% + var(--key-gap)); right: auto; top: 50%; bottom: auto; margin-top: calc(var(--key-out) / -2);
 }
 html.ui-v7 #q .chk { margin-top: var(--s4); }
+html.ui-v7 #q .choices ~ .chk { margin-top: var(--s5); }   /* CARD-GAPS (Tony Dec 1): answers -> feedback row (D) == card -> answers (C) == --s5; tile gutter == row gap == .5rem (bento.css) */
 html.ui-v7 #q .chk > :is(#mcGo, .nx) { position: relative; inset: auto; }
 /* glyph: one 24-grid path; the sprite i-go / i-tri and the word stay in the DOM for the flag-off page and the screen reader */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx) .ico { display: none; }

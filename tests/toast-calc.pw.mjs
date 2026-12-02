@@ -38,8 +38,9 @@ try {
       await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
         const t0 = Date.now(); window.__tc = []; setInterval(() => {
           const cw = document.querySelector("#q .cc-welcome");                // a tall stem (live: PHYS_MC4): the card's top at the foot's edge, 90px above the viewport foot
-          if (cw && !cw.dataset.pushed) { cw.dataset.pushed = "1"; cw.style.marginTop = Math.max(0, innerHeight - 90 - cw.getBoundingClientRect().top) + "px"; }
+          if (cw && !cw.dataset.pushed) { cw.dataset.pushed = "1"; cw.style.marginTop = Math.max(0, innerHeight - 90 - cw.getBoundingClientRect().top) + "px"; window.__pushAt = Date.now(); }
           const e = document.querySelector(".stoast.on"); if (!e) return;
+          if (Date.now() - (window.__pushAt || 0) < 25) return;              // Tony Dec 2: the same task that moves the card reads the new rect before the toast's MutationObserver re-places/hides it (never painted); sample the next tick
           const cards = [...document.querySelectorAll("#q .cc-welcome, #q .cc-row, #q #fb, #q .vdrawer:not([hidden])")].filter(c => c.getClientRects().length && c.textContent.trim()).map(c => ({ c: c.className || c.id, r: c.getBoundingClientRect().toJSON() }));
           window.__tc.push({ t: Date.now() - t0, r: e.getBoundingClientRect().toJSON(), cards }); }, 50); } catch { /* */ } });
       const page = await ctx.newPage(); page.on("pageerror", e => console.log("ERR", e.message));

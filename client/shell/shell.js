@@ -618,9 +618,11 @@ if (vv) { vv.addEventListener("resize", onView); vv.addEventListener("scroll", o
 addEventListener("resize", onView);
 addEventListener("scroll", () => stuck(), { passive: true });
 /* html.scrolled: content has moved up under the pinned phone top bar, so its scroll-edge fade shows (app.css "scroll edges").
-   A class, not a scroll-driven animation: that one never ends, and rewards/fx.js waits for the page's animations to finish */
-const edge = () => root.classList.toggle("scrolled", scrollY > 0);
-addEventListener("scroll", edge, { passive: true }); edge();
+   A class, not a scroll-driven animation: that one never ends, and rewards/fx.js waits for the page's animations to finish.
+   Tony Dec 2: on desktop the page never scrolls; the QA column (.freeze) is the scroller, so its scrollTop counts as "scrolled" too. */
+const edge = () => root.classList.toggle("scrolled", scrollY > 0 || freeze.scrollTop > 0);
+addEventListener("scroll", edge, { passive: true });
+freeze.addEventListener("scroll", edge, { passive: true }); edge();
 /* --top-h: the pinned desktop bar's height; app.css sticks the side columns under it */
 const topBar = $(".top");
 if (topBar && window.ResizeObserver) new ResizeObserver(() => root.style.setProperty("--top-h", topBar.offsetHeight + "px")).observe(topBar);
