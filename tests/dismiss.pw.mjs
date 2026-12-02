@@ -175,8 +175,9 @@ for (const vp of [{ width: 360, height: 740 }, DESK]) await step(`G ${vp.width}:
 /* D (Tony, Oct 21): the top bar's lower edge fades at every width once the page scrolls; a fade only, it never catches a click */
 await step("D 1280: the top bar's fade is there once scrolled, pointer-events none, no backdrop blur", async () => {
   const page = await cluck(DESK);
-  await page.evaluate(() => { const s = document.createElement("div"); s.style.height = "2000px"; document.querySelector("#main").append(s); scrollTo(0, 300); });
-  await page.waitForFunction(() => document.documentElement.classList.contains("scrolled"), null, { timeout: 2000 });
+  // Tony Dec 2: page never scrolls; .freeze is the only scroller
+  await page.evaluate(() => { const s = document.createElement("div"); s.style.height = "2000px"; document.querySelector("#freezeIn").append(s); document.querySelector("#freeze").scrollTop = 300; });
+  await page.waitForFunction(() => document.documentElement.classList.contains("scrolled") && document.querySelector("#freeze").scrollTop > 0, null, { timeout: 2000 });
   const f = await page.evaluate(() => { const t = document.querySelector(".top"), cs = getComputedStyle(t, "::before"), r = t.getBoundingClientRect();
     const under = document.elementFromPoint(innerWidth / 2, r.bottom + 4);
     return { content: cs.content, pe: cs.pointerEvents, bg: cs.backgroundImage, h: parseFloat(cs.height), bf: getComputedStyle(t).backdropFilter, underTop: !!under && !!under.closest(".top") }; });

@@ -42,7 +42,7 @@ for (const [W, H] of [[375, 667], [390, 844], [430, 932], [1920, 1080]]) {
 
   await step(`${W} (e) no strip handle: phones show the whole problem in the page (pad off); desktop is side by side`, async () => {
     await page.goto(BASE + "/#PHYS_ZZ1"); await opened(page, "PHYS_ZZ1");
-    await page.mouse.wheel(0, 600); await page.waitForFunction(() => scrollY > 0, null, { timeout: 5000 });   // the wheel landed on the page
+    if (phone) { await page.mouse.wheel(0, 600); await page.waitForFunction(() => scrollY > 0, null, { timeout: 5000 }); }   // the wheel landed on the page (desktop: the page never scrolls, Tony Dec 2)
     const more = page.locator("#more");
     if (!phone) {   // desktop is side by side now (docs/design/MULTITASK.md "Desktop, revised"): no frozen strip over the pad, so no strip handle
       assert.ok(await more.isHidden(), "no strip handle side by side");

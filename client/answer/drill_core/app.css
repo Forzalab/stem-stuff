@@ -1704,10 +1704,13 @@ html.side .freeze, html.side .freeze.stuck { grid-column: 1; grid-row: 2; positi
 html.side .freeze-in { max-height: none; overflow: visible; }   /* superseded (Tony Dec 1): desktop page never scrolls; each column scrolls itself. (Oct 18 said: one scroller, the page; the box trapped the wheel.) */
 html.side #work { position: sticky; top: var(--s4); align-self: start; min-height: calc(100dvh - var(--cl-top, 100dvh) - var(--foot, var(--s7)) - var(--pg-top, 0px)); box-sizing: border-box; }   /* the notes pad stays in view while the page scrolls the question. At least the window below its top (W129 L4): the body centres the page ("snug in the center", below), so a column that shrank (the brainrot fold, notes capped at 48rem, a short Cluck reply) re-centred the whole page under the student. Less the room above the bar (--pg-top, app.js pageTop): a centred page keeps as much room below it as above */
 html.side:not(.dock-bottom) .freeze, html.side:not(.dock-bottom) .freeze.stuck, html.side:not(.dock-bottom) #work { top: calc(var(--top-h, 0px) + var(--s4)); }   /* under the pinned desktop bar */
-/* NO-PAGE-SCROLL (Tony Dec 1): on desktop the document never scrolls. The body is exactly the window, main takes what the bar leaves, and the two columns are the scrollers (question column = .freeze, Cluck / notes column = #work). */
+/* NO-PAGE-SCROLL (Tony Dec 1, LOCKED Dec 2): on desktop the document never scrolls. The body is exactly the window and the QA column
+   (.freeze: problem + question + scratchpad) is the ONLY scroller. The Cluck / brainrot column (#work) is one window tall, clear of the
+   footer, and never scrolls itself; its inner parts keep their own scrollers (Cluck's reply body, the dock shelf) as before main. */
 html.side:not(.start), html.side:not(.start) body { height: 100dvh; overflow: hidden; }
 html.side:not(.start) body > main { flex: 1 1 0; min-height: 0; box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
-html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck, html.side:not(.start) #work { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html.side:not(.start) #work { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow: hidden; }
 html.side:not(.start) #work.cl-on { max-height: 100%; position: relative; top: 0; }
 html.side:not(.start) .freeze .q-label { top: 0; }
 html.side .freeze.clipped .freeze-in { -webkit-mask-image: none; mask-image: none; }
