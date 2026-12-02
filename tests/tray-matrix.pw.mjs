@@ -90,12 +90,13 @@ async function open(w, hash = "#BANK_CVT", h) {
   return page;
 }
 const probe = page => page.evaluate(() => {
-  const top = e => Math.round(e.getBoundingClientRect().top + scrollY), vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  const fz = document.querySelector("#freeze"), fst = fz ? fz.scrollTop : 0;   // Tony Dec 2: the QA column is the scroller; its content moves under a window scroll of 0
+  const top = e => Math.round(e.getBoundingClientRect().top + scrollY + (fz && fz.contains(e) ? fst : 0)), vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   const near = [...document.querySelectorAll("#q .opt, #q .ff:not(.rbox), #q .part, #q .nx, #q .choices")].filter(vis).map(e => [e.id || e.dataset.id || e.className.split(" ")[0], top(e)]);
   const d = document.querySelector(".vdrawer:not([hidden])"); let dr = d && d.getBoundingClientRect();
-  let hits = null, host = null, nextHit = null, focus = null; let sy = null;
+  let hits = null, host = null, nextHit = null, focus = null; let sy = null, fs = null;
   if (d) {
-    sy = scrollY; d.scrollIntoView({ block: "nearest" }); dr = d.getBoundingClientRect();
+    sy = scrollY; fs = fz ? fz.scrollTop : null; d.scrollIntoView({ block: "nearest" }); dr = d.getBoundingClientRect();
     const pts = [[.25, .55], [.75, .55], [.25, .85], [.75, .85]].map(([x, y]) => document.elementFromPoint(dr.left + dr.width * x, dr.top + dr.height * y));
     hits = pts.map(e => !!e && !!e.closest(".vdrawer"));
     const h = document.querySelector("#q .opt.wrong, #q .opt.right, #q .ff.strip.bad, #q .ff.strip.ok, #q .part.bad, #q .part.ok, #q .vd-host") ;
@@ -105,7 +106,7 @@ const probe = page => page.evaluate(() => {
     if (nx) { const r = nx.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); nextHit = !!e && (!!e.closest("#qnext, #q .nx") || !!e.closest(".vdrawer .vd-next")); }
     const chip = d.querySelector(".wchip"); if (chip && !chip.hidden) { chip.focus({ preventScroll: true }); focus = document.activeElement === chip; }
   }
-  if (sy !== null) scrollTo(0, sy);   // the probe must not move the page (a fixed / sticky Next reads differently per scroll)
+  if (sy !== null) { scrollTo(0, sy); if (fs !== null && fz) fz.scrollTop = fs; }   // the probe must not move the page (a fixed / sticky Next reads differently per scroll)
   const cp = document.querySelector("#q .ansl .mcopy, #preview .ansl .mcopy");   // the revealed answer's copy: a 44px tap area that nothing else may take
   let copy = null;
   if (cp && vis(cp)) { const r = cp.getBoundingClientRect(), x = r.left + r.width / 2; copy = { w: Math.round(r.width), h: Math.round(r.height), hit: [r.top - 12, r.top + r.height / 2, r.bottom + 12].map(y => !!document.elementFromPoint(x, y)?.closest(".mcopy")) }; }

@@ -1,0 +1,105 @@
+---
+name: codemap-drill
+description: The drill page core (index.html, app.js part 1, app.css tokens, nav.js, progbar, keyf glass, explain box) with edges, change checklist and tests.
+type: codemap-area
+status: active
+verified: 2026-12-01 @ 7884d04
+aliases: [drill page, app.js, app.css, nav.js, boot order, index.html]
+up: ../CODEMAP.md
+---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
+
+# drill: the page, the answer flow, the nav
+
+Purpose: index.html loads the page; app.js (drill part 1 of 3) renders a problem, grades it and owns the `bridge`; app.css holds the `:root` tokens; nav.js owns order, list and titles.
+Non-goals: no Cluck reply logic ([cluck](cluck.md)); no v7 answer look ([answer-ui](answer-ui.md)); no layout / boot ([shell](shell.md)); no pure rules ([pure-logic](pure-logic.md)).
+Sections: [app.js](files/app.js.md), [app.css](files/app.css.md) (L2); nav.js below.
+
+## Files
+
+| path | owns | open when you touch |
+|---|---|---|
+| `index.html` | The drill page: loads ~40 scripts and styles, plus ES modules. The launch splash (#splash) is a generated skeleton between the `SK:` markers: regenerate with tools/build_and_ship/splash_skeleton.mjs, never hand-edit. | adding or removing a script or css tag; page markup |
+| `privacy.html` | The privacy page. | privacy text |
+| `client/answer/drill_core/app.js` | Drill part 1 of 3: markdown + TeX (md, renderMath), on-device grading (check, same), code bar + suggestions, banks (openBank), load/render, repair ladder (repairAfterMiss), MC / typed / multi answers (renderQuestion, submitFF, submitPart), the one Check/Next key (nextBtn, keyVerdict / keyReset / keyBusy, IB1_GO), the `bridge`. Has a CODEMAP header. | answer flow, grading verdict, code entry, MC / typed / multi answer, boot order |
+| `client/answer/drill_core/app.css` | Drill page styles: `:root` tokens (type scale `--fs-*` / `--lh-*`, `--ans-letter-*`, `--ink-letter`), entry bar, one button system, freeze layer, question + choices, Cluck surfaces, scratchpad, multitask, toast, lock-help. Has a CODEMAP header. | colours, sizes, layout of the drill page; a button or toast look |
+| `client/answer/navigation/nav.js` | Prev / Next and the question list: ?bank= link (deepBank), titles (titleOf, plain), TeX to plain text (texText, texPlain), queue per bank (use, hop, upNext), list marks, go(), night mock (startMock), iOS back (syncBack). Has a CODEMAP header. | question order, list, titles, TeX to plain text, mock night |
+| `client/answer/navigation/nav.css` | Styles of the nav and list. | nav look |
+| `client/answer/progbar/progbar.js` | The v9d top bar DOM behind `html.ui-v7`: re-parents the nav buttons into list / notch / nav tiles, draws the 7 notches from `stem-pb:<bank>`; <= 480px PHONE-FILL (fillLayout, fitAll). Inert with the flag off. | top bar tiles, notch render |
+| `client/answer/progbar/progbar.css` | Styles of the v9d bar, all under `html.ui-v7`; §ick14-well = the phone code bar as one well. | bar look, tile sizes, the code well |
+| `client/answer/keyf_glass/keyf-glass.js` | Smoked-lens glass on the Key formulas card (`window.stemGlass.mount(card, { seed })` -> `{ refresh, destroy }`); app.js formulaCard() mounts it. Has a CODEMAP header (§ list inside). | the Key formulas card glass look or motion |
+| `client/answer/keyf_glass/keyf-glass.css` | Styles of the glass layers (`.kg`, `.fcard.kg-on`); the reduced-transparency / more-contrast fallback is in keyf-glass.js (`glassOff`), not here. | glass look |
+| `client/answer/explain_box/explain-box.css` | Styles of the explain box. | explain box look |
+| `client/answer/explain_box/explain-box.js` | Explain box: auto-growing textarea + edit-history snapshots (docs/design/EXPLAIN-BOX.md). | the explain box |
+
+nav.js sections (`grep -n '== §name ==' client/answer/navigation/nav.js`): §bank-link (deepBank) · §titles (titleOf, plain, clip) · §tex-plain (texLex, texParse, texText, texPlain) · §nav-state (init, bank, mark, pool, seqNext, front) · §queue (use, hop, upNext, fams) · §list-marks (marks, rows, showList, fit) · §go (go) · §mock (startMock, endNightMock) · §ios-back (backTarget, syncBack, reconcile).
+
+## Entry points
+- index.html: head scripts client/shell/fx.js, client/shell/telemetry/flight.js; classic `defer` scripts in tag order; modules in order figcheck.js -> app.js -> cluck.js -> shell.js -> nav.js -> progbar.js.
+- app.js: `load` / `render` (§problem-state), `check` (§grading), `renderQuestion` (§mc-arrow), `submitFF` (§freeform), `submitPart` (§multi).
+- nav.js: `go` (§go), `upNext` (§queue). shell.js §boot `pageState` starts the page ([shell](shell.md)).
+
+## Edges out
+- index.html -[loads]-> client/shell/fx.js, client/shell/telemetry/flight.js | head, before first paint
+- index.html -[loads]-> figcheck.js, app.js, cluck.js, shell.js, nav.js, progbar.js | type=module, in this order (figcheck first: window.FigCheck before graph.js)
+- index.html -[loads]-> views.js, drawin.js | modulepreload
+- app.js -[calls]-> chg.mjs, codes.mjs, incident.mjs, mode.mjs, progbar.mjs, quack.mjs, shuffle.mjs, slips.mjs, suggest.mjs, texfix.mjs, titles.mjs | static imports
+- app.js:check -[fetches]-> serve.py:/check | one answer; body cap CHECK_MAX
+- app.js -[fetches]-> serve.py:/b/<BANK>.json, serve.py:/p/<CODE>.json | bank + problem load; offline.js may answer p/<CODE>.json
+- app.js -[calls]-> graph.js:Graph.render, formula-figs.js:FormulaFigs, figcheck.js:FigCheck | question figures
+- app.js -[calls]-> repair.js:Repair, welcome.js:Welcome, stages.js:Stages, calc-coach.js:CalcCoach, keyf-glass.js:stemGlass | classic-script globals
+- app.js -[calls]-> toast.js:stemToast, telemetry.js:stemT, lockhelp.js:stemLockHelp, cluckbtn.js:stemCluckBtn, intent.js:stemJev | optional-chained globals
+- app.js -[writes]-> window.stemBank, stemCodes, stemHidden, stemLadder, stemRedo, stemBrainrotWanted, stemBrainrotWarm
+- app.js -[writes]-> event drill:problem, drill:answer, drill:bank, drill:pb, drill:note | the page event bus
+- app.js -[writes]-> localStorage stem-codes, stem-keep, stem-nod, stem-ob*, stem-src
+- app.js:§grading -[mirrors]-> serve.py:grade, max_tries, signature, FIX_NUDGE, WRONG_MISS, PROOF_TRIES
+- nav.js -[calls]-> codes.mjs, shuffle.mjs, titles.mjs
+- nav.js -[reads]-> event drill:answer, drill:problem, drill:marks, drill:bank, drill:qlist, stem:layers
+- nav.js -[writes]-> window.stemMock, stemNavNext, stemOrder, stemQueue; event drill:qlist, drill:note; localStorage stem-noob-*, stem-src
+- nav.js -[calls]-> cluck.js:stemCluckClose, cluck.js:stemCluckModal, popover.js:Pop | window globals; no Welcome call (the "Welcome back!" string is only list text)
+- progbar.js -[calls]-> progbar.mjs; -[reads]-> event drill:pb, window.stemBank
+- progbar.js -[writes]-> DOM nav buttons | re-parents them
+- app.css -[styles]-> 20+ client CSS files | `:root` custom props (`--fs-*`, `--ans-letter-*`, `--action*`, `--ink*`)
+
+## Edges in (top cross-area; full list: `grep -rn -- "-> app.js" codemap/`)
+- cluck.js, shell.js -[calls]-> app.js:bridge | `bridge.<name>` both ways
+- client/shell/fx.js -[writes]-> html.ui-v7 | read by app.css, nav.css, progbar.css v7 rules (the other fx.js is client/rewards/fx.js, the sugar FX)
+- offline.js -[reads]-> app.js:stemCodes, stemOrder, stemRedo
+- sw.js -[precaches]-> index.html, app.js, app.css, nav.*, progbar.*, keyf-glass.*, explain-box.*
+
+## Tests
+- Closest PW: tests/render.pw.mjs (drill dogfood: raw TeX, .katex, MC / freeform / copy flows). nav: tests/queue-walk.pw.mjs, tests/ios-back.pw.mjs. bar: tests/progbar-bar.pw.mjs. All layout specs are characterization tests.
+- Closest unit: tests/split-gate.test.mjs (module edges, load order), tests/nav.test.mjs, tests/texplain.test.mjs, tests/progbar.test.mjs.
+- Harness/Seam: app.js / nav.js / progbar.js = DOM -> PW only; their pure rules sit in pure_logic_modules (node). Seams: `bridge`, drill:* events.
+- NOT COVERED: app.js <-> serve.py mirrored constants beyond the proof budget (I10 checks one instance); client fetch path vs served route (I9).
+- Picker: `tests/run-all.sh --affected <file>`.
+
+## Invariants
+- Module order app.js -> cluck.js -> shell.js (tests/split-gate.test.mjs).
+- Every client script index.html loads is in sw.js BASE (tests/INVARIANTS.md I5).
+- index.html between the `SK:` markers is generated.
+- app.js §grading mirrors serve.py grading constants.
+
+## Change checklist
+- Script added / renamed / removed -> index.html tag, sw.js BASE, CODEMAP row (`codemap.py fix`) -> run `node --test tests/invariants.slow.mjs`.
+- Name moved between app.js / cluck.js / shell.js -> import or `bridge.<name>` -> run tests/split-gate.test.mjs.
+- `:root` token in app.css -> `node tools/operations/blast-radius.mjs --list`, run that list.
+- Grading rule in app.js §grading -> serve.py §grading -> tests/test_serve.py + tests/render.pw.mjs.
+- drill:* event name or payload -> every listener in Edges + tests/lib/trace.mjs.
+- nav.js queue / order -> shuffle.mjs, offline.js stemOrder -> tests/shuffle.test.mjs, tests/queue-walk.pw.mjs.
+
+## Traps
+- A PW layout spec goes red after a CSS edit -> it pins today's look -> check whether the change was intended before "fixing" the spec.
+- A v7 rule does nothing -> `html.ui-v7` is off -> test with `?ui=v7` and `?ui=off` (client/shell/fx.js, localStorage `stem-ui`).
+- Nav buttons land in the wrong place -> progbar.js ran before nav.js -> keep progbar.js after nav.js in index.html.
+- ReferenceError only on one path -> a name used across the split without import / bridge -> run split-gate.test.mjs.
+
+## Why
+- app.js split into 3 ES modules + bridge — a worker loads one file, not the monolith; fewer merge conflicts: Why -> brain:projects/calc/topics/app-js-split-152.md (2026-11-02) [accepted]
+- Folder layout client/answer/... (move-only PRs) — tests first, then the split, then the move: Why -> brain:projects/calc/topics/refactor-handout.md (2026-11-07) [accepted]
+- `html.ui-v7` flag and v7 look — locked NO-BORDER / state by fill / one measured grid: Why -> brain:projects/calc/topics/ui-v7-decisions.md (2026-11-14) [accepted]
+- One Check / Next key per family: Why -> #769 (2026-11-26) [accepted]
+- Type scale tokens (Major Third): Why -> #756 (2026-11-25) [accepted]
+- Generated splash skeleton — boxes + a sweeping animation measured from the real v7 layout: Why -> brain:projects/calc/topics/skeleton-splash-research-2026-11-21.md (2026-11-21) [accepted]
+- On-device grading mirrors serve.py: Why -> (unrecorded)

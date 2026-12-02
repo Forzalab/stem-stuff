@@ -48,7 +48,8 @@ try {
     const ask = document.querySelector("#work .cl-ft .ask"), ar = ask?.getBoundingClientRect();
     const askVisible = !!ar && ar.top >= 0 && ar.bottom <= innerHeight && document.elementFromPoint(ar.x + ar.width / 2, ar.y + ar.height / 2)?.closest?.(".ask") === ask;
     const tileR = getComputedStyle(document.querySelector("#rot.docked .duo .vid")).borderTopLeftRadius;
-    return { shelf: { y: s.top, h: s.height }, tiles: vs, cols: Object.keys(cols).length, perCol: Object.values(cols).map(c => c.length), seams, seen: seen.length, radius: cs.borderTopLeftRadius, cardR, tileR,
+    const gap = parseFloat(getComputedStyle(document.querySelector("#rot.docked .duo")).gap) || 8;
+    return { shelf: { y: s.top, h: s.height, w: s.width }, tiles: vs, gap, cols: Object.keys(cols).length, perCol: Object.values(cols).map(c => c.length), seams, seen: seen.length, radius: cs.borderTopLeftRadius, cardR, tileR,
       overflow: cs.overflow, mask: cs.maskImage || cs.webkitMaskImage, fade: [getComputedStyle(shelfEl, "::before").backgroundImage, getComputedStyle(shelfEl, "::after").backgroundImage], askVisible };
   });
   console.log(`dock window: ${Math.round(m.shelf.h)}px; cols: ${m.cols}; tiles: ${m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)).join(" ")}; visible tiles: ${m.seen}`);
@@ -57,8 +58,11 @@ try {
   assert.ok(Math.abs(m.shelf.h - 234) < 1, `the dock window is 234px: ${m.shelf.h}`);
   assert.equal(m.cols, 4, "4 brick-wall columns: " + m.cols);
   assert.deepEqual(m.perCol, [2, 2, 2, 2], "each column is a stack of 2 tiles: " + m.perCol);
-  assert.ok(m.tiles.every(t => Math.abs(t.w - 115) < 1 && Math.abs(t.h - 204) < 1), "tiles are 115x204 at 1280: " + m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)));
-  assert.ok(m.tiles.every(t => t.h / t.w > 1.55 && t.h / t.w < 1.95), "every tile is portrait ~9:16: " + m.tiles.map(t => +(t.h / t.w).toFixed(2)));
+  const colW = (m.shelf.w - 3 * m.gap) / 4;   // DESK-CLAMP (#802) sets the column width
+  const tileH = Math.max(Math.round(colW * 16 / 9 / 4) * 4, Math.ceil((m.shelf.h - m.gap) / 4) * 4);   // 9:16, but never shorter than the window less one mortar gap (the 2-tile wrap must not gap)
+  assert.ok(m.tiles.every(t => Math.abs(t.w - colW) < 1 && Math.abs(t.h - tileH) < 1), `tiles are ${Math.round(colW)}x${tileH} at 1280: ` + m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)));
+  assert.ok(tileH < m.shelf.h, `a whole tile fits the 234px window (${tileH} < ${m.shelf.h})`);
+  assert.ok(m.tiles.every(t => t.h / t.w > 1.55 && t.h / t.w < 2.7), "every tile is portrait (9:16 or taller when the window needs it): " + m.tiles.map(t => +(t.h / t.w).toFixed(2)));
   assert.ok(m.seams.length === 4 && m.seams.every((y, i) => Math.abs(y - [130, 55, 180, 95][i]) <= 1), "the seams sit at 130 / 55 / 180 / 95: " + m.seams);
   assert.ok(m.seen >= 3, `at least 3 tiles show in the dock window: ${m.seen}`);
   assert.equal(m.radius, m.cardR, "the container takes the site card radius token");

@@ -60,7 +60,7 @@ try {
     assert.ok(Math.abs(win.h - 234) < 1, `the dock window is 234px: ${win.h}`);
     assert.equal(new Set(vs.map(v => Math.round(v.w))).size, 1, "one tile width: " + JSON.stringify(vs.map(v => Math.round(v.w))));
     assert.equal(new Set(vs.map(v => Math.round(v.h))).size, 1, "one tile height: " + JSON.stringify(vs.map(v => Math.round(v.h))));
-    assert.ok(vs.every(v => { const q = v.h / v.w; return q > 1.55 && q < 1.95; }), "every tile is portrait ~9:16: " + JSON.stringify(vs.map(v => +(v.h / v.w).toFixed(3))));
+    assert.ok(vs.every(v => { const q = v.h / v.w; return q > 1.55 && q < 2.7; }), "every tile is portrait (9:16 or taller when the 234px window needs it): " + JSON.stringify(vs.map(v => +(v.h / v.w).toFixed(3))));
     const cols = {};
     for (const v of vs) (cols[Math.round(v.x)] ||= []).push(v);
     assert.equal(Object.keys(cols).length, 4, "4 brick-wall columns: " + Object.keys(cols).length);

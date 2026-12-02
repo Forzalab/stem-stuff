@@ -382,6 +382,10 @@ html.grading #q .mparts .part:not(.g-on) .send::after { content: none; }
 /* == §main-column == */
 /* ---------- main column ---------- */
 main { max-width: var(--col); margin: 0 auto; padding: var(--s5) var(--gut) var(--s7); padding-bottom: max(var(--s7), env(safe-area-inset-bottom)); }
+/* DESK-CLAMP (Tony Nov 30, Swiss option B; MEASURE rule Dec 1): the pair is sized by LINE LENGTH, not by the viewport (Refactoring UI "keep your line length in check", Muller-Brockmann "width of column": 45-75, aim ~65 characters).
+   The question column = a 34rem measure + the card's 2 x 2rem padding = 38rem (~65-70 characters of its body text; Tony Dec 2 "a tad wider", was 35rem); the pair is that column over the default split --r (.55) + the 2rem sash gap, centred = 1137px. It shrinks only when the window is narrower (84vw; 1280px hard cap). The Cluck column is what is left of the same pair, so it lands in 45-75 as well. */
+html.ui-v7.side main { max-width: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55))); margin-inline: auto; }
+html.ui-v7.side :is(#problem, #work) .md :is(p, ul, ol) { max-width: 65ch; }
 
 /* == §freeze == */
 /* ---------- freeze layer: problem + question stay on screen while you write (FREEZE.md) ---------- */
@@ -1033,7 +1037,7 @@ html.ui-v7 .rot .rtab.r { border-radius: 12px 0 0 12px; background: linear-gradi
 html.ui-v7 .rot .rtab { border-top: var(--edge-hair); border-right: var(--edge-hair); border-bottom: var(--edge-hair); }
 html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
 /* desktop dock (BRICK-WALL, Dec 2; PR-E Nov 30: "the brainrot video bento"): no box, the mosaic fills the whole notes column. Four columns of equal
-   portrait 9:16 tiles (brainrot.js SEAM: --c / --r place each tile; --oy is its column's fixed offset), so the seams never line up. Each tile's own player is
+   portrait tiles (9:16, taller when the 234px window needs it; brainrot.js SEAM: --c / --r place each tile; --oy is its column's fixed offset), so the seams never line up. Each tile's own player is
    preloaded at mount; the tile is a wireframe skeleton until that player reports playing, then the video (the state rules are at the file's brainrot
    corner block above). The block is taller than the window and loops in it (per-tile vertical wrap, option 1). */
 /* the dock is a 234px window onto the wall (DOCK-FIT, Dec 2: was 40% x --rot-dock-k, ~162px at 1280x800). The Cluck sheet takes the rest */
@@ -1050,7 +1054,7 @@ html.ui-v7 .rot.docked .shelf .fade { display: none; }
 html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom) */
   width: 100%; height: var(--rot-dock-h); padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; scroll-snap-type: none; }
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
-html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps ~9:16; --c / --r place it, --oy is its column's seam offset */
+html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
 /* cover-crop: a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 136% of the tile's height, centred; the title strip and logo fall outside. */
 html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -164.92%; top: -18%; width: 429.83%; height: 136%; }
@@ -1263,7 +1267,7 @@ html.ui-v7 .pop[data-variant="doc"] .fd-x b { font-family: var(--font); }
 @keyframes wember { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
 .cl > * { position: relative; }
 .cl[hidden] { display: none; }
-html.side #work.cl-on { position: sticky; top: var(--s4); align-self: start; display: flex; flex-direction: column; max-height: calc(100dvh - var(--cl-top, var(--s4)) - var(--foot, var(--s7))); }   /* the column is the sticky one; as tall as its content, at most the window below where the column starts (--cl-top, app.js layoutMT; Tony, Oct 6: no empty bottom). Past that the sheet's body scrolls and the ask field stays on screen. The foot keeps main's own bottom padding (--foot, app.js padFoot: --s7, more when the footer's box is taller), so the page is never taller than the window for it (W129 L1: no page scroll that looks like the column scrolling itself) and the ask field ends 24px above the fixed footer (#privacy / #ver, L3) */
+html.side #work.cl-on { position: sticky; top: var(--s4); align-self: start; display: flex; flex-direction: column; max-height: calc(100dvh - var(--cl-top, var(--s4)) - var(--foot, var(--s7))); }   /* harmless: the window does not scroll on desktop, so sticky is inert (Tony Dec 1). The column is the sticky one; as tall as its content, at most the window below where the column starts (--cl-top, app.js layoutMT; Tony, Oct 6: no empty bottom). Past that the sheet's body scrolls and the ask field stays on screen. The foot keeps main's own bottom padding (--foot, app.js padFoot: --s7, more when the footer's box is taller), so the page is never taller than the window for it (W129 L1: no page scroll that looks like the column scrolling itself) and the ask field ends 24px above the fixed footer (#privacy / #ver, L3) */
 html.side #work.cl-on > :not(.cl, #rot) { display: none; }                  /* it fills the notes column under the videos (Tony, Oct 5: "videos stay above"); hint card and pad step aside */
 html.side #work.cl-on > #rot { flex: none; }
 html.side #work.cl-on > .cl { flex-grow: 1; }   /* the sheet fills the column under the videos, however tall they are (W135b: 3.5 in view made them shorter) */
@@ -1696,9 +1700,18 @@ html.side:not(.start):not(.dock-bottom) body > .top { width: 100%; margin-top: a
 html.side:not(.start) body > main { width: 100%; margin-bottom: auto; }
 html.side #sentinel { grid-column: 1 / -1; }
 html.side .freeze, html.side .freeze.stuck { grid-column: 1; grid-row: 2; position: sticky; top: var(--s4); margin: 0; padding: 0; background: none; box-shadow: none; border: 0; min-width: 0; }
-html.side .freeze-in { max-height: none; overflow: visible; }   /* one scroller on desktop: the page (Tony, Oct 18: the box trapped the wheel; a contain scroller capped below the fold) */
+html.side .freeze-in { max-height: none; overflow: visible; }   /* superseded (Tony Dec 1): desktop page never scrolls; each column scrolls itself. (Oct 18 said: one scroller, the page; the box trapped the wheel.) */
 html.side #work { position: sticky; top: var(--s4); align-self: start; min-height: calc(100dvh - var(--cl-top, 100dvh) - var(--foot, var(--s7)) - var(--pg-top, 0px)); box-sizing: border-box; }   /* the notes pad stays in view while the page scrolls the question. At least the window below its top (W129 L4): the body centres the page ("snug in the center", below), so a column that shrank (the brainrot fold, notes capped at 48rem, a short Cluck reply) re-centred the whole page under the student. Less the room above the bar (--pg-top, app.js pageTop): a centred page keeps as much room below it as above */
 html.side:not(.dock-bottom) .freeze, html.side:not(.dock-bottom) .freeze.stuck, html.side:not(.dock-bottom) #work { top: calc(var(--top-h, 0px) + var(--s4)); }   /* under the pinned desktop bar */
+/* NO-PAGE-SCROLL (Tony Dec 1, LOCKED Dec 2): on desktop the document never scrolls. The body is exactly the window and the QA column
+   (.freeze: problem + question + scratchpad) is the ONLY scroller. The Cluck / brainrot column (#work) is one window tall, clear of the
+   footer, and never scrolls itself; its inner parts keep their own scrollers (Cluck's reply body, the dock shelf) as before main. */
+html.side:not(.start), html.side:not(.start) body { height: 100dvh; overflow: hidden; }
+html.side:not(.start) body > main { flex: 1 1 0; min-height: 0; box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
+html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html.side:not(.start) #work { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow: hidden; }
+html.side:not(.start) #work.cl-on { max-height: 100%; position: relative; top: 0; }
+html.side:not(.start) .freeze .q-label { top: 0; }
 html.side .freeze.clipped .freeze-in { -webkit-mask-image: none; mask-image: none; }
 html.side .more { display: none; }
 html.side .sash { grid-column: 2; grid-row: 2; align-self: stretch; cursor: col-resize; }
@@ -1713,6 +1726,10 @@ html:not(.side).no-pad .pad-peek { display: none; }   /* app.js padRule: phone s
 .q-label { display: none; }
 html.side .freeze .q-label { display: flex; }                                       /* side by side only: the boxes start level */
 html.side.mt-r0 .freeze .q-label, html.mt .freeze .q-label { display: none; }   /* the pad page's .xb-label rule (display: contents) must not show it */
+/* PIN-QUESTION-ROW (Tony Dec 1): desktop only (html.side): the "Question" label row stays pinned under the top bar while the column scrolls; the card scrolls under it and fades into --paper over --s5, the same fade as the bar's (scroll edges above). Same top as the sticky .freeze, so the row does not move at rest. */
+html.side .freeze .q-label { position: sticky; top: calc(var(--top-h, 0px) + var(--s4)); z-index: 3; background: var(--paper); }
+html.side .freeze .q-label::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--s4); pointer-events: none; background: var(--paper); }   /* paper up to the bar, so no text peeks between bar and row */
+html.side .freeze .q-label::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--s5); pointer-events: none; background: linear-gradient(var(--paper), transparent); }
 html.side #scratch { min-height: min(var(--pad-max, 60vh), 48rem); }   /* fills to the window bottom, but never a 3000-px box when zoomed far out */
 html.side.mt-r0 .freeze-in { display: none; }
 html.side .pstrip {

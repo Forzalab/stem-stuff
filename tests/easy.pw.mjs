@@ -58,7 +58,7 @@ P.split = { code: "CALC1_E04", type: "mc", pick: "all", shuffle: false, body: [{
   saccharine: { title: "Practice Exam 2, Question 4", key: "Tick: a", part: ["WE_THM"], split: [
     { sub: "CALC1_E04A", stem: "True or false: first.", answer: "true", slip: "First is true." },
     { sub: "CALC1_E04B", stem: "True or false: second.", answer: "false", slip: "Second is false." }] } };
-/* a problem far taller than a 1280×720 window, with a formula card: desktop has one scroller, the page (Tony, Oct 18) */
+/* a problem far taller than a 1280×720 window, with a formula card: desktop has one scroller, .freeze (Tony, Dec 2 lock) */
 P.long = { code: "CALC1_L01", title: "Long one", type: "num", answer: "4",
   body: Array.from({ length: 24 }, (_, i) => ({ type: "text", md: `Line ${i + 1} of a long problem: $W = F d$ holds here.` })),
   saccharine: { title: "Long one", part: ["WE_THM", "W_AREA"] } };
@@ -623,26 +623,31 @@ try {
   await step("slow link (?slow=1): no brainrot corner, no YouTube at all", () => noRot("/?slow=1"));
   await step("slow link (Data Saver, navigator.connection): no brainrot corner, no YouTube at all", () =>
     noRot("/", () => Object.defineProperty(navigator, "connection", { value: { saveData: true, effectiveType: "4g", downlink: 10 } })));
-  await step("1280x720: one scroller, the page; the wheel over the question scrolls it to the formula card and back (Tony, Oct 18)", async () => {
+  await step("1280x720: one scroller, .freeze; the wheel over the question scrolls it to the formula card and back (Tony Dec 2 lock)", async () => {
     const z = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block" });
     await z.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
     await z.route(/youtube|ytimg|googlevideo/, r => r.abort());
     const zp = await z.newPage();
     await zp.goto(BASE + "/#CALC1_L01"); await opened(zp, "CALC1_L01");
-    await zp.waitForSelector("#fcard", { timeout: 6000 });
-    const traps = () => zp.evaluate(() => [...document.querySelectorAll("#freeze *, #freeze, #cluck .wtext, #cluck .wtext *")].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map(e => e.id || e.className));
-    assert.deepEqual(await traps(), [], "no own vertical scroller in the question or Cluck's text");
-    const q = await zp.$eval("#q", e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: Math.min(r.top + 20, innerHeight - 20) }; });
-    await zp.mouse.move(q.x, Math.max(q.y, 200));
+    await zp.waitForSelector("#fcard", { timeout: 6000 }); await zp.waitForFunction(() => document.documentElement.classList.contains("side"), null, { timeout: 6000 });
+    // Tony Dec 2: page never scrolls; .freeze is the only scroller
+    const traps = () => zp.evaluate(() => [...document.querySelectorAll("#freeze *, #cluck .wtext, #cluck .wtext *")].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map(e => e.id || e.className));
+    assert.deepEqual(await traps(), [], "no own vertical scroller inside the question or Cluck's text (#freeze itself is the one scroller)");
+    const q = await zp.evaluate(() => { const q = document.querySelector("#q").getBoundingClientRect(), f = document.querySelector("#freeze").getBoundingClientRect(); return { x: q.left + q.width / 2, y: Math.max(f.top + 20, Math.min(q.top + 20, f.bottom - 20)) }; });
+    await zp.mouse.move(q.x, q.y);
     for (let i = 0; i < 20; i++) await zp.mouse.wheel(0, 200);
-    await zp.waitForFunction(() => scrollY > 0, null, { timeout: 5000 }); await scrollSet(zp);   // the wheel run landed (scrollY > 0, the assert below) and stopped
-    const down = await zp.evaluate(() => ({ y: scrollY, card: document.querySelector("#fcard").getBoundingClientRect().bottom, inner: document.querySelector("#freezeIn").scrollTop }));
-    assert.ok(down.y > 0, `the page scrolled: scrollY ${down.y}`);
+    await zp.waitForFunction(() => document.querySelector("#freeze").scrollTop > 0, null, { timeout: 5000 });
+    await zp.waitForFunction(() => new Promise(r => { const f = document.querySelector("#freeze"), y = f.scrollTop; requestAnimationFrame(() => r(Math.abs(f.scrollTop - y) <= 1)); }), null, { timeout: 5000 });   // the wheel run landed and stopped
+    const down = await zp.evaluate(() => ({ y: document.querySelector("#freeze").scrollTop, page: scrollY, card: document.querySelector("#fcard").getBoundingClientRect().bottom,
+      inner: document.querySelector("#freezeIn").scrollTop, work: document.querySelector("#work").scrollTop, workOv: getComputedStyle(document.querySelector("#work")).overflowY }));
+    assert.ok(down.y > 0, `the question column scrolled: #freeze scrollTop ${down.y}`);
+    assert.equal(down.page, 0, "the page never scrolls");
     assert.equal(down.inner, 0, "the question box itself never scrolls");
+    assert.equal(down.work, 0, "Cluck's column never scrolls itself"); assert.match(down.workOv, /^(hidden|clip)$/, `Cluck's column is not a scroller: overflow-y ${down.workOv}`);
     assert.ok(down.card <= 720 + 1, `the formula card bottom ${down.card} reaches the window`);
     for (let i = 0; i < 20; i++) await zp.mouse.wheel(0, -200);
-    await zp.waitForFunction(() => scrollY === 0, null, { timeout: 5000 });   // wheel back: the top returns (the assert below reads exactly this)
-    assert.equal(await zp.evaluate(() => scrollY), 0, "wheel back: the top returns");
+    await zp.waitForFunction(() => document.querySelector("#freeze").scrollTop === 0, null, { timeout: 5000 });   // wheel back: the top returns (the assert below reads exactly this)
+    assert.equal(await zp.evaluate(() => document.querySelector("#freeze").scrollTop), 0, "wheel back: the top returns"); assert.equal(await zp.evaluate(() => scrollY), 0, "wheel back: the page never moved");
     await z.close();
   });
   for (const [w, h] of [[1280, 720], [1920, 1080]]) await step(`divider at ${w}x${h}: grip mid-window, the sash inside the panes, no rail (Tony, Oct 18)`, async () => {

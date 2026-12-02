@@ -1,5 +1,5 @@
 // Done questions (docs/design/DONE.md): list marks, read-only reopen, state across reloads, server restarts and hand resets.
-// Starts its own serve.py (it restarts it), with a throwaway tries.json:
+// Starts its own serve.py (it restarts it), with a throwaway tries.json (the no-KV store's file: hashes keyed t:<sid>):
 //   node tests/done.pw.mjs [port] [shotDir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -276,8 +276,9 @@ try {
   await step("server: Tony deletes the entry in tries.json -> newer gen -> page drops its cache", async () => {
     await stop();
     const data = JSON.parse(readFileSync(TRIES, "utf8"));
-    const key = Object.keys(data.tries).find(k => k.endsWith(" CALC1_X2P"));
-    assert.ok(key); delete data.tries[key];
+    const hash = Object.keys(data.hashes).find(k => Object.prototype.hasOwnProperty.call(data.hashes[k], "CALC1_X2P"));
+    assert.ok(hash, "a tries hash holds CALC1_X2P");
+    delete data.hashes[hash].CALC1_X2P;
     writeFileSync(TRIES, JSON.stringify(data));
     await start();
     await go(sp, "CALC1_X2P");
@@ -288,7 +289,7 @@ try {
 
   await step("server: tries.json lost -> the cache stays locked (not a reset)", async () => {
     await go(sp, "CALC1_A9R"); await typed(sp, "1"); await typed(sp, "2");
-    await stop(); rmSync(TRIES); await start();
+    await stop(); rmSync(TRIES, { force: true }); await start();
     await go(sp, "CALC1_A9R");
     await sp.waitForLoadState("networkidle");   // the lost tries.json's /state round trip is over, and the cache still holds the lock
     const s = await qstate(sp);

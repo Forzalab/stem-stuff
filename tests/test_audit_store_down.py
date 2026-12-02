@@ -37,24 +37,21 @@ class ReadsDown(FakeKV):
 
 
 class StoreDown(unittest.TestCase):
-    HASH = "1"
-
     def setUp(self):
         self.kv = ReadsDown()
         banks = tempfile.mkdtemp(prefix="stem-down-")
         with open(os.path.join(banks, "BANK_KVD.json"), "w") as f:
             json.dump({"v": serve.CUTOFF, "problems": [problem(1)]}, f)
-        env = {"STEM_FRONT": "", "VERCEL_ENV": "", "STEM_TRIES_HASH": self.HASH}
+        env = {"STEM_FRONT": "", "VERCEL_ENV": ""}
         self.ps = [mock.patch.dict(os.environ, env), mock.patch.object(serve, "BANKS", banks), mock.patch.object(serve, "KV", (KV_URL, "t")),
                    mock.patch.object(serve.urllib.request, "urlopen", self.kv.urlopen)]
         for p in self.ps:
             p.start()
-        self.cookie = "sid=" + fake_sid("down" + self.HASH)
+        self.cookie = "sid=" + fake_sid("down")
 
     def tearDown(self):
         for p in reversed(self.ps):
             p.stop()
-        serve._gen["loaded"] = None
 
     def check(self, answer):
         st, _, data = serve.dispatch("POST", "/check", self.cookie, json.dumps({"code": CODE, "answer": answer}).encode())
@@ -89,11 +86,6 @@ class StoreDown(unittest.TestCase):
         self.assertEqual(self.check("5")[1]["verdict"], "wrong")
         self.assertEqual(self.check("2")[1]["verdict"], "correct")
         self.assertEqual(self.state()[0], 200)
-
-
-class StoreDownBlob(StoreDown):
-    """the same, flag off (the tries blob)"""
-    HASH = ""
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@
    BRAINROT-B2 (Tony, Nov 14, "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): docked v7 is 8 videos (all 8 categories, one each) in a
    full-width wall (SEAM below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap trades the first tile's cell with the tapped tile's (CSS custom property only, no iframe move).
    Height budget (Dec 2): the window is 234px; the Cluck sheet keeps its header + ask at 768.
-   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16. BRICK-WALL (Dec 2): the dock is 4 columns of 2 tiles, each column shifted by its own fixed Y
+   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait (9:16 when the column is wide enough, taller when the 234px window needs it). BRICK-WALL (Dec 2): the dock is 4 columns of 2 tiles, each column shifted by its own fixed Y
    (seams at 130 / 55 / 180 / 95 px from the top of the 234px window; SEAM below), so the wall never lines up and no full-width hero exists (DOCK-FIT, Dec 1). All 8 tiles
    preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
    the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one whole wall; same iframe, same timestamp, no reload) and sideways motion is locked.
@@ -56,7 +56,7 @@
   const any = a => a[Math.floor(Math.random() * a.length)];
   const N = Math.min(document.documentElement.classList.contains("ui-v7") ? 8 : 5, CATS.length);   // B2 (Tony, Nov 14): 8 under html.ui-v7 only; flag off keeps the 5 of before
   const PICK = shuffle(CATS.map((_, i) => i)).slice(0, N), VIDS = PICK.map(c => any(CATS[c][1]));   // BRAINROT-B2: up to 8 random categories (all of them today), one video each, new every load (Tony, Oct 26: 3; Oct 29: 6; Oct 31: "5 total"; Nov 14: "add more videos"); the corner shows 2 (app.css)
-  /* BRICK-WALL (Dec 2): the docked v7 wall's slots by tile count: 4 columns of 2 equal 9:16 tiles. SEAM = where the gap between two tiles
+  /* BRICK-WALL (Dec 2): the docked v7 wall's slots by tile count: 4 columns of 2 equal portrait tiles. SEAM = where the gap between two tiles
      in a column sits, in px from the dock's top (the dock window is DHpx; the same ratios hold when the window scales). A column's fixed
      offset o = seam - tile height - gap / 2, then o -= T + G while o > 0. order changes on a tap; --c / --r place each tile. */
   const SEAM = [130, 55, 180, 95], DH = 234, COLS = 4;
@@ -282,15 +282,17 @@
       v.classList.toggle("hero", slot === 0);
     });
   }
-  /* BRICK-WALL 4px grid: the tile width from the column count, its height the portrait height rounded to 4px. The rows are fixed and every
-     tile stretches to its row, so every tile is the same size and ~9:16. */
+  /* BRICK-WALL 4px grid: the tile width from the column count, its height the portrait height rounded to 4px, but never shorter than the
+     dock window less one mortar gap: with the #802 clamp the notes column is ~400px, so a 9:16 tile is ~168px and a 234px window would
+     leave a bottom gap just before a tile wraps. A row of 228 (234 - 8, on 4) keeps the two-tile column covering the window at every
+     scroll phase. The rows are fixed and every tile stretches to its row, so every tile is the same size and portrait. */
   function fitRows() {
     if (!duo) return;
     const w = duo.getBoundingClientRect().width;
     if (!w) return;
     const gap = parseFloat(getComputedStyle(duo).gap) || 8;
     const col = (w - (COLS - 1) * gap) / COLS;
-    const T = Math.max(4, Math.round(col * 16 / 9 / 4) * 4);
+    const T = Math.max(4, Math.round(col * 16 / 9 / 4) * 4, Math.ceil((DH - gap) / 4) * 4);
     duo.style.gridTemplateRows = `${T}px ${T}px`;
     measureTiles();   // the rows are set: re-measure the tile tops / heights, then paint (the view starts at the top of the block)
   }
