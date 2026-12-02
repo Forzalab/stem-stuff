@@ -8,6 +8,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ (for paths)
@@ -160,38 +161,40 @@ class VercelLimits(unittest.TestCase):
 
 class Kv(unittest.TestCase):
     def setUp(self):
-        self.db, self.old = {}, (serve.KV, serve._kv, serve._gen["loaded"])
-
-        def fake(*cmd):
-            if cmd[0] == "GET":
-                return self.db.get(cmd[1])
-            self.db[cmd[1]] = cmd[2]
-            return "OK"
-        serve.KV, serve._kv = ("https://kv.test", "t"), fake
+        from test_kv_frugal import KV_URL, FakeKV
+        self.KV_URL, self.kv = KV_URL, FakeKV()
+        self.ps = [mock.patch.object(serve, "KV", (KV_URL, "t")), mock.patch.object(serve.urllib.request, "urlopen", self.kv.urlopen)]
+        for p in self.ps:
+            p.start()
 
     def tearDown(self):
-        serve.KV, serve._kv, serve._gen["loaded"] = self.old
-        serve._gen["loaded"] = None
+        for p in reversed(self.ps):
+            p.stop()
 
     def test_tries_live_in_kv_and_survive_a_cold_start(self):
         cookie = "sid=" + "c" * 32
         call("POST", "/check", json.dumps({"code": "PHYS_F3N", "answer": "1"}).encode(), cookie)
-        self.assertIn(serve.KV_KEY, self.db)
-        serve._tries.clear()                      # a new instance: nothing in memory
+        self.assertIn(serve.tries_key("c" * 32), self.kv.db)
+        serve.MEM.clear()                         # a new instance: nothing in process memory
         status, _, st = call("GET", "/state/PHYS_F3N", cookie=cookie)
         self.assertEqual((status, st["wrong"]), (200, 1))
 
     def test_unreadable_kv_is_never_overwritten(self):
-        self.db[serve.KV_KEY] = '{"gen": 7, "tries": {}, "last": {}}'
-        good = serve._kv
+        key = serve.tries_key("d" * 32)
+        self.kv.db[key] = {"_gen": "7", "PHYS_F3N": json.dumps({"wrong": [], "done": False, "gen": 7})}
+        before = dict(self.kv.db[key])
+        good = self.kv.urlopen
 
-        def down(*cmd):
-            if cmd[0] == "GET":
+        def down(req, timeout=None):
+            body = json.loads(req.data or b"[]")
+            ops = [str(c[0]).upper() for c in (body if req.full_url.rstrip("/").endswith("/pipeline") else [body])]
+            if any(o in ("GET", "HGETALL", "MGET") for o in ops):
                 raise OSError("network down")
-            return good(*cmd)
-        serve._kv = down
-        call("POST", "/check", json.dumps({"code": "PHYS_F3N", "answer": "1"}).encode(), "sid=" + "d" * 32)
-        self.assertEqual(json.loads(self.db[serve.KV_KEY])["gen"], 7)
+            return good(req, timeout)
+        with mock.patch.object(serve.urllib.request, "urlopen", down):
+            status, _, _ = call("POST", "/check", json.dumps({"code": "PHYS_F3N", "answer": "1"}).encode(), "sid=" + "d" * 32)
+        self.assertEqual(status, 503)
+        self.assertEqual(self.kv.db[key], before)
 
 
 if __name__ == "__main__":

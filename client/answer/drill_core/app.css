@@ -1036,8 +1036,9 @@ html.ui-v7 .rot .rtab.r { border-radius: 12px 0 0 12px; background: linear-gradi
    (STYLE §2.1/§2.7: app.css shadows are tokens, and this cast is a raw value shared with the tab) */
 html.ui-v7 .rot .rtab { border-top: var(--edge-hair); border-right: var(--edge-hair); border-bottom: var(--edge-hair); }
 html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
-/* desktop dock (PR-E, Nov 30: "the brainrot video bento"): no box, the mosaic fills the whole notes column. Every tile is portrait 9:16, packed in
-   full-width rows (brainrot.js LAYOUT: 1+2+2+3 for 8; --a = its grid-area) so there are no holes. Each tile's own player is preloaded at mount; the
+/* desktop dock (DOCK-ROWS, Dec 1; PR-E Nov 30: "the brainrot video bento"): no box, the mosaic fills the whole notes column. Every tile is portrait 9:16, packed in
+   full-width rows of 4 (3 in a last row of 3; brainrot.js LAYOUT on a 12-col grid; --a = its grid-area) so there are no holes and a whole row fits the dock's
+   window (no full-width hero: it made one ~710px tile that the ~162-223px window sliced). Each tile's own player is preloaded at mount; the
    tile is a wireframe skeleton until that player reports playing, then the video (the state rules are at the file's brainrot corner block above).
    The block is taller than the window and loops in it (per-tile vertical wrap, option 1). */
 /* the dock is a window onto the mosaic, 40% x --rot-dock-k (.62) of the notes column (about: column top 100 + foot 48 = 148px, the TOP-GAP band gone; 180px at least, 360px at most). The Cluck sheet takes the rest */
@@ -1051,7 +1052,7 @@ html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 100%
 html.ui-v7.side #work.cl-on .rot.docked .vid { height: auto; }
 html.ui-v7 .rot.docked .shelf { container-type: inline-size; }
 html.ui-v7 .rot.docked .shelf .fade { display: none; }
-html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); grid-auto-rows: auto; gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom) */
+html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(var(--cols, 12), minmax(0, 1fr)); grid-auto-rows: auto; gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom) */
   width: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; scroll-snap-type: none; }
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
 html.ui-v7 .rot.docked .vid { grid-area: var(--a); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* PR-E: the fixed 4px row height (brainrot.js fitRows) is the tile height, so the tile stays ~9:16 without aspect-ratio */

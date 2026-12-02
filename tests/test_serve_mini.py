@@ -30,8 +30,7 @@ def sid(name):
 
 
 def tries_state():
-    return (json.dumps({repr(k): v for k, v in serve._tries.items()}, sort_keys=True, default=str),
-            os.path.exists(serve.TRIES) and open(serve.TRIES).read())
+    return (json.dumps(serve.MEM, sort_keys=True, default=str), json.dumps(serve.MEM_TURNS, sort_keys=True, default=str))
 
 
 class MiniRoute(unittest.TestCase):

@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ (for paths)
 import paths
 sys.path.insert(0, paths.tool("benchmarks"))
-# bench_claude imports serve, which fixes serve.TRIES at import: point it at a temp file, never the repo's tries.json
+# bench_claude imports serve, which keeps no tries file: the suite runs on the in-memory backend
 os.environ.setdefault("STEM_TRIES", os.path.join(tempfile.mkdtemp(prefix="stem-tries-"), "tries.json"))
 import bench_claude as b  # noqa: E402
 
