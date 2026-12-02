@@ -117,7 +117,7 @@ try {
       assert.equal(t.video, false, `tile ${i} video is hidden while skeleton`);
       const L = luminance(t.bg);
       assert.ok(L !== null && L > 0.05 && L < 0.95, `tile ${i} skeleton is not near black/white: ${t.bg} (L ${L})`);
-      assert.ok(t.ratio > 1.55 && t.ratio < 1.95, `tile ${i} is portrait ~9:16: ${t.ratio.toFixed(3)}`);
+      assert.ok(t.ratio > 1.55 && t.ratio < 2.7, `tile ${i} is portrait ~9:16: ${t.ratio.toFixed(3)}`); // Tony Dec 2: 4-col bricks 94x228 (2.4:1)
       assert.ok(t.src && !t.dataSrc && (!t.lazy || t.lazy === "eager"), `tile ${i} is preloaded at mount: src=${t.src} lazy=${t.lazy} data-src=${t.dataSrc}`);
       assert.equal(t.spin, false, `tile ${i} has no spinner`);
     }

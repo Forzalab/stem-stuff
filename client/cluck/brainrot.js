@@ -25,12 +25,12 @@
    jutting from the screen edge whose background is a clipped slice of the playing first video (the live iframe itself, shown through the tab: nothing moves, so no
    reload, no ytimg request, and it really plays); tap = expands the corner. Sugar mode only, as before. Zero borders, radii 16 / 12, gaps on 4 8 12 16 24 32.
    BRAINROT-B2 (Tony, Nov 14, "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): docked v7 is 8 videos (all 8 categories, one each) in a
-   full-width bento (LAYOUT below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap trades the first tile's grid cells with the tapped tile's (CSS custom property only, no iframe move).
-   Height budget: window = 40% of the column x --rot-dock-k (.62, Nov 22 "scale down size of brainrot" on desktop); Cluck sheet keeps its header + ask at 768.
-   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows of 4 (3 in a last row of 3, LAYOUT below), so a whole row fits the dock's
-   window: no full-width hero (DOCK-FIT, Dec 1: the 6-col 1+2+2+3 with a full-width hero made a ~710px tile at a ~400px column, and the ~162-223px window showed one slice of it). All 8 tiles
+   full-width wall (SEAM below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap trades the first tile's cell with the tapped tile's (CSS custom property only, no iframe move).
+   Height budget (Dec 2): the window is 234px; the Cluck sheet keeps its header + ask at 768.
+   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait (9:16 when the column is wide enough, taller when the 234px window needs it). BRICK-WALL (Dec 2): the dock is 4 columns of 2 tiles, each column shifted by its own fixed Y
+   (seams at 130 / 55 / 180 / 95 px from the top of the 234px window; SEAM below), so the wall never lines up and no full-width hero exists (DOCK-FIT, Dec 1). All 8 tiles
    preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
-   the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one block; same iframe, same timestamp, no reload) and sideways motion is locked.
+   the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one whole wall; same iframe, same timestamp, no reload) and sideways motion is locked.
    Every player pauses while the dock is folded and plays again when it unfolds.
    Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows; buffering (state 3) after the first play returns it to the skeleton until playing, and
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
@@ -56,25 +56,11 @@
   const any = a => a[Math.floor(Math.random() * a.length)];
   const N = Math.min(document.documentElement.classList.contains("ui-v7") ? 8 : 5, CATS.length);   // B2 (Tony, Nov 14): 8 under html.ui-v7 only; flag off keeps the 5 of before
   const PICK = shuffle(CATS.map((_, i) => i)).slice(0, N), VIDS = PICK.map(c => any(CATS[c][1]));   // BRAINROT-B2: up to 8 random categories (all of them today), one video each, new every load (Tony, Oct 26: 3; Oct 29: 6; Oct 31: "5 total"; Nov 14: "add more videos"); the corner shows 2 (app.css)
-  /* DOCK-ROWS (Dec 1, PR #796 regression): the docked v7 mosaic's slots by tile count: [rows, cols, [[row, col, rows tall, cols wide] per tile]] on a
-     12-col grid. Every tile is portrait ~9:16 (app.css), and every row spans all 12 columns at 4 tiles (3 in a last row of 3), so a whole row fits
-     the dock window and there is no full-width hero. Slot 0 is just the first tile of row 1; a tap trades its area with the tapped tile's (grid-area
-     only; the iframes never move). */
-  const area = (r, c, h, w) => `${r} / ${c} / ${r + h} / ${c + w}`;
-  const LAYOUT = {
-    8: [2, 12, [[1, 1, 1, 3], [1, 4, 1, 3], [1, 7, 1, 3], [1, 10, 1, 3],
-               [2, 1, 1, 3], [2, 4, 1, 3], [2, 7, 1, 3], [2, 10, 1, 3]]],
-    7: [2, 12, [[1, 1, 1, 3], [1, 4, 1, 3], [1, 7, 1, 3], [1, 10, 1, 3],
-               [2, 1, 1, 4], [2, 5, 1, 4], [2, 9, 1, 4]]],
-    6: [2, 12, [[1, 1, 1, 4], [1, 5, 1, 4], [1, 9, 1, 4],
-               [2, 1, 1, 4], [2, 5, 1, 4], [2, 9, 1, 4]]],
-    5: [2, 12, [[1, 1, 1, 4], [1, 5, 1, 4], [1, 9, 1, 4],
-               [2, 1, 1, 6], [2, 7, 1, 6]]],
-    4: [1, 12, [[1, 1, 1, 3], [1, 4, 1, 3], [1, 7, 1, 3], [1, 10, 1, 3]]],
-    3: [1, 12, [[1, 1, 1, 4], [1, 5, 1, 4], [1, 9, 1, 4]]],
-    2: [1, 12, [[1, 1, 1, 6], [1, 7, 1, 6]]],
-    1: [1, 12, [[1, 1, 1, 12]]],
-  };
+  /* BRICK-WALL (Dec 2): the docked v7 wall's slots by tile count: 4 columns of 2 equal portrait tiles. SEAM = where the gap between two tiles
+     in a column sits, in px from the dock's top (the dock window is DHpx; the same ratios hold when the window scales). A column's fixed
+     offset o = seam - tile height - gap / 2, then o -= T + G while o > 0. order changes on a tap; --c / --r place each tile. */
+  const SEAM = [130, 55, 180, 95], DH = 234, COLS = 4;
+
   const esc = t => t.replace(/[&"<]/g, c => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;" })[c]);
   const RM = matchMedia("(prefers-reduced-motion: reduce)");
   const G = 16, root = document.documentElement;
@@ -222,9 +208,7 @@
     duo.innerHTML = VIDS.map((v, i) => vidHTML(v, i)).join("");
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
     /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
-    const lay = LAYOUT[VIDS.length] || LAYOUT[5];
     duo.querySelectorAll("iframe").forEach(listen);
-    duo.style.setProperty("--rows", lay[0]); duo.style.setProperty("--cols", lay[1]);
     world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
@@ -289,29 +273,27 @@
     [order[0], order[slot]] = [order[slot], order[0]];   // the two trade cells; the iframe never moves
     cells(); tiles(); measureTiles();   // the tile swap changes the tile tops: re-measure once (not per frame)
   }
-  /* order[slot] = the tile in that cell (slot 0 = the first cell) */
+  /* order[slot] = the tile in that cell (slot 0 = the first cell); brick wall: slot -> column / row, 2 tiles per column */
   function cells() {
-    const lay = LAYOUT[VIDS.length] || LAYOUT[5];
     el.querySelectorAll(".vid[data-k]").forEach(v => {
-      const slot = order.indexOf(+v.dataset.k), a = lay[2][slot];
-      if (a) v.style.setProperty("--a", area(...a));
+      const slot = order.indexOf(+v.dataset.k);
+      v.style.setProperty("--c", slot % COLS + 1);
+      v.style.setProperty("--r", Math.floor(slot / COLS) + 1);
       v.classList.toggle("hero", slot === 0);
     });
   }
-  /* DOCK-ROWS 4px grid: each row's height is the portrait height of its tile width, rounded to 4px. The grid rows are fixed and every tile
-     stretches to its row, so every tile top and height is on 4 (the old brainrot-b grid check) and every tile stays ~9:16. */
+  /* BRICK-WALL 4px grid: the tile width from the column count, its height the portrait height rounded to 4px, but never shorter than the
+     dock window less one mortar gap: with the #802 clamp the notes column is ~400px, so a 9:16 tile is ~168px and a 234px window would
+     leave a bottom gap just before a tile wraps. A row of 228 (234 - 8, on 4) keeps the two-tile column covering the window at every
+     scroll phase. The rows are fixed and every tile stretches to its row, so every tile is the same size and portrait. */
   function fitRows() {
     if (!duo) return;
     const w = duo.getBoundingClientRect().width;
     if (!w) return;
-    const lay = LAYOUT[VIDS.length] || LAYOUT[5], rows = lay[0], cols = lay[1];
     const gap = parseFloat(getComputedStyle(duo).gap) || 8;
-    const col = (w - (cols - 1) * gap) / cols;
-    const spans = Array(rows).fill(0);
-    for (const [r, , , cw] of lay[2]) spans[r - 1] = Math.max(spans[r - 1], cw);
-    const hs = spans.map(s => Math.max(4, Math.round((s * col + (s - 1) * gap) * 16 / 9 / 4) * 4));
-    const tpl = hs.map(h => h + "px").join(" ");
-    duo.style.gridTemplateRows = tpl;
+    const col = (w - (COLS - 1) * gap) / COLS;
+    const T = Math.max(4, Math.round(col * 16 / 9 / 4) * 4, Math.ceil((DH - gap) / 4) * 4);
+    duo.style.gridTemplateRows = `${T}px ${T}px`;
     measureTiles();   // the rows are set: re-measure the tile tops / heights, then paint (the view starts at the top of the block)
   }
   /* the wrap input (docked v7): the window is the one mosaic (option 1: no copies), moved up by mv.y and wrapped to one block (H), so going past the
@@ -321,21 +303,21 @@
      of the product starting offset. */
   const mv = { x: 0, y: 0, vy: 0, raf: 0, coast: 0, drag: null, suppress: false };
   const wrap = (v, m) => m > 0 ? ((v % m) + m) % m : 0;
-  /* PR-E OPTION 1: the block loops by PER-TILE wrap. A tile whose bottom left the window's top (tileTop - wy + tileH <= 0) is moved down one block
-     with its own transform; the iframe stays the same node, so it keeps playing (a transform never reloads it). Measured on mount, after fitRows / a
-     layout change / the tile swap and on resize; paint() only reads the cached tops and H, never the layout, so no frame pays for a measure. */
-  let H = 0, tileEls = [], tileTops = [], tileHs = [], wrapped = [], warnTall = false;
+  /* PR-E OPTION 1 + BRICK-WALL: the wall loops by PER-TILE wrap. A tile whose bottom left the window's top is moved down one whole wall
+     (H = 2 * (tile + gap), so the two tiles per column swap places) with its own transform; the iframe stays the same node, so it keeps
+     playing (a transform never reloads it). Each column's fixed offset is a `top` (--oy), so it does not move the grid rows. Measured on
+     mount, after fitRows / a layout change / the tile swap and on resize; paint() only reads the cached tops and H, never the layout. */
+  let H = 0, tileEls = [], tileTops = [], tileHs = [], wrapped = [];
   function measureTiles() {
     if (!duo || !shelf || !torus() || !duo.offsetWidth || el.classList.contains("stashed")) return;
-    H = duo.offsetHeight;
     tileEls = [...duo.querySelectorAll(".vid[data-k]")];
-    tileTops = tileEls.map(v => v.offsetTop); tileHs = tileEls.map(v => v.offsetHeight);
-    const tallest = Math.max(0, ...tileHs), win = shelf.clientHeight;
-    if (!warnTall && H && win && win >= H - tallest) {
-      warnTall = true;
-      console.warn(`brainrot: the dock window (${win}px) is not shorter than the block minus its tallest tile (${H - tallest}px); the per-tile wrap may show a gap`);
-    }
-    for (const v of tileEls) v.style.transform = "";   // the measured layout changed: drop any old wrap
+    const gap = parseFloat(getComputedStyle(duo).gap) || 8, T = tileEls[0]?.offsetHeight || 0;
+    const win = shelf.clientHeight || DH;
+    const off = SEAM.map(s => { let o = s / DH * win - T - gap / 2; while (o > 0) o -= T + gap; return o; });
+    for (const v of tileEls) { v.style.setProperty("--oy", off[order.indexOf(+v.dataset.k) % COLS] + "px"); v.style.transform = ""; }   // the measured layout changed: drop any old wrap
+    const dr = duo.getBoundingClientRect();
+    tileTops = tileEls.map(v => v.getBoundingClientRect().top - dr.top); tileHs = tileEls.map(v => v.offsetHeight);
+    H = 2 * (T + gap);   // one whole wall: after two tiles of a column, the first is back at the same seam
     wrapped = []; paint();
   }
   function paint() {
