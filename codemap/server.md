@@ -58,7 +58,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 - serve.py -[reads]-> server/data/prompts/cluck-v4.txt, cluck-style.txt
 - serve.py:§claude-pipe -[fetches]-> Claude API (CLAUDE_API, CLAUDE_BASE) | spend cap + cooldown
 - serve.py:§genie -[fetches]-> OpenRouter (OPENROUTER_API_KEY, OPENROUTER_BASE, OPENROUTER_*_MODELS)
-- serve.py:§tries-store -[writes]-> KV (KV_REST_API_URL, KV_REST_API_TOKEN) | behind STEM_TRIES_HASH
+- serve.py:§tries-store -[writes]-> KV (KV_REST_API_URL, KV_REST_API_TOKEN) | MEM when no KV
 - serve.py -[reads]-> cookie sid, stem-mode, stem-mode-v | mode_of
 - api/index.py -[calls]-> serve.py | `from http_server import serve`
 

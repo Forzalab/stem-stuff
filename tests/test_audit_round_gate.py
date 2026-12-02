@@ -25,24 +25,21 @@ CODE = "KVF_Q01"                                  # a num item, answer 2, two tr
 
 
 class RoundGate(unittest.TestCase):
-    HASH = "1"
-
     def setUp(self):
         self.kv = FakeKV()
         banks = tempfile.mkdtemp(prefix="stem-round-")
         with open(os.path.join(banks, "BANK_KVR.json"), "w") as f:
             json.dump({"v": serve.CUTOFF, "problems": [problem(1)]}, f)
-        env = {"STEM_FRONT": "", "VERCEL_ENV": "", "STEM_TRIES_HASH": self.HASH}
+        env = {"STEM_FRONT": "", "VERCEL_ENV": ""}
         self.ps = [mock.patch.dict(os.environ, env), mock.patch.object(serve, "BANKS", banks), mock.patch.object(serve, "KV", (KV_URL, "t")),
                    mock.patch.object(serve.urllib.request, "urlopen", self.kv.urlopen)]
         for p in self.ps:
             p.start()
-        self.cookie = "sid=" + fake_sid("round" + self.HASH)
+        self.cookie = "sid=" + fake_sid("round")
 
     def tearDown(self):
         for p in reversed(self.ps):
             p.stop()
-        serve._gen["loaded"] = None
 
     def check(self, answer, **more):
         st, _, data = serve.dispatch("POST", "/check", self.cookie, json.dumps({"code": CODE, "answer": answer, **more}).encode())
@@ -74,11 +71,6 @@ class RoundGate(unittest.TestCase):
     def test_a_round_on_a_solved_item_still_opens(self):
         self.assertEqual(self.check("2"), "correct")
         self.assertEqual(self.check("5", round=1), "wrong")
-
-
-class RoundGateBlob(RoundGate):
-    """the same, flag off (the tries blob)"""
-    HASH = ""
 
 
 if __name__ == "__main__":
