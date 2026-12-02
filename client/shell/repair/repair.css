@@ -26,7 +26,8 @@
 .rp-body { margin: var(--s2) 0 0 calc(1.25rem + var(--s2)); }
 .rp-body.rp-open { animation: rp-in var(--d-move) ease-out both; }
 .rp-tex { max-width: 100%; overflow-x: auto; margin-bottom: var(--s2); font-size: var(--t-md); }
-.rp-tex .katex, .rp-val .katex, .rp-chip .katex { font-size: var(--kx); }
+.rp-tex .katex, .rp-val .katex { font-size: var(--kx); }
+.rp-chip .katex { font-size: 1em; }
 .rp-opts { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .rp-why { margin-top: var(--s3); }
 .rp-q { margin: 0 0 var(--s2); color: var(--help-on); }

@@ -140,13 +140,15 @@ html.ui-v7 .rp .rp-field > .rp-unit { flex: none; font: 400 var(--fs-0)/1 var(--
 /* LADDER-SCALE (Tony Nov 28, #778 item 8; item 7 "so many borders": one separation cue only, the soft shadow on the card, no ring / dividers / chip lines).
    a) the orange tab was tight: more inner room (6 / 14 / 6 / 10) and a smaller word (14px, was the 16px body step).
    c) the content reads a little larger than the tab: on desktop (>= 900px, the side-column layout) the ladder body, chips and keys take 18px / 24px (rem: ZOOM-C scales them),
-      chips 48 high. Phones keep 16 / 20 (LADDER-SHORT needs the docked-toast room at 360x640). */
+      chips 48 high. Phones keep 16 / 20 (LADDER-SHORT needs the docked-toast room at 360x640).
+   CHIP-DOWN (Tony Dec 2): chips back to the body step, chip math 1em */
 html.ui-v7 .rp-tab { gap: .375rem; padding: .375rem .875rem .375rem .625rem; font-size: .875rem; line-height: 1.25rem; }
 html.ui-v7 .rp-tab .wl-duck { width: 1.125rem; height: 1.125rem; }
 @media (min-width: 900px) {
   html.ui-v7 :is(.rp, section.wl) { font-size: 1.125rem; line-height: 1.5rem; }
-  html.ui-v7 .rp :is(.rp-chip, .rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
-  html.ui-v7 .rp .rp-chip, html.ui-v7 .rp .rp-val, html.ui-v7 .rp .rp-wrong { min-height: 3rem; }
+  html.ui-v7 .rp :is(.rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
+  html.ui-v7 .rp .rp-chip { font-size: var(--fs-0); min-height: 2.75rem; }
+  html.ui-v7 .rp :is(.rp-val, .rp-wrong) { min-height: 3rem; }
 }
 
 /* WELCOME = LADDER (Tony Nov 28: "the welcome card and the ladder card differ ONLY by colouring"): the welcome-only layout rules of welcome.css are shared by both cards, the
