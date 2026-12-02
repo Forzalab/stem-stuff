@@ -383,8 +383,8 @@ html.grading #q .mparts .part:not(.g-on) .send::after { content: none; }
 /* ---------- main column ---------- */
 main { max-width: var(--col); margin: 0 auto; padding: var(--s5) var(--gut) var(--s7); padding-bottom: max(var(--s7), env(safe-area-inset-bottom)); }
 /* DESK-CLAMP (Tony Nov 30, Swiss option B; MEASURE rule Dec 1): the pair is sized by LINE LENGTH, not by the viewport (Refactoring UI "keep your line length in check", Muller-Brockmann "width of column": 45-75, aim ~65 characters).
-   The question column = a 31rem measure + the card's 2 x 2rem padding = 35rem (~65-70 characters of its body text); the pair is that column over the default split --r (.55) + the 2rem sash gap, centred. It shrinks only when the window is narrower (84vw; 1280px hard cap). The Cluck column is what is left of the same pair, so it lands in 45-75 as well. */
-html.ui-v7.side main { max-width: min(84vw, 1280px, calc(var(--s6) + 35rem / var(--r, .55))); margin-inline: auto; }
+   The question column = a 34rem measure + the card's 2 x 2rem padding = 38rem (~65-70 characters of its body text; Tony Dec 2 "a tad wider", was 35rem); the pair is that column over the default split --r (.55) + the 2rem sash gap, centred = 1137px. It shrinks only when the window is narrower (84vw; 1280px hard cap). The Cluck column is what is left of the same pair, so it lands in 45-75 as well. */
+html.ui-v7.side main { max-width: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55))); margin-inline: auto; }
 html.ui-v7.side :is(#problem, #work) .md :is(p, ul, ol) { max-width: 65ch; }
 
 /* == §freeze == */

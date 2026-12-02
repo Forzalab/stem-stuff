@@ -1,5 +1,5 @@
 // DESK-CLAMP smoke (Tony Nov 30, Swiss option B): under html.ui-v7.side the pair (question column + sash + Cluck column)
-// is sized by LINE LENGTH (Dec 1: a 35rem question column over the .55 split, <= 84vw, <= 1280px), centred; question running text <= 65ch; a phone keeps full width.
+// is sized by LINE LENGTH (Dec 1: a 38rem question column over the .55 split, <= 84vw, <= 1280px), centred; question running text <= 65ch; a phone keeps full width.
 //   node tests/desk-clamp.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -64,7 +64,7 @@ try {
     await step("1920x1080: the pair is sized by line length (<= 1280, >= 900) and centred", async () => {
       const r = await read(page);
       assert.ok(r.v7 && r.side, "html.ui-v7.side is not on");
-      assert.ok(r.main.w <= 1281 && r.main.w >= 900, `pair width ${r.main.w.toFixed(1)} (want 900..1280: the 35rem measure column over the .55 split)`);
+      assert.ok(r.main.w <= 1281 && r.main.w >= 900, `pair width ${r.main.w.toFixed(1)} (want 900..1280: the 38rem measure column over the .55 split)`);
       assert.ok(centred(r), `pair not centred: left ${r.main.x.toFixed(1)}, right ${(r.docW - r.main.right).toFixed(1)}`);
     });
     await step("1920x1080: the sash and both columns live INSIDE the clamped pair", async () => {
