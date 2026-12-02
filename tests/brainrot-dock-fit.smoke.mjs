@@ -1,6 +1,6 @@
-// BRAINROT-DOCK-FIT smoke: the docked v7 brainrot window is ~40% x .62 of the notes column (app.css --rot-dock-h), ~162px at
-// 1280x800. The bento must show a row of portrait tiles in that window (4 at 1280x800), not a slice of one full-width hero (the PR #796
-// regression). Prints the visible-tile count; red before the fix (1), green after (>= 3). Own serve.py + a one-problem sugar bank;
+// BRAINROT-DOCK-FIT smoke: the docked v7 brainrot window is 234px (DOCK-FIT, Dec 2: was ~162px at 1280x800). It shows the brick wall: 4 columns of
+// 2 equal portrait 9:16 tiles, each column fixed so its seam sits at 130 / 55 / 180 / 95px from the dock top (not a slice of one full-width hero, the
+// PR #796 regression). Prints the window height, the card radius, the seams and the visible-tile count. Own serve.py + a one-problem sugar bank;
 // YouTube is a blank stub (no request leaves). usage: node tests/brainrot-dock-fit.smoke.mjs
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -26,7 +26,7 @@ await serverUp(BASE);
 const b = await launchBrowser(pw, { args: ["--no-sandbox"] });
 let fails = 0;
 try {
-  const c = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce" });   // reduce: the drift rests, the rows hold still
+  const c = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce" });   // reduce: the drift rests, the wall holds still
   await c.route(/youtube|ytimg|googlevideo/, r => r.fulfill({ contentType: "text/html", body: "<!doctype html><body style='margin:0;background:#234'></body>" }));
   await c.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-welcome-BANK_DSK", "1"); localStorage.setItem("stem-ui", "v7");
     for (const k of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + k, "9"); } catch { /* */ } });
@@ -36,16 +36,37 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("#rot.docked .duo .vid").length === 8, null, { timeout: 20000 });
   await settled(page, "#rot");
   const m = await page.evaluate(() => {
-    const s = document.querySelector("#rot .shelf").getBoundingClientRect();
-    const vs = [...document.querySelectorAll("#rot.docked .duo .vid")].map(v => { const r = v.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
+    const shelfEl = document.querySelector("#rot .shelf"), s = shelfEl.getBoundingClientRect(), cs = getComputedStyle(shelfEl);
+    const probe = document.createElement("div"); probe.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--r-card)"; document.body.append(probe);
+    const cardR = getComputedStyle(probe).borderTopLeftRadius; probe.remove();
+    const vs = [...document.querySelectorAll("#rot.docked .duo .vid")].map(v => { const r = v.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height, k: +v.dataset.k }; });
     const clip = v => Math.max(0, Math.min(v.b, s.bottom) - Math.max(v.y, s.top)) * Math.max(0, Math.min(v.r, s.right) - Math.max(v.x, s.left));
     const seen = vs.filter(v => clip(v) >= Math.min(v.w * v.h, 24 * v.w) && Math.min(v.r, s.right) - Math.max(v.x, s.left) > 24);   // a tile whose visible band is >= 24px tall and inside the window's width
-    return { shelf: { y: s.top, h: s.height }, tiles: vs, seen: seen.length };
+    const cols = {};   // the wall's columns by x: their first seam = the gap's centre between the two tiles
+    for (const v of vs) (cols[Math.round(v.x)] ||= []).push(v);
+    const seams = Object.entries(cols).sort((a, b) => +a[0] - +b[0]).map(([, c]) => { c.sort((a, b) => a.y - b.y); return Math.round((c[0].b + c[1].y) / 2 - s.top); });
+    const ask = document.querySelector("#work .cl-ft .ask"), ar = ask?.getBoundingClientRect();
+    const askVisible = !!ar && ar.top >= 0 && ar.bottom <= innerHeight && document.elementFromPoint(ar.x + ar.width / 2, ar.y + ar.height / 2)?.closest?.(".ask") === ask;
+    const tileR = getComputedStyle(document.querySelector("#rot.docked .duo .vid")).borderTopLeftRadius;
+    return { shelf: { y: s.top, h: s.height }, tiles: vs, cols: Object.keys(cols).length, perCol: Object.values(cols).map(c => c.length), seams, seen: seen.length, radius: cs.borderTopLeftRadius, cardR, tileR,
+      overflow: cs.overflow, mask: cs.maskImage || cs.webkitMaskImage, fade: [getComputedStyle(shelfEl, "::before").backgroundImage, getComputedStyle(shelfEl, "::after").backgroundImage], askVisible };
   });
-  console.log(`dock window: ${Math.round(m.shelf.h)}px; tiles: ${m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)).join(" ")}; visible tiles: ${m.seen}`);
+  console.log(`dock window: ${Math.round(m.shelf.h)}px; cols: ${m.cols}; tiles: ${m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)).join(" ")}; visible tiles: ${m.seen}`);
+  console.log(`seams (L->R): ${m.seams.join(" / ")}px; container radius: ${m.radius} (--r-card ${m.cardR}); tile radius: ${m.tileR}; overflow: ${m.overflow}; mask has 12px: ${/12px/.test(m.mask)}`);
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "brainrot-dock-1280.png") });
+  assert.ok(Math.abs(m.shelf.h - 234) < 1, `the dock window is 234px: ${m.shelf.h}`);
+  assert.equal(m.cols, 4, "4 brick-wall columns: " + m.cols);
+  assert.deepEqual(m.perCol, [2, 2, 2, 2], "each column is a stack of 2 tiles: " + m.perCol);
+  assert.ok(m.tiles.every(t => Math.abs(t.w - 115) < 1 && Math.abs(t.h - 204) < 1), "tiles are 115x204 at 1280: " + m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)));
   assert.ok(m.tiles.every(t => t.h / t.w > 1.55 && t.h / t.w < 1.95), "every tile is portrait ~9:16: " + m.tiles.map(t => +(t.h / t.w).toFixed(2)));
+  assert.ok(m.seams.length === 4 && m.seams.every((y, i) => Math.abs(y - [130, 55, 180, 95][i]) <= 1), "the seams sit at 130 / 55 / 180 / 95: " + m.seams);
   assert.ok(m.seen >= 3, `at least 3 tiles show in the dock window: ${m.seen}`);
+  assert.equal(m.radius, m.cardR, "the container takes the site card radius token");
+  assert.equal(m.tileR, "12px", "the tiles take a 12px radius: " + m.tileR);
+  assert.ok(m.overflow === "hidden" || m.overflow === "clip", "the container clips its tiles: " + m.overflow);
+  assert.ok(/12px/.test(m.mask), "the container's mask fades the top and bottom over 12px: " + m.mask);
+  assert.deepEqual(m.fade, ["none", "none"], "no overlay pseudo-element fade over the tiles: " + m.fade);
+  console.log(`Cluck input fully visible at 1280x800: ${m.askVisible}`);
   await c.close();
 } catch (e) { fails++; console.log("FAIL", e.message.slice(0, 700)); } finally { await b.close(); srv.kill(); }
 if (fails) process.exit(1);

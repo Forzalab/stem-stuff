@@ -1,7 +1,8 @@
-// BRAINROT-DOCK-SCROLL smoke (Tony, approved; html.ui-v7, desktop + tablet only). The bento dock is a window 40% of the notes column tall; the one mosaic
-// inside it wraps vertically (option 1, Nov 30: per-tile wrap, no copies): a wheel moves it, a tile that leaves the top comes back one block below, sideways
-// motion is locked, and the 8 iframes never reload. Checks: at 1366x768 the dock is <= 40% of the column and Cluck's header + ask field are on screen; after
-// more than a block of scroll the window has no gap, still 8 iframes and the same src; a horizontal wheel moves nothing; flag off keeps the old scroller.
+// BRAINROT-DOCK-SCROLL smoke (Tony, approved; html.ui-v7, desktop + tablet only). The dock is a 234px window (BRICK-WALL, Dec 2: 4 columns of 2 tiles,
+// each column offset so its seam is at 130 / 55 / 180 / 95); the wall inside it wraps vertically (option 1, Nov 30: per-tile wrap, no copies): a wheel
+// moves it, a tile that leaves the top comes back one whole wall below, sideways motion is locked, and the 8 iframes never reload. Checks: at 1366x768
+// the dock is 234px and Cluck's header + ask field are on screen; after more than a wall of scroll the window has no gap, still 8 iframes and the same
+// src; a horizontal wheel moves nothing; flag off keeps the old scroller.
 // Own serve.py + a one-problem sugar bank; YouTube is a blank stub (no request leaves).
 // usage: node tests/brainrot-torus.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -41,25 +42,24 @@ async function open(vp, flag) {
 }
 const box = (page, sel) => page.$eval(sel, e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; });
 try {
-  await step("v7 desktop 1366x768: the dock is <= 40% x --rot-dock-k of the notes column; Cluck's header and ask field are on screen", async () => {
+  await step("v7 desktop 1366x768: the dock is a 234px window; Cluck's header and ask field are on screen", async () => {
     const { c, page } = await open({ width: 1366, height: 768 }, true);
     await page.waitForSelector("#rot.docked .vid");
-    const shelf = await box(page, "#rot .shelf"), col = await box(page, "#work"), ask = await box(page, "#work .cl-ft .ask"), cl = await box(page, "#work .cl");
-    const k = +await page.$eval("#rot", e => getComputedStyle(e).getPropertyValue("--rot-dock-k"));   // the dock's scale knob (app.css DOCK-SMALLER): window = 40% x k, floor 180 x k
-    assert.ok(k > 0 && k < 1, `--rot-dock-k is a shrink factor: ${k}`);
-    assert.ok(shelf.h <= 0.4 * k * col.h + 1, `dock ${shelf.h}px is more than 40% x ${k} of the column ${col.h}px`);
-    assert.ok(shelf.h >= 180 * k - 1, `dock ${shelf.h}px under its ${180 * k}px floor`);
+    const shelf = await box(page, "#rot .shelf"), ask = await box(page, "#work .cl-ft .ask"), cl = await box(page, "#work .cl");
+    assert.ok(Math.abs(shelf.h - 234) < 1, `the dock window is 234px: ${shelf.h}`);
     assert.ok(cl.y >= shelf.b - 1, "the Cluck sheet starts under the dock");
     assert.ok(cl.y >= 0 && ask.y >= 0 && ask.b <= 768, `Cluck header and ask field on screen: sheet top ${cl.y}, ask ${ask.y}..${ask.b}`);
     assert.ok(await page.$eval("#work .cl-ft .ask", e => { const r = e.getBoundingClientRect(); const f = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!f && (f === e || e.contains(f)); }), "the ask field is not covered");
     await c.close();
   });
-  await step("v7 desktop 1366x768: the window wraps vertically with no copies and no gap; more than a block of scroll keeps the 8 iframes and their src (no reload)", async () => {
+  await step("v7 desktop 1366x768: the window wraps vertically with no copies and no gap; more than a wall of scroll keeps the 8 iframes and their src (no reload)", async () => {
     const { c, page } = await open({ width: 1366, height: 768 }, true);
     await page.waitForSelector("#rot.docked .vid");
     const g = await page.evaluate(() => {
-      const s = document.querySelector("#rot .shelf").getBoundingClientRect(), d = document.querySelector("#rot .duo").getBoundingClientRect();
-      return { H: d.height, cx: s.left + s.width / 2, cy: s.top + s.height / 2 };
+      const s = document.querySelector("#rot .shelf").getBoundingClientRect();
+      const t = document.querySelector("#rot .duo .vid").getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(document.querySelector("#rot .duo")).gap) || 8;
+      return { H: 2 * (t.height + gap), cx: s.left + s.width / 2, cy: s.top + s.height / 2 };
     });
     assert.ok(g.H > 0, "the mosaic has a height");
     assert.equal(await page.$$eval("#rot .dupe", ds => ds.length), 0, "no torus copies (option 1)");
@@ -75,14 +75,14 @@ try {
       return n;
     });
     await page.mouse.move(g.cx, g.cy);
-    await page.mouse.wheel(0, g.H + 100); await settled(page, "#rot");   // a whole block + 100: wy = 100 (inside the first row)
-    assert.equal(await holes(), 0, "no gap in the window after a full-block wheel");
+    await page.mouse.wheel(0, g.H + 100); await settled(page, "#rot");   // a whole wall + 100: wy = 100 (inside the first tile)
+    assert.equal(await holes(), 0, "no gap in the window after a full-wall wheel");
     assert.ok(Math.abs(await ty(0)) < 1.5, "the first tile is still below the window top (not wrapped at wy = 100)");
     await page.mouse.wheel(0, -(g.H + 200)); await settled(page, "#rot");   // back up past the top: wy = H - 100 (the seam near H)
     assert.equal(await holes(), 0, "no gap at the wrap seam (wy = H - 100)");
-    assert.ok(Math.abs(await ty(0) - g.H) < 1.5, "the first tile left the top: it is translated down one block, same iframe");
+    assert.ok(Math.abs(await ty(0) - g.H) < 1.5, "the first tile left the top: it is translated down one whole wall, same iframe");
     assert.equal(await page.evaluate(() => scrollY), 0, "the page did not scroll");
-    assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still 8 iframes after more than a block of scroll");
+    assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still 8 iframes after more than a wall of scroll");
     assert.deepEqual(await page.$$eval("#rot iframe", fs => fs.map(f => f.getAttribute("src"))), srcs, "no iframe src changed (no reload)");
     await c.close();
   });
