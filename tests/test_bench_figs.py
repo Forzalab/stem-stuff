@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ (for paths)
 import paths
 sys.path.insert(0, paths.tool("benchmarks"))
-# serve fixes serve.TRIES at import: point it at a temp file, never the repo's tries.json
+# serve keeps no tries file: the suite runs on the in-memory backend
 os.environ.setdefault("STEM_TRIES", os.path.join(tempfile.mkdtemp(prefix="stem-tries-"), "tries.json"))
 import bench_figs as b  # noqa: E402
 from cluck_reply_checks import livefig  # noqa: E402

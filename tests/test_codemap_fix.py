@@ -87,6 +87,26 @@ class CodemapFixTest(unittest.TestCase):
         self.assertIn("FAIL: TODO row: aaa.mjs", r.stdout)
         self.assertIn("FAIL: TODO row: added.js", r.stdout)
 
+    def test_area_pages_hold_rows_and_links(self):
+        """codemap wiki: a row in codemap/<area>.md counts, fix renames it in place, map checks links and double rows"""
+        self._write("CODEMAP.md", "# CODEMAP\n\n- [web](codemap/web.md)\n\n## New files\n| path | owns | open when you touch |\n|---|---|---|\n")
+        self._write("codemap/web.md", "# web\n[up](../CODEMAP.md)\n\n| path | owns | open when you touch |\n|---|---|---|\n"
+                    "| `new.js` | the old file. | old work |\n| `added.js` | added. | add |\n| `aaa.mjs` | a. | a |\n| `dir/` | dir. | dir |\n")
+        r = run(self.repo, sys.executable, CODEMAP_PY, "map")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "PASS"), r.stdout)
+        run(self.repo, "git", "mv", "new.js", "newer.js")
+        run(self.repo, "git", "commit", "-qm", "again")
+        r = run(self.repo, sys.executable, CODEMAP_PY, "fix", "--base", "HEAD~1")
+        self.assertEqual(r.stdout.splitlines(), ["rename: new.js -> newer.js"])
+        with open(os.path.join(self.repo, "codemap", "web.md"), encoding="utf-8") as f:
+            self.assertIn("| `newer.js` | the old file. |", f.read())
+        self._write("codemap/web.md", open(os.path.join(self.repo, "codemap", "web.md"), encoding="utf-8").read()
+                    + "| `dir/` | twice. | dir |\n[gone](nope.md)\n")
+        r = run(self.repo, sys.executable, CODEMAP_PY, "map")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL: two rows for one path: dir/", r.stdout)
+        self.assertIn("FAIL: dead link in codemap/web.md: nope.md", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

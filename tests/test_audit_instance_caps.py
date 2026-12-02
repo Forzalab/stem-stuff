@@ -45,7 +45,7 @@ class InstanceCaps(unittest.TestCase):
         with open(os.path.join(banks, "BANK_KVC.json"), "w") as f:
             json.dump({"v": serve.CUTOFF, "problems": [dict(problem(1), starter=STARTER)]}, f)
         env = {"CLAUDE_API": "sk-ant-test", "OPENROUTER_API_KEY": "sk-or-test", "CLUCK_SUBJECT": "0", "CLUCK_ARM": "claude", "STEM_FRONT": "",
-               "VERCEL_ENV": "", "STEM_TRIES_HASH": "1"}
+               "VERCEL_ENV": ""}
         self.ps = [mock.patch.dict(os.environ, env), mock.patch.object(serve, "BANKS", banks), mock.patch.object(serve, "KV", (KV_URL, "t")),
                    mock.patch.object(serve.urllib.request, "urlopen", self.kv.urlopen)]
         for p in self.ps:
@@ -56,7 +56,6 @@ class InstanceCaps(unittest.TestCase):
     def tearDown(self):
         for p in reversed(self.ps):
             p.stop()
-        serve._gen["loaded"] = None
         self.cold()
 
     def cold(self):

@@ -1,0 +1,101 @@
+---
+name: codemap-cluck
+description: Cluck the genie on the client (cluck.js part 2, Ask button, glass Ask bar, Jev nudges, stages, mini-Cluck, brainrot, line pools) with edges, change checklist and tests.
+type: codemap-area
+status: active
+verified: 2026-12-01 @ 7884d04
+aliases: [Cluck, genie, cluck.js, Ask Cluck, Jev, wish, sheet]
+up: ../CODEMAP.md
+---
+
+> **Follow the pointers.** One-line answers here are summaries. For anything you will change, open the linked record first: reading beats guessing from assumptions.
+
+# cluck: the genie in the page
+
+Purpose: cluck.js (drill part 2 of 3) streams a reply from serve.py `/explain` or `/chat`, caches it, renders text + figures + ```openui views, and owns Cluck's sheet and ask field.
+Non-goals: no prompts, leak guards or reply gates ([server](server.md)); no figure / view rendering internals ([figures-views](figures-views.md)); no grading.
+
+## Files
+
+| path | owns | open when you touch |
+|---|---|---|
+| `client/cluck/cluck.js` | Drill part 2 of 3: wish stream + cache (wishFromCache, wishEl; cache key `v2|code|round|tries|pick|build`; only a reply marked `X-Cluck-Reveal: 0` is cached, F3), live figures in a reply (wishFigs, viewImage, drawIn on `wish.fresh`), the peek (peekText), the sheet (clOpen, clDrag; NO-CLOSE on desktop), ask field (clAsk, clSend). Reaches app.js through `bridge`. Has a CODEMAP header. | Cluck box, reply render, wish figures, the sheet, the ask field |
+| `client/cluck/cluck_btn/cluckbtn.js` | The one Ask Cluck button top right of every question card, behind `html.ui-v7`: states (off / ready, aria-disabled + note), sheen, `html.cluck-ready`, FLIP morph card <-> phone proof box (mount). Reads cluck.js through `window.stemCluckAsk`. | the Ask Cluck button, its toast, its sheen triggers |
+| `client/cluck/cluck_btn/cluckbtn.css` | Ask Cluck button base chip (the card look is qcard.css §ick5-tr): chip look, disabled option A, fill sweep, sheen. | button look, motion |
+| `client/cluck/ask_glass/ask-glass.js` | R3 glass Ask bar of Cluck's sheet behind `html.ui-v7` (classic script, `window.stemAskGlass`): liquidglass lens engine (MIT, vendored), aria-hidden synced copy of the reply, locked strip + unlock, thinking light, send morph (FLIP). Firefox gets plain frost (ag-frost). Has a CODEMAP header. | the Ask bar glass look or motion, the locked strip, the thinking light, the send morph |
+| `client/cluck/ask_glass/ask-glass.css` | Glass Ask bar under `html.ui-v7` only: floating footer, layers (.g-copy .g-tint .g-rim .g-haze .g-lock .g-sweep .g-think), send button, locked strip, thinking ring, fallbacks (.ag-solid, .ag-frost). Where: every rule is `html.ui-v7 ...`; the 560px desktop cap (ui-v7-decisions.md item 1) was removed Nov 28 — now the footer is the panel less a 12px inset, 56px high (ask-glass.css §footer). | bar colours, sizes, fallbacks, thinking look |
+| `client/cluck/jev_nudges/intent.js` | Event-line log and rule counters (Jev); decides the help modal. | Jev rules, help timing |
+| `client/cluck/jev_nudges/lockhelp.js` | "Let me help you with that!" modal. | lock help |
+| `client/shell/stages/stages.js` | Cluck's live step list while he works (`window.Stages`). | wait UI |
+| `client/shell/stages/stages.css` | Styles of the step list. | step list look |
+| `client/cluck/mini_cluck/minicluck.js` | Tiny Cluck on a sub-step (POST /mini). | mini-Cluck UI |
+| `client/cluck/mini_cluck/minicluck.css` | Styles of the tiny Cluck. | mini-Cluck look |
+| `client/cluck/brainrot.js` | Brainrot corner (sugar mode only); none under 900px wide (ICK5-NOROT). Docked v7 = DOCK-ROWS: a 12-col bento of full-width rows of 4 portrait 9:16 tiles (no full-width hero) so a row shows in the ~162-223px window. | brainrot corner, docked tile layout |
+| `client/cluck/pops.js` | When Cluck may crack a humor pop (pure). | humor pop rules |
+| `client/resources/texts/` | Cluck line pools (JS data: repair, nudge, seen, stage lines) and payload spec (payload.mjs). | Cluck wording |
+
+cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wishLog, ckKey, ckPut, wishFromCache, wishEl, wishReset, wishNew) · §live-figs (leadOut, slotsResolve, viewImage, figDrop, wishFigs, wishHTML, wishBody, wishCut) · §peek (peekText, ctaHTML, wishPaint) · §sheet (clEl, clDrag, clPlace, clOpen, clPerm, cluckToast) · §ask-field (clIdleSync, clAskFocus, clAsk, clLockSync, askFit, clTry, clStatus, clHist, clSend).
+
+## Entry points
+- cluck.js: `drill:answer` listener, `window.stemCluckAsk` (the button), `clSend` (§ask-field).
+- intent.js: MutationObserver + the stemT event line; lockhelp.js: `window.stemLockHelp`.
+
+## Edges out
+- cluck.js -[calls]-> app.js:bridge | static import
+- cluck.js -[calls]-> incident.mjs, mode.mjs, quack.mjs, sheet.mjs, speak.mjs, steps.mjs, drawin.js | static imports
+- cluck.js -[calls]-> views.js | dynamic import on the first ```openui fence
+- cluck.js:wish -[fetches]-> serve.py:/explain | POST, text stream; header X-Cluck-Reveal
+- cluck.js:clSend -[fetches]-> serve.py:/chat | POST, text stream; 429 = limit
+- cluck.js -[calls]-> graph.js:Graph.render, stages.js:Stages, ask-glass.js:stemAskGlass, calc-coach.js:CalcCoach.chrome, brainrot.js:stemBrainrot
+- cluck.js -[writes]-> window.stemClOpen, stemCluckAsk, stemCluckClose, stemCluckModal, stemCluckOpen, stemIdleTap, stemLayout
+- cluck.js -[writes]-> event stem:layers; localStorage stem-wish, stem-ob-cluck
+- cluckbtn.js -[calls]-> cluck.js:stemCluckAsk; -[writes]-> window.stemCluckBtn, html.cluck-ready; -[reads]-> event drill:problem, drill:bank
+- lockhelp.js -[calls]-> cluck.js:stemClOpen, cluckbtn.js:stemCluckBtn; -[writes]-> window.stemLockHelp
+- intent.js -[reads]-> window.stemBank, stemLadder; -[calls]-> lockhelp.js:stemLockHelp; -[writes]-> window.stemJev, localStorage stem-jev
+- stages.js -[reads]-> resources/texts/stage-lines.js
+- minicluck.js -[fetches]-> serve.py:/mini; -[calls]-> views.js (dynamic import), popover.js
+- brainrot.js -[reads]-> window.stemBrainrotWanted, stemBrainrotWarm, stemLayout
+
+## Edges in (top cross-area; full list: `grep -rn -- "-> cluck.js" codemap/`)
+- shell.js -[calls]-> cluck.js | static import
+- app.js -[calls]-> stages.js:Stages, cluckbtn.js:stemCluckBtn, lockhelp.js:stemLockHelp, intent.js:stemJev
+- nav.js, strip.js, toast.js -[calls]-> cluck.js:stemCluckModal
+- calc-coach.js -[calls]-> cluck.js:stemCluckOpen
+- serve.py:§genie -[writes]-> reply text, X-Cluck-Reveal, stage lines
+- qcard.css:§ick5-tr -[styles]-> the Ask Cluck button
+
+## Tests
+- Closest PW: tests/cluck-v2.pw.mjs, tests/cluck-btn.pw.mjs, tests/cluck-drag.pw.mjs, tests/stages.pw.mjs, tests/lockhelp.pw.mjs, tests/minicluck.pw.mjs, tests/brainrot.pw.mjs.
+- Smokes: reply-cache-state, cluck-noclose, ask-glass, ask-align, chat-stages, sheet-lag.
+- Closest unit: tests/sheet.test.mjs, tests/intent.test.mjs, tests/stages.test.mjs, tests/pops.test.mjs, tests/seen.test.mjs, tests/nudge.test.mjs.
+- Harness/Seam: the LLM is faked at the HTTP edge (serve.py with CLAUDE_BASE / OPENROUTER_BASE -> a local fake server, tests/views-oui.pw.mjs); cluck.js = DOM -> PW; pure parts in pure_logic_modules (node).
+- NOT COVERED: (unverified) no node test builds the §genie cache key directly.
+
+## Invariants
+- Only a reply marked `X-Cluck-Reveal: 0` is cached (F3).
+- Desktop never folds the sheet (NO-CLOSE); phone keeps X / Escape.
+- Replies use OpenUI Lang only (CLAUDE.md render standard).
+- Cluck never grades or reveals a pick with no recorded try (F4 fail-closed).
+
+## Change checklist
+- Reply text format (```fig / ```openui, stage lines) -> serve.py livefig / views_gate + cluck.js §live-figs + views.js -> tests/views-oui.pw.mjs + tests/test_views_gate.py.
+- Cache key or X-Cluck-Reveal -> cluck.js §genie + serve.py -> reply-cache-state smoke.
+- A window.stemCluck* name -> every caller in Edges in (grep the name in client/).
+- Sheet / layer open-close -> stem:layers -> nav.js syncBack -> tests/ios-back.pw.mjs.
+- Stage line text -> resources/texts/stage-lines.js, serve.py §stage-events -> tests/stages.test.mjs, chat-stages smoke.
+
+## Traps
+- Mini-Cluck missing in the app -> minicluck.js is loaded only by client/labs/mini-lab.html -> add it to index.html + sw.js BASE if it is to ship.
+- /mini fails on Vercel (unverified) -> vercel.json includeFiles lacks server/mini_cluck/mini.py -> add it.
+- Editing pops.js changes nothing in the app -> no page loads it (only tests/pops.test.mjs) -> wire it first.
+- A stages.js change breaks the drill -> it lives in client/shell/ but app.js and cluck.js both call it -> run both specs.
+
+## Why
+- Replies = OpenUI Lang only — one render standard, not a competing 15th format: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
+- NO-CLOSE (desktop sheet never folds): Why -> #799 (2026-12-01) [accepted]
+- Reply cache + F1/F2/F3 desync fixes: Why -> #765 (2026-11-26) [accepted]
+- F4 fail-closed (no reveal without a try): Why -> #772 (2026-11-27) [accepted]
+- Chat turns, junk / injection gate — 5 turns; a junk/injection gate runs before Cluck; Claude first on the pipe: Why -> brain:projects/calc/topics/cluck-chat-gate.md (2026-10-05) [accepted]
+- Jev intent sensing — Jev decides the next action first, homebrew rules as the fallback: Why -> brain:projects/calc/topics/jev-constitution.md (2026-11-19) [accepted]
+- Lock help + 10 s second try — 10 s wait, then a Jev help modal, no box: Why -> brain:projects/calc/topics/lock-help-2026-11-05.md (2026-11-05) [accepted]
+- Mini-Cluck lab-only: Why -> (unrecorded)
