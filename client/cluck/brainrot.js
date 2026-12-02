@@ -25,10 +25,11 @@
    jutting from the screen edge whose background is a clipped slice of the playing first video (the live iframe itself, shown through the tab: nothing moves, so no
    reload, no ytimg request, and it really plays); tap = expands the corner. Sugar mode only, as before. Zero borders, radii 16 / 12, gaps on 4 8 12 16 24 32.
    BRAINROT-B2 (Tony, Nov 14, "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): docked v7 is 8 videos (all 8 categories, one each) in a
-   full-width interlocked bento (LAYOUT below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap swaps the hero and the tapped tile's grid cells (CSS custom property only, no iframe move).
+   full-width bento (LAYOUT below, every video cover-cropped to its tile; app.css BRAINROT-B2 block). A tap trades the first tile's grid cells with the tapped tile's (CSS custom property only, no iframe move).
    Height budget: window = 40% of the column x --rot-dock-k (.62, Nov 22 "scale down size of brainrot" on desktop); Cluck sheet keeps its header + ask at 768.
-   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows (1+2+2+3 for 8, LAYOUT below). All 8 tiles preload at mount (no data-src,
-   no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
+   PR-E (Nov 30, "the brainrot video bento"): every tile is portrait ~9:16 and the bento is packed in full-width rows of 4 (3 in a last row of 3, LAYOUT below), so a whole row fits the dock's
+   window: no full-width hero (DOCK-FIT, Dec 1: the 6-col 1+2+2+3 with a full-width hero made a ~710px tile at a ~400px column, and the ~162-223px window showed one slice of it). All 8 tiles
+   preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
    the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one block; same iframe, same timestamp, no reload) and sideways motion is locked.
    Every player pauses while the dock is folded and plays again when it unfolds.
    Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows; buffering (state 3) after the first play returns it to the skeleton until playing, and
@@ -55,19 +56,24 @@
   const any = a => a[Math.floor(Math.random() * a.length)];
   const N = Math.min(document.documentElement.classList.contains("ui-v7") ? 8 : 5, CATS.length);   // B2 (Tony, Nov 14): 8 under html.ui-v7 only; flag off keeps the 5 of before
   const PICK = shuffle(CATS.map((_, i) => i)).slice(0, N), VIDS = PICK.map(c => any(CATS[c][1]));   // BRAINROT-B2: up to 8 random categories (all of them today), one video each, new every load (Tony, Oct 26: 3; Oct 29: 6; Oct 31: "5 total"; Nov 14: "add more videos"); the corner shows 2 (app.css)
-  /* PR-E bento: the docked v7 mosaic's slots by tile count: [rows, cols, [[row, col, rows tall, cols wide] per tile]] on a 6-col grid. Every
-     tile is portrait ~9:16 (app.css), so every row spans all 6 columns and the rows stack: 1+2+2+3 for 8, no holes. Slot 0 = the hero (full
-     width); a tap swaps the hero's area with the tapped tile's (grid-area only; the iframes never move). */
+  /* DOCK-ROWS (Dec 1, PR #796 regression): the docked v7 mosaic's slots by tile count: [rows, cols, [[row, col, rows tall, cols wide] per tile]] on a
+     12-col grid. Every tile is portrait ~9:16 (app.css), and every row spans all 12 columns at 4 tiles (3 in a last row of 3), so a whole row fits
+     the dock window and there is no full-width hero. Slot 0 is just the first tile of row 1; a tap trades its area with the tapped tile's (grid-area
+     only; the iframes never move). */
   const area = (r, c, h, w) => `${r} / ${c} / ${r + h} / ${c + w}`;
   const LAYOUT = {
-    8: [4, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 3], [3, 4, 1, 3], [4, 1, 1, 2], [4, 3, 1, 2], [4, 5, 1, 2]]],
-    7: [4, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 3], [3, 4, 1, 3], [4, 1, 1, 3], [4, 4, 1, 3]]],
-    6: [3, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 2], [3, 3, 1, 2], [3, 5, 1, 2]]],
-    5: [3, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3], [3, 1, 1, 3], [3, 4, 1, 3]]],
-    4: [2, 6, [[1, 1, 1, 6], [2, 1, 1, 2], [2, 3, 1, 2], [2, 5, 1, 2]]],
-    3: [2, 6, [[1, 1, 1, 6], [2, 1, 1, 3], [2, 4, 1, 3]]],
-    2: [1, 6, [[1, 1, 1, 3], [1, 4, 1, 3]]],
-    1: [1, 6, [[1, 1, 1, 6]]],
+    8: [2, 12, [[1, 1, 1, 3], [1, 4, 1, 3], [1, 7, 1, 3], [1, 10, 1, 3],
+               [2, 1, 1, 3], [2, 4, 1, 3], [2, 7, 1, 3], [2, 10, 1, 3]]],
+    7: [2, 12, [[1, 1, 1, 3], [1, 4, 1, 3], [1, 7, 1, 3], [1, 10, 1, 3],
+               [2, 1, 1, 4], [2, 5, 1, 4], [2, 9, 1, 4]]],
+    6: [2, 12, [[1, 1, 1, 4], [1, 5, 1, 4], [1, 9, 1, 4],
+               [2, 1, 1, 4], [2, 5, 1, 4], [2, 9, 1, 4]]],
+    5: [2, 12, [[1, 1, 1, 4], [1, 5, 1, 4], [1, 9, 1, 4],
+               [2, 1, 1, 6], [2, 7, 1, 6]]],
+    4: [1, 12, [[1, 1, 1, 3], [1, 4, 1, 3], [1, 7, 1, 3], [1, 10, 1, 3]]],
+    3: [1, 12, [[1, 1, 1, 4], [1, 5, 1, 4], [1, 9, 1, 4]]],
+    2: [1, 12, [[1, 1, 1, 6], [1, 7, 1, 6]]],
+    1: [1, 12, [[1, 1, 1, 12]]],
   };
   const esc = t => t.replace(/[&"<]/g, c => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;" })[c]);
   const RM = matchMedia("(prefers-reduced-motion: reduce)");
@@ -276,14 +282,14 @@
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
   }
-  /* v7 docked mosaic: the tapped small player takes the large slot (the .hero class + CSS order; the iframes never move, so nothing reloads) */
+  /* v7 docked mosaic: the tapped tile takes the first cell (the .hero class + CSS order; the iframes never move, so nothing reloads) */
   function bigger(v) {
     const slot = order.indexOf(+v.dataset.k);
     if (slot < 1) return;
     [order[0], order[slot]] = [order[slot], order[0]];   // the two trade cells; the iframe never moves
-    cells(); tiles(); measureTiles();   // the hero swap changes the tile tops: re-measure once (not per frame)
+    cells(); tiles(); measureTiles();   // the tile swap changes the tile tops: re-measure once (not per frame)
   }
-  /* order[slot] = the tile in that cell (slot 0 = the large one) */
+  /* order[slot] = the tile in that cell (slot 0 = the first cell) */
   function cells() {
     const lay = LAYOUT[VIDS.length] || LAYOUT[5];
     el.querySelectorAll(".vid[data-k]").forEach(v => {
@@ -292,15 +298,15 @@
       v.classList.toggle("hero", slot === 0);
     });
   }
-  /* PR-E 4px grid: each row's height is the portrait height of its tile width, rounded to 4px. The grid rows are fixed and every tile
+  /* DOCK-ROWS 4px grid: each row's height is the portrait height of its tile width, rounded to 4px. The grid rows are fixed and every tile
      stretches to its row, so every tile top and height is on 4 (the old brainrot-b grid check) and every tile stays ~9:16. */
   function fitRows() {
     if (!duo) return;
     const w = duo.getBoundingClientRect().width;
     if (!w) return;
-    const lay = LAYOUT[VIDS.length] || LAYOUT[5], rows = lay[0];
+    const lay = LAYOUT[VIDS.length] || LAYOUT[5], rows = lay[0], cols = lay[1];
     const gap = parseFloat(getComputedStyle(duo).gap) || 8;
-    const col = (w - 5 * gap) / 6;
+    const col = (w - (cols - 1) * gap) / cols;
     const spans = Array(rows).fill(0);
     for (const [r, , , cw] of lay[2]) spans[r - 1] = Math.max(spans[r - 1], cw);
     const hs = spans.map(s => Math.max(4, Math.round((s * col + (s - 1) * gap) * 16 / 9 / 4) * 4));
@@ -317,7 +323,7 @@
   const wrap = (v, m) => m > 0 ? ((v % m) + m) % m : 0;
   /* PR-E OPTION 1: the block loops by PER-TILE wrap. A tile whose bottom left the window's top (tileTop - wy + tileH <= 0) is moved down one block
      with its own transform; the iframe stays the same node, so it keeps playing (a transform never reloads it). Measured on mount, after fitRows / a
-     layout change / the hero swap and on resize; paint() only reads the cached tops and H, never the layout, so no frame pays for a measure. */
+     layout change / the tile swap and on resize; paint() only reads the cached tops and H, never the layout, so no frame pays for a measure. */
   let H = 0, tileEls = [], tileTops = [], tileHs = [], wrapped = [], warnTall = false;
   function measureTiles() {
     if (!duo || !shelf || !torus() || !duo.offsetWidth || el.classList.contains("stashed")) return;

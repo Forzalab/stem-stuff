@@ -30,7 +30,7 @@ Non-goals: no prompts, leak guards or reply gates ([server](server.md)); no figu
 | `client/shell/stages/stages.css` | Styles of the step list. | step list look |
 | `client/cluck/mini_cluck/minicluck.js` | Tiny Cluck on a sub-step (POST /mini). | mini-Cluck UI |
 | `client/cluck/mini_cluck/minicluck.css` | Styles of the tiny Cluck. | mini-Cluck look |
-| `client/cluck/brainrot.js` | Brainrot corner (sugar mode only); none under 900px wide (ICK5-NOROT). | brainrot corner |
+| `client/cluck/brainrot.js` | Brainrot corner (sugar mode only); none under 900px wide (ICK5-NOROT). Docked v7 = DOCK-ROWS: a 12-col bento of full-width rows of 4 portrait 9:16 tiles (no full-width hero) so a row shows in the ~162-223px window. | brainrot corner, docked tile layout |
 | `client/cluck/pops.js` | When Cluck may crack a humor pop (pure). | humor pop rules |
 | `client/resources/texts/` | Cluck line pools (JS data: repair, nudge, seen, stage lines) and payload spec (payload.mjs). | Cluck wording |
 
