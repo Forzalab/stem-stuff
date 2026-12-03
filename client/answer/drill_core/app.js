@@ -2280,14 +2280,6 @@ function retryTag() {
   window.stemToast?.show({ text: sub && !v7 ? RTAG[k][0] + "\n" + sub : RTAG[k][0], sub: (v7 && sub) || undefined, row: true, dock: true, onshow: rd ? rd.take : undefined, duck: k === "won" || k === "kept" ? "landmark" : "twist", at: () => $("#q"), until: Date.now() + 15000 });
 }
 let rtagLast = null;
-/* W104 Sleeping guard (MC only): a closed, not-yet-won item says so in a row under the choices (the lock, the words), so colour never carries it.
-   A won item shows no row (the "Avenged!" row with its hairline is gone, Tony Nov 26; the retry toast still says it). No clock: nothing on the page knows when it comes back. */
-function guard() {
-  $("#q .guard")?.remove();
-  if (!S || S.prob.type !== "mc") return;
-  if (isSolved(S)) return;
-  $("#q").insertAdjacentHTML("beforeend", `<div class="guard lock"><span class="gd-lock" aria-hidden="true">${icon("i-lock")}</span><p><b>I'm guarding this one.</b> It comes back for a revenge round.</p></div>`);
-}
 /* PROGBAR-P4 (PORT-ARCH D2): a closed question = one notch submit, fed from finish() (settle() reaches it for a multi). State only, no DOM:
    saved under pbKey(bank) via pbLoad's tolerant read; blocked/throwing storage is a silent no-op. A restore (painting) is not a submit.
    A full set stays readable (the P8 set-end overlay reads it) and rolls over lazily: the next submit calls pbNext first (sets + 1, run carries).
@@ -2315,7 +2307,6 @@ function finish() {
   document.querySelectorAll("#q .send").forEach(b => { b._kA = keyAngle(b); b.hidden = true; });   // SHIPPED KEY: keep the spin angle for the Next that takes this slot
   cueNext();
   retryTag();
-  guard();
   const mine = S, still = painting;
   queueMicrotask(() => { if (S === mine) cueChip(still); });   // after feedback(): a wrong last try makes its own wish first (wishOnWrong)
 }
