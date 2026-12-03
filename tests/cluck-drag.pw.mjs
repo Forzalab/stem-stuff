@@ -99,7 +99,7 @@ async function drag(page, dy) {
   assert.equal(notch.opacity, '0.7', 'notch is visible during drag');
   assert.ok(Math.abs(notch.top - notch.standinTop - 12) < 1, 'notch follows the stand-in top');
   assert.equal(notch.paddingTop, '0px', 'stand-in has no top strip');
-  assert.equal(notch.borderTop, '0px', 'stand-in has no top border');
+  assert.equal(notch.borderTop, '1px', 'stand-in keeps the sheet rim');
   const during = await geo(page);
   const n = await page.evaluate(() => window.__ct.length);
   await page.evaluate(() => {
@@ -126,9 +126,13 @@ await step("drag up: the raster grows from the bottom, the live sheet holds stil
   assert.deepEqual(ctDuring, [], "the drag leaves the live sheet style alone");
   assert.equal(during.top, before.top, "the live sheet kept its dock geometry");
   assert.equal(during.ftBottom, before.ftBottom, "the live footer kept its dock geometry");
-  assert.ok(Math.abs(during.stillBottom - during.innerH) < 1.5, "the raster stays anchored to the screen bottom");
+  assert.ok(during.stillBottom < during.innerH, "the unscaled raster moves up with the sheet");
   assert.ok(during.stillTop < before.top - 100, "the raster grew up mid-drag");
-  assert.match(during.stillTransform, /scaleY/);
+  assert.match(during.stillTransform, /^translateY\(/);
+  const matrix = await page.locator(".cl-standin").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).toString());
+  assert.match(matrix, /^matrix\(1, 0, 0, 1,/);
+  const pixel = await page.locator(".cl-standin").evaluate(el => Array.from(el.getContext("2d").getImageData(1, 1, 1, 1).data));
+  assert.ok(pixel[3] === 255 && pixel[0] > pixel[2], "raster is opaque and warm: " + pixel);
   await settled(page);
   const after = await geo(page);
   console.log("     up-release:", JSON.stringify({ dockTop: before.top, endTop: after.top, clTop: after.clTop, state: after.state }));
