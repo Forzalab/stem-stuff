@@ -102,9 +102,18 @@ async function drag(page, dy) {
   assert.equal(notch.borderTop, '0px', 'stand-in has no top border');
   const during = await geo(page);
   const n = await page.evaluate(() => window.__ct.length);
+  await page.evaluate(() => {
+    document.addEventListener("pointerup", () => queueMicrotask(() => {
+      const el = document.getElementById("cluck"), dim = document.querySelector(".cl-dim");
+      window.__release = { top: document.querySelector(".cl-standin").getBoundingClientRect().top,
+        peek: parseFloat(el.style.getPropertyValue("--cl-top")), rr: parseFloat(el.style.getPropertyValue("--rr")),
+        pp: parseFloat(el.style.getPropertyValue("--pp")), da: parseFloat(dim.style.getPropertyValue("--da")) };
+    }), { once: true });
+  });
   await page.mouse.up();
+  const release = await page.evaluate(() => window.__release);
   const ctDuring = await page.evaluate(n => window.__ct.slice(0, n), n);
-  return { during, ctDuring };
+  return { during, ctDuring, release };
 }
 const settled = page => page.waitForFunction(() => { const s = document.getElementById("cluck").dataset.state; return s === "full" || s === "peek"; }, null, { timeout: 4000 });
 
@@ -129,6 +138,25 @@ await step("drag up: the raster grows from the bottom, the live sheet holds stil
   assert.ok(Math.abs(after.ftBottom - after.innerH) < 1.5, "the footer sits on the bottom at full: " + JSON.stringify(after));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.screenshot({ path: join(SHOTS, "drag-up-full-390.png") });
+  await page.context().close();
+});
+
+await step("release applies the drag progress to the live sheet before settling", async () => {
+  const page = await openSheet();
+  await watchTop(page);
+  const { release } = await drag(page, -100);
+  const progress = Math.min(1, Math.max(0, 1 - release.top / release.peek));
+  assert.ok(progress > 0.05 && progress < 0.95, "release is between snap points: " + JSON.stringify(release));
+  assert.ok(Math.abs(release.pp - progress) < 0.01, "progress follows release position: " + JSON.stringify(release));
+  assert.ok(Math.abs(release.rr - 30 * (1 - progress)) < 0.3, "radius follows release position: " + JSON.stringify(release));
+  assert.ok(Math.abs(release.da - (0.8 + 0.16 * progress)) < 0.01, "dim follows release position: " + JSON.stringify(release));
+  await settled(page);
+  const after = await page.evaluate(() => ({ flat: document.getElementById("cluck").classList.contains("cl-flat"),
+    pp: parseFloat(document.getElementById("cluck").style.getPropertyValue("--pp")),
+    rr: parseFloat(document.getElementById("cluck").style.getPropertyValue("--rr")),
+    da: parseFloat(document.querySelector(".cl-dim").style.getPropertyValue("--da")) }));
+  assert.equal(after.flat, false, "glass returns after the crossfade");
+  assert.ok((after.pp === 0 && after.rr === 30 && after.da === 0.8) || (after.pp === 1 && after.rr === 0 && after.da === 0.96), "settle applies snap appearance: " + JSON.stringify(after));
   await page.context().close();
 });
 

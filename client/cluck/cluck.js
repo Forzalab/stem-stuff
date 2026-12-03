@@ -18,7 +18,7 @@
 import { traceparent } from "../pure_logic_modules/incident.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
 import { quack } from "../pure_logic_modules/quack.mjs";
-import { clampPos, dimAt, snapTo } from "../pure_logic_modules/sheet.mjs";
+import { clampPos, dimAt, progress, radiusAt, snapTo } from "../pure_logic_modules/sheet.mjs";
 import { speakable } from "../pure_logic_modules/speak.mjs";
 import { pipeHold, pipeTable, renumberSteps } from "../pure_logic_modules/steps.mjs";
 import { drawIn } from "./figures/drawin.js";
@@ -727,12 +727,15 @@ function clDrag(el) {
     el.dataset.state = full ? "full" : "peek";
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
   };
+  const appearance = at => {
+    el.style.setProperty("--rr", radiusAt(at, peek, 30) + "px");
+    el.style.setProperty("--pp", progress(at, peek));
+    cl.dim.style.setProperty("--da", dimAt(at, peek, vh));
+  };
   const layout = to => {
     pos = to; full = to === 0;
     el.style.setProperty("--cl-top", to + "px");
-    el.style.setProperty("--rr", full ? "0px" : "30px");
-    el.style.setProperty("--pp", full ? "1" : "0");
-    cl.dim.style.setProperty("--da", dimAt(pos, peek, vh));
+    appearance(to);
   };
   const atRest = () => {
     fade = null;
@@ -818,7 +821,9 @@ function clDrag(el) {
     const samples = drag.samples; drag = null;
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
-    go(snapTo(pos, peek, vh, v, full), v);
+    const to = snapTo(pos, peek, vh, v, full);
+    appearance(pos); // The live sheet catches up once, at release; the raster alone moves during the drag.
+    go(to, v);
   };
   const toggle = () => { if (resting() && bakedHeight) go(full ? peek : 0); };
   const down = e => {
