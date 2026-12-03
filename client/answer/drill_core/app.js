@@ -162,7 +162,7 @@ const IB1_V = {
 // feel-better: a press on the rim of a typed box (the input is 54 tall inside a 60px field, 17.5px side pad) still focuses its input
 document.addEventListener("pointerdown", e => { const f = e.target instanceof Element && e.target.matches("html.ui-v7 #q .ff:not(.proof, .rbox)") ? e.target : null, i = f && f.querySelector("input.ans:not(:disabled)"); if (i) { e.preventDefault(); i.focus(); } });
 /* SHIPPED KEY (Tony Nov 26): every Check / Next is ONE <svg viewBox="0 0 24 24"><path> and the CSS owns its `d`
-   (verdict-v7.css §key) so arrow -> spin -> cross/tick -> arrow interpolates on the same command list. The d attribute
+   (verdict-v7.css §key) so arrow -> spin -> arrow/tick -> arrow interpolates on the same command list. The d attribute
    below is the no-CSS-d fallback (Safari): keyGlyph() rewrites it per stage. */
 const KEY_D = {
   arrow: "M5 12 L8.5 12 L12 12 L15.5 12 L19 12 M13 6 L16 9 L19 12 L16 15 L13 18",
@@ -183,8 +183,8 @@ function keyReset(b) {
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
-/* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to cross / tick, hold 600 ms,
-   then morph back to the arrow in 200 ms. Wrong ends dim + inert (the retry re-arms on the next edit); right ends
+/* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to the disabled arrow / tick, hold 600 ms,
+   then morph back to the arrow in 200 ms. Wrong waits inert (the retry re-arms on the next edit); right ends
    as the normal --chip / --ink Next. Reduced motion: colours + shapes switch at once, no rotation. */
 function keyVerdict(b, v, src) {
   if (!b || !root.classList.contains("ui-v7") || painting || !v) return;
@@ -193,6 +193,7 @@ function keyVerdict(b, v, src) {
   if (fs) { const k = keyAngle(src || b); if (k != null) { a = k; spinning = true; } else if (src && typeof src._kA === "number") { a = src._kA; spinning = true; } }
   clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-wait", "k-ok", "k-bad", "k-exit");
+  if (v === "bad") b.disabled = true;
   const swap = () => { if (!KEY_CSS_D) { b.classList.add("k-swap"); clearTimeout(b._kSpin); b._kSpin = setTimeout(() => b.classList.remove("k-swap"), 220); } };
   /* grading is removed one task after feedback(): stage after it, so the busy rules never fight the verdict */
   setTimeout(() => {
@@ -204,18 +205,18 @@ function keyVerdict(b, v, src) {
     }
     b.classList.remove("k-spin");
     b.classList.add(v === "ok" ? "k-ok" : "k-bad");
-    keyGlyph(b, v === "ok" ? "tick" : "cross");
+    keyGlyph(b, v === "ok" ? "tick" : "arrow");
     swap();
   }, 0);
   b._kHold = setTimeout(() => {
     b.classList.remove("k-ok", "k-bad", "k-stop");
+    if (v === "bad") b.classList.add("k-wait");
     keyGlyph(b, "arrow");
     swap();
   }, 600);
   b._kDone = setTimeout(() => {
     if (v !== "bad") return;
     b.classList.add("k-wait");
-    if (!b.classList.contains("nx")) { b.disabled = true; }
   }, 800);
 }
 function keyBusy() {   // the no-CSS-d fallback: the arrow becomes the spinner while grading
@@ -2281,14 +2282,6 @@ function retryTag() {
   window.stemToast?.show({ text: sub && !v7 ? RTAG[k][0] + "\n" + sub : RTAG[k][0], sub: (v7 && sub) || undefined, row: true, dock: true, onshow: rd ? rd.take : undefined, duck: k === "won" || k === "kept" ? "landmark" : "twist", at: () => $("#q"), until: Date.now() + 15000 });
 }
 let rtagLast = null;
-/* W104 Sleeping guard (MC only): a closed, not-yet-won item says so in a row under the choices (the lock, the words), so colour never carries it.
-   A won item shows no row (the "Avenged!" row with its hairline is gone, Tony Nov 26; the retry toast still says it). No clock: nothing on the page knows when it comes back. */
-function guard() {
-  $("#q .guard")?.remove();
-  if (!S || S.prob.type !== "mc") return;
-  if (isSolved(S)) return;
-  $("#q").insertAdjacentHTML("beforeend", `<div class="guard lock"><span class="gd-lock" aria-hidden="true">${icon("i-lock")}</span><p><b>I'm guarding this one.</b> It comes back for a revenge round.</p></div>`);
-}
 /* PROGBAR-P4 (PORT-ARCH D2): a closed question = one notch submit, fed from finish() (settle() reaches it for a multi). State only, no DOM:
    saved under pbKey(bank) via pbLoad's tolerant read; blocked/throwing storage is a silent no-op. A restore (painting) is not a submit.
    A full set stays readable (the P8 set-end overlay reads it) and rolls over lazily: the next submit calls pbNext first (sets + 1, run carries).
@@ -2316,7 +2309,6 @@ function finish() {
   document.querySelectorAll("#q .send").forEach(b => { b._kA = keyAngle(b); b.hidden = true; });   // SHIPPED KEY: keep the spin angle for the Next that takes this slot
   cueNext();
   retryTag();
-  guard();
   const mine = S, still = painting;
   queueMicrotask(() => { if (S === mine) cueChip(still); });   // after feedback(): a wrong last try makes its own wish first (wishOnWrong)
 }
@@ -2400,7 +2392,7 @@ function cueNext() {
   send.after(nx);
   const last = S && S.tries.at(-1), v = last && (last.v === "correct" ? "ok" : last.v === "wrong" || last.v === "locked" ? "bad" : "");
   if (v) {
-    if (painting) { if (v === "bad") nx.classList.add("k-wait"); }
+    if (painting) { if (v === "bad") { nx.classList.add("k-wait"); nx.disabled = true; } }
     else {
       /* the Next takes the Check's slot mid-spin: paint it as the frozen spinner once, so its d / rotate transition starts from there (seamless) */
       const ka = keyAngle(send), a = ka != null ? ka : (typeof send._kA === "number" ? send._kA : 0), s = keySvg(nx);
@@ -2436,7 +2428,7 @@ addEventListener("keydown", e => {
 });
 /* ---------- T19 SUGAR REVEAL (Tony, Oct 12): out of tries in sugar shows the right answer ----------
    The server sends `correct` only with the lockout and only in sugar (serve.py answer_of; a reload gets it from /state).
-   mc: the right row turns green with a check (class right + reveal), the picked wrong rows stay struck with their x.
+   mc: the missed answer gets a check (class right + reveal, neutral under ui-v7), and wrong picks stay struck with their x.
    Typed: an "Answer 2.02" line in the preview's room (a multi: the part's hint slot). Cluck's why is the wish already
    streaming for the wrong try (/explain). A reveal pays no XP and stays a miss (rewardTry). Diet never has r.correct. */
 function reveal(r, part) {

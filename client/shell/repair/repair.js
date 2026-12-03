@@ -323,7 +323,8 @@
       head.append(n, h("span", "rp-label", st.label));
       li.append(head);
       if (!s.skipped && (s.state === "done" || (s.state === "active" && s.ok))) {
-        const v = h("span", "rp-val", shown(s));                                  // ui-v7: the right value is the welcome ladder's green verdict chip (glyph = the chip's tick; the row-end .rp-ok is hidden)
+        const v = h("span", "rp-val", shown(s));                                   // ui-v7: the chip carries the visible verdict glyph
+        if (s.auto && s.val == null && !s.worked) v.classList.add("rp-reveal");     // running out of tries on the why can also auto-fill a step with a known value
         v.insertAdjacentHTML("beforeend", mark("i-ok", !s.worked && firstLive(`c:${st.id}`)));   // VK-DRAW: the chip's tick draws once, on the verdict (a worked step's is still)
         li.append(v);                                                             // under the number + label line, at the body indent: the welcome row rhythm
         if (s.state === "done") li.insertAdjacentHTML("beforeend", okMark(!s.worked && firstLive(`h:${st.id}`)));   // flag off: the tick follows the value (hidden under ui-v7: the chip carries it)

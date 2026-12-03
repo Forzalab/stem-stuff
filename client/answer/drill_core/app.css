@@ -52,6 +52,7 @@
   --sheet: #14233a;
   --action: #5aa9ff; --action-ink: #031428; --action-fill: #102542; --action-on: #8cc2ff; --focus: var(--action);
   --correct: #4ee6af; --correct-ink: #01291b; --correct-press: #43be96; --correct-fill: #10261f; --correct-on: #bdead5; --correct-soft: #b4f7dc; --correct-rim: #029e72;
+  --mc-reveal: #465372;
   --wrong: #eb596e; --wrong-ink: #391418; --wrong-fill: #2a1a24; --wrong-on: #ffd1d3; --wrong-rim: #d14a5f;   /* --wrong-rim: only the typed box's 1px dashed edge; --wrong-fill / --correct-fill: soft (OKLCH chroma halved) */
   /* one warm family, hue 55-70, lightness is the role (PALETTE-v3 §1): help = Cluck, hints, bulb, send; reward = the HUD, floats, toast,
      bursts only (§4: never in a help surface, a CTA or a chip). --glow at alpha only. --help-deep never under text */
@@ -731,20 +732,7 @@ html:is(.cluck-ready, :has(:is(#wish, .rbox) .wchip, .cl-peek)) .q:not(:has(.opt
 html:has(#cluck:not([hidden])) .q :is(.ch, .ff, .part)::after { opacity: 0; visibility: hidden; }
 .q.closed .ff.ok { border-color: var(--correct); }
 .q.closed .ff input:disabled { -webkit-text-fill-color: currentColor; opacity: 1; }
-/* W104 Sleeping guard (app.js guard; mock-opus/104 v4 = layout + motion only, type and colour are the site's): a quiet row under a closed MC's choices.
-   Locked: a --muted padlock, words in --muted with the lead in --ink. The won row (hairline + "Avenged!" + feather burst) is removed. */
-.guard { position: relative; display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); padding-top: var(--s3); color: var(--muted); font-size: var(--t-sm); line-height: 1.4; pointer-events: none; }
-/* locked: the mock's frosted veil. The row rises over the lower choices; its ::before blurs what is behind it, faded in from the top by a mask. Next stays above it */
-.guard.lock { margin-top: calc(-1 * var(--s7)); padding: var(--s7) 0 0; isolation: isolate; }
-.guard.lock::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent, var(--page) 55%); -webkit-backdrop-filter: blur(var(--s2)); backdrop-filter: blur(var(--s2));
-  -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
-@media (prefers-reduced-transparency: reduce) { .guard.lock::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--page) 88%, transparent); } }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .guard.lock::before { background: color-mix(in srgb, var(--page) 88%, transparent); } }
 .q.closed .nx { z-index: 1; }
-.guard p { margin: 0; }
-.guard b { color: var(--ink); font-weight: var(--w-em); }
-.gd-lock { flex: none; order: -1; width: var(--s5); height: var(--s5); color: var(--muted); }
-.gd-lock .ico { width: 100%; height: 100%; }
 .how { margin: 0 0 var(--s2); color: var(--muted); font-size: var(--t-sm); line-height: 1.4; }
 .ptitle { margin: 0 0 var(--s3); color: var(--ink); font-size: var(--t-sm); font-weight: var(--w-em); line-height: 1.4; }   /* sugar: the question's title on top of the card (was the tip, docs/design/EASY.md) */
 /* a snack's changed numbers (chg.mjs, Tony Oct 5): an underline in the site yellow, no fill, so the text keeps its own contrast.
@@ -877,10 +865,10 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 /* Tony's todo 95 "ghost gap": the sheet open hides #wish (the duck chip under the closed question); the spent room would show as a blank band, so it goes
    with the chip, in the same move (Check itself still moves nothing: the chip holds the place until the sheet opens) */
 #q:has(+ #wish[hidden]) .preview.spent, html.side #q:has(+ #wish[data-box]) .preview.spent { display: none; }   /* V2: the permanent box keeps #wish unhidden (strip.js reads #wish.hidden for its chip); data-box = the box shows Cluck's text: the spent room folds as it did when #wish hid */
-/* T19 sugar reveal (r4 mock, palette §3 "sugar answer reveal"): out of tries in sugar shows the answer. mc: the right row is the green .opt.right
-   (+ .reveal: the answer, not the student's pick). Typed: this line, in the preview's room (a multi: the part's hint slot). The check and the word say it, never the hue alone */
+/* T19 sugar reveal (r4 mock, palette §3 "sugar answer reveal"): out of tries in sugar shows the answer. MC marks the missed answer
+   with .opt.right.reveal (neutral under ui-v7, see bento.css). Typed puts this line in the preview's room (a multi uses the part's hint slot). */
 .ansl { margin: 0; display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--ink); }
-.ansl .ico { flex: none; width: 1.25rem; height: 1.25rem; color: var(--correct); }   /* T23: the reveal's green = the right row's green */
+.ansl .ico { flex: none; width: 1.25rem; height: 1.25rem; color: var(--correct); }   /* T23: green glyph for the typed answer line */
 .rv-duck { flex: none; display: inline-flex; width: 1.25rem; height: 1.25rem; color: var(--help-deep); }   /* the shared reveal-line duck, dark variant (Tony Nov 3) */
 .rv-duck .ico, .ansl .rv-duck .ico { width: 100%; height: 100%; color: var(--help-deep); }
 .ansl b { color: var(--correct); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
