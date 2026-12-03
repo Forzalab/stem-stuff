@@ -1167,7 +1167,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .mcopy:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 /* the revealed answer's line sits in the preview's one-line room (overflow: hidden, W91); the copy's 44px tap area would be clipped to it, so the room shows
    its overflow while it holds the answer at full size (a scaled answer keeps the clip). The question is closed then: the box above is disabled */
-.preview:has(.ansl .mcopy):not(:has(> .pvi[style*="scale"])) { overflow: visible; }
+.preview:has(.ansl .mcopy):not(:has(> .pvi.scaled)) { overflow: visible; }
 .fd-sym { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .fd-sym li { display: grid; grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); }
 .fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); }
@@ -1285,23 +1285,39 @@ html.cl-open body { overflow: hidden; }
 html.fx-blur .glass { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 html.fx-dim .glass { background-color: color-mix(in srgb, var(--paper) 86%, transparent); }   /* nearly opaque --paper */
 html.cl-open .cl-dim { display: block; position: fixed; z-index: 44; inset: 0; }   /* a tap above the sheet closes it */
-/* the phone sheet drags (app.js clDrag, sheet.mjs; Tony's CHATBOX PICK r2): a grab handle on top, the header drags too; up = full screen with the corners
-   going square (--rr) and a hard dim (--da, plain alpha, never a blur) coming in behind; the body scrolls on its own */
+/* The phone sheet (cluck.js clDrag) is round at the dock and square at full. The grab and header move
+   the stand-in, and the body scrolls on its own. The scrim is a plain dim. */
 html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr);   /* MORE ROUND (V3 melt): 30px at the dock, 0 at full, in proportion to the drag (--pp: 0 dock, 1 full) */
   filter: drop-shadow(0 -6px 36px color-mix(in srgb, var(--glow) calc(9% * (1 - var(--pp, 0))), transparent)); }   /* a faint, wide orange haze above the top edge (Vision Pro glass: low alpha, soft), gone at full */
 html:not(.side) .cl::before { opacity: 1; }
-html:not(.side) .cl:is([data-state="dragging"], [data-state="moving"]) { filter: none; }   /* drag lag (Tony, Nov 12): the drop-shadow filter re-rasterized the whole sheet every frame; it comes back at rest */   /* the ember top light at 100% (was 60%) */
+/* The phone stand-in is painted at rest and only its transform moves. Its pixels already contain the blur. */
+.cl-standin { position: fixed; z-index: 45; bottom: 0; left: 6px; width: calc(100% - 12px);
+  border-radius: 16px 16px 0 0;
+  box-sizing: border-box; opacity: 0; pointer-events: none; transform-origin: center bottom; will-change: transform, opacity; }
+.cl-standin-notch { position: fixed; z-index: 46; top: 12px; left: 50%; pointer-events: none; opacity: 0; }
+html.side :is(.cl-standin, .cl-standin-notch) { display: none; }
+:is(.cl-standin, .cl-standin-notch).shown { opacity: 1; }
+html:not(.side) .cl.cl-covered { opacity: 0; }
+html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
+html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
+  filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: none; text-shadow: none !important;
+}
 html:not(.side) .cl-dim { background: var(--scrim); opacity: var(--da, .8); }   /* 80% at the dock, 96% at full: a hard dim, no blur */
 html:not(.side) .cl-grab { position: absolute; z-index: 3; top: 0; left: 50%; width: 128px; height: 44px; margin: 0 0 0 -64px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; }
-html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); opacity: .7; }
+html:not(.side) .cl-grab i, html:not(.side) .cl-standin-notch { width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); }
+html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; opacity: .7; }
+html:not(.side) .cl-standin-notch.shown { opacity: .7; }
 html:not(.side) .cl-grab:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; }
 html:not(.side) .cl-bar { padding-top: 30px; touch-action: none; cursor: grab; }   /* 22px lower: clears the 44px grab */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
+html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
 html.side .cl-grab { display: none; }
-html.cl-drag, html.cl-drag * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+html:not(.side) .cl[data-state="dragging"] { user-select: none; -webkit-user-select: none; }
+html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grabbing; }
 /* header H3a (Tony, Oct 13): 48px duck avatar, a solid green dot cut out of it by a 4px gap ring, the PEACH name at 21px, TUTOR, the X in a 10px squircle */
 .cl-bar { flex: none; display: flex; align-items: center; gap: var(--s3); width: auto; min-height: 68px; padding: var(--s2) var(--s2) var(--s2) var(--cl-in); }
 .cl-avw { position: relative; flex: none; width: 48px; height: 48px; }

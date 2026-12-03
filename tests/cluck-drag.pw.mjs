@@ -1,10 +1,8 @@
-// Drag lag (user, on a phone): dragging Cluck's phone sheet UP was laggy, DOWN was smooth. Cause: paint() set --cl-top every frame above
-// the dock, so the sheet's inset top changed and the browser laid the whole sheet out per frame. The fix lays the sheet out once at full
-// height and moves it with transform only; --cl-top is written at settle only. This spec (390x844) checks:
-// --cl-top never changes during a drag, the footer stays on the screen bottom mid-drag, a release up ends at full (top 0), and a small
-// pull down then release ends at the same top as before the drag. Own serve.py + a stub OpenRouter, like cluck-more.
+// Cluck's phone drag at 390x844. A prepared stand-in moves while the live sheet keeps its
+// dock layout. The up, grab-tap and small down paths still settle at the expected snap point.
+// Own serve.py + a stub OpenRouter, like cluck-more.
 //   node tests/cluck-drag.pw.mjs <port> [shots dir]
-import { launchBrowser } from "./pw-browser.mjs";
+import { BROWSER, launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
@@ -53,7 +51,7 @@ const VP = { width: 390, height: 844 };
 
 /* a wrong pick streams Cluck's reply; the idle duck's tap opens the phone sheet on it (as cluck-more) */
 async function openSheet() {
-  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
@@ -68,12 +66,15 @@ async function openSheet() {
   await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 4000 });   // the rise has settled
   await animSettled(page, "#cluck");
+  await page.waitForFunction(() => document.querySelector(".cl-standin")?.style.height, null, { timeout: 3000 });
   return page;
 }
 /* the sheet's numbers at rest or during a drag */
 const geo = page => page.evaluate(() => {
   const el = document.getElementById("cluck"), r = el.getBoundingClientRect(), f = el.querySelector(".cl-ft").getBoundingClientRect();
-  return { top: Math.round(r.top * 10) / 10, clTop: el.style.getPropertyValue("--cl-top"), state: el.dataset.state || "", ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight };
+  const still = document.querySelector(".cl-standin"), sr = still.getBoundingClientRect();
+  return { stillTop: sr.top, stillBottom: sr.bottom, stillTransform: still.style.transform,
+    top: Math.round(r.top * 10) / 10, clTop: el.style.getPropertyValue("--cl-top"), state: el.dataset.state || "", ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight };
 });
 /* every write to the sheet's style attribute, with the --cl-top it held before (MutationObserver oldValue) */
 const watchTop = page => page.evaluate(() => {
@@ -86,26 +87,48 @@ async function drag(page, dy) {
   const b = await page.locator("#cluck .cl-bar").boundingBox();
   const x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y); await page.mouse.down();
-  await page.mouse.move(x, y + dy / 2, { steps: 6 }); await page.mouse.move(x, y + dy, { steps: 12 });
+  await page.mouse.move(x, Math.max(5, y + dy / 2), { steps: 6 }); await page.mouse.move(x, Math.max(5, y + dy), { steps: 12 });
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // the drag's transform is painted
+  const notch = await page.evaluate(() => {
+    const n = document.querySelector('.cl-standin-notch'), s = document.querySelector('.cl-standin');
+    const ns = getComputedStyle(n), ss = getComputedStyle(s);
+    return { transform: n.style.transform, opacity: ns.opacity, top: n.getBoundingClientRect().top,
+      standinTop: s.getBoundingClientRect().top, paddingTop: ss.paddingTop, borderTop: ss.borderTopWidth };
+  });
+  assert.match(notch.transform, /^translateY\(/, 'notch moves without scaling: ' + JSON.stringify({ notch, errors: page.errs }));
+  assert.equal(notch.opacity, '0.7', 'notch is visible during drag');
+  assert.ok(Math.abs(notch.top - notch.standinTop - 12) < 1, 'notch follows the stand-in top');
+  assert.equal(notch.paddingTop, '0px', 'stand-in has no top strip');
+  assert.equal(notch.borderTop, '0px', 'stand-in has no top border');
   const during = await geo(page);
   const n = await page.evaluate(() => window.__ct.length);
+  await page.evaluate(() => {
+    document.addEventListener("pointerup", () => queueMicrotask(() => {
+      const el = document.getElementById("cluck"), dim = document.querySelector(".cl-dim");
+      window.__release = { top: document.querySelector(".cl-standin").getBoundingClientRect().top,
+        peek: parseFloat(el.style.getPropertyValue("--cl-top")), rr: parseFloat(el.style.getPropertyValue("--rr")),
+        pp: parseFloat(el.style.getPropertyValue("--pp")), da: parseFloat(dim.style.getPropertyValue("--da")) };
+    }), { once: true });
+  });
   await page.mouse.up();
+  const release = await page.evaluate(() => window.__release);
   const ctDuring = await page.evaluate(n => window.__ct.slice(0, n), n);
-  return { during, ctDuring };
+  return { during, ctDuring, release };
 }
 const settled = page => page.waitForFunction(() => { const s = document.getElementById("cluck").dataset.state; return s === "full" || s === "peek"; }, null, { timeout: 4000 });
 
-await step("drag up across the dock: --cl-top holds during the drag, footer stays on the screen bottom, release up ends at full", async () => {
+await step("drag up: the raster grows from the bottom, the live sheet holds still, and release ends at full", async () => {
   const page = await openSheet();
   const before = await geo(page);
   assert.equal(before.state, "peek", "docked at rest: " + JSON.stringify(before));
   await watchTop(page);
   const { ctDuring, during } = await drag(page, -420);
-  assert.ok(ctDuring.length > 0, "the drag wrote the sheet's style");
-  assert.deepEqual(ctDuring.filter(v => v !== before.clTop), [], `--cl-top changed during the drag (dock ${before.clTop}): ${JSON.stringify([...new Set(ctDuring)])}`);
-  assert.ok(Math.abs(during.ftBottom - during.innerH) < 1.5, `the footer stays on the screen bottom mid-drag: ${JSON.stringify(during)}`);
-  assert.ok(during.top < before.top - 100, `the sheet grew up mid-drag: ${before.top} -> ${during.top}`);
+  assert.deepEqual(ctDuring, [], "the drag leaves the live sheet style alone");
+  assert.equal(during.top, before.top, "the live sheet kept its dock geometry");
+  assert.equal(during.ftBottom, before.ftBottom, "the live footer kept its dock geometry");
+  assert.ok(Math.abs(during.stillBottom - during.innerH) < 1.5, "the raster stays anchored to the screen bottom");
+  assert.ok(during.stillTop < before.top - 100, "the raster grew up mid-drag");
+  assert.match(during.stillTransform, /scaleY/);
   await settled(page);
   const after = await geo(page);
   console.log("     up-release:", JSON.stringify({ dockTop: before.top, endTop: after.top, clTop: after.clTop, state: after.state }));
@@ -115,6 +138,25 @@ await step("drag up across the dock: --cl-top holds during the drag, footer stay
   assert.ok(Math.abs(after.ftBottom - after.innerH) < 1.5, "the footer sits on the bottom at full: " + JSON.stringify(after));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.screenshot({ path: join(SHOTS, "drag-up-full-390.png") });
+  await page.context().close();
+});
+
+await step("release applies the drag progress to the live sheet before settling", async () => {
+  const page = await openSheet();
+  await watchTop(page);
+  const { release } = await drag(page, -100);
+  const progress = Math.min(1, Math.max(0, 1 - release.top / release.peek));
+  assert.ok(progress > 0.05 && progress < 0.95, "release is between snap points: " + JSON.stringify(release));
+  assert.ok(Math.abs(release.pp - progress) < 0.01, "progress follows release position: " + JSON.stringify(release));
+  assert.ok(Math.abs(release.rr - 30 * (1 - progress)) < 0.3, "radius follows release position: " + JSON.stringify(release));
+  assert.ok(Math.abs(release.da - (0.8 + 0.16 * progress)) < 0.01, "dim follows release position: " + JSON.stringify(release));
+  await settled(page);
+  const after = await page.evaluate(() => ({ flat: document.getElementById("cluck").classList.contains("cl-flat"),
+    pp: parseFloat(document.getElementById("cluck").style.getPropertyValue("--pp")),
+    rr: parseFloat(document.getElementById("cluck").style.getPropertyValue("--rr")),
+    da: parseFloat(document.querySelector(".cl-dim").style.getPropertyValue("--da")) }));
+  assert.equal(after.flat, false, "glass returns after the crossfade");
+  assert.ok((after.pp === 0 && after.rr === 30 && after.da === 0.8) || (after.pp === 1 && after.rr === 0 && after.da === 0.96), "settle applies snap appearance: " + JSON.stringify(after));
   await page.context().close();
 });
 
