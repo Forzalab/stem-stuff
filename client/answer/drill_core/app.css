@@ -1287,7 +1287,8 @@ html.fx-dim .glass { background-color: color-mix(in srgb, var(--paper) 86%, tran
 html.cl-open .cl-dim { display: block; position: fixed; z-index: 44; inset: 0; }   /* a tap above the sheet closes it */
 /* The phone sheet (cluck.js clDrag) is round at the dock and square at full. The grab and header move
    the stand-in, and the body scrolls on its own. The scrim is a plain dim. */
-html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr); }
+html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr);   /* MORE ROUND (V3 melt): 30px at the dock, 0 at full, in proportion to the drag (--pp: 0 dock, 1 full) */
+  filter: drop-shadow(0 -6px 36px color-mix(in srgb, var(--glow) calc(9% * (1 - var(--pp, 0))), transparent)); }   /* a faint, wide orange haze above the top edge (Vision Pro glass: low alpha, soft), gone at full */
 html:not(.side) .cl::before { opacity: 1; }
 /* The phone stand-in is painted at rest and only its transform moves. Its pixels already contain the blur. */
 .cl-standin { position: fixed; z-index: 45; bottom: 0; left: 6px; width: calc(100% - 12px);
