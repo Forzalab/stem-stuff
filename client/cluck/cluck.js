@@ -661,7 +661,7 @@ function clBakeStandin(canvas, el, bd, box) {
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
-  let standin, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
+  let standin, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
   let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, p, t, drag;
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
   const cancelBake = () => {
@@ -679,6 +679,10 @@ function clDrag(el) {
       standin.className = "cl-standin";
       standin.setAttribute("aria-hidden", "true");
       el.before(standin);
+      notch = document.createElement("div");
+      notch.className = "cl-standin-notch";
+      notch.setAttribute("aria-hidden", "true");
+      el.before(notch);
     }
     clBakeStandin(standin, el, bd, box);
     bakedHeight = box.height; vh = box.bottom;
@@ -709,10 +713,15 @@ function clDrag(el) {
   bd.addEventListener("scroll", () => prepare(), { passive: true });
   addEventListener("resize", () => prepare());
 
-  const paint = () => { standin.style.transform = `scaleY(${(vh - pos) / bakedHeight})`; };
+  const paint = () => {
+    standin.style.transform = `scaleY(${(vh - pos) / bakedHeight})`;
+    notch.style.transform = `translateY(${pos}px)`;
+  };
   const cover = () => {
+    paint();
     el.classList.add("cl-flat", "cl-covered");
     standin.classList.add("shown");
+    notch.classList.add("shown");
   };
   const state = () => {
     el.dataset.state = full ? "full" : "peek";
@@ -728,6 +737,7 @@ function clDrag(el) {
   const atRest = () => {
     fade = null;
     standin?.classList.remove("shown");
+    notch?.classList.remove("shown");
     el.classList.remove("cl-flat");
     state();
     prepare(0);
@@ -766,6 +776,7 @@ function clDrag(el) {
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     standin?.classList.remove("shown");
+    notch?.classList.remove("shown");
     el.classList.remove("cl-flat", "cl-covered");
     el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
     grab.setAttribute("aria-label", "Expand Cluck to full screen");

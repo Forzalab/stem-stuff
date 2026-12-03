@@ -89,6 +89,17 @@ async function drag(page, dy) {
   await page.mouse.move(x, y); await page.mouse.down();
   await page.mouse.move(x, Math.max(5, y + dy / 2), { steps: 6 }); await page.mouse.move(x, Math.max(5, y + dy), { steps: 12 });
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // the drag's transform is painted
+  const notch = await page.evaluate(() => {
+    const n = document.querySelector('.cl-standin-notch'), s = document.querySelector('.cl-standin');
+    const ns = getComputedStyle(n), ss = getComputedStyle(s);
+    return { transform: n.style.transform, opacity: ns.opacity, top: n.getBoundingClientRect().top,
+      standinTop: s.getBoundingClientRect().top, paddingTop: ss.paddingTop, borderTop: ss.borderTopWidth };
+  });
+  assert.match(notch.transform, /^translateY\(/, 'notch moves without scaling: ' + JSON.stringify({ notch, errors: page.errs }));
+  assert.equal(notch.opacity, '0.7', 'notch is visible during drag');
+  assert.ok(Math.abs(notch.top - notch.standinTop - 12) < 1, 'notch follows the stand-in top');
+  assert.equal(notch.paddingTop, '0px', 'stand-in has no top strip');
+  assert.equal(notch.borderTop, '0px', 'stand-in has no top border');
   const during = await geo(page);
   const n = await page.evaluate(() => window.__ct.length);
   await page.mouse.up();

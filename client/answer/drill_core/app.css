@@ -1292,10 +1292,11 @@ html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-
 html:not(.side) .cl::before { opacity: 1; }
 /* The phone stand-in is painted at rest and only its transform moves. Its pixels already contain the blur. */
 .cl-standin { position: fixed; z-index: 45; bottom: 0; left: 6px; width: calc(100% - 12px);
-  padding-top: 2px; border-radius: 16px 16px 0 0;
-  box-sizing: border-box; background: var(--help-muted); opacity: 0; pointer-events: none; transform-origin: center bottom; will-change: transform, opacity; }
-html.side .cl-standin { display: none; }
-.cl-standin.shown { opacity: 1; }
+  border-radius: 16px 16px 0 0;
+  box-sizing: border-box; opacity: 0; pointer-events: none; transform-origin: center bottom; will-change: transform, opacity; }
+.cl-standin-notch { position: fixed; z-index: 46; top: 12px; left: 50%; pointer-events: none; opacity: 0; }
+html.side :is(.cl-standin, .cl-standin-notch) { display: none; }
+:is(.cl-standin, .cl-standin-notch).shown { opacity: 1; }
 html:not(.side) .cl.cl-covered { opacity: 0; }
 html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
 html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
@@ -1304,7 +1305,9 @@ html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before
 }
 html:not(.side) .cl-dim { background: var(--scrim); opacity: var(--da, .8); }   /* 80% at the dock, 96% at full: a hard dim, no blur */
 html:not(.side) .cl-grab { position: absolute; z-index: 3; top: 0; left: 50%; width: 128px; height: 44px; margin: 0 0 0 -64px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; }
-html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); opacity: .7; }
+html:not(.side) .cl-grab i, html:not(.side) .cl-standin-notch { width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); }
+html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; opacity: .7; }
+html:not(.side) .cl-standin-notch.shown { opacity: .7; }
 html:not(.side) .cl-grab:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; }
 html:not(.side) .cl-bar { padding-top: 30px; touch-action: none; cursor: grab; }   /* 22px lower: clears the 44px grab */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
