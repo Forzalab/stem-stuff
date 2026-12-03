@@ -1796,6 +1796,7 @@ function pvFit(pv) {
   w.style.transform = "";
   const line = parseFloat(getComputedStyle(pv).minHeight) || 0, cap = 3 * line, nat = w.getBoundingClientRect().height;
   let need = nat;
+  w.classList.toggle("scaled", cap > 0 && nat > cap);
   if (cap && nat > cap) { w.style.transform = `scale(${cap / nat})`; need = cap; }
   const room = pv._room || line;                             // unlocked, the box is the reserved line (its height: auto already grew with the new math)
   if (need <= room + 0.5) return;
