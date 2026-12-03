@@ -82,8 +82,8 @@ for (const [w, code, what, state] of CASES.filter(c => !process.env.ONLY || c[1]
     const g = await gaps(code, w, state), inner = [...g.rows, ...g.col, ...(g.cap == null ? [] : [g.cap])];
     console.log(`      C ${f(g.C)} | rows ${g.rows.map(f).join(",")} | cols ${g.col.map(f).join(",")} | cap ${f(g.cap)} | D ${f(g.D)} | root ${g.root}`);
     if (state === "right" && g.v) { console.log("      verdict", JSON.stringify(g.v));
-      assert.equal(g.v.bg, g.v.sel, "the right answer wears the SELECTED fill (--action-fill), got " + g.v.bg);
-      assert.notEqual(g.v.tick, g.v.green, "the verdict tick must be neutral, not --correct green");
+      assert.equal(g.v.bg, "rgb(12, 44, 34)", "a correct pick wears green-900, got " + g.v.bg);
+      assert.equal(g.v.tick, g.v.green, "a correct pick has a green verdict tick");
       if (g.v.dim != null) assert.ok(g.v.dim < 1, "the other options must be dimmed (inactive) once the verdict is in"); }
     assert.ok(uniq(inner) <= 0.5, "tile gaps differ (col gutter vs row gaps), px: " + JSON.stringify({ rows: g.rows, col: g.col }));
     if (g.D != null) assert.ok(Math.abs(g.C - g.D) <= 0.5, `C (card -> answers) ${f(g.C)} != D (answers -> feedback) ${f(g.D)}`);
