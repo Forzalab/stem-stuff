@@ -877,10 +877,10 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 /* Tony's todo 95 "ghost gap": the sheet open hides #wish (the duck chip under the closed question); the spent room would show as a blank band, so it goes
    with the chip, in the same move (Check itself still moves nothing: the chip holds the place until the sheet opens) */
 #q:has(+ #wish[hidden]) .preview.spent, html.side #q:has(+ #wish[data-box]) .preview.spent { display: none; }   /* V2: the permanent box keeps #wish unhidden (strip.js reads #wish.hidden for its chip); data-box = the box shows Cluck's text: the spent room folds as it did when #wish hid */
-/* T19 sugar reveal (r4 mock, palette §3 "sugar answer reveal"): out of tries in sugar shows the answer. mc: the right row is the green .opt.right
-   (+ .reveal: the answer, not the student's pick). Typed: this line, in the preview's room (a multi: the part's hint slot). The check and the word say it, never the hue alone */
+/* T19 sugar reveal (r4 mock, palette §3 "sugar answer reveal"): out of tries in sugar shows the answer. MC marks the missed answer
+   with .opt.right.reveal (neutral under ui-v7, see bento.css). Typed puts this line in the preview's room (a multi uses the part's hint slot). */
 .ansl { margin: 0; display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--ink); }
-.ansl .ico { flex: none; width: 1.25rem; height: 1.25rem; color: var(--correct); }   /* T23: the reveal's green = the right row's green */
+.ansl .ico { flex: none; width: 1.25rem; height: 1.25rem; color: var(--correct); }   /* T23: green glyph for the typed answer line */
 .rv-duck { flex: none; display: inline-flex; width: 1.25rem; height: 1.25rem; color: var(--help-deep); }   /* the shared reveal-line duck, dark variant (Tony Nov 3) */
 .rv-duck .ico, .ansl .rv-duck .ico { width: 100%; height: 100%; color: var(--help-deep); }
 .ansl b { color: var(--correct); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

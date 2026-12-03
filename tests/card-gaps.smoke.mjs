@@ -61,9 +61,10 @@ async function gaps(code, w, state) {
     for (let i = 1; i < rows.length; i++) out.rows.push(rows[i].top - rows[i - 1].bottom);
     for (const r of rows) { r.items.sort((a, b) => a.left - b.left); for (let i = 1; i < r.items.length; i++) out.col.push(r.items[i].left - r.items[i - 1].right); }
     const last = rows[rows.length - 1].bottom, under = [...document.querySelectorAll("#q .chk .cluck, #q .chk .send, #q .chk .nx, #q #mcGo, #fb")].filter(vis).map(R).filter(r => r.top >= last - 1).sort((a, b) => a.top - b.top)[0];
-    const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;background:var(--action-fill);color:var(--correct)"; document.body.appendChild(pr);
-    const ok = document.querySelector("#q .opt:is(.right, .kept, .reveal)"), dim = [...document.querySelectorAll("#q .ch")].find(e => !e.querySelector(".opt:is(.right, .kept, .reveal, .wrong, [aria-checked=true])"));
-    out.v = ok ? { bg: getComputedStyle(ok).backgroundColor, sel: getComputedStyle(pr).backgroundColor, green: getComputedStyle(pr).color, tick: ok.querySelector(".vg, .badge") ? getComputedStyle(ok.closest(".ch").querySelector(".vg") || ok.querySelector(".badge")).color : null, dim: dim ? +getComputedStyle(dim.querySelector(".opt")).opacity : null } : null; pr.remove();
+    const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;color:var(--correct)"; document.body.appendChild(pr);
+    const ok = document.querySelector("#q .opt:is(.right, .kept):not(.reveal)"), dim = [...document.querySelectorAll("#q .ch")].find(e => !e.querySelector(".opt:is(.right, .kept, .reveal, .wrong, [aria-checked=true])"));
+    const tick = ok && (ok.querySelector(".vg") || ok.querySelector(".badge"));
+    out.v = ok ? { bg: getComputedStyle(ok).backgroundColor, green: getComputedStyle(pr).color, tick: tick ? getComputedStyle(tick).color : null, dim: dim ? +getComputedStyle(dim.querySelector(".opt")).opacity : null } : null; pr.remove();
     out.D = under ? under.top - last : null; out.root = parseFloat(getComputedStyle(document.documentElement).fontSize);
     return out;
   });
@@ -81,9 +82,10 @@ for (const [w, code, what, state] of CASES.filter(c => !process.env.ONLY || c[1]
   await step(`${w}px ${what} ${state}: related gaps equal, distant groups larger`, async () => {
     const g = await gaps(code, w, state), inner = [...g.rows, ...g.col, ...(g.cap == null ? [] : [g.cap])];
     console.log(`      C ${f(g.C)} | rows ${g.rows.map(f).join(",")} | cols ${g.col.map(f).join(",")} | cap ${f(g.cap)} | D ${f(g.D)} | root ${g.root}`);
-    if (state === "right" && g.v) { console.log("      verdict", JSON.stringify(g.v));
-      assert.equal(g.v.bg, "rgb(12, 44, 34)", "a correct pick wears green-900, got " + g.v.bg);
-      assert.equal(g.v.tick, g.v.green, "a correct pick has a green verdict tick");
+    if (state === "right") { console.log("      verdict", JSON.stringify(g.v));
+      assert.ok(g.v, "the correct pick should be marked");
+      assert.equal(g.v.bg, "rgb(12, 44, 34)", "the correct pick wears the green-900 fill");
+      assert.equal(g.v.tick, g.v.green, "the correct pick's tick uses --correct green");
       if (g.v.dim != null) assert.ok(g.v.dim < 1, "the other options must be dimmed (inactive) once the verdict is in"); }
     assert.ok(uniq(inner) <= 0.5, "tile gaps differ (col gutter vs row gaps), px: " + JSON.stringify({ rows: g.rows, col: g.col }));
     if (g.D != null) assert.ok(Math.abs(g.C - g.D) <= 0.5, `C (card -> answers) ${f(g.C)} != D (answers -> feedback) ${f(g.D)}`);

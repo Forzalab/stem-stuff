@@ -2435,7 +2435,7 @@ addEventListener("keydown", e => {
 });
 /* ---------- T19 SUGAR REVEAL (Tony, Oct 12): out of tries in sugar shows the right answer ----------
    The server sends `correct` only with the lockout and only in sugar (serve.py answer_of; a reload gets it from /state).
-   mc: the right row turns green with a check (class right + reveal), the picked wrong rows stay struck with their x.
+   mc: the missed answer gets a check (class right + reveal, neutral under ui-v7), and wrong picks stay struck with their x.
    Typed: an "Answer 2.02" line in the preview's room (a multi: the part's hint slot). Cluck's why is the wish already
    streaming for the wrong try (/explain). A reveal pays no XP and stays a miss (rewardTry). Diet never has r.correct. */
 function reveal(r, part) {
