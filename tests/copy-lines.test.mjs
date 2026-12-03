@@ -12,8 +12,8 @@ vm.runInNewContext(read("../client/resources/texts/pops.js"), w);
 const R = JSON.parse(JSON.stringify(w.__stemRepairLines)), POPS = JSON.parse(JSON.stringify(w.__stemPopLines));   // out of the vm realm
 const SAD = "(╥﹏╥)", ENC = "(ง •̀_•́)ง";   // builder-picked kaomoji for #36 [[sad/encouraging kaomoji]], Tony OK'd Oct 26
 
-test("repair open (#36): one line for one fault or many; *waddles over* is the italic aside", () => {
-  assert.equal(R.intro.repair, "*waddles over* Let's fix this together—QUACKK!");
+test("repair open: one short line for one fault or many", () => {
+  assert.equal(R.intro.repair, "Quack, let's fix it!");
 });
 test("repair miss + later (#36)", () => {
   assert.equal(R.miss, "Whoops! Let's try again.");
@@ -47,7 +47,7 @@ test("every key an older repair.js reads stays a string", () => {
 });
 test("unchanged lines stay", () => {
   assert.deepEqual([R.intro.fallback, R.intro.alt, R.intro.welcome, R.why, R.check, R.next, R.skip],
-    ["QUACK. Let's walk it through, one step at a time.", "QUACK. Let's waddle a different path!", "Ready to waddle through this one?",
+    ["Quack, one step at a time.", "Quack, try another path!", "Ready to waddle?",
      "Why is that?", "Check", "Next", "Skip for now"]);
 });
 test("signs pop (vet-pop-signs): Tony's words, the existing kaomoji in his slot", () => {
