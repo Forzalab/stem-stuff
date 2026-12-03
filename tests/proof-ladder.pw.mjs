@@ -89,7 +89,7 @@ try {
     assert.equal(await page.$$eval("#rpHost .rp-step .rp-in", x => x.map(i => i.value).join("")), "", "an input came pre-filled");
     assert.equal(await page.$$eval("#rpHost .rp-ok, #rpHost .rp-val", x => x.length), 0, "a step shows done");
     assert.ok(!reqs.some(r => r.startsWith("GET /repair/")), "GET /repair sent for a generated ladder");
-    assert.match(await page.textContent("#rpHost .rp-line"), /fix it one step at a time/i);
+    assert.match(await page.textContent("#rpHost .rp-line"), /quack, let's prove it/i);
     assert.ok(wire.some(b => /"gen":\s*true/.test(b)), "the reply carried no gen ladder: " + JSON.stringify(wire).slice(0, 300));
     assert.deepEqual(await leaks(page, wire), []);
     assert.deepEqual(errs, []);
