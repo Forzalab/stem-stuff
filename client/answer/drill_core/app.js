@@ -162,7 +162,7 @@ const IB1_V = {
 // feel-better: a press on the rim of a typed box (the input is 54 tall inside a 60px field, 17.5px side pad) still focuses its input
 document.addEventListener("pointerdown", e => { const f = e.target instanceof Element && e.target.matches("html.ui-v7 #q .ff:not(.proof, .rbox)") ? e.target : null, i = f && f.querySelector("input.ans:not(:disabled)"); if (i) { e.preventDefault(); i.focus(); } });
 /* SHIPPED KEY (Tony Nov 26): every Check / Next is ONE <svg viewBox="0 0 24 24"><path> and the CSS owns its `d`
-   (verdict-v7.css §key) so arrow -> spin -> cross/tick -> arrow interpolates on the same command list. The d attribute
+   (verdict-v7.css §key) so arrow -> spin -> arrow/tick -> arrow interpolates on the same command list. The d attribute
    below is the no-CSS-d fallback (Safari): keyGlyph() rewrites it per stage. */
 const KEY_D = {
   arrow: "M5 12 L8.5 12 L12 12 L15.5 12 L19 12 M13 6 L16 9 L19 12 L16 15 L13 18",
@@ -183,8 +183,8 @@ function keyReset(b) {
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
-/* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to cross / tick, hold 600 ms,
-   then morph back to the arrow in 200 ms. Wrong ends dim + inert (the retry re-arms on the next edit); right ends
+/* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to the disabled arrow / tick, hold 600 ms,
+   then morph back to the arrow in 200 ms. Wrong waits inert (the retry re-arms on the next edit); right ends
    as the normal --chip / --ink Next. Reduced motion: colours + shapes switch at once, no rotation. */
 function keyVerdict(b, v, src) {
   if (!b || !root.classList.contains("ui-v7") || painting || !v) return;
@@ -193,6 +193,7 @@ function keyVerdict(b, v, src) {
   if (fs) { const k = keyAngle(src || b); if (k != null) { a = k; spinning = true; } else if (src && typeof src._kA === "number") { a = src._kA; spinning = true; } }
   clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-wait", "k-ok", "k-bad", "k-exit");
+  if (v === "bad") b.disabled = true;
   const swap = () => { if (!KEY_CSS_D) { b.classList.add("k-swap"); clearTimeout(b._kSpin); b._kSpin = setTimeout(() => b.classList.remove("k-swap"), 220); } };
   /* grading is removed one task after feedback(): stage after it, so the busy rules never fight the verdict */
   setTimeout(() => {
@@ -204,18 +205,18 @@ function keyVerdict(b, v, src) {
     }
     b.classList.remove("k-spin");
     b.classList.add(v === "ok" ? "k-ok" : "k-bad");
-    keyGlyph(b, v === "ok" ? "tick" : "cross");
+    keyGlyph(b, v === "ok" ? "tick" : "arrow");
     swap();
   }, 0);
   b._kHold = setTimeout(() => {
     b.classList.remove("k-ok", "k-bad", "k-stop");
+    if (v === "bad") b.classList.add("k-wait");
     keyGlyph(b, "arrow");
     swap();
   }, 600);
   b._kDone = setTimeout(() => {
     if (v !== "bad") return;
     b.classList.add("k-wait");
-    if (!b.classList.contains("nx")) { b.disabled = true; }
   }, 800);
 }
 function keyBusy() {   // the no-CSS-d fallback: the arrow becomes the spinner while grading
@@ -2390,7 +2391,7 @@ function cueNext() {
   send.after(nx);
   const last = S && S.tries.at(-1), v = last && (last.v === "correct" ? "ok" : last.v === "wrong" || last.v === "locked" ? "bad" : "");
   if (v) {
-    if (painting) { if (v === "bad") nx.classList.add("k-wait"); }
+    if (painting) { if (v === "bad") { nx.classList.add("k-wait"); nx.disabled = true; } }
     else {
       /* the Next takes the Check's slot mid-spin: paint it as the frozen spinner once, so its d / rotate transition starts from there (seamless) */
       const ka = keyAngle(send), a = ka != null ? ka : (typeof send._kA === "number" ? send._kA : 0), s = keySvg(nx);

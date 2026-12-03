@@ -1,7 +1,7 @@
 // VERDICT-MORPH smoke (SHIPPED KEY, Tony Nov 26): under html.ui-v7 every family's Check / Next is ONE key. Its one
-// <svg><path> morphs arrow -> spin (grading, spinning) -> cross / tick (120ms, spin frozen on the next 180deg) ->
-// HOLD 600ms -> EXIT 200ms back to the arrow: right ends --chip / --ink (Next), wrong ends .35 (retry Check inert,
-// Next still clickable). No .vm-ico, no 1150ms flood timeline. Flag off is untouched.
+// <svg><path> morphs arrow -> spin (grading, spinning) -> disabled arrow / tick (120ms, spin frozen on the next 180deg) ->
+// HOLD 600ms -> EXIT 200ms back to the arrow: right ends --chip / --ink (Next), wrong ends grey (retry Check inert,
+// lockout Next inert). No .vm-ico, no 1150ms flood timeline. Flag off is untouched.
 // Phone 390x844, diet cookies, own serve.py:  node tests/verdict-morph.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -110,18 +110,19 @@ try {
     await ctx.close();
   });
 
-  await step("typed wrong (retry open): cross on the Check, then the dim arrow until the next edit", async () => {
+  await step("typed wrong (retry open): disabled arrow until the next edit", async () => {
     const { ctx, page } = await open("PROBE_TY1", true, 700);
     await page.fill("#q #ans", "5"); await page.click("#ansGo");
     await page.waitForSelector("#ansGo.k-bad", { timeout: 5000 });
-    await settled(page, "#ansGo", "M7 7");
+    await settled(page, "#ansGo", ARROW);
     const cross = await look(page, "#ansGo");
-    assert.equal(cross.start, "M7 7", "the cross: " + JSON.stringify(cross));
-    assert.equal(cross.bg, "rgb(42, 26, 36)", "wrong: --wrong-fill face: " + cross.bg);
+    assert.equal(cross.start, ARROW, "the disabled arrow: " + JSON.stringify(cross));
+    assert.equal(cross.bg, "rgb(40, 51, 82)", "wrong: resting face: " + cross.bg);
     await settled(page, "#ansGo", ARROW);
     const dim = await look(page, "#ansGo");
+    if (process.env.KEY_SHOTS) await page.screenshot({ path: join(ROOT, ".ref/out/390-key-typed-wrong.png") });
     assert.equal(dim.start, ARROW, "exit: the arrow is back: " + dim.start);
-    assert.equal(dim.op, 0.35, "wrong: the retry key waits at .35: " + dim.op);
+    assert.equal(dim.op, 1, "wrong: the retry key keeps its resting face: " + dim.op);
     assert.equal(dim.off, true, "wrong: the retry key is inert until the edit");
     await page.fill("#q #ans", "4");
     await page.waitForFunction(() => { const k = document.querySelector("#ansGo"); return !k.disabled && +getComputedStyle(k).opacity >= .999; }, null, { timeout: 3000 });
@@ -143,22 +144,42 @@ try {
     await ctx.close();
   });
 
-  await step("MC wrong: the .chk key crosses, then waits dim with the arrow for the next pick", async () => {
+  await step("MC wrong: the .chk key waits with a disabled arrow for the next pick", async () => {
     const { ctx, page } = await open("PROBE_MC1", true, 700);
     await page.click('#q .opt[data-id="b"]'); await page.click("#mcGo");
     await page.waitForSelector("#mcGo.k-bad", { timeout: 5000 });
-    await settled(page, "#mcGo", "M7 7");
+    await settled(page, "#mcGo", ARROW);
     const cross = await look(page, "#mcGo");
-    assert.equal(cross.start, "M7 7", "MC wrong: the cross: " + JSON.stringify(cross));
-    assert.equal(cross.bg, "rgb(42, 26, 36)", "MC wrong: --wrong-fill: " + cross.bg);
+    assert.equal(cross.start, ARROW, "MC wrong: the disabled arrow: " + JSON.stringify(cross));
+    assert.equal(cross.bg, "rgb(40, 51, 82)", "MC wrong: resting face: " + cross.bg);
     await settled(page, "#mcGo", ARROW);
     const dim = await look(page, "#mcGo");
-    assert.equal(dim.start, ARROW); assert.equal(dim.op, 0.35);
+    if (process.env.KEY_SHOTS) await page.screenshot({ path: join(ROOT, ".ref/out/390-key-wrong-pick.png") });
+    assert.equal(dim.start, ARROW); assert.equal(dim.op, 1);
     assert.equal(dim.off, true, "MC wrong: inert until another pick");
     await ctx.close();
   });
 
-  await step("pick-all wrong: the .chk key spins, crosses, then waits dim with the arrow for the edit", async () => {
+  await step("MC lockout: reveal is neutral and Next is inert during the disabled verdict", async () => {
+    const { ctx, page } = await open("PROBE_MC1");
+    await ctx.addCookies([{ name: "stem-mode", value: "sugar", url: BASE }]);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "PROBE_MC1" && !document.querySelector("#freeze").hidden);
+    await page.route("**/check", r => r.fulfill({ json: { verdict: "wrong", triesLeft: 0, correct: "a" } }));
+    await page.click('#q .opt[data-id="b"]'); await page.click("#mcGo");
+    await page.waitForSelector("#q .nx.k-bad");
+    const key = await look(page, "#q .nx");
+    assert.equal(key.off, true, "Next is disabled during the verdict");
+    await page.waitForSelector("#q .opt.reveal");
+    await page.waitForTimeout(1000);
+    const reveal = await page.$eval("#q .opt.reveal", el => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
+    assert.deepEqual(reveal, { bg: "rgb(102, 102, 102)", color: "rgb(255, 255, 255)" });
+    assert.equal((await look(page, "#q .nx")).off, true, "Next stays disabled after lockout");
+    if (process.env.KEY_SHOTS) await page.screenshot({ path: join(ROOT, ".ref/out/390-key-lockout.png") });
+    await ctx.close();
+  });
+
+  await step("pick-all wrong: the .chk key spins, then waits with a disabled arrow for the edit", async () => {
     const { ctx, page } = await open("PROBE_ALL", true, 700);
     await page.click('#q .opt[data-id="a"]'); await page.click("#mcGo");
     await page.waitForFunction(() => document.documentElement.classList.contains("grading"), null, { timeout: 4000 });
@@ -168,12 +189,12 @@ try {
     assert.equal(busy.start, "M12 4.5", "pick-all busy: the spinner glyph: " + busy.start);
     assert.equal(busy.op, 1, "pick-all busy: face full: " + busy.op);
     await page.waitForSelector("#mcGo.k-bad", { timeout: 5000 });
-    await settled(page, "#mcGo", "M7 7");
+    await settled(page, "#mcGo", ARROW);
     const cross = await look(page, "#mcGo");
-    assert.equal(cross.start, "M7 7");
+    assert.equal(cross.start, ARROW);
     await settled(page, "#mcGo", ARROW);
     const dim = await look(page, "#mcGo");
-    assert.equal(dim.start, ARROW); assert.equal(dim.op, 0.35, "wrong pick-all: .35");
+    assert.equal(dim.start, ARROW); assert.equal(dim.op, 1, "wrong pick-all: resting face");
     assert.equal(dim.off, true, "wrong pick-all: the retry Check is inert until the edit");
     await page.click('#q .opt[data-id="c"]');
     await page.waitForFunction(() => { const k = document.querySelector("#mcGo"); return !k.disabled && +getComputedStyle(k).opacity >= .999; }, null, { timeout: 3000 });
@@ -194,7 +215,7 @@ try {
     await ctx.close();
   });
 
-  await step("multi wrong: the part key spins, crosses, then waits dim for the edit", async () => {
+  await step("multi wrong: the part key spins, then waits with a disabled arrow for the edit", async () => {
     const { ctx, page } = await open("PROBE_MU1", true, 700);
     await page.fill('#q .part[data-i="0"] .ans', "5");
     await page.press('#q .part[data-i="0"] .ans', "Enter");
@@ -205,12 +226,12 @@ try {
     assert.equal(busy.start, "M12 4.5", "multi busy: the spinner glyph: " + busy.start);
     assert.equal(busy.op, 1, "multi busy: face full: " + busy.op);
     await page.waitForSelector('#q .part[data-i="0"] .send.k-bad', { timeout: 5000 });
-    await settled(page, '#q .part[data-i="0"] .send', "M7 7");
+    await settled(page, '#q .part[data-i="0"] .send', ARROW);
     const cross = await look(page, '#q .part[data-i="0"] .send');
-    assert.equal(cross.start, "M7 7", "multi wrong: the cross: " + JSON.stringify(cross));
+    assert.equal(cross.start, ARROW, "multi wrong: the disabled arrow: " + JSON.stringify(cross));
     await settled(page, '#q .part[data-i="0"] .send', ARROW);
     const dim = await look(page, '#q .part[data-i="0"] .send');
-    assert.equal(dim.start, ARROW); assert.equal(dim.op, 0.35, "multi wrong: the retry key waits at .35");
+    assert.equal(dim.start, ARROW); assert.equal(dim.op, 1, "multi wrong: resting face");
     assert.equal(dim.off, true, "multi wrong: inert until the edit");
     await ctx.close();
   });

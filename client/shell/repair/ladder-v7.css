@@ -113,7 +113,7 @@ html.ui-v7 .rp .rp-val { background: var(--mc-right); color: var(--correct-on); 
 html.ui-v7 .rp .rp-wrong { background: var(--mc-wrong); color: var(--wrong-on); margin-left: 0; }
 html.ui-v7 .rp :is(.rp-val, .rp-wrong) .rp-vg { margin: 0; }
 html.ui-v7 .rp .rp-step[data-state] .rp-val { color: var(--correct-on); }
-html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--chip); color: var(--ink); }
+html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--mc-reveal); color: var(--mc-reveal-ink); }
 
 /* LADDER-FIELD (Tony Nov 26: "move the unit text into the box, SAME STYLE as the input box and the multi box too"): the number step's field IS the typed answer box (strip.css IB-1 / SINK,
    read-only here; its tokens are scoped to #q .ff so the same three formulas are restated): 60px sink well, soft --line 40% 1.5px edge, 18px squircle, padding 0 17.5, gap 8, baseline row;
