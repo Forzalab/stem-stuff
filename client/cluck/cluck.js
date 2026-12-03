@@ -627,8 +627,6 @@ function clBakeStandin(canvas, el, bd, box) {
   const ink = src.getContext("2d"), out = canvas.getContext("2d");
   if (!ink || !out) return;
   const style = getComputedStyle(el), body = bd.getBoundingClientRect();
-  ink.fillStyle = style.backgroundColor;
-  ink.fillRect(0, 0, src.width, src.height);
   ink.scale(ratio, ratio);
   const fill = (r, color, clip, inset = 0) => {
     const top = Math.max(r.top + inset, clip.top), bottom = Math.min(r.bottom - inset, clip.bottom);
@@ -639,6 +637,7 @@ function clBakeStandin(canvas, el, bd, box) {
   for (const part of el.querySelectorAll(".cl-av, .cl-x, .tag, .me, .cl-starter, .wfig, .wv, .ask, .done-row")) {
     fill(part.getBoundingClientRect(), style.getPropertyValue("--ai-tint"), bd.contains(part) ? body : box);
   }
+  ink.globalAlpha = 0.55;
   const range = document.createRange();
   const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
     acceptNode: n => n.data.trim() && !n.parentElement.closest(".g-copy, .sr-only, svg, [hidden]")
@@ -647,12 +646,20 @@ function clBakeStandin(canvas, el, bd, box) {
   for (let n; (n = text.nextNode());) {
     range.selectNodeContents(n);
     const clip = bd.contains(n) ? body : box;
-    for (const rect of range.getClientRects()) fill(rect, style.color, clip, rect.height * 0.27);
+    for (const rect of range.getClientRects()) fill(rect, style.getPropertyValue("--ai-text"), clip, rect.height * 0.27);
   }
-  out.fillStyle = style.backgroundColor;
+  out.fillStyle = style.getPropertyValue("--help-sheet").trim();
   out.fillRect(0, 0, canvas.width, canvas.height);
-  out.globalAlpha = 0.8;
-  out.filter = "blur(4.3px) brightness(.45) saturate(.9)";
+  const emberHeight = Math.min(220 * ratio, canvas.height);
+  out.save();
+  out.scale(canvas.width * 0.9, emberHeight);
+  const ember = out.createRadialGradient(0.5 / 0.9, -0.3, 0, 0.5 / 0.9, -0.3, 1);
+  ember.addColorStop(0, style.getPropertyValue("--ai-glow").trim());
+  ember.addColorStop(0.7, "transparent");
+  out.fillStyle = ember;
+  out.fillRect(0, 0, 1 / 0.9, 1);
+  out.restore();
+  out.filter = "blur(4.3px)";
   out.drawImage(src, 0, 0);
 }
 
@@ -661,8 +668,9 @@ function clBakeStandin(canvas, el, bd, box) {
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
-  let standin, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
-  let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, p, t, drag;
+  let standin, skirt, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
+  let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, rise, dimRise, finishRise, p, t, drag;
+  let rasterTop = 0;
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
   const cancelBake = () => {
     clearTimeout(bake);
@@ -676,9 +684,13 @@ function clDrag(el) {
     if (!box.height || !box.width) return;
     if (!standin) {
       standin = document.createElement("canvas");
-      standin.className = "cl-standin";
+      standin.className = "cl-standin ai-skin";
       standin.setAttribute("aria-hidden", "true");
       el.before(standin);
+      skirt = document.createElement("div");
+      skirt.className = "cl-standin-skirt";
+      skirt.setAttribute("aria-hidden", "true");
+      el.before(skirt);
       notch = document.createElement("div");
       notch.className = "cl-standin-notch";
       notch.setAttribute("aria-hidden", "true");
@@ -686,6 +698,8 @@ function clDrag(el) {
     }
     clBakeStandin(standin, el, bd, box);
     bakedHeight = box.height; vh = box.bottom;
+    rasterTop = box.top;
+    standin.style.top = rasterTop + "px";
     standin.style.height = bakedHeight + "px";
     standin.style.transform = "";
     // Give the newly opened sheet its first paint before restoring the glass.
@@ -714,13 +728,15 @@ function clDrag(el) {
   addEventListener("resize", () => prepare());
 
   const paint = () => {
-    standin.style.transform = `scaleY(${(vh - pos) / bakedHeight})`;
+    standin.style.transform = `translateY(${pos - rasterTop}px)`;
+    skirt.style.transform = `translateY(${pos + bakedHeight}px)`;
     notch.style.transform = `translateY(${pos}px)`;
   };
   const cover = () => {
     paint();
     el.classList.add("cl-flat", "cl-covered");
     standin.classList.add("shown");
+    skirt.classList.add("shown");
     notch.classList.add("shown");
   };
   const state = () => {
@@ -740,6 +756,7 @@ function clDrag(el) {
   const atRest = () => {
     fade = null;
     standin?.classList.remove("shown");
+    skirt?.classList.remove("shown");
     notch?.classList.remove("shown");
     el.classList.remove("cl-flat");
     state();
@@ -774,11 +791,13 @@ function clDrag(el) {
   cl.sheetReset = () => {
     cancelAnimationFrame(raf); cancelAnimationFrame(glassFrame); cancelBake();
     fade?.cancel(); fade = null;
+    rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
     const pointer = p;
     p = t = drag = null; raf = 0; full = false; bakedHeight = 0;
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     standin?.classList.remove("shown");
+    skirt?.classList.remove("shown");
     notch?.classList.remove("shown");
     el.classList.remove("cl-flat", "cl-covered");
     el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
@@ -788,17 +807,20 @@ function clDrag(el) {
     if (!phone()) return;
     el.classList.add("cl-flat");
     el.dataset.state = "moving";
-    // Paint the flat, stationary sheet first. Glass and the drag raster are prepared at rest.
-    raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
-        clMore(true);
-        bridge.layoutFreeze();
-        state();
-        prepare(0);
-      });
-    });
+    const finish = () => {
+      rise = dimRise = finishRise = null;
+      peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
+      clMore(true);
+      bridge.layoutFreeze();
+      state();
+      prepare(0);
+    };
+    if (bridge.reduceMQ.matches) { finish(); return; }
+    rise = el.animate([{ transform: "translateY(100%)" }, { transform: "none" }],
+      { duration: 320, easing: "cubic-bezier(.05,.7,.1,1)" });
+    dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: 200 });
+    finishRise = finish;
+    rise.onfinish = finish;
   };
   cl.sheetOut = () => {
     if (!resting() || !bakedHeight) { clClose(); return; }
@@ -826,7 +848,14 @@ function clDrag(el) {
     go(to, v);
   };
   const toggle = () => { if (resting() && bakedHeight) go(full ? peek : 0); };
+  const interruptRise = () => {
+    if (!rise) return;
+    rise.cancel(); dimRise?.cancel();
+    finishRise();
+    cancelBake(); bakeStill();
+  };
   const down = e => {
+    if (phone() && !e.target.closest(".cl-x")) interruptRise();
     if (!phone() || !resting() || p || t || e.button > 0 || e.target.closest(".cl-x")) return;
     p = { id: e.pointerId, y: e.clientY, target: e.currentTarget };
     p.target.setPointerCapture(p.id);
@@ -850,6 +879,7 @@ function clDrag(el) {
   }
   grab.addEventListener("click", e => { if (e.detail === 0 && phone()) toggle(); }); // Enter / Space.
   bd.addEventListener("touchstart", e => {
+    if (phone()) interruptRise();
     if (phone() && resting() && !p && !t && e.touches.length === 1) {
       t = { id: e.touches[0].identifier, y: e.touches[0].clientY, top: bd.scrollTop };
     }
@@ -896,13 +926,13 @@ function clOpen(tab, from, auto) {                                        // aut
   window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
   clEl(); if (!cl.open) cl.y = scrollY;
   cl.sheetReset();
-  cl.sheetIn();
   cl.perm = clPerm();
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
   clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
   const openingPhone = !bridge.sideMQ.matches;
   clPlace(); clAsk(true); clTab(tab, !auto, openingPhone); bridge.padRule();
+  cl.sheetIn();
   if (!openingPhone) bridge.layoutFreeze();
   dispatchEvent(new CustomEvent("stem:layers"));                            // nav.js: the iOS Back button
   if (bridge.sideMQ.matches && !auto) {                                            // its ask field lands in view. The sheet fits the window below the column's top (app.css

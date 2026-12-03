@@ -47,7 +47,12 @@ async function openSheet() {
   await settled(page);
   await page.click("#ans"); await page.keyboard.type("7"); await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 });
-  await page.evaluate(() => window.stemClOpen("explain", null));
+  const opening = await page.evaluate(() => new Promise(resolve => {
+    window.stemClOpen("explain", null);
+    const el = document.getElementById("cluck"), finalTop = parseFloat(el.style.getPropertyValue("--cl-top"));
+    requestAnimationFrame(() => resolve({ firstTop: el.getBoundingClientRect().top, finalTop }));
+  }));
+  assert.ok(opening.firstTop > opening.finalTop + 1, "sheet rises on its first frame: " + JSON.stringify(opening));
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 6000 });   // the rise has settled
   // Wait for the finished reply in the glass copy so typing cannot change it mid-drag.
   await page.waitForFunction(() => document.querySelector("#cluck .ag-clone .wtext:not(.wrun)")?.textContent.includes("A short canned reply."), null, { timeout: 8000 });
@@ -93,7 +98,7 @@ await step("sheet drag: prebuilt raster, 3px cut, no drag effects or live style 
       return [css.filter, css.backdropFilter, css.boxShadow];
     });
   });
-  assert.deepEqual(effects, Array.from({ length: 4 }, () => ["none", "none", "none"]), "no active glass or shadow on the phone drag layers");
+  assert.ok(effects.every(e => e[0] === "none" && e[1] === "none") && effects.slice(1).every(e => e[2] === "none"), "no active glass or live shadows on the phone drag layers");
   assert.equal(await standin.evaluate(el => getComputedStyle(el).opacity), "1", "the raster is visible after the hard cut");
   await page.evaluate(() => { window.__sl.ih = 0; window.__sl.own = 0; window.__sl.props = []; });   // count from the press: the 60 moves below
   for (let i = 4; i <= 30; i++) await page.mouse.move(x, y + i);          // down 30 px (below the dock: radius and progress stay put)

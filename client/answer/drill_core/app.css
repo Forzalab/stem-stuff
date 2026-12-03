@@ -1279,12 +1279,13 @@ html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-
   filter: drop-shadow(0 -6px 36px color-mix(in srgb, var(--glow) calc(9% * (1 - var(--pp, 0))), transparent)); }   /* a faint, wide orange haze above the top edge (Vision Pro glass: low alpha, soft), gone at full */
 html:not(.side) .cl::before { opacity: 1; }
 /* The phone stand-in is painted at rest and only its transform moves. Its pixels already contain the blur. */
-.cl-standin { position: fixed; z-index: 45; bottom: 0; left: 6px; width: calc(100% - 12px);
-  border-radius: 16px 16px 0 0;
-  box-sizing: border-box; opacity: 0; pointer-events: none; transform-origin: center bottom; will-change: transform, opacity; }
+.cl-standin { position: fixed; z-index: 45; top: 0; left: 6px; width: calc(100% - 12px);
+  border-radius: 16px 16px 0 0; background: var(--help-sheet); border-top: 1px solid var(--ai-line);
+  box-sizing: border-box; opacity: 0; pointer-events: none; will-change: transform, opacity; }
+.cl-standin-skirt { position: fixed; z-index: 45; top: 0; left: 6px; width: calc(100% - 12px); height: 100vh; background: var(--help-sheet); opacity: 0; pointer-events: none; will-change: transform, opacity; }
 .cl-standin-notch { position: fixed; z-index: 46; top: 12px; left: 50%; pointer-events: none; opacity: 0; }
-html.side :is(.cl-standin, .cl-standin-notch) { display: none; }
-:is(.cl-standin, .cl-standin-notch).shown { opacity: 1; }
+html.side :is(.cl-standin, .cl-standin-skirt, .cl-standin-notch) { display: none; }
+:is(.cl-standin, .cl-standin-skirt, .cl-standin-notch).shown { opacity: 1; }
 html:not(.side) .cl.cl-covered { opacity: 0; }
 html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
 html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
