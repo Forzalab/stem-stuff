@@ -1,7 +1,7 @@
 /* ladder-v7.css: the repair / welcome ladder card PROTO-3WAY pick F (port f-port-ladder-verdict).
    Everything is under html.ui-v7: flag off = no rule here applies. Loads after repair.css, welcome.css, calc-coach.css.
    STATE BY FILL (brain ui-polish/color-tokens/fable-review/REVIEW2.txt section 3, SPEC R5): no 1px edge on the card, its chips or its input, in any state.
-   chip = --chip (navy-600); correct picks = green; wrong picks = red; missed values filled in after lockout = --chip with a neutral tick.
+   chip = --chip (navy-600); correct picks = green; wrong picks = red; missed values filled in after lockout = --mc-reveal with an ink tick.
    Ghost (not yet answerable) = the chip step blended into the card; locked others = the card fill, dim text.
    the input is a well (--page + --well). The only outline left is the 2px focus ring. Warm (--help) stays only as the small accents it always was (the pill,
    the Check button): CONTRAST-PORT = dark ink on orange, never light text, and no warm-brown chip on the navy card. No circles (the auto-filled step number is a rounded square). */
@@ -113,7 +113,7 @@ html.ui-v7 .rp .rp-val { background: var(--mc-right); color: var(--correct-on); 
 html.ui-v7 .rp .rp-wrong { background: var(--mc-wrong); color: var(--wrong-on); margin-left: 0; }
 html.ui-v7 .rp :is(.rp-val, .rp-wrong) .rp-vg { margin: 0; }
 html.ui-v7 .rp .rp-step[data-state] .rp-val { color: var(--correct-on); }
-html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--mc-reveal); color: var(--mc-reveal-ink); }
+html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--mc-reveal); color: var(--ink); }
 
 /* LADDER-FIELD (Tony Nov 26: "move the unit text into the box, SAME STYLE as the input box and the multi box too"): the number step's field IS the typed answer box (strip.css IB-1 / SINK,
    read-only here; its tokens are scoped to #q .ff so the same three formulas are restated): 60px sink well, soft --line 40% 1.5px edge, 18px squircle, padding 0 17.5, gap 8, baseline row;

@@ -173,7 +173,7 @@ try {
     await page.waitForSelector("#q .opt.reveal");
     await page.waitForTimeout(1000);
     const reveal = await page.$eval("#q .opt.reveal", el => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
-    assert.deepEqual(reveal, { bg: "rgb(102, 102, 102)", color: "rgb(255, 255, 255)" });
+    assert.deepEqual(reveal, { bg: "rgb(70, 83, 114)", color: "rgb(243, 247, 252)" });
     assert.equal((await look(page, "#q .nx")).off, true, "Next stays disabled after lockout");
     if (process.env.KEY_SHOTS) await page.screenshot({ path: join(ROOT, ".ref/out/390-key-lockout.png") });
     await ctx.close();
