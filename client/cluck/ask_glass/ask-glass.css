@@ -2,7 +2,7 @@
    Geometry: the footer floats over the reply (12px in on every side, 12px up, 56px, radius 20, no width cap: it spans the panel less the inset in every state); the reply scrolls under it (bottom padding = bar + inset + 16px).
    Layers inside the form (z): .g-copy 0 (the aria-hidden synced copy of the reply, the one SVG-filtered node) · .g-tint 1 · .g-rim 2 · .g-haze 2 (3.5% white resting film, no glow; thinking glow + bleed) · .g-lock 3 · field / counter / send 3 · .g-sweep + .g-think 4 (rings).
    States: .locked (before the first try: a 44px calm-glass strip, radius 14, lock + "Available after your first try.") · .opening / .sweep (the unlock, JS-timed) · .think (Cluck streams: ring, glow, light) ·
-   .ag-solid (html.fx-dim, reduced transparency: a solid warm fill) · .ag-frost (the lens failed, or a phone sheet drag: the R3 frost, blur 16 + saturate 1.5 over rgb(34 27 21/.42)).
+   .ag-solid (html.fx-dim, reduced transparency: a solid warm fill) · .ag-frost (Firefox or the lens failed: the R3 frost, blur 16 + saturate 1.5 over rgb(34 27 21/.42)).
    Perf rules (measured 60fps in the mock): the ring is a conic gradient on a ROTATING SQUARE child under a static xor mask; glow + bleed are static box-shadows on one layer breathing by OPACITY only;
    no gradient angle is animated, no filter / blur / blend sits on a parent of a moving child. Reduced motion = everything static. */
 html.ui-v7 .cl > .cl-ft {
@@ -101,11 +101,12 @@ html.ui-v7.side .cl-ft .ask.ag > .send { border-radius: max(.5rem, calc(var(--as
 /* ---- fallbacks ---- */
 html.ui-v7 .ask.ag:is(.ag-solid, .ag-frost) > .g-copy { display: none; }
 html.ui-v7 .ask.ag.ag-solid > .g-tint { background: var(--ai-tint, #221c16); }
-html.ui-v7 .ask.ag.ag-frost, html.ui-v7 .cl[data-state="dragging"] .ask.ag:not(.ag-solid), html.ui-v7 .cl[data-state="moving"] .ask.ag:not(.ag-solid) { -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
-html.ui-v7 .ask.ag.ag-frost > .g-tint, html.ui-v7 .cl[data-state="dragging"] .ask.ag:not(.ag-solid) > .g-tint, html.ui-v7 .cl[data-state="moving"] .ask.ag:not(.ag-solid) > .g-tint { background: rgb(34 27 21 / .42); }
-html.ui-v7 .cl[data-state="dragging"] .ask.ag > .g-copy, html.ui-v7 .cl[data-state="moving"] .ask.ag > .g-copy { display: none; }   /* a phone sheet drag: the bar is pinned to the visible bottom and never moves, so its copy would drift: frost until it settles */
+html.ui-v7 .ask.ag.ag-frost { -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
+html.ui-v7 .ask.ag.ag-frost > .g-tint { background: rgb(34 27 21 / .42); }
 html.ui-v7 .ask.ag.ag-frost.locked > .g-tint { background: rgb(30 24 19 / .66); }
-html.ui-v7 .ask.ag:is(.ag-solid, .ag-frost) > .g-haze, html.ui-v7 .cl[data-state="dragging"] .ask.ag > .g-haze, html.ui-v7 .cl[data-state="moving"] .ask.ag > .g-haze { background: none; }   /* fallbacks: no film over a solid / frost bar */
+html.ui-v7 .ask.ag:is(.ag-solid, .ag-frost) > .g-haze { background: none; }
+html.ui-v7:not(.side) .cl.cl-flat .ask.ag > :is(.g-copy, .g-haze) { display: none; }
+html.ui-v7:not(.side) .cl.cl-flat .ask.ag > .g-tint { background: var(--ai-tint, #221c16); }
 html.fx-dim.ui-v7 .ask.ag > .g-copy { display: none; }
 @media (prefers-reduced-transparency: reduce) { html.ui-v7 .ask.ag > .g-copy { display: none; } html.ui-v7 .ask.ag > .g-tint { background: var(--ai-tint, #221c16); } html.ui-v7 .ask.ag > .g-haze { background: none; } }
 @media (prefers-reduced-motion: reduce) {

@@ -466,7 +466,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         return { op: +getComputedStyle(key).opacity, hidden: key.hidden, kl: k.left, fr: f.right };
       });
       assert.equal(wrong.hidden, false, "a wrong part keeps its key (IB-4)");
-      assert.ok(wrong.op < 1, `a wrong part's key is dimmed: ${wrong.op}`);
+      assert.equal(wrong.op, 1, `a wrong part keeps its resting key fill: ${wrong.op}`);
       assert.ok(wrong.kl >= wrong.fr + 8, "the dimmed key stays outside");
       await page.waitForTimeout(800);   // the shot shows the settled verdict (ring closed + tick/cross faded in), as the mock does
       await shot(page, `ib5-${w}-wrong-app.png`, "#q");
@@ -944,7 +944,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.ok(spd > aur * .75 && spd < aur * 1.25, `head leaves at the aurora pace: ${spd.toFixed(0)} vs ${aur.toFixed(0)} px/s`);
       assert.equal(r0.keyHidden, false, "wrong keeps the Check key visible");
       { const sel = "#ansGo", op = await page.waitForFunction(q => { const o = +getComputedStyle(document.querySelector(q)).opacity; return o < 1 ? o : false; }, sel, { timeout: 2000 }).then(h => h.jsonValue()).catch(() => 1);   // KEY-ONE: the dim is read once it shows, not on the ring's first frame (grading drops a tick before .bad lands; under load that frame read 1)
-        assert.ok(op < 1, `wrong dims the Check key: ${op}`); }
+        assert.equal(op, 1, `wrong keeps the resting key fill: ${op}`); }
       assert.ok(r0.hint && r0.hint.bg !== "rgba(0, 0, 0, 0)" && parseFloat(r0.hint.r) >= 16, "the single hint is the navy card: " + JSON.stringify(r0.hint));
       assert.equal(r0.hint.inPhint, false, "the single hint is #fb's, not a multi .phint");
       assert.ok(r0.edge.bw === "0px" || r0.edge.bs === "none", `the real border is not recoloured: ${JSON.stringify(r0.edge)}`);
@@ -1056,7 +1056,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         "the multi hint wears the same navy card: " + JSON.stringify(r0.hint));
       assert.equal(r0.keyHidden, false, "the part's Check stays visible on a miss");
       { const sel = "#q .mparts .part:first-child .send", op = await page.waitForFunction(q => { const o = +getComputedStyle(document.querySelector(q)).opacity; return o < 1 ? o : false; }, sel, { timeout: 2000 }).then(h => h.jsonValue()).catch(() => 1);   // KEY-ONE: the dim is read once it shows, not on the ring's first frame (grading drops a tick before .bad lands; under load that frame read 1)
-        assert.ok(op < 1, `the part's Check dims: ${op}`); }
+        assert.equal(op, 1, `the part keeps the resting key fill: ${op}`); }
       await ringAt(page, 200);
       await shot(page, `multi-${w}-mid-ib4-app.png`, "#freezeIn");
       await ringAt(page, 440);

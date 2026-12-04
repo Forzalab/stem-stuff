@@ -1,6 +1,6 @@
 // BRAINROT-B smoke (Tony, Nov 14: "go with bento style, the O one with the expand-jut-out button on mobile as video bkg"; phones showed it until ICK5-NOROT (Nov 18: width < 900px = none)):
 // html.ui-v7 only. Phone 390x844: a stashed 44x96 tab on the edge whose background is the live first player (clipped), tap = two 84x148 players with - / x
-// ABOVE them; desktop: BRAINROT-B2 full-width bento of 8 varied tiles (hero 2x2 + tall + wide + small), a tap swaps a tile into the hero; no borders on any of it.
+// ABOVE them; desktop: BRICK-WALL, 4 columns of 2 equal portrait 9:16 tiles (seams 130/55/180/95), a tap trades a tile with the first cell; no borders on any of it.
 // Flag off: a phone still gets none (the Oct 17 rule). Own serve.py + a one-problem sugar bank; YouTube is a blank stub (no request leaves).
 // usage: node tests/brainrot-b.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -49,50 +49,56 @@ try {
     assert.deepEqual(st, { shown: false, tab: 0, frames: 0 }, "brainrot on a phone: " + JSON.stringify(st));
     await c.close();
   });
-  for (const [W, H] of [[1366, 768], [1024, 768], [1920, 1080]]) await step(`v7 desktop ${W}x${H} (BRAINROT-B2): full-width bento of 8 (1 hero 2x2, tall, wide, small), no holes, rows on 4, zero borders; Cluck sheet still shows header + ask without page scroll; a tap swaps a tile into the hero`, async () => {
+  for (const [W, H] of [[1366, 768], [1920, 1080]]) await step(`v7 desktop ${W}x${H} (BRICK-WALL): 4 columns of 2 same-size portrait 9:16 tiles, first seams 130 / 55 / 180 / 95, a 234px window, no holes; Cluck sheet still shows header + ask without page scroll; a tap trades a tile with the first cell`, async () => {
     const { c, page } = await open({ width: W, height: H }, true);
     await page.waitForSelector("#rot.docked .vid");
     const duo = (await rect(page, "#rot .duo"))[0], col = (await rect(page, "#work"))[0];
     const vs = await rect(page, "#rot .duo:not(.dupe) .vid");
     assert.equal(vs.length, 8, "8 tiles (one per category)");
-    assert.ok(Math.abs(duo.w - col.w) <= 1 && Math.abs(duo.x - col.x) <= 1, `the mosaic fills the notes column: ${JSON.stringify([duo.x, duo.w, col.x, col.w])}`);
-    /* no holes, no overlaps: every 4px sample point of the grid lies in a tile (a tile grown by half the 8px gap), and no two tiles overlap */
+    assert.ok(Math.abs(duo.w - col.w) <= 1 && Math.abs(duo.x - col.x) <= 1, `the wall fills the notes column: ${JSON.stringify([duo.x, duo.w, col.x, col.w])}`);
+    const win = (await rect(page, "#rot .shelf"))[0];
+    assert.ok(Math.abs(win.h - 234) < 1, `the dock window is 234px: ${win.h}`);
+    assert.equal(new Set(vs.map(v => Math.round(v.w))).size, 1, "one tile width: " + JSON.stringify(vs.map(v => Math.round(v.w))));
+    assert.equal(new Set(vs.map(v => Math.round(v.h))).size, 1, "one tile height: " + JSON.stringify(vs.map(v => Math.round(v.h))));
+    assert.ok(vs.every(v => { const q = v.h / v.w; return q > 1.55 && q < 2.7; }), "every tile is portrait (9:16 or taller when the 234px window needs it): " + JSON.stringify(vs.map(v => +(v.h / v.w).toFixed(3))));
+    const cols = {};
+    for (const v of vs) (cols[Math.round(v.x)] ||= []).push(v);
+    assert.equal(Object.keys(cols).length, 4, "4 brick-wall columns: " + Object.keys(cols).length);
+    const seams = Object.entries(cols).sort((a, b) => +a[0] - +b[0]).map(([, cc]) => { cc.sort((a, b) => a.y - b.y);
+      assert.equal(cc.length, 2, "2 tiles per column"); assert.ok(Math.abs(cc[0].b + 8 - cc[1].y) <= 1, "the column's tiles sit one gap apart"); return Math.round((cc[0].b + cc[1].y) / 2 - win.y); });
+    const pitch = vs[0].h + 8, want = [130, 55, 180, 95].map(y => { while (y > vs[0].h + 4) y -= pitch; return Math.round(y); });   // the same formula's remainder when a short window puts a seam past the first tile
+    assert.deepEqual(seams, want, "the columns' first seams: " + seams + " (want " + want + ")");
+    /* no holes in the window: every 4px sample point lies in a tile (a tile grown by half the 8px gap) */
     const hit = (x, y) => vs.filter(v => x >= v.x - 4.5 && x <= v.r + 4.5 && y >= v.y - 4.5 && y <= v.b + 4.5).length;
-    for (let y = duo.y + 2; y < duo.b; y += 4) for (let x = duo.x + 2; x < duo.r; x += 4) assert.ok(hit(x, y) >= 1, `a hole at ${Math.round(x)},${Math.round(y)}`);
-    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { const a = vs[i], b = vs[j]; assert.ok(Math.min(a.r, b.r) - Math.max(a.x, b.x) <= 1 || Math.min(a.b, b.b) - Math.max(a.y, b.y) <= 1, `tiles ${i} and ${j} overlap`); }
-    assert.ok(Math.abs(Math.max(...vs.map(v => v.b)) - duo.b) <= 1 && Math.abs(Math.min(...vs.map(v => v.y)) - duo.y) <= 1 && Math.abs(Math.max(...vs.map(v => v.r)) - duo.r) <= 1, "the tiles' union reaches every edge of the grid");
-    assert.ok(vs.every(v => Math.abs(((v.y - duo.y) % 4 + 4) % 4) < 0.01 || Math.abs(((v.y - duo.y) % 4 + 4) % 4 - 4) < 0.01), "every tile's top is on 4 from the grid's top: " + JSON.stringify(vs.map(v => v.y - duo.y)));
-    assert.ok(vs.every(v => v.h % 4 === 0 || Math.abs(v.h % 4 - 4) < 0.01 || Math.abs(v.h % 4) < 0.01) || vs.every(v => (v.h + 8) % 4 === 0), "heights: whole rows");
-    const shapes = new Set(vs.map(v => Math.round(v.w / 10) + "x" + Math.round(v.h / 10)));
-    assert.ok(shapes.size >= 4, "a real mix of sizes: " + [...shapes]);
-    const big = () => page.$$eval("#rot .duo:not(.dupe) .vid", es => es.findIndex(e => e.classList.contains("hero")));
-    assert.equal(await big(), 0);
-    assert.ok(vs[0].w > vs[1].w * 1.9 && vs[0].h > vs[2].h * 1.9, "the hero is the 2x2");
-    assert.equal(await page.$eval("#rot .duo", e => { const s = getComputedStyle(e); return [s.boxShadow, s.backgroundColor, s.borderTopWidth].join("|"); }), "none|rgba(0, 0, 0, 0)|0px", "no box");
-    assert.equal(await page.$$eval("#rot .duo:not(.dupe) .vid", es => es.every(e => getComputedStyle(e).borderTopWidth === "0px")), true);
-    assert.ok(await page.$$eval("#rot .duo:not(.dupe) .vid", vs => { const s = document.querySelector("#rot .shelf").getBoundingClientRect(); return vs.filter(v => { const r = v.getBoundingClientRect(); return r.bottom > s.top && r.top < s.bottom && r.right > s.left && r.left < s.right; }).every(v => v.querySelector("iframe").hasAttribute("src")); }), "every tile in the window has its player loaded (the torus loads a tile when it shows)");
+    for (let y = win.y + 2; y < win.b; y += 4) for (let x = win.x + 2; x < win.r; x += 4) assert.ok(hit(x, y) >= 1, `a hole in the wall at ${Math.round(x)},${Math.round(y)}`);
+    const box = await page.$eval("#rot .shelf", e => { const s = getComputedStyle(e); return { r: parseFloat(s.borderTopLeftRadius), o: s.overflow, m: s.maskImage || s.webkitMaskImage }; });
+    assert.ok(box.r > 0, "the container is rounded: " + box.r);
+    assert.ok(box.o === "hidden" || box.o === "clip", "the container clips its tiles: " + box.o);
+    assert.match(box.m, /12px/, "the container's mask fades 12px: " + box.m);
     /* the sheet (open from load) keeps its header and the ask field in the window; the page does not scroll */
     const sh = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, ih: innerHeight, cl: document.querySelector("#work .cl").getBoundingClientRect().top, ask: document.querySelector("#work .cl-ft .ask").getBoundingClientRect().bottom }));
     const gap = await page.evaluate(() => ({ main: document.querySelector("#main").getBoundingClientRect().top, work: document.querySelector("#work").getBoundingClientRect(), dock: document.querySelector("#rot .shelf").getBoundingClientRect().height, z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 }));
     assert.ok(gap.main <= 80 * gap.z && gap.work.top <= 104 * gap.z, "TOP-GAP: no empty band under the top bar (the idle HUD takes no room): " + JSON.stringify([gap.main, gap.work.top]));
-    const k = +await page.$eval("#rot", e => getComputedStyle(e).getPropertyValue("--rot-dock-k"));   // app.css DOCK-SMALLER: the window is 40% x k of the column, clamped to [180k, 360k]
-    assert.ok(k > 0 && k < 1 && gap.dock <= gap.work.height * .4 * k + 1 && (gap.dock >= gap.work.height * .3 * k || Math.abs(gap.dock - 360 * k) < 1), `the dock is ~40% x ${k} of the column: ${gap.dock} of ${gap.work.height}`);
     assert.ok(sh.sh <= sh.ih && sh.ask <= sh.ih && sh.cl < sh.ask - 100, "Cluck's sheet fits: " + JSON.stringify(sh));
-    const frames = await page.$$eval("#rot iframe", es => es.map(e => e.src)), before = vs[3];
-    /* the dock is a capped window onto a torus, so tile 4 may be out of it: wheel the world until some copy of tile k=3 shows (centre inside the window), then tap THAT copy (original or .dupe) */
-    const seen = () => page.evaluate(() => { const s = document.querySelector("#rot .shelf").getBoundingClientRect(); const vs = [...document.querySelectorAll("#rot .vid[data-k='3']")];
+    const frames = await page.$$eval("#rot iframe", es => es.map(e => e.src));
+    const big = () => page.$$eval("#rot .duo:not(.dupe) .vid", es => es.findIndex(e => e.classList.contains("hero")));
+    /* tile k=5 (column 2, row 2): wheel it into the window first (so the drift cannot move the tap target mid-click), then read the
+       pre-tap cells after that wheel: the swap keeps mv.y, so the tapped tile must land exactly on the tile 0 cell we just measured */
+    const seen = () => page.evaluate(() => { const s = document.querySelector("#rot .shelf").getBoundingClientRect(); const vs = [...document.querySelectorAll("#rot .vid[data-k='5']")];
       const i = vs.findIndex(v => { const r = v.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2; return cx > s.left + 4 && cx < s.right - 4 && cy > s.top + 20 && cy < s.bottom - 20; }); vs.forEach(v => v.removeAttribute("data-tap")); if (i >= 0) vs[i].setAttribute("data-tap", "1"); return i; });
     const sb = (await rect(page, "#rot .shelf"))[0]; await page.mouse.move(sb.x + sb.w / 2, sb.y + sb.h / 2);
     for (let i = 0; i < 40 && await seen() < 0; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(40); }   // keep: wheel step pacing
-    assert.ok(await seen() >= 0, "tile 4 can be wheeled into the window");
+    assert.ok(await seen() >= 0, "tile k=5 shows in the window");
+    const pre = await page.$$eval("#rot .duo:not(.dupe) .vid", es => es.map(e => { const r = e.getBoundingClientRect(); return { k: +e.dataset.k, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+    const before = pre.find(v => v.k === 5), first = pre.find(v => v.k === 0);
     await page.click("#rot .vid[data-tap]");
-    await page.waitForFunction(() => document.querySelector("#rot .vid.hero")?.dataset.k === "3", null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector("#rot .vid.hero")?.dataset.k === "5", null, { timeout: 5000 }).catch(() => {});
     await settled(page, "#rot");
-    assert.equal(await big(), 3, "the tapped one is the hero now");
-    assert.deepEqual(await page.$$eval("#rot .vid.hero", es => [...new Set(es.map(e => e.dataset.k))]), ["3"], "every copy agrees on the hero");
+    assert.equal(await big(), 5, "the tapped one is in the first cell now");
+    assert.deepEqual(await page.$$eval("#rot .vid.hero", es => [...new Set(es.map(e => e.dataset.k))]), ["5"], "the first-cell marker is on the tapped tile");
     const after = await rect(page, "#rot .duo:not(.dupe) .vid");
-    assert.ok(Math.abs(after[3].w - vs[0].w) <= 1 && Math.abs(after[3].h - vs[0].h) <= 1 && Math.abs(after[3].x - vs[0].x) <= 1, "it took the hero's cells");
-    assert.ok(Math.abs(after[0].w - before.w) <= 1 && Math.abs(after[0].h - before.h) <= 1 && Math.abs(after[0].x - before.x) <= 1, "and the old hero took its cells");
+    assert.ok(Math.abs(after[5].w - first.w) <= 1 && Math.abs(after[5].h - first.h) <= 1 && Math.abs(after[5].x - first.x) <= 1 && Math.abs(after[5].y - first.y) <= 1, "it took the first cell");
+    assert.ok(Math.abs(after[0].w - before.w) <= 1 && Math.abs(after[0].h - before.h) <= 1 && Math.abs(after[0].x - before.x) <= 1 && Math.abs(after[0].y - before.y) <= 1, "and the old first tile took its cell");
     const now = await page.$$eval("#rot iframe", es => es.map(e => e.src));   // the wheel may load more tiles (lazy, by design); none that had a player may change or reload
     assert.deepEqual(frames.map((f, i) => f && f !== "about:blank" && f !== BASE + "/" ? now[i] : f), frames, "no loaded iframe reloaded");
     await c.close();

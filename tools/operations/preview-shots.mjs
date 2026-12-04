@@ -8,9 +8,10 @@
 //    Tony Nov 28 scenes (#778), all three viewports: pick-all tiles with verdict marks (hard mode, CSCI26_A8F: one wrong + one right tick, long answers),
 //    text MC verdict marks (N4C: tries until one is right, so a wrong and a right mark show), the Cluck ask bar locked / ready / typing (/explain and /chat
 //    stubbed, no spend), the "Ready when you are" row toast (the one stemToast API, the same call the engine makes) and the real welcome ladder card on home.
+//    PR #804 (brainrot dock): one desktop pair 1280 + 1440, sugar on + a saccharine item (CSCI26_CPA), the docked #rot with its tiles; the players may stay skeletons.
 // 3. <outdir>/numbers.json: MC letter/first-line alignment (tests/lib/mc-ink.mjs measureTiles) per viewport, best effort.
 // Any failed shot exits 1: a missing screenshot is missing evidence, not a partial pass.
-// Pure parts (demoUrl, shaOk) are exported; smoke: tests/preview-shots.test.mjs. The secret is never printed.
+// Pure parts (demoUrl, shaOk) and openBrainrotDock (the brainrot pair's setup) are exported; smoke: tests/preview-shots.test.mjs. The secret is never printed.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
@@ -33,6 +34,17 @@ const VIEWS = [
   { name: "1920", viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, desktop: true },
 ];
 const MC = "CSCI26_N4C";
+const ROT = "CSCI26_CPA";   // sugar item with a saccharine key (brainrot shows only there; BANK_CSIND ships on every demo)
+/* Open the brainrot pair's question: sugar (the caller sets the cookie before load), a saccharine item, desktop side layout.
+   The dock is mounted when its 8 tiles exist; their players may still be skeletons (no YouTube wait). */
+export async function openBrainrotDock(p, base) {
+  await p.goto(base + "/#" + ROT, { waitUntil: "load" });
+  await p.waitForFunction(() => !document.querySelector("#splash"), null, { timeout: 20000 });
+  await p.waitForFunction(h => document.querySelector("#pcode")?.textContent === h, ROT, { timeout: 20000 });
+  await p.waitForSelector("#rot.docked:not([hidden]):not(.parked)", { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll("#rot.docked .duo .vid").length >= 4, null, { timeout: 20000 });
+  await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(800);
+}
 
 async function main() {
   const args = process.argv.slice(2), pos = [];
@@ -157,7 +169,11 @@ async function main() {
             await q.evaluate(() => { if (typeof window.stemCluckClose === "function") window.stemCluckClose(); });
             await q.waitForTimeout(400);
           }
-          if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null)); else if (tried) await q.click("#cluckBtn", { force: true });   // phone: the sheet, as the Ask Cluck button opens it
+          if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null));   // phone: the sheet, as the Ask Cluck button opens it
+          else if (tried) {
+            // L2: desktop hides #cluckBtn -> open via stemCluckAsk.enter() (the press's own action)
+            if (await q.evaluate(() => document.documentElement.classList.contains("side"))) await q.evaluate(() => window.stemCluckAsk.enter()); else await q.click("#cluckBtn", { force: true });
+          }
           try { await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 15000 }); break; } catch (e) { if (k >= 2) throw e; await q.waitForTimeout(1500); }
         }
         await q.waitForTimeout(700);
@@ -206,6 +222,25 @@ async function main() {
         await q.waitForFunction(() => [...document.querySelectorAll(".rp-step")].every(s => s.dataset.state === "done"), null, { timeout: 10000 }); await q.waitForTimeout(400);
       });
     }
+  // ---- brainrot dock (PR #804): ONE desktop pair, sugar on + a saccharine item; the players may still be skeletons ----
+  for (const V of [
+    { name: "1280", viewport: { width: 1280, height: 800 } },
+    { name: "1440", viewport: { width: 1440, height: 900 } },
+  ]) {
+    const ctx = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: 1, extraHTTPHeaders: headers });
+    try {
+      await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
+        for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
+      await ctx.addCookies([{ name: "stem-mode", value: "", url: base }, { name: "stem-mode-v", value: "2", url: base }]);   // sugar (mode.mjs) before the first request
+      const p = await ctx.newPage();
+      await openBrainrotDock(p, base);
+      await p.screenshot({ path: join(out, `${V.name}-brainrot-dock.png`) });
+      console.log("shot", V.name, "brainrot-dock");
+    } catch (e) {
+      fails.push(`${V.name}-brainrot-dock: ${e.message.split("\n")[0]}`);
+      console.error("shot FAILED", V.name, "brainrot-dock", e.message.split("\n")[0]);
+    } finally { await ctx.close(); }
+  }
   } finally { await browser.close(); }
   writeFileSync(join(out, "numbers.json"), JSON.stringify({ sha: v.sha, numbers, fails }, null, 1));
   if (fails.length) { console.error(`preview-shots: ${fails.length} shot(s) failed (see above); the rest are in ${out}`); process.exit(1); }

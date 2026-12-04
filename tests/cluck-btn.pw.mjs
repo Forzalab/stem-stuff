@@ -1,4 +1,5 @@
 // CLUCK-BTN smoke (Tony Nov 14; E3 Nov 17; ICK5 Nov 18): under html.ui-v7 there is ONE Ask Cluck button, the tangerine squircle at the question card's top right (typed, MC, multi-part) and no other entry (no chip, no tray, no duck slot).
+// L2 (Tony Nov 30): on phones only. The desktop side layout (html.ui-v7.side, Cluck has his own column) hides it.
 // Disabled = aria-disabled (not the attribute, no pointer-events:none) only with no Cluck key (off). Nov 22: before the first try it is READY (no "first" state, no note): a press opens Cluck on the starter chip + the locked strip; a wrong try plays the sheen.
 // Own serve.py, throwaway bank, a stub OpenRouter.   node tests/cluck-btn.pw.mjs [port]   (SHOTS=<dir> saves screenshots)
 import { launchBrowser } from "./pw-browser.mjs";
@@ -77,7 +78,7 @@ const geo = page => page.evaluate(() => {
 const open2 = async (w, code, flag = "v7") => { const p = await open(w, flag, "#" + code); await p.waitForSelector("#q", { timeout: 10000 }); await settled(p); return p; };
 const typeAnswer = async (page, v) => { await skipRetryWait(page); const f = page.locator("#ff :is(input, textarea)").first(); await f.fill(v); await f.press("Enter"); };
 const toastText = page => page.evaluate(() => { const t = document.getElementById("toast"); return t && t.classList.contains("on") ? t.textContent.trim() : ""; });
-const W = [390, 1366];
+const W = [390, 430];   // L2 (Tony Nov 30): desktop (html.side) hides Ask Cluck; the button's states / tap target / flows run at two phone widths
 const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
 try {
   for (const [code, kind] of [["PHYS_FP2", "typed"], ["PHYS_FP3", "mc"], ["PHYS_FP4", "multi"]]) for (const w of W) await step(`${w}: ${kind}: one ready Ask Cluck button (no first state), the tangerine squircle at the card's top right (ICK5), >= 44px`, async () => {
@@ -100,8 +101,15 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  await step("390 + 1280: CLUCK-BTN-DISABLED: off = the --chip slate with the #7a8aae duck (not tangerine), ready = tangerine again, 240 ms ease-out, reduced motion off", async () => {
-    for (const w of [390, 1280]) {
+  await step("1366: L2: the desktop side layout hides Ask Cluck (display none), Cluck has his own column there", async () => {
+    const page = await open2(1366, "PHYS_FP2");
+    try {
+      const v = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, offset: !!(b && b.offsetParent), box: b && b.getBoundingClientRect().width }; });
+      assert.ok(v.side && v.display === "none" && !v.offset && v.box === 0, "1366 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(v));
+    } finally { await page.context().close(); }
+  });
+  await step("390 + 430: CLUCK-BTN-DISABLED: off = the --chip slate with the #7a8aae duck (not tangerine), ready = tangerine again, 240 ms ease-out, reduced motion off", async () => {
+    for (const w of [390, 430]) {
       const page = await open2(w, "PHYS_FP2");
       try {
         const read = () => page.evaluate(() => {
@@ -141,8 +149,8 @@ try {
       } finally { await page.context().close(); }
     }
   });
-  await step("1366: before a try: hover shows no note; a press focuses the open box (the starter chip + the locked strip), no /explain", async () => {
-    const page = await open2(1366, "PHYS_FP2");
+  await step("390: before a try: hover shows no note; a press focuses the open box (the starter chip + the locked strip), no /explain", async () => {
+    const page = await open2(390, "PHYS_FP2");
     try {
       await page.hover("#cluckBtn"); await page.waitForTimeout(300); // keep: observation window, no note may appear
       assert.equal(await toastText(page), "", "no 'first try' note");
@@ -176,8 +184,8 @@ try {
       await page.waitForFunction(() => { const c = document.querySelector("#cluck"); return c && !c.hidden && c.getClientRects().length > 0; }, null, { timeout: 8000 });
     } finally { await page.context().close(); }
   });
-  await step("1366: flag on: a right answer unlocks it and sheens; no See steps entry; a press opens Cluck", async () => {
-    const page = await open2(1366, "PHYS_FP2");
+  await step("390: flag on: a right answer unlocks it and sheens; no See steps entry; a press opens Cluck", async () => {
+    const page = await open2(390, "PHYS_FP2");
     try {
       await typeAnswer(page, "1.38");
       await page.waitForSelector("#q .ff.ok .vk", { timeout: 8000 });   // KEY-ONE: ui-v7 no longer builds the reveal pill (.rbox); the closed box is the typed box with its tick

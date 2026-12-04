@@ -2,6 +2,7 @@
 //   empty field   = one line (height <= 50px) and the placeholder line's centre within 2px of the send button's centre;
 //   one typed line = the same for the caret line; many lines grow the field, clearing it (any way) shrinks it back to one line.
 // Each state prints one line: ok/FAIL + the numbers (h = field height, d = line centre minus button centre, px).
+// L2 (Tony Nov 30): on desktop the side layout keeps Cluck's column open and hides #cluckBtn, so open() asks through window.stemCluckAsk.enter() (what a button press did).
 // Own serve.py + an uploaded bank; /explain and /chat are stubbed (no LLM).   node tests/ask-align.smoke.mjs [port] [shots dir]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -58,7 +59,7 @@ async function open(vp, o = {}) {
   await page.click("#ans"); await page.keyboard.type("7"); await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 }); await page.waitForTimeout(1000);
   if (phone) await page.evaluate(() => window.stemClOpen("explain", null));
-  else await page.click("#cluckBtn", { force: true });
+  else await page.evaluate(() => window.stemCluckAsk.enter());   // L2: desktop hides #cluckBtn (Cluck's column is already there); enter() is the action a button press ran
   await page.waitForSelector(TA, { state: "visible", timeout: 8000 });
   await page.waitForFunction(sel => { const t = document.querySelector(sel); return !!t && !t.disabled; }, TA, { timeout: 10000 });
   await settled(page, "#cluck");
@@ -137,7 +138,7 @@ const growth = async (page, what) => { await put(page, MULTI); const g = await g
   });
   await step("06c typed text wrapped when narrow, window widened: the field refits to one line", async () => {
     await page.setViewportSize({ width: 900, height: 800 }); await nap(page, 400);
-    await put(page, "this question is typed on a narrow window and wraps"); const n = await geo(page); assert.ok(n.h > 60, `did not wrap at 900 (${n.h}px)`);
+    await put(page, "typed in a narrow window, wraps"); const n = await geo(page); assert.ok(n.h > 60, `did not wrap at 900 (${n.h}px)`);
     await page.setViewportSize({ width: 2133, height: 1200 }); await nap(page, 500);
     const w = await one(page, "widened with text"); await put(page, ""); await page.setViewportSize({ width: 1280, height: 800 }); await nap(page, 400);
     return `narrow h=${n.h.toFixed(0)} -> wide ${fmt(w)} || ` + await chk(page, "back 1280");

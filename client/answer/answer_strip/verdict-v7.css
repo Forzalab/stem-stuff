@@ -185,7 +185,7 @@ html.ui-v7 #q .ff.proof > .pwrap > .ans.empty:focus::after, html.ui-v7:is(.kb, .
 html.ui-v7 #q .ff.proof.done > .pwrap > .ans { color: var(--correct); }
 
 /* == §verdict-morph == SHIPPED-KEY STAGES (Tony Nov 26): the old 1150 ms flood + drawn-icon timeline and the near-white key are gone.
-   The key itself carries every stage (verdict-v7.css §key below): busy spins -> freeze + morph to cross / tick (120 ms) -> HOLD 600 ms ->
+   The key itself carries every stage (verdict-v7.css §key below): busy spins -> freeze + morph to disabled arrow / tick (120 ms) -> HOLD 600 ms ->
    EXIT 200 ms back to the arrow. see §key's `.k-ok` / `.k-bad` / `.k-wait` (app.js keyVerdict). */
 /* ICK5-MONO (Tony Nov 18 "inconsistent placeholder font on proof box/input box ... should be monospace ... both placeholder and actual text typed in"):
    the short-answer input and the proof box type AND hint in the mono (was --font-input Atkinson / --font). Not the code box, not the Cluck composer. */
@@ -195,20 +195,20 @@ html.ui-v7 #q .ff :is(input, textarea), html.ui-v7 #q .ff :is(input, textarea)::
    Five families, one rule set: typed #ansGo, each multi part's .send, MC #mcGo (in the .chk row under the choices, never in a tile), pick-all #mcGo,
    proof #ansGo, and the .nx that replaces each of them.
    LOOK   every family = the typed key: 60x60 OUT and 60x60 IN, radius calc(18px * --r-k) + corner-shape superellipse(1.52), flat --chip face, --ink glyph.
-   GLYPH  ONE <svg viewBox="0 0 24 24"><path> per key; the CSS owns `d` (--key-g-*) so arrow -> spin -> cross / tick interpolates on one command list.
+   GLYPH  ONE <svg viewBox="0 0 24 24"><path> per key; the CSS owns `d` (--key-g-*) so arrow -> spin -> disabled arrow / tick interpolates on one command list.
           The d attribute in app.js is the no-CSS-d fallback (Safari): @supports not (d: path("M0 0")) cross-fades the glyph instead.
    SIZE   OUT 60 = beside or under what it submits (typed, multi, MC, pick-all); IN 60 = inside its box (proof, inset 8).
    PLACE  typed / multi: right of the field, 12px gap, centred. MC / pick-all: the .chk row under the choices, right edge. proof: in the box, bottom-right 8.
    STAGES empty = .35 + inert · idle = full · hover = face 82% + white · focus-visible = --ring --focus, offset 2 · active = scale(.96) 120ms ·
           BUSY / grading = arrow morphs to spin in 120ms, then the svg rotates 700ms linear infinite, face stays full (no ::after spinner, no .55 dim) ·
-          VERDICT = freeze the spin at its angle, ease to the next 180deg (120ms) while `d` morphs to cross / tick and face / glyph shift in 120ms
-          (bad = --wrong-fill / --wrong, ok = --correct-fill / --correct) · HOLD 600ms · EXIT 200ms back to the arrow (wrong -> .35 until the
+          VERDICT = freeze the spin at its angle, ease to the next 180deg (120ms) while `d` morphs to disabled arrow / tick and face / glyph shift in 120ms
+          (bad = resting fill / grey, ok = --correct-fill / --correct) · HOLD 600ms · EXIT 200ms back to the arrow (wrong -> disabled grey until the
           answer changes; right -> normal --chip / --ink Next). No dash draw on the key (the chip / box marks keep #766's .vmark-live draw). */
 html.ui-v7 {
   --key-out: 3.75rem; --key-in: 3.75rem; --key-duck: 2.75rem; --key-inset: .5rem; --key-gap: .75rem;   /* ZOOM-C (Tony Nov 28): rem, the keys scale with the text */
   --key-r-out: var(--r-card); --key-r-in: calc(var(--r-tile) - var(--key-inset));
   --key-face: var(--chip); --key-ink: var(--ink);
-  --key-off: .35;
+  --key-off: .35; --key-disabled-ink: #aab1bd;
   --key-fast: 120ms; --key-ex: 200ms; --key-exit: cubic-bezier(0.2, 0, 0, 1);
   --key-g-arrow: path("M5 12 L8.5 12 L12 12 L15.5 12 L19 12 M13 6 L16 9 L19 12 L16 15 L13 18");
   --key-g-spin: path("M12 4.5 L16.57 6.05 L19.24 10.06 L18.93 14.87 L15.75 18.5 M12 19.5 L7.43 17.95 L4.76 13.94 L5.07 9.13 L8.25 5.5");
@@ -238,6 +238,7 @@ html.ui-v7 #q :is(.ff#ff:not(.proof, .rbox) > :is(#ansGo, .nx), .mparts .part > 
   position: absolute; left: calc(100% + var(--key-gap)); right: auto; top: 50%; bottom: auto; margin-top: calc(var(--key-out) / -2);
 }
 html.ui-v7 #q .chk { margin-top: var(--s4); }
+html.ui-v7 #q .choices ~ .chk { margin-top: var(--s5); }   /* CARD-GAPS (Tony Dec 1): answers -> feedback row (D) == card -> answers (C) == --s5; tile gutter == row gap == .5rem (bento.css) */
 html.ui-v7 #q .chk > :is(#mcGo, .nx) { position: relative; inset: auto; }
 /* glyph: one 24-grid path; the sprite i-go / i-tri and the word stay in the DOM for the flag-off page and the screen reader */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx) .ico { display: none; }
@@ -253,9 +254,9 @@ html.ui-v7 #q :is(.ff#ff:not(.rbox), .mparts .part > .ff, .chk) > .nx .nf {
 html.ui-v7 #q :is(.ff#ff:not(.rbox), .mparts .part > .ff, .chk) > .nx .nf > span { display: none; }
 /* states: empty / wait */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo):disabled { opacity: var(--key-off); cursor: default; pointer-events: none; }
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-wait { opacity: var(--key-off); cursor: default; animation: none; }   /* .g-next pins opacity 1 with fill both: the dim needs the landing animation off */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-wait { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); cursor: default; pointer-events: none; animation: none; }   /* .g-next pins opacity 1 with fill both: the dim needs the landing animation off */
 /* a restored judged-wrong field shows the final state static: its key is the dimmed arrow until the answer changes (no replay) */
-html.ui-v7 #q :is(.ff#ff.bad:not(.cue, .rbox) > #ansGo:not(.k-bad, .k-ok), .mparts .part > .ff.bad:not(.shut) > .send:not(.k-bad, .k-ok)) { opacity: var(--key-off); }
+html.ui-v7 #q :is(.ff#ff.bad:not(.cue, .rbox) > #ansGo:not(.k-bad, .k-ok), .mparts .part > .ff.bad:not(.shut) > .send:not(.k-bad, .k-ok)) { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); }
 /* focus-visible: the app's one keyboard ring */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx):focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 /* BUSY / grading: the arrow morphs to the spinner (120ms), then the svg turns 700ms linear infinite; face stays --chip full */
@@ -267,10 +268,10 @@ html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo)::after { content: none; animation: none; }
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo) > .ib1-go { visibility: visible; }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .chk > #mcGo).waiting::before { display: none; }
-/* VERDICT: the spin freezes on the next half-turn while the glyph becomes the cross / tick and the face shifts; 120ms */
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad { background: var(--wrong-fill); color: var(--wrong); transition-duration: var(--key-fast); }
+/* VERDICT: the spin freezes on the next half-turn while the glyph becomes the disabled arrow / tick and the face shifts; 120ms */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok { background: var(--correct-fill); color: var(--correct); transition-duration: var(--key-fast); }
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad .ib1-go path { d: var(--key-g-cross); transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad .ib1-go path { d: var(--key-g-arrow); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok .ib1-go path { d: var(--key-g-tick); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-stop { transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-stop .ib1-go { animation: none; }

@@ -99,7 +99,7 @@ const geo = page => page.evaluate(() => {
   const cs = getComputedStyle(ff);
   return { d: R(d), dShown: !!d && d.getClientRects().length > 0, ff: R(ff), nx: R(nx), nf: R(nx && nx.querySelector(".nf")), q: R(q), vk: R(vk), lines, bg: cs.backgroundColor, restBg: window.__ib4RestBg, radius: cs.borderRadius, ffBw: B(ff), nxBw: B(nx), nfBw: nx && B(nx.querySelector(".nf")),
     nfBg: nx && getComputedStyle(nx.querySelector(".nf")).backgroundColor, nxKv: nx && nx.dataset.kv, nxCls: nx && nx.className, nxOp: nx && +getComputedStyle(nx).opacity,
-    nxBg: nx && getComputedStyle(nx).backgroundColor, nxD: nx && (getComputedStyle(nx.querySelector("svg.ib1-go path")).d || ""), vkBg: vk && getComputedStyle(vk).backgroundColor, vkLabel: vk && vk.getAttribute("aria-label"), vkDuck: !!(vk && vk.querySelector(".vk-duck")), vw: innerWidth, sw: document.documentElement.scrollWidth };
+    nxBg: nx && getComputedStyle(nx).backgroundColor, nxColor: nx && getComputedStyle(nx).color, nxD: nx && (getComputedStyle(nx.querySelector("svg.ib1-go path")).d || ""), vkBg: vk && getComputedStyle(vk).backgroundColor, vkLabel: vk && vk.getAttribute("aria-label"), vkDuck: !!(vk && vk.querySelector(".vk-duck")), vw: innerWidth, sw: document.documentElement.scrollWidth };
 });
 const W = [360, 390, 768, 1366];
 const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
@@ -136,11 +136,13 @@ try {
   for (const right of [true, false]) await step(`1366: flag on: ${right ? "right" : "wrong"}: the one Ask Cluck button on the card opens Cluck`, async () => {
     const page = await judge(1366, "v7", right);
     try {
-      await page.locator("#cluckBtn").click();
+      const h = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, offset: !!(b && b.offsetParent) }; });
+      assert.ok(h.side && h.display === "none" && !h.offset, "1366 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(h));
+      await page.evaluate(() => window.stemCluckAsk.enter());   // L2: the hidden #cluckBtn's press action; Cluck's column is already there
       await page.waitForFunction(() => { const c = document.querySelector("#cluck"); return c && !c.hidden && c.getClientRects().length > 0; }, null, { timeout: 8000 });
     } finally { await page.context().close(); }
   });
-  await step("390: flag on: out of tries = 'Not it. The answer is ...' kept hidden for screen readers, resting ground + the red verdict tint on Next (no reveal pill), no tray", async () => {
+  await step("390: flag on: out of tries = 'Not it. The answer is ...' kept hidden for screen readers, resting ground + neutral disabled Next (no reveal pill), no tray", async () => {
     const page = await open(390, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
@@ -153,7 +155,7 @@ try {
       await settled(page);
       const g = await geo(page);
       assert.ok(g.lines.length === 1 && !g.lines[0].shown && /^Not it\. The answer is/.test(g.lines[0].text), JSON.stringify(g.lines));
-      assert.notEqual(g.bg, "rgb(62, 20, 30)", "out of tries: no red reveal pill under ui-v7 (KEY-ONE); the box is the plain locked typed box"); assert.ok(!g.nxKv, "Next carries no verdict tint attr"); assert.equal(g.nxOp, 0.35, "SHIPPED KEY: the wrong Next rests dim .35 (" + g.nxOp + " " + g.nxCls + ")"); assert.match(String(g.nxD), /M\s*5\s+12/, "the wrong Next still shows the arrow: " + g.nxD); assert.ok(!g.d);
+      assert.notEqual(g.bg, "rgb(62, 20, 30)", "out of tries: no red reveal pill under ui-v7 (KEY-ONE); the box is the plain locked typed box"); assert.ok(!g.nxKv, "Next carries no verdict tint attr"); assert.equal(g.nxOp, 1, "the disabled Next is fully opaque"); assert.equal(g.nxColor, "rgb(170, 177, 189)", "the disabled Next uses neutral ink"); assert.match(String(g.nxD), /M\s*5\s+12/, "the wrong Next still shows the arrow: " + g.nxD); assert.ok(!g.d);
       if (SHOTS) { await page.locator("#q").scrollIntoViewIfNeeded(); await page.screenshot({ path: join(SHOTS, "vcard-notit-390.png") }); }
     } finally { await page.context().close(); }
   });

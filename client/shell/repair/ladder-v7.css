@@ -1,7 +1,8 @@
 /* ladder-v7.css: the repair / welcome ladder card PROTO-3WAY pick F (port f-port-ladder-verdict).
    Everything is under html.ui-v7: flag off = no rule here applies. Loads after repair.css, welcome.css, calc-coach.css.
    STATE BY FILL (brain ui-polish/color-tokens/fable-review/REVIEW2.txt section 3, SPEC R5): no 1px edge on the card, its chips or its input, in any state.
-   card = --sheet (navy-800); chip = --chip (navy-600); picked chip = --action-fill; ghost (not yet answerable) = the chip step blended into the card; locked others = the card fill, dim text;
+   chip = --chip (navy-600); correct picks = green; wrong picks = red; missed values filled in after lockout = --mc-reveal with an ink tick.
+   Ghost (not yet answerable) = the chip step blended into the card; locked others = the card fill, dim text.
    the input is a well (--page + --well). The only outline left is the 2px focus ring. Warm (--help) stays only as the small accents it always was (the pill,
    the Check button): CONTRAST-PORT = dark ink on orange, never light text, and no warm-brown chip on the navy card. No circles (the auto-filled step number is a rounded square). */
 html.ui-v7 .rp, html.ui-v7 section.wl { --rp-bg: color-mix(in oklab, var(--cb-well) 40%, var(--card));
@@ -22,7 +23,6 @@ html.ui-v7 .rp .rp-skip { border: 0; background: none; color: var(--muted); }
 html.ui-v7 .rp .rp-ghost :is(.rp-chip, .rp-in, .rp-check) { border: 0; background: color-mix(in srgb, var(--chip) 40%, var(--rp-bg)); color: var(--muted); }
 /* done step: the pick keeps a lit fill, the rest sink into the card with dim text (5.3:1 on navy-800) */
 html.ui-v7 .rp .rp-locked .rp-chip { border: 0; background: var(--rp-bg); color: var(--dim); }
-html.ui-v7 .rp .rp-locked .rp-chip.rp-picked { border: 0; background: var(--action-fill); color: var(--action-on); }
 html.ui-v7 .rp .rp-locked .rp-in { border: 0; color: var(--ink); }
 
 /* the Final answer input: a recessed well, no edge; the 2px focus ring is the only outline */
@@ -103,8 +103,8 @@ html.ui-v7 .rp .hintcard-ico { color: var(--action); }
 html.ui-v7 .rp .rp-step > .hintcard { margin-left: calc(1.25rem + var(--s2)); }   /* the hint's left = the input box's left (the global .hintcard margin outranks repair.css's rule) */
 
 /* LADDER-UNIFY (Tony Nov 26: "unify the ladder with the WELCOME ladder styling ... correct / wrong answers show as chips too"): ONE look for both variants. An answered value is the
-   welcome ladder's verdict chip (the .rp-val of a collapsed repair row = the green "right" chip + tick, same tokens / 44px / 12px radius as .rp-chip.rp-picked; the wrong try of a
-   solved card = the red "wrong" chip + cross), on its own line under the label at the body indent, KaTeX inside the chip too. The chip is the single verdict mark: the row-end tick
+   welcome ladder's verdict chip (the .rp-val of a collapsed repair row uses the same 44px height and 12px radius as .rp-chip.rp-picked). A missed value filled in by the
+   ladder uses a neutral chip and tick. The wrong try of a solved card uses the red chip and cross. The chip sits beneath the label at the body indent and is the single verdict mark: the row-end tick
    (.rp-ok, both variants) is gone. The ghost / locked / picked rules above are shared by both variants (were section.wl only). */
 html.ui-v7 .rp .rp-ok { display: none; }
 html.ui-v7 .rp .rp-val, html.ui-v7 .rp .rp-wrong { display: inline-flex; align-items: center; gap: var(--s2); box-sizing: border-box; min-height: 44px; margin: var(--s1) 0 0 calc(1.25rem + var(--s2)); padding: var(--s1) var(--s3);
@@ -113,6 +113,7 @@ html.ui-v7 .rp .rp-val { background: var(--mc-right); color: var(--correct-on); 
 html.ui-v7 .rp .rp-wrong { background: var(--mc-wrong); color: var(--wrong-on); margin-left: 0; }
 html.ui-v7 .rp :is(.rp-val, .rp-wrong) .rp-vg { margin: 0; }
 html.ui-v7 .rp .rp-step[data-state] .rp-val { color: var(--correct-on); }
+html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--mc-reveal); color: var(--ink); }
 
 /* LADDER-FIELD (Tony Nov 26: "move the unit text into the box, SAME STYLE as the input box and the multi box too"): the number step's field IS the typed answer box (strip.css IB-1 / SINK,
    read-only here; its tokens are scoped to #q .ff so the same three formulas are restated): 60px sink well, soft --line 40% 1.5px edge, 18px squircle, padding 0 17.5, gap 8, baseline row;
@@ -140,13 +141,15 @@ html.ui-v7 .rp .rp-field > .rp-unit { flex: none; font: 400 var(--fs-0)/1 var(--
 /* LADDER-SCALE (Tony Nov 28, #778 item 8; item 7 "so many borders": one separation cue only, the soft shadow on the card, no ring / dividers / chip lines).
    a) the orange tab was tight: more inner room (6 / 14 / 6 / 10) and a smaller word (14px, was the 16px body step).
    c) the content reads a little larger than the tab: on desktop (>= 900px, the side-column layout) the ladder body, chips and keys take 18px / 24px (rem: ZOOM-C scales them),
-      chips 48 high. Phones keep 16 / 20 (LADDER-SHORT needs the docked-toast room at 360x640). */
+      chips 48 high. Phones keep 16 / 20 (LADDER-SHORT needs the docked-toast room at 360x640).
+   CHIP-DOWN (Tony Dec 2): chips back to the body step, chip math 1em */
 html.ui-v7 .rp-tab { gap: .375rem; padding: .375rem .875rem .375rem .625rem; font-size: .875rem; line-height: 1.25rem; }
 html.ui-v7 .rp-tab .wl-duck { width: 1.125rem; height: 1.125rem; }
 @media (min-width: 900px) {
   html.ui-v7 :is(.rp, section.wl) { font-size: 1.125rem; line-height: 1.5rem; }
-  html.ui-v7 .rp :is(.rp-chip, .rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
-  html.ui-v7 .rp .rp-chip, html.ui-v7 .rp .rp-val, html.ui-v7 .rp .rp-wrong { min-height: 3rem; }
+  html.ui-v7 .rp :is(.rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
+  html.ui-v7 .rp .rp-chip { font-size: var(--fs-0); min-height: 2.75rem; }
+  html.ui-v7 .rp :is(.rp-val, .rp-wrong) { min-height: 3rem; }
 }
 
 /* WELCOME = LADDER (Tony Nov 28: "the welcome card and the ladder card differ ONLY by colouring"): the welcome-only layout rules of welcome.css are shared by both cards, the

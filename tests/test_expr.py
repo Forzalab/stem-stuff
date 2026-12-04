@@ -202,7 +202,7 @@ class Glue(unittest.TestCase):
     """the box after a miss, through serve.grade / serve.dispatch, on a BANK_P3X fixture"""
     def setUp(self):
         tmp = tempfile.mkdtemp()
-        self.ps = [unittest.mock.patch.object(serve, "BANKS", os.path.join(tmp, "banks")), unittest.mock.patch.object(serve, "TRIES", os.path.join(tmp, "t.json")),
+        self.ps = [unittest.mock.patch.object(serve, "BANKS", os.path.join(tmp, "banks")),
                    unittest.mock.patch.object(serve, "KV", (None, None))]
         os.makedirs(os.path.join(tmp, "banks"))
         for m in self.ps:
@@ -215,8 +215,8 @@ class Glue(unittest.TestCase):
             json.dump({"v": 20261022, "problems": probs}, f)
         with open(os.path.join(tmp, "banks", "BANK_OTHR.json"), "w") as f:
             json.dump({"v": 20261022, "problems": [item("PHYS_OT1", "3*4", "12")]}, f)
-        serve._gen.update(n=0, loaded=None)
-        serve._tries.clear()
+        serve.MEM.clear()
+        serve.MEM_TURNS.clear()
         serve._asked.clear()
         serve._expr_cache.clear()
 

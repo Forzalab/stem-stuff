@@ -1,6 +1,6 @@
 // SOLVED-NOT-LOCKED smoke (F2): a student solved an item on the server (cookie kept), then the page lost its local record
 // (storage purge / a new profile: IndexedDB and localStorage empty). On reload the item must read solved from the unit's done
-// state: no "#q .guard.lock" card ("I'm guarding this one. It comes back for a revenge round.") and the ".solved" class present.
+// state: the question is closed and marked solved.
 // Steps from scratchpad/desync/desync_cache_loss.pw.mjs (RED (2) before the fix).   node tests/solved-not-locked.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -36,10 +36,8 @@ try {
   await pa.goto(`${BASE}/#CALC1_X2P`); await opened(pa, "CALC1_X2P");
   await pa.click('.opt[data-id="b"]'); await pa.click('.ch[data-id="b"] .send');
   await pa.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 });
-  const own = await pa.evaluate(() => ({ guardLock: !!document.querySelector("#q .guard.lock"), solved: document.querySelector("#q").classList.contains("solved") }));
-  await step("same browser, just solved it: no lock card, .solved present", async () => {
-    assert.equal(own.guardLock, false, "the lock card on a freshly solved item");
-    assert.equal(own.solved, true, "no .solved class on a freshly solved item");
+  await step("same browser, just solved it: closed and solved", async () => {
+    await pa.waitForSelector("#q.closed.solved", { timeout: 10000 });
   });
   // context b: same server cookie, EMPTY IndexedDB / localStorage (the purged profile)
   const b = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
@@ -49,13 +47,11 @@ try {
   await pb.waitForFunction(() => window.__drill.state.finished, null, { timeout: 15000 });
   await pb.waitForTimeout(800);   // the server sync's repaint (the empty cache rebuilds from /state)
   const st = await (await b.request.get(`${BASE}/state/CALC1_X2P`)).json();
-  const lost = await pb.evaluate(() => ({ guardLock: !!document.querySelector("#q .guard.lock"), guardText: document.querySelector("#q .guard")?.textContent.trim() || null,
-    solved: document.querySelector("#q").classList.contains("solved"), tries: window.__drill.state.tries.length }));
-  await step("storage purged, same cookie: the solved item reads solved (no lock card, .solved present)", async () => {
+  const lost = await pb.evaluate(() => ({ solved: document.querySelector("#q").matches(".closed.solved"), tries: window.__drill.state.tries.length }));
+  await step("storage purged, same cookie: the item reads closed and solved", async () => {
     assert.equal((st.parts ? st.parts[0] : st).done, true, "the server does not report the item solved: " + JSON.stringify(st));
     assert.equal(lost.tries, 0, "the fresh context has a local try log: " + JSON.stringify(lost));
-    assert.equal(lost.guardLock, false, "a solved item shows the guard lock card: " + JSON.stringify(lost));
-    assert.equal(lost.solved, true, "a solved item lacks the .solved class: " + JSON.stringify(lost));
+    assert.equal(lost.solved, true, "a solved item lacks the .closed or .solved class: " + JSON.stringify(lost));
   });
 } finally { await browser.close(); srv.kill(); }
 console.log(fails ? `${fails} FAILED` : "all ok");

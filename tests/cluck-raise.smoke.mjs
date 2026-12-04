@@ -1,5 +1,5 @@
 // CLUCK-RAISE smoke (Tony Nov 27): the Ask Cluck squircle on the v7 question card has a slight resting shadow (--shadow-raise), none when locked or pressed,
-// and the shadow is not clipped by the card. 390 + 1280. Own serve.py.   node tests/cluck-raise.smoke.mjs [port]
+// and the shadow is not clipped by the card. 390 + 430; at 1280 the button is hidden (L2, Tony Nov 30: Cluck has his own always-visible column on desktop). Own serve.py.   node tests/cluck-raise.smoke.mjs [port]
 // (the harness below is cut from ghost-glass.smoke.mjs) GHOST-HYBRID-FROST smoke (Tony Nov 23): ONE frost look on the v7 question card — variant 3, the glass lens (a static displacement lens + frost).
 // Loads it at 390 and 1280, hides the text, screenshots the card, and takes the WORST WCAG ratio of the text colour against every background pixel inside
 // the text-line boxes that cross the numeral (>= 4.5 required). Also checks the sheet covers the WHOLE card (inset 0, the card's radius: no inner rect edge),
@@ -40,7 +40,7 @@ async function fresh(ui, vp, q, ua) {
 }
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 400)); } }
 const SHOTS = process.env.SHOTS_DIR;
-for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+for (const vp of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) {
   await step("cluck raise @" + vp.width, async () => {
     const { ctx, page } = await fresh(true, vp);
     const i = await page.evaluate(() => {
@@ -57,6 +57,13 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await ctx.close();
   });
 }
+await step("cluck raise @1280: L2: the desktop side layout hides Ask Cluck (Cluck has his own column)", async () => {
+  const { ctx, page } = await fresh(true, { width: 1280, height: 800 });
+  try {
+    const v = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, offset: b ? !!b.offsetParent : null, box: b ? b.getBoundingClientRect().width : null }; });
+    assert.ok(v.side && v.display === "none" && !v.offset && v.box === 0, "1280 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(v));
+  } finally { await ctx.close(); }
+});
 await step("flag off: no squircle", async () => {
   const { ctx, page } = await fresh(false, { width: 390, height: 844 });
   assert.equal(await page.evaluate(() => !document.querySelector("#problem.qc7 > button.cluckbtn")), true); await ctx.close();

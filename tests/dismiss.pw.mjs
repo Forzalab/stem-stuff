@@ -1,10 +1,6 @@
-// Dismiss Cluck's column (desktop; docs/design/DISMISS.md, Tony Oct 20: "B4 look with H humor"). html.side: the X, Escape or the sash dragged
-// to the right edge fold the right column; one centred column, the question one type step up, no "Question" label. Under the verdict a
-// 44px+ row (#clBack) brings it back: its name is plain ("See Cluck's explanation"), its rotating line is aria-hidden, "Show him" stays.
-// Reduced motion: one static line. The humour kind is a stable hash of telemetry's own id (window.stemHk), forced by #hk=<kind>, a fixed
-// default without an id. Phones: unchanged. Own serve.py + a stub OpenRouter.
-// BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck open for good (no X, no Escape, no sash dismiss, so no #clBack row);
-// the desktop steps that dismissed it are gone (tests/cluck-permanent.pw.mjs asserts the new rule); the phone / ask-box steps stay. V3 deletes the dead code.
+// Dismiss Cluck's column (desktop): the old X / Escape / sash-dismiss and the #clBack row were removed by NO-CLOSE (Tony Nov 30); on
+// desktop (html.side, sugar and diet) no user path closes Cluck's column. This spec keeps the phone X, the ask box and the top bar's fade.
+// The desktop steps were removed when BIG PLAN V1 shipped (tests/cluck-permanent.pw.mjs asserts the rule); docs/design/DISMISS.md is history.
 //   node tests/dismiss.pw.mjs <port> [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -179,8 +175,9 @@ for (const vp of [{ width: 360, height: 740 }, DESK]) await step(`G ${vp.width}:
 /* D (Tony, Oct 21): the top bar's lower edge fades at every width once the page scrolls; a fade only, it never catches a click */
 await step("D 1280: the top bar's fade is there once scrolled, pointer-events none, no backdrop blur", async () => {
   const page = await cluck(DESK);
-  await page.evaluate(() => { const s = document.createElement("div"); s.style.height = "2000px"; document.querySelector("#main").append(s); scrollTo(0, 300); });
-  await page.waitForFunction(() => document.documentElement.classList.contains("scrolled"), null, { timeout: 2000 });
+  // Tony Dec 2: page never scrolls; .freeze is the only scroller
+  await page.evaluate(() => { const s = document.createElement("div"); s.style.height = "2000px"; document.querySelector("#freezeIn").append(s); document.querySelector("#freeze").scrollTop = 300; });
+  await page.waitForFunction(() => document.documentElement.classList.contains("scrolled") && document.querySelector("#freeze").scrollTop > 0, null, { timeout: 2000 });
   const f = await page.evaluate(() => { const t = document.querySelector(".top"), cs = getComputedStyle(t, "::before"), r = t.getBoundingClientRect();
     const under = document.elementFromPoint(innerWidth / 2, r.bottom + 4);
     return { content: cs.content, pe: cs.pointerEvents, bg: cs.backgroundImage, h: parseFloat(cs.height), bf: getComputedStyle(t).backdropFilter, underTop: !!under && !!under.closest(".top") }; });

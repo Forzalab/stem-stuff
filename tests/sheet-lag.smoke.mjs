@@ -1,6 +1,6 @@
 // SHEET-LAG smoke (CLUCK-SHEET-LAG): dragging Cluck's phone sheet was laggy (390x844 touch, html.ui-v7). Three measured causes, three deterministic counters (no timing asserts):
-//   a  innerHeight is read once per drag (begin), not per pointermove: every read right after a style write forces a full style recalc of the sheet
-//   b  --rr / --pp (inherited custom properties) are written only when their value changed: an equal rewrite restyles the whole subtree
+//   a  pointerdown arms an existing raster, then the first 3px move reveals it without filters or viewport reads
+//   b  the live sheet does not write inherited style properties during the drag
 //   c  the ask bar's copy of the reply (cloneNode(true) of .cl-bd) is NOT rebuilt at drag release when the reply did not change, and IS rebuilt when the reply text or the size changes
 //   d  sanity: the sheet settles to the expected snap state, the copy is shown again and scroll-synced
 // Own serve.py + a throwaway bank; /explain is stubbed in the page (no LLM).   node tests/sheet-lag.smoke.mjs [port]
@@ -47,10 +47,17 @@ async function openSheet() {
   await settled(page);
   await page.click("#ans"); await page.keyboard.type("7"); await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 });
-  await page.evaluate(() => window.stemClOpen("explain", null));
+  const opening = await page.evaluate(() => new Promise(resolve => {
+    window.stemClOpen("explain", null);
+    const el = document.getElementById("cluck"), finalTop = parseFloat(el.style.getPropertyValue("--cl-top"));
+    requestAnimationFrame(() => resolve({ firstTop: el.getBoundingClientRect().top, finalTop }));
+  }));
+  assert.ok(opening.firstTop > opening.finalTop + 1, "sheet rises on its first frame: " + JSON.stringify(opening));
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 6000 });   // the rise has settled
-  await page.waitForFunction(() => !!document.querySelector("#cluck .cl-fi .ask .g-copy .ag-clone"), null, { timeout: 8000 });   // the glass bar has its copy
+  // Wait for the finished reply in the glass copy so typing cannot change it mid-drag.
+  await page.waitForFunction(() => document.querySelector("#cluck .ag-clone .wtext:not(.wrun)")?.textContent.includes("A short canned reply."), null, { timeout: 8000 });
   await settled(page, "#cluck");
+  await page.waitForFunction(() => document.querySelector(".cl-standin")?.style.height, null, { timeout: 3000 });
   return page;
 }
 /* the counters, all in the page */
@@ -66,17 +73,35 @@ const instrument = page => page.evaluate(() => {
 const geo = page => page.evaluate(() => { const el = document.getElementById("cluck"); return { top: Math.round(el.getBoundingClientRect().top * 10) / 10, state: el.dataset.state || "", clTop: el.style.getPropertyValue("--cl-top") }; });
 const ticks = (page, ms = 300) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms);   // the copy's rebuild timer is 40 ms: let it run, then count
 
-await step("sheet drag: innerHeight once, no equal --rr/--pp rewrite, no copy rebuild at release; a changed reply or size still rebuilds; copy back + synced", async () => {
+await step("sheet drag: prebuilt raster, 3px cut, no drag effects or live style writes, no copy rebuild at release; a changed reply or size still rebuilds; copy back + synced", async () => {
   const page = await openSheet();
   await page.evaluate(() => { const H = document.documentElement; setInterval(() => H.classList.remove("fx-dim"), 20); H.classList.remove("fx-dim"); });   // headless reads as the low tier (fx.js latches fx-dim, the copy is display:none): keep it off so the copy is visible and its return can be checked
   await page.waitForFunction(() => document.querySelector("#cluck .g-copy").offsetWidth > 0, null, { timeout: 3000 });
   const before = await geo(page);
+  const standin = page.locator(".cl-standin");
+  await standin.waitFor({ state: "attached" });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".cl-standin")).opacity === "0");
+  assert.ok(await standin.evaluate(el => el instanceof HTMLCanvasElement && el.width > 0 && el.height > 0), "the raster is baked at rest");
   await instrument(page);
   const b = await page.locator("#cluck .cl-bar").boundingBox();
   const x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x, y + 2);
+  assert.equal((await geo(page)).state, "peek", "a press and 2px movement leave the sheet live");
+  await page.mouse.move(x, y + 3);
+  assert.equal((await geo(page)).state, "dragging", "the cut occurs at 3px");
+  const effects = await standin.evaluate(el => {
+    const live = document.getElementById("cluck");
+    const ask = live.querySelector(".ask");
+    return [el, live, ask, ask.querySelector(".g-copy")].map(node => {
+      const css = getComputedStyle(node);
+      return [css.filter, css.backdropFilter, css.boxShadow];
+    });
+  });
+  assert.ok(effects.every(e => e[0] === "none" && e[1] === "none") && effects.slice(1).every(e => e[2] === "none"), "no active glass or live shadows on the phone drag layers");
+  assert.equal(await standin.evaluate(el => getComputedStyle(el).opacity), "1", "the raster is visible after the hard cut");
   await page.evaluate(() => { window.__sl.ih = 0; window.__sl.own = 0; window.__sl.props = []; });   // count from the press: the 60 moves below
-  for (let i = 1; i <= 30; i++) await page.mouse.move(x, y + i);          // down 30 px (below the dock: radius and progress stay put)
+  for (let i = 4; i <= 30; i++) await page.mouse.move(x, y + i);          // down 30 px (below the dock: radius and progress stay put)
   for (let i = 29; i >= 0; i--) await page.mouse.move(x, y + i);          // and back to where it started
   const dur = await page.evaluate(() => ({ ih: window.__sl.ih, own: window.__sl.own, props: window.__sl.props.slice() }));
   await page.evaluate(() => { window.__sl.clones = 0; });
@@ -89,12 +114,7 @@ await step("sheet drag: innerHeight once, no equal --rr/--pp rewrite, no copy re
   ok(dur.own <= 3, `cluck.js read innerHeight ${dur.own}x during a 60-move drag (want <= 3)`);
   ok(dur.ih <= 10, `innerHeight read ${dur.ih}x in all during a 60-move drag (shell.js layoutFreeze reads it per state change, a small constant; want < 60)`);
   // b
-  for (const k of ["--rr", "--pp"]) {
-    const w = dur.props.filter(p => p[0] === k).map(p => p[1]);
-    ok(w.length >= 1, k + " is written at least once");
-    ok(w.every((v, i) => i === 0 || v !== w[i - 1]), `${k} rewritten with an equal value: ${JSON.stringify(w.slice(0, 8))} (${w.length} writes)`);
-    ok(w.length <= new Set(w).size, `${k}: ${w.length} writes for ${new Set(w).size} distinct values`);
-  }
+  ok(dur.props.length === 0, "live --rr / --pp writes during the drag: " + JSON.stringify(dur.props));
   // c: no rebuild at release
   ok(clonesAfter === 0, `the reply was cloned ${clonesAfter}x from release to settled, nothing in it changed`);
   // d
