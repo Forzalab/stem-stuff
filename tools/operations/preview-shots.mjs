@@ -169,11 +169,10 @@ async function main() {
             await q.evaluate(() => { if (typeof window.stemCluckClose === "function") window.stemCluckClose(); });
             await q.waitForTimeout(400);
           }
-          if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null));   // phone: the sheet, as the Ask Cluck button opens it
-          else if (tried) {
-            // L2: desktop hides #cluckBtn -> open via stemCluckAsk.enter() (the press's own action)
+          if (tried) {
+            // after a try, every width opens like a student; L2: a side (desktop) layout hides #cluckBtn -> stemCluckAsk.enter() (the press's own action)
             if (await q.evaluate(() => document.documentElement.classList.contains("side"))) await q.evaluate(() => window.stemCluckAsk.enter()); else await q.click("#cluckBtn", { force: true });
-          }
+          } else if (!V.desktop) await q.evaluate(() => window.stemClOpen("explain", null));   // phone, no try yet: the sheet, as the Ask Cluck button opens it
           try { await q.waitForSelector("#cluck .cl-fi .ask", { state: "visible", timeout: 15000 }); break; } catch (e) { if (k >= 2) throw e; await q.waitForTimeout(1500); }
         }
         await q.waitForTimeout(700);
