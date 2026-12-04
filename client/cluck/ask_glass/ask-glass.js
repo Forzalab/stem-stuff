@@ -10,7 +10,7 @@
      == §flip ==     iMessage send morph: the typed text box flies to the new student bubble (WAAPI, ~420 ms critically damped)
    Related: client/cluck/ask_glass/ask-glass.css (layers, strip, send button, thinking, fallbacks), client/cluck/cluck.js §ask-field (clAsk, clLockSync, clSend),
    client/shell/fx.js (html.fx-dim gate), client/answer/keyf_glass/keyf-glass.js (a different glass: a static scene on the Key formulas card; same MIT lens recipe, kept apart).
-   Fallbacks: html.fx-dim / prefers-reduced-transparency = a solid warm fill (class ag-solid); an SVG filter that fails, a phone sheet drag, or Firefox (engine 'gecko': no lens, no copy of the reply, no rebuilds; Tony Nov 26 "disable glass for firefox, and just backdrop filter") = the R3 frost (class ag-frost, ask-glass.css).
+   Fallbacks: html.fx-dim / prefers-reduced-transparency = a solid warm fill (class ag-solid); an SVG filter that fails or Firefox (engine 'gecko': no lens, no copy of the reply, no rebuilds; Tony Nov 26 "disable glass for firefox, and just backdrop filter") = the R3 frost (class ag-frost, ask-glass.css).
    The optics below are liquidglass (gentpan/liquidglass @ d5db099, MIT). The notice is kept. Changes: wrapped in an IIFE, glassOn also returns the feImage (the thinking light swaps its map), renderLensMap gains a centre magnify term. */
 (function (g) {
 "use strict";
@@ -333,10 +333,10 @@ function later(s, stateOnly) {
   if (s.timer) return;
   s.timer = setTimeout(() => { s.timer = 0; run(s); }, Math.max(0, (s.thinkOn ? 120 : 40) - (performance.now() - s.last)));
 }
-const moving = (s) => !!s.cl && (s.cl.dataset.state === 'dragging' || s.cl.dataset.state === 'moving');
+const flat = (s) => !!s.cl?.classList.contains('cl-flat');
 function run(s) {
   s.last = performance.now();
-  if (!s.form.isConnected || moving(s)) return;   // a phone sheet drag or rise: the bar shows the frost until the sheet settles (ask-glass.css); the settle (data-state) brings the next run
+  if (!s.form.isConnected || flat(s)) return;   // restore the glass when the phone sheet's cl-flat class comes off
   thinkSet(s, thinking(s));
   if (s.dirty) { s.dirty = false; s.chk = false; size(s); }
   else if (s.chk) {
@@ -368,6 +368,7 @@ function rebuild(s) {
 function size(s, fade) {
   const f = s.form;
   if (!f.isConnected) return;
+  if (flat(s)) { s.dirty = true; return; }
   const w = f.offsetWidth, h = f.offsetHeight;
   if (!w) { thinkSet(s, false); return; }   // hidden (sheet closed): the light stops; it starts again with the next size
   if (fade && s.gl && !s.bad && !solid() && !reduced() && fadeGlass(s)) { thinkSet(s, thinking(s)); return; }

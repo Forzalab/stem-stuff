@@ -360,6 +360,31 @@ try {
     await v2off();
   });
 
+  await step("390px tab copy: every repair intro and fallback line fits on one line in the real tab font", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+    await page.addStyleTag({ path: join(rootDir, "client/shell/welcome/welcome.css") });
+    await page.addStyleTag({ path: join(rootDir, "client/shell/repair/ladder-v7.css") });
+    await page.evaluate(() => document.documentElement.classList.add("ui-v7"));
+    await page.evaluate(() => document.fonts.ready);
+    const widths = await page.evaluate(() => {
+      const tab = document.querySelector(".rp-tab"), css = getComputedStyle(tab), icon = tab.querySelector(".wl-duck");
+      const oldWidth = tab.style.width;
+      tab.style.width = "100%"; // resolve the CSS max-width against the real 390px card
+      const maxTabWidth = tab.getBoundingClientRect().width;
+      tab.style.width = oldWidth;
+      const available = maxTabWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - icon.getBoundingClientRect().width - parseFloat(css.gap);
+      const canvas = document.createElement("canvas").getContext("2d");
+      canvas.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const copy = { ...__stemRepairLines.intro, "fallback 1": "Let's waddle!", "fallback 2": "One step, quack.",
+        "fallback 3": "Step by step.", "fallback 4": "Waddle with me!" };
+      return Object.entries(copy).filter(([, text]) => text).map(([key, text]) => ({ key, text,
+        width: canvas.measureText(text).width, available }));
+    });
+    console.log("390px tab widths:", widths.map(x => `${x.key} ${x.width.toFixed(1)}/${x.available.toFixed(1)}px`).join("; "));
+    assert.ok(widths.every(x => x.width <= x.available), JSON.stringify(widths));
+  });
+
   await step("no page errors", async () => assert.deepEqual(errs, []));
 } finally {
   await browser.close();

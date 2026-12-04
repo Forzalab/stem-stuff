@@ -1,7 +1,7 @@
-// W104 Sleeping guard: an MC item that is out of tries (locked) or redeemed. Needs a running server and Playwright:
+// MC lockout and redemption. Needs Playwright:
 //   node tests/guard.pw.mjs <port> [shotDir]      (starts its own serve.py on that port; real grading, its own banks folder)
-// Locked: a guard row (lock + words + napping Cluck) and no click gets through.
-// Redeemed (won): no guard row at all (Tony Nov 26 removed the "Avenged!" row); a revisit is frozen.
+// Locked: no lockout card and no click gets through.
+// Redeemed: marked solved on submit and still frozen on revisit.
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -48,12 +48,10 @@ async function run(w, h) {
   const fresh = async o => (await b.newContext({ viewport: { width: w, height: h }, ...o })).newPage();   // a new browser id = a fresh item (tries live on the server, per id)
   let page = await fresh();
   const shot = async n => { if (SHOTS) { await page.mouse.move(0, 0); await settled(page); await page.screenshot({ path: `${SHOTS}/${n}-${w}.png` }); } };   // the burst/lock animations are over before the shot
-  await step(`${w} locked: guard shows lock + words (no duck), choices take no click`, async () => {
+  await step(`${w} locked: no lockout card, choices take no click`, async () => {
     await open(page); await pick(page, 1); await pick(page, 1);
-    await page.waitForSelector("#q.closed .guard.lock", { timeout: 4000 });
-    const g = await page.$eval("#q .guard", e => ({ txt: e.textContent, lock: !!e.querySelector(".gd-lock svg"), duck: !!e.querySelector(".gd-duck, .gd-z, use[href*=duck]")}));
-    assert.ok(g.lock, "lock icon"); assert.ok(!g.duck && !/zz/i.test(g.txt), "no duck icon / zzZ in the locked guard (Tony Nov 2)");
-    assert.match(g.txt, /guarding/);
+    await page.waitForSelector("#q.closed:not(.solved)", { timeout: 4000 });
+    assert.equal(await page.locator("#q .guard").count(), 0, "no lockout card");
     const snap = () => page.evaluate(() => JSON.stringify({ t: window.__drill.state.tries.length, c: [...document.querySelectorAll("#q .opt")].map(x => x.getAttribute("aria-checked")) }));
     const s0 = await snap();
     for (const el of await page.$$("#q .opt")) await el.click({ force: true });
@@ -62,15 +60,13 @@ async function run(w, h) {
     assert.ok((await page.$$eval("#q .opt", a => a.map(x => x.disabled && x.getAttribute("aria-disabled") === "true"))).every(Boolean), "every choice disabled");
     await shot("locked");
   });
-  await step(`${w} redeemed live: no guard row (the "Avenged!" row + hairline is gone)`, async () => {
+  await step(`${w} redeemed live: closed and solved`, async () => {
     page = await fresh(); await open(page, true); await pick(page, 0);
-    await page.waitForSelector("#q.closed", { timeout: 4000 });
-    assert.equal(await page.$$eval("#q .guard", a => a.length), 0, "no guard row on a won item");
+    await page.waitForSelector("#q.closed.solved", { timeout: 4000 });
     await shot("live");
   });
-  await step(`${w} redeemed revisit: no row, frozen, uneditable`, async () => {
-    await page.reload(); await page.waitForSelector("#q.closed", { timeout: 8000 });
-    assert.equal(await page.$$eval("#q .guard", a => a.length), 0, "no guard row on a revisit");
+  await step(`${w} redeemed revisit: solved, frozen, uneditable`, async () => {
+    await page.reload(); await page.waitForSelector("#q.closed.solved", { timeout: 8000 });
     const ctl = await page.$$eval("#q .opt", a => a.map(x => x.disabled || x.getAttribute("aria-disabled") === "true"));
     assert.ok(ctl.every(Boolean), "every choice disabled");
     const s0 = await page.evaluate(() => window.__drill.state.tries.length);

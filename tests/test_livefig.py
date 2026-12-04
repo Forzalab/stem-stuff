@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tests/ (for paths)
 import paths
 sys.path.insert(0, paths.SERVER_DIR)
-# serve fixes serve.TRIES at import: point it at a temp file, never the repo's tries.json
+# serve keeps no tries file: the suite runs on the in-memory backend
 os.environ.setdefault("STEM_TRIES", os.path.join(tempfile.mkdtemp(prefix="stem-tries-"), "tries.json"))
 from cluck_reply_checks import livefig  # noqa: E402
 from http_server import serve  # noqa: E402

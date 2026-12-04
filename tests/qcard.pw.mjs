@@ -1,6 +1,6 @@
 // QCARD-SWISS v3 smoke (owner pick V3, Nov 15; brain ui-v7-decisions): under html.ui-v7 the question card is ONE surface, top to bottom: ghost numeral (ECHO trail, 6 copies), headline,
-// ONE text block (setup + the question sentence; no fold, no inner scroll: the page scrolls the card and its bold ask pins at the top, ICK PR-A), meta row (exam . q#, Twist chip, answer hint). Ask Cluck top right, SOLID (opaque, no border)
-// and never over the numeral's front copy. The echo animates on prev/next (transform + opacity only, will-change only while it runs, none under reduced motion). Flag off: untouched.
+// ONE text block (setup + the question sentence; no fold, no inner scroll: the page scrolls the card and its bold ask pins at the top, ICK PR-A), meta row (exam . q#, Twist chip, answer hint). Ask Cluck top right on phones, SOLID (opaque, no border)
+// and never over the numeral's front copy; hidden on the desktop side layout (L2, Tony Nov 30). The echo animates on prev/next (transform + opacity only, will-change only while it runs, none under reduced motion). Flag off: untouched.
 // Own serve.py + throwaway bank.   node tests/qcard.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -57,17 +57,22 @@ const geo = page => page.evaluate(() => {
 });
 const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 try {
-  for (const w of [390, 1366]) {
-    await step(`${w}: short question: ghost 6 copies, headline + one text block + meta row (exam . q#), Ask Cluck solid top right clear of the numeral`, async () => {
+  for (const w of [390, 430, 1366]) {
+    await step(`${w}: short question: ghost 6 copies, headline + one text block + meta row (exam . q#), Ask Cluck solid top right clear of the numeral (phone) / hidden (desk, L2)`, async () => {
       const page = await open(w, "v7", "PHYS_QS1");
       try {
         const g = await geo(page);
         assert.equal(g.lead, "How fast is a rolling ball at the bottom?"); assert.equal(g.ghosts, 6); assert.equal(g.ghostHidden, "true"); assert.ok(!g.twist, "no Twist chip under ui-v7 (the row toast announces it)"); assert.ok(!(await page.evaluate(() => !!document.querySelector("#twistChip"))), "no #twistChip");
         assert.equal(g.headTx, "Roll"); assert.match(g.metaTx, /exam 3 · q1/); assert.doesNotMatch(g.metaTx, /Number only/, "hint stays below the card, not in the meta row");
         assert.ok(g.gbox.bottom <= g.head.top + 0.5, "numeral block above the headline"); assert.ok(!g.meta.height || g.l.bottom <= g.meta.top + 0.5, "meta under the text (NO-EXAM, Tony Nov 16: the row is hidden when it only held the exam line)");
-        assert.ok(g.b && g.b.right > g.p.right - 40 && g.b.top < g.p.top + 40, "Ask Cluck top right");
-        assert.equal(g.chipAlpha, 1, "chip fill opaque"); assert.equal(g.chipBorder, "0px", "chip: no border"); assert.match(g.chipShadow, /0px 1px 2px/, "tight under-shadow"); assert.doesNotMatch(g.chipShadow, /0px 0px 0px 6px/, "no halo ring");
-        assert.ok(!hit(g.b, g.front), "chip box does not touch the front numeral");
+        if (await page.evaluate(() => document.documentElement.classList.contains("side"))) {
+          const h = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { display: b && getComputedStyle(b).display, offset: !!(b && b.offsetParent) }; });
+          assert.ok(h.display === "none" && !h.offset, "1366 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(h));
+        } else {
+          assert.ok(g.b && g.b.right > g.p.right - 40 && g.b.top < g.p.top + 40, "Ask Cluck top right");
+          assert.equal(g.chipAlpha, 1, "chip fill opaque"); assert.equal(g.chipBorder, "0px", "chip: no border"); assert.match(g.chipShadow, /0px 1px 2px/, "tight under-shadow"); assert.doesNotMatch(g.chipShadow, /0px 0px 0px 6px/, "no halo ring");
+          assert.ok(!hit(g.b, g.front), "chip box does not touch the front numeral");
+        }
         assert.equal(g.show, 0, "no Show all"); assert.equal(g.sw, g.vw, "no horizontal scroll");
         assert.ok(!/Schibsted/.test(await page.evaluate(() => getComputedStyle(document.querySelector("#ans, #q input, #q textarea")).fontFamily)), "inputs keep Atkinson");
       } finally { await page.context().close(); }
@@ -82,7 +87,7 @@ try {
         assert.equal(g.headTx, "Hydraulic lift", "whole topic word"); assert.ok(g.gap <= 17, "no empty band under the numeral: " + g.gap);
         assert.ok(g.qtx.includes("2.55\u00a0m"), "number + unit joined by a no-break space"); assert.ok(!/\s[.,;:?]/.test(g.qtx), "no stray space before punctuation: " + g.qtx.match(/.{8}\s[.,;:?].{3}/));
         assert.equal(g.folds, 0, "no fold strip, no inner scroll box (ICK PR-A: the page scrolls the card)"); assert.equal(g.cardMax, "none"); assert.notEqual(g.cardOv, "auto"); assert.ok(g.cardSH <= g.cardH + 1, "the card shows all its text: " + g.cardSH + " vs " + g.cardH);
-        assert.equal(g.show, 0, "no Show all"); assert.ok(!hit(g.b, g.front), "chip clear of the numeral");
+        assert.equal(g.show, 0, "no Show all"); if (!(await page.evaluate(() => document.documentElement.classList.contains("side")))) assert.ok(!hit(g.b, g.front), "chip clear of the numeral");
       } finally { await page.context().close(); }
     });
   }

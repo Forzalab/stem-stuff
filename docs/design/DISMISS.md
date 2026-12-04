@@ -1,5 +1,7 @@
 # Dismiss Cluck's column (desktop)
 
+> **SUPERSEDED by NO-CLOSE (Tony, Nov 30): "my intended behavior is NO CLUCK CLOSE BUTTON" + "cluck has always been PERMANENT open on desktop".** On desktop (`html.side`, sugar and diet) no user path closes Cluck's column: the X, Escape, the sash drag and the `#clBack` return row are gone. `stemCluckModal()` is false on desktop, so the strip drawer's Escape and iOS Back go back to their own targets. The humour A/B ended with the row: `cluck_open.hk` and `cluck_back_seen` are no longer sent and `window.stemHk` is gone. This file is kept for history only; the phone sheet still has its X / Escape.
+
 Tony, Oct 20, on the mock board `mock-dismiss.html` (variants A, B1-B4, H): "B4 look with H humor (with scrolling animation like loads of sassy phrases - test some humor kind thru A/B testing hash cookie), ship it".
 Style exception: STYLE.md §5 (humour on this one row only). Render standard: repo CLAUDE.md (no new view or widget format; this is chrome in app.js / app.css).
 

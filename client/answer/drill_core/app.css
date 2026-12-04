@@ -52,6 +52,7 @@
   --sheet: #14233a;
   --action: #5aa9ff; --action-ink: #031428; --action-fill: #102542; --action-on: #8cc2ff; --focus: var(--action);
   --correct: #4ee6af; --correct-ink: #01291b; --correct-press: #43be96; --correct-fill: #10261f; --correct-on: #bdead5; --correct-soft: #b4f7dc; --correct-rim: #029e72;
+  --mc-reveal: #465372;
   --wrong: #eb596e; --wrong-ink: #391418; --wrong-fill: #2a1a24; --wrong-on: #ffd1d3; --wrong-rim: #d14a5f;   /* --wrong-rim: only the typed box's 1px dashed edge; --wrong-fill / --correct-fill: soft (OKLCH chroma halved) */
   /* one warm family, hue 55-70, lightness is the role (PALETTE-v3 §1): help = Cluck, hints, bulb, send; reward = the HUD, floats, toast,
      bursts only (§4: never in a help surface, a CTA or a chip). --glow at alpha only. --help-deep never under text */
@@ -382,6 +383,10 @@ html.grading #q .mparts .part:not(.g-on) .send::after { content: none; }
 /* == §main-column == */
 /* ---------- main column ---------- */
 main { max-width: var(--col); margin: 0 auto; padding: var(--s5) var(--gut) var(--s7); padding-bottom: max(var(--s7), env(safe-area-inset-bottom)); }
+/* DESK-CLAMP (Tony Nov 30, Swiss option B; MEASURE rule Dec 1): the pair is sized by LINE LENGTH, not by the viewport (Refactoring UI "keep your line length in check", Muller-Brockmann "width of column": 45-75, aim ~65 characters).
+   The question column = a 34rem measure + the card's 2 x 2rem padding = 38rem (~65-70 characters of its body text; Tony Dec 2 "a tad wider", was 35rem); the pair is that column over the default split --r (.55) + the 2rem sash gap, centred = 1137px. It shrinks only when the window is narrower (84vw; 1280px hard cap). The Cluck column is what is left of the same pair, so it lands in 45-75 as well. */
+html.ui-v7.side main { max-width: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55))); margin-inline: auto; }
+html.ui-v7.side :is(#problem, #work) .md :is(p, ul, ol) { max-width: 65ch; }
 
 /* == §freeze == */
 /* ---------- freeze layer: problem + question stay on screen while you write (FREEZE.md) ---------- */
@@ -727,20 +732,7 @@ html:is(.cluck-ready, :has(:is(#wish, .rbox) .wchip, .cl-peek)) .q:not(:has(.opt
 html:has(#cluck:not([hidden])) .q :is(.ch, .ff, .part)::after { opacity: 0; visibility: hidden; }
 .q.closed .ff.ok { border-color: var(--correct); }
 .q.closed .ff input:disabled { -webkit-text-fill-color: currentColor; opacity: 1; }
-/* W104 Sleeping guard (app.js guard; mock-opus/104 v4 = layout + motion only, type and colour are the site's): a quiet row under a closed MC's choices.
-   Locked: a --muted padlock, words in --muted with the lead in --ink. The won row (hairline + "Avenged!" + feather burst) is removed. */
-.guard { position: relative; display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); padding-top: var(--s3); color: var(--muted); font-size: var(--t-sm); line-height: 1.4; pointer-events: none; }
-/* locked: the mock's frosted veil. The row rises over the lower choices; its ::before blurs what is behind it, faded in from the top by a mask. Next stays above it */
-.guard.lock { margin-top: calc(-1 * var(--s7)); padding: var(--s7) 0 0; isolation: isolate; }
-.guard.lock::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent, var(--page) 55%); -webkit-backdrop-filter: blur(var(--s2)); backdrop-filter: blur(var(--s2));
-  -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
-@media (prefers-reduced-transparency: reduce) { .guard.lock::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--page) 88%, transparent); } }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .guard.lock::before { background: color-mix(in srgb, var(--page) 88%, transparent); } }
 .q.closed .nx { z-index: 1; }
-.guard p { margin: 0; }
-.guard b { color: var(--ink); font-weight: var(--w-em); }
-.gd-lock { flex: none; order: -1; width: var(--s5); height: var(--s5); color: var(--muted); }
-.gd-lock .ico { width: 100%; height: 100%; }
 .how { margin: 0 0 var(--s2); color: var(--muted); font-size: var(--t-sm); line-height: 1.4; }
 .ptitle { margin: 0 0 var(--s3); color: var(--ink); font-size: var(--t-sm); font-weight: var(--w-em); line-height: 1.4; }   /* sugar: the question's title on top of the card (was the tip, docs/design/EASY.md) */
 /* a snack's changed numbers (chg.mjs, Tony Oct 5): an underline in the site yellow, no fill, so the text keeps its own contrast.
@@ -873,10 +865,10 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 /* Tony's todo 95 "ghost gap": the sheet open hides #wish (the duck chip under the closed question); the spent room would show as a blank band, so it goes
    with the chip, in the same move (Check itself still moves nothing: the chip holds the place until the sheet opens) */
 #q:has(+ #wish[hidden]) .preview.spent, html.side #q:has(+ #wish[data-box]) .preview.spent { display: none; }   /* V2: the permanent box keeps #wish unhidden (strip.js reads #wish.hidden for its chip); data-box = the box shows Cluck's text: the spent room folds as it did when #wish hid */
-/* T19 sugar reveal (r4 mock, palette §3 "sugar answer reveal"): out of tries in sugar shows the answer. mc: the right row is the green .opt.right
-   (+ .reveal: the answer, not the student's pick). Typed: this line, in the preview's room (a multi: the part's hint slot). The check and the word say it, never the hue alone */
+/* T19 sugar reveal (r4 mock, palette §3 "sugar answer reveal"): out of tries in sugar shows the answer. MC marks the missed answer
+   with .opt.right.reveal (neutral under ui-v7, see bento.css). Typed puts this line in the preview's room (a multi uses the part's hint slot). */
 .ansl { margin: 0; display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--ink); }
-.ansl .ico { flex: none; width: 1.25rem; height: 1.25rem; color: var(--correct); }   /* T23: the reveal's green = the right row's green */
+.ansl .ico { flex: none; width: 1.25rem; height: 1.25rem; color: var(--correct); }   /* T23: green glyph for the typed answer line */
 .rv-duck { flex: none; display: inline-flex; width: 1.25rem; height: 1.25rem; color: var(--help-deep); }   /* the shared reveal-line duck, dark variant (Tony Nov 3) */
 .rv-duck .ico, .ansl .rv-duck .ico { width: 100%; height: 100%; color: var(--help-deep); }
 .ansl b { color: var(--correct); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -942,11 +934,31 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rot[hidden] { display: none; }
 .rot.snap { transition: transform .3s ease-out; }
 .rot .duo { position: relative; display: grid; gap: var(--s2); width: var(--w, 176px); }
-.rot .world { display: contents; }   /* the docked v7 torus's 2 x 2 world (below); otherwise the duo is laid out as it always was */
+.rot .world { display: contents; }   /* the docked v7 window's one-block world (below); everywhere else the duo is laid out as it always was */
 .rot.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }   /* still playing, out of sight */
-.rot .vid { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--field); box-shadow: var(--shadow-3); }
+.rot .vid { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow-3); }
 .rot.drag .vid { box-shadow: var(--shadow-4); }
 .rot .vid iframe { position: absolute; left: -18%; top: -18%; width: 136%; height: 136%; border: 0; pointer-events: none; }   /* the whole duo drags; the oversize crops YouTube's title strip and logo */
+/* AUTO-SKELETON (shared with the launch splash): the base look lifted out of index.html's SK block. The splash keeps its inline copy;
+   the brainrot tiles use this one, so the block / shimmer / fade is the same look in both places. */
+.auto-skeleton { position: relative; display: block; width: 100%; overflow: hidden; contain: layout style paint; --_c: var(--auto-skeleton-color, rgba(128, 128, 128, .18)); --_h: var(--auto-skeleton-highlight, rgba(128, 128, 128, .34)); }
+.auto-skeleton__block { position: absolute; overflow: hidden; pointer-events: none; background-color: var(--_c); }
+.auto-skeleton[data-animate="true"] .auto-skeleton__block::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--_x) * -1); width: var(--auto-skeleton-w); background: linear-gradient(90deg, transparent 0%, var(--_h) 50%, transparent 100%); transform: translateX(-100%); animation: auto-skeleton-sweep var(--auto-skeleton-duration, 1.6s) linear infinite; }
+@keyframes auto-skeleton-sweep { to { transform: translateX(100%); } }
+.auto-skeleton--fading { opacity: 0; transition: opacity var(--auto-skeleton-fade, 200ms) ease-out; }
+@media (prefers-reduced-motion: reduce) { .auto-skeleton[data-animate="true"] .auto-skeleton__block::after { animation: none; content: none; } }
+/* PR-E: one visual state per tile, the skeleton XOR the video. The tile's player stays loaded but invisible until its own player reports
+   playing. The skeleton is the splash's .auto-skeleton__block--media look (same --_c / --_h / 2s sweep / sk-in fade), not an outline. */
+.rot .vid .sk { display: none; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  --auto-skeleton-color: #141d36; --auto-skeleton-highlight: #29385e; --auto-skeleton-duration: 2s; --auto-skeleton-w: 100%; --_x: 0;
+  animation: sk-in .12s ease-out .12s both; }
+.rot .vid .sk .auto-skeleton__block--media { inset: 0; width: auto; height: auto; }
+.rot .vid[data-state="skeleton"] .sk { display: block; }
+.rot .vid[data-state="skeleton"] iframe { visibility: hidden; }
+.rot .vid[data-state="video"] .sk { display: none; }
+.rot .vid[data-state="video"] iframe { visibility: visible; }
+@keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rot .vid .sk { animation: none; } }
 .rot.parked { transform: translate(-300vw, 0) !important; pointer-events: none; }   /* warmed, out of sight */
 .rot .ctl { position: absolute; z-index: 1; top: var(--s1); right: var(--s1); display: flex; gap: var(--s1); opacity: 0; pointer-events: none; transition: opacity .3s ease-out; }
 .rot:hover .ctl, .rot.show .ctl, .rot:focus-within .ctl { opacity: 1; pointer-events: auto; }
@@ -1012,32 +1024,31 @@ html.ui-v7 .rot .rtab.r { border-radius: 12px 0 0 12px; background: linear-gradi
    (STYLE §2.1/§2.7: app.css shadows are tokens, and this cast is a raw value shared with the tab) */
 html.ui-v7 .rot .rtab { border-top: var(--edge-hair); border-right: var(--edge-hair); border-bottom: var(--edge-hair); }
 html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
-/* desktop dock (BRAINROT-B2, Tony Nov 14: "too compact?? add more videos, vary their layout bento size"; "you are allowed to CROP the video ... its bkg"): no box, the mosaic fills the whole notes column.
-   8 tiles on a 12-col grid, gap 8: --rows rows of --R px; each tile's cells come from brainrot.js LAYOUT (--a = its grid-area), 1x1 / 2x1 / 1x2 / 2x2 interlocked, no holes. No 9:16 on any tile: every video is
-   centre-cropped to its tile (cover, from the container units below). R = a unit's width x .8 (whole px, on 4); the block is taller than the window and scrolls in it (the torus). */
-/* the dock is a window onto the mosaic, 40% x --rot-dock-k (.62) of the notes column (about: column top 100 + foot 48 = 148px, the TOP-GAP band gone; 180px at least, 360px at most). The Cluck sheet takes the rest */
-html.ui-v7 .rot.docked { --rot-dock-k: .62; --rot-dock-h: clamp(calc(180px * var(--rot-dock-k)), calc((100dvh - 148px) * .4 * var(--rot-dock-k)), calc(360px * var(--rot-dock-k))); }   /* DOCK-SMALLER (Tony Nov 22, "on desktop, scale down size of brainrot"): --rot-dock-k = .62 scales the window (floor, fraction, ceiling) and the unit height --R together: ~38% less tall, Cluck gets the rest */
-/* the torus (BRAINROT torus, Tony Nov 15): the window is fixed-height, the mosaic inside it is a 2 x 2 world of the same block (duo + three copies), moved by a transform.
-   The mask is a subtle fade at its top and bottom edge */
-html.ui-v7 .rot.docked .shelf { height: var(--rot-dock-h); overflow: hidden; overflow: clip; position: relative;   /* clip: nothing may scroll the window (scrollIntoView) */ touch-action: none; overscroll-behavior: contain;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows, so nothing plays (the watch pauses it) */
-html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 200%; display: grid; grid-template-columns: 1fr 1fr; will-change: transform; }
-html.ui-v7 .rot:not(.docked) .dupe { display: none; }   /* the copies are for the docked window only */
+/* desktop dock (BRICK-WALL, Dec 2; PR-E Nov 30: "the brainrot video bento"): no box, the mosaic fills the whole notes column. Four columns of equal
+   portrait tiles (9:16, taller when the 234px window needs it; brainrot.js SEAM: --c / --r place each tile; --oy is its column's fixed offset), so the seams never line up. Each tile's own player is
+   preloaded at mount; the tile is a wireframe skeleton until that player reports playing, then the video (the state rules are at the file's brainrot
+   corner block above). The block is taller than the window and loops in it (per-tile vertical wrap, option 1). */
+/* the dock is a 234px window onto the wall (DOCK-FIT, Dec 2: was 40% x --rot-dock-k, ~162px at 1280x800). The Cluck sheet takes the rest */
+html.ui-v7 .rot.docked { --rot-dock-h: 234px; }
+/* the wrap (BRAINROT wrap, option 1, Tony Nov 30): the window is fixed-height, the one mosaic inside it (duo) is moved up by a transform; every tile whose bottom
+   left the window's top is translated down one whole wall (brainrot.js paint), so the loop has no copies. The fade is the container's mask (12px, no box lost). */
+html.ui-v7 .rot.docked .shelf { height: var(--rot-dock-h); overflow: hidden; overflow: clip; position: relative; border-radius: calc(var(--r-card));   /* hidden fallback + clip: nothing may scroll the window (scrollIntoView); radius = the site card token (18px asked) */ touch-action: none; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
+html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows; the tiles keep playing muted (NOROT is the only pause) */
+html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 100%; display: block; will-change: transform; }
 html.ui-v7.side #work.cl-on .rot.docked .vid { height: auto; }
 html.ui-v7 .rot.docked .shelf { container-type: inline-size; }
 html.ui-v7 .rot.docked .shelf .fade { display: none; }
-html.ui-v7 .rot.docked .duo { --R: max(32px, round(down, (100cqw - var(--s5)) / 4 * .8 * var(--rot-dock-k, 1), 4px));
-  container-type: normal; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 4), var(--R)); gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom: the tile tops drifted off 4) */
-  width: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; scroll-snap-type: none; }
+html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: round(var(--s2), 4px);   /* ZOOM-C: the gap stays on the 4px grid (--s2 is rem, 8.19px under zoom) */
+  width: 100%; height: var(--rot-dock-h); padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; scroll-snap-type: none; }
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
-html.ui-v7 .rot.docked .vid { grid-area: var(--a); container-type: size; width: auto; height: auto; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }
-html.ui-v7 .rot.docked .vid.hero { border-radius: 16px; cursor: auto; }
-/* cover-crop: the iframe is 16:9 (a Short: 9:16), 136% of what covers the tile (the title strip and logo fall outside), centred */
-html.ui-v7 .rot.docked .vid iframe { --iw: max(136cqw, 136cqh * 16 / 9); width: var(--iw); height: calc(var(--iw) * 9 / 16); left: calc((100cqw - var(--iw)) / 2); top: calc((100cqh - var(--iw) * 9 / 16) / 2); }
-html.ui-v7 .rot.docked .vid.short iframe { --iw: max(136cqw, 136cqh * 9 / 16); width: var(--iw); height: calc(var(--iw) * 16 / 9); top: calc((100cqh - var(--iw) * 16 / 9) / 2); }
+html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
+html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
+/* cover-crop: a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 136% of the tile's height, centred; the title strip and logo fall outside. */
+html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -164.92%; top: -18%; width: 429.83%; height: 136%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: -18%; top: -18%; width: 136%; height: 136%; }
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-html.ui-v7 .rot.docked .vid.hero .now { position: absolute; z-index: 1; right: var(--s3); top: var(--s3); display: flex; align-items: center; gap: var(--s1); height: 24px; padding: 0 var(--s2); border-radius: 8px; background: color-mix(in srgb, var(--scrim) 55%, transparent); color: var(--ink); font-size: var(--fs--1); font-weight: 600; line-height: var(--lh--1); pointer-events: none; }
+html.ui-v7 .rot.docked .vid.hero[data-state="video"] .now { position: absolute; z-index: 1; right: var(--s3); top: var(--s3); display: flex; align-items: center; gap: var(--s1); height: 24px; padding: 0 var(--s2); border-radius: 8px; background: color-mix(in srgb, var(--scrim) 55%, transparent); color: var(--ink); font-size: var(--fs--1); font-weight: 600; line-height: var(--lh--1); pointer-events: none; }
 html.ui-v7 .rot .now .eq { display: flex; align-items: flex-end; gap: var(--s1); height: 16px; margin-right: var(--s1); }
 html.ui-v7 .rot .now b { display: block; width: 4px; height: 8px; border-radius: 2px; background: var(--ink); }
 html.ui-v7 .rot .now b + b { height: 4px; }
@@ -1144,7 +1155,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .mcopy:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 /* the revealed answer's line sits in the preview's one-line room (overflow: hidden, W91); the copy's 44px tap area would be clipped to it, so the room shows
    its overflow while it holds the answer at full size (a scaled answer keeps the clip). The question is closed then: the box above is disabled */
-.preview:has(.ansl .mcopy):not(:has(> .pvi[style*="scale"])) { overflow: visible; }
+.preview:has(.ansl .mcopy):not(:has(> .pvi.scaled)) { overflow: visible; }
 .fd-sym { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .fd-sym li { display: grid; grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); }
 .fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); }
@@ -1244,7 +1255,7 @@ html.ui-v7 .pop[data-variant="doc"] .fd-x b { font-family: var(--font); }
 @keyframes wember { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
 .cl > * { position: relative; }
 .cl[hidden] { display: none; }
-html.side #work.cl-on { position: sticky; top: var(--s4); align-self: start; display: flex; flex-direction: column; max-height: calc(100dvh - var(--cl-top, var(--s4)) - var(--foot, var(--s7))); }   /* the column is the sticky one; as tall as its content, at most the window below where the column starts (--cl-top, app.js layoutMT; Tony, Oct 6: no empty bottom). Past that the sheet's body scrolls and the ask field stays on screen. The foot keeps main's own bottom padding (--foot, app.js padFoot: --s7, more when the footer's box is taller), so the page is never taller than the window for it (W129 L1: no page scroll that looks like the column scrolling itself) and the ask field ends 24px above the fixed footer (#privacy / #ver, L3) */
+html.side #work.cl-on { position: sticky; top: var(--s4); align-self: start; display: flex; flex-direction: column; max-height: calc(100dvh - var(--cl-top, var(--s4)) - var(--foot, var(--s7))); }   /* harmless: the window does not scroll on desktop, so sticky is inert (Tony Dec 1). The column is the sticky one; as tall as its content, at most the window below where the column starts (--cl-top, app.js layoutMT; Tony, Oct 6: no empty bottom). Past that the sheet's body scrolls and the ask field stays on screen. The foot keeps main's own bottom padding (--foot, app.js padFoot: --s7, more when the footer's box is taller), so the page is never taller than the window for it (W129 L1: no page scroll that looks like the column scrolling itself) and the ask field ends 24px above the fixed footer (#privacy / #ver, L3) */
 html.side #work.cl-on > :not(.cl, #rot) { display: none; }                  /* it fills the notes column under the videos (Tony, Oct 5: "videos stay above"); hint card and pad step aside */
 html.side #work.cl-on > #rot { flex: none; }
 html.side #work.cl-on > .cl { flex-grow: 1; }   /* the sheet fills the column under the videos, however tall they are (W135b: 3.5 in view made them shorter) */
@@ -1262,23 +1273,40 @@ html.cl-open body { overflow: hidden; }
 html.fx-blur .glass { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 html.fx-dim .glass { background-color: color-mix(in srgb, var(--paper) 86%, transparent); }   /* nearly opaque --paper */
 html.cl-open .cl-dim { display: block; position: fixed; z-index: 44; inset: 0; }   /* a tap above the sheet closes it */
-/* the phone sheet drags (app.js clDrag, sheet.mjs; Tony's CHATBOX PICK r2): a grab handle on top, the header drags too; up = full screen with the corners
-   going square (--rr) and a hard dim (--da, plain alpha, never a blur) coming in behind; the body scrolls on its own */
+/* The phone sheet (cluck.js clDrag) is round at the dock and square at full. The grab and header move
+   the stand-in, and the body scrolls on its own. The scrim is a plain dim. */
 html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr);   /* MORE ROUND (V3 melt): 30px at the dock, 0 at full, in proportion to the drag (--pp: 0 dock, 1 full) */
   filter: drop-shadow(0 -6px 36px color-mix(in srgb, var(--glow) calc(9% * (1 - var(--pp, 0))), transparent)); }   /* a faint, wide orange haze above the top edge (Vision Pro glass: low alpha, soft), gone at full */
 html:not(.side) .cl::before { opacity: 1; }
-html:not(.side) .cl:is([data-state="dragging"], [data-state="moving"]) { filter: none; }   /* drag lag (Tony, Nov 12): the drop-shadow filter re-rasterized the whole sheet every frame; it comes back at rest */   /* the ember top light at 100% (was 60%) */
+/* The phone stand-in is painted at rest and only its transform moves. Its pixels already contain the blur. */
+.cl-standin { position: fixed; z-index: 45; top: 0; left: 6px; width: calc(100% - 12px);
+  border-radius: 16px 16px 0 0; background: var(--help-sheet); border-top: 1px solid var(--ai-line);
+  box-sizing: border-box; opacity: 0; pointer-events: none; will-change: transform, opacity; }
+.cl-standin-skirt { position: fixed; z-index: 45; top: 0; left: 6px; width: calc(100% - 12px); height: 100vh; background: var(--help-sheet); opacity: 0; pointer-events: none; will-change: transform, opacity; }
+.cl-standin-notch { position: fixed; z-index: 46; top: 12px; left: 50%; pointer-events: none; opacity: 0; }
+html.side :is(.cl-standin, .cl-standin-skirt, .cl-standin-notch) { display: none; }
+:is(.cl-standin, .cl-standin-skirt, .cl-standin-notch).shown { opacity: 1; }
+html:not(.side) .cl.cl-covered { opacity: 0; }
+html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
+html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
+  filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: none; text-shadow: none !important;
+}
 html:not(.side) .cl-dim { background: var(--scrim); opacity: var(--da, .8); }   /* 80% at the dock, 96% at full: a hard dim, no blur */
 html:not(.side) .cl-grab { position: absolute; z-index: 3; top: 0; left: 50%; width: 128px; height: 44px; margin: 0 0 0 -64px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; }
-html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); opacity: .7; }
+html:not(.side) .cl-grab i, html:not(.side) .cl-standin-notch { width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); }
+html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; opacity: .7; }
+html:not(.side) .cl-standin-notch.shown { opacity: .7; }
 html:not(.side) .cl-grab:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; }
 html:not(.side) .cl-bar { padding-top: 30px; touch-action: none; cursor: grab; }   /* 22px lower: clears the 44px grab */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
+html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
 html.side .cl-grab { display: none; }
-html.cl-drag, html.cl-drag * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+html:not(.side) .cl[data-state="dragging"] { user-select: none; -webkit-user-select: none; }
+html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grabbing; }
 /* header H3a (Tony, Oct 13): 48px duck avatar, a solid green dot cut out of it by a 4px gap ring, the PEACH name at 21px, TUTOR, the X in a 10px squircle */
 .cl-bar { flex: none; display: flex; align-items: center; gap: var(--s3); width: auto; min-height: 68px; padding: var(--s2) var(--s2) var(--s2) var(--cl-in); }
 .cl-avw { position: relative; flex: none; width: 48px; height: 48px; }
@@ -1291,8 +1319,6 @@ html.cl-drag, html.cl-drag * { cursor: grabbing !important; user-select: none; -
 .cl-bar .tag { padding: 1px 6px; border-radius: 4px; background: var(--ai-ct); color: var(--help-on); font-size: var(--t-xs); font-weight: var(--w-em); letter-spacing: 0.05em; line-height: var(--lh-xs); }
 .cl-bar .cl-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: 10px; background: var(--ai-tint); color: var(--ai-text); cursor: pointer; }
 .cl-bar .cl-x .ico { width: 24px; height: 24px; }
-html.side.sugar .cl-bar .cl-x { display: none; }                          /* BIG PLAN V1: desktop sugar has no close (app.js clPerm); phones and diet keep it */
-.cl-x2 { display: none; }                                                  /* B5 (Tony, Oct 18): the header bar + its X on desktop too; no corner X */
 /* one scroll, no tabs (Tony, Oct 5: variant a). The column label above the sheet is "Explain" */
 .cl-verify { display: none; margin: var(--s2) 0 0; color: var(--help-muted); font-size: var(--t-xs); }   /* Tony: under Cluck's own text only */
 .cl:has(.wtext:not(:empty)) .cl-verify { display: block; }
@@ -1663,11 +1689,13 @@ html.mt .sash::before { width: 32px; height: 3px; margin: -1.5px 0 0 -16px; }   
 /* desktop: side by side, always (problem + answer left, pad right; never the pad under the problem) */
 html.side main {
   max-width: min(100%, calc(var(--col) * 1.7)); display: grid; align-items: start;
-  grid-template-columns: min(calc(var(--r, .5) * (100% - var(--s6))), calc(100% - var(--s6) - var(--col-min, 0px))) var(--s6) minmax(0, 1fr);   /* 32px between the halves (Tony, Oct 5: 16 read cramped) */
+  grid-template-columns: max(var(--q-min, 0px), min(calc(var(--r, .5) * (100% - var(--s6))), calc(100% - var(--s6) - var(--col-min, 0px)))) var(--s6) minmax(0, 1fr);   /* 32px between the halves (Tony, Oct 5: 16 read cramped); NO-CLOSE: both columns keep a floor */
 }
-/* CLUCK-COL-MIN (Tony Nov 18: "limit the resize so the placeholder never wraps"): Cluck's column never goes under 20.5rem (328px), whatever the drag ratio says. Not more: at 721px the default half split is 328px, and a wider floor squeezed the left column there (tray-matrix: the copy tap area got covered).
+/* CLUCK-COL-MIN / Q-COL-MIN (Tony Nov 18 "limit the resize so the placeholder never wraps"; NO-CLOSE Tony Nov 30): every desktop mode keeps
+   Cluck's column >= 20.5rem (328px) and the question column >= 18.75rem (300px), whatever the drag ratio says. 300 + 32 + 328 = 660 fits a
+   720px window with a scrollbar. The JS floors (shell.js MT_CLUCK_MIN = 320, MT_Q_MIN = 300) are the live clamp; these are the visual backstops.
    Need = 307px measured ("Ask Cluck about a step" 177px at 17px + inset + "5 left" + Send); Firefox draws the face ~10% wider (~325) */
-html.side.sugar { --col-min: 20.5rem; }
+html.side { --col-min: 20.5rem; --q-min: 18.75rem; }
 html.side.mt-r0 main { grid-template-columns: 52px var(--s6) minmax(0, 1fr); }
 /* the bar + the page sit snug in the middle of the window, up-down too (Tony, Oct 6 sketch: "snug in the center"). Auto margins
    split the spare height above the bar and below the page; a page taller than the window gets none, so it starts at the top as
@@ -1677,9 +1705,18 @@ html.side:not(.start):not(.dock-bottom) body > .top { width: 100%; margin-top: a
 html.side:not(.start) body > main { width: 100%; margin-bottom: auto; }
 html.side #sentinel { grid-column: 1 / -1; }
 html.side .freeze, html.side .freeze.stuck { grid-column: 1; grid-row: 2; position: sticky; top: var(--s4); margin: 0; padding: 0; background: none; box-shadow: none; border: 0; min-width: 0; }
-html.side .freeze-in { max-height: none; overflow: visible; }   /* one scroller on desktop: the page (Tony, Oct 18: the box trapped the wheel; a contain scroller capped below the fold) */
+html.side .freeze-in { max-height: none; overflow: visible; }   /* superseded (Tony Dec 1): desktop page never scrolls; each column scrolls itself. (Oct 18 said: one scroller, the page; the box trapped the wheel.) */
 html.side #work { position: sticky; top: var(--s4); align-self: start; min-height: calc(100dvh - var(--cl-top, 100dvh) - var(--foot, var(--s7)) - var(--pg-top, 0px)); box-sizing: border-box; }   /* the notes pad stays in view while the page scrolls the question. At least the window below its top (W129 L4): the body centres the page ("snug in the center", below), so a column that shrank (the brainrot fold, notes capped at 48rem, a short Cluck reply) re-centred the whole page under the student. Less the room above the bar (--pg-top, app.js pageTop): a centred page keeps as much room below it as above */
 html.side:not(.dock-bottom) .freeze, html.side:not(.dock-bottom) .freeze.stuck, html.side:not(.dock-bottom) #work { top: calc(var(--top-h, 0px) + var(--s4)); }   /* under the pinned desktop bar */
+/* NO-PAGE-SCROLL (Tony Dec 1, LOCKED Dec 2): on desktop the document never scrolls. The body is exactly the window and the QA column
+   (.freeze: problem + question + scratchpad) is the ONLY scroller. The Cluck / brainrot column (#work) is one window tall, clear of the
+   footer, and never scrolls itself; its inner parts keep their own scrollers (Cluck's reply body, the dock shelf) as before main. */
+html.side:not(.start), html.side:not(.start) body { height: 100dvh; overflow: hidden; }
+html.side:not(.start) body > main { flex: 1 1 0; min-height: 0; box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
+html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html.side:not(.start) #work { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow: hidden; }
+html.side:not(.start) #work.cl-on { max-height: 100%; position: relative; top: 0; }
+html.side:not(.start) .freeze .q-label { top: 0; }
 html.side .freeze.clipped .freeze-in { -webkit-mask-image: none; mask-image: none; }
 html.side .more { display: none; }
 html.side .sash { grid-column: 2; grid-row: 2; align-self: stretch; cursor: col-resize; }
@@ -1694,6 +1731,10 @@ html:not(.side).no-pad .pad-peek { display: none; }   /* app.js padRule: phone s
 .q-label { display: none; }
 html.side .freeze .q-label { display: flex; }                                       /* side by side only: the boxes start level */
 html.side.mt-r0 .freeze .q-label, html.mt .freeze .q-label { display: none; }   /* the pad page's .xb-label rule (display: contents) must not show it */
+/* PIN-QUESTION-ROW (Tony Dec 1): desktop only (html.side): the "Question" label row stays pinned under the top bar while the column scrolls; the card scrolls under it and fades into --paper over --s5, the same fade as the bar's (scroll edges above). Same top as the sticky .freeze, so the row does not move at rest. */
+html.side .freeze .q-label { position: sticky; top: calc(var(--top-h, 0px) + var(--s4)); z-index: 3; background: var(--paper); }
+html.side .freeze .q-label::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--s4); pointer-events: none; background: var(--paper); }   /* paper up to the bar, so no text peeks between bar and row */
+html.side .freeze .q-label::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--s5); pointer-events: none; background: linear-gradient(var(--paper), transparent); }
 html.side #scratch { min-height: min(var(--pad-max, 60vh), 48rem); }   /* fills to the window bottom, but never a 3000-px box when zoomed far out */
 html.side.mt-r0 .freeze-in { display: none; }
 html.side .pstrip {
@@ -1703,25 +1744,6 @@ html.side .pstrip {
 html.side .pstrip[hidden] { display: none; }
 html.side .pstrip:hover { background: var(--raised); color: var(--ink); }
 html.side .pstrip span { writing-mode: vertical-rl; }
-/* Cluck's column dismissed (desktop; docs/design/DISMISS.md, Tony Oct 20, mock-dismiss variant A + B4): one centred column, the question
-   one ladder step up (--t-md to --t-lg), no "Question" label (nothing sits beside it). app.js clGoneSet / clBackSync */
-html.side.cl-gone main { grid-template-columns: minmax(0, 1fr); }
-html.side.cl-gone .freeze, html.side.cl-gone .freeze.stuck { width: min(100%, calc(var(--col) * 0.85)); margin: 0 auto; }
-html.side.cl-gone .sash, html.side.cl-gone #work, html.side.cl-gone .pstrip, html.side.cl-gone .freeze .q-label { display: none; }
-html.side.cl-gone #problem, html.side.cl-gone #q { font-size: var(--t-lg); }
-html.side.cl-gone #problem { padding: var(--s5) var(--s6); }
-/* B4: the way back, a hairline row under the verdict (the .cl-fold shape, no box); H: its line rotates, "Show him" stays */
-.cl-back { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 48px; margin-top: var(--s4); padding: 0; border: 0; border-top: 1px solid var(--line);
-  background: none; color: var(--help-on); font: inherit; font-size: var(--t-sm); font-weight: var(--w-em); text-align: left; cursor: pointer; }
-.cl-back[hidden] { display: none; }
-.cl-back > .ico { color: var(--help); }
-.cl-back .hk { flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.cl-back .hk-t { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--help-muted); font-weight: var(--w-body); }
-.cl-back .hk-t.roll { animation: hk-roll .45s var(--ease-out) both; }
-@keyframes hk-roll { from { transform: translateY(60%); opacity: 0; } to { transform: none; opacity: 1; } }
-.cl-back .hk-go { flex: none; }
-.cl-back:hover .hk-go { text-decoration: underline; }
-@media (prefers-reduced-motion: reduce) { .cl-back .hk-t.roll { animation: none; } }
 
 /* ---------- desktop: wide window + fine pointer (the complement of app.js dockMQ: the top entry bar, not the phone dock) ----------
    Bigger: the column, the type scale and the one button size grow together (tokens only, so every rule above follows).

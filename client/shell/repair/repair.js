@@ -32,7 +32,7 @@
   const TRIES = 2;            // TUNABLE (v2 §B): wrong tries on one step before it fills itself in
   const STUDY_MS = 10000;     // TUNABLE (DESIGN-v3 §3): the full solution's study pause before Next is live
   const TOL = 0.02;           // a `num` step's relative tolerance when it names none
-  const LADDER_TABS = ["Let's waddle through it.", "One waddle at a time.", "Step by step. Quack.", "Waddle it out with me."];   // the fallback ladder's tab: short enough for one line at 360 px
+  const LADDER_TABS = ["Let's waddle!", "One step, quack.", "Step by step.", "Waddle with me!"];   // short fallback tabs; the shared tab also truncates safely
   const L = () => root.__stemRepairLines || {};
   const v7 = () => !!(root.document && root.document.documentElement.classList.contains("ui-v7"));
 
@@ -323,7 +323,8 @@
       head.append(n, h("span", "rp-label", st.label));
       li.append(head);
       if (!s.skipped && (s.state === "done" || (s.state === "active" && s.ok))) {
-        const v = h("span", "rp-val", shown(s));                                  // ui-v7: the right value is the welcome ladder's green verdict chip (glyph = the chip's tick; the row-end .rp-ok is hidden)
+        const v = h("span", "rp-val", shown(s));                                   // ui-v7: the chip carries the visible verdict glyph
+        if (s.auto && s.val == null && !s.worked) v.classList.add("rp-reveal");     // running out of tries on the why can also auto-fill a step with a known value
         v.insertAdjacentHTML("beforeend", mark("i-ok", !s.worked && firstLive(`c:${st.id}`)));   // VK-DRAW: the chip's tick draws once, on the verdict (a worked step's is still)
         li.append(v);                                                             // under the number + label line, at the body indent: the welcome row rhythm
         if (s.state === "done") li.insertAdjacentHTML("beforeend", okMark(!s.worked && firstLive(`h:${st.id}`)));   // flag off: the tick follows the value (hidden under ui-v7: the chip carries it)
@@ -343,11 +344,12 @@
     function introEl() {                                                         // Cluck's line; a leading *action* is italic, the rest text
       const I = L().intro || {}, many = String(o.error).split("+").length > 1;
       const key = o.gen ? "proof" : variant !== "repair" ? variant : !blank ? "fallback" : many && I.repairMany != null ? "repairMany" : "repair";
-      const t = key === "fallback" ? tabLine(item.code) : String(I[key] || "");   // the fallback tab is one short line at 360 (the lines' own intro.fallback wrapped); welcome and the rest are unchanged
-      const m = /^\*([^*]+)\*([\s\S]*)$/.exec(t), p = h("p", "rp-line rp-tab");   // the ONE intro tab (welcome.css .rp-tab): orange --help pill, dark ink, the duck, on both ladders
+      const t = key === "fallback" ? tabLine(item.code) : String(I[key] || "");   // fallback strings are selected deterministically; all tabs share the same one-line truncation rule
+      const m = /^\*([^*]+)\*([\s\S]*)$/.exec(t), p = h("p", "rp-line rp-tab"), line = h("span", "rp-tab-text");   // the ONE intro tab (welcome.css .rp-tab): orange --help pill, dark ink, the duck, on both ladders
       if (key === "fallback") p.classList.add("rp-tab-short");
-      if (m) p.append(h("em", null, m[1]), m[2]); else put(p, t);
+      if (m) line.append(h("em", null, m[1]), m[2]); else put(line, t);
       p.insertAdjacentHTML("afterbegin", '<svg class="icon wl-duck" aria-hidden="true" focusable="false"><use href="#i-duck"></use></svg>');
+      p.append(line);
       return p;
     }
     function solvedEl() {                                                        // the problem, the answer filled in, the wrong try struck

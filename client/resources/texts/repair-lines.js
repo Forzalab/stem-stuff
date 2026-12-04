@@ -12,12 +12,12 @@
 window.__stemRepairLines = {
   /* the card's opening line, by variant (repair = a slip family was found or not; alt = after a twin miss; full = the bottom-out) */
   intro: {
-    /* *waddles over* = an italic aside (app chrome: <em>) */
-    repair: "*waddles over* Let's fix this together—QUACKK!",
-    fallback: "QUACK. Let's walk it through, one step at a time.",
-    proof: "QUACK. Let's fix it one step at a time.",   // a generated proof ladder (STEM_PROOF_LADDER; app.js genLadder)
-    alt: "QUACK. Let's waddle a different path!",
-    welcome: "Ready to waddle through this one?",     // topic-neutral (Tony, vet w-4): it opens any bank's welcome item
+    /* One short intro line per variant; a leading *...* remains available for legacy italic asides. */
+    repair: "Quack, let's fix it!",
+    fallback: "Quack, one step at a time.",
+    proof: "Quack, let's prove it!",   // a generated proof ladder (STEM_PROOF_LADDER; app.js genLadder)
+    alt: "Quack, try another path!",
+    welcome: "Ready to waddle?",     // topic-neutral (Tony, vet w-4): it opens any bank's welcome item
     full: ""                                       // cut (#36): no intro line on the full card
   },
   miss: "Whoops! Let's try again.",               // a wrong step try (repair / alt): the default miss line

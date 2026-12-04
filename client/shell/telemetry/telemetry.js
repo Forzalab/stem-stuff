@@ -180,7 +180,6 @@
   var did;   // our anonymous id, shared with PostHog (bootstrap) so an early bail and later events are one person
   try { did = localStorage.getItem("stem-tid"); } catch (e) { /* blocked */ }
   if (!did) { did = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); try { localStorage.setItem("stem-tid", did); } catch (e) { /* blocked */ } }
-  W.stemHk = function (n) { return bucket(did, n); };   // app.js hkKind: only while telemetry is on (off: no id, app.js takes its fixed default)
 
   function send(name, props, beacon) {
     props = props || {};

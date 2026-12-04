@@ -192,7 +192,7 @@
        the next tick, so it is never drawn on it */
     if (o.clear && g.MutationObserver) {
       var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (!place() || yields()) hide(true); });
-      d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true }); });
+      d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
     }
     arm(o.row && el.classList.contains('stoast-v7') ? Math.max(150, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives 150 ms per character (Tony, Nov 16) of its words (title + sub); the drain bar reads the same --life
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }

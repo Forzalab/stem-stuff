@@ -1,14 +1,13 @@
 // ===== CODEMAP HEADER (comment only, no logic). Map of all files: CODEMAP.md at the repo root. =====
 // FILE: cluck.js
 // WHAT: The Cluck genie, part 2 of 3 of the drill page (split-app.mjs): wish render, the reply stream and figures, Cluck's sheet, the ask field. Reaches app.js through bridge.
-// START HERE: the reply stream or cache -> §genie; a figure in a reply -> §live-figs; the peek -> §peek; the sheet or its closes -> §sheet, §dismiss; the ask box -> §ask-field.
+// START HERE: the reply stream or cache -> §genie; a figure in a reply -> §live-figs; the peek -> §peek; the sheet or its closes -> §sheet; the ask box -> §ask-field.
 // FIND A SECTION: grep -n "== §<name> ==" cluck.js   (names below; line numbers are never kept)
 // SECTIONS (in file order):
 //   §genie           the Cluck genie (easy mode, after a wrong answer)
 //   §live-figs       live figures and views in a reply
 //   §peek            the peek: start of the steps
 //   §sheet           Cluck's sheet: one home for what Cluck shows
-//   §dismiss         dismiss Cluck's column (desktop)
 //   §ask-field       the ask field
 // RELATED:
 //   app.js       part 1: owns the drill; bridge.<name> from there
@@ -28,7 +27,6 @@ Object.defineProperties(bridge, {   // read (or set) from another part as bridge
   cl: { get: () => cl, enumerable: true },   // let
   clClose: { get: () => clClose, enumerable: true },
   clUserClose: { get: () => clUserClose, enumerable: true },
-  clGone: { get: () => clGone, set: v => { clGone = v; }, enumerable: true },   // let
   clOpen: { get: () => clOpen, enumerable: true },
   qSeen: { get: () => qSeen, enumerable: true },
   wish: { get: () => wish, enumerable: true },   // let
@@ -521,7 +519,7 @@ function peekText() {                                                       // t
 /* E1 LOCKED (Tony, Oct 13: T2, "okay, but how?", i20): the duck glyph + label + chevron that opens Cluck's sheet. One small piece:
    no fill at rest or pressed (NO NESTED BOX), pressed = the label turns --help and the duck tilts once. T35 may host it in an AI preview card */
 const ctaHTML = (label, open) => `<button type="button" class="cl-cta" aria-expanded="${!!open}" aria-controls="cluck">${icon("i-duck")}<span>${esc(label)}</span>${icon("i-right")}</button>`;
-function wishPaint() {
+function wishPaint(skipPhoneLayout = false) {
   const el = wishEl(), w = wish;
   const room = Math.max(0, ...[...document.querySelectorAll(".cl-peek, .cl-room")].map(p => p.getBoundingClientRect().height));   // the room the peek had (W129 L4)
   document.querySelectorAll(".cl-peek, .cl-room").forEach(p => p.remove());
@@ -529,16 +527,17 @@ function wishPaint() {
   if (!w || w.idle || [404, 503].includes(w.failed)) {                    // (the idle wish is the box's own opener: nothing on the page yet)
     el.hidden = true;
     if (w && cl && cl.open && cl.tab === "explain" && !w.off && !(V7() && w.idle)) { if (bridge.origEl) clTab("steps", false); else clClose(); }   // (v7: the idle wish on a phone sheet is the pre-try box: the opener, the starter chip, the locked strip; it stays) the auto-open found nothing to explain (a press: the sheet says Cluck is off)
-    clBackSync(); window.stemCluckBtn?.sync(); return;
+    window.stemCluckBtn?.sync(); return;
   }
-  const perm = clPerm();                                                   // V2: the permanent box is never "the way back": the chip stays (the strip tray's Ask Cluck, the verdict's See steps)
-  const off = perm ? false : bridge.sideMQ.matches ? w.open                       // desktop: while the sheet shows Cluck, "Hide" is noise (Tony, Oct 5: variant a); closed, it is the way back
+  const perm = clPerm();                                                   // V2: the permanent box is never "the way back": the chip stays (the strip tray's Ask Cluck, the verdict's See steps). NO-CLOSE: on desktop the chip never closes it either
+  const off = perm ? false : bridge.sideMQ.matches ? w.open                       // desktop: while the sheet shows Cluck the chip is noise (Tony, Oct 5: variant a); NO-CLOSE: the sheet cannot close, so the chip is no way back
     : !!bridge.origEl && w.started && !w.failed;                                   // phone + a snack: one way in, the "Compare with a similar solution" card (Tony, Oct 5, TODO C); "Explain my mistake" / "Try again" stay
   el.hidden = off;
   el.toggleAttribute("data-box", perm && !!w.open);                          // V2: what hiding #wish did to the spent preview (app.css), for the permanent box
   if (V7()) {                                                              // CLUCK-BTN (Tony Nov 14): no chip, no drawer, no verdict slot: the one button at the card's top right (cluckbtn.js) is the entry
     el.hidden = true; el.innerHTML = ""; el.classList.remove("cue");
-    clBackSync(); bridge.layoutFreeze(); window.stemBrainrot?.sync(); window.stemCluckBtn?.sync();
+    if (!skipPhoneLayout) bridge.layoutFreeze();
+    window.stemBrainrot?.sync(); window.stemCluckBtn?.sync();
     return;
   }
   const cue = !!S && S.finished && S.code === w.code;                       // T17b-1: the question is closed, the duck chip under the answer (r5/B R3 REC)
@@ -562,10 +561,9 @@ function wishPaint() {
     else if (!w.started || w.failed) wishRetry(w);
     else if (btn.matches(".cue-ok") && w.key && w.key !== ckKey(w.code, S.tries.at(-1))) { clOpen("explain", ENTRY); clCompare(w); return; }   // right after a miss: the text explains the miss
     else if (perm && w.open) { clAskFocus(); return; }                      // the box is always open: the chip goes to its ask field
-    else if (w.open) { clClose(); return; }
+    else if (w.open) { if (bridge.sideMQ.matches) { clAskFocus(); return; } clClose(); return; }   // NO-CLOSE: a desktop chip never closes the sheet; it is not a way back (phones unchanged)
     clOpen("explain", btn.matches(".cl-cta") ? ".cl-peek .cl-cta" : ENTRY);
   });
-  clBackSync();                                                            // one Cluck CTA at a time (E, Tony Oct 21): "okay, but how?" up = no "Show him" row
   bridge.layoutFreeze();
   window.stemBrainrot?.sync();                                             // the corner steps off the chip / text
 }
@@ -574,15 +572,15 @@ function wishPaint() {
    One scroll, no tabs (Tony, Oct 5: variant a of archive/design/mockups/cluck-merge.html): Cluck's explanation of your miss on top (the box
    text, then the follow-up chat, the ask field pinned at the bottom), and under it the original's worked solution in a fold, "See
    reference solution" (Tony's wording). The fold is open when there is no explanation, closed after a miss. Side by side it fills the notes column (the videos, hint card and pad step aside while it is open);
-   on a phone it covers the screen under the orange head bar (Tony's image 1). The X or Escape closes it; focus goes back to its opener. */
+   on a phone it covers the screen under the orange head bar (Tony's image 1). On a phone the X or Escape closes it; desktop keeps it open
+   (NO-CLOSE, Tony Nov 30). Focus goes back to its opener when it closes. */
 const CHAT_TURNS = 5;                                                       // serve.py CHAT_TURNS: the server keeps the same count
 let cl = null;   // { el, tab, open, from }
 function clEl() {
   if (cl) return cl.el;
   const el = document.createElement("aside");
   el.id = "cluck"; el.className = "cl ai-skin ai-box"; el.hidden = true; el.setAttribute("aria-label", "Explain");
-  el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span><button type="button" class="cl-x" aria-label="Close">${icon("i-x")}</button></div>
-    <button type="button" class="cl-x cl-x2" aria-label="Close">${icon("i-x")}</button>
+  el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span></div>
     <div class="cl-bd"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
       <button type="button" class="cl-fold" id="clFold" aria-expanded="false" aria-controls="clTabSP"><span class="cl-fold-t">See reference solution</span><span class="cl-fold-n"></span>${icon("i-down")}</button>
       <div class="cl-pane" id="clTabSP"></div></div>
@@ -593,7 +591,6 @@ function clEl() {
     if (!cl.fold && S && S.orig && !S.orig.open && S.orig.lvl === 3) bridge.origPeeked();   // folded away after a solve: looking again is a peek
     cl.fold = !cl.fold; clTab(cl.fold ? "steps" : cl.tab, false);
   });
-  el.querySelectorAll(".cl-x").forEach(b => b.addEventListener("click", () => clUserClose(true)));   // desktop: the X dismisses the column (docs/design/DISMISS.md)
   cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it (no dim colour: the question stays bright)
   document.body.append(cl.dim);
   clDrag(el);
@@ -607,115 +604,318 @@ function clEl() {
   clPlace();
   return el;
 }
-/* the phone sheet drags (Tony, Oct 13 CHATBOX PICK r2: "draggable uptop, more round, round->full animation when u dragup"; mock unified-v4 frame.js).
-   One number drives it: pos = the sheet's top edge. 0 = full screen (square corners), peek = the docked top (clTop), innerHeight = gone.
-   Above the dock the sheet grows (top moves, radius and dim follow); below it, it slides down and a release past 64px closes it.
-   The grab + the header drag; the body drags only when it cannot scroll that way (scrolled to top for a pull down; not yet full for a pull up). */
+/* NO-CLOSE (Tony Nov 30): the X is a phone control only. On desktop there is no close control in the DOM; the column stays. */
+function clXSync() {
+  if (!cl) return;
+  const bar = cl.el.querySelector(".cl-bar"), has = bar.querySelector(".cl-x");
+  if (bridge.sideMQ.matches) { has?.remove(); return; }
+  if (has) return;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "cl-x"; b.setAttribute("aria-label", "Close"); b.innerHTML = icon("i-x");
+  b.addEventListener("click", () => clUserClose(true));
+  bar.append(b);
+}
+const SHEET_FADE_MS = 80;
+const SHEET_DRAG_PX = 3;
+
+/* Bake the visible text and surfaces into a small raster. At this blur radius, line geometry carries the
+   image; the canvas needs no cloned DOM, fonts, or live filters. Scale and blur are applied here at rest. */
+function clBakeStandin(canvas, el, bd, box) {
+  const ratio = 1 / 6, src = document.createElement("canvas");
+  src.width = canvas.width = Math.ceil(box.width * ratio);
+  src.height = canvas.height = Math.ceil(box.height * ratio);
+  const ink = src.getContext("2d"), out = canvas.getContext("2d");
+  if (!ink || !out) return;
+  const style = getComputedStyle(el), body = bd.getBoundingClientRect();
+  ink.scale(ratio, ratio);
+  const fill = (r, color, clip, inset = 0) => {
+    const top = Math.max(r.top + inset, clip.top), bottom = Math.min(r.bottom - inset, clip.bottom);
+    if (bottom <= top || !r.width) return;
+    ink.fillStyle = color;
+    ink.fillRect(r.left - box.left, top - box.top, r.width, bottom - top);
+  };
+  for (const part of el.querySelectorAll(".cl-av, .cl-x, .tag, .me, .cl-starter, .wfig, .wv, .ask, .done-row")) {
+    fill(part.getBoundingClientRect(), style.getPropertyValue("--ai-tint"), bd.contains(part) ? body : box);
+  }
+  ink.globalAlpha = 0.55;
+  const range = document.createRange();
+  const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => n.data.trim() && !n.parentElement.closest(".g-copy, .sr-only, svg, [hidden]")
+      ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+  });
+  for (let n; (n = text.nextNode());) {
+    range.selectNodeContents(n);
+    const clip = bd.contains(n) ? body : box;
+    for (const rect of range.getClientRects()) fill(rect, style.getPropertyValue("--ai-text"), clip, rect.height * 0.27);
+  }
+  out.fillStyle = style.getPropertyValue("--help-sheet").trim();
+  out.fillRect(0, 0, canvas.width, canvas.height);
+  const emberHeight = Math.min(220 * ratio, canvas.height);
+  out.save();
+  out.scale(canvas.width * 0.9, emberHeight);
+  const ember = out.createRadialGradient(0.5 / 0.9, -0.3, 0, 0.5 / 0.9, -0.3, 1);
+  ember.addColorStop(0, style.getPropertyValue("--ai-glow").trim());
+  ember.addColorStop(0.7, "transparent");
+  out.fillStyle = ember;
+  out.fillRect(0, 0, 1 / 0.9, 1);
+  out.restore();
+  out.filter = "blur(4.3px)";
+  out.drawImage(src, 0, 0);
+}
+
+/* Only the raster moves during a phone drag or snap. The live sheet lays out at the destination once,
+   then fades in over the raster. The handle uses capture; the reply still scrolls with a native touch. */
 function clDrag(el) {
-  const root = document.documentElement, grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
-  let pos = 0, peek = 0, r0 = 30, raf = 0, full = false, d = null, laid = false;
-  /* CLUCK-SHEET-LAG: innerHeight right after a style write forces a full style recalc of the sheet, so it is read once (vhSync: at a drag / rise / leave start, and on resize), never per move.
-     --rr / --pp are inherited: each write restyles the subtree, so a write happens only when the string changed (put, last). */
-  let vh = innerHeight; const vhSync = () => { vh = innerHeight; }; addEventListener("resize", vhSync);
-  const wrote = {}, put = (k, v) => { if (wrote[k] !== v) { wrote[k] = v; el.style.setProperty(k, v); } }, unput = k => { wrote[k] = undefined; el.style.removeProperty(k); };
-  const phone = () => !bridge.sideMQ.matches, ft = el.querySelector(".cl-ft");
-  /* Tony, Nov 12 drag lag: --cl-top used to move every frame above the dock, so the browser laid the whole sheet out per frame. lay(true) lays the
-     sheet out once at full height (top 0), the body held at its docked height; from then on only transform moves the sheet and the footer
-     (which stays on the screen bottom). settle() puts the normal --cl-top layout back. */
-  const lay = on => {
-    if (on && !laid) { const h = bd.getBoundingClientRect().height; el.style.top = "0px"; bd.style.flex = "none"; bd.style.height = h + "px"; ft.style.marginTop = "auto"; laid = true; }
-    else if (!on && laid) { el.style.top = ""; bd.style.flex = ""; bd.style.height = ""; ft.style.marginTop = ""; laid = false; }
+  const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
+  const phone = () => !bridge.sideMQ.matches;
+  let standin, skirt, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
+  let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, rise, dimRise, finishRise, p, t, drag;
+  let rasterTop = 0;
+  const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
+  const cancelBake = () => {
+    clearTimeout(bake);
+    if (idle) cancelIdleCallback(idle);
+    bake = idle = 0;
   };
-  const paint = rest => {
-    if (!rest && pos < peek) lay(true);                                    // above the dock: laid out at full height from here on
-    const L = laid || full ? 0 : peek, dy = pos - L;                       // the layout top the sheet sits at: 0 (full, or laid out at full) or the dock
-    el.style.transform = dy ? `translateY(${dy}px)` : "";
-    ft.style.transform = laid ? `translateY(${-Math.min(pos, peek)}px)` : "";   // the footer: pinned to the screen bottom above the dock, with the sheet below it
-    put("--rr", radiusAt(pos, peek, r0) + "px");
-    put("--pp", progress(pos, peek).toFixed(3));   // the ask field, the halo: they follow the same progress
-    cl.dim?.style.setProperty("--da", dimAt(pos, peek, vh));     // on the dim itself: a var on <html> restyles the whole page every frame (drag lag, Tony Nov 12)
+  const bakeStill = () => {
+    idle = 0;
+    if (!phone() || !cl.open || !resting() || p || t) return;
+    const box = el.getBoundingClientRect();
+    if (!box.height || !box.width) return;
+    if (!standin) {
+      standin = document.createElement("canvas");
+      standin.className = "cl-standin ai-skin";
+      standin.setAttribute("aria-hidden", "true");
+      el.before(standin);
+      skirt = document.createElement("div");
+      skirt.className = "cl-standin-skirt";
+      skirt.setAttribute("aria-hidden", "true");
+      el.before(skirt);
+      notch = document.createElement("div");
+      notch.className = "cl-standin-notch";
+      notch.setAttribute("aria-hidden", "true");
+      el.before(notch);
+    }
+    clBakeStandin(standin, el, bd, box);
+    bakedHeight = box.height; vh = box.bottom;
+    rasterTop = box.top;
+    standin.style.top = rasterTop + "px";
+    standin.style.height = bakedHeight + "px";
+    standin.style.transform = "";
+    // Give the newly opened sheet its first paint before restoring the glass.
+    if (el.classList.contains("cl-flat")) {
+      cancelAnimationFrame(glassFrame);
+      glassFrame = requestAnimationFrame(() => {
+        if (resting() && !p && !t) el.classList.remove("cl-flat");
+      });
+    }
   };
-  const state = s => { el.dataset.state = s; grab.setAttribute("aria-label", s === "full" ? "Shrink Cluck back down" : "Expand Cluck to full screen"); };
+  const prepare = (delay = 80) => {
+    if (!bakedHeight && (bake || idle)) return; // Let the first raster land even if the reply is still typing.
+    cancelBake();
+    if (phone() && cl.open && resting()) bake = setTimeout(() => {
+      bake = 0;
+      if (window.requestIdleCallback) idle = requestIdleCallback(bakeStill, { timeout: 100 });
+      else bakeStill();
+    }, bakedHeight ? delay : 0);
+  };
+  const content = new MutationObserver(() => prepare());
+  content.observe(bd, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  content.observe(el.querySelector(".cl-fi"), { childList: true });
+  const observer = new ResizeObserver(() => prepare());
+  observer.observe(el); observer.observe(bd); observer.observe(el.querySelector(".cl-ft"));
+  bd.addEventListener("scroll", () => prepare(), { passive: true });
+  addEventListener("resize", () => prepare());
+
+  const paint = () => {
+    standin.style.transform = `translateY(${pos - rasterTop}px)`;
+    skirt.style.transform = `translateY(${pos + bakedHeight}px)`;
+    notch.style.transform = `translateY(${pos}px)`;
+  };
+  const cover = () => {
+    paint();
+    el.classList.add("cl-flat", "cl-covered");
+    standin.classList.add("shown");
+    skirt.classList.add("shown");
+    notch.classList.add("shown");
+  };
+  const state = () => {
+    el.dataset.state = full ? "full" : "peek";
+    grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
+  };
+  const appearance = at => {
+    el.style.setProperty("--rr", radiusAt(at, peek, 30) + "px");
+    el.style.setProperty("--pp", progress(at, peek));
+    cl.dim.style.setProperty("--da", dimAt(at, peek, vh));
+  };
+  const layout = to => {
+    pos = to; full = to === 0;
+    el.style.setProperty("--cl-top", to + "px");
+    appearance(to);
+  };
+  const atRest = () => {
+    fade = null;
+    standin?.classList.remove("shown");
+    skirt?.classList.remove("shown");
+    notch?.classList.remove("shown");
+    el.classList.remove("cl-flat");
+    state();
+    prepare(0);
+  };
   const settle = to => {
-    if (to >= vh) { cl.sheetReset(); clClose(); return; }
-    full = to === 0; pos = to; lay(false);                                  // the normal layout again: --cl-top is written here, at rest only
-    el.style.transform = ""; ft.style.transform = "";
-    el.style.setProperty("--cl-top", (full ? 0 : peek) + "px");
-    if (full) paint(true);
-    else { unput("--rr"); unput("--pp"); cl.dim?.style.removeProperty("--da"); }
-    state(full ? "full" : "peek");
+    if (to >= vh) { clClose(); return; }
+    layout(to);
+    el.classList.remove("cl-covered");
+    if (bridge.reduceMQ.matches) { atRest(); return; }
+    fade = el.animate([{ opacity: 0 }, { opacity: 1 }], SHEET_FADE_MS);
+    fade.onfinish = atRest;
   };
-  const go = (to, v0 = 0) => {                                              // a spring (stiffness 380, damping 34 with momentum / 39 without), the mock's; reduced motion: an instant snap
-    cancelAnimationFrame(raf);
+  const go = (to, v0 = 0) => {
+    cancelAnimationFrame(raf); raf = 0;
+    el.dataset.state = "moving";
+    cover();
     if (bridge.reduceMQ.matches) { settle(to); return; }
-    let vel = v0, last = performance.now(); el.dataset.state = "moving";
-    const c = Math.abs(v0) > 50 ? 34 : 39;                                  // UIP6: no momentum (a tap, a paused drag) = critical damping 39 = 2*sqrt(380), no wobble
+    let vel = v0, last = performance.now();
+    const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
     const step = now => {
       let dt = Math.min(0.032, (now - last) / 1000); last = now;
-      while (dt > 0) { const h = Math.min(dt, 0.004); vel += (-380 * (pos - to) - c * vel) * h; pos += vel * h; dt -= h; }
-      if (pos < 0) { pos = 0; vel = 0; }                                    // no gap above a full sheet
-      if (to >= vh && pos >= vh - 1) { settle(to); return; }   // leaving (UIP5): gone once the top edge is off screen, no wait for the spring's tail
-      if (Math.abs(pos - to) < 0.5 && Math.abs(vel) < 8) { settle(to); return; }
+      while (dt > 0) { const h = Math.min(dt, 0.004); vel += (-380 * (pos - to) - damping * vel) * h; pos += vel * h; dt -= h; }
+      if (pos < 0) { pos = 0; vel = 0; }
+      if ((to >= vh && pos >= vh - 1) || (Math.abs(pos - to) < 0.5 && Math.abs(vel) < 8)) {
+        raf = 0; pos = to; paint(); settle(to); return;
+      }
       paint(); raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
   };
-  cl.sheetReset = () => {                                                   // opened or closed: back to the docked, round sheet
-    cancelAnimationFrame(raf); full = false; d = null; delete el.dataset.state; root.classList.remove("cl-drag");
-    lay(false); el.style.transform = ""; ft.style.transform = ""; unput("--rr"); unput("--pp"); cl.dim?.style.removeProperty("--da");
+  cl.sheetReset = () => {
+    cancelAnimationFrame(raf); cancelAnimationFrame(glassFrame); cancelBake();
+    fade?.cancel(); fade = null;
+    rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
+    const pointer = p;
+    p = t = drag = null; raf = 0; full = false; bakedHeight = 0;
+    if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
+    delete el.dataset.state;
+    standin?.classList.remove("shown");
+    skirt?.classList.remove("shown");
+    notch?.classList.remove("shown");
+    el.classList.remove("cl-flat", "cl-covered");
+    el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
     grab.setAttribute("aria-label", "Expand Cluck to full screen");
   };
-  /* UIP5 (Tony Q5 "rise"): the phone sheet rises from the bottom edge by its own spring and leaves down the same path; a drag catches it (begin cancels the frame) */
-  const dock = () => { peek = parseFloat(el.style.getPropertyValue("--cl-top")) || el.getBoundingClientRect().top; };
-  cl.sheetIn = () => { if (!phone() || bridge.reduceMQ.matches) return; vhSync(); dock(); pos = vh; paint(); go(peek); };
-  cl.sheetOut = () => { vhSync(); if (full) { if (pos > vh - 1) return; } else { if (el.dataset.state !== "moving") { dock(); pos = peek; } } go(vh); };
-  const begin = y => {                                                      // a press became a drag
-    cancelAnimationFrame(raf); vhSync();
-    if (!full) { peek = parseFloat(el.style.getPropertyValue("--cl-top")) || el.getBoundingClientRect().top; pos = peek; }
-    lay(true); paint();                                                     // the drag's layout, once; from here --cl-top is not written until settle
-    d = { y0: y, p0: pos, full, s: [[performance.now(), y]] }; root.classList.add("cl-drag"); el.dataset.state = "dragging";
+  cl.sheetIn = () => {
+    if (!phone()) return;
+    el.classList.add("cl-flat");
+    el.dataset.state = "moving";
+    const finish = () => {
+      rise = dimRise = finishRise = null;
+      peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
+      clMore(true);
+      bridge.layoutFreeze();
+      state();
+      prepare(0);
+    };
+    if (bridge.reduceMQ.matches) { finish(); return; }
+    rise = el.animate([{ transform: "translateY(100%)" }, { transform: "none" }],
+      { duration: 320, easing: "cubic-bezier(.05,.7,.1,1)" });
+    dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: 200 });
+    finishRise = finish;
+    rise.onfinish = finish;
   };
-  const track = y => { pos = clampPos(d.p0 + y - d.y0, vh); d.s.push([performance.now(), y]); if (d.s.length > 6) d.s.shift(); paint(); };
+  cl.sheetOut = () => {
+    if (!resting() || !bakedHeight) { clClose(); return; }
+    go(vh);
+  };
+  const begin = gesture => {
+    if (!resting() || !bakedHeight) return false;
+    drag = gesture;
+    drag.start = pos; drag.samples = [[performance.now(), drag.y]];
+    cover(); el.dataset.state = "dragging";
+    return true;
+  };
+  const track = y => {
+    pos = clampPos(drag.start + y - drag.y, vh);
+    drag.samples.push([performance.now(), y]);
+    if (drag.samples.length > 6) drag.samples.shift();
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
+  };
   const end = () => {
-    const was = d; d = null; root.classList.remove("cl-drag"); if (!was) return;
-    /* UIP6: honest release speed. Only samples from the last 100 ms count; a finger that paused > 80 ms before lifting releases at v = 0 (no stale fling) */
-    const [t1, y1] = was.s.at(-1), [t0, y0] = was.s.find(([t]) => t1 - t <= 100) || was.s.at(-1);
-    const v = performance.now() - t1 > 80 ? 0 : Math.max(-3000, Math.min(3000, t1 > t0 ? (y1 - y0) / (t1 - t0) * 1000 : 0));
-    go(snapTo(pos, peek, vh, v, was.full), v);
+    const samples = drag.samples; drag = null;
+    const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
+    const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
+    const to = snapTo(pos, peek, vh, v, full);
+    appearance(pos); // The live sheet catches up once, at release; the raster alone moves during the drag.
+    go(to, v);
   };
-  const toggle = () => { vhSync(); if (!full) begin(0); d = null; root.classList.remove("cl-drag"); go(full ? peek : 0); };   // a tap / Enter on the grab
-  /* the grab + header: pointer events; a press is a drag only after 6px, so a tap still presses X (or toggles from the grab) */
-  let p = null;
-  const down = e => { if (!phone() || e.button > 0 || e.target.closest(".cl-x")) return; p = { id: e.pointerId, y: e.clientY, grab: !!e.target.closest(".cl-grab"), on: false }; };
+  const toggle = () => { if (resting() && bakedHeight) go(full ? peek : 0); };
+  const interruptRise = () => {
+    if (!rise) return;
+    rise.cancel(); dimRise?.cancel();
+    finishRise();
+    cancelBake(); bakeStill();
+  };
+  const down = e => {
+    if (phone() && !e.target.closest(".cl-x")) interruptRise();
+    if (!phone() || !resting() || p || t || e.button > 0 || e.target.closest(".cl-x")) return;
+    p = { id: e.pointerId, y: e.clientY, target: e.currentTarget };
+    p.target.setPointerCapture(p.id);
+  };
   const move = e => {
-    if (!p || e.pointerId !== p.id) return;
-    if (!p.on) { if (Math.abs(e.clientY - p.y) < 6) return; p.on = true; begin(p.y); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} }
+    if (e.pointerId !== p?.id) return;
+    if (!drag && (Math.abs(e.clientY - p.y) < SHEET_DRAG_PX || !begin(p))) return;
     e.preventDefault(); track(e.clientY);
   };
   const up = e => {
-    if (!p || e.pointerId !== p.id) return;
-    const q = p; p = null;
-    if (q.on) end(); else if (q.grab && e.type === "pointerup") toggle();
+    if (e.pointerId !== p?.id) return;
+    const tap = p.target === grab && e.type === "pointerup" && Math.abs(e.clientY - p.y) < SHEET_DRAG_PX;
+    p = null;
+    if (drag) end();
+    else { if (tap) toggle(); prepare(); }
   };
-  for (const t of [grab, bar]) for (const [n, f] of [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", up]]) t.addEventListener(n, f);
-  grab.addEventListener("click", e => { if (e.detail === 0 && phone()) toggle(); });   // Enter / Space (a pointer tap already toggled)
-  /* the body: touch events (a pointer stream is cancelled once the browser starts a scroll). Pull up while not full = grow; pull down at scrollTop 0 = shrink/close */
-  let t = null;
-  bd.addEventListener("touchstart", e => { t = phone() && e.touches.length === 1 ? { y: e.touches[0].clientY, top: bd.scrollTop, on: false, native: false } : null; }, { passive: true });
+  for (const target of [grab, bar]) {
+    target.addEventListener("pointerdown", down);
+    target.addEventListener("pointermove", move);
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) target.addEventListener(name, up);
+  }
+  grab.addEventListener("click", e => { if (e.detail === 0 && phone()) toggle(); }); // Enter / Space.
+  bd.addEventListener("touchstart", e => {
+    if (phone()) interruptRise();
+    if (phone() && resting() && !p && !t && e.touches.length === 1) {
+      t = { id: e.touches[0].identifier, y: e.touches[0].clientY, top: bd.scrollTop };
+    }
+  }, { passive: true });
   bd.addEventListener("touchmove", e => {
     if (!t || t.native) return;
-    const y = e.touches[0].clientY, dy = y - t.y;
-    if (!t.on) {
-      if (Math.abs(dy) < 6) return;
-      if ((dy < 0 && !full) || (dy > 0 && bd.scrollTop <= 0 && t.top <= 0)) { t.on = true; begin(y); } else { t.native = true; return; }
+    const touch = [...e.changedTouches].find(finger => finger.identifier === t.id);
+    if (!touch) return;
+    const y = touch.clientY, dy = y - t.y;
+    if (!drag) {
+      if (Math.abs(dy) < SHEET_DRAG_PX) return;
+      if ((dy < 0 && full) || (dy > 0 && (t.top > 0 || bd.scrollTop > 0))) { t.native = true; return; }
+      if (!e.cancelable || !begin(t)) return;
     }
-    if (e.cancelable) e.preventDefault(); track(y);
+    if (e.cancelable) e.preventDefault();
+    track(y);
   }, { passive: false });
-  const tend = () => { if (t && t.on) end(); t = null; };
+  const tend = e => {
+    if (![...e.changedTouches].some(finger => finger.identifier === t?.id)) return;
+    t = null;
+    if (drag) end(); else prepare();
+  };
   bd.addEventListener("touchend", tend); bd.addEventListener("touchcancel", tend);
+  bridge.sideMQ.addEventListener?.("change", () => {
+    cl.sheetReset();
+    if (phone() && cl.open) {
+      clTop();
+      peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
+      state();
+      prepare(0);
+    }
+  });
 }
 function clPlace() {                                                        // side by side: the notes column; phone: over the page
   if (!cl) return;
+  clXSync();
   const home = bridge.sideMQ.matches ? $("#work") : document.body;
   if (cl.el.parentElement !== home) home.append(cl.el);
   $("#work").classList.toggle("cl-on", cl.open && bridge.sideMQ.matches);
@@ -723,22 +923,24 @@ function clPlace() {                                                        // s
   document.documentElement.classList.toggle("cl-open", cl.open && !bridge.sideMQ.matches);
 }
 function clOpen(tab, from, auto) {                                        // auto (the desktop default, Tony Oct 5): no focus, no scroll
-  if (clGone && bridge.sideMQ.matches) { if (auto) return; clGoneSet(false); }    // dismissed (DISMISS.md): an auto-open waits for the student; a tap brings the column back
-  window.stemT?.("cluck_open", { tab, auto: !!auto, hk: hkKind() });   // telemetry; hk = the back row's humour kind (DISMISS.md A/B)
-  clEl(); const rise = !cl.open; if (!cl.open) cl.y = scrollY;
-  cl.sheetReset?.();
+  window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
+  clEl(); if (!cl.open) cl.y = scrollY;
+  cl.sheetReset();
   cl.perm = clPerm();
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
+  clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
-  clPlace(); clTop(); if (rise) cl.sheetIn?.(); clAsk(true); clTab(tab, !auto); bridge.padRule();
-  bridge.layoutFreeze();
+  const openingPhone = !bridge.sideMQ.matches;
+  clPlace(); clAsk(true); clTab(tab, !auto, openingPhone); bridge.padRule();
+  cl.sheetIn();
+  if (!openingPhone) bridge.layoutFreeze();
   dispatchEvent(new CustomEvent("stem:layers"));                            // nav.js: the iOS Back button
   if (bridge.sideMQ.matches && !auto) {                                            // its ask field lands in view. The sheet fits the window below the column's top (app.css
     const ft = cl.el.querySelector(".cl-ft"), r = ft.getBoundingClientRect();   // #work.cl-on), so the page moves only when the field is really off screen (W129 L4: "start" scrolled the page under the student)
     if (r.top < 0 || r.bottom > innerHeight) ft.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
   }
 }
-const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint, no X, no Escape, no dismiss. Phones and diet: unchanged
+const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint. NO-CLOSE (Tony Nov 30): no X, no Escape close, no dismiss on any desktop; phones keep both
 /* the first close of Cluck's sheet on this device (flag stem-ob-cluck, set only when the note was placed): a note on the way back in */
 function cluckToast() {
   if (V7()) return;                                                         // v7: no "Cluck lives in Ask Cluck" line; the one button is always at the card's top right
@@ -749,12 +951,14 @@ function cluckToast() {
     try { localStorage.setItem("stem-ob-cluck", "1"); } catch { /* shown, not kept */ }
   }, 80);
 }
-/* the three student closes (X, a tap on the dim, Escape / iOS Back): on a phone the sheet leaves down first (UIP5); every programmatic close stays instant */
-function clUserClose(dismiss) {
+/* the student closes that remain: a tap on the dim, the phone X, phone Escape / iOS Back. NO-CLOSE (Tony Nov 30): on desktop
+   none of them close the sheet or fold the column; the sheet leaves down first on a phone (UIP5), every programmatic close stays instant */
+function clUserClose() {
   if (!cl || !cl.open || clPerm()) return;
-  if (!bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose(dismiss);
+  if (bridge.sideMQ.matches) return;                                      // NO-CLOSE: no desktop user path closes the sheet (dim, X, Escape, iOS Back, chip)
+  if (!bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose();
 }
-function clClose(dismiss, force) {                                         // force: clReset only (a new question empties the box, applyMT opens it again)
+function clClose(force) {                                                  // force: clReset only (a new question empties the box, applyMT opens it again)
   if (!cl || !cl.open || (clPerm() && !force)) return;
   rpUnmount(); if (!force) cluckToast();                                   // the brown repair box goes with the sheet; the first time ever, a note says where Cluck went
   window.stemT?.("cluck_dwell");   // telemetry: ms + scrolled_pct are measured in telemetry.js
@@ -764,75 +968,7 @@ function clClose(dismiss, force) {                                         // fo
   bridge.layoutFreeze();
   dispatchEvent(new CustomEvent("stem:layers"));
   if (!bridge.sideMQ.matches && cl.y != null) scrollTo({ top: cl.y, behavior: "instant" });       // back where the student was (clTop moved the page)
-  if (dismiss === true && bridge.sideMQ.matches && !bridge.origEl) clGoneSet(true);      // desktop X / Esc: the whole column goes (DISMISS.md); with a snack's original in it, the card stays the way back
   if (cl.from && back) ($(cl.from) || $(".cl-peek .cl-cta"))?.focus({ preventScroll: true });   // the chip that opened it may be the CTA now
-}
-/* == §dismiss == */
-/* ---------- dismiss Cluck's column (desktop; docs/design/DISMISS.md, Tony Oct 20: "B4 look with H humor") ----------
-   html.side only: the X, Escape, or the sash dragged to the right edge folds the whole right column; the question column centres and
-   its type steps up. Under the verdict, one hairline row (B4) brings it back. Its sassy line rotates (H; the one humour exception in
-   chrome, STYLE.md §5); "Show him" stays put; the button's name is plain. Phones: unchanged. In memory only, never stored. */
-let clGone = false, hkT = 0, hkI = 0, hkK = null;
-const HK_IDLE = ["Cluck's bathing in the sunshine", "Cluck's waiting for breadcrumbs",   // Tony #36: one slot of the duck kind, a random pick each time it shows
-  "Cluck's paddling in place", "Cluck's counting ripples", "Cluck's practicing his waddle", "Cluck's taking a quick dip",
-  "Cluck's bobbing for snacks", "Cluck's preening, back soon", "Cluck's on a pond break", "Cluck's getting his ducks in a row"];
-const HK = {                                                                // the A/B by humour kind: one kind per device (hkKind)
-  sassy: ["Even ducks need a rest frame.", "Cluck's got lots of wisdom. One click and it's yours.", "Gravity's keeping us grounded here.", "Cluck waits for your next rub.", "Cluck's always here for you."],
-  deadpan: ["Cluck's still here, quack!", "Cluck's got the answer", "Cluck's here if needed", "Cluck remains a duck", "Cluck's on standby"],
-  duck: ["Cluck knows ducks don't cluck", HK_IDLE, "Cluck can hatch eggs. And hints, too.", "Cluck zipped his beak", "Cluck is nearby, floating"],
-  nerd: ["Cluck's resting with energy", "Feathered forces at work.", "The answer is... spaghetti waves?", "Cluck's polling for input...", "Gravity: still pulling for you."],
-};
-const HK_DEF = "deadpan";                                                   // no telemetry id (off, DNT / GPC, no key): this kind, nothing recorded
-const hkForced = (() => {                                                   // QA: #hk=<kind> (alone or after a code) or ?hk=<kind>, read once; the hash
-  try {                                                                     // loses it before boot reads the code (never "Can't open hk=...")
-    const m = /(?:^|[#?&])hk=([a-z]+)/.exec(location.hash + "&" + location.search.slice(1));
-    if (/(^#|&)hk=/.test(location.hash)) history.replaceState(history.state, "", location.pathname + location.search + location.hash.replace(/&?hk=\w*/, "").replace(/^#&/, "#").replace(/^#$/, ""));
-    return m && HK[m[1]] ? m[1] : null;
-  } catch { return null; }
-})();
-function hkKind() {
-  if (hkK) return hkK;
-  if (hkForced) return (hkK = hkForced);
-  const ks = Object.keys(HK);
-  let i = -1; try { i = window.stemHk ? window.stemHk(ks.length) : -1; } catch { i = -1; }   // telemetry.js: a stable hash of its anonymous id
-  return (hkK = Number.isInteger(i) && ks[i] ? ks[i] : HK_DEF);
-}
-function clGoneSet(on) {
-  if (clGone === on) return;
-  clGone = on;
-  if (on && cl && cl.open) { cl.auto = true; clClose(); }                  // the sash drag with the sheet open: it goes with the column
-  bridge.applyMT(); bridge.layoutFreeze();
-}
-function hkStop() { clearInterval(hkT); hkT = 0; }
-function hkShow(b, roll) {
-  const t = b.querySelector(".hk-t"), set = HK[hkKind()];
-  const l = set[hkI % set.length];
-  t.textContent = Array.isArray(l) ? l[Math.floor(Math.random() * l.length)] : l;
-  if (roll) { t.classList.remove("roll"); void t.offsetWidth; t.classList.add("roll"); }   // the line slides up into place (app.css hk-roll)
-}
-function ctaUp() { return [...document.querySelectorAll(".cl-peek .cl-cta, #wish .cue-ok, .rbox .cue-ok")].some(c => c.getClientRects().length > 0); }   // "okay, but how?" or "See Cluck's steps" on screen (Tony Oct 21: hide "Show him" beside either; a tap on either brings the column back)
-function clBackSync() {
-  const show = clGone && bridge.sideMQ.matches && !!S && !ctaUp();             // E (Tony, Oct 21): only one Cluck CTA on screen; "okay, but how?" wins
-  let b = $("#clBack");
-  if (!show) { if (b) b.hidden = true; hkStop(); return; }
-  if (!b) {
-    b = document.createElement("button"); b.type = "button"; b.id = "clBack"; b.className = "cl-back"; b.hidden = true;
-    b.setAttribute("aria-label", "See Cluck's explanation");
-    b.innerHTML = `${icon("i-duck")}<span class="hk" aria-hidden="true"><span class="hk-t"></span></span><span class="hk-go" aria-hidden="true">Show him</span>`;
-    b.addEventListener("click", clBack);
-  }
-  const home = $("#freezeIn");
-  if (b.parentElement !== home || b.nextElementSibling) home.append(b);       // under the verdict (and Cluck's chip / peek), last in the column
-  if (!b.hidden) return;
-  b.hidden = false; hkI = 0; hkShow(b, false);
-  window.stemT?.("cluck_back_seen", { hk: hkKind() });                      // the A/B exposure (telemetry.js: a no-op when off)
-  hkStop();
-  if (!bridge.reduceMQ.matches) hkT = setInterval(() => { if (b.hidden || !b.isConnected) { hkStop(); return; } hkI++; hkShow(b, true); }, 3600);   // reduced motion: one static line
-}
-function clBack() {
-  const w = wish, said = !!w && !!S && w.code === S.code && w.started && !w.failed && ![404, 503].includes(w.failed);
-  clGoneSet(false);
-  if (said || bridge.origEl) clOpen(said ? "explain" : "steps", "#clBack");
 }
 /* stemIdleTap (the Ask Cluck path, once the duck's tap): opens Cluck with no new AI call
    (T34 budget) and no auto hint (T32 pry-guard): what Cluck already has (his steps, the reference solution) opens in the sheet; else
@@ -850,11 +986,13 @@ function clEnter() {
   if (clAvail() !== "ready") return false;
   if (V7() && clPreTry()) {                                                  // the box holds Cluck's opener, the starter chip and the locked strip; the chip takes focus (the field is locked)
     if (!cl || !cl.open) clOpen("explain", ENTRY);
-    else if (clGone && bridge.sideMQ.matches) clGoneSet(false);
     const chip = cl && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length) chip.focus({ preventScroll: true });
     return true;
   }
-  if (!wish || wish.code !== S.code || wish.idle) { wishNew({ started: false }); wishFromCache(wish); wishPaint(); }
+  if (!wish || wish.code !== S.code || wish.idle) {
+    wishNew({ started: false }); wishFromCache(wish);
+    if (!V7() || bridge.sideMQ.matches) wishPaint();
+  }
   const w = wish;
   w.tapped = true;
   const cueOk = S.finished && w.code === S.code && cueRight();
@@ -862,15 +1000,15 @@ function clEnter() {
   else if (!w.started || w.failed) wishRetry(w);
   else if (cueOk && w.key && w.key !== ckKey(w.code, S.tries.at(-1))) { clOpen("explain", ENTRY); clCompare(w); return true; }
   else if (clPerm() && w.open) { clAskFocus(); return true; }
-  else if (w.open) { clClose(); return true; }
+  else if (w.open) { if (bridge.sideMQ.matches) { clAskFocus(); return true; } clClose(); return true; }   // NO-CLOSE: a desktop entry never closes it
   clOpen("explain", ENTRY);
   return true;
 }
 window.stemCluckAsk = { state: clAvail, enter: clEnter };
 window.stemCluckOpen = () => !!cl && cl.open;
-window.stemCluckClose = () => clUserClose(false);                               // nav.js: the iOS Back button closes the sheet
+window.stemCluckClose = () => clUserClose(false);                               // nav.js: the phone iOS Back button closes the sheet; desktop is blocked (NO-CLOSE)
 window.stemClOpen = (tab, from, auto) => clOpen(tab, from, auto);   // lockhelp.js: "Open help panel"
-window.stemCluckModal = () => !!cl && cl.open && !cl.perm;                 // Cluck's sheet is in the way (toast yields, Escape is his): not the permanent box (BIG PLAN V1)
+window.stemCluckModal = () => !!cl && cl.open && !cl.perm && !bridge.sideMQ.matches;   // NO-CLOSE: Cluck never owns Escape / iOS Back / toasts on desktop; a phone sheet is still modal
 window.stemLayout = () => { if (S) bridge.layoutFreeze(); };                        // brainrot.js: the docked players folded / unfolded; the notes take the room in the same frame (W129 L4)
 window.stemIdleTap = () => {
   const w = wish;
@@ -893,7 +1031,7 @@ function clTop() {
   const lh = parseFloat(getComputedStyle(t).lineHeight) || 28;
   cl.el.style.setProperty("--cl-top", Math.round(Math.min(Math.max(t.getBoundingClientRect().top + 2 * lh + 2, 48), innerHeight * 0.45)) + "px");
 }
-function clTab(tab, focus) {
+function clTab(tab, focus, openingPhone = false) {
   const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line
   if (!has[tab]) tab = has.explain ? "explain" : "steps";
   cl.tab = tab;
@@ -914,14 +1052,15 @@ function clTab(tab, focus) {
     $("#origHd")?.setAttribute("aria-expanded", String(S.orig.open));
     if (S.orig.open) cl.el.querySelectorAll("#clTabSP .fig").forEach(f => { if (!f.firstChild) try { Graph.render(f, f._block); } catch (e) { f.textContent = f._block.alt || ""; } });
   }
-  if (w && was !== w.open) wishPaint();                                     // the chip's label follows
+  if (w && was !== w.open) wishPaint(openingPhone);                                     // the chip's label follows
   clIdleSync();
-  clMore();
+  if (!openingPhone) clMore();
   if (focus) {                                                              // a manual open: focus goes into the sheet (an auto open never moves it)
     const ta = cl.el.querySelector(".ask textarea");
     if (has.steps && tab === "steps") fold.focus();
+    else if (openingPhone) { cl.wantAsk = false; cl.el.querySelector(".cl-x")?.focus({ preventScroll: true }); }
     else if (bridge.sideMQ.matches && ta && !ta.disabled && !cl.el.querySelector(".cl-ft").hidden) ta.focus({ preventScroll: true });
-    else { cl.wantAsk = bridge.sideMQ.matches; [...cl.el.querySelectorAll(".cl-x")].find(b => b.getClientRects().length)?.focus({ preventScroll: true }); }   // desktop: the ask field once the text is typed; phone: no keyboard pop
+    else { cl.wantAsk = bridge.sideMQ.matches; [...cl.el.querySelectorAll(".cl-x, .cl-fold")].find(b => b.getClientRects().length)?.focus({ preventScroll: true }); }   // desktop: the ask field once the text is typed, else the fold; phone: no keyboard pop
   }
 }
 /* the thread reads like a chat (Lane 2, Oct 13): no name/time line; Cluck's text on the sheet (his avatar only beside it on desktop),
@@ -931,7 +1070,7 @@ function clReset() {                                                        // a
   cl?.el.querySelector("#clTabEP .cl-quack")?.remove();                     // D72: the next explanation picks its own QUACK
   if (!cl) return;
   cl.y = null;                                                              // a new question: no scroll back to the old one
-  clClose(false, true);
+  clClose(true);
   cl.el.querySelector(".wtext").innerHTML = "";
   cl.el.querySelector(".cl-thread").innerHTML = "";
   cl.el.querySelector("#clTabEP > .cl-st")?.remove();
@@ -1194,4 +1333,4 @@ async function clSend(msg, o = {}) {                                      // o.s
 }
 
 
-export { clBackSync, clEl, clGoneSet, clPerm, clPlace };
+export { clEl, clPerm, clPlace };

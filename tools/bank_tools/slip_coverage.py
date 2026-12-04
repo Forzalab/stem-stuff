@@ -75,7 +75,7 @@ def main(argv):
         if not all(serve.KV):
             print("--kv needs KV_REST_API_URL and KV_REST_API_TOKEN in the env", file=sys.stderr)
             return 2
-        blob = json.loads(serve._kv("GET", serve.KV_KEY) or "{}")
+        blob = json.loads(serve._kv("GET", "stem:tries") or "{}")   # the pre-slice-6 blob, kept as the migration rollback copy
     elif argv == ["-"]:
         blob = json.load(sys.stdin)
     elif len(argv) == 1:
