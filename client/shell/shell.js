@@ -1019,14 +1019,19 @@ sash.addEventListener("pointerdown", e => {
 sash.addEventListener("pointermove", e => {
   const d = mtDrag; if (!d || e.pointerId !== d.id) return;
   if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
-  d.moved = true;
+  const first = !d.moved; d.moved = true;
   const pos = (d.side ? e.clientX : e.clientY) - d.a - 8;
   dragR = Math.min(d.rmax, Math.max(d.rmin, pos / d.len));                       // NO-CLOSE: both floors, neither column folds
-  applyMT();
+  /* FF-DRAG (Tony Nov 30, Firefox desktop lag): applyMT on every move wrote --r on <html> (Gecko restyles the whole page), forced two reflows (layoutMT + its rAF)
+     and fired stem:layers. Now the first move sets the drag's classes once (html.mt-drag) and a desktop drag then writes only --r on <main> (both --r readers are
+     main rules), at most once a frame; sashEnd hands --r back to <html> through setRatio. A phone drag keeps applyMT: the pad's room follows the tile. */
+  if (first || !d.side) { applyMT(); return; }
+  if (!sashRaf) sashRaf = requestAnimationFrame(() => { sashRaf = 0; if (dragR == null) return; mainEl.style.setProperty("--r", dragR); sash.setAttribute("aria-valuenow", String(Math.round(dragR * 100))); });
 });
+let sashRaf = 0;
 function sashEnd(e) {
   const d = mtDrag; if (!d || (e && e.pointerId !== d.id)) return;
-  mtDrag = null;
+  mtDrag = null; cancelAnimationFrame(sashRaf); sashRaf = 0; mainEl.style.removeProperty("--r");
   const k = mtKind();
   if (!d.moved) { dragR = null; setRatio(nextDown(k, mtRatio(k))); return; }
   let r = dragR; dragR = null;
