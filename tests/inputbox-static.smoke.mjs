@@ -508,7 +508,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.match(m.font, /Atkinson/i, "value face is Atkinson: " + m.font);
     assert.equal(m.fweight, "600", `value weight ${m.fweight}`);
     assert.equal(m.mk, "A", `letter is bare + upper-cased by CSS (#759, Tony Nov 25): ${JSON.stringify(m.mk)}`);
-    assert.ok(Math.abs(parseFloat(m.mkSize) - 20 * m.z) <= .5, `letter size ${m.mkSize}`);   // the ONE shared answer letter (app.css --ans-letter-*: --fs-1 20px (MCX-2: the choice text size), 600, uppercase, --ink-letter; MC / pick-all / typed multi, Tony Nov 26)
+    assert.ok(Math.abs(parseFloat(m.mkSize) - 12.8 * m.z) <= .5, `letter size ${m.mkSize}`);   // --ans-letter-fs = --fs--1 12.8px (Major Third step -1, shared by MC / pick-all / typed multi; owner Dec 5)
     assert.equal(m.mkWeight, "600", `letter weight ${m.mkWeight} (shared answer letter)`);
     assert.equal(m.mkTt, "uppercase", `letter transform ${m.mkTt} (shared answer letter)`);
     assert.equal(m.mkColor, "rgb(100, 114, 154)", `letter colour ${m.mkColor} (--ink-letter, shared answer letter)`);

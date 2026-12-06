@@ -1,4 +1,4 @@
-// MC tile type smoke (Tony Nov 27, phone shot): every single-choice tile answer wears the BODY weight (regular; #762 carried the old short-text bold into the flow tile) and the letter A/B/C sits on the same BASELINE as the first line of its answer (1-line and wrapped; 360 / 390 / 1280). MCX-1: two looks by the bank's question-level `choice_style` (SCHEMA.md): TEXT (default, MCX-2) = a bento grid of equal tiles, the letter in its own column on the first baseline at the WORDS size (--ans-letter-* = --fs-1) in dimmer ink (#64729a); MATH = the bento, content CENTRED, the same letter top-left.  node tests/mc-tile-type.smoke.mjs [port]   (SHOTS=<dir> saves a shot per case)
+// MC tile type smoke (Tony Nov 27, phone shot): every single-choice tile answer wears the BODY weight (regular; #762 carried the old short-text bold into the flow tile) and the letter A/B/C sits on the same BASELINE as the first line of its answer (1-line and wrapped; 360 / 390 / 1280). MCX-1: two looks by the bank's question-level `choice_style` (SCHEMA.md): TEXT (default, MCX-2) = a bento grid of equal tiles, the letter in its own column on the first baseline one Major Third step below the words (--ans-letter-* = --fs--1, 12.8/16; the words stay at body step 0, 16/24) in dimmer ink (#64729a); MATH = the bento, content CENTRED, the same letter top-left.  node tests/mc-tile-type.smoke.mjs [port]   (SHOTS=<dir> saves a shot per case)
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -103,7 +103,7 @@ for (const [w, h] of [[360, 780], [390, 844], [1280, 800]])
       if (process.env.SHOTS) { mkdirSync(process.env.SHOTS, { recursive: true }); await p.evaluate(() => document.querySelector("#q .choices").scrollIntoView({ block: "center" })); await p.screenshot({ path: join(process.env.SHOTS, `${code}-${w}.png`) }); }
       await p.context().close();
       assert.ok(res.rows.every(r => r.fw === res.bodyW), "tile weight != body weight " + res.bodyW + ": " + JSON.stringify(res.rows.map(r => [r.l, r.fw])));
-      assert.ok(res.rows.every(r => r.lfs === r.fs && r.ff), "the letter is the ONE shared answer letter (MCX-2): the SAME size as the words (--ans-letter-fs = --fs-1), in their family: " + JSON.stringify(res.rows.map(r => [r.l, r.lfs, r.fs, r.ff])));
+      assert.ok(res.rows.every(r => Math.abs(parseFloat(r.lfs) - 0.8 * parseFloat(r.fs)) <= .05 && r.ff), "the letter is the ONE shared answer letter (LETTER-STEP-1): one Major Third step below the words (--ans-letter-fs = --fs--1), in their family: " + JSON.stringify(res.rows.map(r => [r.l, r.lfs, r.fs, r.ff])));
       assert.ok(res.rows.every(r => r.lcol === "rgb(100, 114, 154)"), "the letter ink is --ink-letter #64729a (dimmer than the Q-number #7a8aae): " + JSON.stringify(res.rows.map(r => [r.l, r.lcol])));
       const txt = res.rows.filter(r => r.cs !== "math"), mth = res.rows.filter(r => r.cs === "math");
       assert.ok(txt.every(r => r.inkDy !== null && Math.abs(r.inkDy) <= 1 && Math.abs(r.dy) <= 1), "TEXT: letter ink centre off the first-line ink centre by > 1px (or baseline > 1px): " + JSON.stringify(txt.filter(r => r.inkDy === null || Math.abs(r.inkDy) > 1 || Math.abs(r.dy) > 1)));
@@ -121,8 +121,8 @@ for (const [w, h] of [[390, 844], [1440, 900]])
       await p.context().close();
       assert.ok(rows.length >= 2, "no single-choice tiles measured");
       assert.ok(rows.every(r => r.fw === bodyW), "tile weight != body " + bodyW + ": " + JSON.stringify(rows.map(r => [r.l, r.fw])));
-      if (cs === "math") { assert.ok(rows.every(r => r.lfs === r.fs), "MATH tiles: the corner letter is the words' size: " + JSON.stringify(rows.map(r => [r.l, r.lfs, r.fs]))); return; }   // MATH: the letter is in the corner, no first-line axis (the centred content is pinned in the synthetic step above)
-      assert.ok(rows.every(r => r.lfs === r.fs), "TEXT tiles: the letter is the words' size: " + JSON.stringify(rows.map(r => [r.l, r.lfs, r.fs])));
+      if (cs === "math") { assert.ok(rows.every(r => Math.abs(parseFloat(r.lfs) - 0.8 * parseFloat(r.fs)) <= .05), "MATH tiles: the corner letter is one Major Third step below the words: " + JSON.stringify(rows.map(r => [r.l, r.lfs, r.fs]))); return; }   // MATH: the letter is in the corner, no first-line axis (the centred content is pinned in the synthetic step above)
+      assert.ok(rows.every(r => Math.abs(parseFloat(r.lfs) - 0.8 * parseFloat(r.fs)) <= .05), "TEXT tiles: the letter is one Major Third step below the words: " + JSON.stringify(rows.map(r => [r.l, r.lfs, r.fs])));
       const bad = rows.filter(r => !(r.capDy !== null && Math.abs(r.capDy) <= 1) && !(r.kind === "math" && r.fullDy !== null && Math.abs(r.fullDy) <= 1));
       assert.equal(bad.length, 0, "letter ink centre off the first-line ink centre by > 1px: " + JSON.stringify(bad));
     });
