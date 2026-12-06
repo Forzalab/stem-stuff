@@ -210,22 +210,30 @@
   /* MCX-2 TEXT look: the column count of the equal-tile bento grid. 2 columns by default (TXT_MAXC; window.stemMcCols forces 1..3: the design-lab / mock hook), 1 when, in a 2-column tile, ANY choice would wrap to more than
      TXT_LINES (2) lines or the tile would be narrower than 10rem. The probe is a hidden block of the tile's real words width (tile - 1rem left - 1rem right padding (2.75rem for pick-all's tick box) - the letter column) in the choices' own font. */
   var TXT_MAXC = 2, TXT_LINES = 2;
+  function longestWord(e, cs) {   // widest unbreakable word (split at spaces and hyphens) of a probe block, measured at the real rendered font
+    var c = e.cloneNode(true), m = 0, sp;
+    c.querySelectorAll(".katex, .mx, .kx-scroll").forEach(function (k) { k.remove(); });
+    sp = D.createElement("span"); sp.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-size:" + cs.fontSize + ";font-family:" + cs.fontFamily + ";font-weight:" + cs.fontWeight + ";letter-spacing:0";
+    e.appendChild(sp);
+    c.textContent.split(/[\s\u00a0]+|(?<=-)/).forEach(function (wd) { if (!wd) return; sp.textContent = wd; m = Math.max(m, sp.getBoundingClientRect().width); });
+    sp.remove(); return m;
+  }
   function textCols(chs, R) {
     var forced = Math.max(0, Math.min(3, window.stemMcCols | 0)), t0 = chs[0].querySelector(".opt .txt"), cs = getComputedStyle(t0), rem = parseFloat(getComputedStyle(H).fontSize) || 16;
     if (forced) return Math.min(forced, chs.length);
-    var lh = parseFloat(cs.lineHeight) || 28, pr = D.createElement("div"), es, c, tile, w, ok, all = chs[0].parentNode.classList.contains("all"), padR = all ? 2.75 : 1;   // MCX-4: the right padding is 1rem (single choice, plus a 1rem float on its first line) or 2.75rem (pick-all's tick box column)
+    var lh = parseFloat(cs.lineHeight) || 28, pr = D.createElement("div"), es, c, tile, w, ok, all = chs[0].parentNode.classList.contains("all"), padR = all ? 2.75 : 2.625;   // right padding in rem at the 2-column probe: single choice 1rem left inset + letter column 1.125 + gap .5 (symmetric, no float; bento.css MCX-4b), pick-all 2.75rem (tick box column). The probe only runs for 2+ columns, where the left padding is 1rem; the stacked left inset (--mc-pl, MCX-4c) never narrows a 1-column tile's decision
     pr.className = "mc-probe"; pr.setAttribute("aria-hidden", "true");
     es = chs.map(function (ch) {
       var t = ch.querySelector(".opt .txt"), e = D.createElement("div");
       e.style.cssText = "display:block;box-sizing:border-box;overflow-wrap:break-word;font-size:" + cs.fontSize + ";line-height:" + cs.lineHeight + ";letter-spacing:0;font-family:" + cs.fontFamily + ";font-weight:" + cs.fontWeight;
-      e.innerHTML = (all ? "" : '<i style="float:right;width:1rem;height:' + lh + 'px"></i>') + (t ? t.innerHTML : ""); pr.appendChild(e); return e;   // single choice: the 1rem float that keeps the first line clear of the verdict mark (bento.css MCX-4)
+      e.innerHTML = t ? t.innerHTML : ""; pr.appendChild(e); return e;   // no float: the verdict mark lives in the symmetric right inset (bento.css MCX-4b)
     });
     D.body.appendChild(pr);
     for (c = Math.min(TXT_MAXC, chs.length); c > 1; c--) {
       tile = (R - (c - 1) * gapPx()) / c; w = tile - rem * (1 + padR + 1.125 + .5);
       if (tile < rem * 10) continue;
       es.forEach(function (e) { e.style.width = w + "px"; });
-      ok = es.every(function (e) { return Math.round(e.getBoundingClientRect().height / lh) <= TXT_LINES; });
+      ok = es.every(function (e) { return Math.round(e.getBoundingClientRect().height / lh) <= TXT_LINES; }) && es.every(function (e) { return longestWord(e, cs) <= w; });   // MCX-4b: the longest single word must fit the 2-column text width (real font)
       if (ok) break;
     }
     pr.remove();

@@ -169,7 +169,7 @@ html.ui-v7 .choices.bento.flow:not([data-cs="math"]) .ch { grid-column: span 2; 
 html.ui-v7 .choices.bento.flow:not([data-cs="math"]) .ch:is(:has(> .send:not([hidden])), .cue, :has(> .vg), :has(> .nx)) > .opt.opt,
 html.ui-v7 .choices.bento.flow:not([data-cs="math"]) .ch > .opt.opt {
   display: grid; grid-template-columns: var(--mc-lw) minmax(0, 1fr); column-gap: var(--mc-lg); align-content: center; align-items: baseline; justify-items: stretch;
-  min-height: 4rem; padding: .875rem var(--mc-pr, 1rem) .875rem 1rem; text-align: left; border-radius: var(--r-tile);   /* MCX-4 (Tony Nov 28): 16px on both sides (was 44 on the right for the verdict glyph); the glyph sits in the corner, see .vg below */
+  min-height: 4rem; padding: .875rem var(--mc-pr, 1rem) .875rem var(--mc-padl, 1rem); text-align: left; border-radius: var(--r-tile);   /* MCX-4 (Tony Nov 28): 16px on both sides (was 44 on the right for the verdict glyph); the glyph sits in the corner, see .vg below */
 }
 html.ui-v7 .choices.bento.flow.all:not([data-cs="math"]) { --mc-pr: 2.75rem; }   /* pick-all keeps its tick box in the right column: 1rem inset + 1.25rem box + .5rem */
 html.ui-v7 .choices.bento.flow:not([data-cs="math"]) .opt .txt, html.ui-v7 .choices.bento.flow:not([data-cs="math"]) .opt[data-k] .txt {
@@ -179,11 +179,14 @@ html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) .ch > .opt.opt.op
   position: static; grid-column: 1; width: auto; height: auto !important; margin: 0; text-align: left; letter-spacing: 0; transform: translateY(-.05rem);   /* LETTER-STEP-1: paint 0.8px up, so the smaller letter's ink centres on the first line's ink (layout baseline still within 1px) */
   font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt);   /* the shared answer letter: one step below the words (12.8/16), dimmer ink */
 }
-/* MCX-4 verdict mark: in the tile's top-right corner (.5rem in, 1.125rem), not in a reserved right column. The words never meet it: the first line of every tile has a 1rem float on its right
-   (always there, so no state changes a line break); lines 2+ run the full width. A scrolling formula tile (data-x) already ends in its own 24px fade. */
+/* MCX-4 verdict mark: in the tile's top-right corner (.5rem in, 1.125rem), not in a reserved right column. The words never meet it: the right padding is the symmetric inset (MCX-4b below), the same in every state. A scrolling formula tile (data-x) already ends in its own 24px fade. */
 html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) .ch .vg { right: .5rem; top: .5rem; margin-top: 0; width: 1.125rem; height: 1.125rem; }
 html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) .ch .vg .ico { width: 1.125rem; height: 1.125rem; }
-html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) .opt:not([data-x]) .txt::before { content: ""; float: right; width: 1rem; height: var(--lh-0); }
+/* MCX-4b (owner, Dec 6): no float. The right inset equals the left (padding 1rem + letter column + gap = 2.625rem), the mark sits inside it, so line 1 is as wide as every other line. */
+html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) { --mc-pr: calc(var(--mc-padl, 1rem) + var(--mc-lw) + var(--mc-lg)); }
+/* MCX-4c (owner, Dec 6): STACKED only (bento.js sets data-cols="1" on the choices): the tile's left padding is --mc-pl (the card's text inset --qc-pad: 20 / 32 / 16, qcard.css), so the letter's left x == the question text's left x.
+   --mc-pr follows (single choice: --mc-padl + letter column + gap), pick-all keeps its 2.75rem tick column. The 2-column layout (data-cols="2") keeps 1rem. */
+html.ui-v7 .choices.bento.flow[data-cols="1"]:not([data-cs="math"]) { --mc-padl: var(--mc-pl); }
 /* MCX-4 corners (Tony Nov 28): text tiles are 16 (1rem), not the 25px card family: on short tiles 25px corners opened the column gutter to ~13px against the 8.8 row gap (measured at 1440) */
 html.ui-v7 #q .choices.bento.flow .ch > .opt { border-radius: 1rem; }
 /* MCX-4 pick-all (Tony Nov 28): the same equal-tile text look as single choice (bank field choice_style, default text): [letter | words], the tick box in the right column, centred on the tile.

@@ -80,8 +80,8 @@ for (const [w, h] of [[360, 780], [390, 844], [1280, 800]])
       const res = await p.evaluate(() => {
         // MCX-1 geometry: the style, the letter's offset in its tile, and how far the words' middle is from the tile's middle (x)
         const corner = o => { const R = o.getBoundingClientRect(), B = o.querySelector(".badge").getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(o.querySelector(".txt"));
-          const rs = [...rg.getClientRects()].filter(x => x.width > 0), wide = o.hasAttribute("data-wide"), x0 = Math.min(...rs.map(x => x.left), ...(wide ? [B.left] : [])), x1 = Math.max(...rs.map(x => x.right));   // a full-row math tile centres its [letter + words] group
-          return { cs: o.closest(".choices").dataset.cs, wide, lx: +(B.left - R.left).toFixed(1), ly: +(B.top - R.top).toFixed(1), cdx: +(((x0 + x1) / 2) - (R.left + R.width / 2)).toFixed(1), rgap: +(R.right - o.querySelector(".txt").getBoundingClientRect().right).toFixed(1) }; };
+          const oc = getComputedStyle(o), rs = [...rg.getClientRects()].filter(x => x.width > 0), wide = o.hasAttribute("data-wide"), x0 = Math.min(...rs.map(x => x.left), ...(wide ? [B.left] : [])), x1 = Math.max(...rs.map(x => x.right));   // a full-row math tile centres its [letter + words] group
+          return { cs: o.closest(".choices").dataset.cs, wide, lx: +(B.left - R.left).toFixed(1), ly: +(B.top - R.top).toFixed(1), cdx: +(((x0 + x1) / 2) - (R.left + R.width / 2)).toFixed(1), rgap: +(R.right - o.querySelector(".txt").getBoundingClientRect().right).toFixed(1), sym: +(parseFloat(oc.paddingLeft) + parseFloat(oc.gridTemplateColumns) + parseFloat(oc.columnGap)).toFixed(1) }; };
         // a zero-size inline-block at the start of an element: its bottom edge is that line's baseline
         const base = el => { const s = document.createElement("span"); s.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline"; el.insertBefore(s, el.firstChild); const y = s.getBoundingClientRect().bottom; s.remove(); return y; };
         const bodyW = getComputedStyle(document.body).fontWeight;
@@ -107,7 +107,7 @@ for (const [w, h] of [[360, 780], [390, 844], [1280, 800]])
       assert.ok(res.rows.every(r => r.lcol === "rgb(100, 114, 154)"), "the letter ink is --ink-letter #64729a (dimmer than the Q-number #7a8aae): " + JSON.stringify(res.rows.map(r => [r.l, r.lcol])));
       const txt = res.rows.filter(r => r.cs !== "math"), mth = res.rows.filter(r => r.cs === "math");
       assert.ok(txt.every(r => r.inkDy !== null && Math.abs(r.inkDy) <= 1 && Math.abs(r.dy) <= 1), "TEXT: letter ink centre off the first-line ink centre by > 1px (or baseline > 1px): " + JSON.stringify(txt.filter(r => r.inkDy === null || Math.abs(r.inkDy) > 1 || Math.abs(r.dy) > 1)));
-      assert.ok(txt.every(r => r.lx <= 36 && r.rgap <= 52), "TEXT: letter at the tile's left edge, the words' box runs to within 52px of the right edge (only the verdict glyph column; no 52px key reserve / empty-gap cap): " + JSON.stringify(txt.map(r => [r.l, r.lx, r.rgap])));
+      assert.ok(txt.every(r => r.lx <= 36 && Math.abs(r.rgap - r.sym) <= 2), "TEXT: no first-line float, the right inset equals the left inset (owner Dec 6): the words' right gap == the tile's computed padding-left + letter column + gap (+-2px): " + JSON.stringify(txt.map(r => [r.l, r.lx, r.rgap, r.sym])));
       assert.ok(mth.every(r => (r.wide || (r.lx <= 20 && r.ly <= 16)) && (r.lines > 1 || Math.abs(r.cdx) <= 1.5)), "MATH: mini letter top-left (a full-row tile: the letter joins the row), content (or the [letter + words] group) centred on the tile (<= 1.5px): " + JSON.stringify(mth.map(r => [r.l, r.wide, r.lx, r.ly, r.cdx])));
     });
 // REAL items, every content kind (Tony Nov 27): text wrapped to 2+ lines, code (`.ch code`, #767), KaTeX numbers / symbols / fraction, mixed text + KaTeX. Pixel ink scan (measure() above):
