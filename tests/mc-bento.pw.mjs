@@ -177,7 +177,7 @@ await step("shared answer letter (LETTER-STEP-1): MC (text look) + pick-all = Ma
       const card = document.querySelector("#problem"), cs = getComputedStyle(card), cr = card.getBoundingClientRect();
       const g = document.querySelector("#q .choices"), all = g.classList.contains("all"), o = g.querySelector(".opt"), l = o.querySelector(all ? ".lt" : ".badge");
       const ls = getComputedStyle(l), lr = l.getBoundingClientRect(), root = getComputedStyle(document.documentElement);
-      return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, all, gx: g.getBoundingClientRect().x, x: lr.x, w: lr.width, fs: ls.fontSize, fw: ls.fontWeight, tt: ls.textTransform, color: ls.color, edge: cr.x + parseFloat(cs.paddingLeft), mcpl: parseFloat(getComputedStyle(g).getPropertyValue("--mc-pl")),
+      return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, all, gx: g.getBoundingClientRect().x, x: lr.x, w: lr.width, fs: ls.fontSize, fw: ls.fontWeight, tt: ls.textTransform, color: ls.color, edge: cr.x + parseFloat(cs.paddingLeft), cols: g.dataset.cols, opl: parseFloat(getComputedStyle(o).paddingLeft), mcpl: parseFloat(getComputedStyle(g).getPropertyValue("--mc-pl")),
         root: { fs: root.getPropertyValue("--ans-letter-fs").trim(), lh: root.getPropertyValue("--ans-letter-lh").trim(), fw: root.getPropertyValue("--ans-letter-fw").trim(), tt: root.getPropertyValue("--ans-letter-tt").trim(), color: root.getPropertyValue("--ans-letter-color").trim() } };
     });
     assert.ok(m.root.fs === "0.8rem" && /^(16px|1rem)$/.test(m.root.lh) && m.root.fw === "600" && m.root.tt === "uppercase" && m.root.color === "#64729a", "ONE answer-letter definition in app.css: " + JSON.stringify(m.root));
@@ -185,7 +185,8 @@ await step("shared answer letter (LETTER-STEP-1): MC (text look) + pick-all = Ma
     assert.equal(m.fw, "600", `shared letter weight @${W} ${code}: ${m.fw}`);
     assert.equal(m.tt, "uppercase", `shared letter transform @${W} ${code}: ${m.tt}`);
     assert.equal(m.color, "rgb(100, 114, 154)", `shared letter colour @${W} ${code}: ${m.color} (--ink-letter, dimmer than --ink-qnum)`);
-    if (!m.all) assert.ok(Math.abs(m.x - (m.gx + 16 * m.z)) <= 1, `MC letter sits 1rem inside its tile @${W} ${code}: ${m.x} vs grid ${m.gx} + ${16 * m.z}`);
+    if (!m.all && m.cols === "1") assert.ok(Math.abs(m.x - m.edge) <= 1 && Math.abs(m.x - (m.gx + m.opl)) <= 1, `MC letter (stacked) lines up with the question card text, tile padding-left = --mc-pl (owner Dec 6) @${W} ${code}: ${m.x} vs card text ${m.edge}, grid ${m.gx} + padding ${m.opl}`);
+    else if (!m.all) assert.ok(Math.abs(m.x - (m.gx + 16 * m.z)) <= 1, `MC letter (2+ columns) sits 1rem inside its tile (owner Dec 6) @${W} ${code}: ${m.x} vs grid ${m.gx} + ${16 * m.z}`);
     else assert.equal(m.mcpl, W === 390 ? 1.25 : 2, `pick-all --mc-pl @${W} (rem, ZOOM-C): ${m.mcpl}`);
     await c.close();
   }
