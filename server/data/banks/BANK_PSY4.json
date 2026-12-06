@@ -1,0 +1,3821 @@
+{
+ "v": 20261123,
+ "bank": "BANK_PSY4",
+ "problems": [
+  {
+   "code": "PSY4_ARA",
+   "title": "The camp competition",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Two groups of boys at a summer camp are kept apart, then pitted against each other in a tournament for scarce prizes. Later they must repair a broken water line and restart a stalled truck together."
+    }
+   ],
+   "ask": "Which pair of processes does the camp study isolate?",
+   "starter": "What does the camp study isolate?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "arbitrary group labels and point allocation"
+    },
+    {
+     "id": "b",
+     "md": "equal status and one-on-one contact"
+    },
+    {
+     "id": "c",
+     "md": "ingroup glorification and perceived outgroup similarity"
+    },
+    {
+     "id": "d",
+     "md": "resource competition and superordinate goals"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARB",
+   "title": "The dot-estimation groups",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants estimate the number of dots on a screen, are told they are overestimators or underestimators, and then assign points to anonymous others. They never meet the others, and the labels are arbitrary."
+    }
+   ],
+   "ask": "Which process does this design isolate?",
+   "starter": "What does the dot task isolate?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "ingroup favoritism from a bare category"
+    },
+    {
+     "id": "b",
+     "md": "hostility from resource competition"
+    },
+    {
+     "id": "c",
+     "md": "prejudice from mere contact"
+    },
+    {
+     "id": "d",
+     "md": "cooperation from a shared goal"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARC",
+   "title": "Pieces of a lesson",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A class is divided into small groups, and each student masters one piece of the lesson and then teaches it to the others. No one can learn the whole lesson without the group."
+    }
+   ],
+   "ask": "Which intervention is being tested?",
+   "starter": "Why do students need each other?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "competition for scarce prizes"
+    },
+    {
+     "id": "b",
+     "md": "arbitrary group labels"
+    },
+    {
+     "id": "c",
+     "md": "cooperative learning with expert pieces"
+    },
+    {
+     "id": "d",
+     "md": "mere contact between groups"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARD",
+   "title": "The interviewers' manner",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "White interviewers meet Black and White applicants. The interviewers sit farther away, stumble over words, and end the session sooner with some applicants. In a second phase, new White applicants are treated the same way."
+    }
+   ],
+   "ask": "Which process best explains the interviewers' effect?",
+   "starter": "What did the interviewers produce?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "a self-fulfilling prophecy"
+    },
+    {
+     "id": "b",
+     "md": "an illusory correlation"
+    },
+    {
+     "id": "c",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "d",
+     "md": "subtyping an exception"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARE",
+   "title": "A majority and a minority",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants read about the actions of a larger group and a smaller group. Both groups perform mostly positive acts at the same rate, but negative acts are rarer. Later participants estimate how often each group did negative acts."
+    }
+   ],
+   "ask": "Which bias does this design test?",
+   "starter": "What bias does the reading task test?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "an illusory correlation from paired distinctiveness"
+    },
+    {
+     "id": "b",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "c",
+     "md": "subtyping an exception"
+    },
+    {
+     "id": "d",
+     "md": "a self-fulfilling prophecy"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARF",
+   "title": "A witness in distress",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "White participants can help a Black or a White person in distress. In one condition they believe they are the only witness; in another they believe others are present and could act."
+    }
+   ],
+   "ask": "Which pattern is being tested?",
+   "starter": "When does the helping bias appear?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "ingroup favoritism from arbitrary labels"
+    },
+    {
+     "id": "b",
+     "md": "cooperation from a shared goal"
+    },
+    {
+     "id": "c",
+     "md": "open old-fashioned bigotry"
+    },
+    {
+     "id": "d",
+     "md": "prejudice masked by a nonracial excuse"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARG",
+   "title": "The rival-school choices",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Princeton and Rutgers students watch a student from their own or the rival school choose rock or classical music. They then estimate how many students at that school would make the same choice."
+    }
+   ],
+   "ask": "Which effect does this design test?",
+   "starter": "Why generalize from the rival school?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "b",
+     "md": "an illusory correlation"
+    },
+    {
+     "id": "c",
+     "md": "subtyping an exception"
+    },
+    {
+     "id": "d",
+     "md": "the own-race identification bias"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARH",
+   "title": "Words flashed too fast",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants high and low in prejudice see stereotype-related words flashed too quickly to identify, then read about a person who acts ambiguously hostile. Later they list traits they associate with the group."
+    }
+   ],
+   "ask": "Which distinction does this design test?",
+   "starter": "What does priming change here?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "subtyping versus outgroup homogeneity"
+    },
+    {
+     "id": "b",
+     "md": "automatic stereotype activation versus controlled endorsement"
+    },
+    {
+     "id": "c",
+     "md": "modern racism versus old-fashioned racism"
+    },
+    {
+     "id": "d",
+     "md": "contact versus competition"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARJ",
+   "title": "A face before the object",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "White participants see a Black or White face, then a gun or a hand tool, and must classify the object as fast as possible. A follow-up uses positive and negative objects that are stereotypically linked to the group."
+    }
+   ],
+   "ask": "Which mechanism does this design test?",
+   "starter": "What is the face priming?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "an illusory correlation"
+    },
+    {
+     "id": "b",
+     "md": "automatic stereotyping"
+    },
+    {
+     "id": "c",
+     "md": "modern racism with an excuse"
+    },
+    {
+     "id": "d",
+     "md": "conscious old-fashioned prejudice"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ARK",
+   "title": "Two group-perception studies",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Study A has participants read about a larger group and a smaller group, with negative acts rare in both, then estimate how often each group did negative acts. Study B has students watch a target from their own school or a rival school make a choice, then estimate how many students at that school would make the same choice."
+    }
+   ],
+   "ask": "Which pair correctly names what each study shows?",
+   "starter": "Which study shows which bias?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "a self-fulfilling prophecy and subtyping"
+    },
+    {
+     "id": "b",
+     "md": "outgroup homogeneity and illusory correlation"
+    },
+    {
+     "id": "c",
+     "md": "subtyping and a self-fulfilling prophecy"
+    },
+    {
+     "id": "d",
+     "md": "illusory correlation and outgroup homogeneity"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASA",
+   "title": "My uncle's parking petition",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My uncle says he is not racist and would never join a hate group, but he gets tense around our new neighbors and signed a petition against their housing application. He says it is only about parking. I took the IAT last week and got a bias score myself, so I stay quiet."
+    }
+   ],
+   "ask": "What is my uncle showing?",
+   "starter": "Why is the parking excuse important?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "old-fashioned racism"
+    },
+    {
+     "id": "b",
+     "md": "color-blindness"
+    },
+    {
+     "id": "c",
+     "md": "implicit bias"
+    },
+    {
+     "id": "d",
+     "md": "modern racism"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASB",
+   "title": "My roommate's winning jersey",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My roommate could not name a single player on the team, but after our school won the championship he wore the jersey all week and kept saying 'we won.' I was the one who stopped wearing mine after the loss last season."
+    }
+   ],
+   "ask": "What is my roommate showing?",
+   "starter": "Why wear the jersey after a win?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "b",
+     "md": "cutting off reflected failure"
+    },
+    {
+     "id": "c",
+     "md": "basking in reflected glory"
+    },
+    {
+     "id": "d",
+     "md": "denigrating an outgroup"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASC",
+   "title": "My teacher's mixed project",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My teacher keeps saying our mixed project will work because the two schools have equal status, a shared goal, one-on-one work, and the principal's support. I am the one who thinks just putting us in the same room is enough."
+    }
+   ],
+   "ask": "What is my teacher relying on?",
+   "starter": "Why do the conditions matter?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "color-blindness"
+    },
+    {
+     "id": "b",
+     "md": "the contact hypothesis"
+    },
+    {
+     "id": "c",
+     "md": "mere contact"
+    },
+    {
+     "id": "d",
+     "md": "the minimal group paradigm"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASD",
+   "title": "My boss and the night shift",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My boss says women are not tough enough for the night shift. When a woman on the team handles a crisis better than anyone, he calls her 'one of the guys' and keeps saying the rest are too soft. I am the one who keeps expecting new hires to fail, so maybe I am not one to talk."
+    }
+   ],
+   "ask": "What is my boss doing with the exception?",
+   "starter": "How does he explain the exception?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "a self-fulfilling prophecy"
+    },
+    {
+     "id": "b",
+     "md": "subtyping"
+    },
+    {
+     "id": "c",
+     "md": "an illusory correlation"
+    },
+    {
+     "id": "d",
+     "md": "the outgroup homogeneity effect"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASE",
+   "title": "My roommate and the rival school",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My roommate has three friends from the rival school and can tell you exactly how they differ, but when a group from that school visits he says they are all the same. I am the one who cannot tell faces from that school apart."
+    }
+   ],
+   "ask": "What is my roommate showing?",
+   "starter": "Why do they all look alike to him?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the own-race identification bias"
+    },
+    {
+     "id": "b",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "c",
+     "md": "ethnocentrism"
+    },
+    {
+     "id": "d",
+     "md": "subtyping"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASF",
+   "title": "My coworker and the intern",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My coworker is sure the new intern from the night program will be slow, so she gives him only the dull filing and never explains the software. By the end of the month he is behind, and she says that proves she was right. I am the one who reads every ambiguous comment as proof that he is lazy."
+    }
+   ],
+   "ask": "What is my coworker showing?",
+   "starter": "Who produced the poor performance?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "b",
+     "md": "biased information processing"
+    },
+    {
+     "id": "c",
+     "md": "a self-fulfilling prophecy"
+    },
+    {
+     "id": "d",
+     "md": "subtyping"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASG",
+   "title": "My roommate after the audition",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My roommate bombed his audition and spent the night trashing the theater kids from the other school. He says he feels better now. I am the one who still wears my own school's hoodie after every debate win."
+    }
+   ],
+   "ask": "What is my roommate showing?",
+   "starter": "Why trash them after a bad audition?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "denigrating an outgroup to restore self-esteem"
+    },
+    {
+     "id": "b",
+     "md": "basking in reflected glory"
+    },
+    {
+     "id": "c",
+     "md": "cutting off reflected failure"
+    },
+    {
+     "id": "d",
+     "md": "subtyping"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ASH",
+   "title": "My friend's rushed choices",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My friend insists she treats everyone the same, but when she is rushed she keeps mixing up the two new coworkers from the same background and gives the harder tasks to the one she met last. She says it is just because she is busy. I am the one who says I do not see race at all."
+    }
+   ],
+   "ask": "What is my friend showing?",
+   "starter": "What is her rush revealing?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "old-fashioned racism"
+    },
+    {
+     "id": "b",
+     "md": "implicit bias"
+    },
+    {
+     "id": "c",
+     "md": "color-blindness"
+    },
+    {
+     "id": "d",
+     "md": "modern racism"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADA",
+   "title": "Which key is faster?",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A procedure makes people press one key for a group and for good words, then switches which group shares the key with good words. The difference in response speed is read as the strength of a nonconscious association."
+    }
+   ],
+   "ask": "Which tool is this?",
+   "starter": "Which measure uses response speed?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the Modern Racism Scale"
+    },
+    {
+     "id": "b",
+     "md": "the affect misattribution procedure"
+    },
+    {
+     "id": "c",
+     "md": "a priming task"
+    },
+    {
+     "id": "d",
+     "md": "the implicit association test"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADB",
+   "title": "Activating a concept",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A word or image is shown to activate a concept, making that concept more likely to shape the next judgment."
+    }
+   ],
+   "ask": "Which term names this activation?",
+   "starter": "What makes a concept accessible?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the affect misattribution procedure"
+    },
+    {
+     "id": "b",
+     "md": "a self-fulfilling prophecy"
+    },
+    {
+     "id": "c",
+     "md": "the implicit association test"
+    },
+    {
+     "id": "d",
+     "md": "priming"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADC",
+   "title": "Faces from a familiar group",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "People can pick out and remember faces from their own racial group more accurately than faces from another group, even with similar exposure."
+    }
+   ],
+   "ask": "Which bias is this?",
+   "starter": "Which bias is about face memory?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "b",
+     "md": "subtyping"
+    },
+    {
+     "id": "c",
+     "md": "ethnocentrism"
+    },
+    {
+     "id": "d",
+     "md": "the own-race identification bias"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADD",
+   "title": "Two rare events together",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "When a rare act by a rare kind of person occurs, the double rarity makes the combination stick in memory and helps create a false link."
+    }
+   ],
+   "ask": "Which principle is this?",
+   "starter": "What makes the pair memorable?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "b",
+     "md": "subtyping"
+    },
+    {
+     "id": "c",
+     "md": "an illusory correlation"
+    },
+    {
+     "id": "d",
+     "md": "paired distinctiveness"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADE",
+   "title": "A term about unequal treatment",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Discrimination."
+    }
+   ],
+   "ask": "Which is the best definition?",
+   "starter": "Which definition fits the term?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "a belief about the traits of a group"
+    },
+    {
+     "id": "b",
+     "md": "unequal treatment based on group membership"
+    },
+    {
+     "id": "c",
+     "md": "glorifying one's own group and vilifying others"
+    },
+    {
+     "id": "d",
+     "md": "an attitude toward a group and its members"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADF",
+   "title": "Tired minds take shortcuts",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "The idea that stereotypes save mental effort, so people lean on them more when tired, rushed, or mentally taxed."
+    }
+   ],
+   "ask": "Which idea is this?",
+   "starter": "Why do tired minds use stereotypes?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "an illusory correlation"
+    },
+    {
+     "id": "b",
+     "md": "a self-fulfilling prophecy"
+    },
+    {
+     "id": "c",
+     "md": "the conservation of cognitive resources"
+    },
+    {
+     "id": "d",
+     "md": "the outgroup homogeneity effect"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADG",
+   "title": "Praise us, blame them",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A pattern in which a person glorifies their own group and treats another group as inferior or contemptible."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "Which term praises the ingroup?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "color-blindness"
+    },
+    {
+     "id": "b",
+     "md": "social identity theory"
+    },
+    {
+     "id": "c",
+     "md": "the outgroup homogeneity effect"
+    },
+    {
+     "id": "d",
+     "md": "ethnocentrism"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADH",
+   "title": "Celebrating group differences",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A school treats students' different backgrounds as worth learning about and celebrating, not as something to brush past."
+    }
+   ],
+   "ask": "Which diversity ideology is this?",
+   "starter": "Which ideology notices differences?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "color-blindness"
+    },
+    {
+     "id": "b",
+     "md": "ethnocentrism"
+    },
+    {
+     "id": "c",
+     "md": "multiculturalism"
+    },
+    {
+     "id": "d",
+     "md": "the contact hypothesis"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_ADJ",
+   "title": "Pride from a group",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A theory says people's sense of worth rises and falls with how their groups are doing, so they defend the group to defend themselves."
+    }
+   ],
+   "ask": "Which theory is this?",
+   "starter": "Where does group status enter the self?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the minimal group paradigm"
+    },
+    {
+     "id": "b",
+     "md": "realistic group conflict theory"
+    },
+    {
+     "id": "c",
+     "md": "social identity theory"
+    },
+    {
+     "id": "d",
+     "md": "the contact hypothesis"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRA",
+   "title": "Racing against the clock",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Children perform a simple motor task alone on some trials and beside another child on others. A cyclist's records are also compared for riding alone against the clock versus riding against other riders."
+    }
+   ],
+   "ask": "Which process is being tested?",
+   "starter": "What does the other person change?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "social facilitation"
+    },
+    {
+     "id": "b",
+     "md": "deindividuation"
+    },
+    {
+     "id": "c",
+     "md": "social loafing"
+    },
+    {
+     "id": "d",
+     "md": "evaluation apprehension"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRB",
+   "title": "The cockroach mazes",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Cockroaches run a simple runway or a complex maze either alone, beside another cockroach, or with an audience behind glass."
+    }
+   ],
+   "ask": "Which theory does this design test?",
+   "starter": "What does mere presence strengthen?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "mere presence and the dominant response"
+    },
+    {
+     "id": "b",
+     "md": "social loafing"
+    },
+    {
+     "id": "c",
+     "md": "group polarization"
+    },
+    {
+     "id": "d",
+     "md": "evaluation apprehension"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRC",
+   "title": "The audience that can judge",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants practice nonsense words until some are more familiar, then try to identify words flashed too briefly to see. They perform alone, before an attentive audience, or before blindfolded observers."
+    }
+   ],
+   "ask": "Which mechanism does this design test?",
+   "starter": "Could the blindfolded audience judge them?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "group polarization"
+    },
+    {
+     "id": "b",
+     "md": "mere presence"
+    },
+    {
+     "id": "c",
+     "md": "social loafing"
+    },
+    {
+     "id": "d",
+     "md": "evaluation apprehension"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRD",
+   "title": "The high-level decisions",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A researcher analyzes several high-level government decisions, including a failed invasion, a widening war, and a surprise attack, looking for a common pattern in how the groups deliberated."
+    }
+   ],
+   "ask": "Which process is being tested?",
+   "starter": "What happened to the dissent?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "deindividuation"
+    },
+    {
+     "id": "b",
+     "md": "groupthink"
+    },
+    {
+     "id": "c",
+     "md": "social loafing"
+    },
+    {
+     "id": "d",
+     "md": "group polarization"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRE",
+   "title": "De Gaulle after discussion",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "French students rate their opinions of a political leader and of another country alone, then again after discussing the topics in groups."
+    }
+   ],
+   "ask": "Which phenomenon does this design test?",
+   "starter": "Which way did each opinion move?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "groupthink"
+    },
+    {
+     "id": "b",
+     "md": "social facilitation"
+    },
+    {
+     "id": "c",
+     "md": "deindividuation"
+    },
+    {
+     "id": "d",
+     "md": "group polarization"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRF",
+   "title": "Arguments without a meeting",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants read other group members' arguments in private, without meeting them or hearing their positions."
+    }
+   ],
+   "ask": "Which explanation of group polarization does this design test?",
+   "starter": "Are arguments or comparisons doing the work?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "groupthink"
+    },
+    {
+     "id": "b",
+     "md": "the social comparison interpretation"
+    },
+    {
+     "id": "c",
+     "md": "the persuasive arguments account"
+    },
+    {
+     "id": "d",
+     "md": "mere presence"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRG",
+   "title": "The letter on the forehead",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants recall a time they had power over someone or a time someone had power over them, then draw the letter E on their forehead so a person across from them can read it."
+    }
+   ],
+   "ask": "Which effect is being tested?",
+   "starter": "Who was the letter drawn for?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "power increases overconfidence"
+    },
+    {
+     "id": "b",
+     "md": "power reduces perspective taking"
+    },
+    {
+     "id": "c",
+     "md": "power increases disinhibition"
+    },
+    {
+     "id": "d",
+     "md": "power increases stereotyping"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRH",
+   "title": "War paint before battle",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A researcher compares warfare practices across many non-Western cultures. Some cultures have warriors change their appearance before battle; others do not."
+    }
+   ],
+   "ask": "Which process is being linked to ferocity?",
+   "starter": "What did the war paint do to identity?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "diffusion of responsibility"
+    },
+    {
+     "id": "b",
+     "md": "deindividuation"
+    },
+    {
+     "id": "c",
+     "md": "social loafing"
+    },
+    {
+     "id": "d",
+     "md": "group polarization"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BRJ",
+   "title": "Two group-decision studies",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Study A analyzes high-level government decisions for a common pattern in how cohesive groups deliberate. Study B has students rate their opinions alone, then again after discussing the topics in groups."
+    }
+   ],
+   "ask": "Which pair correctly names what each study tests?",
+   "starter": "Which study shows which process?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "group polarization and groupthink"
+    },
+    {
+     "id": "b",
+     "md": "groupthink and group polarization"
+    },
+    {
+     "id": "c",
+     "md": "deindividuation and social loafing"
+    },
+    {
+     "id": "d",
+     "md": "social loafing and deindividuation"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSA",
+   "title": "My lab partner's group project",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My lab partner is sharp when we split the work, but in our big group project he barely touches the shared document. He says his part will not be noticed anyway. I am the one who works harder when people are watching."
+    }
+   ],
+   "ask": "What is my lab partner showing?",
+   "starter": "Why does he coast in the group?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "social loafing"
+    },
+    {
+     "id": "b",
+     "md": "social facilitation"
+    },
+    {
+     "id": "c",
+     "md": "evaluation apprehension"
+    },
+    {
+     "id": "d",
+     "md": "collective intelligence"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSB",
+   "title": "My chair keeps quiet",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My club chair refuses to say what she wants until everyone else has spoken. She also invites an outside member and assigns one person to poke holes in the plan. I am the one who always says my own preference first."
+    }
+   ],
+   "ask": "What is my chair doing?",
+   "starter": "Why does the chair stay quiet?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "groupthink"
+    },
+    {
+     "id": "b",
+     "md": "preventing groupthink"
+    },
+    {
+     "id": "c",
+     "md": "self-censorship"
+    },
+    {
+     "id": "d",
+     "md": "group polarization"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSC",
+   "title": "My roommates and the risky plan",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My roommates all started out mildly in favor of a risky investment, then talked about it for an hour. Now they are all much more certain it is worth the risk. I am the one who always wants to look more cautious than average."
+    }
+   ],
+   "ask": "What are my roommates showing?",
+   "starter": "Which way did the group lean?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "social comparison"
+    },
+    {
+     "id": "b",
+     "md": "group polarization"
+    },
+    {
+     "id": "c",
+     "md": "collective intelligence"
+    },
+    {
+     "id": "d",
+     "md": "groupthink"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSD",
+   "title": "My cousin's risky opinions",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My cousin wants to be seen as the boldest person in his friend group, so whenever they discuss a risky plan he argues for an even riskier version. I am the one who actually changed my mind after hearing a new argument."
+    }
+   ],
+   "ask": "What is my cousin showing?",
+   "starter": "Who is trying to look best?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the social comparison interpretation"
+    },
+    {
+     "id": "b",
+     "md": "the persuasive arguments account"
+    },
+    {
+     "id": "c",
+     "md": "groupthink"
+    },
+    {
+     "id": "d",
+     "md": "collective intelligence"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSE",
+   "title": "My friend at the concert",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My normally quiet friend went to a huge concert, disappeared into the anonymous crowd, and joined a surge that knocked over a barrier. She later said she felt no one could blame her in that mass of people. I am the one who stayed near the exit and kept checking my phone."
+    }
+   ],
+   "ask": "What is my friend showing?",
+   "starter": "Why did the crowd change her?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "social facilitation"
+    },
+    {
+     "id": "b",
+     "md": "individuation"
+    },
+    {
+     "id": "c",
+     "md": "evaluation apprehension"
+    },
+    {
+     "id": "d",
+     "md": "deindividuation"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSF",
+   "title": "My brother's coffee stain",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My brother spilled coffee on his shirt before a lecture and was sure everyone would remember it. I am the one who checks my own reflection before class."
+    }
+   ],
+   "ask": "What is my brother showing?",
+   "starter": "Why does he think everyone noticed?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "deindividuation"
+    },
+    {
+     "id": "b",
+     "md": "the spotlight effect"
+    },
+    {
+     "id": "c",
+     "md": "individuation"
+    },
+    {
+     "id": "d",
+     "md": "self-awareness theory"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BSG",
+   "title": "My boss after the promotion",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My boss got a big promotion and now interrupts people, stands too close, and flirts with the interns. I am the one who holds back and watches the room carefully."
+    }
+   ],
+   "ask": "Which best explains my boss's behavior?",
+   "starter": "Why does power change his behavior?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "power reduces perspective taking"
+    },
+    {
+     "id": "b",
+     "md": "low power increases inhibition"
+    },
+    {
+     "id": "c",
+     "md": "power disinhibits behavior"
+    },
+    {
+     "id": "d",
+     "md": "power increases overconfidence"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BDA",
+   "title": "A term about the likeliest reaction",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "The dominant response."
+    }
+   ],
+   "ask": "Which is the best definition?",
+   "starter": "Which definition fits the term?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the response a group agrees on"
+    },
+    {
+     "id": "b",
+     "md": "the response an audience rewards"
+    },
+    {
+     "id": "c",
+     "md": "the reaction a person is most likely to make in a situation"
+    },
+    {
+     "id": "d",
+     "md": "the response the task defines as correct"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BDB",
+   "title": "Worrying about the judges",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "The unease a performer feels about being judged, not just about being watched."
+    }
+   ],
+   "ask": "Which term names this worry?",
+   "starter": "Is the worry about presence or judgment?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "evaluation apprehension"
+    },
+    {
+     "id": "b",
+     "md": "mere presence"
+    },
+    {
+     "id": "c",
+     "md": "social loafing"
+    },
+    {
+     "id": "d",
+     "md": "individuation"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BDC",
+   "title": "A path built on fairness",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A route to influence built on courage, fairness, generosity, and modesty, rather than manipulation and dominance."
+    }
+   ],
+   "ask": "Which path is this?",
+   "starter": "Which path uses fairness?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "approach/inhibition theory"
+    },
+    {
+     "id": "b",
+     "md": "social identity theory"
+    },
+    {
+     "id": "c",
+     "md": "the virtue pathway to power"
+    },
+    {
+     "id": "d",
+     "md": "the vice pathway to power"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BDD",
+   "title": "Ranking by influence",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A group's ladder of influence, from the people who decide to the people who defer."
+    }
+   ],
+   "ask": "Which term names the arrangement?",
+   "starter": "Is this the ranking or the capacity?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "a social hierarchy"
+    },
+    {
+     "id": "b",
+     "md": "group cohesion"
+    },
+    {
+     "id": "c",
+     "md": "power"
+    },
+    {
+     "id": "d",
+     "md": "a social identity"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BDE",
+   "title": "A mirror or a name tag",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A mirror or a name tag can make a person feel like a distinct, accountable individual and act more carefully."
+    }
+   ],
+   "ask": "Which term names this state?",
+   "starter": "What does self-focus produce?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "self-awareness theory"
+    },
+    {
+     "id": "b",
+     "md": "deindividuation"
+    },
+    {
+     "id": "c",
+     "md": "evaluation apprehension"
+    },
+    {
+     "id": "d",
+     "md": "individuation"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_BDF",
+   "title": "Green light, yellow light",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A theory says the powerful tend to chase goals and act quickly, while the powerless tend to watch and hold back."
+    }
+   ],
+   "ask": "Which theory is this?",
+   "starter": "Which theory pairs approach with inhibition?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "self-awareness theory"
+    },
+    {
+     "id": "b",
+     "md": "realistic group conflict theory"
+    },
+    {
+     "id": "c",
+     "md": "social identity theory"
+    },
+    {
+     "id": "d",
+     "md": "approach/inhibition theory"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CRA",
+   "title": "Many cities, one pattern",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A researcher compares many cities, counting hot days and crime rates while controlling for unemployment, income, and age."
+    }
+   ],
+   "ask": "Which situational factor is being tested?",
+   "starter": "Which factor is weather?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "media violence"
+    },
+    {
+     "id": "b",
+     "md": "heat"
+    },
+    {
+     "id": "c",
+     "md": "income inequality"
+    },
+    {
+     "id": "d",
+     "md": "lack of green space"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CRB",
+   "title": "Two games and noise",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants play either a violent fighting game or a golf game against a confederate, then punish the confederate with noise blasts."
+    }
+   ],
+   "ask": "Which factor is being tested?",
+   "starter": "Which factor comes from a screen?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "income inequality"
+    },
+    {
+     "id": "b",
+     "md": "social rejection"
+    },
+    {
+     "id": "c",
+     "md": "heat"
+    },
+    {
+     "id": "d",
+     "md": "violent video games"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CRC",
+   "title": "Fast pairings and self-reports",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Men quickly pair the concept of women with animal and instinct words, then self-report how likely they would be to harass a woman and how much they endorse rape myths."
+    }
+   ],
+   "ask": "Which construal is being measured?",
+   "starter": "What does the pairing measure?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "b",
+     "md": "relational aggression"
+    },
+    {
+     "id": "c",
+     "md": "dehumanization"
+    },
+    {
+     "id": "d",
+     "md": "instrumental aggression"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CRD",
+   "title": "An imagined future alone",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants are led to imagine a lonely, socially rejected future, then get a chance to blast a stranger with unpleasant noise."
+    }
+   ],
+   "ask": "Which situational factor is being tested?",
+   "starter": "What happened before the noise blasts?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "heat"
+    },
+    {
+     "id": "b",
+     "md": "green space"
+    },
+    {
+     "id": "c",
+     "md": "media violence"
+    },
+    {
+     "id": "d",
+     "md": "social rejection"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CRE",
+   "title": "Trees and asphalt",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A researcher compares police reports of violence near apartment buildings with trees and lawns against similar buildings surrounded by asphalt."
+    }
+   ],
+   "ask": "Which factor is being tested?",
+   "starter": "What was added to the neighborhood?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "access to green space"
+    },
+    {
+     "id": "b",
+     "md": "heat"
+    },
+    {
+     "id": "c",
+     "md": "social rejection"
+    },
+    {
+     "id": "d",
+     "md": "income inequality"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CSA",
+   "title": "My cousin at the bar",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My cousin got shoved at a bar, saw red, and punched the guy back. He was not trying to get anything or prove a point; he just wanted to hurt him. I am the one who would have walked away to protect my reputation."
+    }
+   ],
+   "ask": "What is my cousin showing?",
+   "starter": "Is the goal harm itself?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "instrumental aggression"
+    },
+    {
+     "id": "b",
+     "md": "relational aggression"
+    },
+    {
+     "id": "c",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "d",
+     "md": "culture of honor"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CSB",
+   "title": "My coworker's promotion",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My coworker spilled coffee on a rival's only suit before the interview so he would get the promotion. He was not angry at her; he just wanted the job. I am the one who got furious when I heard about it."
+    }
+   ],
+   "ask": "What is my coworker showing?",
+   "starter": "What is he trying to get?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "instrumental aggression"
+    },
+    {
+     "id": "b",
+     "md": "relational aggression"
+    },
+    {
+     "id": "c",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "d",
+     "md": "dehumanization"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CSC",
+   "title": "My roommate's group chat",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My roommate did not hit anyone; she spread gossip, formed a group chat that excluded the new girl, and turned the floor against her. I am the one who punched a wall when I heard."
+    }
+   ],
+   "ask": "What is my roommate showing?",
+   "starter": "How did she hurt the new girl?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "dehumanization"
+    },
+    {
+     "id": "b",
+     "md": "relational aggression"
+    },
+    {
+     "id": "c",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "d",
+     "md": "instrumental aggression"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CSD",
+   "title": "My uncle and the insult",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My uncle says a man who lets an insult slide is worthless, and he once drove across town to confront someone who badmouthed him. I am the one who worries about proving my own toughness."
+    }
+   ],
+   "ask": "Which best explains my uncle's behavior?",
+   "starter": "Why does an insult demand a confrontation?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "relational aggression"
+    },
+    {
+     "id": "b",
+     "md": "a culture of honor"
+    },
+    {
+     "id": "c",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "d",
+     "md": "precarious manhood"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CSE",
+   "title": "My uncle's revolver",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My uncle keeps a revolver on the kitchen table. When he is already angry about something, he seems to get rougher and louder if the gun is in reach. I am the one who gets irritable in a heat wave."
+    }
+   ],
+   "ask": "Which best explains my uncle's behavior?",
+   "starter": "What does the gun add to his anger?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "culture of honor"
+    },
+    {
+     "id": "b",
+     "md": "the heat effect"
+    },
+    {
+     "id": "c",
+     "md": "the weapons effect"
+    },
+    {
+     "id": "d",
+     "md": "hostile aggression"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CSF",
+   "title": "My friend's movie view",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My friend was furious after a fight, but he replayed it as if he were watching a movie of two other people. He said his blood pressure dropped and he could think again. I am the one who replays arguments over and over in my head."
+    }
+   ],
+   "ask": "What is my friend showing?",
+   "starter": "What did the movie view do for him?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "dehumanization"
+    },
+    {
+     "id": "b",
+     "md": "social rejection"
+    },
+    {
+     "id": "c",
+     "md": "self-distancing"
+    },
+    {
+     "id": "d",
+     "md": "rumination"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CDA",
+   "title": "Harm as the goal",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Behavior meant to harm another person, driven by anger and with harm itself as the goal."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "Is the goal harm itself?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "instrumental aggression"
+    },
+    {
+     "id": "b",
+     "md": "the weapons effect"
+    },
+    {
+     "id": "c",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "d",
+     "md": "relational aggression"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CDB",
+   "title": "Harm as a means",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Behavior meant to harm another person in order to gain status, money, or attention, not because of anger."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "What is the harm for?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "relational aggression"
+    },
+    {
+     "id": "b",
+     "md": "hostile aggression"
+    },
+    {
+     "id": "c",
+     "md": "instrumental aggression"
+    },
+    {
+     "id": "d",
+     "md": "dehumanization"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CDC",
+   "title": "Love of living systems",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "The idea that people are drawn to living things and natural systems, which may explain why a walk in the woods calms us."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "Which term is about love of life?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "biophilia"
+    },
+    {
+     "id": "b",
+     "md": "the heat effect"
+    },
+    {
+     "id": "c",
+     "md": "dehumanization"
+    },
+    {
+     "id": "d",
+     "md": "the green-space effect"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CDD",
+   "title": "The size of the gap",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "The size of the gap between the richest and poorest people in a region, not merely its average income."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "Which measure is the gap?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "income inequality"
+    },
+    {
+     "id": "b",
+     "md": "poverty"
+    },
+    {
+     "id": "c",
+     "md": "social rejection"
+    },
+    {
+     "id": "d",
+     "md": "the green-space effect"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CDE",
+   "title": "The fight-or-flight feeling",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A hot, tense feeling rises after an insult or a shock and readies the body to fight, before any harmful act."
+    }
+   ],
+   "ask": "Which term names the feeling?",
+   "starter": "Is this the feeling or the act?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "anger"
+    },
+    {
+     "id": "b",
+     "md": "hostility"
+    },
+    {
+     "id": "c",
+     "md": "aggression"
+    },
+    {
+     "id": "d",
+     "md": "the weapons effect"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_CDF",
+   "title": "Situation, construal, culture",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A framework that explains harm by weaving together the setting, the person's interpretation of it, and biological and cultural forces."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "Which model combines situation and construal?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "the culture of honor"
+    },
+    {
+     "id": "b",
+     "md": "the weapons effect"
+    },
+    {
+     "id": "c",
+     "md": "the general aggression model"
+    },
+    {
+     "id": "d",
+     "md": "the heat effect"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DRA",
+   "title": "The seizure over the intercom",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants sit in separate cubicles and hear another student have a seizure over an intercom. Some believe they are the only witness; others believe several others are listening."
+    }
+   ],
+   "ask": "Which mechanism best explains this design?",
+   "starter": "What does each witness assume?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "diffusion of responsibility"
+    },
+    {
+     "id": "b",
+     "md": "pluralistic ignorance"
+    },
+    {
+     "id": "c",
+     "md": "audience inhibition"
+    },
+    {
+     "id": "d",
+     "md": "arousal: cost-reward"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DRB",
+   "title": "Smoke under the door",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants fill out questionnaires in a room that starts filling with smoke. Some are alone, some are with other real participants, and some are with calm confederates who ignore the smoke."
+    }
+   ],
+   "ask": "Which mechanism best explains this design?",
+   "starter": "What did the calm faces suggest?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "audience inhibition"
+    },
+    {
+     "id": "b",
+     "md": "diffusion of responsibility"
+    },
+    {
+     "id": "c",
+     "md": "arousal: cost-reward"
+    },
+    {
+     "id": "d",
+     "md": "pluralistic ignorance"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DRC",
+   "title": "The shocks and the escape",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Participants watch a confederate receive shocks. Some can leave after a few trials; others must watch all of them. The study measures how many shocks each participant will take for the confederate."
+    }
+   ],
+   "ask": "Which motive distinction does this design test?",
+   "starter": "Why does escape matter here?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "social reward versus personal distress"
+    },
+    {
+     "id": "b",
+     "md": "kin selection versus social reward"
+    },
+    {
+     "id": "c",
+     "md": "empathic concern versus personal distress"
+    },
+    {
+     "id": "d",
+     "md": "diffusion versus pluralistic ignorance"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DRD",
+   "title": "Two bystander studies",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Study A varies how many witnesses believe they are hearing a seizure over an intercom. Study B varies whether bystanders are alone, with other real participants, or with calm confederates who ignore smoke."
+    }
+   ],
+   "ask": "Which pair correctly names what each study tests?",
+   "starter": "Which study shows which mechanism?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "audience inhibition and arousal: cost-reward"
+    },
+    {
+     "id": "b",
+     "md": "arousal: cost-reward and audience inhibition"
+    },
+    {
+     "id": "c",
+     "md": "diffusion of responsibility and pluralistic ignorance"
+    },
+    {
+     "id": "d",
+     "md": "pluralistic ignorance and diffusion of responsibility"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DSA",
+   "title": "My cousin's donor list",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My cousin gives to every charity that publishes its donor list, and he checks the list to make sure his name is there. I am the one who gives anonymously and never tells anyone."
+    }
+   ],
+   "ask": "What is my cousin showing?",
+   "starter": "Why does he need his name shown?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "empathic concern"
+    },
+    {
+     "id": "b",
+     "md": "social reward"
+    },
+    {
+     "id": "c",
+     "md": "personal distress"
+    },
+    {
+     "id": "d",
+     "md": "kin selection"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DSB",
+   "title": "My uncle and the fire",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My uncle ran into a burning house to save his brother's kids, not a stranger's. I am the one who would have done it for anyone."
+    }
+   ],
+   "ask": "What is my uncle showing?",
+   "starter": "Why risk more for relatives?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "empathic concern"
+    },
+    {
+     "id": "b",
+     "md": "kin selection"
+    },
+    {
+     "id": "c",
+     "md": "social reward"
+    },
+    {
+     "id": "d",
+     "md": "altruism"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DSC",
+   "title": "My sister and the hurt",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My sister cannot stand to see anyone hurt. She helps mainly because her own stomach knots up and she wants the feeling to stop. I am the one who helps because I imagine how the other person feels."
+    }
+   ],
+   "ask": "What is my sister showing?",
+   "starter": "Whose discomfort is she reducing?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "personal distress"
+    },
+    {
+     "id": "b",
+     "md": "empathic concern"
+    },
+    {
+     "id": "c",
+     "md": "social reward"
+    },
+    {
+     "id": "d",
+     "md": "kin selection"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DSD",
+   "title": "My neighbor and the tire",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "My neighbor stopped to help a stranger change a tire in the rain, refused money, and never mentioned it again. I am the one who volunteers every week for the credit."
+    }
+   ],
+   "ask": "What is my neighbor showing?",
+   "starter": "Why help with no payoff?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "social reward"
+    },
+    {
+     "id": "b",
+     "md": "volunteerism"
+    },
+    {
+     "id": "c",
+     "md": "kin selection"
+    },
+    {
+     "id": "d",
+     "md": "altruism"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DDA",
+   "title": "A term for witness help",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Bystander intervention."
+    }
+   ],
+   "ask": "Which is the best definition?",
+   "starter": "Which definition fits the term?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "help given by a witness to a person in need"
+    },
+    {
+     "id": "b",
+     "md": "the assumption that nothing is wrong because others are calm"
+    },
+    {
+     "id": "c",
+     "md": "a sustained habit of unpaid help"
+    },
+    {
+     "id": "d",
+     "md": "the reduced urgency to help when others are present"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_DDB",
+   "title": "Regular unpaid help",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "A sustained habit of helping a person or group without pay."
+    }
+   ],
+   "ask": "Which term is this?",
+   "starter": "Which term is regular unpaid help?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "altruism"
+    },
+    {
+     "id": "b",
+     "md": "bystander intervention"
+    },
+    {
+     "id": "c",
+     "md": "social reward"
+    },
+    {
+     "id": "d",
+     "md": "volunteerism"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK."
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK."
+    }
+   ]
+  },
+  {
+   "code": "PSY4_EPA",
+   "title": "Explaining a reaction-time measure",
+   "type": "proof",
+   "body": [
+    {
+     "type": "text",
+     "md": "Written Assignment #4 asks about the Implicit Association Test and a real decision."
+    }
+   ],
+   "ask": "What is the Implicit Association Test, and what is one decision it might predict? Answer in about 2-4 sentences.",
+   "how": "Write about 2-4 sentences.",
+   "starter": "What does the test actually measure?",
+   "grade": "lenient",
+   "len": {
+    "sentences": [
+     2,
+     4
+    ]
+   },
+   "proof": {
+    "reference": "The Implicit Association Test measures how quickly people pair a group with pleasant or unpleasant words. When a group and a good word share a key, a person who holds that association responds faster, and a slower response after the pairings switch suggests a weaker link. For example, a manager who says she rejects prejudice may still show a faster pairing of one group with good words, and that association can shape a quick hiring judgment.",
+    "must": [
+     "measures how quickly a group is paired with good or bad words",
+     "faster shared-key pairing means a stronger association",
+     "gives one example of a decision the association might predict"
+    ],
+    "hint": "QUACK. What does a faster pairing tell the researcher?"
+   }
+  },
+  {
+   "code": "PSY4_EPB",
+   "title": "A program that mixes groups",
+   "type": "proof",
+   "body": [
+    {
+     "type": "text",
+     "md": "Written Assignment #4 asks for one evidence-based way to reduce prejudice."
+    }
+   ],
+   "ask": "What are the four conditions of the contact hypothesis, and what is one program that meets them? Answer in about 2-4 sentences.",
+   "how": "Write about 2-4 sentences.",
+   "starter": "Which condition is missing when mixing fails?",
+   "grade": "lenient",
+   "len": {
+    "sentences": [
+     2,
+     4
+    ]
+   },
+   "proof": {
+    "reference": "The contact hypothesis says prejudice falls when groups meet under four conditions: equal status, common goals that require cooperation, personal one-on-one interaction, and institutional support. Seeds of Peace is an example: Israeli and Palestinian teenagers spend three weeks at a camp where they must cooperate on shared challenges and are encouraged to make a friend from the other group. A program that mixes groups without these conditions can backfire; reviews of school desegregation found that prejudice often rose when schools were merely mixed.",
+    "must": [
+     "names equal status, common goals, personal interaction, and institutional support",
+     "gives one program example such as Seeds of Peace",
+     "notes that simple contact without the conditions can backfire"
+    ],
+    "hint": "QUACK. Which condition is missing when mixing fails?"
+   }
+  },
+  {
+   "code": "PSY4_EPC",
+   "title": "Snap judgments under pressure",
+   "type": "proof",
+   "body": [
+    {
+     "type": "text",
+     "md": "Written Assignment #4 asks about automatic bias in a split-second judgment."
+    }
+   ],
+   "ask": "What does the Payne (2001) weapon-identification task show about split-second bias? Answer in about 2-4 sentences.",
+   "how": "Write about 2-4 sentences.",
+   "starter": "What did the positive objects reveal?",
+   "grade": "lenient",
+   "len": {
+    "sentences": [
+     2,
+     4
+    ]
+   },
+   "proof": {
+    "reference": "In Payne's weapon-identification task, White participants saw a Black or White face followed by a gun or a hand tool. They were faster to identify a gun after a Black face and a tool after a White face. A follow-up found the same speed-up for positive stereotypical items such as sports equipment, which suggests the effect is automatic stereotyping rather than simple hatred. This matters in split-second judgments such as a police officer deciding whether a dark object is a weapon.",
+    "must": [
+     "describes the face-then-object task",
+     "gives the speed pattern for gun and tool",
+     "says the effect reflects automatic stereotyping",
+     "links it to a split-second judgment"
+    ],
+    "hint": "QUACK. What did the positive objects reveal about the effect?"
+   }
+  }
+ ]
+}
