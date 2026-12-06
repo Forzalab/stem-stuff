@@ -12,7 +12,11 @@
       "Bash(pkill)",
       "Bash(pkill *)",
       "mcp__claude-artifacts",
-      "mcp__Claude_Docs"
+      "mcp__Claude_Docs",
+      "Artifact",
+      "ArtifactComments",
+      "ArtifactData",
+      "ArtifactCheck"
     ]
   },
   "hooks": {
