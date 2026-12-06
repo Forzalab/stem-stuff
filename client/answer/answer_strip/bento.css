@@ -4,14 +4,14 @@
        Correct picks = green-900 #0c2c22 with a green tick, wrong picks = red-900 #3e141e with a red cross, missed answers revealed after lockout = dark slate (--mc-reveal) with an ink tick.
        Other options dim their text while a pick is pending and fade after the correct answer is marked. The only edges left are the 2px focus ring (unchanged)
        and the notch .next ring (progbar.css). Resting tiles carry NO lit top (Tony: it reads as a border) and no shadow.
-   (B) the mosaic: bento.js writes grid-column / grid-row on each .ch; .choices.bento is the 12-column grid (row unit 100, gap 8, radius 16). The letter is the ONE shared answer letter (app.css --ans-letter-*: 16/24, 600, uppercase, --ink-qnum; the flow tile gives it a 24px column),
+   (B) the mosaic: bento.js writes grid-column / grid-row on each .ch; .choices.bento is the 12-column grid (row unit 100, gap 8, radius 16). The letter is the ONE shared answer letter (app.css --ans-letter-*: step -1, 12.8/16, 600, uppercase, --ink-letter; the flow tile gives it a 24px column),
        the value is centred (28px math / 22px text). Pick-all (.all) and the stacked-list fallback keep their row layout and get (A) only. */
 
 /* ---- (A) state by fill: every option, list or mosaic ---- */
 html.ui-v7 :is(.choices, .rp) {   /* .rp: the repair ladder's step chips wear the same states (LADDER-STATES) */
   --mc-right: #0c2c22;    /* REVIEW2 green-900 */
   --mc-wrong: #3e141e;    /* REVIEW2 red-900 hsl(345 52% 16%): 11.0:1 with --wrong-on */
-  --mc-letter: var(--ans-letter-color);   /* the shared answer-letter colour (app.css --ans-letter-*, --ink-qnum #7a8aae, 5.3:1 on #0d142a) */
+  --mc-letter: var(--ans-letter-color);   /* the shared answer-letter colour (app.css --ans-letter-*, --ink-letter #64729a, 3.8:1 on #0d142a) */
   --mc-dim: #7a8aae;      /* REVIEW2 grey-400: dimmed text (5.3:1 on #0d142a) */
 }
 html.ui-v7 .choices .ch > .opt.opt { border-width: 0; box-shadow: none; background: var(--sheet); }
@@ -59,7 +59,7 @@ html.ui-v7 .mc-probe .katex { font-size: 1em; }
 /* pick-all (Tony, BENTO-CHECK-TR): letter = top-left at the MC inset (14/12), the square check = top-right at the same 14px side inset (check 20px, top 10 = centred on the letter's line).
    The words keep a symmetric 36px reserve so they stay centred and clear of both corners. */
 html.ui-v7 .choices.bento.all .ch > .opt.opt { padding-left: 36px; padding-right: 36px; }
-html.ui-v7 .choices.bento.all .ch > .opt.opt .lt { position: absolute; left: 20px; top: 18px; margin: 0; height: 16px; font-size: var(--fs--1); line-height: var(--lh--1); letter-spacing: 0; color: var(--mc-letter); text-transform: var(--ans-letter-tt); }   /* shared answer letter (app.css --ans-letter-*; size/fw set by the non-fill rule below) */
+html.ui-v7 .choices.bento.all .ch > .opt.opt .lt { position: absolute; left: 20px; top: 18px; margin: 0; height: var(--ans-letter-lh); font-size: var(--ans-letter-fs); line-height: var(--ans-letter-lh); letter-spacing: 0; color: var(--mc-letter); text-transform: var(--ans-letter-tt); }   /* shared answer letter (app.css --ans-letter-*: step -1; size/fw set by the non-fill rule below) */
 html.ui-v7 .choices.bento.all .ch > .opt.opt .badge { position: absolute; left: auto; right: 20px; top: 16px; width: 20px; height: 20px; margin: 0; }
 html.ui-v7 .choices.bento.all .ch > .opt.opt .badge .ico { width: 14px; height: 14px; }
 html.ui-v7 .choices.bento.all .ch > .opt.opt[aria-checked="true"] .lt { color: var(--action-on); }
@@ -68,7 +68,7 @@ html.ui-v7 .choices.bento.all .ch > .opt.opt.wrong:not(.reveal) .lt { color: var
 /* the letter: a 12px corner label, no badge, no fill */
 html.ui-v7 .choices.bento:not(.all) .ch > .opt.opt.opt .badge.badge {
   position: absolute; left: 20px; top: 18px; width: auto; height: 16px; padding: 0; border: 0; border-radius: 0; background: none;
-  color: var(--mc-letter); font-size: var(--fs--1); line-height: var(--lh--1); letter-spacing: .02em; font-weight: var(--w-em); display: block; text-transform: var(--ans-letter-tt);   /* shared answer letter (app.css --ans-letter-*; the flow rule sets the shared size/fw) */
+  color: var(--mc-letter); font-size: var(--ans-letter-fs); line-height: var(--ans-letter-lh); letter-spacing: .02em; font-weight: var(--w-em); display: block; text-transform: var(--ans-letter-tt);   /* shared answer letter (app.css --ans-letter-*: step -1; the flow rule sets the shared size/fw) */
 }
 html.ui-v7 .choices.bento:not(.all) .ch > .opt.opt[aria-checked="true"] .badge.badge { color: var(--action-on); }
 html.ui-v7 .choices.bento:not(.all) .ch > .opt.opt.right:not(.reveal) .badge.badge { color: var(--correct-on); }
@@ -126,9 +126,9 @@ html.ui-v7 .choices.bento:not(.fill) .ch > .opt.opt { padding-top: calc(24px + v
 /* BENTO-INSET (Tony Nov 16 "more inner margin, all bento boxes"): corner letter + check sit further in, same inset on every tile (MC, pick-all, phone fill) */
 html.ui-v7 .choices.bento.fill:not(.all) .ch > .opt.opt.opt .badge.badge, html.ui-v7 .choices.bento.fill.all .ch > .opt.opt .lt { top: 14px !important; left: 16px !important; }
 html.ui-v7 .choices.bento.fill.all .ch > .opt.opt .badge { top: 12px; right: 16px; }
-/* LETTER-SIZE (Tony Nov 16 "bigger corner letter, looks off with the checkbox"): the letter matches the check's row: phone 14 px on the 16 px check row, desktop 15 px on the 20 px row */
-html.ui-v7 .choices.bento.fill:not(.all) .ch > .opt.opt.opt .badge.badge, html.ui-v7 .choices.bento.fill.all .ch > .opt.opt .lt { font-size: var(--ans-letter-fs) !important; line-height: 16px !important; height: 16px !important; top: 12px !important; font-weight: 600; }   /* TILE-BODY-STEP (Tony Dec 5): the letter is the words' size, on the 16px check row */
-html.ui-v7 .choices.bento:not(.fill) .ch > .opt.opt .lt, html.ui-v7 .choices.bento.all:not(.fill) .ch > .opt.opt .lt { font-size: var(--ans-letter-fs); line-height: 20px; height: 20px; top: 16px; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt); }
+/* LETTER-STEP-1 (owner pick V2, Dec 6): one Major Third step below the words on every path; the fill letter sits on the tile's 16px check row */
+html.ui-v7 .choices.bento.fill:not(.all) .ch > .opt.opt.opt .badge.badge, html.ui-v7 .choices.bento.fill.all .ch > .opt.opt .lt { font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; height: var(--ans-letter-lh) !important; top: 12px !important; font-weight: 600; }   /* LETTER-STEP-1 (owner pick V2): the letter is one step below the words (12.8/16), on the 16px check row */
+html.ui-v7 .choices.bento:not(.fill) .ch > .opt.opt .lt, html.ui-v7 .choices.bento.all:not(.fill) .ch > .opt.opt .lt { font-size: var(--ans-letter-fs); line-height: var(--ans-letter-lh); height: var(--ans-letter-lh); top: 16px; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt); }
 
 /* ---- (D) FLOW (question #737, BANK_CEP; bento.js flowLayout): the answers flow DOWN and the page scrolls. 1 column, or 2 / 3 EQUAL columns when every option measured one line at 16px (--bc, bento.js flowCols);
    every tile has its natural height (a row = its tallest tile), the text is the question body's size (16/22), CENTRED on the whole tile box (Tony Nov 24: flex centre + text-align:center + the SAME padding left and right in every state; the letter / badge / Check / verdict are absolute and out of flow, so no state moves the words), never clipped. Beats sections B / C (.bento.flow, not .fill, no data-k look). ---- */
@@ -140,7 +140,7 @@ html.ui-v7 .choices.bento.flow .ch > .opt.opt {
 }
 html.ui-v7 .choices.bento.flow .opt .txt, html.ui-v7 .choices.bento.flow .opt[data-k] .txt { display: block; min-width: 0; max-width: 100%; text-align: center; font-size: var(--fs-0); line-height: var(--lh-0); font-weight: var(--w); letter-spacing: 0; }
 html.ui-v7 .choices.bento.flow .opt[data-x] .txt { align-self: stretch; text-align: start; }
-html.ui-v7 .choices.bento.flow:not(.all) .ch > .opt.opt.opt .badge.badge, html.ui-v7 .choices.bento.flow.all .ch > .opt.opt .lt { left: var(--mc-pl) !important; top: 14px !important; height: 22px !important; font-size: var(--ans-letter-fs) !important; line-height: 22px !important; }
+html.ui-v7 .choices.bento.flow:not(.all) .ch > .opt.opt.opt .badge.badge, html.ui-v7 .choices.bento.flow.all .ch > .opt.opt .lt { left: var(--mc-pl) !important; top: 14px !important; height: auto !important; font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; }
 html.ui-v7 .choices.bento.flow.all .ch > .opt.opt .badge { right: 16px; left: auto; top: 16px; width: 18px; height: 18px; }
 /* Check / Next / verdict mark: centred at the tile's right edge, the words keep clear of them (padding), the tile never changes height */
 html.ui-v7 .choices.bento.flow .ch .vg, html.ui-v7 .choices.bento.flow .ch.cue .vg { right: 16px; top: 50%; margin-top: -9px; }
@@ -148,14 +148,14 @@ html.ui-v7 .choices.bento.flow .ch .vg, html.ui-v7 .choices.bento.flow .ch.cue .
 html.ui-v7 .choices.bento.flow .ch:has(> .send:not([hidden])) > .opt.opt, html.ui-v7 .choices.bento.flow .ch.cue > .opt.opt, html.ui-v7 .choices.bento.flow .ch:has(> .vg) > .opt.opt, html.ui-v7 .choices.bento.flow .ch:has(> .nx) > .opt.opt { padding: 14px 52px; }
 
 /* ---- (E) §swiss-ratio + §swiss-key (Tony Nov 26; DESIGN-LANGUAGE "Type does the hierarchy", grid 4px atom, "Card padding", "bento: letter left, value --t-val"): the single-choice FLOW tile on the Swiss grid.
-   TILE-BODY-STEP (Tony Dec 5 2026, overrides #777): the VALUE sits at the BODY step (0, 16/24), the same as the ask and the question body (this supersedes the old step 1, 20/28 that made
-   choices read bigger). The LETTER is the ONE shared answer letter (app.css --ans-letter-*: step 0, 16/24, 600, uppercase, --ink-qnum), the same as the pick-all tile letter and the typed multi-part
+   LETTER-STEP-1 (owner pick V2, Dec 6 2026): the VALUE sits at the BODY step (0, 16/24), the same as the ask and the question body (this supersedes the old step 1, 20/28 that made
+   choices read bigger). The LETTER is the ONE shared answer letter (app.css --ans-letter-*: step -1, 12.8/16, 600, uppercase, --ink-letter), the same as the pick-all tile letter and the typed multi-part
    letter (.mparts .mk); it is a real grid column (24px, in the flow), so the value starts on the same left edge in every tile (left aligned, same baseline as the letter), never floating mid-tile.
    Tile = 64px high (4px atom), padding 18 / 16 / 18 and the 52px key reserve on the right (= bento.js FLOW_PAD 104 split 52 + 52). ---- */
 /* ---- (F) MCX-1 / MCX-2 (Tony Nov 27 + Nov 28 03:04, question-level bank field `choice_style`: "text" default | "math"; app.js writes it as .choices[data-cs]; bento.js flowLayout reads it). Single-choice only; pick-all keeps section D / its own letter + check.
    TEXT (the default) = a BENTO GRID of EQUAL tiles (MCX-2): bento.js textCols picks 2 columns, or 1 when a choice would wrap to 3+ lines in a 2-column tile (or the tile would be < 10rem), so a phone gets a stack and a desktop gets a grid.
    The grid has 2 x columns tracks and every tile spans 2, so a short last row is CENTRED (its tiles start at track c - k: one orphan in 2 columns sits in the middle, two in 3 columns sit in the middle two); rows are equal height (1fr), tiles equal width.
-   Inside a tile: [letter | words] on two grid columns, words LEFT-aligned and vertically centred, the letter on the first line's baseline at the SAME size as the words (--ans-letter-* = the body step, dimmer ink). No right-side key reserve (the
+   Inside a tile: [letter | words] on two grid columns, words LEFT-aligned and vertically centred, the letter on the first line's baseline one Major Third step below the words (--ans-letter-* = step -1, dimmer ink). No right-side key reserve (the
    MCX-0a cap: #762 d97614c reserved 52px for an in-tile Check key that moved out in SWISS-KEY; flowPad added it again; text-wrap: pretty cut lines early): the right padding is only the verdict glyph's column (.vg 18px + 1rem inset + .5rem), the same in every state.
    MATH: the bento (bento.js flowCols: 1-3 equal columns, mixed rows), content CENTRED on the whole tile, the MINI letter top-left in the corner (the pre-Swiss tile, 8a77d28 #742 / MCX-0c). Equal side padding = true centre;
    bento.js clearLetter lowers the words only where they would touch the letter. All sizes here are rem (ZOOM-C scales the root). ---- */
@@ -176,8 +176,8 @@ html.ui-v7 .choices.bento.flow:not([data-cs="math"]) .opt .txt, html.ui-v7 .choi
   display: block; grid-column: 2; max-width: none; text-align: left; text-wrap: wrap; font-size: var(--fs-0); line-height: var(--lh-0); font-weight: var(--w-body);   /* TILE-BODY-STEP (Tony Dec 5): the question body's step 0 (16/24), body weight (no bold) */
 }
 html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) .ch > .opt.opt.opt .badge.badge.badge {
-  position: static; grid-column: 1; width: auto; height: auto !important; margin: 0; text-align: left; letter-spacing: 0;
-  font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt);   /* the shared answer letter: the words' size, dimmer ink */
+  position: static; grid-column: 1; width: auto; height: auto !important; margin: 0; text-align: left; letter-spacing: 0; transform: translateY(-.05rem);   /* LETTER-STEP-1: paint 0.8px up, so the smaller letter's ink centres on the first line's ink (layout baseline still within 1px) */
+  font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt);   /* the shared answer letter: one step below the words (12.8/16), dimmer ink */
 }
 /* MCX-4 verdict mark: in the tile's top-right corner (.5rem in, 1.125rem), not in a reserved right column. The words never meet it: the first line of every tile has a 1rem float on its right
    (always there, so no state changes a line break); lines 2+ run the full width. A scrolling formula tile (data-x) already ends in its own 24px fade. */
@@ -189,7 +189,7 @@ html.ui-v7 #q .choices.bento.flow .ch > .opt { border-radius: 1rem; }
 /* MCX-4 pick-all (Tony Nov 28): the same equal-tile text look as single choice (bank field choice_style, default text): [letter | words], the tick box in the right column, centred on the tile.
    The letter is the pick-all `.lt`, static in grid column 1; the square `.badge` (check / verdict slot) is the right column. */
 html.ui-v7 .choices.bento.flow.all:not([data-cs="math"]) .ch > .opt.opt .lt {
-  position: static !important; grid-column: 1; grid-row: 1; width: auto; height: auto !important; margin: 0 !important; text-align: left; letter-spacing: 0;
+  position: static !important; grid-column: 1; grid-row: 1; width: auto; height: auto !important; margin: 0 !important; text-align: left; letter-spacing: 0; transform: translateY(-.05rem);
   font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt);
 }
 html.ui-v7 .choices.bento.flow.all:not([data-cs="math"]) .ch > .opt.opt .txt { grid-row: 1; }
@@ -206,21 +206,21 @@ html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .opt .txt, html.ui-v7 .
 html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .opt[data-x] .txt { align-self: stretch; text-align: start; }
 html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch > .opt.opt.opt .badge.badge.badge {
   position: absolute; left: .875rem !important; top: .5rem !important; width: auto; height: auto !important; margin: 0; text-align: left; letter-spacing: 0;
-  font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt);   /* the corner letter: the shared answer letter (the words' size, dimmer ink) */
+  font-size: var(--ans-letter-fs) !important; line-height: var(--ans-letter-lh) !important; font-weight: var(--ans-letter-fw); text-transform: var(--ans-letter-tt);   /* the corner letter: the shared answer letter (one step below the words, dimmer ink) */
 }
 /* a full-row math tile (a lone last tile, or every tile when the options do not fit side by side; bento.js data-wide): the letter would hug the left edge of a wide centred row, so it joins the row:
    the [letter + words] group is centred together (the 24px side padding keeps the verdict glyph's mirror corner clear) */
 html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch > .opt.opt[data-wide] {
   display: grid; grid-template-columns: max-content minmax(0, max-content); justify-content: center; align-content: center; align-items: baseline; column-gap: var(--mc-lg); padding: 1.25rem 1.5rem;   /* a wrapped answer keeps the letter on its first line */
 }
-html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch > .opt.opt[data-wide] .badge.badge.badge { position: static; margin: 0; line-height: var(--lh-0) !important; }
+html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch > .opt.opt[data-wide] .badge.badge.badge { position: static; margin: 0; line-height: var(--ans-letter-lh) !important; }
 html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch .vg { right: .875rem; top: .75rem; margin-top: 0; }   /* the letter's mirror: top-right */
 /* pick-all keeps its own letter / check layout; its words take the same step so every choice reads at one size */
 html.ui-v7 .choices.bento.flow.all .opt .txt, html.ui-v7 .choices.bento.flow.all .opt[data-k] .txt { font-size: var(--fs-0); line-height: var(--lh-0); font-weight: var(--w-body); }
 /* SWISS-KEY: the MC key moved OUT of the tile (Tony Nov 26 shipped key) into the .chk row under the choices, where the
    pick-all Check already lived; the tile keeps only its letter / value. The one key look is verdict-v7.css §key. */
-/* MCX-2: the corner letter is the words' size now (16/24 at top .5rem); --let-d = the letter's empty descent under the ink + slack, which bento.js clearLetter reads. Kept at 11px
-   (the old 20/28 value): at 16/24 it carries a little extra slack, and mc-align's math tiles show the guard does not bite */
+/* LETTER-STEP-1: the corner letter is one step below the words now (step -1, 12.8/16 at top .5rem); --let-d = the letter's empty descent under the ink + slack, which bento.js clearLetter reads. Kept at 11px
+   (the old 20/28 value): at 12.8/16 it carries extra slack, and mc-align's math tiles show the guard does not bite */
 html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) { --let-d: 11px; }
 
 /* == §mc-verdict == Correct picks (including kept picks) use the green verdict. Only a missed answer revealed by the app has a neutral tick.

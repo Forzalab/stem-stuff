@@ -1,7 +1,7 @@
-// MC-FONT-PROBE (Tony Dec 5): the MC tile words sit at the question body's type step, so the answer bento never reads bigger than the question.
+// MC-FONT-PROBE (Tony Dec 5; LETTER-STEP-1 V2 Dec 6): the MC tile words sit at the question body's type step, and the A/B/C letter one Major Third step below them (step -1, 12.8/16 at 390; rem-scaled by ZOOM-C at 1280).
 //   node tools/audits/mc-font-probe.mjs [port]            probe BANK_PSY4 (text MC) + BANK_P4X (physics KaTeX MC) at 390x844 and 1280x800
 //   SHOTS=1 node tools/audits/mc-font-probe.mjs [port]    also save ./shots/V0..V4-{psy4,p4x}.png for the four look variants
-// Exits 1 when a tile's words font-size / line-height differ from the question body's, or a tile letter's size differs from its words.
+// Exits 1 when a tile's words font-size / line-height differ from the question body's, or a tile letter's size / line-height differs from Major Third step -1 (0.8rem / 1rem).
 // BANK_P4X is a local fixture: cp tmp-BANK_P4X.json server/data/banks/BANK_P4X.json before running; never commit it.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
@@ -70,11 +70,12 @@ async function measure(p) {
     const body = q && q.querySelector(":scope > .md:not(.qlead), :scope > p, :scope > li");
     const ask = q && q.querySelector(":scope > .md.qlead, :scope > .qlead");
     const bodyK = q && q.querySelector(".katex");
+    const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize);   // ZOOM-C: step -1 = .8rem, its leading = 1rem
     const tiles = [...document.querySelectorAll("#q .choices:not(.all) .opt")].map(o => {
       const t = o.querySelector(".txt"), l = o.querySelector(".badge, .lt"), k = t && t.querySelector(".katex");
       return { l: o.dataset.l || "", words: s(t), letter: s(l), katex: k ? { ...s(k), mz: getComputedStyle(k).getPropertyValue("--mz").trim() || "1", x: !!o.closest(".opt[data-x]") || o.hasAttribute("data-x") } : null };
     });
-    return { body: s(body), ask: s(ask), bodyK: s(bodyK), tiles };
+    return { body: s(body), ask: s(ask), bodyK: s(bodyK), step: { size: .8 * rootFs, lh: rootFs }, tiles };
   });
 }
 
@@ -87,13 +88,13 @@ for (const [w, h] of [[390, 844], [1280, 800]]) for (const [bank, codes] of [["P
     await p.context().close();
     if (!m.body) { rows.push(`${code}: NO QUESTION BODY`); bad++; continue; }
     const tag = `${w} BANK_${bank} ${code} (${LABEL[code]})`;
-    console.log(`${code}: body ${fmt(m.body)} | ask ${m.ask ? fmt(m.ask) : "-"} | bodyKaTeX ${m.bodyK ? m.bodyK.size : "-"}`);
+    console.log(`${code}: body ${fmt(m.body)} | letter step ${m.step.size.toFixed(1)}/${m.step.lh.toFixed(1)} | ask ${m.ask ? fmt(m.ask) : "-"} | bodyKaTeX ${m.bodyK ? m.bodyK.size : "-"}`);
     for (const t of m.tiles) {
       const dFs = t.words && m.body && t.words.size !== m.body.size, dLh = t.words && m.body && t.words.lh !== m.body.lh;
-      const dLt = t.letter && t.words && t.letter.size !== t.words.size;
+      const dLt = !t.letter || Math.abs(parseFloat(t.letter.size) - m.step.size) > .05, dLtLh = !t.letter || Math.abs(parseFloat(t.letter.lh) - m.step.lh) > .05;
       const dK = t.katex && !t.katex.x && (parseFloat(t.katex.mz) > .999) && m.bodyK && t.katex.size !== m.bodyK.size;
-      console.log(`  ${t.l}: words ${fmt(t.words)} letter ${t.letter ? fmt(t.letter) : "-"}${t.katex ? ` katex ${t.katex.size}${t.katex.mz !== "1" ? ` (mz ${t.katex.mz})` : ""}` : ""}${dFs ? " <<SIZE" : ""}${dLh ? " <<LH" : ""}${dLt ? " <<LETTER" : ""}${dK ? " <<KATEX" : ""}`);
-      if (dFs || dLh || dLt || dK) { bad++; rows.push(`${tag} ${t.l}: words ${fmt(t.words)} body ${fmt(m.body)} letter ${t.letter ? t.letter.size : "-"} katex ${t.katex ? t.katex.size : "-"}${dFs ? " SIZE" : ""}${dLh ? " LH" : ""}${dLt ? " LETTER" : ""}${dK ? " KATEX" : ""}`); }
+      console.log(`  ${t.l}: words ${fmt(t.words)} letter ${t.letter ? fmt(t.letter) : "-"}${t.katex ? ` katex ${t.katex.size}${t.katex.mz !== "1" ? ` (mz ${t.katex.mz})` : ""}` : ""}${dFs ? " <<SIZE" : ""}${dLh ? " <<LH" : ""}${dLt ? " <<LETTER" : ""}${dLtLh ? " <<LETTER-LH" : ""}${dK ? " <<KATEX" : ""}`);
+      if (dFs || dLh || dLt || dLtLh || dK) { bad++; rows.push(`${tag} ${t.l}: words ${fmt(t.words)} body ${fmt(m.body)} letter ${t.letter ? t.letter.size : "-"} step ${m.step.size.toFixed(1)} katex ${t.katex ? t.katex.size : "-"}${dFs ? " SIZE" : ""}${dLh ? " LH" : ""}${dLt ? " LETTER" : ""}${dLtLh ? " LETTER-LH" : ""}${dK ? " KATEX" : ""}`); }
     }
   }
 }
@@ -116,4 +117,4 @@ if (SHOTS) {
 
 await browser.close(); srv.kill();
 if (bad) { console.log(`\nMC-FONT: RED — ${bad} tile mismatch(es)`); console.log(rows.join("\n")); process.exit(1); }
-console.log("\nMC-FONT: GREEN — every tile word + letter on the question body step, every tile KaTeX at the body em");
+console.log("\nMC-FONT: GREEN — every tile word on the question body step, every letter at Major Third step -1, every tile KaTeX at the body em");

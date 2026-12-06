@@ -102,7 +102,7 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   const key = await p.evaluate(() => { const k = document.querySelector("#q .chk #mcGo"), c = getComputedStyle(k), g = k.querySelector(".ib1-go"), r = k.getBoundingClientRect();
     return { bg: c.backgroundColor, w: r.width, h: r.height, arrow: !!g && getComputedStyle(g).display !== "none" && g.getBoundingClientRect().width === 24, sprite: getComputedStyle(k.querySelector(".ico")).display, rad: parseFloat(c.borderTopLeftRadius), inChk: !!k.closest(".chk"), tile: !!document.querySelector("#q .ch .send"), shadow: c.boxShadow }; });
   const lt = await p.evaluate(() => { const b = document.querySelector("#q .ch:has(.opt[data-id='b']) .badge"), c = getComputedStyle(b), r = getComputedStyle(document.documentElement); return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, fs: c.fontSize, fw: c.fontWeight, tt: c.textTransform, root: r.getPropertyValue("--ans-letter-fs").trim() }; });
-  assert.ok(Math.abs(parseFloat(lt.fs) - 16 * lt.z) <= .5 && lt.fw === "600" && lt.tt === "uppercase", "answer letter on the MC tile: the shared 16px (the question body step, TILE-BODY-STEP), 600, uppercase: " + JSON.stringify(lt));
+  assert.ok(Math.abs(parseFloat(lt.fs) - 12.8 * lt.z) <= .5 && lt.fw === "600" && lt.tt === "uppercase", "answer letter on the MC tile: the shared Major Third step -1 (12.8px), 600, uppercase: " + JSON.stringify(lt));
   assert.equal(key.bg, rgb("#283352"), "SHIPPED KEY: the MC key wears the typed key's --chip face: " + JSON.stringify(key));
   assert.ok(key.w === 60 && key.h === 60 && key.arrow && key.sprite === "none" && key.shadow === "none", "SHIPPED KEY: the 60px .chk key, the 24-grid arrow, no shadow: " + JSON.stringify(key));
   assert.ok(key.inChk && !key.tile, "SHIPPED KEY: MC key moved OUT of the tile into .chk: " + JSON.stringify(key));
@@ -170,7 +170,7 @@ for (const [W, H] of [[390, 844], [360, 740], [768, 844], [1366, 800]]) for (con
     await c.close();
   });
 }
-await step("shared answer letter (TILE-BODY-STEP): MC (text look) + pick-all = the body size (--fs-0, 16/24), 600, uppercase, dimmer --ink-letter #64729a; the MC letter 1rem inside its tile", async () => {
+await step("shared answer letter (LETTER-STEP-1): MC (text look) + pick-all = Major Third step -1 (--fs--1, 12.8/16), 600, uppercase, dimmer --ink-letter #64729a; the MC letter 1rem inside its tile", async () => {
   for (const [W, H] of [[390, 844], [1280, 800]]) for (const code of ["CALC1_MB02", "CALC1_MB03"]) {
     const [c, p] = await open("on", code, W, H);
     const m = await p.evaluate(() => {
@@ -180,8 +180,8 @@ await step("shared answer letter (TILE-BODY-STEP): MC (text look) + pick-all = t
       return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, all, gx: g.getBoundingClientRect().x, x: lr.x, w: lr.width, fs: ls.fontSize, fw: ls.fontWeight, tt: ls.textTransform, color: ls.color, edge: cr.x + parseFloat(cs.paddingLeft), mcpl: parseFloat(getComputedStyle(g).getPropertyValue("--mc-pl")),
         root: { fs: root.getPropertyValue("--ans-letter-fs").trim(), lh: root.getPropertyValue("--ans-letter-lh").trim(), fw: root.getPropertyValue("--ans-letter-fw").trim(), tt: root.getPropertyValue("--ans-letter-tt").trim(), color: root.getPropertyValue("--ans-letter-color").trim() } };
     });
-    assert.ok(m.root.fs === "1rem" && /^(24px|1\.5rem)$/.test(m.root.lh) && m.root.fw === "600" && m.root.tt === "uppercase" && m.root.color === "#64729a", "ONE answer-letter definition in app.css: " + JSON.stringify(m.root));
-    assert.ok(Math.abs(parseFloat(m.fs) - 16 * m.z) <= .5, `shared letter size (TILE-BODY-STEP: the question body step, MC and pick-all 16) @${W} ${code}: ${m.fs}`);
+    assert.ok(m.root.fs === "0.8rem" && /^(16px|1rem)$/.test(m.root.lh) && m.root.fw === "600" && m.root.tt === "uppercase" && m.root.color === "#64729a", "ONE answer-letter definition in app.css: " + JSON.stringify(m.root));
+    assert.ok(Math.abs(parseFloat(m.fs) - 12.8 * m.z) <= .5, `shared letter size (LETTER-STEP-1: Major Third step -1, 12.8px) @${W} ${code}: ${m.fs}`);
     assert.equal(m.fw, "600", `shared letter weight @${W} ${code}: ${m.fw}`);
     assert.equal(m.tt, "uppercase", `shared letter transform @${W} ${code}: ${m.tt}`);
     assert.equal(m.color, "rgb(100, 114, 154)", `shared letter colour @${W} ${code}: ${m.color} (--ink-letter, dimmer than --ink-qnum)`);
