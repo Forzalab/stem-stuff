@@ -552,6 +552,34 @@ class Layers(unittest.TestCase):
         self.assertNotIn("cache_control", json.dumps(body["messages"][-1]))                              # block B and the newest turn: never
 
 
+class ProseBank(unittest.TestCase):
+    """TQ-FDAB25: a bank profile "format": "prose" replaces the LaTeX rules in block 2; every other bank's block 2 is byte-identical."""
+    def blocks(self, prof=None):
+        with mock.patch.object(serve, "_index", return_value={"prof": {P1["code"]: prof} if prof is not None else {}}):
+            return serve.bank_block(P1), serve.system_for("BASE", P1)
+
+    def test_prose_appends_the_override(self):
+        bank, system = self.blocks({"format": "prose"})
+        self.assertEqual(bank, serve.AUDIENCE_LINE + "\n\n" + serve.FORMAT_PROSE)
+        self.assertEqual(system, "BASE\n" + serve.AUDIENCE_LINE + "\n\n" + serve.FORMAT_PROSE)
+        for want in ("replaces the LaTeX rules above", "no \\text{}", "no \\boxed", "**bold**"):
+            self.assertIn(want, serve.FORMAT_PROSE)
+
+    def test_default_and_math_banks_are_unchanged(self):
+        for prof in (None, {}, {"format": "math"}, {"format": "poetry"}, {"audience": "CS majors."}):
+            with self.subTest(prof=prof):
+                bank, system = self.blocks(prof)
+                line = ("Audience: CS majors. Plain everyday words; explain a subject word the first time."
+                        if prof and prof.get("audience") else serve.AUDIENCE_LINE)
+                self.assertEqual(bank, line)
+                self.assertEqual(system, "BASE\n" + line)
+
+    def test_repo_psy4_is_prose_and_a_math_item_is_not(self):
+        idx = serve._index()
+        self.assertIn("\n\n" + serve.FORMAT_PROSE, serve.bank_block(idx["by_code"]["PSY4_AA2"]))
+        self.assertNotIn(serve.FORMAT_PROSE, serve.bank_block(idx["by_code"]["CALC1_X2P"]))
+
+
 class Handlers(unittest.TestCase):
     """/explain then /chat through serve.explain / serve.chat: the wiring, REVEAL by turn, replay of the earlier turns"""
     def setUp(self):
@@ -564,6 +592,9 @@ class Handlers(unittest.TestCase):
             p.start()
         serve.MEM.clear()
         serve.MEM_TURNS.clear()
+        serve._asked.clear()                    # every test here uses one sid: a prior class's asks must not spend this one's hourly cap
+        serve._chats.clear()                    # and the follow-up cap (5) is per (sid, code), also shared by every class
+        serve._starters.clear()
         serve._claude_spent.clear()
         serve._last_err.clear()                 # a billing error in an earlier test would start the Claude cooldown
         self.bodies = []

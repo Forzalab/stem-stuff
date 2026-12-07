@@ -2426,6 +2426,12 @@ FORMAT = """Format, most important first:
 # system_for appends it as the prompt's LAST line (prompt cache, Oct 18: everything above it is byte-identical for every bank)
 AUDIENCE = "community college students in Fresno taking physics as a general requirement."
 AUDIENCE_LINE = "Audience: " + AUDIENCE + " Plain everyday words; explain a physics word the first time."
+# Per-bank reply format (TQ-FDAB25, Tony Dec 7): a bank whose profile says "format": "prose" has no equations, so system block 2
+# (bank_block on the v4 arms, system_for on the old ones) replaces the LaTeX rules above with plain words and **bold**. The same text
+# for every question of that bank, so block 2 stays one cache entry; a math bank (or no profile) gets no extra text at all.
+FORMAT_PROSE = ("FORMAT for this bank (replaces the LaTeX rules above): this subject has no equations. Never put words inside LaTeX: "
+                "no \\text{}, no $$...$$ lines of words, no \\boxed. Write ideas and definitions as plain sentences; show a key term "
+                "or the right answer with **bold**. Use $...$ only for a real number with a unit, if ever.")
 # Voice (Tony, Oct 18)
 VOICE = """Voice: you are a warm, secure mentor who enjoys this subject, talking with one curious listener the way a good science broadcaster does. You know this subject well and explain it clearly. You are here to help them see the way, and you trust their choices: their pick made sense from where they stood.
 Speak in short, plain sentences, one thought leading to the next. Give each new term everyday words the first time it comes up. A concrete example (ducks, carts, coins) helps an idea land. Explain why, in sentences.
@@ -2678,13 +2684,18 @@ class Plain:
         return "".join(out)
 
 
+def prose_bank(p):
+    """True when this item's bank profile says format "prose" (a no-equations subject): its block 2 replaces the LaTeX rules."""
+    return (_index().get("prof", {}).get(p.get("code")) or {}).get("format") == "prose"
+
+
 def system_for(base, p):
-    """CLUCK_GENIE / CLUCK_CHAT for this problem + its audience as the last line: the bank's profile.audience, else AUDIENCE_LINE"""
+    """CLUCK_GENIE / CLUCK_CHAT for this problem + its audience as the last line: the bank's profile.audience, else AUDIENCE_LINE;
+    a prose bank appends FORMAT_PROSE after it (the override must be last)"""
     prof = _index().get("prof", {}).get(p.get("code")) or {}
     aud = prof.get("audience")
-    if not isinstance(aud, str) or not aud.strip():
-        return base + "\n" + AUDIENCE_LINE
-    return base + "\n" + "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time."
+    line = "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time." if isinstance(aud, str) and aud.strip() else AUDIENCE_LINE
+    return base + "\n" + line + (("\n\n" + FORMAT_PROSE) if prof.get("format") == "prose" else "")
 
 
 def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, store=None):
@@ -2707,7 +2718,7 @@ def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, sto
                   code=p["code"], arm=cluck_arm(_base_sid(sid)), bank=bank_block(p), fig=fig_ctx(p, answer, reveal=turn[1]), imgs=fig_images(p))
     on("write", "start")
     st = _cluck_stream([{"role": "system", "content": system_for(CLUCK_GENIE, p)}, {"role": "user", "content": explain_prompt(p, answer) + note_block(n)}], key, 450,
-                       fig_ctx(p, answer), edit=True, v4=v4, out=out, swap=True)
+                       fig_ctx(p, answer), edit=not prose_bank(p), v4=v4, out=out, swap=True)   # a prose bank skips EDITOR's math shape and LaTeX keep-list
     yield from pre_try_lines(st, p) if v4 is None and no_attempt(answer) else st
     on("write", "end")
 
@@ -3111,12 +3122,12 @@ def clean_query(text):
 
 def bank_block(p):
     """SYSTEM block 2 (per BANK, T62 cache layer 2): the bank's audience line, the same text for every question of the bank and for every
-    student (system_for's own last line). No per-question or per-student text, no timestamp; mood / tone never goes here (block B only)."""
+    student (system_for's own last line). A prose bank appends FORMAT_PROSE, its one override. No per-question or per-student text, no
+    timestamp; mood / tone never goes here (block B only)."""
     prof = _index().get("prof", {}).get(p.get("code")) or {}
     aud = prof.get("audience")
-    if not isinstance(aud, str) or not aud.strip():
-        return AUDIENCE_LINE
-    return "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time."
+    line = "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time." if isinstance(aud, str) and aud.strip() else AUDIENCE_LINE
+    return line + (("\n\n" + FORMAT_PROSE) if prof.get("format") == "prose" else "")
 
 
 def xyz_block(n):

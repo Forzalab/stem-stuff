@@ -180,6 +180,11 @@ def check_file(path, load_only):
         out.append(("FAIL", "B-HIDDEN", f"all {len(ps)} problems are hidden in sugar mode (the default): the bank opens empty"))
     elif ps and all(_hidden(q, "diet") for q in ps):
         out.append(("WARN", "B-HIDDEN", "all problems are hidden in diet mode"))
+    prof = doc.get("profile")
+    fmt = prof.get("format") if isinstance(prof, dict) else None
+    if not load_only and fmt is not None and fmt not in ("math", "prose"):   # SCHEMA.md profile.format: math (default) | prose
+        out.append(("FAIL", "B-SCHEMA", f"profile/format: {fmt!r} is not \"math\" or \"prose\""))
+        errs = [e for e in errs if list(e.absolute_path) != ["profile", "format"]]   # one message, not the schema's enum one too
     if not load_only and jsonschema is None:
         out.append(("FAIL", "B-DEPS", "jsonschema is not installed: pip install jsonschema (requirements.txt)"))
     elif errs:
