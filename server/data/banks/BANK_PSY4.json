@@ -7353,7 +7353,7 @@
    ]
   },
   {
-   "code": "PSY4_P01",
+   "code": "PSY4_PA2",
    "title": "Talking it over",
    "type": "mc",
    "body": [
@@ -7402,7 +7402,7 @@
    "ask": "Which idea does this study show?"
   },
   {
-   "code": "PSY4_P02",
+   "code": "PSY4_PA3",
    "title": "Warning explained away",
    "type": "mc",
    "body": [
@@ -7451,7 +7451,7 @@
    "ask": "Which sign of groupthink fits what the managers did?"
   },
   {
-   "code": "PSY4_P03",
+   "code": "PSY4_PA4",
    "title": "The quiet adviser",
    "type": "mc",
    "body": [
@@ -7500,7 +7500,7 @@
    "ask": "Which sign of groupthink fits Schlesinger's own choice?"
   },
   {
-   "code": "PSY4_P04",
+   "code": "PSY4_PA5",
    "title": "Rank and rules",
    "type": "mc",
    "body": [
@@ -7549,7 +7549,7 @@
    "ask": "Which idea about power fits these results?"
   },
   {
-   "code": "PSY4_P05",
+   "code": "PSY4_PA6",
    "title": "The silly T-shirt",
    "type": "mc",
    "body": [
@@ -7598,7 +7598,7 @@
    "ask": "Which idea does this study show?"
   },
   {
-   "code": "PSY4_P06",
+   "code": "PSY4_PA7",
    "title": "Stepparents and lions",
    "type": "mc",
    "body": [
@@ -7647,7 +7647,7 @@
    "ask": "Which idea best explains this pattern?"
   },
   {
-   "code": "PSY4_P07",
+   "code": "PSY4_PA8",
    "title": "Hurt by criticism",
    "type": "mc",
    "body": [
@@ -7696,7 +7696,7 @@
    "ask": "Which theory fits what these people felt?"
   },
   {
-   "code": "PSY4_P08",
+   "code": "PSY4_PA9",
    "title": "The warm room",
    "type": "mc",
    "body": [
@@ -7745,7 +7745,7 @@
    "ask": "Which cause of aggression does this study show?"
   },
   {
-   "code": "PSY4_P09",
+   "code": "PSY4_PB2",
    "title": "The camps",
    "type": "mc",
    "body": [
@@ -7794,7 +7794,7 @@
    "ask": "What do we call what the government did?"
   },
   {
-   "code": "PSY4_P10",
+   "code": "PSY4_PB3",
    "title": "Silence taken as yes",
    "type": "mc",
    "body": [
