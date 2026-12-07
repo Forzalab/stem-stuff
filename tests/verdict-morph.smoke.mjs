@@ -1,7 +1,7 @@
 // VERDICT-MORPH smoke (SHIPPED KEY, Tony Nov 26): under html.ui-v7 every family's Check / Next is ONE key. Its one
 // <svg><path> morphs arrow -> spin (grading, spinning) -> disabled arrow / tick (120ms, spin frozen on the next 180deg) ->
 // HOLD 600ms -> EXIT 200ms back to the arrow: right ends --chip / --ink (Next), wrong ends grey (retry Check inert,
-// lockout Next inert). No .vm-ico, no 1150ms flood timeline. Flag off is untouched.
+// lockout Next keeps the grey look but takes taps). No .vm-ico, no 1150ms flood timeline. Flag off is untouched.
 // Phone 390x844, diet cookies, own serve.py:  node tests/verdict-morph.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
