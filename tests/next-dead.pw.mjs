@@ -18,7 +18,7 @@ try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_m
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 import { createServer } from "node:net";
 import { serverUp } from "./lib/boot.mjs";   // CI-ARCH B3: a dead serve.py fails at once, with its URL
-import { onEvent } from "./lib/wait.mjs";   // CI-ARCH D1: arm the app event before the action, await it after
+import { onEvent, settled as waitSettled } from "./lib/wait.mjs";   // CI-ARCH D1: arm the app event before the action, await it after
 import { skipRetryWait } from "./lib/clock.mjs";   // the 10 s second try: jump the page clock, never sleep
 /* run-all.sh hands .pw scripts a base URL; this one starts its own server, so a number is the port, anything else a free one */
 const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -133,6 +133,24 @@ async function lowerNext(page) {
   const nx = page.locator("#q .nx"); await nx.scrollIntoViewIfNeeded(); const b = await nx.boundingBox();
   assert.ok(b && b.width > 0 && b.height > 0, "the lower Next has no box");
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+/* AC1-look: the lower Next's computed look, exactly the values the owner's rule pins. */
+const nxLook = page => page.evaluate(() => {
+  const nx = document.querySelector("#q .nx"); if (!nx) return null;
+  const cs = getComputedStyle(nx), p = nx.querySelector("svg.ib1-go path"), ps = p && getComputedStyle(p);
+  return { arrowStroke: ps ? ps.stroke : null, ink: cs.color, bg: cs.backgroundColor, opacity: cs.opacity,
+    border: ["Top", "Right", "Bottom", "Left"].map(s => cs["border" + s + "Color"]).join(" | ") };
+});
+/* the lower Next at rest: live, no verdict stage, the arrow back, every transition ended. */
+async function nxRest(page, ac) {
+  const ok = await page.waitForFunction(() => {
+    const n = document.querySelector("#q .nx"); if (!n || n.disabled) return false;
+    const p = n.querySelector("svg.ib1-go path");
+    return !n.classList.contains("k-ok") && !n.classList.contains("k-bad")
+      && (!p || /M\s*5\s+12/.test(String(getComputedStyle(p).d || p.getAttribute("d") || "")));
+  }, null, { timeout: 3000 }).then(() => true).catch(() => false);
+  assert.ok(ok, `${ac}: the lower Next did not come to rest (live, arrow back, no verdict class) within 3 s`);
+  await waitSettled(page, "#q .nx", { timeout: 3000 });
 }
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
@@ -299,6 +317,20 @@ try {
     const moved = await page.waitForFunction(b => location.hash !== b.hash && (document.querySelector("#pcode")?.textContent || "") !== b.code, before, { timeout: 3000 }).then(() => true).catch(() => false);
     assert.ok(moved, "AC4 (control): the lower Next after a right answer did not move");
     await ctx.close();
+  });
+
+  /* AC1-look (v7): after the final miss the lower Next must look exactly like the Next after a right answer on the same item. */
+  for (const vp of [{ width: 393, height: 852 }, { width: 1280, height: 800 }]) await step(`${vp.width}: AC1-look MC out of tries: the lower Next looks the same as after a right answer`, async () => {
+    const miss = await mcPage(browser, vp);
+    await mcWrongOnce(miss.page, "b"); await mcPick(miss.page, "c");
+    await nextReady(miss.page, "AC1-look"); await nxRest(miss.page, "AC1-look");
+    const out = await nxLook(miss.page); await miss.ctx.close();
+    const right = await mcPage(browser, vp);
+    await mcPick(right.page, "a"); await right.page.waitForSelector("#q .nx", { timeout: 3000 });
+    await nxRest(right.page, "AC1-look right");
+    const ref = await nxLook(right.page); await right.ctx.close();
+    assert.deepEqual(out, ref, `AC1-look (${vp.width}): after the final miss the lower Next looks different from the right-answer Next; miss ${JSON.stringify(out)} right ${JSON.stringify(ref)}`);
+    assert.notEqual(out.ink, "rgb(170, 177, 189)", `AC1-look (${vp.width}): the lower Next still uses the grey disabled ink after the final miss: ${JSON.stringify(out)}`);
   });
 } finally {
   await browser.close();

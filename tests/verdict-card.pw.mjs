@@ -99,7 +99,8 @@ const geo = page => page.evaluate(() => {
   const cs = getComputedStyle(ff);
   return { d: R(d), dShown: !!d && d.getClientRects().length > 0, ff: R(ff), nx: R(nx), nf: R(nx && nx.querySelector(".nf")), q: R(q), vk: R(vk), lines, bg: cs.backgroundColor, restBg: window.__ib4RestBg, radius: cs.borderRadius, ffBw: B(ff), nxBw: B(nx), nfBw: nx && B(nx.querySelector(".nf")),
     nfBg: nx && getComputedStyle(nx.querySelector(".nf")).backgroundColor, nxKv: nx && nx.dataset.kv, nxCls: nx && nx.className, nxOp: nx && +getComputedStyle(nx).opacity,
-    nxBg: nx && getComputedStyle(nx).backgroundColor, nxColor: nx && getComputedStyle(nx).color, nxD: nx && (getComputedStyle(nx.querySelector("svg.ib1-go path")).d || ""), vkBg: vk && getComputedStyle(vk).backgroundColor, vkLabel: vk && vk.getAttribute("aria-label"), vkDuck: !!(vk && vk.querySelector(".vk-duck")), vw: innerWidth, sw: document.documentElement.scrollWidth };
+    nxBg: nx && getComputedStyle(nx).backgroundColor, nxColor: nx && getComputedStyle(nx).color, nxD: nx && (getComputedStyle(nx.querySelector("svg.ib1-go path")).d || ""),
+    nxStroke: nx && getComputedStyle(nx.querySelector("svg.ib1-go path")).stroke, nxBorder: nx && ["Top", "Right", "Bottom", "Left"].map(s => getComputedStyle(nx)["border" + s + "Color"]).join(" | "), vkBg: vk && getComputedStyle(vk).backgroundColor, vkLabel: vk && vk.getAttribute("aria-label"), vkDuck: !!(vk && vk.querySelector(".vk-duck")), vw: innerWidth, sw: document.documentElement.scrollWidth };
 });
 const W = [360, 390, 768, 1366];
 const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
@@ -142,8 +143,9 @@ try {
       await page.waitForFunction(() => { const c = document.querySelector("#cluck"); return c && !c.hidden && c.getClientRects().length > 0; }, null, { timeout: 8000 });
     } finally { await page.context().close(); }
   });
-  await step("390: flag on: out of tries = 'Not it. The answer is ...' kept hidden for screen readers, resting ground + neutral disabled Next (no reveal pill), no tray", async () => {
+  await step("390: flag on: out of tries = 'Not it. The answer is ...' kept hidden for screen readers, resting ground + the lower Next looks live like the right-answer Next (no reveal pill), no tray", async () => {
     const page = await open(390, "v7", "#PHYS_FP2");
+    let ref;
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await page.evaluate(() => { window.__ib4RestBg = getComputedStyle(document.querySelector("#ff")).backgroundColor; });
@@ -151,13 +153,22 @@ try {
         await skipRetryWait(page); const f = page.locator("#ff :is(input, textarea)").first(); const n0 = await page.evaluate(() => window.__drill.state.tries.length); await f.fill(["1.636", "0.650", "2.2", "3.3", "4.4"][i]); await f.press("Enter"); await page.waitForFunction(k => (window.__drill?.state?.tries?.length ?? 0) > k, n0, { timeout: 8000 });
       }
       await page.waitForSelector("#q .ansl", { state: "attached", timeout: 8000 });
-      await page.waitForSelector("#q .nx.k-wait", { timeout: 4000 }).catch(() => {});
+      await page.waitForSelector("#q .nx.k-wait", { timeout: 3000 }).catch(() => {});
       await settled(page);
       const g = await geo(page);
+      ref = await judge(390, "v7", true);   // the same item's right-answer Next, at rest
+      const r = await geo(ref);
       assert.ok(g.lines.length === 1 && !g.lines[0].shown && /^Not it\. The answer is/.test(g.lines[0].text), JSON.stringify(g.lines));
-      assert.notEqual(g.bg, "rgb(62, 20, 30)", "out of tries: no red reveal pill under ui-v7 (KEY-ONE); the box is the plain locked typed box"); assert.ok(!g.nxKv, "Next carries no verdict tint attr"); assert.equal(g.nxOp, 1, "the disabled Next is fully opaque"); assert.equal(g.nxColor, "rgb(170, 177, 189)", "the disabled Next uses neutral ink"); assert.match(String(g.nxD), /M\s*5\s+12/, "the wrong Next still shows the arrow: " + g.nxD); assert.ok(!g.d);
+      assert.notEqual(g.bg, "rgb(62, 20, 30)", "out of tries: no red reveal pill under ui-v7 (KEY-ONE); the box is the plain locked typed box"); assert.ok(!g.nxKv, "Next carries no verdict tint attr");
+      assert.equal(g.nxOp, r.nxOp, `out of tries: the lower Next matches the right-answer Next's opacity (${g.nxOp} vs ${r.nxOp})`);
+      assert.equal(g.nxColor, r.nxColor, `out of tries: the lower Next matches the right-answer Next's ink (${g.nxColor} vs ${r.nxColor})`);
+      assert.notEqual(g.nxColor, "rgb(170, 177, 189)", "out of tries: the lower Next no longer uses the grey ink");
+      assert.equal(g.nxBg, r.nxBg, `out of tries: the lower Next matches the right-answer Next's background (${g.nxBg} vs ${r.nxBg})`);
+      assert.equal(g.nxBorder, r.nxBorder, `out of tries: the lower Next matches the right-answer Next's border (${g.nxBorder} vs ${r.nxBorder})`);
+      assert.equal(g.nxStroke, r.nxStroke, `out of tries: the lower Next matches the right-answer Next's arrow stroke (${g.nxStroke} vs ${r.nxStroke})`);
+      assert.match(String(g.nxD), /M\s*5\s+12/, "the out-of-tries Next still shows the arrow: " + g.nxD); assert.ok(!g.d);
       if (SHOTS) { await page.locator("#q").scrollIntoViewIfNeeded(); await page.screenshot({ path: join(SHOTS, "vcard-notit-390.png") }); }
-    } finally { await page.context().close(); }
+    } finally { if (ref) await ref.context().close(); await page.context().close(); }
   });
   await step("flag off: the verdict line stays a loose line under the row, the tray is shown, row and Next stay apart", async () => {
     const page = await open(390, "off", "#PHYS_FP2");
