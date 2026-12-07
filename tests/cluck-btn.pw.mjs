@@ -17,6 +17,16 @@ import { serverUp } from "./lib/boot.mjs";   // CI-ARCH B3: a dead serve.py fail
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
+/* computed colour -> rgb(): color-mix(in oklab, ...) serializes as oklab() */
+const col = s => { if (/^oklab/i.test(s)) { const m = s.match(/-?\d*\.?\d+/g).map(Number), L = m[0], A = m[1], B = m[2];
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, mm = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, ss = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+  const lin = [4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * ss, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * ss, -0.0041960863 * l - 0.7034186147 * mm + 1.7076147010 * ss];
+  return [...lin.map(v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(v, 0) ** (1 / 2.4) - 0.055)), m[3] ?? 1]; }
+  const m = s.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
+const rgb = a => `rgb(${Math.round(a[0])}, ${Math.round(a[1])}, ${Math.round(a[2])})`;
+const lum = s => { const m = s.match(/[\d.]+/g).map(Number); const [r, g, b] = m.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const OFF_FILL = "rgb(47, 66, 104)", OFF_DUCK = "rgb(66, 107, 164)";   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / --action 50% quiet duck over --chip; 1.84:1 */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? +process.argv[2] : 8899, BASE = `http://127.0.0.1:${PORT}`;
@@ -108,7 +118,7 @@ try {
       assert.ok(v.side && v.display === "none" && !v.offset && v.box === 0, "1366 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(v));
     } finally { await page.context().close(); }
   });
-  await step("390 + 430: CLUCK-BTN-DISABLED: off = the --chip slate with the #7a8aae duck (not tangerine), ready = tangerine again, 240 ms ease-out, reduced motion off", async () => {
+  await step("390 + 430: CLUCK-BTN-DISABLED: off = the cold tint (--action wash + quiet duck, not slate, not faded), ready = tangerine again, 240 ms ease-out, reduced motion off", async () => {
     for (const w of [390, 430]) {
       const page = await open2(w, "PHYS_FP2");
       try {
@@ -117,7 +127,7 @@ try {
           const p = document.createElement("i"); p.style.background = "var(--chip)"; document.body.append(p);
           const chip = getComputedStyle(p).backgroundColor; p.remove();
           const at = (props, vals, prop) => { const i = props.split(",").map(s => s.trim()).indexOf(prop), v = vals.split(",").map(s => s.trim()); return i < 0 ? null : v[i] ?? null; };
-          return { st: b.dataset.st, aria: b.getAttribute("aria-disabled"), chip, bg: cs.backgroundColor, duck: ds.color, shadow: cs.boxShadow,
+          return { st: b.dataset.st, aria: b.getAttribute("aria-disabled"), chip, bg: cs.backgroundColor, duck: ds.color, shadow: cs.boxShadow, filter: cs.filter, opacity: cs.opacity, cursor: cs.cursor,
             btn: { dur: at(cs.transitionProperty, cs.transitionDuration, "background-color"), ease: at(cs.transitionProperty, cs.transitionTimingFunction, "background-color") },
             duckT: { dur: at(ds.transitionProperty, ds.transitionDuration, "color"), ease: at(ds.transitionProperty, ds.transitionTimingFunction, "color") },
             raw: { btnProp: cs.transitionProperty, btnDur: cs.transitionDuration, duckProp: ds.transitionProperty, duckDur: ds.transitionDuration } };
@@ -130,8 +140,13 @@ try {
         await settled(page, "#cluckBtn");
         s = await read();
         assert.equal(s.st, "off"); assert.equal(s.aria, "true");
-        assert.notEqual(s.bg, "rgb(255, 166, 62)", w + ": off is still tangerine (the bug)"); assert.equal(s.bg, s.chip, w + ": off fill " + s.bg + " != --chip " + s.chip);
-        assert.equal(s.duck, "rgb(122, 138, 174)", w + ": off duck is #7a8aae"); assert.equal(s.shadow, "none", w + ": off keeps no raise");
+        assert.notEqual(s.bg, "rgb(255, 166, 62)", w + ": off is still tangerine (the bug)"); assert.equal(rgb(col(s.bg)), OFF_FILL, w + ": off fill is the 14% --action wash, computed " + s.bg);
+        assert.notEqual(rgb(col(s.bg)), s.chip, w + ": off fill is not the plain --chip slate: " + s.bg);
+        assert.ok(col(s.bg)[2] >= col(s.bg)[0], w + ": off fill is not cool (blue < red): " + s.bg);
+        assert.equal(rgb(col(s.duck)), OFF_DUCK, w + ": off duck is the quiet --action blue, computed " + s.duck); assert.equal(s.shadow, "none", w + ": off keeps no raise");
+        { const c = ratio(rgb(col(s.bg)), rgb(col(s.duck))); assert.ok(c >= 1.5 && c <= 2.2, w + ": off duck vs fill is outside the quiet band 1.5-2.2:1: " + c.toFixed(2)); }
+        assert.equal(s.filter, "none", w + ": off is still desaturated: " + s.filter); assert.equal(s.opacity, "1", w + ": off is still faded: " + s.opacity);
+        assert.equal(s.cursor, "default", w + ": off cursor is not the default arrow: " + s.cursor);
         assert.equal(s.btn.dur, "0.24s", w + ": unlock background-color 240 ms (btn " + JSON.stringify(s.btn) + ", " + JSON.stringify(s.raw) + ")"); assert.equal(s.btn.ease, "ease-out");
         assert.equal(s.duckT.dur, "0.24s", w + ": unlock duck colour 240 ms (duck " + JSON.stringify(s.duckT) + ", " + JSON.stringify(s.raw) + ")"); assert.equal(s.duckT.ease, "ease-out");
         if (SHOTS) await page.screenshot({ path: join(SHOTS, `cluckbtn-off-${w}.png`) });

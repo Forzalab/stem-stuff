@@ -148,14 +148,11 @@ html.ui-v7.side:not(.mt) #work:has(> .cl:not([hidden])):not(:has(> .rot:not([hid
 html.ui-v7 #problem.qc7.qbr > .qkicker { font-size: var(--t-sm, .9375rem); line-height: 20px; letter-spacing: .06em; }
 /* CLUCK-LINK (Tony Nov 16: "remove the button frame, make that link-like, try some color scheme from our swatch, baseline align with the CEH text"):
    no fill, no raise, no radius plate; label + duck read as a link in a palette tone. The 44 px tap target stays (12 px pad, cancelled by -12 px margin), so the label's
-   line box (20 px, --t-sm 600, same as .qkicker) starts at the kicker's top: equal font + line-height = shared baseline. Tone = --help orange (Tony Nov 16 pick); disabled = the same orange, dimmed. */
+   line box (20 px, --t-sm 600, same as .qkicker) starts at the kicker's top: equal font + line-height = shared baseline. Tone = --help orange (Tony Nov 16 pick); disabled is the ICK5 tint in §ick5-tr (Tony Dec 7). */
 html.ui-v7 #problem.qc7.qbr > .cluckbtn { --cb-tone: var(--help, #ffa63e); padding: 12px 0 12px 12px !important; margin: -12px 0 !important; line-height: 20px; min-height: 0; gap: 6px; border-radius: 6px;
   background: none; box-shadow: none !important; color: var(--cb-tone); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--cb-tone) 40%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 html.ui-v7 #problem.qc7.qbr > .cluckbtn::before { display: none; }
 html.ui-v7 #problem.qc7.qbr > .cluckbtn .cb-duck { width: 18px; height: 18px; top: 2px; align-self: flex-start; }
-html.ui-v7 #problem.qc7.qbr > .cluckbtn[aria-disabled="true"] { color: var(--muted, #a9b8cc); text-decoration-color: transparent; }   /* CLUCK-GREY (Tony Nov 16): disabled = the --muted token grey, duck too */
-html.ui-v7 #problem.qc7.qbr > .cluckbtn[aria-disabled="true"] .cb-duck { color: var(--muted, #a9b8cc); --c2: var(--muted, #a9b8cc); }
-html.ui-v7 #problem.qc7.qbr > .cluckbtn[aria-disabled="true"] { opacity: .45; }   /* DIM-A (Tony Nov 16 pick): the whole link at 45%, so it sits below the kicker in brightness and reads as off */
 @media (hover: hover) { html.ui-v7 #problem.qc7.qbr > .cluckbtn:not([aria-disabled="true"]):hover { text-decoration-color: var(--cb-tone); } }
 /* CLUCK-LINK states: the chip's box effects are off on the link (the sheen streak is a box-shaped band, the press shrink is a button feel). JS still toggles .cb-sheen on its timers (no transitionend/animationend dependency), it just draws nothing here. */
 html.ui-v7 #problem.qc7.qbr > .cluckbtn::after { display: none; }
@@ -228,11 +225,13 @@ html.ui-v7 {
   --ick7-fill: var(--help, #ffa63e);      /* tangerine = the app's --help token, no new colour */
   --ick7-ink: var(--page, #02040d);       /* the navy the duck is drawn in (--page = navy-900) */
   --ick7-eye: var(--help-on, #ffdcc0);    /* kept: verdict-v7.css's in-box duck reads its beak + eye from here */
+  --ick7-fill-off: color-mix(in oklab, var(--action) 14%, var(--chip));   /* COLD TINT (Tony Dec 7 11:38): --action wash, quiet duck; replaces the CLUCK-NOKEY fade and the warm tangerine wash */
+  --ick7-ink-off: color-mix(in oklab, var(--action) 50%, var(--chip));    /* COLD TINT duck: --action 50% over --chip = 1.84:1 on the wash (quiet band 1.6-2.0); --action 30% / --muted is 4.68:1, too salient */
 }
 /* the button, ALL qc7 cards: in flow (float right), so the title + text wrap beside it. TWO selectors: the plain one covers every card, the .qbr one out-specifies the
    KICKER-C link block above (that one is one class heavier and its padding / margin are !important) - the old tab block's `> button.cluckbtn` trick. position: relative +
-   top/right auto: the chip rule at the top of this file is absolute top right and would shift it. KICKER-C's disabled look (muted duck, 45% opacity) is retired: the
-   squircle reads the same in both states, the lock note explains (same as the tab did). */
+   top/right auto: the chip rule at the top of this file is absolute top right and would shift it. KICKER-C's disabled look (muted duck, 45% opacity) is retired: disabled is
+   cold tint (Tony Dec 7 11:38): --action wash, quiet duck (--ick7-fill-off / --ick7-ink-off), ready stays the full tangerine squircle; the lock note explains. */
 html.ui-v7 #problem.qc7 > button.cluckbtn,
 html.ui-v7 #problem.qc7.qbr > button.cluckbtn {
   float: right !important; position: relative; top: auto; right: auto; left: auto; bottom: auto; display: grid; place-items: center;
@@ -240,7 +239,7 @@ html.ui-v7 #problem.qc7.qbr > button.cluckbtn {
   border: 0; border-radius: var(--r-tile) !important; background: var(--ick7-fill) !important; color: var(--ick7-ink) !important;
   box-shadow: var(--shadow-2) !important; opacity: 1 !important; text-decoration: none;   /* CLUCK-RAISE (Tony Nov 27): a clear but soft resting lift, the shared --shadow-2 (--shadow-raise vanished on the navy card); it sits inside the card's --qpad (reach ~10px sides, ~18px down), so overflow: hidden does not clip it */
 }
-html.ui-v7 #problem.qc7 > button.cluckbtn[aria-disabled="true"], html.ui-v7 #problem.qc7 > button.cluckbtn:active { box-shadow: none !important; }   /* locked slate sits flat (cluckbtn.css: disabled = no raise); press lowers it to the card */
+html.ui-v7 #problem.qc7 > button.cluckbtn[aria-disabled="true"], html.ui-v7 #problem.qc7 > button.cluckbtn:active { box-shadow: none !important; }   /* locked cold tint (Tony Dec 7 11:38): --action wash, quiet duck, sits flat (cluckbtn.css: disabled = no raise); press lowers it to the card */
 /* L2 (Tony Nov 30): desktop (html.side) hides Ask Cluck; Cluck has his own column there. */
 html.ui-v7.side #problem.qc7 > button.cluckbtn { display: none !important; }   /* out of the flow too: the title / text wrap to the full card width, no top-right notch */
 @supports (corner-shape: superellipse(2)) { html.ui-v7 #problem.qc7 > button.cluckbtn, html.ui-v7 #problem.qc7.qbr > button.cluckbtn { corner-shape: superellipse(var(--corner-k)); } }
