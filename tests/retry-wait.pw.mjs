@@ -137,10 +137,73 @@ await step("(f) reduced motion: no sweep animation, unlock at 10 s, countdown an
   await page.context().close();
 });
 
-await step("(g) leaving the item cancels the wait", async () => {
+await step("(g) leaving the item hides the toast; the wall clock keeps running", async () => {
   const page = await mk(b); await typedFirstWrong(page);
-  await open(page, "CALC1_X2P");
-  assert.equal(await page.locator("#q .waiting").count(), 0);
+  const code = "CALC1_T6B", curfew = '.stoast[data-kind="curfew"]';
+  const deadline = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("stem-wait") || "null")?.until ?? null);
+  const until0 = await deadline(); assert.equal(typeof until0, "number", "the wait saved its deadline");
+  await page.waitForSelector(curfew, { state: "visible", timeout: 5000 });
+  await open(page, "CALC1_X2P");                                                  // leave mid-wait
+  assert.equal(await deadline(), until0, "the deadline is kept while away");
+  await page.waitForSelector(curfew, { state: "hidden", timeout: 5000 });           // leaving hides the toast
+  await open(page, code);                                                          // back while now < until
+  assert.equal(await dis(page, "#ansGo"), "true", "still waiting after the return");
+  assert.ok(await page.$eval("#ansGo", e => e.classList.contains("waiting")), "the same wait, not a fresh one");
+  await page.waitForSelector(curfew, { state: "visible", timeout: 5000 });
+  assert.equal(await deadline(), until0, "the same deadline, not a new 10 s");
+  const left = await page.evaluate(u => u - Date.now(), until0); assert.ok(left > 1000, "time left: " + left + " ms");
+  await open(page, "CALC1_X2P");                                                   // leave again
+  await ff(page, left + 1100);                                                     // the deadline passes while away
+  await open(page, code);
+  assert.equal(await dis(page, "#ansGo"), null, "ready after the deadline");
+  assert.equal(await page.$eval("#ansGo", e => e.hidden), false, "the Check is back");
+  await page.waitForSelector(curfew, { state: "hidden", timeout: 5000 });          // no toast for an expired wait
+  await page.context().close();
+});
+
+/* (h) CONTRACT (TQ-29A163, Tony locked): the coder ships the curfew toast as `.stoast[data-kind="curfew"]`, visible while the
+   10 s wait runs (the toast component's .on state) with a child `.stoast-bar`; no close inside ([aria-label*=close i] / .close);
+   undismissable (a tap outside never takes it down); driven by the same S.wait (stem-wait deadline); un-picked choices carry
+   aria-disabled="true" and never :disabled (that is the struck-wrong state). */
+await step("(h) curfew toast: undismissable, same 10 s over a leave and return, gone + choices back at the deadline", async () => {
+  const page = await mk(b); page.q = [WRONG, RIGHT]; page.sc = "CALC1_X2P";
+  const code = "CALC1_X2P", toast = '.stoast[data-kind="curfew"]';
+  await open(page, code);
+  let o = await page.$$("#q .opt:not(:disabled)"); await o[0].click();
+  await page.click("#q .ch:has(.opt[aria-checked=true]) .send"); await graded(page, 1);
+  await page.waitForSelector(toast, { state: "visible", timeout: 5000 });        // RED today: the wait is silent
+  assert.equal(await page.locator(toast + " .stoast-bar").count(), 1, "the countdown bar");
+  assert.ok((await page.locator(toast + " .stoast-bar").boundingBox())?.width > 8, "the bar is painted");
+  assert.equal(await page.locator(`${toast} [aria-label*="close" i], ${toast} .close`).count(), 0, "undismissable: no close button");
+  const all = await page.locator("#q .opt").count(), stopped = await page.locator("#q .opt:disabled").count();
+  assert.equal(stopped, 1, "the wait never .disables a choice (only the struck pick)");
+  const live = await page.$$eval("#q .opt:not(:disabled)", els => els.map(e => e.getAttribute("aria-disabled")));
+  assert.equal(live.length, all - stopped, "every un-picked choice");
+  assert.deepEqual(live.filter(v => v !== "true"), [], "every un-picked choice is aria-disabled");
+  const until0 = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stem-wait") || "null")?.until ?? null);
+  assert.equal(typeof until0, "number", "the wait keeps its stem-wait deadline");
+  const tried = await page.evaluate(() => window.__drill.state.tries.length);
+  await ff(page, 500);                                                          // past the toast's 300 ms "the tap that opened it" grace
+  await (await page.$$("#q .opt:not(:disabled)"))[0].click({ force: true }); await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#q .opt[aria-checked=true]").count(), 0, "a tap during the wait picks nothing");
+  assert.equal(await page.evaluate(() => window.__drill.state.tries.length), tried, "no second verdict");
+  assert.equal(page.checks, 1, "no /check during the wait");
+  await ff(page, 1000);                                                         // the outside tap's close timer would fire here
+  assert.equal(await page.locator(toast).isVisible(), true, "a tap never dismisses the curfew");
+  await open(page, "CALC1_T6B"); await page.waitForSelector(toast, { state: "hidden", timeout: 5000 });   // leaving hides it (a direct code link has no #qnav; leave by hash)
+  await open(page, code);                                                        // back while now < until: it returns
+  await page.waitForSelector(toast, { state: "visible", timeout: 5000 });
+  assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("stem-wait") || "null")?.until ?? null), until0, "the same deadline (wall clock kept running)");
+  const left = await page.evaluate(u => u - Date.now(), until0);
+  assert.ok(left > 1500 && left < 9000, "time left, not a fresh 10 s: " + left + " ms");
+  await ff(page, left - 1000);                                                  // ~1 s before the deadline: no 4 s auto-hide, no early leave
+  assert.equal(await page.locator(toast).isVisible(), true, "the toast runs the whole wait");
+  await ff(page, 1500);
+  await page.waitForSelector(toast, { state: "hidden", timeout: 5000 });        // the wait end takes it down
+  assert.equal(await page.locator("#q .opt:not(:disabled)").first().getAttribute("aria-disabled"), null, "choices back");
+  o = await page.$$("#q .opt:not(:disabled)"); await o[0].click();
+  await page.click("#q .ch:has(.opt[aria-checked=true]) .send"); await graded(page, 2);
+  assert.equal(page.checks, 2, "the choice click works after the wait");
   await page.context().close();
 });
 

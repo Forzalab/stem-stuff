@@ -54,11 +54,11 @@ let wish = null;   // { code, text, started, done, open, failed, ctl, off }
 let cluckOff = false;
 const CLUCK_OFF = "Eggs-tra help currently unavailable.";              // COPY-PENDING
 /* BIG PLAN V2 (Tony, Nov 2 23:01): every line of the permanent box that is not Cluck's own reply lives here. COPY-PENDING: Tony vets all of it (the no-key
-   note is meant to read like a good fun 404 page). The three starters are app chrome (like .wchip): a tap sends its text through the ask field's pipe (clSend) */
+   note is a calm line now, never a "404": Tony Dec 7). The three starters are app chrome (like .wchip): a tap sends its text through the ask field's pipe (clSend) */
 const CL_COPY = {
   idle: "QUACKK QUACK QUACK. quack.",
   starters: ["What is this asking?", "Which formula fits?", "Check my setup"],
-  nokey: "404: Cluck not found. This one hatched without a duck, so he's off paddling somewhere else. The question is all yours.",
+  nokey: "Cluck can't help on this one yet~",
   done: "Want my steps? Tap the duck chip under your answer.",
 };
 /* B7 (ii) (Tony, Oct 18): ONE decision whether a wrong answer streams Cluck's reply in the background, so it is there when the duck (or

@@ -846,7 +846,7 @@ async function load(code) {
   if (!S || S.code !== code) bridge.barOpen(false);                        // another problem opened: the bar goes back to its strip
   if (!S || S.code !== code) bridge.wishReset();                                  // a new question: Cluck's wish stops
   $("#rpHost")?.remove();                                                  // the last question's repair ladder
-  cancelWait(true);
+  waitLeave();
   S = { code, prob, start: Date.now(), tries: [], hints: [], triesLeft: maxTries(prob), finished: false, selected: null, box: null, wl };
   bridge.qSeen(code);                                                             // B7: the first questions this session get Cluck's prefetch
   root.classList.remove("start");   // leave the start page now: html.start hides main, so figures drawn under it measure 0 wide
@@ -1500,7 +1500,7 @@ function wireMC(q) {
     const send = e.target.closest(".send");
     if (send) { submitMC(); return; }
     const o = e.target.closest(".opt"); if (!o || o.disabled) return;
-    if (waiting() && !all(S.prob)) return;                                   // the 10 s second-try wait: a single MC's options ignore taps
+    if (waiting() && !all(S.prob)) { window.stemToast?.pulse?.(); return; }  // the 10 s second-try wait: a single MC's options ignore taps; the toast pulses once
     if (o.classList.contains("kept")) { keptTap(o); return; }
     if (all(S.prob)) tick(o, S.prob.fix && !o.hasAttribute("data-lock") && markOf(o) ? "x" : "on");   // prove: blank -> tick -> X -> blank
     else select(o.getAttribute("aria-checked") === "true" ? null : o);   // tap the selected choice again: deselect
@@ -1618,9 +1618,12 @@ function nudge(o, cls) {
 /* ---------- the second try costs 10 s (Tony Nov 5; sugar, 2-try items only) ----------
    The first wrong verdict starts S.wait = { until }. The submit is the progress bar: a typed item's #ansGo and a choose-all's #mcGo get a CCW clock sweep (app.css .waiting),
    a single MC's live, un-picked options drain 100% -> 0% in the same neutral tone and ignore taps (aria-disabled + .waiting only: o.disabled means "struck wrong"). Typing / ticking stay allowed.
-   No stored timer: a reload with one try left restarts the 10 s (paintRec); leaving the item cancels it. Telemetry retry_wait {code, item, phase, waited_ms}. */
+   The curfew toast (stemToast.curfew) is the wait's one calm line + countdown bar, read from S.wait each paint.
+   No stored timer: a reload or a return with one try left picks up the saved deadline (expired = ready, no new 10 s);
+   leaving hides the toast; returning re-shows it; the wall clock keeps running. Telemetry retry_wait {code, item, phase, waited_ms}. */
 const WAIT_MS = 10000;
-let waitTimer = 0, waitTick = 0;
+const CURFEW_LINES = ["breathe~ read it once more", "slow down buddy, 10 s", "eyes back on the question~"];
+let waitTimer = 0, waitTick = 0, curfewLine = 0;
 const waiting = () => !!(S && S.wait);
 function waitLive() {
   let e = document.getElementById("waitLive");
@@ -1646,6 +1649,7 @@ function waitPaint() {
     box.classList.add("waiting");
     for (const o of opts()) if (!o.disabled) { o.setAttribute("aria-disabled", "true"); o.dataset.w = "1"; }
   }
+  window.stemToast?.curfewTick?.({ until: S.wait.until, t0: S.wait.t0 });   // the countdown bar reads the one wait, never a timer of its own
 }
 function waitClear() {
   clearTimeout(waitTimer); clearInterval(waitTick); waitTimer = waitTick = 0;
@@ -1654,6 +1658,7 @@ function waitClear() {
     x.removeAttribute("aria-disabled"); delete x.dataset.w;
     if (x.dataset.lbl) { x.setAttribute("aria-label", x.dataset.lbl); delete x.dataset.lbl; }
   });
+  window.stemToast?.curfewHide?.();   // the wait is over (or the item closed): the curfew goes with it
 }
 /* the deadline survives a reload / a discarded tab coming back (same tab only: sessionStorage, one item at a time). Wall-clock: an expired one means ready, not a new 10 s. */
 const WAIT_KEY = "stem-wait";
@@ -1662,17 +1667,25 @@ function waitSaved(code) {
 }
 function waitSave(code, w) { try { sessionStorage.setItem(WAIT_KEY, JSON.stringify({ code, until: w.until, t0: w.t0 })); } catch (e) {} }
 function waitForget(code) { try { if (waitSaved(code)) sessionStorage.removeItem(WAIT_KEY); } catch (e) {} }
+function curfewToast() {
+  const T = window.stemToast;
+  if (!T || !T.curfew || !S || !S.wait) return;
+  T.clear();   // S7: the curfew replaces the snack; a snack shown while it runs waits and comes after
+  T.curfew({ text: CURFEW_LINES[curfewLine++ % CURFEW_LINES.length], at: () => ($("#fb")?.textContent.trim() ? $("#fb") : $("#q")), clear: "#fb, #q .cc-welcome", until: S.wait.until, t0: S.wait.t0 });
+  T.curfewTick?.(S.wait);
+}
 function startWait() {
   if (!S || S.finished || modeOf() !== "sugar" || S.triesLeft !== 1 || maxTries(S.prob) !== 2 || /^(proof|multi)$/.test(S.prob.type)) return;
   const fresh = !S.wait, mine = S;
   if (fresh) {
     const sv = waitSaved(S.code);
-    if (sv && sv.until <= Date.now()) return;                                          // the wait ran out before the reload: ready, no new 10 s
+    if (sv && sv.until <= Date.now()) { if (S.prob.type !== "mc") $("#ansGo").hidden = false; return; }   // the wait ran out before the reload: ready, no new 10 s
     if (sv) S.wait = { until: sv.until, t0: sv.t0 };                                    // this tab's own wait, picked up where it was
     else { S.wait = { until: Date.now() + WAIT_MS, t0: Date.now() }; waitSave(S.code, S.wait); window.stemT?.("retry_wait", { code: S.code, item: S.code, phase: "start", waited_ms: 0 }); }
   }
   clearTimeout(waitTimer); clearInterval(waitTick);
   waitPaint(); if (S.prob.type !== "mc") $("#ansGo").hidden = false;                // the typed Check is the bar: up even though the miss hid it (a reload paints the miss first)
+  curfewToast();
   const red = waitReduced(), say = n => { if (red) waitLive().textContent = `Check unlocks in ${n} s`; };
   say(Math.ceil((S.wait.until - Date.now()) / 1000));
   waitTick = setInterval(() => {
@@ -1687,8 +1700,12 @@ function startWait() {
     window.stemT?.("retry_wait", { code: S.code, item: S.code, phase: "ready", waited_ms: ms });
   }, Math.max(0, S.wait.until - Date.now()));
 }
-function cancelWait(left) {   // the item closed or another opened: the wait stops (left = the student walked away mid-wait)
-  if (left && S && S.wait) window.stemT?.("retry_wait", { code: S.code, item: S.code, phase: "left", waited_ms: Date.now() - S.wait.t0 });
+function waitLeave() {   // the item closed (another opened): hide the toast; the saved wall-clock deadline keeps running (S4)
+  if (S && S.wait) window.stemT?.("retry_wait", { code: S.code, item: S.code, phase: "left", waited_ms: Date.now() - S.wait.t0 });
+  if (S) S.wait = null;
+  waitClear();
+}
+function cancelWait() {   // the item is done for good: the wait stops and its deadline goes
   if (S) { S.wait = null; waitForget(S.code); }
   waitClear();
 }
@@ -2215,7 +2232,7 @@ function paintRec(rec) {
   if (u.done !== "open") finish();
   if (u.done === "correct") feedback({ verdict: "correct" });
   else if (u.x > 0) feedback({ verdict: "wrong", triesLeft: S.triesLeft, hint: u.hint || undefined });
-  if (!S.finished && S.triesLeft === 1) startWait();       // a reload / reopen with one try left: the 10 s starts over (no stored timer, no bypass)
+  if (!S.finished && S.triesLeft === 1) startWait();       // a reload / reopen with one try left: its saved deadline still holds (expired = ready, no new 10 s)
 }
 function repaint(rec) {
   Object.assign(S, { tries: [], hints: [], triesLeft: maxTries(S.prob), finished: false, selected: null });
