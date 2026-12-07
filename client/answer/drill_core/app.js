@@ -1671,7 +1671,7 @@ function curfewToast() {
   const T = window.stemToast;
   if (!T || !T.curfew || !S || !S.wait) return;
   T.clear();   // S7: the curfew replaces the snack; a snack shown while it runs waits and comes after
-  T.curfew({ text: CURFEW_LINES[curfewLine++ % CURFEW_LINES.length], at: () => $("#q"), until: S.wait.until, t0: S.wait.t0 });
+  T.curfew({ text: CURFEW_LINES[curfewLine++ % CURFEW_LINES.length], at: () => ($("#fb")?.textContent.trim() ? $("#fb") : $("#q")), clear: "#fb, #q .cc-welcome", until: S.wait.until, t0: S.wait.t0 });
   T.curfewTick?.(S.wait);
 }
 function startWait() {

@@ -122,7 +122,7 @@
     if (bar && getComputedStyle(bar).position === 'sticky') barB = bar.getBoundingClientRect().bottom;
     var vv = g.visualViewport, foot = vv ? vv.offsetTop + vv.height : innerHeight, bottom = foot - 12;
     var x = Math.round(Math.min(Math.max(gut, b.left), vw - gut - w));
-    var sides = cur.kind === 'curfew' ? (desk() ? ['foot', 'lift'] : ['float']) : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats over the bottom tile row   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it
+    var sides = cur.kind === 'curfew' ? ['under', 'foot', 'lift'] : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats over the bottom tile row   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it   // the curfew (REVEAL-TRAY): under the hint card, else the foot; every side obeys `clear` + the live controls (no float exception); S2 keeps it queued/hidden while the wait runs, never dismissed
     for (var i = 0; i < sides.length; i++) {
       var y = Math.round(sides[i] === 'foot' ? foot - gut - h : sides[i] === 'lift' ? foot - gut - 48 - h : b.bottom + 12);   // lift: above the corner links (privacy, 44px) at the foot
       if (sides[i] === 'float') y = Math.round(foot - 12 - h);          // fixed over the answer tiles (z 50, its X works), under the top bar; no live-control rule: it is the one exception
@@ -133,6 +133,13 @@
       return true;
     }
     return false;
+  }
+  /* the curfew obeys the overlap rule too (REVEAL-TRAY: the hint card lands after a miss): a side with room, else hidden until
+     one appears. Never dismissed: the wait keeps running, and the next tick / reflow shows it again. */
+  function curfewFit() {
+    if (!cur || cur.kind !== 'curfew' || !el || el.classList.contains('out')) return;
+    if (place()) { if (!el.classList.contains('on')) el.classList.add('on'); }
+    else el.classList.remove('on');
   }
   function hold() { if (left) { clearTimeout(timer); left = Math.max(800, left - (Date.now() - since)); } }
   function go() { if (left && cur) arm(left); }
@@ -199,13 +206,13 @@
     void el.offsetWidth; el.classList.add('on'); openAt = Date.now();
     var follow = setInterval(function () {                               // the question may still be laying out under it
       if (cur !== o) { clearInterval(follow); if (mo) mo.disconnect(); return; }
-      if (o.kind === 'curfew') { place(); return; }                     // S2: never auto-hides while the wait runs
+      if (o.kind === 'curfew') { curfewFit(); return; }                  // S2: never auto-hides while the wait runs
       if (!place() || yields()) hide(true);                              // scrolled out of its room, a control came under it, the duck rose or Cluck opened: gone at once (no exit motion beside the answer's: one blink)
     }, 120);
     /* a `clear` box that fills while it shows (the hint card landing after a miss, REVEAL-TRAY Nov 3): re-placed before that frame paints, not at
        the next tick, so it is never drawn on it */
     if (o.clear && g.MutationObserver) {
-      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { place(); return; } if (!place() || yields()) hide(true); });
+      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (!place() || yields()) hide(true); });
       d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
     }
     if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(150, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives 150 ms per character (Tony, Nov 16) of its words (title + sub); the drain bar reads the same --life
@@ -411,12 +418,14 @@
   function noteFollow() { if (nCur && nEl && nEl.classList.contains('on') && !notePlace()) noteHide(); }   // scrolled out of its room: gone
 
   d.addEventListener('visibilitychange', function () { d.hidden ? (hold(), nHold()) : (go(), nGo()); });
-  g.addEventListener('scroll', function () { place(); noteFollow(); }, { passive: true });
-  g.addEventListener('resize', function () { place(); noteFollow(); });
+  function reflow() { if (cur && cur.kind === 'curfew') curfewFit(); else place(); noteFollow(); }
+  g.addEventListener('scroll', reflow, { passive: true });
+  g.addEventListener('resize', reflow);
 
   /* the curfew (app.js startWait): the wait's one calm line + its countdown bar. No close; no tap / outside / scroll dismissal; no auto-hide.
+     It still obeys the overlap rule (`clear` + live controls, REVEAL-TRAY): no side with room = hidden, shown again when one appears.
      The bar is painted from the caller's S.wait on every waitPaint (curfewTick); this component keeps no countdown timer of its own. */
-  function curfew(o) { if (o && o.text) show({ text: o.text, at: o.at, kind: 'curfew', until: o.until, t0: o.t0, float: true }); }
+  function curfew(o) { if (o && o.text) show({ text: o.text, at: o.at, clear: o.clear, kind: 'curfew', until: o.until, t0: o.t0 }); }
   function curfewTick(w) {
     if (!w || typeof w.until !== 'number' || typeof w.t0 !== 'number') return;
     var o = cur && cur.kind === 'curfew' ? cur : null, i;
