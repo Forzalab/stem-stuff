@@ -29,7 +29,7 @@
    The front door (DESIGN-v3 §1, Tony #2-#4): the front bank is the one "/" opens (serve.py's "last" for a new browser); serve.py FRONT
    is the one source, its payload says "front": the bar title (window.stemBank.front). Its bar says only that title, and Next plays the
    noob ramp (shuffle.mjs ramp) until "Shuffle" (the queue above). */
-import { glue, family, twinGate, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON } from "../../pure_logic_modules/shuffle.mjs";
+import { glue, family, twinGate, redoPick, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON } from "../../pure_logic_modules/shuffle.mjs";
 import { isBankId, bareBank } from "../../pure_logic_modules/codes.mjs";
 import { cardTitle } from "../../pure_logic_modules/titles.mjs";
 // == §bank-link ==
@@ -476,6 +476,7 @@ function init() {
     if (!fresh && h && h.c === code) return;                         // a reload, Prev / Next through history: the same showing
     const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
     pending = null;
+    if (e.from && st.seen[e.from]) st.seen[e.from].owe = false;     // a twin stood in for this owed redo (shuffle.mjs redoPick): the debt is paid
     qShow(st, code);
     if (st.then === code) st.then = null;
     st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
@@ -506,12 +507,13 @@ function init() {
     const deads = all().filter(dead), od = deadOpen(st, opener(deads));   // T28 P2: a fresh bank opens with 1-2 dead-easy
     if (od) return { e: { c: od, r: 0, redeem: false } };
     const live = new Set(deck(st));
-    let code = null, redeem = false;
+    let code = null, redeem = false, from = null;
     if (st.then && live.has(st.then) && st.then !== cur) { code = st.then; redeem = !!(st.seen[code] && st.seen[code].owe); }
     else {
-      const p = noob() ? ramp(st, [...live], tierOf, famOf) : qPick(st, [...live], topicOf, famOf);
-      if (!p) return null;
-      code = p.code; redeem = p.redeem;
+      const p0 = noob() ? ramp(st, [...live], tierOf, famOf) : qPick(st, [...live], topicOf, famOf);
+      if (!p0) return null;
+      const p = redoPick(st, p0, deck(st), c => off() && off().get(c), cur);   // SCHEMA.md "Twins": a redo serves an unseen twin, never the same item verbatim
+      code = p.code; redeem = p.redeem; from = p.from;
     }
     const sn = all().find(c => snack(c) && beforeOf(c) === code && !st.seen[c]);   // a snack goes once, before its real's first showing
     if (sn && !(st.seen[code] && st.seen[code].n) && !(window.stemSkipSnack && window.stemSkipSnack())) {
@@ -519,7 +521,7 @@ function init() {
       return { e: { c: (!dead(cur) && deadLead(st, deads, sn)) || sn, r: 0, redeem: false } };
     }
     const again = !!(st.seen[code] && st.seen[code].n);           // any re-showing is a fresh round: never a closed card (rewards never pay twice)
-    return { e: { c: code, r: again && code !== cur ? Math.floor(Date.now() / 1000) : 0, redeem } };
+    return { e: { c: code, r: again && code !== cur ? Math.floor(Date.now() / 1000) : 0, redeem, ...(from ? { from } : {}) } };
   }
   /* the first question of a bank or an upload (app.js openBank, offline.js first()): the queue's pick, but a fresh queue (nothing
      shown or saved yet) starts where the author starts, the first real question of the file */

@@ -1,7 +1,7 @@
 // shuffle.mjs: the seeded shuffle behind MC choices and the question order (docs/design/NAV.md)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL } from "../client/pure_logic_modules/shuffle.mjs";
+import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL, redoPick } from "../client/pure_logic_modules/shuffle.mjs";
 
 const codes = Array.from({ length: 50 }, (_, i) => "CSCI26_Q" + i);
 
@@ -488,3 +488,43 @@ for (const salt of ["fam", "a", "b", "c"]) {
     assert.deepEqual(r.bad, []);
   });
 }
+
+/* SCHEMA.md "Twins": the redo of a family member serves an unseen twin, not the same item verbatim (AC4) */
+test("redoPick: family [T, a, b]; a miss on T redoes as a or b, then least recently seen, never the same code twice", () => {
+  const items = { T: {}, a: { parent_template: "T" }, b: { parent_template: "T" }, X: {} };
+  const itemOf = c => items[c], st = qNew("s"), deck = ["T", "a", "b", "X"];
+  const show = c => { qShow(st, c); return c; };
+  const again = code => ({ code, redeem: true, again: true, why: "miss" });
+  show("T"); qAnswer(st, "T", false);                              // a miss on the template
+  let p = redoPick(st, again("T"), deck, itemOf, "T");
+  assert.ok(p.code === "a" || p.code === "b", "an unseen twin instead of T: " + p.code);
+  assert.equal(p.from, "T", "the twin stands in for T's redo");
+  const first = show(p.code);
+  p = redoPick(st, again("T"), deck, itemOf, first);               // the other twin is still unseen
+  assert.ok(["a", "b"].includes(p.code) && p.code !== first, "the other twin: " + p.code);
+  let cur = show(p.code);
+  for (let i = 0; i < 6; i++) {                                    // all seen: least recently seen, never the same code twice in a row
+    p = redoPick(st, again(cur), deck, itemOf, cur);
+    const oldest = ["T", "a", "b"].filter(c => c !== cur).sort((x, y) => st.seen[x].last - st.seen[y].last)[0];
+    assert.notEqual(p.code, cur, "never the same code twice");
+    assert.equal(p.code, oldest, "least recently seen");
+    cur = show(p.code);
+  }
+  assert.equal(redoPick(st, { code: "X", redeem: true, again: true }, deck, itemOf, "T").code, "X", "a lone item is served as picked");
+  assert.equal(redoPick(st, { code: "T", again: false }, deck, itemOf, null).code, "T", "a fresh pick is left alone");
+});
+test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and the redo rule holds on its items", async () => {
+  const { screenBank } = await import("../client/pure_logic_modules/codes.mjs");
+  const { readFileSync } = await import("node:fs");
+  const doc = JSON.parse(readFileSync(new URL("./fixtures/BANK_TWN1.json", import.meta.url), "utf8")), by = new Map();
+  doc.bank = "BANK_TWN1";
+  const r = screenBank(doc, () => null);
+  for (const p of r.kept) by.set(p.code, p);
+  assert.equal(r.kept.length, 4);
+  assert.deepEqual([...by.values()].map(p => p.twin), [null, "a", "b", null]);
+  assert.equal(by.get("TWN1_T002").twin_topic, "New scenario");
+  const st = qNew("u"), deck = [...by.keys()];
+  qShow(st, "TWN1_T001"); qAnswer(st, "TWN1_T001", false);
+  const p = redoPick(st, { code: "TWN1_T001", redeem: true, again: true }, deck, c => by.get(c), "TWN1_T001");
+  assert.equal(p.code, "TWN1_T002");
+});
