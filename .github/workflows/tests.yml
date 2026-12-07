@@ -325,11 +325,22 @@ jobs:
           fi
           git show "$BASE_SHA:tools/operations/blast-radius.mjs" > "$RUNNER_TEMP/gate/blast-radius.mjs"
           FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --scope | tee -a "$GITHUB_OUTPUT"
+      - id: codemap   # CODEMAP gate (spec v2): a code PR (client/**, server/**/*.py, tools/**) with no CODEMAP.md / codemap/** change is red; only PRs created after the cutoff const in blast-scour.mjs
+        if: steps.gate.outputs.run == 'true'
+        env:
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+        run: |
+          set -euo pipefail
+          # the base ref's copy: a base without the mode (bootstrap PR) skips
+          if ! grep -q -- '--codemap-gate' "$RUNNER_TEMP/gate/blast-scour.mjs"; then echo "::notice::codemap gate is not on the base ref yet: skipped"; exit 0; fi
+          FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --codemap-gate
       - id: scour
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true   # the artifact + the instructions below must still happen; the last step turns this into red
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
