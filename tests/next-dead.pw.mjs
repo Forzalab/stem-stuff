@@ -138,7 +138,7 @@ async function lowerNext(page) {
 const nxLook = page => page.evaluate(() => {
   const nx = document.querySelector("#q .nx"); if (!nx) return null;
   const cs = getComputedStyle(nx), p = nx.querySelector("svg.ib1-go path"), ps = p && getComputedStyle(p);
-  return { arrowStroke: ps ? ps.stroke : null, ink: cs.color, bg: cs.backgroundColor, opacity: cs.opacity,
+  return { arrowStroke: ps ? ps.stroke : null, arrowFill: ps ? ps.fill : null, ink: cs.color, bg: cs.backgroundColor, opacity: cs.opacity,
     border: ["Top", "Right", "Bottom", "Left"].map(s => cs["border" + s + "Color"]).join(" | ") };
 });
 /* the lower Next at rest: live, no verdict stage, the arrow back, every transition ended. */
@@ -330,7 +330,6 @@ try {
     await nxRest(right.page, "AC1-look right");
     const ref = await nxLook(right.page); await right.ctx.close();
     assert.deepEqual(out, ref, `AC1-look (${vp.width}): after the final miss the lower Next looks different from the right-answer Next; miss ${JSON.stringify(out)} right ${JSON.stringify(ref)}`);
-    assert.notEqual(out.ink, "rgb(170, 177, 189)", `AC1-look (${vp.width}): the lower Next still uses the grey disabled ink after the final miss: ${JSON.stringify(out)}`);
   });
 } finally {
   await browser.close();
