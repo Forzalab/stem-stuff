@@ -160,7 +160,7 @@ try {
     await ctx.close();
   });
 
-  await step("MC lockout: reveal is neutral and Next is inert during the disabled verdict", async () => {
+  await step("MC lockout: reveal is neutral and Next keeps the neutral arrow but is live", async () => {
     const { ctx, page } = await open("PROBE_MC1");
     await ctx.addCookies([{ name: "stem-mode", value: "sugar", url: BASE }]);
     await page.reload();
@@ -169,13 +169,21 @@ try {
     await page.click('#q .opt[data-id="b"]'); await page.click("#mcGo");
     await page.waitForSelector("#q .nx.k-bad");
     const key = await look(page, "#q .nx");
-    assert.equal(key.off, true, "Next is disabled during the verdict");
+    assert.equal(key.off, false, "Next is live during the verdict");
     await page.waitForSelector("#q .opt.reveal");
     await page.waitForTimeout(1000);
     const reveal = await page.$eval("#q .opt.reveal", el => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
     assert.deepEqual(reveal, { bg: "rgb(70, 83, 114)", color: "rgb(243, 247, 252)" });
-    assert.equal((await look(page, "#q .nx")).off, true, "Next stays disabled after lockout");
+    const live = await look(page, "#q .nx");
+    assert.equal(live.off, false, "Next stays live after lockout");
+    const pe = await page.$eval("#q .nx", el => getComputedStyle(el).pointerEvents);
+    assert.notEqual(pe, "none", "Next takes pointer events after lockout");
     if (process.env.KEY_SHOTS) await page.screenshot({ path: join(ROOT, ".ref/out/390-key-lockout.png") });
+    const hash0 = await page.evaluate(() => location.hash);
+    await page.locator("#q .nx").click();
+    await page.waitForFunction(h0 => location.hash !== h0 && location.hash.length > 1, hash0, { timeout: 3000 });
+    const hash1 = await page.evaluate(() => location.hash);
+    assert.notEqual(hash1, hash0, "the live Next moves to another item");
     await ctx.close();
   });
 
