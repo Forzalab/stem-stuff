@@ -105,6 +105,7 @@ try {
     for (const id of ["b", "c"]) { assert.match(r[id].cls, /\bwrong\b/); assert.doesNotMatch(r[id].cls, /\bright\b/); assert.match(r[id].badge, /i-x$/); }
     await S.page.waitForFunction(() => window.__drill.state.finished, null, { timeout: 5000 });   // the lockout verdict is complete: rewardTry paid in that same pass (a reveal pays 0)
     assert.equal(await xp(S.page), x1, "the revealed pick pays 0 XP");
+    await S.page.waitForFunction(() => /right answer: one/i.test(document.querySelector("#sr")?.textContent || ""), null, { timeout: 5000 });   // say() (app.js) blanks #sr then writes 30 ms later
     assert.match(await S.page.textContent("#sr"), /right answer: one/i);
     assert.equal(await S.page.$$eval(".nod, .rw-nod", e => e.length), 0, "a reveal is not a right answer: no calm nod");
   });
