@@ -193,7 +193,7 @@ function keyVerdict(b, v, src) {
   if (fs) { const k = keyAngle(src || b); if (k != null) { a = k; spinning = true; } else if (src && typeof src._kA === "number") { a = src._kA; spinning = true; } }
   clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-wait", "k-ok", "k-bad", "k-exit");
-  if (v === "bad") b.disabled = true;
+  if (v === "bad" && !b.classList.contains("nx")) b.disabled = true;   // T17b-1: the .nx is a nav key, not the retry Check: a finished item has no next edit to re-arm it
   const swap = () => { if (!KEY_CSS_D) { b.classList.add("k-swap"); clearTimeout(b._kSpin); b._kSpin = setTimeout(() => b.classList.remove("k-swap"), 220); } };
   /* grading is removed one task after feedback(): stage after it, so the busy rules never fight the verdict */
   setTimeout(() => {
@@ -2392,7 +2392,7 @@ function cueNext() {
   send.after(nx);
   const last = S && S.tries.at(-1), v = last && (last.v === "correct" ? "ok" : last.v === "wrong" || last.v === "locked" ? "bad" : "");
   if (v) {
-    if (painting) { if (v === "bad") { nx.classList.add("k-wait"); nx.disabled = true; } }
+    if (painting) { if (v === "bad") nx.classList.add("k-wait"); }   // restored: the same neutral arrow, still a live Next (T17b-1)
     else {
       /* the Next takes the Check's slot mid-spin: paint it as the frozen spinner once, so its d / rotate transition starts from there (seamless) */
       const ka = keyAngle(send), a = ka != null ? ka : (typeof send._kA === "number" ? send._kA : 0), s = keySvg(nx);
