@@ -53,8 +53,8 @@
   }
 
   function number() {
-    var a = D.querySelector("#qlist [aria-current] .qn");
-    if (a && a.textContent.trim()) return a.textContent.trim();
+    var r = D.querySelector("#qlist [aria-current]"), a = r && (r.getAttribute("data-n") || (r.querySelector(".qn") || {}).textContent);   // a twin leaf (a / b / c) carries its family's number in data-n
+    if (a && a.trim()) return a.trim();
     var c = ((D.getElementById("pcode") || {}).textContent || "").match(/(\d+)\D*$/);
     return c ? String(+c[1]) : "1";
   }

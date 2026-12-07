@@ -30,7 +30,7 @@ Non-goals: no DOM, no fetch except incident.mjs (/health, /log/incident); no UI 
 | `client/pure_logic_modules/titles.mjs` | isSlugTitle / cardTitle: is a problem title human or a slug (also read by schema-check.mjs). | a slug shown as a title; the title rule |
 | `client/pure_logic_modules/redo.mjs` | What happens after a miss on an item with a ladder. | redo rules |
 | `client/pure_logic_modules/sheet.mjs` | Pure maths of Cluck's phone sheet. | sheet drag |
-| `client/pure_logic_modules/shuffle.mjs` | Seeded shuffle, queue pick, mock list. | question order |
+| `client/pure_logic_modules/shuffle.mjs` | Seeded shuffle, queue pick, mock list, twin redo (redoPick), twin tree list (listTree). | question order |
 | `client/pure_logic_modules/slips.mjs` | JS twin of slips.py: slip matching on device. | slip hints on device |
 | `client/pure_logic_modules/speak.mjs` | Cluck text as words for voiceover. | voiceover |
 | `client/pure_logic_modules/steps.mjs` | Renumber step badges, pipe tables. | step badges |

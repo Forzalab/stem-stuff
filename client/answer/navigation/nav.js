@@ -29,7 +29,7 @@
    The front door (DESIGN-v3 §1, Tony #2-#4): the front bank is the one "/" opens (serve.py's "last" for a new browser); serve.py FRONT
    is the one source, its payload says "front": the bar title (window.stemBank.front). Its bar says only that title, and Next plays the
    noob ramp (shuffle.mjs ramp) until "Shuffle" (the queue above). */
-import { glue, family, twinGate, redoPick, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON } from "../../pure_logic_modules/shuffle.mjs";
+import { listTree, glue, family, twinGate, redoPick, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON } from "../../pure_logic_modules/shuffle.mjs";
 import { isBankId, bareBank } from "../../pure_logic_modules/codes.mjs";
 import { cardTitle } from "../../pure_logic_modules/titles.mjs";
 // == §bank-link ==
@@ -423,6 +423,7 @@ function init() {
   const off = () => bank() || window.stemOffline;                    // the live list: get(c), codes()
   const rd = () => window.stemRedo || null;                          // a Redeem showing's own grading namespace (app.js)
   let codes = [], cur = null;
+  const fold = new Map(), seenCur = new Set();                     // the tree list: root / kind key -> open (a root starts closed, a kind open)
   function mark(c) {                                                 // this browser's record first, else the bank's server mark
     const s = window.stemOffline, rec = s && s.doneGet ? s.doneGet(c) : null, b = bank();
     const m = rec || (b ? b.mark(c) : null);
@@ -562,11 +563,32 @@ function init() {
     if (focused === prev || focused === next) {                      // never leave focus on a disabled arrow
       if (focused.disabled) (focused === prev ? next : prev).disabled ? btn.focus() : (focused === prev ? next : prev).focus();
     }
-    /* one row = its number + one label, the whole title (owner, Oct 6) */
-    list.innerHTML = codes.map((c, k) => {
-      const t = titleOf(o.get(c)) || c, m = marks(mark(c));
-      return `<li><a href="#${esc(c)}" title="${esc(t)}" aria-label="${k + 1}. ${esc(t)}.${m.say}"${m.gone ? ' class="gone"' : ""}${c === cur ? ' aria-current="true"' : ""}>` +
-        `<span class="qn" aria-hidden="true">${k + 1}</span><span class="qt" aria-hidden="true">${esc(t)}</span>${m.html}</a></li>`;
+    /* one row = its number + one label, the whole title (owner, Oct 6). Twin families (SCHEMA.md "Twins", shuffle.mjs listTree) are a tree:
+       the root keeps today's row (its number + title) behind a chevron that opens its SEEN twins (a / b / c, the mark at the right);
+       a bank without twins is today's flat list, row for row */
+    const row = (c, n, lead, mk = marks(mark(c)), extra = "") => {
+      const t = titleOf(o.get(c)) || c;
+      return `<a href="#${esc(c)}" title="${esc(t)}" aria-label="${lead === n ? n : n + lead}. ${esc(t)}.${mk.say}"${mk.gone ? ' class="gone"' : ""}${c === cur ? ' aria-current="true"' : ""}${extra}>` +
+        `<span class="qn${lead === n ? "" : " qa"}" aria-hidden="true">${lead}</span><span class="qt" aria-hidden="true">${esc(t)}</span>${mk.html}</a>`;
+    };
+    const chev = (key, on, what) => `<button type="button" class="qchev" data-k="${esc(key)}" aria-expanded="${on}" aria-label="${esc(what)}"><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg></button>`;
+    const tree = listTree(codes, c => o.get(c), st.seen);
+    const famRows = tree.filter(e => e.fam);
+    if (famRows.length && !seenCur.has(cur)) { seenCur.clear(); seenCur.add(cur); const f = famRows.find(e => e.fam.all.includes(cur)); if (f) fold.set(f.c, true); }   // the family holding the item on screen opens, once per item (a later collapse stays)
+    list.classList.toggle("qtree", famRows.length > 0);
+    list.innerHTML = tree.map((e, k) => {
+      const n = k + 1;
+      if (!e.fam) return `<li>${row(e.c, n, n)}</li>`;
+      const on = !!fold.get(e.c);
+      const latest = e.fam.all.filter(c => { const r = mark(c); return r && (r.x || r.done !== "open"); })                    // the root mark = the latest attempt's result (tries rules: mark())
+        .sort((a, b) => ((st.seen[a] || {}).last ?? -1) - ((st.seen[b] || {}).last ?? -1)).pop();
+      const rm = latest ? { ...marks(mark(latest)), gone: false } : { html: "", gone: false, say: "" };          // a family is never crossed out: it still has members to try
+      const leaf = g => `<li>${row(g.c, n, g.letter, undefined, ` data-n="${n}"`)}</li>`;
+      const kids = e.fam.kinds
+        ? e.fam.kinds.map(g => { const key = e.c + "|" + g.topic, open = fold.get(key) !== false;
+            return `<li class="qkind${open ? " open" : ""}"><div class="qkn">${chev(key, open, g.topic)}<span class="qkt">${esc(g.topic)}</span></div><ul class="qkids"${open ? "" : " hidden"}>${g.kids.map(leaf).join("")}</ul></li>`; }).join("")
+        : e.fam.kids.map(leaf).join("");
+      return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${chev(e.c, on, "Attempts of question " + n)}${row(e.c, n, n, rm)}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
     }).join("");
   }
 
@@ -582,7 +604,7 @@ function init() {
     return { html, gone: rec.done !== "open", say };
   }
 
-  const rows = () => [...list.querySelectorAll("a")];
+  const rows = () => [...list.querySelectorAll("a")].filter(a => !a.closest("ul[hidden]"));   // a folded family's rows are out of the arrow walk
   function open() {
     if (!panel.hidden) return;
     panel.hidden = false;
@@ -680,7 +702,15 @@ function init() {
     }
     go(1);
   }
-  list.addEventListener("click", e => { if (e.target.closest("a")) close(true); });   // the link itself navigates (#CODE)
+  list.addEventListener("click", e => {
+    const b = e.target.closest(".qchev");
+    if (b) {                                                         // a chevron folds its node in place (no re-render: scroll and focus stay)
+      const li = b.closest("li"), on = b.getAttribute("aria-expanded") !== "true";
+      fold.set(b.dataset.k, on); b.setAttribute("aria-expanded", String(on)); li.classList.toggle("open", on); li.querySelector(":scope > ul").hidden = !on;
+      return;
+    }
+    if (e.target.closest("a")) close(true);
+  });   // the link itself navigates (#CODE)
   panel.addEventListener("keydown", e => {
     const r = rows(), i = r.indexOf(document.activeElement);
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: r.length - 1 }[e.key];

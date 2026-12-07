@@ -122,6 +122,32 @@ export function redoPick(st, p, deck, itemOf, cur = null) {
   const code = unseen.length ? unseen[0] : cand.map((c, i) => [c, i]).sort((a, b) => last(a[0]) - last(b[0]) || a[1] - b[1])[0][0];
   return code === p.code ? p : { ...p, code, from: p.code, again: !!(S(code) && S(code).n), why: "twin" };
 }
+/* SCHEMA.md "Twins", the tree list (nav.js). codes = the list's codes in file order; itemOf(c) = the bank item; seen = st.seen.
+   -> [{ c }] a plain row, or [{ c, fam: { kids, kinds, all } }] a family root (the template + its SEEN twins; unseen twins have NO row):
+   kids = [{ c, letter }] the seen twins in file order (letter = a / b / c by the twin's place among ALL the template's twins in file order),
+   kinds = null (fewer than 2 kinds seen: leaves sit straight under the root) or [{ topic, kids }] by `twin` kind, in first-seen order;
+   all = root + seen twins, file order (for the root mark). A twin whose template is not in codes stays a plain row. Nothing here counts
+   or names an unseen twin. */
+export function listTree(codes, itemOf, seen = {}) {
+  const has = new Set(codes), twinsOf = new Map(), isKid = c => { const p = itemOf(c) || {}; return !!p.parent_template && has.has(p.parent_template); };
+  for (const c of codes) if (isKid(c)) { const t = itemOf(c).parent_template; twinsOf.set(t, [...(twinsOf.get(t) || []), c]); }
+  const out = [];
+  for (const c of codes) {
+    if (isKid(c)) continue;
+    const tw = twinsOf.get(c);
+    if (!tw) { out.push({ c }); continue; }
+    const kids = tw.map((k, i) => ({ c: k, letter: "abc"[i] || "?" })).filter(k => seen[k.c] && seen[k.c].n > 0);
+    const kinds = [];
+    for (const k of kids) {
+      const p = itemOf(k.c), key = p.twin || "";
+      let g = kinds.find(x => x.key === key);
+      if (!g) { g = { key, topic: p.twin_topic || "", kids: [] }; kinds.push(g); }
+      g.kids.push(k);
+    }
+    out.push({ c, fam: kids.length ? { kids, kinds: kinds.length > 1 ? kinds.map(({ topic, kids }) => ({ topic, kids })) : null, all: [c, ...kids.map(k => k.c)] } : null });
+  }
+  return out;
+}
 /* a showing starts: the slot moves on; its first pick is still to come. redeem = it came back owing a miss (D60/D61 data flag). */
 export function qShow(st, code) {
   st.pos += 1;

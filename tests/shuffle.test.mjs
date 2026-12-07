@@ -1,7 +1,7 @@
 // shuffle.mjs: the seeded shuffle behind MC choices and the question order (docs/design/NAV.md)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL, redoPick } from "../client/pure_logic_modules/shuffle.mjs";
+import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL, redoPick, listTree } from "../client/pure_logic_modules/shuffle.mjs";
 
 const codes = Array.from({ length: 50 }, (_, i) => "CSCI26_Q" + i);
 
@@ -527,4 +527,19 @@ test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and t
   qShow(st, "TWN1_T001"); qAnswer(st, "TWN1_T001", false);
   const p = redoPick(st, { code: "TWN1_T001", redeem: true, again: true }, deck, c => by.get(c), "TWN1_T001");
   assert.equal(p.code, "TWN1_T002");
+});
+
+test("listTree: seen twins only, kind nodes need 2 seen kinds, a bank without twins stays flat", () => {
+  const items = new Map([["T", {}], ["A1", { twin: "a", parent_template: "T", twin_topic: "New scenario" }], ["A2", { twin: "a", parent_template: "T", twin_topic: "New scenario" }],
+    ["B1", { twin: "b", parent_template: "T", twin_topic: "Twisted" }], ["L", {}], ["O", { twin: "a", parent_template: "GONE" }]]);
+  const of = c => items.get(c), codes = [...items.keys()], seen = s => Object.fromEntries(s.map(c => [c, { n: 1, last: 1 }]));
+  assert.deepEqual(listTree(["X", "Y"], () => ({}), {}), [{ c: "X" }, { c: "Y" }]);                       // no twins: flat, as today
+  const none = listTree(codes, of, {});
+  assert.deepEqual(none.map(e => e.c), ["T", "L", "O"]);                                                  // unseen twins have no row; a twin without its template stays a row
+  assert.equal(none[0].fam, null);                                                                         // nothing seen: no chevron, no count
+  const one = listTree(codes, of, seen(["T", "B1"]))[0].fam;
+  assert.deepEqual(one.kids, [{ c: "B1", letter: "c" }]); assert.equal(one.kinds, null);                  // letter = place among all twins in file order; one kind: no kind node
+  const two = listTree(codes, of, seen(["T", "A2", "B1"]))[0].fam;
+  assert.deepEqual(two.kinds.map(k => k.topic), ["New scenario", "Twisted"]);
+  assert.deepEqual(two.all, ["T", "A2", "B1"]);
 });
