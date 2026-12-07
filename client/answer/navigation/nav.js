@@ -423,6 +423,8 @@ function init() {
   const off = () => bank() || window.stemOffline;                    // the live list: get(c), codes()
   const rd = () => window.stemRedo || null;                          // a Redeem showing's own grading namespace (app.js)
   let codes = [], cur = null;
+  /* TEMP tree-variant picker: remove after Tony picks */
+  { const tv = new URLSearchParams(location.search).get("tv"); list.dataset.tv = /^[1-5]$/.test(tv || "") ? tv : "1"; }
   const fold = new Map(), seenCur = new Set();                     // the tree list: root / kind key -> open (a root starts closed, a kind open)
   function mark(c) {                                                 // this browser's record first, else the bank's server mark
     const s = window.stemOffline, rec = s && s.doneGet ? s.doneGet(c) : null, b = bank();
@@ -610,7 +612,7 @@ function init() {
     panel.hidden = false;
     btn.setAttribute("aria-expanded", "true");
     showList(true);
-    const a = list.querySelector("[aria-current]") || rows()[0];
+    const a = rows().find(r => r.hasAttribute("aria-current")) || rows()[0];   // the current row, if it is not folded away inside a hidden family
     if (!a) return;
     panel.scrollTop = Math.max(0, a.offsetTop - (panel.clientHeight - a.offsetHeight) / 2);
     a.focus({ preventScroll: true });
