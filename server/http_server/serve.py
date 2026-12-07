@@ -252,7 +252,7 @@ def _read(path):
 
 
 _gaps = {}                                   # bank path -> its valid "burst_gap_s" (SCHEMA.md) or None
-_profiles = {}                               # bank path -> its "profile" (SCHEMA.md: subject, audience, skill_domains, kits) or None
+_profiles = {}                               # bank path -> its "profile" (SCHEMA.md: subject, audience, format, skill_domains, kits) or None
 _versions = {}                               # bank path -> its "v" (1 or yyyymmdd), 1 when absent
 
 # ---------------- bank versions (SCHEMA.md Version table; docs/design/HANDOFF-slips-v2.md rule 8) ----------------
