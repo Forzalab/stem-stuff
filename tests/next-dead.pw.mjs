@@ -18,7 +18,8 @@ try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_m
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 import { createServer } from "node:net";
 import { serverUp } from "./lib/boot.mjs";   // CI-ARCH B3: a dead serve.py fails at once, with its URL
-import { onEvent } from "./lib/wait.mjs";   // CI-ARCH D1: arm the app event before the action, await it after
+import { onEvent, settled as waitSettled } from "./lib/wait.mjs";   // CI-ARCH D1: arm the app event before the action, await it after
+import { skipRetryWait } from "./lib/clock.mjs";   // the 10 s second try: jump the page clock, never sleep
 /* run-all.sh hands .pw scripts a base URL; this one starts its own server, so a number is the port, anything else a free one */
 const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const PORT = /^\d+$/.test(process.argv[2] || "") ? +process.argv[2] : await freePort(), BASE = `http://localhost:${PORT}`;
@@ -38,6 +39,12 @@ const mixFile = { name: "MIX.json", mimeType: "application/json", buffer: Buffer
 /* a fine upload (codes CODE_RE takes), the bear bank's shape */
 const FINE = ["CSCI26_BAA", "CSCI26_BAB", "CSCI26_BAC", "CSCI26_BAD"].map((c, i) => num(c, "2", `Fine ${i + 1}: 1 + 1`));
 const fineFile = { name: "FINE.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ v: 20261022, problems: FINE })) };
+/* AC1-AC4: a 4-choice MC bank (SCHEMA.md "One problem"), 2 tries each; wrong picks b/c, right a. The lower Next is #q .nx. */
+const MCODES = ["NXA", "NXB", "NXC"].map(s => "CSCI26_" + s);
+const MC4 = [{ id: "a", md: "8" }, { id: "b", md: "9" }, { id: "c", md: "11" }, { id: "d", md: "13" }];
+writeFileSync(join(BANKS, "BANK_MCNX.json"), JSON.stringify({ v: 20261022, problems: MCODES.map((code, i) => ({ code, title: `Even number ${i + 1}`, type: "mc", shuffle: false,
+  body: [{ type: "text", md: `Which number is even? Item ${i + 1}.` }], choices: MC4, correct: "a",
+  wrong: ["b", "c", "d"].map(choice => ({ choice, error: "misread", hint: "QUACK. Which number can be split into two equal piles?" })) })) }));
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
@@ -90,6 +97,60 @@ async function ctxFor(browser, vp) {
 async function upload(page, file) {
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles(file);
+}
+/* AC1-AC4 helpers: the v7 MC page, a pick + Check, the 10 s wait, and the lower Next's centre. */
+async function mcPage(browser, vp) {
+  const ctx = await ctxFor(browser, vp);
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-jev", "0"); } catch { /* blocked */ } });
+  const page = await ctx.newPage(); await page.clock.install();
+  await page.goto(`${BASE}/?ui=v7#BANK_MCNX`); await opened(page, MCODES[0]);
+  return { ctx, page };
+}
+async function mcPick(page, id) {
+  await page.click(`#q .opt[data-id="${id}"]`);
+  await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.disabled && !b.classList.contains("waiting"); }, null, { timeout: 3000 });
+  await page.click("#mcGo");
+}
+async function mcWrongOnce(page, id) {
+  await mcPick(page, id); await page.waitForSelector(`#q .opt.wrong[data-id="${id}"]`, { timeout: 3000 });
+  await page.waitForFunction(() => !!window.__drill?.state?.wait, null, { timeout: 3000 });
+  await skipRetryWait(page);
+  await page.waitForFunction(() => document.querySelectorAll("#q .opt:not(.wrong):not([aria-disabled])").length > 0, null, { timeout: 3000 });
+}
+/* the ACs' "visible under the choices, enabled, right answer shown" gate, within 3 s; a miss names what the page showed */
+async function nextReady(page, ac) {
+  const ok = await page.waitForFunction(() => {
+    const nx = document.querySelector("#q .nx"), ch = document.querySelector("#q .choices"); if (!nx || !ch) return false;
+    const r = nx.getBoundingClientRect(), c = ch.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top >= c.bottom - 2 && !!document.querySelector("#q .opt.right") && !nx.disabled;
+  }, null, { timeout: 3000 }).then(() => true).catch(() => false);
+  if (ok) return;
+  const s = await page.evaluate(() => { const nx = document.querySelector("#q .nx"), ch = document.querySelector("#q .choices"), r = nx && nx.getBoundingClientRect(), c = ch && ch.getBoundingClientRect();
+    return { right: !!document.querySelector("#q .opt.right"), nx: !!nx, disabled: nx ? nx.disabled : null, pointerEvents: nx ? getComputedStyle(nx).pointerEvents : "", below: !!(r && c && r.top >= c.bottom - 2) }; });
+  assert.fail(`${ac}: the lower Next is not enabled under the choices (with the right answer shown) within 3 s: ${JSON.stringify(s)}`);
+}
+async function lowerNext(page) {
+  const nx = page.locator("#q .nx"); await nx.scrollIntoViewIfNeeded(); const b = await nx.boundingBox();
+  assert.ok(b && b.width > 0 && b.height > 0, "the lower Next has no box");
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+/* AC1-look: the lower Next's computed look, exactly the values the owner's rule pins. */
+const nxLook = page => page.evaluate(() => {
+  const nx = document.querySelector("#q .nx"); if (!nx) return null;
+  const cs = getComputedStyle(nx), p = nx.querySelector("svg.ib1-go path"), ps = p && getComputedStyle(p);
+  return { arrowStroke: ps ? ps.stroke : null, arrowFill: ps ? ps.fill : null, ink: cs.color, bg: cs.backgroundColor, opacity: cs.opacity,
+    border: ["Top", "Right", "Bottom", "Left"].map(s => cs["border" + s + "Color"]).join(" | ") };
+});
+/* the lower Next at rest: live, no verdict stage, the arrow back, every transition ended. */
+async function nxRest(page, ac) {
+  const ok = await page.waitForFunction(() => {
+    const n = document.querySelector("#q .nx"); if (!n || n.disabled) return false;
+    const p = n.querySelector("svg.ib1-go path");
+    return !n.classList.contains("k-ok") && !n.classList.contains("k-bad")
+      && (!p || /M\s*5\s+12/.test(String(getComputedStyle(p).d || p.getAttribute("d") || "")));
+  }, null, { timeout: 3000 }).then(() => true).catch(() => false);
+  assert.ok(ok, `${ac}: the lower Next did not come to rest (live, arrow back, no verdict class) within 3 s`);
+  await waitSettled(page, "#q .nx", { timeout: 3000 });
 }
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
@@ -209,6 +270,66 @@ try {
     assert.ok(d < 1, `Next slid ${d}px under the finger on pointerdown`);
     assert.notEqual(await pcode(page), from, "the tap did not move to another question");
     await ctx.close();
+  });
+
+  /* AC1 (393 v7): two wrong picks finish the item; the lower Next under the choices is enabled, with the right answer shown, and a pointer reaches it, within 3 s. */
+  await step("393: AC1 MC out of tries: the lower Next is under the choices, enabled within 3 s, a pointer reaches it", async () => {
+    const { ctx, page } = await mcPage(browser, { width: 393, height: 852 });
+    await mcWrongOnce(page, "b"); await mcPick(page, "c");
+    await nextReady(page, "AC1");
+    const { x, y } = await lowerNext(page);
+    const hit = await page.evaluate(([x, y]) => { const nx = document.querySelector("#q .nx"), e = document.elementFromPoint(x, y); return !!e && (e === nx || nx.contains(e)); }, [x, y]);
+    assert.ok(hit, "AC1: a pointer at the lower Next's centre does not reach it");
+    await ctx.close();
+  });
+  /* AC2 (393 v7): one real mouse click on that lower Next shows another item code of the same bank within 3 s. */
+  await step("393: AC2 MC out of tries: one real click on the lower Next shows another item code within 3 s", async () => {
+    const { ctx, page } = await mcPage(browser, { width: 393, height: 852 });
+    await mcWrongOnce(page, "b"); await mcPick(page, "c"); await page.waitForSelector("#q .nx", { timeout: 3000 });
+    const before = await page.evaluate(() => ({ hash: location.hash, code: document.querySelector("#pcode")?.textContent || "" }));
+    const { x, y } = await lowerNext(page); await page.mouse.click(x, y);
+    const moved = await page.waitForFunction(b => location.hash !== b.hash && (document.querySelector("#pcode")?.textContent || "") !== b.code, before, { timeout: 3000 }).then(() => true).catch(() => false);
+    const after = await page.evaluate(() => ({ hash: location.hash, code: document.querySelector("#pcode")?.textContent || "" }));
+    assert.ok(moved, `AC2: the lower Next did not move (hash ${before.hash || "-"} -> ${after.hash || "-"}, shown ${before.code} -> ${after.code})`);
+    assert.match(after.hash, /^#CSCI26_NX[ABC]$/, "AC2: the hash is not another item code of the bank: " + after.hash);
+    await ctx.close();
+  });
+  /* AC3 (1280 v7): the same finish, enabled lower Next and a real click -> another item code within 3 s. */
+  await step("1280: AC3 MC out of tries: the lower Next is enabled under the choices and a real click moves within 3 s", async () => {
+    const { ctx, page } = await mcPage(browser, { width: 1280, height: 800 });
+    await mcWrongOnce(page, "b"); await mcPick(page, "c");
+    await nextReady(page, "AC3");
+    const before = await page.evaluate(() => ({ hash: location.hash, code: document.querySelector("#pcode")?.textContent || "" }));
+    const { x, y } = await lowerNext(page); await page.mouse.click(x, y);
+    const moved = await page.waitForFunction(b => location.hash !== b.hash && (document.querySelector("#pcode")?.textContent || "") !== b.code, before, { timeout: 3000 }).then(() => true).catch(() => false);
+    assert.ok(moved, `AC3: the lower Next did not move (shown ${before.code})`);
+    assert.match(await page.evaluate(() => location.hash), /^#CSCI26_NX[ABC]$/, "AC3: the hash is not another item code of the bank");
+    await ctx.close();
+  });
+  /* AC4 (393 v7) control, passes today: one wrong, then the right choice; the lower Next moves. */
+  await step("393: AC4 control MC wrong then right: the lower Next moves to another question", async () => {
+    const { ctx, page } = await mcPage(browser, { width: 393, height: 852 });
+    await mcWrongOnce(page, "b"); await mcPick(page, "a"); await page.waitForSelector("#q .nx", { timeout: 3000 });
+    const ok = await page.waitForFunction(() => { const n = document.querySelector("#q .nx"); return !!n && !n.disabled; }, null, { timeout: 3000 }).then(() => true).catch(() => false);
+    assert.ok(ok, "AC4 (control): the lower Next after a right answer is not enabled within 3 s");
+    const before = await page.evaluate(() => ({ hash: location.hash, code: document.querySelector("#pcode")?.textContent || "" }));
+    const { x, y } = await lowerNext(page); await page.mouse.click(x, y);
+    const moved = await page.waitForFunction(b => location.hash !== b.hash && (document.querySelector("#pcode")?.textContent || "") !== b.code, before, { timeout: 3000 }).then(() => true).catch(() => false);
+    assert.ok(moved, "AC4 (control): the lower Next after a right answer did not move");
+    await ctx.close();
+  });
+
+  /* AC1-look (v7): after the final miss the lower Next must look exactly like the Next after a right answer on the same item. */
+  for (const vp of [{ width: 393, height: 852 }, { width: 1280, height: 800 }]) await step(`${vp.width}: AC1-look MC out of tries: the lower Next looks the same as after a right answer`, async () => {
+    const miss = await mcPage(browser, vp);
+    await mcWrongOnce(miss.page, "b"); await mcPick(miss.page, "c");
+    await nextReady(miss.page, "AC1-look"); await nxRest(miss.page, "AC1-look");
+    const out = await nxLook(miss.page); await miss.ctx.close();
+    const right = await mcPage(browser, vp);
+    await mcPick(right.page, "a"); await right.page.waitForSelector("#q .nx", { timeout: 3000 });
+    await nxRest(right.page, "AC1-look right");
+    const ref = await nxLook(right.page); await right.ctx.close();
+    assert.deepEqual(out, ref, `AC1-look (${vp.width}): after the final miss the lower Next looks different from the right-answer Next; miss ${JSON.stringify(out)} right ${JSON.stringify(ref)}`);
   });
 } finally {
   await browser.close();
