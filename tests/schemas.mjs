@@ -38,6 +38,7 @@ function ladderFaults(where, steps) {
 }
 export function repairFaults(doc, { need = false } = {}) {
   const ps = doc.problems ?? [], by = new Map(ps.map(p => [p.code, p])), out = [], kids = new Set();
+  const fam = doc.v >= 20261207;   // SCHEMA.md "Twins": a family is a template + up to 3 twins; no repair needed, the family cap + topics are bankcheck B-TWIN's
   const welcome = ps.filter(p => p.welcome);
   if (welcome.length > 1) out.push(`welcome on ${welcome.length} items (${welcome.map(p => p.code).join(", ")}), at most one`);
   if (need && welcome.length !== 1) out.push(`needs exactly one welcome item, has ${welcome.length}`);
@@ -52,9 +53,9 @@ export function repairFaults(doc, { need = false } = {}) {
     if (p.parent_template === undefined) out.push(`${p.code}: ${p.twin} twin needs parent_template`);
     else if (!t) out.push(`${p.code}: parent_template ${p.parent_template} is not in the bank`);
     else if (t.twin) out.push(`${p.code}: parent_template ${t.code} is itself a twin`);
-    else if (!t.repair) out.push(`${p.code}: parent_template ${t.code} has no repair`);
+    else if (!t.repair && !fam) out.push(`${p.code}: parent_template ${t.code} has no repair`);
     const k = `${p.parent_template} ${p.twin}`;
-    if (kids.has(k)) out.push(`${p.code}: a second ${p.twin} twin of ${p.parent_template}`);
+    if (kids.has(k) && !fam) out.push(`${p.code}: a second ${p.twin} twin of ${p.parent_template}`);
     kids.add(k);
   }
   return out;

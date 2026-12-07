@@ -75,6 +75,11 @@ Server line: none. The server passes `ask` through `public()` and does not check
 ## B-TICK
 From v 20261118 (same gate as B-ASK). FAIL when `ask` or a body text block (code fences skipped) has a sentence that starts with a tick instruction: tick / untick / tap a row / check all|each|every|the box / select|choose|pick|mark all|each|every. Why (Tony Nov 17): the grey `how` line under the question already says how to answer; a second meta sentence repeats it. The noun ("per-tick labels") passes: only a sentence start counts. Fix: delete the sentence; put a bank-specific rule in `how`.
 
+## B-TWIN
+From v 20261207 (SCHEMA.md "Twins"). FAIL when a problem has no `twin` key, a template has more than 3 twins, a `parent_template` is not in the bank (or is itself a twin), a twin has no `twin_topic` (1 to 40 chars) or twins of one kind in one family differ in it, or two mc items with 3+ choices each, not linked as twins, have the same correct-choice text (trimmed, case-insensitive). Items with fewer than 3 choices are not scanned by the last rule.
+Fix: add `"twin": null` to plain items; link duplicates with `twin` + `parent_template` + `twin_topic` (never delete); rewrite one of two same-key items.
+Server line: none (checker-only). Rank: after B-TICK.
+
 ## B-DUP
 Class: SPEC (a warning across files). Meaning: one code appears twice in a file with different content (FAIL), or in two files
 with different content (WARN; the first file in server order wins: problems.json, then banks A-Z).
