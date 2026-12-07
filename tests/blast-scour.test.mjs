@@ -1,0 +1,157 @@
+// Smoke / sanity for the BLAST-SCOUR v2 pieces (tools/operations/blast-scour.mjs): model ladder, chunking, bank summary,
+// need-file extraction, codemap gate cutoff. Fake fetch only: no network, no paid API (directive 23: smoke + sanity).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk } from "../tools/operations/blast-scour.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
+const okClaude = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text }] }) });
+const bad = (status) => ({ ok: false, status, text: async () => "nope" });
+const ANSWER = JSON.stringify({ need_files: [], items: [] });
+// fake fetch: handlers by host; `clock.t` advances by `takes[host]` ms per call
+function rig(handlers, takes = {}) {
+  const clock = { t: 0 }, calls = [];
+  const fetchFn = async (url, opts) => {
+    const host = new URL(url).host; calls.push({ host, body: JSON.parse(opts.body), headers: opts.headers });
+    clock.t += takes[host] || 100;
+    const h = handlers[host]; const r = typeof h === "function" ? h(calls.length) : h;
+    if (r instanceof Error) throw r; return r;
+  };
+  return { clock, calls, fetchFn };
+}
+const KEYS = { OPENCODE_API_KEY: "k1", OPENROUTER_API_KEY: "k2", ANTHROPIC_API_KEY: "k3" };
+
+test("ladder: opencode flash answers first, with the session header and a log-able rung", async () => {
+  const r = rig({ "opencode.ai": okChat(ANSWER) });
+  const out = await makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([{ role: "user", content: "x" }]);
+  assert.equal(out.rung, "opencode-dsf");
+  assert.equal(r.calls[0].headers["x-opencode-session"], "blast-scour");
+  assert.equal(r.calls[0].body.model, "deepseek-v4.1-flash");
+});
+
+test("ladder: flash fails -> glm -> openrouter; all fail = allFailed", async () => {
+  let r = rig({ "opencode.ai": (n) => (n === 1 ? bad(503) : bad(500)), "openrouter.ai": okChat(ANSWER) });
+  let out = await makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([]);
+  assert.equal(out.rung, "openrouter-dsf");
+  assert.deepEqual(r.calls.map(c => c.body.model).slice(0, 2), ["deepseek-v4.1-flash", "glm-5.4"]);
+  assert.equal(r.calls[2].headers["x-opencode-session"], undefined, "no opencode header on OpenRouter");
+  r = rig({ "opencode.ai": bad(500), "openrouter.ai": bad(500) });
+  await assert.rejects(makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([]), (e) => e.allFailed === true);
+});
+
+test("ladder: a rung whose key is missing is skipped with one log line", async () => {
+  const logs = [], r = rig({ "openrouter.ai": okChat(ANSWER) });
+  const ladder = makeLadder({ env: { OPENROUTER_API_KEY: "k2" }, fetchFn: r.fetchFn, log: (s) => logs.push(s), clock: () => r.clock.t });
+  assert.equal((await ladder([])).rung, "openrouter-dsf");
+  await ladder([]);
+  assert.equal(logs.filter(l => /opencode-dsf skipped: OPENCODE_API_KEY/.test(l)).length, 1);
+  assert.equal(r.calls.length, 2);
+});
+
+test("ladder: a DeepSeek call > 60 s flips later calls (chunks) to Sonnet; Sonnet failure falls back to light", async () => {
+  let claude = okClaude(ANSWER);
+  const r = rig({ "opencode.ai": okChat(ANSWER), "api.anthropic.com": () => claude }, { "opencode.ai": 61000 });
+  const ladder = makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t });
+  assert.equal((await ladder([])).rung, "opencode-dsf", "the slow call itself is kept");
+  const second = await ladder([{ role: "system", content: "S" }, { role: "user", content: "U" }]);
+  assert.equal(second.rung, "sonnet");
+  const c = r.calls.find(x => x.host === "api.anthropic.com");
+  assert.deepEqual([c.body.model, c.body.output_config, c.body.system, c.headers["x-api-key"], c.headers["anthropic-version"]], ["claude-sonnet-5-5", { effort: "medium" }, "S", "k3", "2023-06-01"]);
+  assert.deepEqual(c.body.messages, [{ role: "user", content: "U" }]);
+  claude = bad(529);
+  assert.equal((await ladder([])).rung.startsWith("opencode"), true, "Sonnet down -> light ladder");
+});
+
+test("ladder: a DeepSeek call that times out after > 60 s goes to Sonnet in the same call", async () => {
+  const r = rig({ "opencode.ai": new Error("timeout"), "api.anthropic.com": okClaude(ANSWER) }, { "opencode.ai": 120000 });
+  const out = await makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([]);
+  assert.equal(out.rung, "sonnet");
+  assert.equal(r.calls.filter(c => c.body.model === "glm-5.4").length, 0, "glm skipped: straight to the heavy rung");
+});
+
+test("callAnthropic: a refusal is an error", async () => {
+  const f = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ stop_reason: "refusal", content: [] }) });
+  await assert.rejects(callAnthropic([{ role: "user", content: "x" }], { key: "k", fetchFn: f }), /refused/);
+});
+
+test("scourChunk: logs rung + secs, and a need is answered with the named section only", async () => {
+  const file = ["// head", "/* == §a == one == */", "const x = 1;", "/* == §b == two == */", "const y = 2;"].join("\n");
+  const seen = [];
+  const answers = [JSON.stringify({ need_files: [{ file: "client/x.js", section: "§b" }], items: [] }), ANSWER];
+  const api = async (m) => { seen.push(m); return { text: answers.shift(), rung: "opencode-dsf", secs: 1.5 }; };
+  const r = await scourChunk({ chunk: "diff --git a/client/a.css b/client/a.css\n", fileList: ["client/x.js", "CODEMAP.md"], known: [], diffFiles: ["client/a.css"], readFile: (p) => (p === "client/x.js" ? file : "MAP"), api, codemap: "=== CODEMAP.md\nMAP" });
+  assert.deepEqual([r.rung, r.secs], ["opencode-dsf", 3]);
+  assert.match(seen[0][1].content, /^CODEMAP \(/, "first turn leads with the codemap");
+  assert.equal(seen[0][1].content.includes("const x"), false, "no source code in the first turn");
+  const last = seen[1][seen[1].length - 1].content;
+  assert.equal(last.includes("4| /* == §b"), true, "section numbered with its real file line");
+  assert.equal(last.includes("const x = 1"), false, "other sections are not sent");
+});
+
+test("need extraction: section, line range, bare path = header only", () => {
+  const t = Array.from({ length: 200 }, (_, i) => (i === 9 ? "// == §s1 ==" : i === 19 ? "// == §s2 ==" : `l${i + 1}`)).join("\n");
+  assert.deepEqual(normNeed("a/b.js:5-9"), { file: "a/b.js", lines: [5, 9] });
+  assert.deepEqual(normNeed("a/b.js#§s1"), { file: "a/b.js", section: "§s1" });
+  const s = extractNeed(t, { file: "f", section: "§s1" });
+  assert.deepEqual([s.start, s.text.split("\n").length], [10, 10]);
+  assert.equal(extractNeed(t, { file: "f", lines: [100, 105] }).text, "l100\nl101\nl102\nl103\nl104\nl105");
+  assert.equal(extractNeed(t, { file: "f" }).text.split("\n").length, 60);
+  assert.equal(extractNeed(t, { file: "f", lines: [1, 9999] }).text.split("\n").length, 200 > 400 ? 400 : 200, "range clamps to the file");
+  assert.match(extractNeed(t, { file: "f", section: "§nope" }).label, /not found/);
+});
+
+test("codemapPages: CODEMAP.md plus only the pages that list a changed file or its dir", () => {
+  const pages = { "CODEMAP.md": "ROOT", "codemap/ci.md": "| `tools/operations/x.mjs` | y |", "codemap/ui.md": "| `client/app.js` |", "codemap/glossary.md": "`tools/operations/x.mjs`" };
+  const out = codemapPages({ files: ["tools/operations/x.mjs"], fileList: Object.keys(pages), readFile: (p) => pages[p] });
+  assert.equal(out.includes("=== CODEMAP.md\nROOT") && out.includes("=== codemap/ci.md") && !out.includes("codemap/ui.md") && !out.includes("glossary"), true);
+});
+
+test("chunking: ~30000 chars, a file stays whole unless it alone exceeds the cap", () => {
+  const f = (n, len) => `diff --git a/${n} b/${n}\n@@ -1 +1 @@\n${"x".repeat(len)}\n`;
+  const diff = f("a", 20000) + f("b", 20000) + f("c", 3000) + f("d", 3000);
+  const ch = chunkDiff(diff, 30000);
+  assert.equal(ch.length, 2);
+  assert.equal(ch.every(c => c.length <= 30000), true);
+  assert.equal(ch[0].includes("diff --git a/a") && !ch[0].includes("diff --git a/b"), true);
+});
+
+test("bank summary: codes added / removed / changed + field names, no raw text", () => {
+  const diff = [
+    "diff --git a/server/data/banks/BANK_X.json b/server/data/banks/BANK_X.json", "--- a/server/data/banks/BANK_X.json", "+++ b/server/data/banks/BANK_X.json",
+    "@@ -1,3 +1,10 @@", ' {', '+  "code": "X_NEW",', '+  "title": "SECRET RAW TEXT",', '+  "type": "mc",',
+    "@@ -50,6 +57,6 @@", '   "code": "X_OLD_EDIT",', '-  "title": "before",', '+  "title": "after",', '+  "explain": "added field",',
+    "@@ -90,4 +90,0 @@", '-  "code": "X_GONE",', '-  "title": "bye",',
+    "diff --git a/client/a.css b/client/a.css", "@@ -1 +1 @@", "-a", "+b", "",
+  ].join("\n");
+  const out = summarizeBanks(diff);
+  assert.match(out, /added \(1\): X_NEW/);
+  assert.match(out, /removed \(1\): X_GONE/);
+  assert.match(out, /changed \(1\): X_OLD_EDIT\{title,explain\}/);
+  assert.match(out, /field names touched: .*title/);
+  assert.equal(out.includes("SECRET RAW TEXT"), false);
+  assert.equal(out.includes("diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b"), true, "non-bank hunks untouched");
+});
+
+test("codemap gate: red only for a code PR created after the cutoff with no codemap change", () => {
+  const after = new Date(Date.parse(CODEMAP_CUTOFF) + 3600e3).toISOString(), before = new Date(Date.parse(CODEMAP_CUTOFF) - 3600e3).toISOString();
+  const g = (files, createdAt) => codemapGate({ files, createdAt }).state;
+  assert.equal(g(["client/app.js"], after), "fail");
+  assert.equal(g(["server/serve.py"], after), "fail");
+  assert.equal(g(["tools/operations/x.mjs"], after), "fail");
+  assert.equal(g(["client/app.js", "codemap/drill.md"], after), "pass");
+  assert.equal(g(["client/app.js", "CODEMAP.md"], after), "pass");
+  assert.equal(g(["client/app.js"], before), "skip", "older PR: not gated");
+  assert.equal(g(["client/app.js"], CODEMAP_CUTOFF), "skip", "created exactly at the cutoff is not after it");
+  assert.equal(g(["server/data/problems.json", "README.md", "server/x.json"], after), "pass", "non-code files");
+  assert.equal(codemapGate({ files: ["client/a.js"], createdAt: after, author: "dependabot[bot]" }).state, "skip");
+  assert.equal(g(["client/app.js"], ""), "skip");
+});
+
+test("the script's own --self-test still passes", () => {
+  const r = spawnSync(process.execPath, [path.join(HERE, "../tools/operations/blast-scour.mjs"), "--self-test"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
