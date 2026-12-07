@@ -273,6 +273,10 @@ html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .
 /* T17b-1: the lower Next is a navigation key, not a retry Check: a bad verdict keeps the neutral arrow but must take a tap
    (the retry Check above stays inert until its next edit re-arms it). !important: the shared .k-wait / .k-bad look must stay. */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx):is(.k-bad, .k-wait) { pointer-events: auto !important; cursor: pointer !important; }
+/* T17b-2 (Tony Dec 7): the lower Next is a live nav key after a final miss, so it keeps the right-answer live look: only the retry Check wears the
+   shared .k-bad / .k-wait grey ink. Background / opacity / border-width already match; the border colour and the arrow stroke follow currentColor.
+   !important: the shared state rules carry two ids (their :is list names #ff > #ansGo), more than a .nx-only selector can claim. */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx):is(.k-bad, .k-wait) { color: var(--key-ink) !important; }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok { background: var(--correct-fill); color: var(--correct); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad .ib1-go path { d: var(--key-g-arrow); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok .ib1-go path { d: var(--key-g-tick); transition-duration: var(--key-fast); }
