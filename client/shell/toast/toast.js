@@ -31,13 +31,24 @@
     el = d.createElement('div');
     el.className = 'stoast';
     el.innerHTML = '<div class="stoast-b"><p class="stoast-t" aria-hidden="true"></p><span class="stoast-bar" aria-hidden="true"><i></i></span>' +
-      '<span class="sr-only" role="status"></span></div><button type="button" class="stoast-x" aria-label="Close">' + X + '</button>';
+      '<span class="sr-only" role="status"></span></div>';
     d.body.appendChild(el);
-    el.querySelector('.stoast-x').addEventListener('click', function () { hide(false, 'dismissed'); });   // (hide's arg would be the event otherwise)
     el.addEventListener('pointerenter', hold);
     el.addEventListener('pointerleave', go);
-    el.addEventListener('animationend', function (e) { if (e.animationName === 'stoast-out' || e.animationName === 'stoast-fade-out') done(); });
+    el.addEventListener('animationend', function (e) {
+      if (e.animationName === 'stoast-out' || e.animationName === 'stoast-fade-out') done();
+      else if (e.animationName === 'stoast-curfew-pulse') el.classList.remove('stoast-pulse');
+    });
     return el;
+  }
+  /* the close (every toast but the curfew: S2 leaves it no way out but the wait's end) */
+  function xPut(o) {
+    var b = el.querySelector('.stoast-x');
+    if (o.kind === 'curfew') { if (b) b.remove(); return; }
+    if (b) return;
+    b = d.createElement('button'); b.type = 'button'; b.className = 'stoast-x'; b.setAttribute('aria-label', 'Close'); b.innerHTML = X;
+    b.addEventListener('click', function () { hide(false, 'dismissed'); });   // (hide's arg would be the event otherwise)
+    el.appendChild(b);
   }
   var anchor = function (o) { var a = typeof o.at === 'function' ? o.at() : o.at; return a && a.isConnected && a.getClientRects().length ? a : null; };
   /* the controls it must never cover (the overlap rule): anything that takes a tap.
@@ -82,6 +93,7 @@
   }
   function fltScroll() {
     if (!cur || !el || el.dataset.side !== 'float') { fltOff(); return; }
+    if (cur.kind === 'curfew') return;                                  // S2: it never auto-hides while the wait runs
     if (Math.abs((g.scrollY || g.pageYOffset || 0) - fltY) > 8) hide(false, 'dismissed');
   }
   function fltOff() { if (!fltOn) return; fltOn = false; d.removeEventListener('pointerdown', fltTap, true); g.removeEventListener('scroll', fltScroll); }
@@ -110,7 +122,7 @@
     if (bar && getComputedStyle(bar).position === 'sticky') barB = bar.getBoundingClientRect().bottom;
     var vv = g.visualViewport, foot = vv ? vv.offsetTop + vv.height : innerHeight, bottom = foot - 12;
     var x = Math.round(Math.min(Math.max(gut, b.left), vw - gut - w));
-    var sides = cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats over the bottom tile row   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it
+    var sides = cur.kind === 'curfew' ? (desk() ? ['foot', 'lift'] : ['float']) : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats over the bottom tile row   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it
     for (var i = 0; i < sides.length; i++) {
       var y = Math.round(sides[i] === 'foot' ? foot - gut - h : sides[i] === 'lift' ? foot - gut - 48 - h : b.bottom + 12);   // lift: above the corner links (privacy, 44px) at the foot
       if (sides[i] === 'float') y = Math.round(foot - 12 - h);          // fixed over the answer tiles (z 50, its X works), under the top bar; no live-control rule: it is the one exception
@@ -174,27 +186,30 @@
     el.classList.remove('out', 'on');
     el.style.width = '';
     rowPut(o);
+    xPut(o);
     actionPut(o);
     render(el.querySelector('.stoast-t'), o, o.num ? o.num[1] : '');
     fit();
     if (!place()) { cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
     q.shift();
     el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(o.num ? o.num[1] : '');
-    count(o);
-    el.classList.toggle('stoast-fin', (o.to || 0) >= 1);
+    if (o.kind === 'curfew') { delete el.dataset.cbar; curfewBar(); } else count(o);
+    el.classList.toggle('stoast-fin', o.kind !== 'curfew' && (o.to || 0) >= 1);
     place();
     void el.offsetWidth; el.classList.add('on'); openAt = Date.now();
     var follow = setInterval(function () {                               // the question may still be laying out under it
       if (cur !== o) { clearInterval(follow); if (mo) mo.disconnect(); return; }
+      if (o.kind === 'curfew') { place(); return; }                     // S2: never auto-hides while the wait runs
       if (!place() || yields()) hide(true);                              // scrolled out of its room, a control came under it, the duck rose or Cluck opened: gone at once (no exit motion beside the answer's: one blink)
     }, 120);
     /* a `clear` box that fills while it shows (the hint card landing after a miss, REVEAL-TRAY Nov 3): re-placed before that frame paints, not at
        the next tick, so it is never drawn on it */
     if (o.clear && g.MutationObserver) {
-      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (!place() || yields()) hide(true); });
+      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { place(); return; } if (!place() || yields()) hide(true); });
       d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
     }
-    arm(o.row && el.classList.contains('stoast-v7') ? Math.max(150, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives 150 ms per character (Tony, Nov 16) of its words (title + sub); the drain bar reads the same --life
+    if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(150, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives 150 ms per character (Tony, Nov 16) of its words (title + sub); the drain bar reads the same --life
+    else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }
   /* the row toast (html.ui-v7 only, DUCK-V8-TOAST / TOAST-GAP): o.row + o.duck (a mood: start, landmark, twist, cram, miss, late) = the duck
@@ -204,17 +219,30 @@
   var ROW_B = '<p class="stoast-t" aria-hidden="true"></p><p class="stoast-s"></p><span class="stoast-bar" aria-hidden="true">' +
     [0, 1, 2, 3, 4].map(function (k) { return '<i style="--k:' + k + '"></i>'; }).join('') + '</span><span class="sr-only" role="status"></span>';
   function rowPut(o) {
-    var row = !!o.row && d.documentElement.classList.contains('ui-v7');
+    var row = !!o.row && d.documentElement.classList.contains('ui-v7'), was = el.classList.contains('stoast-v7');
     el.classList.toggle('stoast-v7', row);
     var duck = el.querySelector('.stoast-duck'), b = el.querySelector('.stoast-b');
     if (!row) {
-      if (el.dataset.kind === 'row') { if (duck) duck.remove(); b.innerHTML = PLAIN_B; el.dataset.kind = 'plain'; }
+      if (was) { if (duck) duck.remove(); b.innerHTML = PLAIN_B; }
+      el.dataset.kind = o.kind || 'plain';
       return;
     }
     if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="64" height="64">'; el.insertBefore(duck, el.firstChild); }
     duck.querySelector('img').src = 'client/rewards/icons/duck8-' + (o.duck || 'start') + '.webp';
-    if (el.dataset.kind !== 'row') { b.innerHTML = ROW_B; el.dataset.kind = 'row'; }
+    if (!b.querySelector('.stoast-s')) b.innerHTML = ROW_B;
+    el.dataset.kind = 'row';
     var sub = el.querySelector('.stoast-s'); sub.textContent = o.sub || ''; sub.hidden = !o.sub;
+  }
+  /* the curfew's bar (S1/S6): .stoast-bar reads the one S.wait (until / t0); app.js calls curfewTick on each waitPaint (1 s), so reduced motion steps and there is no second timer. */
+  function curfewBar() {
+    if (!cur || cur.kind !== 'curfew' || !el) return;
+    var b = el.querySelector('.stoast-bar'), i = b && b.querySelector('i'); if (!i) return;
+    var span = Math.max(1, cur.until - cur.t0), v = Math.max(0, Math.min(1, (cur.until - Date.now()) / span));
+    var setP = function (p) { b.style.setProperty('--p', p); i.style.setProperty('--p', p); };
+    if (!el.dataset.cbar) { i.style.transition = 'none'; setP(v); void i.offsetWidth; el.dataset.cbar = '1'; }
+    i.style.transition = reduced() ? 'none' : '';
+    setP(v);
+    el.dataset.done = '1';
   }
   /* TOAST-DYN: one line of words (title + sub together <= 28 px tall) = the small duck row; else the roomy one. Measured once per show / landing, no loop. */
   function fit() {
@@ -235,7 +263,7 @@
   }
   /* o.cls (calc toast, ui-v7): adds a scoped class stoast-c-<cls> (reset each toast) so a feature can style its own toast without editing toast.css. */
   function clsPut(o) { el.className = el.className.replace(/\s*stoast-c-\S+/g, '') + (o.cls ? ' stoast-c-' + o.cls : ''); }
-  function done() { if (!el) return; fltOff(); el.classList.remove('on', 'out'); cur = null; actionPut({}); next(); }
+  function done() { if (!el) return; fltOff(); el.classList.remove('on', 'out', 'stoast-pulse'); cur = null; actionPut({}); next(); }
   function hide(quiet, why) {
     clearTimeout(timer); left = 0;
     fltOff();
@@ -248,7 +276,7 @@
 
   d.addEventListener('keydown', function (e) {
     // only from inside the toast (its close button): a passive status line never eats the Escape that closes Cluck's sheet or an overlay
-    if (e.key === 'Escape' && cur && el && el.classList.contains('on') && el.contains(d.activeElement)) { hide(); e.stopImmediatePropagation(); }
+    if (e.key === 'Escape' && cur && cur.kind !== 'curfew' && el && el.classList.contains('on') && el.contains(d.activeElement)) { hide(); e.stopImmediatePropagation(); }
   }, true);
   /* a tap outside an open toast closes it (phone: no Escape, no hover). Capture phase, never preventDefault / stopPropagation: the tap
      still reaches the page. A pointerdown within 300 ms of the toast opening is the gesture that opened it (cluckbtn tell(), the twist chip): ignored.
@@ -257,7 +285,7 @@
   var openAt = 0, nOpenAt = 0, pdAt = 0, closeT = 0;
   d.addEventListener('pointerdown', function (e) {
     var t = Date.now(), n = e.target;
-    var c = cur && el && el.classList.contains('on') && !el.classList.contains('out') && t - openAt > 300 && !el.contains(n);
+    var c = cur && cur.kind !== 'curfew' && el && el.classList.contains('on') && !el.classList.contains('out') && t - openAt > 300 && !el.contains(n);
     var k = nCur && nEl && nEl.classList.contains('on') && t - nOpenAt > 300 && !nEl.contains(n);
     if (!c && !k) return;
     clearTimeout(closeT); pdAt = t;
@@ -386,8 +414,21 @@
   g.addEventListener('scroll', function () { place(); noteFollow(); }, { passive: true });
   g.addEventListener('resize', function () { place(); noteFollow(); });
 
+  /* the curfew (app.js startWait): the wait's one calm line + its countdown bar. No close; no tap / outside / scroll dismissal; no auto-hide.
+     The bar is painted from the caller's S.wait on every waitPaint (curfewTick); this component keeps no countdown timer of its own. */
+  function curfew(o) { if (o && o.text) show({ text: o.text, at: o.at, kind: 'curfew', until: o.until, t0: o.t0, float: true }); }
+  function curfewTick(w) {
+    if (!w || typeof w.until !== 'number' || typeof w.t0 !== 'number') return;
+    var o = cur && cur.kind === 'curfew' ? cur : null, i;
+    if (!o) for (i = 0; i < q.length; i++) if (q[i].kind === 'curfew') { o = q[i]; break; }
+    if (o) { o.until = w.until; o.t0 = w.t0; if (o === cur) curfewBar(); }
+  }
+  function curfewHide() { q = q.filter(function (o) { return o.kind !== 'curfew'; }); if (cur && cur.kind === 'curfew') hide(false, 'expired'); }
+  function pulse() { if (el && cur && cur.kind === 'curfew') { el.classList.remove('stoast-pulse'); void el.offsetWidth; el.classList.add('stoast-pulse'); } }
+
   /* hide(): the one on screen goes now (the next queued one follows); clear(): it and the queue.
      note / noteAt / noteHide / notePlace: the notes (above); config({ foot }): the px the page's foot keeps (app.js: the dock) */
   g.stemToast = { show: show, hide: function () { clearTimeout(timer); left = 0; if (el && cur) done(); }, clear: function () { q.length = 0; clearTimeout(timer); left = 0; if (el && cur) done(); }, place: place, desk: desk,
-    note: note, noteAt: noteAt, noteHide: noteHide, notePlace: noteFollow, config: function (c) { if (c && typeof c.foot === 'function') footRoom = c.foot; } };
+    note: note, noteAt: noteAt, noteHide: noteHide, notePlace: noteFollow, config: function (c) { if (c && typeof c.foot === 'function') footRoom = c.foot; },
+    curfew: curfew, curfewTick: curfewTick, curfewHide: curfewHide, pulse: pulse };
 })(window);

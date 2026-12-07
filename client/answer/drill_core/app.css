@@ -363,7 +363,7 @@ html.bar-mini .xb-field textarea, html.bar-mini .xb-field textarea.xb-free { pad
 :root { --wait-fill: color-mix(in srgb, var(--line) 40%, transparent); }
 .btn-go.waiting, .btn-go.waiting:hover { background: var(--sheet); border-color: var(--line); color: var(--ink); cursor: default; overflow: hidden; isolation: isolate; }
 .btn-go.waiting::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: scaleX(-1); pointer-events: none; background: conic-gradient(from 0deg, var(--wait-fill) var(--sweep), transparent 0); animation: sweep 10s linear var(--wd, 0s) forwards; }
-.choices.waiting .opt[data-w]:not(:disabled, .wrong) { cursor: default; background-image: linear-gradient(to right, var(--wait-fill) var(--drain), transparent 0); animation: drain 10s linear var(--wd, 0s) forwards; }
+.choices.waiting .opt[data-w]:not(:disabled, .wrong) { cursor: not-allowed; opacity: .55; background-image: linear-gradient(to right, var(--wait-fill) var(--drain), transparent 0); animation: drain 10s linear var(--wd, 0s) forwards; }
 /* the miss's x (the strip's way back to the drawer) stays up in the same slot during the wait: the sweep is the bar, its arrow steps aside so the x never sits on it */
 #q:has(.ff > .vk[data-v="i-x"]) #ansGo.waiting .ico { visibility: hidden; }
 /* grading wait (app.js setBusy -> html.grading, 150 ms after the tap; Tony Nov 17): the Check button dims and its arrow gives way to a spinning
@@ -592,6 +592,10 @@ html.ui-v7 .p .md .tbl-tex .katex { font-size: 1em; }
    edge (selected state); pending (dashed) and the missed-right reveal keep theirs. Verdict rows (right / wrong) take a tint fill, the glyph says it. */
 html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal) { border-width: 0; background: var(--sheet); }   /* NAVY-MIN: options rest on the one surface (navy-800), depth is the lit top + shadow below */
 html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal):hover:not(:disabled) { background: var(--float); }   /* hover = navy-700, a tiny lift */
+/* S3: a single MC's choice during the wait is inert: dim + not-allowed, and no hover / press look (the tap only pulses the curfew) */
+.choices.waiting .opt[data-w]:not(:disabled):hover { border-color: var(--line); }
+html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled):hover { background: var(--sheet); }
+.choices.waiting .opt[data-w]:not(:disabled):active { transform: none; }
 html.ui-v7 .opt.right:not(.reveal):not([aria-checked="true"]) { background: var(--correct-fill); }
 html.ui-v7 .opt.wrong:not(.reveal):not([aria-checked="true"]) { background: var(--wrong-fill); }
 html.ui-v7 .opt:not([aria-checked="true"]) .badge { border-width: 0; background: var(--chip); }   /* the glyph slot: a filled dot, no ring */

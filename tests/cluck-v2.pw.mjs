@@ -175,7 +175,8 @@ for (const w of W.filter(w => w >= 720)) {
     await settled(page, "#work");
     assert.ok(await vis(page, "#work.cl-on #cluck"), "the box stays");
     const t = await boxText(page);
-    assert.match(t, /404/, "the note: " + t);
+    assert.match(t, /can't help on this one yet/, "the note: " + t);
+    assert.doesNotMatch(t, /404/, "no 404 in the note: " + t);
     assert.ok(!(await vis(page, "#cluck .cl-starter")), "no chips without a key");
     await page.screenshot({ path: join(SHOTS, `cv2-nokey-${w}.png`) });
     await page.context().close();

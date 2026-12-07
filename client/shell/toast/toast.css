@@ -33,6 +33,12 @@
 .stoast-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .stoast-x:hover { color: var(--ink); }
 .stoast-x:focus-visible { outline: 2px solid var(--focus, #8fb0ff); outline-offset: -2px; }
+/* the curfew toast (app.js §second-try): one calm line + the wait's countdown bar. No close (toast.js removes it), no tap:
+   pointer-events none so Next / the choices under it still take their taps. The bar's --p comes from S.wait on each paint. */
+.stoast[data-kind="curfew"] { pointer-events: none; }
+.stoast-pulse .stoast-b { animation: stoast-curfew-pulse .28s ease-out; }
+@keyframes stoast-curfew-pulse { 50% { transform: scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .stoast-pulse .stoast-b { animation: none; } }
 @keyframes stoast-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes stoast-out { to { opacity: 0; transform: translateY(8px); } }
 @keyframes stoast-fade { from { opacity: 0; } }
