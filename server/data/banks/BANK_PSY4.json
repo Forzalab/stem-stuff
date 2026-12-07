@@ -107,7 +107,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My friend says prejudice is an attitude toward a group."
+     "md": "In psychology, prejudice is an attitude about a group."
     }
    ],
    "starter": "What is prejudice?",
@@ -147,7 +147,7 @@
      "hint": "QUACK. Does prejudice have to involve seeing your own group as best?"
     }
    ],
-   "ask": "In plain words, what is prejudice?"
+   "ask": "What does prejudice mean?"
   },
   {
    "code": "PSY4_AA5",
@@ -303,7 +303,7 @@
    "body": [
     {
      "type": "text",
-     "md": "White students heard a person call for help. Alone, they helped a Black person a little more than a White person. With others around, they helped the Black person much less."
+     "md": "White students heard a person in trouble. Alone, they helped the Black person a little more than the White person. With others around, they helped the Black person much less."
     }
    ],
    "starter": "Why did a crowd change who got help?",
@@ -343,7 +343,7 @@
      "hint": "QUACK. Did the race of the person in trouble make a difference?"
     }
    ],
-   "ask": "What do these results tell us about bias?"
+   "ask": "What do these results suggest?"
   },
   {
    "code": "PSY4_AA9",
@@ -352,7 +352,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a psych lab, you sort words and pictures with two keys on a computer. It times how fast you go when a group shares a key with good words or bad words."
+     "md": "People sort words and pictures on a computer using just two keys. The task times how fast they answer when a group shares a key with good words or with bad words."
     }
    ],
    "starter": "What is this test called?",
@@ -392,7 +392,7 @@
      "hint": "QUACK. Does this task assign people to groups and award points?"
     }
    ],
-   "ask": "What is this sorting task called?"
+   "ask": "What is this task called?"
   },
   {
    "code": "PSY4_AB2",
@@ -401,7 +401,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A student takes an implicit association test. She is faster when good words share a key with one group than with the other. She says she likes both groups the same."
+     "md": "On an implicit association test, a student is faster when good words share a key with one group than with the other. She says she likes both groups the same."
     }
    ],
    "starter": "Why is one pairing faster?",
@@ -441,7 +441,7 @@
      "hint": "QUACK. Does the test measure what she says she believes?"
     }
    ],
-   "ask": "Why would she be faster with one group?"
+   "ask": "Why is she faster with one group?"
   },
   {
    "code": "PSY4_AB3",
@@ -450,7 +450,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Payne's weapon study, students saw a Black or White face. Then they saw a gun or a hand tool and had to name it fast. After Black faces, they more often called a tool a gun."
+     "md": "A student sees a Black or White face, then a gun or a hand tool, and must name the object fast. In Payne's weapon study, students more often mistook a tool for a gun after Black faces."
     }
    ],
    "starter": "Why did they call a tool a gun?",
@@ -499,7 +499,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Payne's weapon study, a Black face made students call a tool a gun. This showed up when they had to answer fast. It did not show up on a questionnaire about their beliefs."
+     "md": "In Payne's weapon study, a Black face made students call a tool a gun. This showed up in fast answers. It did not show up on a questionnaire about beliefs."
     }
    ],
    "starter": "Why did the face change answers?",
@@ -539,7 +539,7 @@
      "hint": "QUACK. Would poor vision explain the difference between the face conditions?"
     }
    ],
-   "ask": "What is the best reason the face changed their answers?"
+   "ask": "What best explains why the face changed their answers?"
   },
   {
    "code": "PSY4_AB5",
@@ -597,7 +597,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In the Robbers Cave study, Sherif's team split boys at a summer camp into two groups. Then came a five-day tournament. The winners got medals and knives. Soon the boys were calling names, burning flags, and raiding cabins."
+     "md": "At Robbers Cave, Sherif's team splits boys at a summer camp into two groups. The winners of a five-day tournament get medals and knives. Soon the boys are calling names, burning flags, and raiding cabins."
     }
    ],
    "starter": "Why did the two groups turn hostile?",
@@ -646,10 +646,10 @@
    "body": [
     {
      "type": "text",
-     "md": "Back at Robbers Cave, the camp water broke. The two groups had to work together to fix it. After a few shared jobs, the insults stopped and the boys made friends across groups."
+     "md": "The camp water supply breaks. The two groups of boys have to work together to fix it. After several shared jobs, the insults stop and boys from both groups become friends."
     }
    ],
-   "starter": "What kind of goal was this?",
+   "starter": "What kind of goal is this?",
    "choices": [
     {
      "id": "a",
@@ -686,7 +686,7 @@
      "hint": "QUACK. Did an expectation bring about its own result here?"
     }
    ],
-   "ask": "What do we call a goal like this?"
+   "ask": "What kind of goal is this?"
   },
   {
    "code": "PSY4_AB8",
@@ -793,7 +793,7 @@
    "body": [
     {
      "type": "text",
-     "md": "After the Robbers Cave tournament, the staff put the two groups together for activities with no competition. The name-calling got worse."
+     "md": "After the tournament at Robbers Cave, the staff brings the two groups together. The activities have no competition. The name-calling gets worse."
     }
    ],
    "starter": "Why did the meetings backfire?",
@@ -842,10 +842,10 @@
    "body": [
     {
      "type": "text",
-     "md": "My teacher says realistic group conflict theory explains why groups clash."
+     "md": "Realistic group conflict theory is about why groups clash."
     }
    ],
-   "starter": "What causes the clashes, in this theory?",
+   "starter": "What causes conflict between groups?",
    "choices": [
     {
      "id": "a",
@@ -882,7 +882,7 @@
      "hint": "QUACK. Does fear of unfamiliar people require competition over resources?"
     }
    ],
-   "ask": "According to that theory, why do groups clash?"
+   "ask": "According to this theory, why do groups clash?"
   },
   {
    "code": "PSY4_AC4",
@@ -891,10 +891,10 @@
    "body": [
     {
      "type": "text",
-     "md": "The goal is bigger than what either group wants for itself. It can only be reached if both groups work together."
+     "md": "Some goals are bigger than what any one group wants. They can only be reached if the groups work together."
     }
    ],
-   "starter": "What kind of goal is this?",
+   "starter": "What is this goal called?",
    "choices": [
     {
      "id": "a",
@@ -931,7 +931,7 @@
      "hint": "QUACK. Does this choice name a goal or a shared group identity?"
     }
    ],
-   "ask": "What do we call a goal like this?"
+   "ask": "What is this kind of goal called?"
   },
   {
    "code": "PSY4_AC5",
@@ -940,7 +940,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Aronson's study at a newly integrated Austin school, each student learned one part of a lesson. Then each taught that part to the group. The group needed every part to do well."
+     "md": "Each student in a newly integrated Austin school learns one part of a lesson. Then each student teaches that part to the group. The group needs every part to do well. Aronson studied this."
     }
    ],
    "starter": "What is this teaching method?",
@@ -980,7 +980,7 @@
      "hint": "QUACK. Is an expectation bringing about its own result?"
     }
    ],
-   "ask": "What is this way of teaching called?"
+   "ask": "What is this teaching method called?"
   },
   {
    "code": "PSY4_AC6",
@@ -1038,7 +1038,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In jigsaw classrooms, students from different groups had to count on each other. Researchers compared them with students in regular classes."
+     "md": "Researchers studied jigsaw classrooms, where students from different groups depended on one another. They compared these students with students in traditional classes."
     }
    ],
    "starter": "What changed for these students?",
@@ -1078,7 +1078,7 @@
      "hint": "QUACK. Did the studies find any gains?"
     }
    ],
-   "ask": "What did the researchers find?"
+   "ask": "What did they find?"
   },
   {
    "code": "PSY4_AC8",
@@ -1087,7 +1087,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Tajfel's dot study, students guessed how many dots were on slides. Then they got a random label, overestimator or underestimator. Later they gave more points to people with their own label."
+     "md": "In Tajfel's dot study, students guessed how many dots were on slides. Then each got a random label, overestimator or underestimator. Later they gave more points to people with their own label."
     }
    ],
    "starter": "What is this group method called?",
@@ -1127,7 +1127,7 @@
      "hint": "QUACK. Was the study testing contact between groups?"
     }
    ],
-   "ask": "What is this study design called?"
+   "ask": "What is this group method called?"
   },
   {
    "code": "PSY4_AC9",
@@ -1136,7 +1136,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In the minimal group studies, students could give their own group more points. But it meant everyone got fewer points in total. Many did it anyway."
+     "md": "Students in a minimal group study can choose a point split. One split gives their own group more points but lowers the total for everyone. Many choose it anyway."
     }
    ],
    "starter": "Why give up points to win?",
@@ -1176,7 +1176,7 @@
      "hint": "QUACK. Would treating both groups fairly require giving one an advantage?"
     }
    ],
-   "ask": "Why would so many students do this?"
+   "ask": "Why would so many choose it?"
   },
   {
    "code": "PSY4_AD2",
@@ -1185,7 +1185,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My TA says part of your self-esteem comes from what you do. Part comes from the status and success of your groups."
+     "md": "One theory says your self-esteem has two sources. One is your own achievements. The other is the status and success of your groups."
     }
    ],
    "starter": "What theory explains group pride?",
@@ -1225,7 +1225,7 @@
      "hint": "QUACK. Does the theory here focus on contact between groups?"
     }
    ],
-   "ask": "Which theory is she talking about?"
+   "ask": "What is this theory called?"
   },
   {
    "code": "PSY4_AD3",
@@ -1283,7 +1283,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Researchers hand out random labels to split people into groups. Then they watch how members treat each other."
+     "md": "A researcher splits people into groups with random labels. Then the researcher watches how the members treat each other."
     }
    ],
    "starter": "What is this group setup called?",
@@ -1323,7 +1323,7 @@
      "hint": "QUACK. Does this theory require competition for resources?"
     }
    ],
-   "ask": "What is this setup called?"
+   "ask": "What is this group setup called?"
   },
   {
    "code": "PSY4_AD5",
@@ -1332,7 +1332,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Cialdini's football study, students wore school colors more after a win. After a win they said we won. After a loss they said they lost."
+     "md": "In Cialdini's football study, students wore their school colors more often after a win. After wins they said we won. After losses they said they lost."
     }
    ],
    "starter": "Why wear school colors after winning?",
@@ -1372,7 +1372,7 @@
      "hint": "QUACK. Are the students putting less effort into a group task?"
     }
    ],
-   "ask": "What do we call this?"
+   "ask": "Which idea best explains this?"
   },
   {
    "code": "PSY4_AD6",
@@ -1430,7 +1430,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Students got a fake IQ score, high or low. Then they rated a Jewish job candidate. Students with low scores gave her worse ratings, and that made them feel better about themselves."
+     "md": "Students got a fake IQ score, high or low. Then they rated a Jewish job candidate. Those with low scores rated her more harshly. It made them feel better about themselves."
     }
    ],
    "starter": "Why did the ratings differ?",
@@ -1479,7 +1479,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Students got praise or criticism from a Black doctor. After criticism, they found words tied to Black stereotypes faster. After praise, they found medical words faster."
+     "md": "A Black doctor gives students praise or criticism. After criticism, the students spot words linked to Black stereotypes faster. After praise, they spot medical words faster."
     }
    ],
    "starter": "Why did criticism change their answers?",
@@ -1528,7 +1528,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Students formed impressions of people who had group labels. At the same time, they heard a lecture on Indonesia. When the traits fit the labels, they remembered more about the people and about the lecture."
+     "md": "Students formed impressions of people who had group labels. At the same time, they heard a lecture on Indonesia. When the traits matched the labels, they remembered more about the people and the lecture."
     }
    ],
    "starter": "Why did matching traits help memory?",
@@ -1577,7 +1577,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Morning people and evening people judged a student accused of cheating. When they were at their low-energy time, they more often found him guilty. This was strongest when his name sounded like a minority group."
+     "md": "Morning people and evening people judge a student accused of cheating. At their low-energy time of day, they more often call him guilty. This is strongest when his name suggests a minority group."
     }
    ],
    "starter": "Why were some judges harsher?",
@@ -1626,7 +1626,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Students read about good and bad acts by a big group and a small group. Both groups did the same share of bad acts. Later, students said the small group did more bad acts."
+     "md": "Students read about good and bad acts by two groups, one large and one small. Both groups did the same share of bad acts. Later, students said the small group did more."
     }
    ],
    "starter": "Why did the small group stand out?",
@@ -1666,7 +1666,7 @@
      "hint": "QUACK. Was group membership used to measure self-esteem?"
     }
    ],
-   "ask": "What explains what the students remembered?"
+   "ask": "What explains this?"
   },
   {
    "code": "PSY4_AE4",
@@ -1675,7 +1675,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My friend sees a link between two things. But there is no link, or it is much weaker than he thinks."
+     "md": "Sometimes people see a link between two things when there is none, or a stronger link than there really is."
     }
    ],
    "starter": "What is this mistake called?",
@@ -1773,7 +1773,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a job interview study, White interviewers sat farther from Black applicants and ended interviews sooner. Other interviewers then treated White applicants the same way. Judges rated those applicants as less competent."
+     "md": "White interviewers sit farther from Black applicants and end interviews sooner. Then other interviewers treat White applicants the same way. Judges rate those White applicants as less competent."
     }
    ],
    "starter": "Why did the applicants seem less competent?",
@@ -1813,7 +1813,7 @@
      "hint": "QUACK. Does this choice explain how treatment affected the applicants’ performance?"
     }
    ],
-   "ask": "What is going on here?"
+   "ask": "What is this an example of?"
   },
   {
    "code": "PSY4_AE7",
@@ -1822,7 +1822,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My friend says we treat group members in ways that bring out the behavior we expected."
+     "md": "We treat members of a group in ways that bring out the behavior we expected."
     }
    ],
    "starter": "How can expectations affect behavior?",
@@ -1920,10 +1920,10 @@
    "body": [
     {
      "type": "text",
-     "md": "Someone meets a group member who breaks their stereotype. They explain it away by putting that person in a special smaller category."
+     "md": "My cousin has a stereotype about one group. A man from that group does not fit it. So my cousin puts him in a special smaller category, and it drives me crazy."
     }
    ],
-   "starter": "How is the exception explained?",
+   "starter": "How does he explain the exception?",
    "choices": [
     {
      "id": "a",
@@ -1960,7 +1960,7 @@
      "hint": "QUACK. Did an expectation bring about someone’s behavior?"
     }
    ],
-   "ask": "What is this called?"
+   "ask": "What is my cousin doing?"
   },
   {
    "code": "PSY4_AF2",
@@ -2018,7 +2018,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Students saw a person pick rock or classical music. The person went to their own school or to a rival school. Students thought most rival students would pick the same music. For their own school, they thought only some would."
+     "md": "Students saw a person pick rock or classical music. The person went to their own school or to a rival school. They thought most rival students would pick the same music, but only some at their own school would."
     }
    ],
    "starter": "Why expect the rival students to agree?",
@@ -2116,7 +2116,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My roommate thinks people in other groups are all alike. But people in his own group are each different."
+     "md": "My roommate drives me crazy. He says people in other groups are all the same. In his own group, everybody is different."
     }
    ],
    "starter": "Why do other groups seem alike?",
@@ -2165,7 +2165,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Prejudice can drop when the groups have equal status, share goals, get to know each other, and have support from authorities."
+     "md": "Prejudice can drop when groups meet under four conditions. They have equal status and shared goals. They get to know each other, and authorities support them."
     }
    ],
    "starter": "When can meeting reduce prejudice?",
@@ -2263,7 +2263,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Israeli and Palestinian teens spent three weeks together at a neutral camp. Their views of the other group got better and stayed better for many months. Teens who made a close friend from the other group kept the most positive views."
+     "md": "Israeli and Palestinian teens spend three weeks together at a neutral camp. Months later, their views of the other group are still better. Teens who made a close friend from the other group keep the most positive views."
     }
    ],
    "starter": "What helped the change last?",
@@ -2361,7 +2361,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Some programs bring together groups that have fought for years. They follow the rules of the contact hypothesis. One example is a camp for teens from two sides of a war."
+     "md": "Some programs, like a camp for teens from two warring sides, bring groups with a history of conflict together. They follow the conditions of the contact hypothesis."
     }
    ],
    "starter": "What are these programs called?",
@@ -2401,7 +2401,7 @@
      "hint": "QUACK. Is this a program or an expectation that comes true?"
     }
    ],
-   "ask": "What do we call these programs?"
+   "ask": "What are programs like this called?"
   },
   {
    "code": "PSY4_AG3",
@@ -2410,7 +2410,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Devine's study, stereotype words flashed by too fast to read. Then students judged a person whose actions were unclear. Both high-prejudice and low-prejudice students judged the person more harshly. Later, the two groups answered a belief questionnaire differently."
+     "md": "In Devine's study, stereotype words flashed by too fast to read. Then both high-prejudice and low-prejudice students judged an unclear person more harshly. Later, the two groups differed on a questionnaire about their beliefs."
     }
    ],
    "starter": "Who was biased at first?",
@@ -2459,7 +2459,7 @@
    "body": [
     {
      "type": "text",
-     "md": "White students rated Black and White job candidates. When a file was clearly strong or clearly weak, race did not matter. When a file was mixed, prejudiced students rated the Black candidate lower."
+     "md": "White students rated job candidates, some Black and some White. When a file was clearly strong or clearly weak, race did not matter. When a file was mixed, prejudiced students rated the Black candidate lower."
     }
    ],
    "starter": "When did the ratings differ?",
@@ -2499,7 +2499,7 @@
      "hint": "QUACK. Did every student show the bias?"
     }
    ],
-   "ask": "What do these results suggest?"
+   "ask": "What do the results suggest?"
   },
   {
    "code": "PSY4_AG5",
@@ -2508,7 +2508,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Americans read diary entries by Pakistanis. Pakistanis read diary entries by Americans. Reading about the other group made its culture feel less far away. It also cut negative stereotypes."
+     "md": "Some Americans read diary entries by Pakistanis. Some Pakistanis read diary entries by Americans. Reading about the other group made its culture feel less distant and reduced negative stereotypes."
     }
    ],
    "starter": "Can reading change group views?",
@@ -2606,7 +2606,7 @@
    "body": [
     {
      "type": "text",
-     "md": "One school has students share their family traditions and learn from their differences. Another school never mentions race or culture and treats every child the same."
+     "md": "Two schools handle differences in two ways. One has students share family traditions and learn from their differences. The other never talks about race or culture and treats every child the same."
     }
    ],
    "starter": "How do the two school plans differ?",
@@ -2655,7 +2655,7 @@
    "body": [
     {
      "type": "text",
-     "md": "One view says prejudice comes from competing for resources. One says it comes from needs like self-esteem. One says it comes from how we sort people."
+     "md": "There are three views of where prejudice comes from. One says competition for resources. One says needs like self-esteem. One says the ordinary way we sort people into categories."
     }
    ],
    "starter": "How do these views explain prejudice?",
@@ -2704,7 +2704,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Triplett's fishing-reel study, kids wound a reel alone or next to another kid. Most wound faster with the other kid there."
+     "md": "In Triplett's fishing-reel study, children wound a reel alone or beside another child. Most were faster beside the other child."
     }
    ],
    "starter": "Why did children wind faster together?",
@@ -2753,7 +2753,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Allport's study, students argued against philosophy claims. Some were alone and some had a watcher in the room. They argued better alone."
+     "md": "Students in Allport's study argued against claims from philosophy. Some argued alone and some argued with a watcher in the room. They argued better alone."
     }
    ],
    "starter": "Why did students do better alone?",
@@ -2802,7 +2802,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a study by Zajonc and colleagues, cockroaches ran a simple runway or a complex maze. Some ran alone. Others had cockroaches watching from a glass box."
+     "md": "Zajonc and colleagues put cockroaches in a simple runway or a complex maze. Some ran alone. Others ran while cockroaches watched from a glass box."
     }
    ],
    "starter": "Why did other cockroaches matter?",
@@ -2851,7 +2851,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a study by Cottrell and colleagues, people guessed words flashed on a screen. Some had watchers who paid attention. Others had watchers wearing blindfolds, who could not judge them."
+     "md": "Cottrell and colleagues had people guess words flashed on a screen. Some guessed with watchers who paid attention. Others guessed with watchers in blindfolds who could not judge them."
     }
    ],
    "starter": "Why did the blindfolds matter?",
@@ -2900,7 +2900,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Markus's study, people changed into lab clothes. Some were alone. Some had a watcher in the room. Some had a repairman nearby with his back turned."
+     "md": "Some people in Markus's study changed into lab clothes alone. Some changed with a watcher in the room. Some changed near a repairman with his back turned."
     }
    ],
    "starter": "Why did the repairman matter?",
@@ -2949,7 +2949,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a pool study by Michaels and colleagues, four watchers stood near people who were playing. Skilled players did better. Weak players did worse."
+     "md": "Four people stood near pool players in a study by Michaels and colleagues. Skilled players did better. Weak players did worse."
     }
    ],
    "starter": "Why did the players do differently?",
@@ -2998,7 +2998,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In any situation, one response is the one you are most likely to give."
+     "md": "A person can respond in many ways in a situation. One of those responses is the most likely."
     }
    ],
    "starter": "What is the likely response called?",
@@ -3038,7 +3038,7 @@
      "hint": "QUACK. Does this term describe a response?"
     }
    ],
-   "ask": "What is this response called?"
+   "ask": "What is that response called?"
   },
   {
    "code": "PSY4_B6R",
@@ -3047,7 +3047,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A friend asks what evaluation apprehension means."
+     "md": "Evaluation apprehension is a social psychology term."
     }
    ],
    "starter": "What does this term mean?",
@@ -3087,7 +3087,7 @@
      "hint": "QUACK. Is this about a group's opinion changing?"
     }
    ],
-   "ask": "What does it mean?"
+   "ask": "What does this term mean?"
   },
   {
    "code": "PSY4_B7F",
@@ -3145,7 +3145,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A friend asks what social loafing is."
+     "md": "Social loafing is a term from group research."
     }
    ],
    "starter": "What does this term mean?",
@@ -3185,7 +3185,7 @@
      "hint": "QUACK. Is this about effort or identity?"
     }
    ],
-   "ask": "What does it mean?"
+   "ask": "What does this term mean?"
   },
   {
    "code": "PSY4_B8H",
@@ -3243,7 +3243,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Janis studied the Bay of Pigs, the Vietnam build-up, and Pearl Harbor. Each time, a close group of advisers met, and a bad plan went forward."
+     "md": "Janis studied three bad decisions: the Bay of Pigs, the Vietnam build-up, and Pearl Harbor. In each case, a close group of advisers met and a bad plan went forward."
     }
    ],
    "starter": "What did the three cases share?",
@@ -3292,7 +3292,7 @@
    "body": [
     {
      "type": "text",
-     "md": "The word is groupthink."
+     "md": "Term: groupthink."
     }
    ],
    "starter": "What goes wrong in these groups?",
@@ -3332,7 +3332,7 @@
      "hint": "QUACK. Is this about how a group makes decisions?"
     }
    ],
-   "ask": "What does that word mean?"
+   "ask": "What does this term mean?"
   },
   {
    "code": "PSY4_B9W",
@@ -3488,7 +3488,7 @@
    "body": [
     {
      "type": "text",
-     "md": "The term is group polarization."
+     "md": "Term: group polarization."
     }
    ],
    "starter": "What does this term mean?",
@@ -3528,7 +3528,7 @@
      "hint": "QUACK. Is this about a group's view changing?"
     }
    ],
-   "ask": "What does it mean?"
+   "ask": "What does this term mean?"
   },
   {
    "code": "PSY4_BC6",
@@ -3537,7 +3537,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Moscovici and Zavalloni's study, French students rated de Gaulle and Americans. They did it before and after group talk. After talking, they liked de Gaulle even more and liked Americans even less."
+     "md": "French students rated de Gaulle and Americans in Moscovici and Zavalloni's study. They rated them before and after group talk. After the talk, they liked de Gaulle even more and liked Americans even less."
     }
    ],
    "starter": "Why did both views grow stronger?",
@@ -3577,7 +3577,7 @@
      "hint": "QUACK. Is this about how much people think they are noticed?"
     }
    ],
-   "ask": "What is this an example of?"
+   "ask": "Which idea best explains this?"
   },
   {
    "code": "PSY4_BD2",
@@ -3586,7 +3586,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a study by Burnstein and colleagues, people read the other members' arguments alone. They never met face to face. The group still moved further toward its first view."
+     "md": "In Burnstein and colleagues' study, people read the other members' arguments in private. They never met face to face. Even so, the group moved further toward its first view."
     }
    ],
    "starter": "What made the group shift?",
@@ -3635,7 +3635,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Teger and Pruitt's study, people saw where other group members stood, but not why. The group still shifted. It shifted less than when people shared reasons."
+     "md": "Teger and Pruitt showed people where other group members stood. The people could not see the reasons. The group still shifted, but less than when reasons were shared."
     }
    ],
    "starter": "Why did the group still shift?",
@@ -3733,7 +3733,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A group of friends all dislike a movie for the same reasons. Nobody adds a new point. But each one tries to sound more disgusted than the one before."
+     "md": "Friends all dislike a movie for the same reasons. Nobody adds a new point. But each one tries to sound more disgusted than the one before."
     }
    ],
    "starter": "Why did their views get stronger?",
@@ -3782,7 +3782,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A friend asks what power means in psychology."
+     "md": "Term: power, as social psychologists use it."
     }
    ],
    "starter": "What does power mean here?",
@@ -3880,7 +3880,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My friend says the dark triad is three personality traits."
+     "md": "The dark triad is made of three personality traits."
     }
    ],
    "starter": "What are the three traits?",
@@ -3920,7 +3920,7 @@
      "hint": "QUACK. Are these personality traits?"
     }
    ],
-   "ask": "Which three traits are they?"
+   "ask": "Which three traits make it up?"
   },
   {
    "code": "PSY4_BG7",
@@ -3929,10 +3929,10 @@
    "body": [
     {
      "type": "text",
-     "md": "Cheng and ten Brinke studied speeches by senators and interviews with hedge-fund managers. Showing sympathy and fairness went with more influence and better returns. Showing vice did not."
+     "md": "Cheng and ten Brinke studied speeches by senators and interviews with hedge-fund managers. Signs of sympathy and fairness went with more influence and better returns. Signs of vice did not."
     }
    ],
-   "ask": "What did the researchers conclude?",
+   "ask": "What did they conclude?",
    "starter": "What did the researchers find?",
    "choices": [
     {
@@ -4027,7 +4027,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In approach/inhibition theory, power changes how people act."
+     "md": "Approach/inhibition theory is about power and how people act."
     }
    ],
    "starter": "How does power affect behavior?",
@@ -4067,7 +4067,7 @@
      "hint": "QUACK. Does the theory say power always makes people kind?"
     }
    ],
-   "ask": "What does high power lead to?"
+   "ask": "In this theory, what does high power lead to?"
   },
   {
    "code": "PSY4_BJ3",
@@ -4125,7 +4125,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a study by Galinsky and colleagues, people remembered a time they had power, or a time someone had power over them. Then they drew an E on their own forehead so another person could read it."
+     "md": "Galinsky and colleagues had people recall a time they had power, or a time someone had power over them. Then each person drew an E on their own forehead for someone else to read."
     }
    ],
    "ask": "What did the high-power group tend to do?",
@@ -4174,7 +4174,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Piff and colleagues watched cars come to a marked crosswalk."
+     "md": "Piff and colleagues stood by a marked crosswalk and watched the drivers."
     }
    ],
    "starter": "What did the drivers do?",
@@ -4214,7 +4214,7 @@
      "hint": "QUACK. Which drivers stopped less often?"
     }
    ],
-   "ask": "Did drivers of fancy cars stop more or less than drivers of cheap old cars?"
+   "ask": "How did drivers of fancy cars compare with drivers of older, cheaper cars?"
   },
   {
    "code": "PSY4_BK9",
@@ -4272,7 +4272,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Zimbardo's model, two things go in: anonymity and shared blame."
+     "md": "In Zimbardo's model, anonymity and shared blame go in at the start."
     }
    ],
    "starter": "What happens under these conditions?",
@@ -4321,7 +4321,7 @@
    "body": [
     {
      "type": "text",
-     "md": "The word is deindividuation."
+     "md": "Term: deindividuation."
     }
    ],
    "starter": "What happens to the self?",
@@ -4361,7 +4361,7 @@
      "hint": "QUACK. Is this about a group’s opinion becoming more extreme?"
     }
    ],
-   "ask": "What does it mean?"
+   "ask": "What does this term mean?"
   },
   {
    "code": "PSY4_BM3",
@@ -4419,7 +4419,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Watson compared wars in non-Western cultures. Groups whose warriors wore masks or war paint were far more likely to torture and kill without mercy."
+     "md": "Warriors in some non-Western cultures wear masks or war paint. Watson compared these wars. Those groups were much more likely to torture and kill without mercy."
     }
    ],
    "ask": "What idea does this support?",
@@ -4468,7 +4468,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In a Halloween study by Diener and colleagues, an assistant told children at Seattle homes to take one piece of candy and then left. Some children gave their names and addresses. Others did not. A bowl of coins sat nearby."
+     "md": "In a Halloween study by Diener and colleagues, an assistant told children at Seattle homes to take one piece of candy and then left. Some children had given their names and addresses. Others had not. A bowl of coins sat nearby."
     }
    ],
    "ask": "Which children took the most?",
@@ -4517,7 +4517,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Diener and Wallbom told students to stop an anagram task when the bell rang. Some students faced a mirror. Others did not."
+     "md": "Diener and Wallbom told students to stop an anagram task when a bell rang. Some students faced a mirror. Others did not."
     }
    ],
    "ask": "What happened with the mirror?",
@@ -4762,7 +4762,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Haney interviewed prisoners who were held alone for years in a supermax unit. Most showed signs of serious mental harm."
+     "md": "Prisoners in a supermax unit were held alone for years. Haney interviewed them. Most showed signs of serious mental harm."
     }
    ],
    "ask": "What does this suggest?",
@@ -4860,7 +4860,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A company gives two managers full control over a budget. One was generous before, and now she gives her team raises. The other was stingy before, and now he keeps the savings."
+     "md": "Two managers get full control over a company budget. One was generous before, and now she gives her team raises. The other was stingy before, and now he keeps the savings."
     }
    ],
    "ask": "Which idea explains both actions?",
@@ -4958,7 +4958,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A football player hits an opponent late and hard. He wants to look tough and get a bigger contract."
+     "md": "On the field, a football player hits an opponent late and hard. He wants to look tough and get a bigger contract."
     }
    ],
    "ask": "What kind of aggression is this?",
@@ -5007,7 +5007,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My friend says some people hurt others to get status, money, or power. They are not angry at all."
+     "md": "Some people hurt others mainly to gain status, money, or power. They are not angry at them."
     }
    ],
    "starter": "What kind of aggression is this?",
@@ -5047,7 +5047,7 @@
      "hint": "QUACK. Is the motive to defend honor after an insult?"
     }
    ],
-   "ask": "What kind of aggression is that?"
+   "ask": "What kind of aggression is this?"
   },
   {
    "code": "PSY4_CHD",
@@ -5105,7 +5105,7 @@
    "body": [
     {
      "type": "text",
-     "md": "A hockey player checks a rival into the boards, and he is angry. The hit also gets the crowd cheering and helps his team win."
+     "md": "On the ice, a hockey player checks a rival into the boards, and he is angry. The hit also gets the crowd cheering and helps his team win."
     }
    ],
    "ask": "How would you label the hit?",
@@ -5154,10 +5154,10 @@
    "body": [
     {
      "type": "text",
-     "md": "Anderson compared U.S. cities. Cities with more very hot days had more violent crime. They did not have more nonviolent crime."
+     "md": "Anderson compared U.S. cities. Violent crime was higher in cities with more very hot days. Nonviolent crime was not."
     }
    ],
-   "ask": "What does this finding support?",
+   "ask": "Which idea best explains this pattern?",
    "starter": "What explains this pattern?",
    "choices": [
     {
@@ -5203,7 +5203,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Anderson and DeLisi made students angry, then put them in a hot or cool lab room. Students in the hot room gave longer, louder noise blasts."
+     "md": "Provoked students sat in a hot or cool lab room in Anderson and DeLisi's study. In the hot room, they gave longer, louder noise blasts."
     }
    ],
    "ask": "What best explains why?",
@@ -5252,7 +5252,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Larrick found that pitchers hit more batters on hot days. But wild pitches and walks did not go up."
+     "md": "Baseball pitchers hit more batters on hot days, Larrick found. But wild pitches and walks did not go up."
     }
    ],
    "ask": "What does the flat wild-pitch count help rule out?",
@@ -5350,10 +5350,10 @@
    "body": [
     {
      "type": "text",
-     "md": "Bartholow and Anderson had students play a violent game or a golf game. Then students gave a partner noise blasts. Players of the violent game gave longer, louder ones."
+     "md": "In Bartholow and Anderson's study, students played a violent game or a golf game. Then they gave a partner noise blasts. Violent game players gave longer, louder ones."
     }
    ],
-   "ask": "What does this finding support?",
+   "ask": "Which idea best explains this result?",
    "starter": "What did the game change?",
    "choices": [
     {
@@ -5399,7 +5399,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Dahl and DellaVigna found less violent crime in town on nights when a violent blockbuster movie opened."
+     "md": "On nights when a violent blockbuster movie opened, violent crime in town fell. Dahl and DellaVigna found this."
     }
    ],
    "ask": "What best explains the drop?",
@@ -5448,10 +5448,10 @@
    "body": [
     {
      "type": "text",
-     "md": "Kids who play violent games often have aggressive friends and violent homes too. Critics say those other things could matter."
+     "md": "A critic reads about kids who play violent games. Many of them also have aggressive friends and violent homes. The critic says these other things could matter."
     }
    ],
-   "ask": "What problem are the critics raising?",
+   "ask": "What problem is the critic raising?",
    "starter": "What else might matter?",
    "choices": [
     {
@@ -5497,7 +5497,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In lab studies of media violence, people often measure aggression with shocks or noise blasts."
+     "md": "Many media violence labs measure aggression with shocks or noise blasts."
     }
    ],
    "ask": "What is a limit of these measures?",
@@ -5546,7 +5546,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Eisenberger's virtual ball game, other players stopped passing the ball to one person. A brain area linked to physical pain lit up in that person."
+     "md": "In Eisenberger's ball game, other players stop passing the ball to one person. A brain area linked to physical pain lights up in that person."
     }
    ],
    "ask": "What does this suggest?",
@@ -5595,7 +5595,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Twenge had people picture a lonely, rejected future. Then they gave louder noise blasts to strangers who had done nothing to them."
+     "md": "People in Twenge's study picture a lonely, rejected future. Then they give louder noise blasts to strangers. The strangers had done nothing to them."
     }
    ],
    "ask": "What does this finding support?",
@@ -5693,7 +5693,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Rejection hurts. It can make people lash out."
+     "md": "Rejection hurts. It can make people hit back at others."
     }
    ],
    "ask": "What helps explain this response?",
@@ -5742,7 +5742,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Say a country has a big gap between its richest and its poorest people."
+     "md": "The richest people in a country have far more money than the poorest people."
     }
    ],
    "starter": "What is being measured?",
@@ -5840,7 +5840,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Across countries, states, and neighborhoods, income inequality goes with more violence."
+     "md": "Places with more income inequality have more violence. This is true across countries, states, and neighborhoods."
     }
    ],
    "ask": "What is one possible reason for this?",
@@ -5889,7 +5889,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Daly, Wilson, and Vasdev explain the link between income gaps and murder with evolution."
+     "md": "Daly, Wilson, and Vasdev used evolution to explain the link between income gaps and murder."
     }
    ],
    "ask": "What is their explanation?",
@@ -5938,7 +5938,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Kuo and Sullivan compared Chicago buildings with trees and lawns around them to buildings with only asphalt around them. The residents had similar backgrounds and incomes. Violent crime was lower near the green buildings."
+     "md": "In Chicago, some buildings have trees and lawns around them. Others have only asphalt around them. The residents have similar backgrounds and incomes. Kuo and Sullivan found less violent crime near the green buildings."
     }
    ],
    "ask": "What does this finding support?",
@@ -5987,7 +5987,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My cousin read that violence is lower on blocks with more trees and grass."
+     "md": "There is less violence on blocks with more trees and grass."
     }
    ],
    "ask": "What might explain this?",
@@ -6036,10 +6036,10 @@
    "body": [
     {
      "type": "text",
-     "md": "E. O. Wilson made up a word for humans' love of life and living things."
+     "md": "People love life and living systems. E. O. Wilson gave this love a name."
     }
    ],
-   "ask": "What is the word?",
+   "ask": "What name did he give it?",
    "starter": "What is that term?",
    "choices": [
     {
@@ -6085,7 +6085,7 @@
    "body": [
     {
      "type": "text",
-     "md": "When people are angry, they tend to see others' actions as hostile, even when the actions are unclear."
+     "md": "My brother is furious right now. He takes everything people do as mean, even when it is not clear."
     }
    ],
    "ask": "What does this show about anger?",
@@ -6134,7 +6134,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Berkowitz and LePage had men get shocked once or many times. Later, guns, badminton gear, or nothing sat near the shock machine. Guns raised aggression only in men who were shocked many times."
+     "md": "Berkowitz and LePage shocked men once or many times. Later, guns, badminton gear, or nothing sat near the shock machine. Guns raised aggression only in men who had been shocked many times."
     }
    ],
    "ask": "What does this show?",
@@ -6187,7 +6187,7 @@
     }
    ],
    "ask": "What is this called?",
-   "starter": "What did stepping back do?",
+   "starter": "What did this do to their anger?",
    "choices": [
     {
      "id": "a",
@@ -6281,7 +6281,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Rudman and Mescher timed how fast men linked women with animals. Men who linked them faster were more likely to say they would harass a woman or force sex."
+     "md": "Rudman and Mescher measured how fast men linked women with animals. The faster men did this, the more likely they were to say they would harass a woman or force sex."
     }
    ],
    "ask": "What does this link show?",
@@ -6330,7 +6330,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Waytz and Epley found that people who recalled a close bond gave fewer human feelings to outside groups. Sitting next to a friend also made people back torture more."
+     "md": "In Waytz and Epley's work, people who recalled a close bond gave fewer human feelings to outside groups. People who sat next to a friend also backed torture more."
     }
    ],
    "ask": "What does this suggest?",
@@ -6379,7 +6379,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Cohen and colleagues found that strong group loyalty went with cruel and violent acts toward outsiders."
+     "md": "Strong loyalty to a group went along with cruel and violent acts toward outsiders, Cohen and colleagues found."
     }
    ],
    "ask": "What does this suggest?",
@@ -6477,7 +6477,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Bosson and Vandello's study, men braided a wig or a rope. Then they hit a punching bag. The wig group hit harder."
+     "md": "Men in Bosson and Vandello's study braided a wig or a rope. Then they hit a punching bag. The men who braided the wig hit harder."
     }
    ],
    "ask": "What idea does this support?",
@@ -6575,7 +6575,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My aunt helps people without thinking about what it costs her."
+     "md": "Kofi helps people without thinking about what it costs him."
     }
    ],
    "starter": "What makes help selfless?",
@@ -6624,7 +6624,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Some people help mainly because they feel for the other person, not for themselves."
+     "md": "Marta helps a stranger mainly because she feels for him. She is not thinking about herself."
     }
    ],
    "starter": "Which one is not selfish?",
@@ -6673,7 +6673,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Batson's shock study, people who felt empathic concern took more shocks for another person, even when they were free to leave."
+     "md": "In Batson's shock study, people who felt empathic concern took more shocks for another person. They did this even when they were free to leave."
     }
    ],
    "ask": "What does this suggest?",
@@ -6722,7 +6722,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Fultz's study, women were told to imagine how Janet felt. They offered more time to help her. Their answers went in a sealed envelope."
+     "md": "Women in Fultz's study were told to imagine Janet's feelings. They offered more time to spend with her. They put their answers in a sealed envelope."
     }
    ],
    "ask": "Why is the sealed envelope important?",
@@ -6869,7 +6869,7 @@
    "body": [
     {
      "type": "text",
-     "md": "People help their blood relatives in ways that benefit the genes they share."
+     "md": "People help relatives in ways that benefit the genes they share."
     }
    ],
    "starter": "Why help family first?",
@@ -6967,7 +6967,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Piliavin's study, some people saw a man faint and then wake up. Others saw only the end of it."
+     "md": "In Piliavin's study, a man faints. Some people see him faint and come to. Others see only the end of it."
     }
    ],
    "ask": "Who helped more?",
@@ -7016,7 +7016,7 @@
    "body": [
     {
      "type": "text",
-     "md": "My roommate says we help people who seem like us."
+     "md": "Studies say people help others who seem like themselves."
     }
    ],
    "ask": "Which finding fits that idea?",
@@ -7065,7 +7065,7 @@
    "body": [
     {
      "type": "text",
-     "md": "Every witness thinks someone else will step in. So nobody does."
+     "md": "wahh nobody helped her. Each person watching thought someone else would step in."
     }
    ],
    "ask": "What do we call this?",
@@ -7212,7 +7212,7 @@
    "body": [
     {
      "type": "text",
-     "md": "People assume nothing is wrong because nobody else looks worried."
+     "md": "Everyone in the crowd decides nothing is wrong, since nobody else looks worried."
     }
    ],
    "ask": "What is this an example of?",
@@ -7261,7 +7261,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Latané and Darley's smoke study, people filled out forms while smoke came into the room. Most reported it when alone. Few did when two calm actors ignored it. Those who stayed said later that they did not think the smoke was dangerous."
+     "md": "In Latané and Darley's smoke study, people filled out forms while smoke came into the room. Most reported it when alone. Few did when two calm helpers ignored it. Those who stayed said later that they did not think it was dangerous."
     }
    ],
    "ask": "What idea does this show?",
@@ -7310,7 +7310,7 @@
    "body": [
     {
      "type": "text",
-     "md": "In Darley, Teger, and Lewis's study, people drew a horse. Some sat back to back. They rarely helped after hearing a crash. Some sat face to face. They helped almost as often as people who were alone."
+     "md": "People drew a horse in Darley, Teger, and Lewis's study. They heard a crash. People who sat back to back rarely helped. People who sat face to face helped almost as often as people who were alone."
     }
    ],
    "ask": "What does the difference between the groups suggest?",
@@ -7351,6 +7351,496 @@
      "hint": "QUACK. Did helping fall in the face-to-face group compared with people alone?"
     }
    ]
+  },
+  {
+   "code": "PSY4_P01",
+   "title": "Talking it over",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "In Sunstein's study, people from a liberal city and people from a conservative city each talked in small groups about hot topics. They marked their views in private before and after. After talking, each city's groups ended up more extreme in the way they already leaned."
+    }
+   ],
+   "starter": "Which idea does this show?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "groupthink"
+    },
+    {
+     "id": "b",
+     "md": "group polarization"
+    },
+    {
+     "id": "c",
+     "md": "social loafing"
+    },
+    {
+     "id": "d",
+     "md": "deindividuation"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Were these groups giving up doubts to keep the peace, or did their views just grow stronger?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Did anyone work less hard in the group here?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Were people lost in a big anonymous crowd here?"
+    }
+   ],
+   "ask": "Which idea does this study show?"
+  },
+  {
+   "code": "PSY4_P02",
+   "title": "Warning explained away",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Before the Challenger launch, engineers warned that a part could fail. Managers said the problem was not serious enough to stop the launch. They kept finding reasons to treat the warning as small."
+    }
+   ],
+   "starter": "Which sign of groupthink is this?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "illusion of invulnerability"
+    },
+    {
+     "id": "b",
+     "md": "self-censorship"
+    },
+    {
+     "id": "c",
+     "md": "collective rationalization"
+    },
+    {
+     "id": "d",
+     "md": "illusion of unanimity"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Is the key point that they felt unbeatable, or how they treated the warning?"
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Did someone hold back his own doubts, or did the group handle a doubt someone raised?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Did the managers read silence as a yes, or did people speak up?"
+    }
+   ],
+   "ask": "Which sign of groupthink fits what the managers did?"
+  },
+  {
+   "code": "PSY4_P03",
+   "title": "The quiet adviser",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "After the Bay of Pigs plan failed, Arthur Schlesinger said he had doubts in the cabinet meetings. He only raised a few timid questions. The mood in the room kept him from saying more."
+    }
+   ],
+   "starter": "Which sign of groupthink is this?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "self-censorship"
+    },
+    {
+     "id": "b",
+     "md": "illusion of unanimity"
+    },
+    {
+     "id": "c",
+     "md": "illusion of invulnerability"
+    },
+    {
+     "id": "d",
+     "md": "collective rationalization"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Is this about how the group read other people's silence, or about one person's own choice?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Does he say the group felt nothing could go wrong?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Did the group explain a warning away, or did one person keep his doubts small?"
+    }
+   ],
+   "ask": "Which sign of groupthink fits Schlesinger's own choice?"
+  },
+  {
+   "code": "PSY4_P04",
+   "title": "Rank and rules",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "In a work survey by Lammers and colleagues, people with higher rank at work were more likely to have had affairs. In other studies, higher rank went with more swearing and interrupting."
+    }
+   ],
+   "starter": "Which idea does this fit?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "empathy failure"
+    },
+    {
+     "id": "b",
+     "md": "deindividuation"
+    },
+    {
+     "id": "c",
+     "md": "spotlight effect"
+    },
+    {
+     "id": "d",
+     "md": "disinhibited behavior"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Were these people misjudging how others feel, or breaking social rules?"
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Was a big anonymous crowd involved, or only a person's rank?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Did anyone guess how many people noticed them?"
+    }
+   ],
+   "ask": "Which idea about power fits these results?"
+  },
+  {
+   "code": "PSY4_P05",
+   "title": "The silly T-shirt",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "In Gilovich's T-shirt study, students wore an embarrassing shirt into a room of other students. Then they guessed how many people would notice it. They guessed far too many. Few people noticed."
+    }
+   ],
+   "starter": "Which idea does this show?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "self-awareness"
+    },
+    {
+     "id": "b",
+     "md": "spotlight effect"
+    },
+    {
+     "id": "c",
+     "md": "deindividuation"
+    },
+    {
+     "id": "d",
+     "md": "social facilitation"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Does this choice say what the students got wrong about other people?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Did the students feel anonymous in a crowd?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Was anyone doing a task better or worse because others were there?"
+    }
+   ],
+   "ask": "Which idea does this study show?"
+  },
+  {
+   "code": "PSY4_P06",
+   "title": "Stepparents and lions",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "Daly and Wilson found that young children were far more likely to be abused by a stepparent than by a birth parent. In lions, a male who takes a new mate often kills her cubs from an earlier mate."
+    }
+   ],
+   "starter": "What idea explains this?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "inclusive fitness"
+    },
+    {
+     "id": "b",
+     "md": "culture of honor"
+    },
+    {
+     "id": "c",
+     "md": "precarious manhood"
+    },
+    {
+     "id": "d",
+     "md": "relational aggression"
+    }
+   ],
+   "correct": "a",
+   "wrong": [
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Is anyone defending his name or reputation here?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Is anyone proving his manhood after a threat here?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Is anyone using gossip or exclusion to hurt someone?"
+    }
+   ],
+   "ask": "Which idea best explains this pattern?"
+  },
+  {
+   "code": "PSY4_P07",
+   "title": "Hurt by criticism",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "In a study by McCoy and Major, people who strongly identified with their group read criticism of the group. They reacted as if the criticism was aimed at them personally."
+    }
+   ],
+   "starter": "Which theory fits this?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "realistic group conflict theory"
+    },
+    {
+     "id": "b",
+     "md": "contact hypothesis"
+    },
+    {
+     "id": "c",
+     "md": "social identity theory"
+    },
+    {
+     "id": "d",
+     "md": "self-awareness theory"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Are any groups fighting over limited resources here?"
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Are two groups meeting under good conditions here?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Is a mirror or a watcher making them focus on themselves, or is a group involved?"
+    }
+   ],
+   "ask": "Which theory fits what these people felt?"
+  },
+  {
+   "code": "PSY4_P08",
+   "title": "The warm room",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "In a study by Vrij and colleagues, Dutch police officers ran practice scenes with actors playing suspects. Some officers did the scenes in a very warm room. Those officers saw the actors as more aggressive and drew their guns more often."
+    }
+   ],
+   "starter": "Which cause of aggression is this?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "violent media"
+    },
+    {
+     "id": "b",
+     "md": "social rejection"
+    },
+    {
+     "id": "c",
+     "md": "income inequality"
+    },
+    {
+     "id": "d",
+     "md": "hot weather"
+    }
+   ],
+   "correct": "d",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Did anyone watch violent shows or play violent games?"
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Was anyone left out of a group here?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Was a gap between rich and poor part of the setup?"
+    }
+   ],
+   "ask": "Which cause of aggression does this study show?"
+  },
+  {
+   "code": "PSY4_P09",
+   "title": "The camps",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "After the attack on Pearl Harbor, the government moved many Japanese Americans into camps. They lost their homes and farms. Many stayed there for years."
+    }
+   ],
+   "starter": "What do we call the government's action?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "stereotype"
+    },
+    {
+     "id": "b",
+     "md": "prejudice"
+    },
+    {
+     "id": "c",
+     "md": "discrimination"
+    },
+    {
+     "id": "d",
+     "md": "ethnocentrism"
+    }
+   ],
+   "correct": "c",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Does this choice name a belief or something people did?"
+    },
+    {
+     "choice": "b",
+     "error": "misread",
+     "hint": "QUACK. Does this choice name a feeling or something people did?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Is the main point that one group sees its own ways as best?"
+    }
+   ],
+   "ask": "What do we call what the government did?"
+  },
+  {
+   "code": "PSY4_P10",
+   "title": "Silence taken as yes",
+   "type": "mc",
+   "body": [
+    {
+     "type": "text",
+     "md": "At NASA before the Challenger launch, nobody kept objecting. The leaders saw the quiet and took it to mean that everyone agreed with launching."
+    }
+   ],
+   "starter": "Which sign of groupthink is this?",
+   "choices": [
+    {
+     "id": "a",
+     "md": "self-censorship"
+    },
+    {
+     "id": "b",
+     "md": "illusion of unanimity"
+    },
+    {
+     "id": "c",
+     "md": "illusion of invulnerability"
+    },
+    {
+     "id": "d",
+     "md": "collective rationalization"
+    }
+   ],
+   "correct": "b",
+   "wrong": [
+    {
+     "choice": "a",
+     "error": "misread",
+     "hint": "QUACK. Is this about one person holding back, or about how leaders read the room?"
+    },
+    {
+     "choice": "c",
+     "error": "misread",
+     "hint": "QUACK. Does the group feel nothing can go wrong here?"
+    },
+    {
+     "choice": "d",
+     "error": "misread",
+     "hint": "QUACK. Did anyone explain a warning away here?"
+    }
+   ],
+   "ask": "Which sign of groupthink fits what the leaders did?"
   },
   {
    "code": "PSY4_CEA",
