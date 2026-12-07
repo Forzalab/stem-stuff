@@ -26,7 +26,7 @@ const col = s => { if (/^oklab/i.test(s)) { const m = s.match(/-?\d*\.?\d+/g).ma
 const rgb = a => `rgb(${Math.round(a[0])}, ${Math.round(a[1])}, ${Math.round(a[2])})`;
 const lum = s => { const m = s.match(/[\d.]+/g).map(Number); const [r, g, b] = m.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const OFF_FILL = "rgb(83, 77, 87)", OFF_DUCK = "rgb(208, 143, 79)";   /* TINTED OFF (Tony Dec 7): --help 22% / 80% over --chip; 3.01:1 */
+const OFF_FILL = "rgb(47, 66, 104)", OFF_DUCK = "rgb(66, 107, 164)";   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / --action 50% quiet duck over --chip; 1.84:1 */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? +process.argv[2] : 8899, BASE = `http://127.0.0.1:${PORT}`;
@@ -118,7 +118,7 @@ try {
       assert.ok(v.side && v.display === "none" && !v.offset && v.box === 0, "1366 (html.ui-v7.side): Ask Cluck is not displayed: " + JSON.stringify(v));
     } finally { await page.context().close(); }
   });
-  await step("390 + 430: CLUCK-BTN-DISABLED: off = the tinted tangerine wash + muted tangerine duck (not slate, not faded), ready = tangerine again, 240 ms ease-out, reduced motion off", async () => {
+  await step("390 + 430: CLUCK-BTN-DISABLED: off = the cold tint (--action wash + quiet duck, not slate, not faded), ready = tangerine again, 240 ms ease-out, reduced motion off", async () => {
     for (const w of [390, 430]) {
       const page = await open2(w, "PHYS_FP2");
       try {
@@ -140,10 +140,11 @@ try {
         await settled(page, "#cluckBtn");
         s = await read();
         assert.equal(s.st, "off"); assert.equal(s.aria, "true");
-        assert.notEqual(s.bg, "rgb(255, 166, 62)", w + ": off is still tangerine (the bug)"); assert.equal(rgb(col(s.bg)), OFF_FILL, w + ": off fill is the 22% tangerine wash, computed " + s.bg);
+        assert.notEqual(s.bg, "rgb(255, 166, 62)", w + ": off is still tangerine (the bug)"); assert.equal(rgb(col(s.bg)), OFF_FILL, w + ": off fill is the 14% --action wash, computed " + s.bg);
         assert.notEqual(rgb(col(s.bg)), s.chip, w + ": off fill is not the plain --chip slate: " + s.bg);
-        assert.equal(rgb(col(s.duck)), OFF_DUCK, w + ": off duck is the muted tangerine, computed " + s.duck); assert.equal(s.shadow, "none", w + ": off keeps no raise");
-        assert.ok(ratio(rgb(col(s.bg)), rgb(col(s.duck))) >= 3, w + ": off duck vs fill is under 3:1: " + ratio(rgb(col(s.bg)), rgb(col(s.duck))).toFixed(2));
+        assert.ok(col(s.bg)[2] >= col(s.bg)[0], w + ": off fill is not cool (blue < red): " + s.bg);
+        assert.equal(rgb(col(s.duck)), OFF_DUCK, w + ": off duck is the quiet --action blue, computed " + s.duck); assert.equal(s.shadow, "none", w + ": off keeps no raise");
+        { const c = ratio(rgb(col(s.bg)), rgb(col(s.duck))); assert.ok(c >= 1.5 && c <= 2.2, w + ": off duck vs fill is outside the quiet band 1.5-2.2:1: " + c.toFixed(2)); }
         assert.equal(s.filter, "none", w + ": off is still desaturated: " + s.filter); assert.equal(s.opacity, "1", w + ": off is still faded: " + s.opacity);
         assert.equal(s.cursor, "default", w + ": off cursor is not the default arrow: " + s.cursor);
         assert.equal(s.btn.dur, "0.24s", w + ": unlock background-color 240 ms (btn " + JSON.stringify(s.btn) + ", " + JSON.stringify(s.raw) + ")"); assert.equal(s.btn.ease, "ease-out");

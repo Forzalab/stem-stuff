@@ -1,7 +1,7 @@
 /* cluckbtn.css: the base Ask Cluck chip (duck + label, --chip navy, no border, a very slight raise --shadow-raise, radius 12 (the tile family), min-height 44), html.ui-v7 only
    (cluckbtn.js). On a qc7 question card this chip is REPLACED by the tangerine squircle in qcard.css §ick5-tr (ICK5-CLUCK-TR), which out-specifies these rules; the base rules stay
    for a card that is not qc7. Roomier than the popover chip: 12 / 20 side padding, a 12 / 16 margin; floats right at the card's top so the question text wraps beside it.
-   Disabled (aria-disabled="true"): tinted tangerine (Tony Dec 7) — the --ick7-fill-off wash and the --ick7-ink-off duck/label, no raise; same size and radius as enabled (no layout shift).
+   Disabled (aria-disabled="true"): cold tint (Tony Dec 7 11:38): --action wash, quiet duck — the --ick7-fill-off wash and the --ick7-ink-off duck/label, no raise; same size and radius as enabled (no layout shift).
    The tint replaces the old fade / desaturate (CLUCK-NOKEY): an item with no Cluck support reads plainly unavailable, and a press stays still.
    Disabled on a qc7 card: the same tint, by re-pointing --ick7-fill / --ick7-ink on the button (qcard.css §ick5-tr still paints; .cb-inbox reads the same tokens); unlock = 240 ms ease-out, none with reduced motion.
    The enabled fill is a layer (::before) that scales in from the left, 240 ms ease-out; disabled -> enabled sweeps in, enabled -> disabled sweeps out; reduced motion = instant.
@@ -15,7 +15,7 @@ html.ui-v7 .cluckbtn {
   cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; box-shadow: none;
   transition: color 240ms ease-out, background-color 240ms ease-out, box-shadow 240ms ease-out, transform 90ms ease-out;
 }
-/* CLUCK-BTN-DISABLED (Tony Dec 7, tinted tangerine): qcard.css §ick5-tr paints the squircle from --ick7-fill / --ick7-ink with !important; do not fight it. Disabled
+/* CLUCK-BTN-DISABLED (Tony Dec 7 11:38, cold tint: --action wash, quiet duck): qcard.css §ick5-tr paints the squircle from --ick7-fill / --ick7-ink with !important; do not fight it. Disabled
    re-points those tokens ON the button (a declaration on the element beats the inherited token), so the same qcard rules paint the tinted wash and the muted duck; ready is
    untouched. The base chip's own --cb-off / --cb-off-ink follow the same two tokens, and the phone proof box's .cb-inbox reads the same --ick7 tokens (verdict-v7.css):
    ONE disabled look everywhere. */
@@ -27,7 +27,7 @@ html.ui-v7 .cluckbtn::before { content: ""; position: absolute; inset: 0; z-inde
 html.ui-v7 .cluckbtn:not([aria-disabled="true"]) { color: var(--ink); box-shadow: var(--shadow-raise); }
 html.ui-v7 .cluckbtn:not([aria-disabled="true"])::before { transform: scaleX(1); }
 html.ui-v7 .cluckbtn .cb-duck { flex: none; width: 24px; height: 24px; color: var(--help, #ffa63e); --c2: var(--help-on, #ffdcc0); transition: opacity 240ms ease-out, color 240ms ease-out; }
-html.ui-v7 .cluckbtn[aria-disabled="true"] .cb-duck { color: var(--ick7-ink-off); opacity: 1; }   /* TINTED OFF: the muted tangerine duck, no fade */
+html.ui-v7 .cluckbtn[aria-disabled="true"] .cb-duck { color: var(--ick7-ink-off); opacity: 1; }   /* COLD TINT: the quiet --action duck, no fade */
 html.ui-v7 .cluckbtn[aria-disabled="true"]:focus-visible, html.ui-v7 .cluckbtn:focus-visible { outline: var(--ring, 2px) solid var(--focus, #8cc2ff); outline-offset: 2px; }
 @media (hover: hover) { html.ui-v7 .cluckbtn:not([aria-disabled="true"]):hover::before { filter: brightness(1.12); } }
 html.ui-v7 .cluckbtn:not([aria-disabled="true"]):active { transform: scale(.97); }

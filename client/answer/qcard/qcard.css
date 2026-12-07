@@ -225,13 +225,13 @@ html.ui-v7 {
   --ick7-fill: var(--help, #ffa63e);      /* tangerine = the app's --help token, no new colour */
   --ick7-ink: var(--page, #02040d);       /* the navy the duck is drawn in (--page = navy-900) */
   --ick7-eye: var(--help-on, #ffdcc0);    /* kept: verdict-v7.css's in-box duck reads its beak + eye from here */
-  --ick7-fill-off: color-mix(in oklab, var(--help) 22%, var(--chip));   /* TINTED OFF (Tony Dec 7): a dim tangerine wash on the slate, replaces the CLUCK-NOKEY fade */
-  --ick7-ink-off: color-mix(in oklab, var(--help) 80%, var(--chip));    /* TINTED OFF duck: muted tangerine; 80% is the first step that clears 3:1 on the fill (60% = 2.10, 70% = 2.53) */
+  --ick7-fill-off: color-mix(in oklab, var(--action) 14%, var(--chip));   /* COLD TINT (Tony Dec 7 11:38): --action wash, quiet duck; replaces the CLUCK-NOKEY fade and the warm tangerine wash */
+  --ick7-ink-off: color-mix(in oklab, var(--action) 50%, var(--chip));    /* COLD TINT duck: --action 50% over --chip = 1.84:1 on the wash (quiet band 1.6-2.0); --action 30% / --muted is 4.68:1, too salient */
 }
 /* the button, ALL qc7 cards: in flow (float right), so the title + text wrap beside it. TWO selectors: the plain one covers every card, the .qbr one out-specifies the
    KICKER-C link block above (that one is one class heavier and its padding / margin are !important) - the old tab block's `> button.cluckbtn` trick. position: relative +
    top/right auto: the chip rule at the top of this file is absolute top right and would shift it. KICKER-C's disabled look (muted duck, 45% opacity) is retired: disabled is
-   tinted tangerine (Tony Dec 7, --ick7-fill-off / --ick7-ink-off), ready stays the full tangerine squircle; the lock note explains. */
+   cold tint (Tony Dec 7 11:38): --action wash, quiet duck (--ick7-fill-off / --ick7-ink-off), ready stays the full tangerine squircle; the lock note explains. */
 html.ui-v7 #problem.qc7 > button.cluckbtn,
 html.ui-v7 #problem.qc7.qbr > button.cluckbtn {
   float: right !important; position: relative; top: auto; right: auto; left: auto; bottom: auto; display: grid; place-items: center;
@@ -239,7 +239,7 @@ html.ui-v7 #problem.qc7.qbr > button.cluckbtn {
   border: 0; border-radius: var(--r-tile) !important; background: var(--ick7-fill) !important; color: var(--ick7-ink) !important;
   box-shadow: var(--shadow-2) !important; opacity: 1 !important; text-decoration: none;   /* CLUCK-RAISE (Tony Nov 27): a clear but soft resting lift, the shared --shadow-2 (--shadow-raise vanished on the navy card); it sits inside the card's --qpad (reach ~10px sides, ~18px down), so overflow: hidden does not clip it */
 }
-html.ui-v7 #problem.qc7 > button.cluckbtn[aria-disabled="true"], html.ui-v7 #problem.qc7 > button.cluckbtn:active { box-shadow: none !important; }   /* locked tinted tangerine (Tony Dec 7) sits flat (cluckbtn.css: disabled = no raise); press lowers it to the card */
+html.ui-v7 #problem.qc7 > button.cluckbtn[aria-disabled="true"], html.ui-v7 #problem.qc7 > button.cluckbtn:active { box-shadow: none !important; }   /* locked cold tint (Tony Dec 7 11:38): --action wash, quiet duck, sits flat (cluckbtn.css: disabled = no raise); press lowers it to the card */
 /* L2 (Tony Nov 30): desktop (html.side) hides Ask Cluck; Cluck has his own column there. */
 html.ui-v7.side #problem.qc7 > button.cluckbtn { display: none !important; }   /* out of the flow too: the title / text wrap to the full card width, no top-right notch */
 @supports (corner-shape: superellipse(2)) { html.ui-v7 #problem.qc7 > button.cluckbtn, html.ui-v7 #problem.qc7.qbr > button.cluckbtn { corner-shape: superellipse(var(--corner-k)); } }

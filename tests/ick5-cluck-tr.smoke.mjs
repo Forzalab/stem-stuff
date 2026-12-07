@@ -20,6 +20,8 @@ const col = s => { if (/^oklab/i.test(s)) { const m = s.match(/-?\d*\.?\d+/g).ma
   return [...lin.map(v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(v, 0) ** (1 / 2.4) - 0.055)), m[3] ?? 1]; }
   const m = s.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
 const rgb = a => `rgb(${Math.round(a[0])}, ${Math.round(a[1])}, ${Math.round(a[2])})`;
+const lum = s => { const m = s.match(/[\d.]+/g).map(Number); const [r, g, b] = m.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), PORT = +(process.argv[2] || 8847), BASE = `http://127.0.0.1:${PORT}`;
 const TRIES = join(mkdtempSync(join(tmpdir(), "ick5tr-")), "tries.json");
 const LONG = "A cart rolls down a straight ramp with a steady acceleration. The ramp is 3.5 meters long and the cart starts from rest at the top. A student times the cart with a phone and writes the time on a sticky note. Another student measures the length of the ramp with a metal tape and records it twice. The two students then compare their numbers and argue about which measurement is more trustworthy. Before they answer, decide which quantity is the dependent one and which is the independent one, then explain how repeating each measurement would change the uncertainty in the final result. Finally, say which assumption you would check first if the measured time disagreed with the prediction, and why that one matters most.";
@@ -65,7 +67,7 @@ const look = page => page.evaluate(() => { const b = document.getElementById("cl
   p.style.boxShadow = "var(--shadow-2)"; document.body.append(p); const shadow2 = getComputedStyle(p).boxShadow; p.remove();
   return { aria: b.getAttribute("aria-disabled"), bg: cs.backgroundColor, chip, shadow2, duck: getComputedStyle(b.querySelector(".cb-duck")).color, shadow: cs.boxShadow, btw: px(cs.borderTopWidth),
     rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(px) }; });
-const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_FILL = "rgb(83, 77, 87)", OFF_INK = "rgb(208, 143, 79)", near = (a, b, d) => Math.abs(a - b) <= d;
+const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_FILL = "rgb(47, 66, 104)", OFF_INK = "rgb(66, 107, 164)", near = (a, b, d) => Math.abs(a - b) <= d;   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / 50% quiet duck; 1.84:1 */
 async function card(page, vp) {
   await step(`${vp} AC1: #cluckBtn child of #problem, not fixed, float right`, async () => {
     const g = await geo(page); assert.ok(g, "no #cluckBtn"); assert.equal(g.parent, "problem", "parent is not #problem");
@@ -82,17 +84,20 @@ async function card(page, vp) {
     const g = await geo(page); assert.ok(g, "no #cluckBtn");
     assert.ok(near(g.r, g.cb.r, 1.5), `right ${g.r} vs content right ${g.cb.r}`); assert.ok(near(g.t, g.cb.t, 3), `top ${g.t} vs content top ${g.cb.t}`);
   });
-  await step(`${vp} AC4: tangerine ready / tinted tangerine + muted duck off (CLUCK-BTN-DISABLED, Tony Dec 7), ready raised with --shadow-2 (Tony Nov 27: AC4 superseded) / off flat, no top border, four equal corners`, async () => {
+  await step(`${vp} AC4: tangerine ready / cold tint (--action wash + quiet duck) off (CLUCK-BTN-DISABLED, Tony Dec 7 11:38), ready raised with --shadow-2 (Tony Nov 27: AC4 superseded) / off flat, no top border, four equal corners`, async () => {
     const shape = (s, when, raised) => { if (raised) assert.equal(s.shadow, s.shadow2, `${when}: box-shadow ${s.shadow} != --shadow-2 ${s.shadow2}`); else assert.equal(s.shadow, "none", `${when}: box-shadow ${s.shadow}`);
       assert.equal(s.btw, 0, `${when}: border-top-width ${s.btw}`); assert.ok(s.rad.every(x => x > 0 && near(x, s.rad[0], .01)), `${when}: radii ${s.rad.join(" ")}`); };
     await settled(page, "#cluckBtn"); const a = await look(page); assert.equal(a.aria, null, "Nov 22: ready before the first try (no first state)");
     assert.equal(a.bg, TANGERINE, `ready: background ${a.bg}`); assert.equal(a.duck, INK, `ready duck ${a.duck}`); shape(a, "ready", true);
-    /* synth off (data-st + aria-disabled): the disabled squircle is the tinted tangerine wash, muted tangerine duck, not tangerine (Tony Dec 7) */
+    /* synth off (data-st + aria-disabled): the disabled squircle is the cold tint (--action wash, quiet duck), not tangerine (Tony Dec 7 11:38) */
     const was = await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { st: b.dataset.st, ad: b.getAttribute("aria-disabled") }; });
     await page.evaluate(() => { const b = document.getElementById("cluckBtn"); b.dataset.st = "off"; b.setAttribute("aria-disabled", "true"); });
     try { await settled(page, "#cluckBtn"); const s = await look(page);
-      assert.notEqual(rgb(col(s.bg)), TANGERINE, `off: still tangerine ${s.bg}`); assert.equal(rgb(col(s.bg)), OFF_FILL, `off: background ${s.bg} != the tangerine wash ${OFF_FILL}`);
-      assert.notEqual(rgb(col(s.bg)), s.chip, `off: still the plain --chip ${s.chip}`); assert.equal(rgb(col(s.duck)), OFF_INK, `off duck ${s.duck} != ${OFF_INK}`); shape(s, "aria-disabled=true"); }
+      assert.notEqual(rgb(col(s.bg)), TANGERINE, `off: still tangerine ${s.bg}`); assert.equal(rgb(col(s.bg)), OFF_FILL, `off: background ${s.bg} != the cold --action wash ${OFF_FILL}`);
+      assert.notEqual(rgb(col(s.bg)), s.chip, `off: still the plain --chip ${s.chip}`); assert.ok(col(s.bg)[2] >= col(s.bg)[0], `off: fill is not cool (blue < red) ${s.bg}`);
+      assert.equal(rgb(col(s.duck)), OFF_INK, `off duck ${s.duck} != ${OFF_INK}`);
+      { const c = ratio(rgb(col(s.bg)), rgb(col(s.duck))); assert.ok(c >= 1.5 && c <= 2.2, `off duck vs fill is outside the quiet band 1.5-2.2:1: ${c.toFixed(2)}`); }
+      shape(s, "aria-disabled=true"); }
     finally { await page.evaluate(w => { const b = document.getElementById("cluckBtn"); if (w.st === undefined) delete b.dataset.st; else b.dataset.st = w.st;
       if (w.ad === null) b.removeAttribute("aria-disabled"); else b.setAttribute("aria-disabled", w.ad); }, was); }
     await settled(page, "#cluckBtn");   // the 240 ms duck colour transition back to ready must end before AC5 reads the ink
