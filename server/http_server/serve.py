@@ -4495,6 +4495,124 @@ def emoji_strip(chunks):
 # when the first line goes out, so an /explain failure is in-band: {"error": "S-XXXXX", "why"} then STOPPED.
 STAGES = ("note", "write", "read", "grade", "record")   # note: the NOTE call · write: Cluck's reply · read: the Check's pre-checks · grade: one grader call · record: the try
 RS = "\x1e"
+# Prose safety net (TQ-FDAB25 follow-up): a prose bank's model can still wrap words in LaTeX. Rewrite only whole lines: the stream is
+# line-based, so a partial line waits for its newline and every other line (real math, fences, text) passes unchanged. Math banks and
+# no-profile items are a byte-for-byte pass-through.
+_PROSE_TEXT = re.compile(r"\\text\{([^{}]*)\}")
+_PROSE_INLINE = re.compile(r"\$\\text\{([^{}]*)\}\$")
+_PROSE_PAREN = re.compile(r"\\\(\\text\{([^{}]*)\}\\\)")
+_PROSE_DISPLAY = re.compile(r"^\s*\$\$(.*)\$\$\s*$", re.S)
+_PROSE_BRACKET = re.compile(r"^\s*\\\[(.*)\\\]\s*$", re.S)
+_PROSE_CONN = re.compile(r"\\neq|\\ne|\\rightarrow|\\to|\\ |\\,|~|=|,|\s")
+PROSE_BUF_MAX = 4096          # a reply this long with no newline is not a display line: pass it, never hold the whole reply
+
+
+def _prose_boxed(inner):
+    """the X of a \\boxed{X} that fills inner (nothing after it), else None"""
+    if not inner.startswith("\\boxed{"):
+        return None
+    depth = 0
+    for i in range(len("\\boxed"), len(inner)):
+        if inner[i] == "{":
+            depth += 1
+        elif inner[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return inner[len("\\boxed{"):i] if i == len(inner) - 1 else None
+    return None
+
+
+def _prose_word_line(inner):
+    """a $$...$$ inner that is ONLY \\text{...} pieces joined by =, \\ne/\\neq, \\to/\\rightarrow, a comma or spaces: its plain sentence,
+    last piece bold when the line had =. None for any real math (a digit, a symbol, another operator)."""
+    ms = list(_PROSE_TEXT.finditer(inner))
+    if not ms or inner[:ms[0].start()].strip() or inner[ms[-1].end():].strip():
+        return None
+    conns = [inner[ms[i].end():ms[i + 1].start()] for i in range(len(ms) - 1)]
+    if any(_PROSE_CONN.sub("", c).strip() for c in conns):
+        return None
+    parts = [m.group(1) for m in ms]
+    if any("=" in c for c in conns):
+        parts[-1] = "**" + parts[-1] + "**"
+    sep = lambda c: (" = " if "=" in c else " ≠ " if "\\neq" in c or "\\ne" in c else " → " if "\\to" in c or "\\rightarrow" in c
+                     else ", " if "," in c else " ")  # noqa: E731
+    out = parts[0]
+    for c, part in zip(conns, parts[1:]):
+        out += sep(c) + part
+    return out if out.strip() else None
+
+
+def _prose_inner(inner):
+    """a display inner (the text inside $$...$$ / \\[...\\] / a bare \\boxed): its markdown, or None for real math"""
+    inner = inner.strip()
+    x = _prose_boxed(inner)
+    if x is not None:
+        x = _PROSE_TEXT.sub(r"\1", x).strip()
+        return "**" + x + "**" if x else None
+    return _prose_word_line(inner)
+
+
+def prose_line(line):
+    """one visible line: a full $$...$$ / \\[...\\] or bare \\boxed of words becomes markdown; inline $\\text{X}$ unwraps."""
+    if "$$" in line or "\\[" in line or "\\]" in line or line.strip().startswith("\\boxed{"):
+        m = _PROSE_DISPLAY.match(line) or _PROSE_BRACKET.match(line)
+        if m:
+            return _prose_inner(m.group(1)) or line
+        if line.strip().startswith("\\boxed{"):
+            return _prose_inner(line) or line
+        return line
+    return _PROSE_PAREN.sub(r"\1", _PROSE_INLINE.sub(r"\1", line))
+
+
+def prose_text(text):
+    """a whole reply through the same line net (the subject pass's replace payload)"""
+    return "".join(prose_safe([text], True))
+
+
+def prose_safe(chunks, on):
+    """streaming-safe prose net: with on=False the chunks are passed through byte for byte (a math / default bank). With on=True only a
+    partial line is buffered; a \\x1e control record is passed as a line protocol, its {replace: ...} payload rewritten whole."""
+    if not on:
+        yield from chunks
+        return
+    buf, display = "", False
+    for t in chunks:
+        if t.startswith(RS):                      # a control record (the subject pass): never rewrite the JSON around it
+            if buf:
+                yield prose_line(buf)
+                buf, display = "", False
+            try:
+                rec = json.loads(t[1:])
+            except ValueError:
+                rec = None
+            if isinstance(rec, dict) and isinstance(rec.get("replace"), str):
+                rec["replace"] = prose_text(rec["replace"])
+                yield RS + json.dumps(rec) + "\n"
+            else:
+                yield t
+            continue
+        buf += t
+        while "\n" in buf:
+            line, buf = buf.split("\n", 1)
+            if line.strip() in ("\\[", "\\]"):   # a \[...\] block (the letter forbids it): drop the delimiters, keep the words
+                display = line.strip() == "\\["
+                continue
+            if display:
+                w = _prose_inner(line)
+                yield (w if w is not None else line) + "\n"
+                continue
+            yield prose_line(line) + "\n"
+        if len(buf) > PROSE_BUF_MAX:
+            yield buf
+            buf = ""
+    if buf:
+        if buf.strip() in ("\\[", "\\]"):
+            return
+        if display:
+            w = _prose_inner(buf)
+            yield w if w is not None else buf
+        else:
+            yield prose_line(buf)
 
 
 def stage_line(stage, at):
@@ -4523,9 +4641,12 @@ def _pumped(work):
 
 
 def _staged_relay(p, source, what):
-    """the staged /explain body: stage lines as the steps happen, the text through the same guards as _relay (no emoji, no prompt word, no leading blanks)"""
+    """the staged /explain body: stage lines as the steps happen, the text through the same guards as _relay (no emoji, no prompt word,
+    no leading blanks, and the prose net for a prose bank)"""
+    on = prose_bank(p)
+
     def work(emit):
-        for t in prompt_guard(emoji_strip(source(lambda s, at: emit("s", stage_line(s, at)))), what, p["code"]):
+        for t in prompt_guard(prose_safe(emoji_strip(source(lambda s, at: emit("s", stage_line(s, at)))), on), what, p["code"]):
             emit("v", t)
     tr(q=p["code"])
     t0, said = time.time(), False
@@ -4560,7 +4681,8 @@ def _relay(p, chunks, what, head):
     A prompt word (prompt_guard, W92) is a failure too: reason "leak", the pattern id in err, never the text."""
     tr(q=p["code"])
     t0 = time.time()
-    it = prompt_guard(emoji_strip(chunks()), what, p["code"])   # every arm, every reply: no emoji (kaomoji stay), no prompt word
+    # every arm, every reply: no emoji (kaomoji stay), no prompt word, and a prose bank's LaTeX-for-words rewritten before the client
+    it = prompt_guard(prose_safe(emoji_strip(chunks()), prose_bank(p)), what, p["code"])
     ms = lambda: (time.time() - t0) * 1000  # noqa: E731
     try:
         first = next(it, None)

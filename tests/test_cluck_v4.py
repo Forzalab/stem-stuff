@@ -580,6 +580,61 @@ class ProseBank(unittest.TestCase):
         self.assertNotIn(serve.FORMAT_PROSE, serve.bank_block(idx["by_code"]["CALC1_X2P"]))
 
 
+class ProseNet(unittest.TestCase):
+    """TQ-FDAB25 follow-up: the deterministic net rewrites LaTeX-for-words line by line; a math bank is byte-identical."""
+    def test_boxed_text_line(self):
+        self.assertEqual(serve.prose_line("$$\\boxed{\\text{a. a stereotype}}$$"), "**a. a stereotype**")
+
+    def test_equation_of_words_line(self):
+        for src, want in (("$$\\text{Prejudice} = \\text{a negative attitude toward a group}$$",
+                           "Prejudice = **a negative attitude toward a group**"),
+                          ("$$\\text{A} \\to \\text{B}$$", "A → B"), ("$$\\text{A} \\ne \\text{B}$$", "A ≠ B"),
+                          ("$$\\text{A} \\neq \\text{B}$$", "A ≠ B"), ("$$\\text{A}, \\text{B}$$", "A, B"),
+                          ("$$\\text{A}\\ \\text{B}$$", "A B")):
+            with self.subTest(src=src):
+                self.assertEqual(serve.prose_line(src), want)
+
+    def test_inline_text(self):
+        self.assertEqual(serve.prose_line("The answer is $\\text{a stereotype}$."), "The answer is a stereotype.")
+        self.assertEqual(serve.prose_line("The answer is \\(\\text{a stereotype}\\)."), "The answer is a stereotype.")
+
+    def test_bracket_display_and_bare_boxed(self):
+        self.assertEqual(serve.prose_line("\\[\\boxed{\\text{a) the contact hypothesis}}\\]"), "**a) the contact hypothesis**")
+        self.assertEqual(serve.prose_line("\\boxed{\\text{a) the contact hypothesis}}"), "**a) the contact hypothesis**")
+        self.assertEqual(list(serve.prose_safe(["\\[\n", "\\boxed{\\text{x}}\n", "\\]\n"], True)), ["**x**\n"])
+
+    def test_real_math_kept(self):
+        for line in ("$$P = 52.0\\ \\text{J} / 4.0\\ \\text{s}$$", "$52.0\\ \\text{J}$", "$$\\frac{1}{2} mv^2$$"):
+            with self.subTest(line=line):
+                self.assertEqual(serve.prose_line(line), line)
+
+    def test_default_bank_passthrough(self):
+        chunks = ["A line with $$\\boxed{\\text{x}}$$", " and more.\n", "$$\\text{A} = \\text{B}$$"]
+        self.assertFalse(serve.prose_bank(P1))
+        self.assertEqual("".join(serve.prose_safe(chunks, serve.prose_bank(P1))), "".join(chunks))
+
+    def test_partial_line_buffers_until_newline(self):
+        self.assertEqual(list(serve.prose_safe(["$$\\boxed{\\te", "xt{x}}$$\nnext"], True)), ["**x**\n", "next"])
+
+    def test_partial_display_line_is_unchanged(self):
+        line = "So $$\\boxed{\\text{x}}$$ is the idea."
+        self.assertEqual(serve.prose_line(line), line)
+
+    def test_subject_replace_record_is_rewritten(self):
+        rec = serve.RS + json.dumps({"replace": "$$\\boxed{\\text{x}}$$"}) + "\n"
+        self.assertEqual(json.loads("".join(serve.prose_safe([rec], True))[1:])["replace"], "**x**")
+
+    def test_relay_hook_prose_and_math(self):
+        def run(code, text):
+            status, _, body = serve._relay({"code": code}, lambda: iter([text]), "test", {})
+            self.assertEqual(status, 200)
+            return b"".join(body).decode()
+        self.assertEqual(run("PSY4_AA2", "$$\\boxed{\\text{x}}$$\n"), "**x**\n")
+        self.assertEqual(run("PSY4_AA2", "\\[\n\\boxed{\\text{x}}\n\\]\n"), "**x**\n")
+        self.assertEqual(run("CALC1_X2P", "$$\\boxed{\\text{x}}$$\n"), "$$\\boxed{\\text{x}}$$\n")
+        self.assertEqual(run("CALC1_X2P", "\\[\n\\boxed{\\text{x}}\n\\]\n"), "\\[\n\\boxed{\\text{x}}\n\\]\n")
+
+
 class Handlers(unittest.TestCase):
     """/explain then /chat through serve.explain / serve.chat: the wiring, REVEAL by turn, replay of the earlier turns"""
     def setUp(self):
