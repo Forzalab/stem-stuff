@@ -1,0 +1,32 @@
+# Vercel usage watch (tools/operations/vercel_usage.py). Read-only GET on api.vercel.com/v2/usage; it never calls a
+# *.vercel.app host (0 CDN requests). Red run = 30K requests in a UTC day or 5K in one of the last 3 hours.
+# Never gating: not in `all.needs`. Plan: brain projects/calc/topics/vercel-cdn-plan-2026-12-06.md (row 5 WATCH).
+name: vercel-usage
+on:
+  schedule:
+    - cron: "23 * * * *"    # hourly (GitHub may start it late)
+  workflow_dispatch:
+permissions:
+  contents: read            # checkout only
+concurrency:
+  group: vercel-usage
+  cancel-in-progress: false
+jobs:
+  usage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30     # 2 fetches x 8 tries with a growing wait = 18 min worst case
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/operations/vercel_usage.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Read usage and judge
+        # The token reaches the script only as env (GitHub masks it in logs); the script never prints it.
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: team_5Dzt7eAwkIGvpAAfrasKaogy
+        run: python3 tools/operations/vercel_usage.py
