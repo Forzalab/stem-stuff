@@ -49,7 +49,10 @@
      "hint": "QUACK. Does the definition say anything about your own group?"
     }
    ],
-   "ask": "What do we call his belief about the group?"
+   "ask": "What do we call his belief about the group?",
+   "saccharine": {
+    "key": "Answer: a. A stereotype is a belief that a group has certain traits, and the uncle's claim about people from one town is that kind of belief."
+   }
   },
   {
    "code": "PSY4_AA3",
@@ -98,7 +101,10 @@
      "hint": "QUACK. Does this choice name the rental decision itself?"
     }
    ],
-   "ask": "What do we call how the landlord treated the couple?"
+   "ask": "What do we call how the landlord treated the couple?",
+   "saccharine": {
+    "key": "Answer: b. Discrimination is unfair treatment based on group membership, and the landlord refused this couple while showing the apartment to a white family."
+   }
   },
   {
    "code": "PSY4_AA4",
@@ -147,7 +153,10 @@
      "hint": "QUACK. Does prejudice have to involve seeing your own group as best?"
     }
    ],
-   "ask": "What does prejudice mean?"
+   "ask": "What does prejudice mean?",
+   "saccharine": {
+    "key": "Answer: c. The item states that prejudice is an attitude about a group, so it matches a positive or negative attitude toward a group."
+   }
   },
   {
    "code": "PSY4_AA5",
@@ -196,7 +205,10 @@
      "hint": "QUACK. Does an expectation bring about its own result here?"
     }
    ],
-   "ask": "What kind of bias is he showing?"
+   "ask": "What kind of bias is he showing?",
+   "saccharine": {
+    "key": "Answer: d. He says racism is wrong in public but still dislikes a racial group in private, which is modern racism's hidden prejudice beside a public claim of fairness."
+   }
   },
   {
    "code": "PSY4_AA6",
@@ -245,7 +257,10 @@
      "hint": "QUACK. Does this choice describe the whole attitude or just a belief?"
     }
    ],
-   "ask": "What kind of bias fits him best?"
+   "ask": "What kind of bias fits him best?",
+   "saccharine": {
+    "key": "Answer: a. He denies judging by race yet jokes that a Black engineer was hired for a quota, which is hidden bias with a nonracial excuse."
+   }
   },
   {
    "code": "PSY4_AA7",
@@ -294,7 +309,10 @@
      "hint": "QUACK. Is seeing a group as alike the main point here?"
     }
    ],
-   "ask": "What kind of bias is he showing?"
+   "ask": "What kind of bias is he showing?",
+   "saccharine": {
+    "key": "Answer: b. He says openly that one group is lazy, criminal, and inferior and that he should not live near them, which is old-fashioned, blatant racism."
+   }
   },
   {
    "code": "PSY4_AA8",
@@ -343,7 +361,10 @@
      "hint": "QUACK. Did the race of the person in trouble make a difference?"
     }
    ],
-   "ask": "What do these results suggest?"
+   "ask": "What do these results suggest?",
+   "saccharine": {
+    "key": "Answer: c. With others around, the students helped the Black person much less, so an available excuse let bias show."
+   }
   },
   {
    "code": "PSY4_AA9",
@@ -392,7 +413,10 @@
      "hint": "QUACK. Does this task assign people to groups and award points?"
     }
    ],
-   "ask": "What is this task called?"
+   "ask": "What is this task called?",
+   "saccharine": {
+    "key": "Answer: d. The task sorts words and pictures with two keys and times the answers, which is the implicit association test."
+   }
   },
   {
    "code": "PSY4_AB2",
@@ -441,7 +465,10 @@
      "hint": "QUACK. Does the test measure what she says she believes?"
     }
    ],
-   "ask": "Why is she faster with one group?"
+   "ask": "Why is she faster with one group?",
+   "saccharine": {
+    "key": "Answer: a. Her faster pairings are read as a stronger automatic link even though she says she likes both groups the same."
+   }
   },
   {
    "code": "PSY4_AB3",
@@ -490,7 +517,10 @@
      "hint": "QUACK. Did students judge whether group members were all alike?"
     }
    ],
-   "ask": "What does this show about how they saw the tool?"
+   "ask": "What does this show about how they saw the tool?",
+   "saccharine": {
+    "key": "Answer: b. Mistaking a tool for a gun more often after Black faces shows an automatic stereotype shaping perception."
+   }
   },
   {
    "code": "PSY4_AB4",
@@ -539,7 +569,10 @@
      "hint": "QUACK. Would poor vision explain the difference between the face conditions?"
     }
    ],
-   "ask": "What best explains why the face changed their answers?"
+   "ask": "What best explains why the face changed their answers?",
+   "saccharine": {
+    "key": "Answer: c. The Black face activated a danger stereotype that changed a fast judgment, while the questionnaire showed no such belief."
+   }
   },
   {
    "code": "PSY4_AB5",
@@ -588,7 +621,10 @@
      "hint": "QUACK. Does the case show that the officers had no training?"
     }
    ],
-   "ask": "What is this case used to show?"
+   "ask": "What is this case used to show?",
+   "saccharine": {
+    "key": "Answer: d. The Diallo case is used to show a split-second stereotype shaping what the officers saw when he reached for a wallet."
+   }
   },
   {
    "code": "PSY4_AB6",
@@ -637,7 +673,10 @@
      "hint": "QUACK. What role did the prizes play in the conflict?"
     }
    ],
-   "ask": "Which theory fits what happened?"
+   "ask": "Which theory fits what happened?",
+   "saccharine": {
+    "key": "Answer: a. Two groups competing for medals and knives in a tournament turned hostile, which is realistic group conflict theory."
+   }
   },
   {
    "code": "PSY4_AB7",
@@ -686,7 +725,10 @@
      "hint": "QUACK. Did an expectation bring about its own result here?"
     }
    ],
-   "ask": "What kind of goal is this?"
+   "ask": "What kind of goal is this?",
+   "saccharine": {
+    "key": "Answer: b. Fixing the broken water supply is a shared goal the two groups can only reach together, a superordinate goal."
+   }
   },
   {
    "code": "PSY4_AB8",
@@ -735,7 +777,10 @@
      "hint": "QUACK. Does this choice capture how she judges another culture by her own?"
     }
    ],
-   "ask": "What do we call Dana's view?"
+   "ask": "What do we call Dana's view?",
+   "saccharine": {
+    "key": "Answer: c. Dana judges another country's ways by her home standards and calls them wrong, which is ethnocentrism."
+   }
   },
   {
    "code": "PSY4_AB9",
@@ -784,7 +829,10 @@
      "hint": "QUACK. Is either team treating one person as an exception?"
     }
    ],
-   "ask": "What best explains why they turned on each other?"
+   "ask": "What best explains why they turned on each other?",
+   "saccharine": {
+    "key": "Answer: d. The teams fought over a cut budget and limited resources, which is realistic group conflict theory."
+   }
   },
   {
    "code": "PSY4_AC2",
@@ -833,7 +881,10 @@
      "hint": "QUACK. Were the activities competitive?"
     }
    ],
-   "ask": "What is the best lesson from this?"
+   "ask": "What is the best lesson from this?",
+   "saccharine": {
+    "key": "Answer: a. Bringing the groups together without competition made the name-calling worse, so contact alone cannot undo competition."
+   }
   },
   {
    "code": "PSY4_AC3",
@@ -882,7 +933,10 @@
      "hint": "QUACK. Does fear of unfamiliar people require competition over resources?"
     }
    ],
-   "ask": "According to this theory, why do groups clash?"
+   "ask": "According to this theory, why do groups clash?",
+   "saccharine": {
+    "key": "Answer: b. The theory says groups clash when they compete for limited resources."
+   }
   },
   {
    "code": "PSY4_AC4",
@@ -931,7 +985,10 @@
      "hint": "QUACK. Does this choice name a goal or a shared group identity?"
     }
    ],
-   "ask": "What is this kind of goal called?"
+   "ask": "What is this kind of goal called?",
+   "saccharine": {
+    "key": "Answer: c. A goal that only groups working together can reach is a superordinate goal."
+   }
   },
   {
    "code": "PSY4_AC5",
@@ -980,7 +1037,10 @@
      "hint": "QUACK. Is an expectation bringing about its own result?"
     }
    ],
-   "ask": "What is this teaching method called?"
+   "ask": "What is this teaching method called?",
+   "saccharine": {
+    "key": "Answer: d. Each student learns one part and teaches it so the group has every part, which is the jigsaw classroom."
+   }
   },
   {
    "code": "PSY4_AC6",
@@ -1029,7 +1089,10 @@
      "hint": "QUACK. Is simply seeing one another enough to finish the task?"
     }
    ],
-   "ask": "What idea is the teacher using?"
+   "ask": "What idea is the teacher using?",
+   "saccharine": {
+    "key": "Answer: a. The group cannot finish unless every student teaches, so the members depend on one another, which is cooperative interdependence."
+   }
   },
   {
    "code": "PSY4_AC7",
@@ -1078,7 +1141,10 @@
      "hint": "QUACK. Did the studies find any gains?"
     }
    ],
-   "ask": "What did they find?"
+   "ask": "What did they find?",
+   "saccharine": {
+    "key": "Answer: b. Jigsaw classrooms improved grades, liking of school, and cross-group attitudes together."
+   }
   },
   {
    "code": "PSY4_AC8",
@@ -1127,7 +1193,10 @@
      "hint": "QUACK. Was the study testing contact between groups?"
     }
    ],
-   "ask": "What is this group method called?"
+   "ask": "What is this group method called?",
+   "saccharine": {
+    "key": "Answer: c. Random overestimator or underestimator labels and favoritism toward one's own label define the minimal group paradigm."
+   }
   },
   {
    "code": "PSY4_AC9",
@@ -1176,7 +1245,10 @@
      "hint": "QUACK. Would treating both groups fairly require giving one an advantage?"
     }
    ],
-   "ask": "Why would so many choose it?"
+   "ask": "Why would so many choose it?",
+   "saccharine": {
+    "key": "Answer: d. They gave their own group more points even at a cost to the total, so they wanted their group to come out ahead."
+   }
   },
   {
    "code": "PSY4_AD2",
@@ -1225,7 +1297,10 @@
      "hint": "QUACK. Does the theory here focus on contact between groups?"
     }
    ],
-   "ask": "What is this theory called?"
+   "ask": "What is this theory called?",
+   "saccharine": {
+    "key": "Answer: a. Self-esteem from one's own achievements and from the status of one's groups is social identity theory."
+   }
   },
   {
    "code": "PSY4_AD3",
@@ -1274,7 +1349,10 @@
      "hint": "QUACK. Is Priya treating someone as an exception to a group belief?"
     }
    ],
-   "ask": "What best explains why she feels better?"
+   "ask": "What best explains why she feels better?",
+   "saccharine": {
+    "key": "Answer: b. Priya's school won and she felt better about herself, which is social identity theory's group-based self-esteem."
+   }
   },
   {
    "code": "PSY4_AD4",
@@ -1323,7 +1401,10 @@
      "hint": "QUACK. Does this theory require competition for resources?"
     }
    ],
-   "ask": "What is this group setup called?"
+   "ask": "What is this group setup called?",
+   "saccharine": {
+    "key": "Answer: c. Random labels with no real history or resources are the minimal group paradigm."
+   }
   },
   {
    "code": "PSY4_AD5",
@@ -1372,7 +1453,10 @@
      "hint": "QUACK. Are the students putting less effort into a group task?"
     }
    ],
-   "ask": "Which idea best explains this?"
+   "ask": "Which idea best explains this?",
+   "saccharine": {
+    "key": "Answer: d. Wearing school colors after a win and saying 'we won' is basking in reflected glory."
+   }
   },
   {
    "code": "PSY4_AD6",
@@ -1421,7 +1505,10 @@
      "hint": "QUACK. Is Omar judging how alike the players are?"
     }
    ],
-   "ask": "What is Omar doing here?"
+   "ask": "What is Omar doing here?",
+   "saccharine": {
+    "key": "Answer: a. Omar hid the jersey and denied following the losing team, which is cutting off reflected failure."
+   }
   },
   {
    "code": "PSY4_AD7",
@@ -1470,7 +1557,10 @@
      "hint": "QUACK. Were students choosing between an ingroup and an outgroup candidate?"
     }
    ],
-   "ask": "What do these results suggest?"
+   "ask": "What do these results suggest?",
+   "saccharine": {
+    "key": "Answer: b. Students with low IQ scores rated the outgroup candidate more harshly to restore self-esteem."
+   }
   },
   {
    "code": "PSY4_AD8",
@@ -1519,7 +1609,10 @@
      "hint": "QUACK. Did students judge how alike group members were?"
     }
    ],
-   "ask": "What does this show about the students?"
+   "ask": "What does this show about the students?",
+   "saccharine": {
+    "key": "Answer: c. After criticism from a Black doctor, students spotted Black-stereotype words faster, showing group-based self-esteem protection."
+   }
   },
   {
    "code": "PSY4_AD9",
@@ -1568,7 +1661,10 @@
      "hint": "QUACK. Did the study compare tired and rested students?"
     }
    ],
-   "ask": "What does this say about stereotypes?"
+   "ask": "What does this say about stereotypes?",
+   "saccharine": {
+    "key": "Answer: d. Matching traits to labels helped memory and freed mental effort for the lecture, so stereotypes save effort."
+   }
   },
   {
    "code": "PSY4_AE2",
@@ -1617,7 +1713,10 @@
      "hint": "QUACK. Did both morning and evening people show the effect?"
     }
    ],
-   "ask": "What do these results suggest?"
+   "ask": "What do these results suggest?",
+   "saccharine": {
+    "key": "Answer: a. At their low-energy time, people leaned more on stereotypes and called the student guilty more often."
+   }
   },
   {
    "code": "PSY4_AE3",
@@ -1666,7 +1765,10 @@
      "hint": "QUACK. Was group membership used to measure self-esteem?"
     }
    ],
-   "ask": "What explains this?"
+   "ask": "What explains this?",
+   "saccharine": {
+    "key": "Answer: b. The small group's bad acts stood out against its few members, so paired distinctiveness made them seem more frequent."
+   }
   },
   {
    "code": "PSY4_AE4",
@@ -1715,7 +1817,10 @@
      "hint": "QUACK. Is this about seeing group members as alike?"
     }
    ],
-   "ask": "What is this false link called?"
+   "ask": "What is this false link called?",
+   "saccharine": {
+    "key": "Answer: c. A link seen where none exists, or a stronger link than is real, is an illusory correlation."
+   }
   },
   {
    "code": "PSY4_AE5",
@@ -1764,7 +1869,10 @@
      "hint": "QUACK. Is the question about unfair treatment or a belief about a group?"
     }
    ],
-   "ask": "What is the manager's mistake called?"
+   "ask": "What is the manager's mistake called?",
+   "saccharine": {
+    "key": "Answer: d. The manager remembers two late days and ignores weeks of punctuality, creating an illusory correlation about the school."
+   }
   },
   {
    "code": "PSY4_AE6",
@@ -1813,7 +1921,10 @@
      "hint": "QUACK. Does this choice explain how treatment affected the applicants’ performance?"
     }
    ],
-   "ask": "What is this an example of?"
+   "ask": "What is this an example of?",
+   "saccharine": {
+    "key": "Answer: a. Interviewers treated Black applicants worse and that treatment made the White applicants seem less competent, a self-fulfilling prophecy."
+   }
   },
   {
    "code": "PSY4_AE7",
@@ -1862,7 +1973,10 @@
      "hint": "QUACK. Is this about seeing group members as alike?"
     }
    ],
-   "ask": "What is this called?"
+   "ask": "What is this called?",
+   "saccharine": {
+    "key": "Answer: b. Treating people so they show the expected behavior is a self-fulfilling prophecy."
+   }
   },
   {
    "code": "PSY4_AE8",
@@ -1911,7 +2025,10 @@
      "hint": "QUACK. What idea captures the whole chain from expectation to behavior?"
     }
    ],
-   "ask": "What is this called?"
+   "ask": "What is this called?",
+   "saccharine": {
+    "key": "Answer: c. The coach's low expectations led to fewer drills and bench time, and the player became undisciplined, a self-fulfilling prophecy."
+   }
   },
   {
    "code": "PSY4_AE9",
@@ -1960,7 +2077,10 @@
      "hint": "QUACK. Did an expectation bring about someone’s behavior?"
     }
    ],
-   "ask": "What is my cousin doing?"
+   "ask": "What is my cousin doing?",
+   "saccharine": {
+    "key": "Answer: d. Putting the man who does not fit into a special smaller category is subtyping."
+   }
   },
   {
    "code": "PSY4_AF2",
@@ -2009,7 +2129,10 @@
      "hint": "QUACK. Is the question about unfair treatment or how he explains an exception?"
     }
    ],
-   "ask": "What is Gabe doing?"
+   "ask": "What is Gabe doing?",
+   "saccharine": {
+    "key": "Answer: a. Gabe calls the coworker a 'techy grandma' rather than a typical older worker, which is subtyping."
+   }
   },
   {
    "code": "PSY4_AF3",
@@ -2058,7 +2181,10 @@
      "hint": "QUACK. Did an expectation change anyone’s behavior?"
     }
    ],
-   "ask": "What does this show?"
+   "ask": "What does this show?",
+   "saccharine": {
+    "key": "Answer: b. Students thought most rival students picked the same music but only some of their own did, the outgroup homogeneity effect."
+   }
   },
   {
    "code": "PSY4_AF4",
@@ -2107,7 +2233,10 @@
      "hint": "QUACK. Is Nadia’s belief changing anyone’s behavior?"
     }
    ],
-   "ask": "What is Nadia's mistake called?"
+   "ask": "What is Nadia's mistake called?",
+   "saccharine": {
+    "key": "Answer: c. Nadia sees her friends as varied but the fraternity guys as all the same, the outgroup homogeneity effect."
+   }
   },
   {
    "code": "PSY4_AF5",
@@ -2156,7 +2285,10 @@
      "hint": "QUACK. Is the focus on treating one person as an exception?"
     }
    ],
-   "ask": "What is this way of thinking called?"
+   "ask": "What is this way of thinking called?",
+   "saccharine": {
+    "key": "Answer: d. He sees other groups as all the same while his own group is varied, the outgroup homogeneity effect."
+   }
   },
   {
    "code": "PSY4_AF6",
@@ -2205,7 +2337,10 @@
      "hint": "QUACK. Does this theory focus on self-esteem from group membership?"
     }
    ],
-   "ask": "What is this idea called?"
+   "ask": "What is this idea called?",
+   "saccharine": {
+    "key": "Answer: a. Four conditions for contact, equal status, shared goals, personal knowledge, and authority support, define the contact hypothesis."
+   }
   },
   {
    "code": "PSY4_AF7",
@@ -2254,7 +2389,10 @@
      "hint": "QUACK. Why would the effect be limited to visitors?"
     }
    ],
-   "ask": "According to Allport, what should happen?"
+   "ask": "According to Allport, what should happen?",
+   "saccharine": {
+    "key": "Answer: b. The exchange meets Allport's four contact conditions, so prejudice should drop."
+   }
   },
   {
    "code": "PSY4_AF8",
@@ -2303,7 +2441,10 @@
      "hint": "QUACK. Were attitudes measured again months later?"
     }
    ],
-   "ask": "What does this suggest?"
+   "ask": "What does this suggest?",
+   "saccharine": {
+    "key": "Answer: c. A close friendship with an outgroup member predicted lasting positive views, supporting the contact hypothesis."
+   }
   },
   {
    "code": "PSY4_AF9",
@@ -2352,7 +2493,10 @@
      "hint": "QUACK. What does the hypothesis predict for the two groups?"
     }
    ],
-   "ask": "What would the contact hypothesis say will happen?"
+   "ask": "What would the contact hypothesis say will happen?",
+   "saccharine": {
+    "key": "Answer: d. The groups have unequal status, no shared task, little talk, and mocking managers, so prejudice may stay the same or get worse."
+   }
   },
   {
    "code": "PSY4_AG2",
@@ -2401,7 +2545,10 @@
      "hint": "QUACK. Is this a program or an expectation that comes true?"
     }
    ],
-   "ask": "What are programs like this called?"
+   "ask": "What are programs like this called?",
+   "saccharine": {
+    "key": "Answer: a. Programs that bring conflicting groups together under contact conditions are conflict remediation."
+   }
   },
   {
    "code": "PSY4_AG3",
@@ -2450,7 +2597,10 @@
      "hint": "QUACK. Did priming affect both groups’ judgments?"
     }
    ],
-   "ask": "What does this suggest?"
+   "ask": "What does this suggest?",
+   "saccharine": {
+    "key": "Answer: b. Priming made both high- and low-prejudice students judge harshly, but their stated beliefs differed, so automatic stereotypes are shared while explicit beliefs vary."
+   }
   },
   {
    "code": "PSY4_AG4",
@@ -2499,7 +2649,10 @@
      "hint": "QUACK. Did every student show the bias?"
     }
    ],
-   "ask": "What do the results suggest?"
+   "ask": "What do the results suggest?",
+   "saccharine": {
+    "key": "Answer: c. Race mattered only when the file was mixed, so bias showed up when the evidence was ambiguous."
+   }
   },
   {
    "code": "PSY4_AG5",
@@ -2548,7 +2701,10 @@
      "hint": "QUACK. Did the researchers measure stereotypes?"
     }
    ],
-   "ask": "What does this suggest?"
+   "ask": "What does this suggest?",
+   "saccharine": {
+    "key": "Answer: d. Reading the outgroup's diaries made its culture feel closer and reduced negative stereotypes, so indirect contact can reduce bias."
+   }
   },
   {
    "code": "PSY4_AG6",
@@ -2597,7 +2753,10 @@
      "hint": "QUACK. Is Dana judging her own group as better?"
     }
    ],
-   "ask": "What is this called?"
+   "ask": "What is this called?",
+   "saccharine": {
+    "key": "Answer: a. Dana remembers own-race faces better, the own-race identification bias."
+   }
   },
   {
    "code": "PSY4_AG7",
@@ -2646,7 +2805,10 @@
      "hint": "QUACK. Do the plans explain exceptions or false links?"
     }
    ],
-   "ask": "What are these two approaches called?"
+   "ask": "What are these two approaches called?",
+   "saccharine": {
+    "key": "Answer: b. Sharing traditions and learning from differences is multiculturalism; ignoring race and culture is color-blindness."
+   }
   },
   {
    "code": "PSY4_AG8",
@@ -2695,7 +2857,10 @@
      "hint": "QUACK. Do these terms describe causes or types of racism?"
     }
    ],
-   "ask": "What are these three views called?"
+   "ask": "What are these three views called?",
+   "saccharine": {
+    "key": "Answer: c. The three views are economic, about resources, motivational, about self-esteem, and cognitive, about categorization."
+   }
   },
   {
    "code": "PSY4_B2K",
@@ -2744,7 +2909,10 @@
      "hint": "QUACK. Did the children discuss an opinion?"
     }
    ],
-   "ask": "What did this show?"
+   "ask": "What did this show?",
+   "saccharine": {
+    "key": "Answer: b. Children wound faster beside another child, so the presence of others can speed up a simple task."
+   }
   },
   {
    "code": "PSY4_B2M",
@@ -2793,7 +2961,10 @@
      "hint": "QUACK. Was there a crowd in the room?"
     }
    ],
-   "ask": "What did this show?"
+   "ask": "What did this show?",
+   "saccharine": {
+    "key": "Answer: d. Students argued better alone, so an audience can hurt a hard task."
+   }
   },
   {
    "code": "PSY4_B3Q",
@@ -2842,7 +3013,10 @@
      "hint": "QUACK. What does this theory say about power?"
     }
    ],
-   "ask": "Which theory did the study support?"
+   "ask": "Which theory did the study support?",
+   "saccharine": {
+    "key": "Answer: a. Zajonc's mere presence theory predicts that presence helps simple tasks and hurts complex ones."
+   }
   },
   {
    "code": "PSY4_B4X",
@@ -2891,7 +3065,10 @@
      "hint": "QUACK. Was the study about losing a sense of identity?"
     }
    ],
-   "ask": "What idea did the results support?"
+   "ask": "What idea did the results support?",
+   "saccharine": {
+    "key": "Answer: c. Blindfolded watchers who could not judge produced less effect, supporting evaluation apprehension."
+   }
   },
   {
    "code": "PSY4_B5C",
@@ -2940,7 +3117,10 @@
      "hint": "QUACK. Was there a large crowd?"
     }
    ],
-   "ask": "What did the repairman group show?"
+   "ask": "What did the repairman group show?",
+   "saccharine": {
+    "key": "Answer: b. Even a repairman with his back turned changed performance, so mere presence is enough."
+   }
   },
   {
    "code": "PSY4_B5N",
@@ -2989,7 +3169,10 @@
      "hint": "QUACK. Did the players lose their sense of identity?"
     }
    ],
-   "ask": "What is this an example of?"
+   "ask": "What is this an example of?",
+   "saccharine": {
+    "key": "Answer: a. Skilled players improved and weak players got worse with watchers, the pattern of social facilitation."
+   }
   },
   {
    "code": "PSY4_B6D",
@@ -3038,7 +3221,10 @@
      "hint": "QUACK. Does this term describe a response?"
     }
    ],
-   "ask": "What is that response called?"
+   "ask": "What is that response called?",
+   "saccharine": {
+    "key": "Answer: d. The most likely response in a situation is the dominant response."
+   }
   },
   {
    "code": "PSY4_B6R",
@@ -3087,7 +3273,10 @@
      "hint": "QUACK. Is this about a group's opinion changing?"
     }
    ],
-   "ask": "What does this term mean?"
+   "ask": "What does this term mean?",
+   "saccharine": {
+    "key": "Answer: c. Evaluation apprehension is worry about how others will judge you."
+   }
   },
   {
    "code": "PSY4_B7F",
@@ -3136,7 +3325,10 @@
      "hint": "QUACK. Is he hiding his effort in a group?"
     }
    ],
-   "ask": "What best explains the two results?"
+   "ask": "What best explains the two results?",
+   "saccharine": {
+    "key": "Answer: b. Arousal strengthens the dominant response, so the well-practiced song goes well and the new one stumbles."
+   }
   },
   {
    "code": "PSY4_B7T",
@@ -3185,7 +3377,10 @@
      "hint": "QUACK. Is this about effort or identity?"
     }
    ],
-   "ask": "What does this term mean?"
+   "ask": "What does this term mean?",
+   "saccharine": {
+    "key": "Answer: a. Social loafing is working less when your effort cannot be seen."
+   }
   },
   {
    "code": "PSY4_B8H",
@@ -3234,7 +3429,10 @@
      "hint": "QUACK. Did the two people lose their sense of identity?"
     }
    ],
-   "ask": "What are those two people showing?"
+   "ask": "What are those two people showing?",
+   "saccharine": {
+    "key": "Answer: c. Two carriers only look busy because no one can tell who is lifting, which is social loafing."
+   }
   },
   {
    "code": "PSY4_B8V",
@@ -3283,7 +3481,10 @@
      "hint": "QUACK. Was the lack of a leader the problem?"
     }
    ],
-   "ask": "What did Janis say went wrong?"
+   "ask": "What did Janis say went wrong?",
+   "saccharine": {
+    "key": "Answer: d. Janis said the close advisers put harmony ahead of hard questions, which is groupthink."
+   }
   },
   {
    "code": "PSY4_B9J",
@@ -3332,7 +3533,10 @@
      "hint": "QUACK. Is this about how a group makes decisions?"
     }
    ],
-   "ask": "What does this term mean?"
+   "ask": "What does this term mean?",
+   "saccharine": {
+    "key": "Answer: a. Groupthink is faulty thinking in a close group that wants agreement."
+   }
   },
   {
    "code": "PSY4_B9W",
@@ -3381,7 +3585,10 @@
      "hint": "QUACK. Did anyone else pressure him to stay quiet?"
     }
    ],
-   "ask": "What do we call what he is doing?"
+   "ask": "What do we call what he is doing?",
+   "saccharine": {
+    "key": "Answer: c. He keeps his worry to himself to avoid slowing the group, which is self-censorship."
+   }
   },
   {
    "code": "PSY4_BA2",
@@ -3430,7 +3637,10 @@
      "hint": "QUACK. Did team members lose their sense of identity?"
     }
    ],
-   "ask": "What happened to the team?"
+   "ask": "What happened to the team?",
+   "saccharine": {
+    "key": "Answer: b. The boss's early preference and the lack of voiced concern led to a bad launch, the groupthink pattern."
+   }
   },
   {
    "code": "PSY4_BA5",
@@ -3479,7 +3689,10 @@
      "hint": "QUACK. Does this role involve holding back doubts?"
     }
    ],
-   "ask": "What do we call this person?"
+   "ask": "What do we call this person?",
+   "saccharine": {
+    "key": "Answer: d. Asking one person to look for problems and say them aloud is the devil's advocate role."
+   }
   },
   {
    "code": "PSY4_BC3",
@@ -3528,7 +3741,10 @@
      "hint": "QUACK. Is this about a group's view changing?"
     }
    ],
-   "ask": "What does this term mean?"
+   "ask": "What does this term mean?",
+   "saccharine": {
+    "key": "Answer: c. Group polarization is talk pushing a group's first lean further out."
+   }
   },
   {
    "code": "PSY4_BC6",
@@ -3577,7 +3793,10 @@
      "hint": "QUACK. Is this about how much people think they are noticed?"
     }
    ],
-   "ask": "Which idea best explains this?"
+   "ask": "Which idea best explains this?",
+   "saccharine": {
+    "key": "Answer: a. After group talk the students liked de Gaulle more and Americans less, so the group's lean got more extreme."
+   }
   },
   {
    "code": "PSY4_BD2",
@@ -3626,7 +3845,10 @@
      "hint": "QUACK. Were people being watched as they read?"
     }
    ],
-   "ask": "Which explanation of group polarization does this support?"
+   "ask": "Which explanation of group polarization does this support?",
+   "saccharine": {
+    "key": "Answer: b. Private reading of others' arguments still shifted the group, supporting persuasive arguments."
+   }
   },
   {
    "code": "PSY4_BD7",
@@ -3675,7 +3897,10 @@
      "hint": "QUACK. Was the study about effort?"
     }
    ],
-   "ask": "Which explanation does this support?"
+   "ask": "Which explanation does this support?",
+   "saccharine": {
+    "key": "Answer: d. Seeing others' positions without their reasons shifted the group less, supporting social comparison."
+   }
   },
   {
    "code": "PSY4_BE3",
@@ -3724,7 +3949,10 @@
      "hint": "QUACK. Does the story mention a loss of identity?"
     }
    ],
-   "ask": "What best explains the harsher choice?"
+   "ask": "What best explains the harsher choice?",
+   "saccharine": {
+    "key": "Answer: a. The jury's lean toward conviction became a harsher charge, so the group's lean got more extreme."
+   }
   },
   {
    "code": "PSY4_BE8",
@@ -3773,7 +4001,10 @@
      "hint": "QUACK. Is this about how hard people worked?"
     }
    ],
-   "ask": "What best explains this?"
+   "ask": "What best explains this?",
+   "saccharine": {
+    "key": "Answer: b. No new reasons appeared, but each friend tried to sound more disgusted, so social comparison drove the shift."
+   }
   },
   {
    "code": "PSY4_BF2",
@@ -3822,7 +4053,10 @@
      "hint": "QUACK. Does wanting to lead guarantee control?"
     }
    ],
-   "ask": "What does power mean to a psychologist?"
+   "ask": "What does power mean to a psychologist?",
+   "saccharine": {
+    "key": "Answer: d. Power is the ability to control your own and others' outcomes."
+   }
   },
   {
    "code": "PSY4_BF6",
@@ -3871,7 +4105,10 @@
      "error": "misread",
      "hint": "QUACK. Does Maya see anyone lose their sense of identity?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Maya is learning who gives orders, who takes them, and who eats alone, which is a social hierarchy."
+   }
   },
   {
    "code": "PSY4_BG3",
@@ -3920,7 +4157,10 @@
      "hint": "QUACK. Are these personality traits?"
     }
    ],
-   "ask": "Which three traits make it up?"
+   "ask": "Which three traits make it up?",
+   "saccharine": {
+    "key": "Answer: a. The dark triad is Machiavellianism, narcissism, and psychopathy."
+   }
   },
   {
    "code": "PSY4_BG7",
@@ -3969,7 +4209,10 @@
      "error": "misread",
      "hint": "QUACK. Did any signs predict success?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Signs of sympathy and fairness went with more influence, so virtue signals helped people gain power."
+   }
   },
   {
    "code": "PSY4_BH2",
@@ -4018,7 +4261,10 @@
      "error": "negation",
      "hint": "QUACK. Is this a trait of restraint?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. She says nice things to faces and reports mistakes behind backs while calling it playing the game, which is Machiavellianism."
+   }
   },
   {
    "code": "PSY4_BH6",
@@ -4067,7 +4313,10 @@
      "hint": "QUACK. Does the theory say power always makes people kind?"
     }
    ],
-   "ask": "In this theory, what does high power lead to?"
+   "ask": "In this theory, what does high power lead to?",
+   "saccharine": {
+    "key": "Answer: d. Approach/inhibition theory says high power brings goal chasing and quick judgments."
+   }
   },
   {
    "code": "PSY4_BJ3",
@@ -4116,7 +4365,10 @@
      "error": "misread",
      "hint": "QUACK. Did a group discussion change their views?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. The boss acts on her first feeling and skips detail while the low-power intern checks twice, the approach/inhibition pattern."
+   }
   },
   {
    "code": "PSY4_BJ8",
@@ -4165,7 +4417,10 @@
      "error": "misread",
      "hint": "QUACK. Who drew the E?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. High-power people tend to draw the E for themselves rather than for the reader, showing less perspective-taking."
+   }
   },
   {
    "code": "PSY4_BK4",
@@ -4214,7 +4469,10 @@
      "hint": "QUACK. Which drivers stopped less often?"
     }
    ],
-   "ask": "How did drivers of fancy cars compare with drivers of older, cheaper cars?"
+   "ask": "How did drivers of fancy cars compare with drivers of older, cheaper cars?",
+   "saccharine": {
+    "key": "Answer: d. Piff found higher-status drivers stopped less at the crosswalk."
+   }
   },
   {
    "code": "PSY4_BK9",
@@ -4263,7 +4521,10 @@
      "error": "misread",
      "hint": "QUACK. Is the key issue fear of judgment or how much people notice?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Sam thinks everyone is staring at the stain when almost no one notices, the spotlight effect."
+   }
   },
   {
    "code": "PSY4_BL2",
@@ -4312,7 +4573,10 @@
      "hint": "QUACK. Is the model describing a change in group opinion?"
     }
    ],
-   "ask": "What do they lead to?"
+   "ask": "What do they lead to?",
+   "saccharine": {
+    "key": "Answer: a. Anonymity and shared blame lead to a deindividuated inner state."
+   }
   },
   {
    "code": "PSY4_BL7",
@@ -4361,7 +4625,10 @@
      "hint": "QUACK. Is this about a group’s opinion becoming more extreme?"
     }
    ],
-   "ask": "What does this term mean?"
+   "ask": "What does this term mean?",
+   "saccharine": {
+    "key": "Answer: b. Deindividuation is a weaker sense of self and of self-control."
+   }
   },
   {
    "code": "PSY4_BM3",
@@ -4410,7 +4677,10 @@
      "error": "negation",
      "hint": "QUACK. Does she seem worried about being judged?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Ella acts unlike herself in the festival crowd, which fits deindividuation."
+   }
   },
   {
    "code": "PSY4_BM8",
@@ -4459,7 +4729,10 @@
      "error": "negation",
      "hint": "QUACK. Would a mask increase attention to oneself?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Masked and painted warriors were more likely to torture and kill, so anonymity can fuel aggression."
+   }
   },
   {
    "code": "PSY4_BN4",
@@ -4508,7 +4781,10 @@
      "error": "misread",
      "hint": "QUACK. Were these children alone or in a group?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Anonymous children in groups took the most candy, the deindividuation pattern."
+   }
   },
   {
    "code": "PSY4_BN9",
@@ -4557,7 +4833,10 @@
      "error": "misread",
      "hint": "QUACK. Did all the students cheat?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. Far fewer students cheated with the mirror, so self-awareness reduced deindividuation."
+   }
   },
   {
    "code": "PSY4_BP2",
@@ -4606,7 +4885,10 @@
      "error": "misread",
      "hint": "QUACK. Is the question about buying milk or paying for it?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. A picture of stern eyes should raise payment, since it makes people feel watched."
+   }
   },
   {
    "code": "PSY4_BP7",
@@ -4655,7 +4937,10 @@
      "error": "misread",
      "hint": "QUACK. Does the story say they chose a leader?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. The strangers became a group because their outcomes now depended on each other."
+   }
   },
   {
    "code": "PSY4_BQ3",
@@ -4704,7 +4989,10 @@
      "error": "misread",
      "hint": "QUACK. Is the day meant to increase the group’s size?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. The masked day lets people break social norms safely, which Zimbardo links to deindividuation."
+   }
   },
   {
    "code": "PSY4_BQ8",
@@ -4753,7 +5041,10 @@
      "error": "misread",
      "hint": "QUACK. Did the group’s views become more extreme?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. The group where everyone gets a turn and people listen shows collective intelligence."
+   }
   },
   {
    "code": "PSY4_BR4",
@@ -4802,7 +5093,10 @@
      "error": "negation",
      "hint": "QUACK. Were the prisoners harmed by being with others?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Years of solitary confinement caused serious mental harm, suggesting people need group life."
+   }
   },
   {
    "code": "PSY4_BR9",
@@ -4851,7 +5145,10 @@
      "error": "negation",
      "hint": "QUACK. Do their actions suggest fear of being judged?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. The crowd lowered each person's self-control, so more people joined the bottle throwing."
+   }
   },
   {
    "code": "PSY4_BS2",
@@ -4900,7 +5197,10 @@
      "error": "misread",
      "hint": "QUACK. Is the difference about how hard they worked?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Power revealed and amplified what each manager already was, generous or stingy."
+   }
   },
   {
    "code": "PSY4_CHA",
@@ -4949,7 +5249,10 @@
      "error": "misread",
      "hint": "QUACK. Does the story describe a crowd?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. The man grabs the purse for cash, not anger, so it is instrumental aggression."
+   }
   },
   {
    "code": "PSY4_CHB",
@@ -4998,7 +5301,10 @@
      "error": "misread",
      "hint": "QUACK. Does the story mention a weapon?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. The late hit is meant to look tough and earn a contract, so it is instrumental aggression."
+   }
   },
   {
    "code": "PSY4_CHC",
@@ -5047,7 +5353,10 @@
      "hint": "QUACK. Is the motive to defend honor after an insult?"
     }
    ],
-   "ask": "What kind of aggression is this?"
+   "ask": "What kind of aggression is this?",
+   "saccharine": {
+    "key": "Answer: d. Hurting others mainly for status, money, or power is instrumental aggression."
+   }
   },
   {
    "code": "PSY4_CHD",
@@ -5096,7 +5405,10 @@
      "error": "misread",
      "hint": "QUACK. Is this about effort on a group task?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Dana slams the door and shouts to make him feel bad, not to gain anything, so it is hostile aggression."
+   }
   },
   {
    "code": "PSY4_CHE",
@@ -5145,7 +5457,10 @@
      "error": "misread",
      "hint": "QUACK. Does he harm the rival’s relationships?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. The hit is both angry and useful for winning, so it mixes hostile and instrumental aggression."
+   }
   },
   {
    "code": "PSY4_CWA",
@@ -5194,7 +5509,10 @@
      "error": "misread",
      "hint": "QUACK. Did the study compare income gaps?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. Violent crime rose in hotter cities while nonviolent crime did not, the heat effect."
+   }
   },
   {
    "code": "PSY4_CWB",
@@ -5243,7 +5561,10 @@
      "error": "negation",
      "hint": "QUACK. Did students leave the room?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Provoked students in the hot room gave louder blasts, so they blamed their heat arousal on the person."
+   }
   },
   {
    "code": "PSY4_CWC",
@@ -5292,7 +5613,10 @@
      "error": "misread",
      "hint": "QUACK. Does this rule out every other possible factor?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Hit batters rose on hot days but wild pitches and walks did not, ruling out a general loss of control."
+   }
   },
   {
    "code": "PSY4_CWD",
@@ -5341,7 +5665,10 @@
      "error": "misread",
      "hint": "QUACK. Is there a crowd making people feel anonymous?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Assaults rose in the hot week while car thefts did not, supporting the heat effect."
+   }
   },
   {
    "code": "PSY4_CMA",
@@ -5390,7 +5717,10 @@
      "error": "misread",
      "hint": "QUACK. Were the players working less hard on a group task?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Violent game players gave longer, louder noise blasts, the media violence effect."
+   }
   },
   {
    "code": "PSY4_CMB",
@@ -5439,7 +5769,10 @@
      "error": "negation",
      "hint": "QUACK. Does this explanation fit a lower crime rate?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. Violent crime fell when a blockbuster opened because people were in the theater, not on the street."
+   }
   },
   {
    "code": "PSY4_CMC",
@@ -5488,7 +5821,10 @@
      "error": "misread",
      "hint": "QUACK. Is the concern about forgetting a message’s source?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Aggressive friends and violent homes are third variables that could explain the link."
+   }
   },
   {
    "code": "PSY4_CMD",
@@ -5537,7 +5873,10 @@
      "error": "misread",
      "hint": "QUACK. Does room temperature address what a shock measures?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Shocks or noise blasts may not stand for real violence, a limit of the measure."
+   }
   },
   {
    "code": "PSY4_CRA",
@@ -5586,7 +5925,10 @@
      "error": "negation",
      "hint": "QUACK. Did the brain respond to being left out?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. The pain-linked brain area lit up during rejection, so social pain uses a physical pain system."
+   }
   },
   {
    "code": "PSY4_CRB",
@@ -5635,7 +5977,10 @@
      "error": "negation",
      "hint": "QUACK. Did the imagined future affect their behavior?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Rejected people gave louder noise blasts to innocent strangers, so rejection can raise aggression."
+   }
   },
   {
    "code": "PSY4_CRC",
@@ -5684,7 +6029,10 @@
      "error": "misread",
      "hint": "QUACK. Is she losing her sense of self in a crowd?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. The girl stops sitting with anyone and eats alone, which is withdrawal."
+   }
   },
   {
    "code": "PSY4_CRD",
@@ -5733,7 +6081,10 @@
      "error": "misread",
      "hint": "QUACK. Is the explanation about a new group rule?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Rejection trips a threat-defense system, which helps explain the hit-back response."
+   }
   },
   {
    "code": "PSY4_CUA",
@@ -5782,7 +6133,10 @@
      "hint": "QUACK. Does an average tell us how wide the gap is?"
     }
    ],
-   "ask": "What is this gap called?"
+   "ask": "What is this gap called?",
+   "saccharine": {
+    "key": "Answer: b. The gap between the richest and poorest is income inequality."
+   }
   },
   {
    "code": "PSY4_CUB",
@@ -5831,7 +6185,10 @@
      "error": "misread",
      "hint": "QUACK. Does the example mention violent media?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. The state with the wider rich-poor gap had more homicides, so income inequality fits."
+   }
   },
   {
    "code": "PSY4_CUC",
@@ -5880,7 +6237,10 @@
      "error": "negation",
      "hint": "QUACK. Would less competition explain more violence?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Inequality may raise violence by eroding trust and raising threat."
+   }
   },
   {
    "code": "PSY4_CUD",
@@ -5929,7 +6289,10 @@
      "error": "misread",
      "hint": "QUACK. Is their account based on a lack of green space?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Daly, Wilson, and Vasdev said men compete harder for money and mates when income gaps are wide."
+   }
   },
   {
    "code": "PSY4_CGA",
@@ -5978,7 +6341,10 @@
      "error": "misread",
      "hint": "QUACK. Was the study about reactions to insults?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Less violent crime near greener buildings with similar residents supports the green-space effect."
+   }
   },
   {
    "code": "PSY4_CGB",
@@ -6027,7 +6393,10 @@
      "error": "negation",
      "hint": "QUACK. Would hotter temperatures explain the finding?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Greenery may lower stress and restore attention, which could explain less violence."
+   }
   },
   {
    "code": "PSY4_CGC",
@@ -6076,7 +6445,10 @@
      "error": "misread",
      "hint": "QUACK. Is this term about a love of living things?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Wilson called the love of life and living systems biophilia."
+   }
   },
   {
    "code": "PSY4_CNA",
@@ -6125,7 +6497,10 @@
      "error": "negation",
      "hint": "QUACK. Is the finding about lower arousal?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Anger shapes how we interpret others, so the brother sees mean intent even when it is unclear."
+   }
   },
   {
    "code": "PSY4_CNB",
@@ -6174,7 +6549,10 @@
      "error": "negation",
      "hint": "QUACK. Did the number of shocks matter?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. Guns raised aggression only in men who had been shocked many times, so weapons mainly raise aggression when angry."
+   }
   },
   {
    "code": "PSY4_CNC",
@@ -6223,7 +6601,10 @@
      "error": "misread",
      "hint": "QUACK. Were they losing their identity in a crowd?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Watching an angry memory as if from a movie is self-distancing."
+   }
   },
   {
    "code": "PSY4_CDA",
@@ -6272,7 +6653,10 @@
      "error": "misread",
      "hint": "QUACK. Does this term describe the portrayal itself?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Calling a whole group vermin and pests is dehumanization."
+   }
   },
   {
    "code": "PSY4_CDB",
@@ -6321,7 +6705,10 @@
      "error": "fallacy",
      "hint": "QUACK. Does a link between the measures prove which caused which?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Faster woman-animal pairings went with more willingness to harass or force sex, so dehumanizing women goes with sexual aggression."
+   }
   },
   {
    "code": "PSY4_CDC",
@@ -6370,7 +6757,10 @@
      "error": "negation",
      "hint": "QUACK. Did sitting beside a friend affect support for torture?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. A close bond made people give fewer human feelings to outsiders and back torture more, so social connection can increase dehumanization."
+   }
   },
   {
    "code": "PSY4_CDD",
@@ -6419,7 +6809,10 @@
      "error": "negation",
      "hint": "QUACK. Did loyalty have a link to how people treated outsiders?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Strong group loyalty went with cruel acts toward outsiders, so loyalty can fuel dehumanization."
+   }
   },
   {
    "code": "PSY4_CXA",
@@ -6468,7 +6861,10 @@
      "error": "misread",
      "hint": "QUACK. Does the story say anything about heat?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. A Southern man who feels he must fight for his name shows the culture of honor."
+   }
   },
   {
    "code": "PSY4_CXB",
@@ -6517,7 +6913,10 @@
      "error": "misread",
      "hint": "QUACK. Did the study involve helping relatives?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Men who performed a feminine task hit harder, supporting the precarious manhood hypothesis."
+   }
   },
   {
    "code": "PSY4_CXC",
@@ -6566,7 +6965,10 @@
      "error": "misread",
      "hint": "QUACK. Is the rumor about helping relatives?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. A false rumor meant to hurt social standing and cause exclusion is relational aggression."
+   }
   },
   {
    "code": "PSY4_CTA",
@@ -6615,7 +7017,10 @@
      "hint": "QUACK. Does the definition limit helping to relatives?"
     }
    ],
-   "ask": "What is this called?"
+   "ask": "What is this called?",
+   "saccharine": {
+    "key": "Answer: d. Helping without thinking about the cost is altruism."
+   }
   },
   {
    "code": "PSY4_CTB",
@@ -6664,7 +7069,10 @@
      "hint": "QUACK. Does competing for status focus on the other person’s welfare?"
     }
    ],
-   "ask": "Which motive for helping is this?"
+   "ask": "Which motive for helping is this?",
+   "saccharine": {
+    "key": "Answer: c. Marta helps because she feels for the stranger, which is empathic concern."
+   }
   },
   {
    "code": "PSY4_CTC",
@@ -6713,7 +7121,10 @@
      "error": "negation",
      "hint": "QUACK. Does being free to leave explain why they took shocks?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. Empathic concern led people to take shocks even when they could leave, so it can drive pure altruism."
+   }
   },
   {
    "code": "PSY4_CTD",
@@ -6762,7 +7173,10 @@
      "error": "misread",
      "hint": "QUACK. Would hiding the answer make someone more upset?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. The sealed envelope keeps the offer private, ruling out social reward."
+   }
   },
   {
    "code": "PSY4_CTE",
@@ -6811,7 +7225,10 @@
      "error": "misread",
      "hint": "QUACK. Is the donation aimed at helping relatives?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Ravi wants the plaque with his name seen, so social reward is his main motive."
+   }
   },
   {
    "code": "PSY4_CTF",
@@ -6860,7 +7277,10 @@
      "error": "misread",
      "hint": "QUACK. Is she helping a genetic relative?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. Mia helps mainly to stop her own sick worry, which is personal distress."
+   }
   },
   {
    "code": "PSY4_CTG",
@@ -6909,7 +7329,10 @@
      "hint": "QUACK. Does this idea depend on shared genes or unpaid service?"
     }
    ],
-   "ask": "What is this called?"
+   "ask": "What is this called?",
+   "saccharine": {
+    "key": "Answer: c. Helping relatives to benefit shared genes is kin selection."
+   }
   },
   {
    "code": "PSY4_CSA",
@@ -6958,7 +7381,10 @@
      "error": "fallacy",
      "hint": "QUACK. Is the man out of sight of the crowd?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. The man's clear need, clutching his chest and shouting, makes help more likely."
+   }
   },
   {
    "code": "PSY4_CSB",
@@ -7007,7 +7433,10 @@
      "error": "misread",
      "hint": "QUACK. Does the story say the helpers knew him?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. People who saw the whole faint helped more than those who saw only the end."
+   }
   },
   {
    "code": "PSY4_CSC",
@@ -7056,7 +7485,10 @@
      "error": "negation",
      "hint": "QUACK. Does this choice say similarity affects helping?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. People show more empathy for their own group, which fits helping people like us."
+   }
   },
   {
    "code": "PSY4_CFA",
@@ -7105,7 +7537,10 @@
      "error": "misread",
      "hint": "QUACK. Is the issue losing a sense of self in a crowd?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Each watcher thought someone else would step in, which is diffusion of responsibility."
+   }
   },
   {
    "code": "PSY4_CFB",
@@ -7154,7 +7589,10 @@
      "error": "misread",
      "hint": "QUACK. Is the issue losing a sense of self in a crowd?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Each person thinks another will call, so nobody calls, diffusion of responsibility."
+   }
   },
   {
    "code": "PSY4_CFC",
@@ -7203,7 +7641,10 @@
      "error": "fallacy",
      "hint": "QUACK. Will staying quiet make the need for help clear?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: c. Pointing at one person and asking them to call overcomes diffusion of responsibility."
+   }
   },
   {
    "code": "PSY4_CPA",
@@ -7252,7 +7693,10 @@
      "error": "misread",
      "hint": "QUACK. Does this name the drop in helping or a reason for it?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: a. Everyone decides nothing is wrong because nobody looks worried, which is pluralistic ignorance."
+   }
   },
   {
    "code": "PSY4_CPB",
@@ -7301,7 +7745,10 @@
      "error": "misread",
      "hint": "QUACK. Does the story describe people losing their sense of self?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: b. With two calm helpers, people took the smoke as not dangerous, which is pluralistic ignorance."
+   }
   },
   {
    "code": "PSY4_CPC",
@@ -7350,7 +7797,10 @@
      "error": "misread",
      "hint": "QUACK. Did helping fall in the face-to-face group compared with people alone?"
     }
-   ]
+   ],
+   "saccharine": {
+    "key": "Answer: d. Face-to-face sitters saw others' concern and helped more, so visible concern breaks pluralistic ignorance."
+   }
   },
   {
    "code": "PSY4_PA2",
@@ -7399,7 +7849,10 @@
      "hint": "QUACK. Were people lost in a big anonymous crowd here?"
     }
    ],
-   "ask": "Which idea does this study show?"
+   "ask": "Which idea does this study show?",
+   "saccharine": {
+    "key": "Answer: b. Each city's groups became more extreme in their initial lean after talking, group polarization."
+   }
   },
   {
    "code": "PSY4_PA3",
@@ -7448,7 +7901,10 @@
      "hint": "QUACK. Did the managers read silence as a yes, or did people speak up?"
     }
    ],
-   "ask": "Which sign of groupthink fits what the managers did?"
+   "ask": "Which sign of groupthink fits what the managers did?",
+   "saccharine": {
+    "key": "Answer: c. Managers kept explaining the warning away as small, which is collective rationalization."
+   }
   },
   {
    "code": "PSY4_PA4",
@@ -7497,7 +7953,10 @@
      "hint": "QUACK. Did the group explain a warning away, or did one person keep his doubts small?"
     }
    ],
-   "ask": "Which sign of groupthink fits Schlesinger's own choice?"
+   "ask": "Which sign of groupthink fits Schlesinger's own choice?",
+   "saccharine": {
+    "key": "Answer: a. Schlesinger held back his doubts because of the room's mood, which is self-censorship."
+   }
   },
   {
    "code": "PSY4_PA5",
@@ -7546,7 +8005,10 @@
      "hint": "QUACK. Did anyone guess how many people noticed them?"
     }
    ],
-   "ask": "Which idea about power fits these results?"
+   "ask": "Which idea about power fits these results?",
+   "saccharine": {
+    "key": "Answer: d. Higher rank went with affairs, swearing, and interrupting, so power disinhibits behavior."
+   }
   },
   {
    "code": "PSY4_PA6",
@@ -7595,7 +8057,10 @@
      "hint": "QUACK. Was anyone doing a task better or worse because others were there?"
     }
    ],
-   "ask": "Which idea does this study show?"
+   "ask": "Which idea does this study show?",
+   "saccharine": {
+    "key": "Answer: b. Students overestimated how many would notice the shirt, the spotlight effect."
+   }
   },
   {
    "code": "PSY4_PA7",
@@ -7644,7 +8109,10 @@
      "hint": "QUACK. Is anyone using gossip or exclusion to hurt someone?"
     }
    ],
-   "ask": "Which idea best explains this pattern?"
+   "ask": "Which idea best explains this pattern?",
+   "saccharine": {
+    "key": "Answer: a. Stepparents and lions investing less in unrelated young fits inclusive fitness."
+   }
   },
   {
    "code": "PSY4_PA8",
@@ -7693,7 +8161,10 @@
      "hint": "QUACK. Is a mirror or a watcher making them focus on themselves, or is a group involved?"
     }
    ],
-   "ask": "Which theory fits what these people felt?"
+   "ask": "Which theory fits what these people felt?",
+   "saccharine": {
+    "key": "Answer: c. People who strongly identify with their group took criticism of the group personally, social identity theory."
+   }
   },
   {
    "code": "PSY4_PA9",
@@ -7742,7 +8213,10 @@
      "hint": "QUACK. Was a gap between rich and poor part of the setup?"
     }
    ],
-   "ask": "Which cause of aggression does this study show?"
+   "ask": "Which cause of aggression does this study show?",
+   "saccharine": {
+    "key": "Answer: d. Officers in a very warm room saw more aggression and drew guns more, the heat effect."
+   }
   },
   {
    "code": "PSY4_PB2",
@@ -7791,7 +8265,10 @@
      "hint": "QUACK. Is the main point that one group sees its own ways as best?"
     }
    ],
-   "ask": "What do we call what the government did?"
+   "ask": "What do we call what the government did?",
+   "saccharine": {
+    "key": "Answer: c. The government moved Japanese Americans into camps and took their property, which is discrimination."
+   }
   },
   {
    "code": "PSY4_PB3",
@@ -7840,7 +8317,10 @@
      "hint": "QUACK. Did anyone explain a warning away here?"
     }
    ],
-   "ask": "Which sign of groupthink fits what the leaders did?"
+   "ask": "Which sign of groupthink fits what the leaders did?",
+   "saccharine": {
+    "key": "Answer: b. Leaders read the silence as agreement, the illusion of unanimity."
+   }
   },
   {
    "code": "PSY4_CEA",
@@ -7876,6 +8356,9 @@
      "gives a concrete example"
     ],
     "hint": "QUACK. What does a fast pairing tell you about two ideas in the mind?"
+   },
+   "saccharine": {
+    "key": "Answer: The IAT is a computer test that measures hidden bias by timing how fast people press one key for two things that belong together, such as a face and a good word; faster pairs mean a stronger link in the mind. Example: someone may pair young faces with good words faster than old faces."
    }
   },
   {
@@ -7912,6 +8395,9 @@
      "gives a concrete example"
     ],
     "hint": "QUACK. Under what conditions might this bias affect a decision?"
+   },
+   "saccharine": {
+    "key": "Answer: Modern racism is hidden prejudice against a racial group; the person says they believe in fairness and the bias shows only when a nonracial reason is available. Example: a boss may skip a Black applicant and say the resume was weak."
    }
   },
   {
@@ -7950,6 +8436,9 @@
      "notes that conditions matter, not mere mixing"
     ],
     "hint": "QUACK. What conditions make contact more likely to reduce prejudice?"
+   },
+   "saccharine": {
+    "key": "Answer: The contact hypothesis says groups that meet can come to like each other more when they have equal status, shared goals, personal interaction, and support from leaders. Example: a school puts two groups on one team with a shared task."
    }
   }
  ]
