@@ -108,6 +108,20 @@ export function twinGate(codes, itemOf, seen = {}) {
   const has = new Set(codes);
   return codes.filter(c => { const t = (itemOf(c) || {}).parent_template; return !t || !has.has(t) || !!(seen[t] && seen[t].miss); });
 }
+/* SCHEMA.md "Twins", the redo rule. p = qPick's pick; deck = the playable codes (twinGate'd, file order); cur = the code on screen.
+   A redo (p.redeem: a miss that is owed) of a family member (template, or a twin by itemOf(code).parent_template) serves an UNSEEN member
+   of its family instead (an unseen twin before the template again); none unseen -> the least recently seen member. Never cur when the
+   family has another member. Pure: the result carries `from` (the owing code), the caller clears its owe when the showing starts. */
+export function redoPick(st, p, deck, itemOf, cur = null) {
+  if (!p || !p.redeem) return p;
+  const root = c => (itemOf(c) || {}).parent_template || c, r = root(p.code), S = c => st.seen[c];
+  const cand = deck.filter(c => root(c) === r && c !== cur);
+  if (!cand.length || !deck.some(c => root(c) === r && c !== p.code)) return p;   // a lone item: served as picked
+  const unseen = cand.filter(c => !(S(c) && S(c).n));
+  const last = c => (S(c) && S(c).last != null ? S(c).last : -1);
+  const code = unseen.length ? unseen[0] : cand.map((c, i) => [c, i]).sort((a, b) => last(a[0]) - last(b[0]) || a[1] - b[1])[0][0];
+  return code === p.code ? p : { ...p, code, from: p.code, again: !!(S(code) && S(code).n), why: "twin" };
+}
 /* a showing starts: the slot moves on; its first pick is still to come. redeem = it came back owing a miss (D60/D61 data flag). */
 export function qShow(st, code) {
   st.pos += 1;

@@ -50,6 +50,7 @@ not a bank and is never dropped. To move a bank up, follow design/BANK-MIGRATION
 | `20261118` | `ask` on every problem: `body` = the situation only, `ask` = the question only (no bunching either way). Checker-only for now: `serve.CUTOFF` / `SUNSET` stay on the `20261022` row, so no bank is dropped or bannered for this row. | `python3 tools/bank_tools/bankcheck.py` (B-ASK) | none yet |
 | `20261119` | a human `title` on every problem: 2 to 6 words, `$math$` allowed, not a slug (see the `title` row). Older banks only warn (stderr), so no deploy goes red for them. | `node tools/bank_tools/schema-check.mjs` | none yet |
 | `20261123` | a `starter` on every problem (see the `starter` row): the one chip Cluck shows before the first try. Older banks only warn (stderr), so no deploy goes red for them. | `node tools/bank_tools/schema-check.mjs` | none yet |
+| `20261207` | the `twin` key on every problem, `twin_topic` on every twin, at most 3 twins per template, no two linked-less mc items with the same key (see "Twins"). Older banks are unchanged. | `python3 tools/bank_tools/bankcheck.py` (B-TWIN), `node tools/bank_tools/schema-check.mjs` | none yet |
 
 ## Content rule (Tony, standing)
 - MINIMAL. Textbook language. State the givens and the ask, nothing else.
@@ -93,8 +94,9 @@ not a bank and is never dropped. To move a bank up, follow design/BANK-MIGRATION
 | `welcome` | all, optional | `true` on the bank's one welcome Q1 | yes |
 | `unit` | `num`, a `num` part of a `multi`; optional | the answer's unit, KaTeX-safe text, at most 16 characters: `"m/s^2"`, `"10^4 kg·m^2/s"`, `"°C"`, `"%"`; `""` = unitless. Tony, Oct 29: "every answer shall show the units". Schema only for now (the display is W132); not on `expr`, `text`, `mc` or their parts | not yet (no display) |
 | `twist` | all, optional | `true` = a twist of a real exam question; the app shows a Twist chip in the question header, and the first twist on a device a one-time toast (todo 133, W133). Not on a part | yes, only as `true` |
-| `twin` | all, optional | `"a"` (same question, new numbers) or `"b"` (the twisted one): a redo twin of `parent_template` | yes |
-| `parent_template` | with `twin` | the code of the twin's template item, in the same bank | yes |
+| `twin` | all; optional before `v` 20261207, required (the key must be present) from it | `"a"` (same question, new numbers) or `"b"` (the twisted one): a twin of `parent_template`. `null` = not a twin (a template, or a lone item). Never `"tpl"`. See "Twins" | yes |
+| `parent_template` | with `twin` | the code of the twin's template item, in the same bank. See "Twins" | yes |
+| `twin_topic` | on every twin from `v` 20261207 | plain text, 1 to 40 chars: WHAT differs in this twin, e.g. `"New scenario"`. Twins of one kind (`a` or `b`) in one family share the same text. See "Twins" | yes |
 | `exam_q` | all, optional | integer 1–20: the item's Practice Exam position. A non-twin item with `exam_q` counts as that position's template (shuffle.mjs `isTpl`, the night-before mock, families met) even when its title says twin or twist | yes |
 | `proof` | `proof` (required) | the key of a proof item: `reference`, `keys`, `hint` (see "Proof items") | **no** |
 | `repair` | all, optional | the repair ladder `{ steps, alt? }`, served by `GET /repair/<code>` after a recorded wrong try (`alt` only after a twin miss) | **no** |
@@ -743,7 +745,8 @@ Marks (the only state words): `cur`, `done`, `front`, `rec`, `idle`, `tree`, `se
         "unit": {"type": "string", "maxLength": 16, "description": "num only: the answer's unit, KaTeX-safe text (\"m/s^2\", \"10^4 kg·m^2/s\", \"°C\", \"%\"); \"\" = unitless. Schema only for now: the display is W132"},
         "twist": {"type": "boolean", "description": "a twist of a real exam question; the app shows a Twist chip (todo 133)"},
         "exam_q": {"type": "integer", "minimum": 1, "maximum": 20, "description": "the item's Practice Exam position (1..20): shuffle.mjs examQ / isTpl read it before the title"},
-        "twin": {"enum": ["a", "b"], "description": "a redo twin of parent_template: a = same question, new numbers; b = the twisted one. Needs parent_template"},
+        "twin": {"enum": ["a", "b", null], "description": "a twin of parent_template: a = same question, new numbers; b = the twisted one; null = not a twin. A twin needs parent_template. Required (key present) from v 20261207 (bankcheck B-TWIN)"},
+        "twin_topic": {"type": "string", "minLength": 1, "maxLength": 40, "description": "twin only: WHAT differs, plain text; twins of one kind in one family share it (bankcheck B-TWIN)"},
         "parent_template": {"type": "string", "pattern": "^(?!(?:BANK|DIET|SUGAR|ADMIN|UNADMIN)_)[A-Z][A-Z0-9]{2,5}_[A-Z0-9]{3,6}$", "description": "twin: the code of its template item in this bank (not a twin, carries repair); one a and one b per template"},
         "repair": {"type": "object", "required": ["steps"], "additionalProperties": false, "description": "server only: the repair ladder (SCHEMA.md \"Repair ladder\"); GET /repair/<code> after a recorded wrong try",
           "properties": {"steps": {"$ref": "#/$defs/rsteps"},
@@ -1939,3 +1942,30 @@ Five per-item fields, all optional, top level next to `saccharine`. The `problem
 - **3–5 steps; the last `id` is `answer`.** Only `answer` may leave out `ok` (and a `pick` answer its `opts`): then the item's own key (`correct` / `answer`) and choices grade it, which is how a twin reuses its template's ladder.
 - `fam`: the slip family (`slips.mjs` `FAMILIES`) or `wrong` error type this step catches; a miss in that family blanks this step. Every `fam` step has a `why`.
 - `why`: `{ "q", "opts": [3 chips], "ok": index }`, the principle prompt; distractors come from that family's misconceptions and are human-checked. Optional `miss`: wrong chip index (`"0"`..`"2"`) → one fixed line, shown in the welcome instead of the generic hint. Every ladder has at least one `why` (a ladder with no `fam` carries it on the step that asks "which principle?").
+
+## Twins
+
+A twin is a second item that asks about the same idea in a new way. After a miss, the redo serves a twin instead of the same item again. This section is the one place that documents twins.
+
+**Fields.** `twin` is `"a"`, `"b"` or `null`. `"a"` and `"b"` are the two kinds of twin. `null` means this item is not a twin: it is a template, or a lone item with no twins. There is no `"tpl"` value, because it would break `shuffle.mjs` `isTpl` and `mockList`. An item "has twins" when other items point at it with `parent_template`. A twin also carries `parent_template` (the code of its template, in the same bank) and `twin_topic` (plain text, 1 to 40 chars, says WHAT differs, e.g. `"New scenario"`). All three fields are public; answers never are.
+
+**Required from `v` 20261207.** From that version every problem has the `twin` key present (explicit `null` is fine). Older banks may leave it out. The old repair rules (template has `repair`, one `a` and one `b` per template) apply to older banks only.
+
+**Family.** A family is one template plus 1 to 3 twins. Leaf letters a, b, c are the twins in file order (not the `twin` kind). Twins of one kind in one family share the same `twin_topic`. The gate (below) fails a template with more than 3 twins.
+
+**The gate** (`python3 tools/bank_tools/bankcheck.py`, code B-TWIN; `schema-check.mjs` runs the field shape). It applies only to banks with `v` >= 20261207. It fails on:
+- a problem with no `twin` key;
+- more than 3 twins for one template;
+- a `parent_template` that is not in the bank (dangling), or is itself a twin;
+- a twin with no `twin_topic`, or a different `twin_topic` from another twin of the same kind and family;
+- two mc items that are not linked (not in one family) with 3 or more choices each and the same correct-choice text (trimmed, case-insensitive). Items with fewer than 3 choices are not scanned by this rule.
+
+**The hold** (`shuffle.mjs` `twinGate`, todo 121). A twin is held back until its template has a graded miss on this device (`seen[tpl].miss`). This stays.
+
+**The redo.** After a recorded miss on a family member (the lockout follows "Tries by choice count"), the next redo of that family serves an unseen member: an unseen twin INSTEAD of the template again. If every member is seen, it serves the least recently seen member. It never serves the same code twice in a row when the family has more than one member. The helper is `shuffle.mjs` `redoPick`. "Seen" means served to this browser at least once: the nav queue's `st.seen` entry (`n`, `last`, `miss`, saved by `qSave`). There is no new store.
+
+**The question list (coming; not built yet).** The list becomes a tree. The root row is our question number ("Question N"), collapsed by default; the family holding the active item opens by itself. Under the root, a node per kind is labelled with its `twin_topic`; a family with one kind has no kind node. Leaves are a, b, c with the twin's normal title and a tick or cross at the right of the row. Only SEEN members show: no row, no "+N", no count for unseen twins. The root mark is the latest attempt's result. No drag, no add button.
+
+**Uploaded banks.** A student's own bank (`offline.js`) uses the same fields and the same redo, on the device. The gate is not run on upload.
+
+**Authoring.** Twins are written at author time. No live generation at runtime. A second model should answer each new twin cold; a key mismatch goes to the author.

@@ -25,8 +25,9 @@ except ImportError:  # reported as B-DEPS, never a silent skip
     jsonschema = None
 
 # server give-up order (= the pointer's precedence); B-DEPS is a tool failure, listed first
-CODES = ["B-DEPS", "B-NAME", "B-JSON", "B-VER", "B-EMPTY", "B-HIDDEN", "B-SCHEMA", "B-ASK", "B-TICK", "B-DUP", "B-PREFIX"]
+CODES = ["B-DEPS", "B-NAME", "B-JSON", "B-VER", "B-EMPTY", "B-HIDDEN", "B-SCHEMA", "B-ASK", "B-TICK", "B-TWIN", "B-DUP", "B-PREFIX"]
 LOAD_CODES = {"B-NAME", "B-JSON", "B-VER", "B-EMPTY", "B-HIDDEN"}
+TWIN_V = 20261207  # SCHEMA.md "Twins": the `twin` key on every problem, family cap, twin_topic, same-key rule
 ASK_V = 20261118   # SCHEMA.md Version table: from this v every problem has an `ask` (the question) apart from `body` (the situation)
 # B-ASK heuristics (docs/design/BANKCHECK.md#B-ASK): a setup paragraph that starts like a question, an ask that has no question in it
 SETUP_Q = re.compile(r"^\W*(compute|calculate|find|determine|what|which|using|how|why|tick|prove|show|solve|evaluate|derive|explain)\b", re.I)
@@ -92,6 +93,48 @@ def ask_problems(p):
     return bad
 
 
+def twin_problems(problems):
+    """B-TWIN faults of a bank with v >= TWIN_V (SCHEMA.md "Twins"), as messages. `problems` = the top-level items."""
+    out, by = [], {p["code"]: p for p in problems}
+    fam = lambda p: p.get("parent_template") if p.get("twin") else p["code"]
+    kids, topics = {}, {}
+    for p in problems:
+        c = p["code"]
+        if "twin" not in p:
+            out.append(f"{c}: no `twin` key (\"a\", \"b\" or null)")
+        if not p.get("twin"):
+            continue
+        t = p.get("parent_template")
+        if t not in by:
+            out.append(f"{c}: parent_template {t!r} is not in this bank")
+            continue
+        if by[t].get("twin"):
+            out.append(f"{c}: parent_template {t} is itself a twin")
+        kids.setdefault(t, []).append(c)
+        tt = p.get("twin_topic")
+        if not (isinstance(tt, str) and 1 <= len(tt) <= 40):
+            out.append(f"{c}: twin needs twin_topic, 1 to 40 chars")
+        elif topics.setdefault((t, p["twin"]), tt) != tt:
+            out.append(f"{c}: twin_topic {tt!r} differs from {topics[(t, p['twin'])]!r}, the other {p['twin']} twin of {t}")
+    for t, cs in kids.items():
+        if len(cs) > 3:
+            out.append(f"{t}: {len(cs)} twins ({', '.join(cs)}), at most 3 per template")
+    keys = {}
+    for p in problems:
+        ch, cor = p.get("choices"), p.get("correct")
+        if p.get("type") != "mc" or not isinstance(ch, list) or len(ch) < 3 or isinstance(cor, list) or cor is None:
+            continue
+        md = next((c.get("md") for c in ch if isinstance(c, dict) and c.get("id") == cor), None)
+        if isinstance(md, str):
+            keys.setdefault(md.strip().lower(), []).append(p)
+    for k, ps in keys.items():
+        for i, a in enumerate(ps):
+            for b in ps[i + 1:]:
+                if fam(a) != fam(b):
+                    out.append(f"{a['code']} and {b['code']}: same correct choice {k[:30]!r} and not linked as twins")
+    return out
+
+
 def check_file(path, load_only):
     """(findings, survivors) for one file. findings = [(level, code, msg)] in check order; survivors = the unfolded problems the
     server would keep (None when the JSON does not load)."""
@@ -153,6 +196,9 @@ def check_file(path, load_only):
                 out.append(("FAIL", "B-ASK", f"{q['code']}: {m}"))
             for m in tick_problems(q):
                 out.append(("FAIL", "B-TICK", f"{q['code']}: {m}"))
+    if not load_only and not builtin and isinstance(doc.get("v"), int) and doc["v"] >= TWIN_V:
+        for m in twin_problems(keep):
+            out.append(("FAIL", "B-TWIN", m))
     if not load_only and not builtin:
         seen, reported = {}, set()
         for q in ps:

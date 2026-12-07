@@ -144,6 +144,13 @@ class Grade(unittest.TestCase):
         self.assertEqual((pub["twin"], pub["parent_template"], pub["exam_q"]), ("a", "CSCI26_A7K", 8))
         self.assertFalse({"twin", "parent_template", "exam_q"} & set(serve.public(BANK["CSCI26_A7K"], "k1")))   # absent stays absent
 
+    def test_public_twin_topic(self):                                           # SCHEMA.md "Twins": the list payload carries the three fields, never a key
+        p = {**BANK["CSCI26_A7K"], "code": "TWIN_B", "twin": "b", "parent_template": "CSCI26_A7K", "twin_topic": "New scenario"}
+        pub = serve.public(p, "k1")
+        self.assertEqual((pub["twin"], pub["parent_template"], pub["twin_topic"]), ("b", "CSCI26_A7K", "New scenario"))
+        self.assertEqual(serve.public({**BANK["CSCI26_A7K"], "twin": None}, "k1")["twin"], None)   # a template / lone item: twin null stays visible
+        self.assertFalse({"answer", "correct", "wrong"} & set(pub))
+
     def test_pick_all_kept(self):                                               # sugar kept rows: the ticked ids, only when every tick is right
         p = {**BANK["CSCI26_A7K"], "code": "KEPT_T", "wrong": [w for w in BANK["CSCI26_A7K"]["wrong"] if w["choice"] != "d"]}   # d: false, no wrong hint
         g = lambda sid, ids, rv=True: serve.grade(p, sid, {"choices": ids}, reveal=rv)

@@ -57,6 +57,42 @@ ROWS = [
 ]
 
 
+# B-TWIN (v >= 20261207, SCHEMA.md "Twins"): the good fixture passes; one tiny mutation per violation fails
+TWIN_FX = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "BANK_TWN1.json"), encoding="utf-8"))
+
+
+def _twin(edit, **top):
+    d = json.loads(json.dumps(TWIN_FX))
+    edit(d["problems"])
+    return {**d, **top}
+
+
+def _extra_twins(ps):   # 4 twins of T001 (cap is 3)
+    for i in range(3):
+        q = json.loads(json.dumps(ps[1]))
+        q.update(code=f"TWN1_X00{i}", title="Twin fixture extra")
+        q["choices"][0]["md"] = f"extra {i}"
+        ps.append(q)
+
+
+def _two_choices(ps):
+    ps[3].update(choices=ps[3]["choices"][:2], wrong=ps[3]["wrong"][:1])
+    ps[3]["choices"][0]["md"] = "alpha"
+
+
+ROWS += [
+    ("twin fixture ok", "BANK_TWN1.json", TWIN_FX, None, ("ok", [])),
+    ("twin key missing", "BANK_TWN1.json", _twin(lambda ps: ps[3].pop("twin")), None, ("fail", ["B-TWIN"])),
+    ("twin cap 3", "BANK_TWN1.json", _twin(_extra_twins), None, ("fail", ["B-TWIN"])),
+    ("twin dangling parent", "BANK_TWN1.json", _twin(lambda ps: ps[1].update(parent_template="TWN1_NOPE")), None, ("fail", ["B-TWIN"])),
+    ("twin_topic missing", "BANK_TWN1.json", _twin(lambda ps: ps[1].pop("twin_topic")), None, ("fail", ["B-TWIN"])),
+    ("twin_topic differs in a kind", "BANK_TWN1.json", _twin(lambda ps: (ps[2].update(twin="a"), ps[2].update(twin_topic="Other"))), None, ("fail", ["B-TWIN"])),
+    ("same key, no link", "BANK_TWN1.json", _twin(lambda ps: ps[3]["choices"][0].update(md=" ALPHA ")), None, ("fail", ["B-TWIN"])),
+    ("same key, 2 choices not scanned", "BANK_TWN1.json", _twin(_two_choices), None, ("ok", [])),
+    ("old v: no twin key is fine", "BANK_TWN1.json", _twin(lambda ps: ps[3].pop("twin"), v=20261123), None, ("ok", [])),
+]
+
+
 def _write(d, name, text):
     path = os.path.join(d, name)
     with open(path, "w", encoding="utf-8") as f:
