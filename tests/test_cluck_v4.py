@@ -565,6 +565,14 @@ class ProseBank(unittest.TestCase):
         for want in ("replaces the LaTeX rules above", "no \\text{}", "no \\boxed", "**bold**"):
             self.assertIn(want, serve.FORMAT_PROSE)
 
+    def test_v2_key_line_instruction_is_prose_only(self):
+        _, system = self.blocks({"format": "prose"})
+        self.assertIn("*the definition in words* = **the term**", system)
+        self.assertIn("italic definition, bold term", system)
+        _, math = self.blocks({"format": "math"})
+        self.assertNotIn("*the definition in words*", math)
+        self.assertNotIn("italic definition", math)
+
     def test_default_and_math_banks_are_unchanged(self):
         for prof in (None, {}, {"format": "math"}, {"format": "poetry"}, {"audience": "CS majors."}):
             with self.subTest(prof=prof):
@@ -597,6 +605,11 @@ class ProseNet(unittest.TestCase):
     def test_inline_text(self):
         self.assertEqual(serve.prose_line("The answer is $\\text{a stereotype}$."), "The answer is a stereotype.")
         self.assertEqual(serve.prose_line("The answer is \\(\\text{a stereotype}\\)."), "The answer is a stereotype.")
+
+    def test_emphasis_markers_survive(self):
+        line = "*the definition in words* = **the term**"
+        self.assertEqual(serve.prose_line(line), line)
+        self.assertEqual("".join(serve.prose_safe([line + "\n"], True)), line + "\n")
 
     def test_bracket_display_and_bare_boxed(self):
         self.assertEqual(serve.prose_line("\\[\\boxed{\\text{a) the contact hypothesis}}\\]"), "**a) the contact hypothesis**")

@@ -232,9 +232,52 @@ function wishRetry(w) {                                                    // th
    (2+ spaces between cells) in the mono face so its columns line up */
 const WDISP = /^\s*\$\$?([^$]+)\$\$?\s*$/;
 const wishMath = (x, d, m) => { try { return renderMath(x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), d); } catch { return m; } };
-/* `code` in a reply (W113 vet: proof-b showed `lo = mid` with its backticks): the code span, never math or bold inside it */
-const wishLine = l => esc(l).split(/`([^`\n]+)`/).map((s, i) => (i % 2 ? `<code class="wcode">${s}</code>`
-  : s.replace(/\$\$?([^$]+)\$\$?/g, (m, x) => wishMath(x, false, m)).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"))).join("") || "&nbsp;";
+/* `code` in a reply (W113 vet: proof-b showed `lo = mid` with its backticks): the code span, never math or emphasis inside it.
+   Inline emphasis (Tony Dec 8, fmt5 V2): *italic* / _italic_, **bold**, __underline__, ***both***; math is protected just like code.
+   A marker needs a non-space inside and no word character on its outer side, so a*b, snake_case and x__init__y stay literal. */
+const WORDC = /[0-9A-Za-z_\u00c0-\u024f]/;
+const wRun = (s, i) => { const c = s[i]; let n = 1; while (s[i + n] === c) n++; return n; };
+const wMark = (s, i) => {
+  const c = s[i]; if (c !== "*" && c !== "_") return null;
+  const run = wRun(s, i); if (run > 3 || (i > 0 && WORDC.test(s[i - 1]))) return null;
+  const mark = (n, kind) => (run === n && s[i + n] !== undefined && !/\s/.test(s[i + n]) ? { c, n, kind } : null);
+  return c === "*" ? (mark(3, "bi") || mark(2, "b") || mark(1, "i")) : (mark(2, "u") || mark(1, "i"));
+};
+const wClose = (s, i, n) => (i > 0 && !/\s/.test(s[i - 1]) && (s[i + n] === undefined || !WORDC.test(s[i + n])));
+const wFind = (s, from, c, n) => {
+  let depth = 0;
+  for (let i = from; i < s.length;) {
+    if (s[i] !== c) { i++; continue; }
+    const run = wRun(s, i);
+    if (run === n) {
+      if (wClose(s, i, n)) { if (!depth) return i; depth--; }
+      else if (i > 0 && !WORDC.test(s[i - 1]) && s[i + n] !== undefined && !/\s/.test(s[i + n])) depth++;
+    }
+    i += run;
+  }
+  return -1;
+};
+const WEMPH = { i: ["em"], b: ["b"], u: ["u"], bi: ["b", "em"] };
+function wEmph(s) {
+  let out = "", i = 0;
+  while (i < s.length) {
+    if (s[i] !== "*" && s[i] !== "_") { out += s[i++]; continue; }
+    const m = wMark(s, i), run = wRun(s, i), close = m ? wFind(s, i + m.n, m.c, m.n) : -1;
+    if (!m || close < 0) { out += s.slice(i, i + run); i += run; continue; }
+    out += WEMPH[m.kind].reduceRight((h, tag) => `<${tag}>${h}</${tag}>`, wEmph(s.slice(i + m.n, close)));
+    i = close + m.n;
+  }
+  return out;
+}
+const wishLine = l => esc(l).split(/`([^`\n]+)`/).map((s, i) => {
+  if (i % 2) return `<code class="wcode">${s}</code>`;
+  const maths = [];
+  const prot = s.replace(/\$\$?[^$]+\$\$?/g, (m) => {
+    maths.push(wishMath(m.startsWith("$$") ? m.slice(2, -2) : m.slice(1, -1), false, m));
+    return `\u0003${maths.length - 1}\u0004`;
+  });
+  return wEmph(prot).replace(/\u0003(\d+)\u0004/g, (_, k) => maths[+k]);
+}).join("") || "&nbsp;";
 const WSTEP = /^\s*(\d{1,2})[.)]\s+(.+)$/;
 /* == §live-figs == */
 /* live figures (serve.py + livefig.py, Claude path only): the server sends at most one checked graph block per reply as
@@ -383,7 +426,7 @@ function wishHTML(t, ended) {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i], fg = /^\u0001FIG(\d+)$/.exec(l);
     if (fg) { flush(); put(`<div class="fig wfig" data-f="${fg[1]}"></div>`); continue; }
-    const s = WSTEP.exec(l), d = l.match(WDISP), b = /^\s*- (.*)$/.exec(l);
+    const s = WSTEP.exec(l), d = l.match(WDISP), b = /^\s*[-*] (.*)$/.exec(l);
     if (s) {                                                              // a step (Gemini's steps widget): number on a dotted line, title, small subtitle
       close();
       const [title, sub] = s[2].split(/\s+[—–]\s+/);
@@ -1063,9 +1106,9 @@ function clTab(tab, focus, openingPhone = false) {
     else { cl.wantAsk = bridge.sideMQ.matches; [...cl.el.querySelectorAll(".cl-x, .cl-fold")].find(b => b.getClientRects().length)?.focus({ preventScroll: true }); }   // desktop: the ask field once the text is typed, else the fold; phone: no keyboard pop
   }
 }
-/* the thread reads like a chat (Lane 2, Oct 13): no name/time line; Cluck's text on the sheet (his avatar only beside it on desktop),
-   the student's words in a bubble. The speaker's name stays for screen readers */
-const clWho = me => me ? '<span class="sr-only">You: </span>' : `<span class="av" aria-hidden="true">${icon("i-duck")}</span><span class="sr-only">Cluck: </span>`;
+/* the thread reads like a chat (Lane 2, Oct 13): no name/time line; Cluck's text on the sheet at the box edge (no reply avatar,
+   Tony Dec 8: only the top-bar duck stays), the student's words in a bubble. The speaker's name stays for screen readers */
+const clWho = me => me ? '<span class="sr-only">You: </span>' : '<span class="sr-only">Cluck: </span>';
 function clReset() {                                                        // a new question: close, empty, a fresh ask field
   cl?.el.querySelector("#clTabEP .cl-quack")?.remove();                     // D72: the next explanation picks its own QUACK
   if (!cl) return;
