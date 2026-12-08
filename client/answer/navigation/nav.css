@@ -122,47 +122,14 @@ html.ui-v7 #qlist ol.qtree a:hover, html.ui-v7 #qlist ol.qtree .qchev:hover { ba
 html.ui-v7 #qlist ol.qtree .qchev:hover { color: var(--ink); }
 html.ui-v7 #qlist ol.qtree a[aria-current] { background: var(--qt-on); box-shadow: none; }
 
-/* TEMP tree-variant picker: remove after Tony picks (nav.js sets data-tv from ?tv=N; default 1). CSS-only modifiers; only the picked one ships. */
-/* 1 = Tony's spec (bank-twins 11:36 / 11:46) minus the guide bar: the base above, nothing more */
-
-/* 2 = Swiss / International typographic (docs/design/FORMULA-CARD.md "strict columns, flush left"): three hard columns (chevron | number or letter | title), no indent at all,
-   hierarchy by type (the kind is a small-caps label, leaves are regular weight), numbers flush left; hover / current = a flat 4px-radius fill */
-#qlist ol.qtree[data-tv="2"] { --qt-chev: 32px; --qt-ind: 0px; --qt-num: 28px; }
-#qlist ol.qtree[data-tv="2"] a, #qlist ol.qtree[data-tv="2"] .qchev { border-radius: 4px; }
-#qlist ol.qtree[data-tv="2"] .qn { text-align: left; }
-#qlist ol.qtree[data-tv="2"] .qa { font-weight: 400; }
-#qlist ol.qtree[data-tv="2"] .qkt { padding-left: calc(var(--qt-num) + var(--s3)); font-size: var(--fs--1); line-height: var(--lh--1); letter-spacing: .08em; text-transform: uppercase; }
-
-/* 3 = Material 3 tonal surfaces (docs/design/MULTITASK.md cites M3): squircle rows (radius 12 inside a 16 container: inner = outer - padding; no circles in v7), an open family is one tonal container (a faint action tint over the panel = M3's surface tint),
-   the current row is the secondary container (a stronger action tint), the chevron has a squircle state layer */
-#qlist ol.qtree[data-tv="3"] { --qt-chev: 40px; --qt-ind: 8px; --qt-row: 48px; --qt-on: color-mix(in srgb, var(--action) 22%, transparent); --qt-hov: color-mix(in srgb, var(--action) 12%, transparent); }
-#qlist ol.qtree[data-tv="3"] a { border-radius: 12px; }
-#qlist ol.qtree[data-tv="3"] > li.qfam.open { background: color-mix(in srgb, var(--action) 7%, transparent); border-radius: 16px; margin: 4px 0; padding: 4px; }
-#qlist ol.qtree[data-tv="3"] .qchev { border-radius: 12px; }
-#qlist ol.qtree[data-tv="3"] .qkt { letter-spacing: .02em; }
-
-/* 4 = Apple HIG source list / sidebar (docs/design/MULTITASK.md, FORMULA-CARD.md cite HIG): a small quiet disclosure chevron, the kind as a section label, children one indent in,
-   selection = the accent tint (--action-fill) with accent ink, no state box on the chevron; leaves lighter weight */
-#qlist ol.qtree[data-tv="4"] { --qt-chev: 28px; --qt-ind: 24px; --qt-num: 20px; --qt-on: var(--action-fill); --qt-hov: color-mix(in srgb, var(--chip) 40%, transparent); }
-#qlist ol.qtree[data-tv="4"] .qchev .ico { width: 14px; height: 14px; }
-#qlist ol.qtree[data-tv="4"] .qchev:hover { background: none; }
-#qlist ol.qtree[data-tv="4"] a[aria-current] .qt, #qlist ol.qtree[data-tv="4"] a[aria-current] .qn, #qlist ol.qtree[data-tv="4"] a[aria-current] .qa { color: var(--action-on); }
-#qlist ol.qtree[data-tv="4"] .qkt { font-size: var(--fs--1); line-height: var(--lh--1); padding-top: var(--s2); padding-bottom: var(--s2); }
-#qlist ol.qtree[data-tv="4"] .qkids .qt { font-weight: 400; }
-
-/* 5 = Tufte, dense data table (docs/design/STYLE.md cites Tufte): data-ink only. 44px rows (the densest the touch floor allows), tabular figures, the marks in one fixed right-hand column that reads down,
-   faint banding on the roots instead of any rule, and our own chevron: a filled 8x10 wedge (no stroke), the Lucide path hidden */
-#qlist ol.qtree[data-tv="5"] { --qt-chev: 28px; --qt-ind: 28px; --qt-num: 24px; --qt-row: 2.75rem; }
-#qlist ol.qtree[data-tv="5"] a { border-radius: 2px; }
-#qlist ol.qtree[data-tv="5"] a { padding-top: var(--s2); padding-bottom: var(--s2); }
-#qlist ol.qtree[data-tv="5"] .qkn { min-height: var(--qt-row); }
-#qlist ol.qtree[data-tv="5"] > li:nth-child(odd) { background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 2px; }
-#qlist ol.qtree[data-tv="5"] .qn, #qlist ol.qtree[data-tv="5"] .qa { font-variant-numeric: tabular-nums; }
-#qlist ol.qtree[data-tv="5"] .qchev .ico { display: none; }
-#qlist ol.qtree[data-tv="5"] .qchev::before { content: ""; width: 8px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); transition: transform .18s ease-out; }
-#qlist ol.qtree[data-tv="5"] .qfam.open > .qrow .qchev::before, #qlist ol.qtree[data-tv="5"] .qkind.open > .qkn .qchev::before { transform: rotate(90deg); }
-#qlist ol.qtree[data-tv="5"] .mk { min-width: 44px; justify-content: flex-end; }
-#qlist ol.qtree[data-tv="5"] .qkt { font-size: var(--fs--1); line-height: var(--lh--1); font-weight: 400; }
+/* Apple HIG source list (Tony, Dec 7): a small quiet disclosure chevron, the kind as a section label, children one indent in,
+   the current row keeps the v7 fill (the old V4 --qt-on / --qt-hov lost the cascade), accent ink, no state box on the chevron;
+   leaves lighter weight */
+html.ui-v7 #qlist ol.qtree { --qt-chev: 28px; --qt-ind: 24px; --qt-num: 20px; }
+html.ui-v7 #qlist ol.qtree .qchev .ico { width: 14px; height: 14px; }
+html.ui-v7 #qlist ol.qtree a[aria-current] .qt, html.ui-v7 #qlist ol.qtree a[aria-current] .qn, html.ui-v7 #qlist ol.qtree a[aria-current] .qa { color: var(--action-on); }
+html.ui-v7 #qlist ol.qtree .qkt { font-size: var(--fs--1); line-height: var(--lh--1); padding-top: var(--s2); padding-bottom: var(--s2); }
+html.ui-v7 #qlist ol.qtree .qkids .qt { font-weight: 400; }
 
 /* the open list dims everything behind it, the top bar and its XP strip too: one even scrim (Tony, Oct 7 bug shot: an undimmed
    bar over a dimmed page plus the strip's own dim read as three shades and a black strip). Layers: page < FAB 40 < Cluck 45 <

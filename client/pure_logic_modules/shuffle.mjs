@@ -23,7 +23,7 @@ export function newSeed(key) {
 export const family = code => code.replace(/_(.).*/, "_$1");   // the topic fallback: prefix + first suffix letter (CSCI26_C2A -> CSCI26_C)
 
 /* ---------- the queue (docs/design/plans/QUEUE.md, D49/D56-D64): a hidden, Spotify-like play order, one per bank ----------
-   State st = { v, salt, pos, seen: { CODE: { n, right, miss, last, wait, gapIdx, owe, first, redeem, retry } }, hist, at }.
+   State st = { v, salt, pos, seen: { CODE: { n, right, miss, last, wait, gapIdx, owe, first, redeem, retry, f } }, hist, at }.
    pos = showings so far (the next slot is pos + 1). Pure: qPick / qShow / qAnswer read and write only st, so the same state gives
    the same pick (tests), and a JSON round trip (localStorage) changes nothing. */
 export const GAPS = [3, 8, 20];   // a missed question comes back after 3, then 8, then 20 other questions (D58)
@@ -57,7 +57,7 @@ export function qMigrate(st, codes, markOf) {
     const m = markOf(c);
     if (!m || (!m.x && m.done !== "correct" && m.done !== "out")) continue;
     const ok = m.done === "correct" && !m.x;
-    st.seen[c] = { n: 1, right: ok ? 1 : 0, miss: ok ? 0 : 1, last: 0, wait: ok ? FAR : NEAR + PULL * k++, gapIdx: ok ? 0 : 1, owe: !ok, first: ok ? "right" : "wrong", redeem: false, retry: 0 };
+    st.seen[c] = { n: 1, right: ok ? 1 : 0, miss: ok ? 0 : 1, last: 0, wait: ok ? FAR : NEAR + PULL * k++, gapIdx: ok ? 0 : 1, owe: !ok, first: ok ? "right" : "wrong", redeem: false, retry: 0, f: 0 };
   }
   return st;
 }
@@ -124,10 +124,11 @@ export function redoPick(st, p, deck, itemOf, cur = null) {
 }
 /* SCHEMA.md "Twins", the tree list (nav.js). codes = the list's codes in file order; itemOf(c) = the bank item; seen = st.seen.
    -> [{ c }] a plain row, or [{ c, fam: { kids, kinds, all } }] a family root (the template + its SEEN twins; unseen twins have NO row):
-   kids = [{ c, letter }] the seen twins in file order (letter = a / b / c by the twin's place among ALL the template's twins in file order),
-   kinds = null (fewer than 2 kinds seen: leaves sit straight under the root) or [{ topic, kids }] by `twin` kind, in first-seen order;
-   all = root + seen twins, file order (for the root mark). A twin whose template is not in codes stays a plain row. Nothing here counts
-   or names an unseen twin. */
+   kids = [{ c, letter }] the seen twins by first-served order (seen[c].f = the serve counter at the first showing; a record without
+   f, an old one, sorts after them, then file order), letter = a / b / c by that rank, so the first twin served is always "a" and a
+   letter never changes once given; kinds = null (fewer than 2 kinds seen: leaves sit straight under the root) or [{ topic, kids }] by
+   `twin` kind, in first-served order; all = root + seen twins, file order (for the root mark). A twin whose template is not in codes
+   stays a plain row. Nothing here counts or names an unseen twin. */
 export function listTree(codes, itemOf, seen = {}) {
   const has = new Set(codes), twinsOf = new Map(), isKid = c => { const p = itemOf(c) || {}; return !!p.parent_template && has.has(p.parent_template); };
   for (const c of codes) if (isKid(c)) { const t = itemOf(c).parent_template; twinsOf.set(t, [...(twinsOf.get(t) || []), c]); }
@@ -136,7 +137,10 @@ export function listTree(codes, itemOf, seen = {}) {
     if (isKid(c)) continue;
     const tw = twinsOf.get(c);
     if (!tw) { out.push({ c }); continue; }
-    const kids = tw.map((k, i) => ({ c: k, letter: "abc"[i] || "?" })).filter(k => seen[k.c] && seen[k.c].n > 0);
+    const shown = tw.filter(k => seen[k] && seen[k].n > 0), rank = k => (seen[k].f == null ? Infinity : seen[k].f);
+    const kids = shown.map(k => ({ c: k }))
+      .sort((a, b) => (rank(a.c) - rank(b.c)) || (tw.indexOf(a.c) - tw.indexOf(b.c)))
+      .map((k, i) => ({ c: k.c, letter: "abc"[i] || "?" }));
     const kinds = [];
     for (const k of kids) {
       const p = itemOf(k.c), key = p.twin || "";
@@ -144,15 +148,15 @@ export function listTree(codes, itemOf, seen = {}) {
       if (!g) { g = { key, topic: p.twin_topic || "", kids: [] }; kinds.push(g); }
       g.kids.push(k);
     }
-    out.push({ c, fam: kids.length ? { kids, kinds: kinds.length > 1 ? kinds.map(({ topic, kids }) => ({ topic, kids })) : null, all: [c, ...kids.map(k => k.c)] } : null });
+    out.push({ c, fam: kids.length ? { kids, kinds: kinds.length > 1 ? kinds.map(({ topic, kids }) => ({ topic, kids })) : null, all: [c, ...shown] } : null });
   }
   return out;
 }
 /* a showing starts: the slot moves on; its first pick is still to come. redeem = it came back owing a miss (D60/D61 data flag). */
 export function qShow(st, code) {
   st.pos += 1;
-  const s = st.seen[code] || (st.seen[code] = { n: 0, right: 0, miss: 0, last: null, wait: null, gapIdx: 0, owe: false, first: null, redeem: false, retry: 0 });
-  s.n += 1; s.last = st.pos; s.first = null; s.redeem = !!s.owe;
+  const s = st.seen[code] || (st.seen[code] = { n: 0, right: 0, miss: 0, last: null, wait: null, gapIdx: 0, owe: false, first: null, redeem: false, retry: 0, f: st.pos });
+  s.n += 1; s.last = st.pos; s.first = null; s.redeem = !!s.owe;   // f stays: the serve counter at the first showing (listTree's letters)
   s.wait = SKIP;                                                 // until a first pick lands
   return st;
 }
