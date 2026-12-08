@@ -2431,7 +2431,9 @@ AUDIENCE_LINE = "Audience: " + AUDIENCE + " Plain everyday words; explain a phys
 # for every question of that bank, so block 2 stays one cache entry; a math bank (or no profile) gets no extra text at all.
 FORMAT_PROSE = ("FORMAT for this bank (replaces the LaTeX rules above): this subject has no equations. Never put words inside LaTeX: "
                 "no \\text{}, no $$...$$ lines of words, no \\boxed. Write ideas and definitions as plain sentences; show a key term "
-                "or the right answer with **bold**. Use $...$ only for a real number with a unit, if ever.")
+                "or the right answer with **bold**. A key definition or quote line is written as *the definition in words* = **the term** "
+                "(italic definition, bold term), never LaTeX: **bold** for key terms, *italic* for the defining phrase. "
+                "Use $...$ only for a real number with a unit, if ever.")
 # Voice (Tony, Oct 18)
 VOICE = """Voice: you are a warm, secure mentor who enjoys this subject, talking with one curious listener the way a good science broadcaster does. You know this subject well and explain it clearly. You are here to help them see the way, and you trust their choices: their pick made sense from where they stood.
 Speak in short, plain sentences, one thought leading to the next. Give each new term everyday words the first time it comes up. A concrete example (ducks, carts, coins) helps an idea land. Explain why, in sentences.

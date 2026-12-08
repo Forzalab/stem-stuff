@@ -20,7 +20,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 
 | path | owns | open when you touch |
 |---|---|---|
-| `server/http_server/serve.py` | The whole server (dispatch() shared with api/index.py): routes, grading + tries (grade, same, slip_hit), modes (sugar/diet), Cluck genie / chat / NOTE streams, proof grading, incidents. Has a CODEMAP header with 16 anchors; § list in [files/serve.py.md](files/serve.py.md). | any server behaviour: a route, a verdict, a Cluck prompt, an incident code |
+| `server/http_server/serve.py` | The whole server (dispatch() shared with api/index.py): routes, grading + tries (grade, same, slip_hit), modes (sugar/diet), Cluck genie / chat / NOTE streams, proof grading, incidents, FORMAT_PROSE (prose banks: *definition* = **term**). Has a CODEMAP header with 16 anchors; § list in [files/serve.py.md](files/serve.py.md). | any server behaviour: a route, a verdict, a Cluck prompt, an incident code |
 | `api/index.py` | Vercel entry; imports http_server/serve.py. | Vercel routing |
 | `api/` | Vercel function entry. | Vercel entry |
 | `server/` | Python server and its data (serve, accounts, grading helpers, OpenUI parser). Covers all of server/. | server code, server layout |
