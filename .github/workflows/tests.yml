@@ -334,12 +334,14 @@ jobs:
           # the base ref's copy: a base without the mode (bootstrap PR) skips
           if ! grep -q -- '--codemap-gate' "$RUNNER_TEMP/gate/blast-scour.mjs"; then echo "::notice::codemap gate is not on the base ref yet: skipped"; exit 0; fi
           FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --codemap-gate
+      - if: steps.gate.outputs.run == 'true'
+        run: npm install -g @anthropic-ai/claude-code@2.1.337 --no-audit --no-fund   # oauth pool: installed only for the scour job, pinned
       - id: scour
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true   # the artifact + the instructions below must still happen; the last step turns this into red
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |

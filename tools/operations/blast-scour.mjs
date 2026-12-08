@@ -15,10 +15,12 @@
           --scope       env FILES (newline list), AUTHOR, HEAD_REF: print `run=true|false` + `reason=...` (the job's skip rule).
           --self-test   fixture smoke (fake API response, no git, no network) and exit
           --codemap-gate  env FILES, PR_CREATED_AT, AUTHOR, HEAD_REF: print `codemap_gate=pass|fail|skip`; exit 1 on fail (code PR after CODEMAP_CUTOFF, no codemap change)
-   LADDER (v2, per call): light = OpenCode Go deepseek-v4.1-flash -> glm-5.4 -> OpenRouter flash (OPENROUTER_API_KEY, SCOUR_OR_MODEL); a flash call > 60 s
-          flips this chunk's later rounds and all later chunks to Claude Sonnet (ANTHROPIC_API_KEY, effort medium); Sonnet failing -> light. A rung without
-          its key is skipped with a log line. First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
-   env:   OPENCODE_API_KEY  bearer key (never printed). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below),
+   LADDER (v2, per call): light = OpenCode Go deepseek-v4.1-flash -> glm-5.4; a flash call > 60 s flips this chunk's later rounds and all later chunks
+          to Claude Sonnet (effort medium). Heavy picks ONE pool per run from the PR number + head SHA (3/4 oauth = `claude -p` with
+          CLAUDE_CODE_OAUTH_TOKEN; 1/4 apikey = raw Messages fetch with ANTHROPIC_API_KEY) and falls back to the other pool once on
+          401/403/429 or a missing secret; then it fails like any other rung. A rung without its key is skipped with a log line.
+          First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
+   env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below),
           SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
@@ -45,14 +47,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODEL = "deepseek-v4.1-flash";   // Go model id of `ow dsf`; override with SCOUR_MODEL
 const BASE_URL = "https://opencode.ai/inference/go/v1";   // Go chat-completions base (usage: <base>/usage); override with SCOUR_BASE_URL
 const EFFORT = "high";   // reasoning_effort (ow uses max for dsf, high for --high); override with SCOUR_EFFORT
-// v2 ladder (Tony 2026-12-07, spec "v2 decisions"): light = OpenCode Go DeepSeek -> OpenCode Go GLM -> OpenRouter DeepSeek;
-// heavy = Claude Sonnet once a DeepSeek call took > SLOW_MS (that chunk's later rounds and every later chunk); Sonnet fails -> light.
+// v2 ladder (Tony 2026-12-07, spec "v2 decisions"): light = OpenCode Go DeepSeek -> OpenCode Go GLM;
+// heavy = Claude Sonnet once a DeepSeek call took > SLOW_MS (that chunk's later rounds and every later chunk). Heavy is a weighted
+// pick between the subscription (oauth) and the raw API key (apikey), rolled once per run; the other pool is tried once on auth failure.
 const GLM_MODEL = "glm-5.4";   // OpenCode Go (live /models 2026-12-07); glm-5.3-flash is gone
-// GUESS, unverified: the OpenRouter models list could not be fetched at build time (hook OR2 wants Tony's OK). Override with SCOUR_OR_MODEL; pin the real id here.
-const OR_MODEL = "deepseek/deepseek-v4.1-flash";   // OpenRouter id of DeepSeek V4.1 Flash
-const OR_BASE_URL = "https://openrouter.ai/api/v1";
 const HEAVY_MODEL = "claude-sonnet-5-5";   // Anthropic Messages API, output_config.effort medium
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+const OAUTH_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
+const POOL_WEIGHTS = { oauth: 3, apikey: 1 };   // 3/4 subscription, 1/4 API key
 const SLOW_MS = 60000;   // a DeepSeek call slower than this flips the run to the heavy rung
 const OVERRIDE_LABEL = "scour-ok-tony";
 // CODEMAP gate (spec v2): a code PR (client/**, server/**/*.py, tools/**) with no CODEMAP.md / codemap/** change is red, only for PRs
@@ -382,28 +384,84 @@ export async function callAnthropic(messages, { key, model = HEAVY_MODEL, fetchF
   return t;
 }
 
-// The model ladder. Light: OpenCode Go flash -> OpenCode Go GLM -> OpenRouter flash. Heavy: Sonnet once a flash call took > slowMs.
-export function makeRungs(env = process.env) {
+// Claude subscription pool: the CLI reads CLAUDE_CODE_OAUTH_TOKEN; the package is installed only in the CI scour job. Same model/effort.
+export function callClaudeOauth(messages, { token, model = HEAVY_MODEL, spawnFn = spawnSync, timeoutMs = 300000 } = {}) {
+  const system = messages.filter(m => m.role === "system").map(m => m.content).join("\n\n");
+  const prompt = messages.filter(m => m.role !== "system").map(m => m.content).join("\n\n");
+  const args = ["-p", "--model", model, "--effort", "medium", "--output-format", "text", "--tools", "", "--no-session-persistence"];
+  if (system) args.push("--system-prompt", system);
+  const cliEnv = { ...process.env, [OAUTH_ENV]: token };
+  delete cliEnv.ANTHROPIC_API_KEY;   // the CI step has both secrets: force the subscription, not the API key
+  const r = spawnFn("claude", args, { input: prompt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 1 << 26, env: cliEnv });
+  if (r.error) throw new Error(`claude -p failed: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`claude -p exited ${r.status}: ${String(r.stderr || "").trim().split(token).join("***").slice(0, 200)}`);
+  const text = String(r.stdout || "").trim();
+  if (!text) throw new Error("claude -p reply has no text");
+  return text;
+}
+
+// One deterministic 3/4 vs 1/4 roll from the seed (PR number + head SHA): sha1 -> a uniform 32-bit number. Pure.
+export function pickPool(seed, weights = POOL_WEIGHTS) {
+  const w = Array.isArray(weights) ? { oauth: weights[0], apikey: weights[1] } : weights || POOL_WEIGHTS;
+  const a = Math.max(0, +w.oauth || 0), b = Math.max(0, +w.apikey || 0), total = a + b;
+  if (!total) return "apikey";
+  const n = parseInt(crypto.createHash("sha1").update(String(seed)).digest("hex").slice(0, 8), 16) / 0x100000000;
+  return n < a / total ? "oauth" : "apikey";
+}
+
+// The model ladder. Light: OpenCode Go flash -> OpenCode Go GLM. Heavy: Sonnet via the oauth pool or the apikey pool (one roll per run).
+export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = callClaudeOauth, pool = "apikey", log = () => {} } = {}) {
   const lt = +env.SCOUR_RUNG_TIMEOUT_MS || 120000, go = env.SCOUR_BASE_URL || BASE_URL;
   const light = [
     { name: "opencode-dsf", keyEnv: "OPENCODE_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_MODEL || MODEL, baseUrl: go, timeoutMs: lt }) },
     { name: "opencode-glm", keyEnv: "OPENCODE_API_KEY", slowable: false, run: (m, o) => callOpenCode(m, { ...o, model: GLM_MODEL, baseUrl: go, timeoutMs: lt }) },
-    { name: "openrouter-dsf", keyEnv: "OPENROUTER_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_OR_MODEL || OR_MODEL, baseUrl: OR_BASE_URL, opencode: false, timeoutMs: lt }) },
   ];
-  const heavy = { name: "sonnet", keyEnv: "ANTHROPIC_API_KEY", slowable: false, run: (m, o) => callAnthropic(m, { key: o.key, fetchFn: o.fetchFn }) };
+  const heavy = { name: "sonnet", keyEnvs: [OAUTH_ENV, "ANTHROPIC_API_KEY"], pools: {
+    oauth: { keyEnv: OAUTH_ENV, run: (m, o) => oauthRun(m, { token: o.key, spawnFn, timeoutMs: 300000 }) },
+    apikey: { keyEnv: "ANTHROPIC_API_KEY", run: (m, o) => callAnthropic(m, { key: o.key, fetchFn: o.fetchFn }) },
+  } };
+  heavy.run = async (messages, o) => {
+    const order = pool === "oauth" ? ["oauth", "apikey"] : ["apikey", "oauth"], errs = [];
+    for (let i = 0; i < 2; i++) {
+      const name = order[i], p = heavy.pools[name], key = env[p.keyEnv], other = order[1 - i];
+      if (!key) {
+        errs.push(`${name}: ${p.keyEnv} is not set`);
+        if (i === 0) { log(`scour: sonnet ${name} failed (${p.keyEnv} is not set), trying ${other}`); continue; }
+        throw new Error(`both sonnet pools failed: ${errs.join("; ")}`);
+      }
+      try {
+        const text = await p.run(messages, { key, fetchFn: o.fetchFn });
+        log(`scour: rung sonnet via ${name}`);
+        return text;
+      } catch (e) {
+        const reason = String(e && e.message || e).split(key).join("***").slice(0, 200);
+        errs.push(`${name}: ${reason}`);
+        if (i === 0 && !/(^|\D)(401|403|429)(\D|$)/.test(reason)) throw new Error(`${name}: ${reason}`);
+        if (i === 0) { log(`scour: sonnet ${name} failed (${reason}), trying ${other}`); continue; }
+        throw new Error(`both sonnet pools failed: ${errs.join("; ")}`);
+      }
+    }
+  };
   return { light, heavy };
 }
 
-// ladder(messages) -> { text, rung, secs }. State (heavy) lives across chunks. A rung whose key env is missing is skipped with a log line.
+// ladder(messages) -> { text, rung, secs }. State (heavy) and the pool roll live across chunks. A rung whose key env is missing is skipped with a log line.
 // A DeepSeek call slower than slowMs (even one that then failed) flips the run to heavy: the rest of that chunk and every later chunk try Sonnet first.
-export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS } = {}) {
-  const { light, heavy } = makeRungs(env), state = { heavy: false }, skipped = new Set();
+export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS, seed = `${env.PR_NUMBER || ""}:${env.HEAD_SHA || ""}`, weights = POOL_WEIGHTS, pick = pickPool, spawnFn = spawnSync, oauthRun = callClaudeOauth } = {}) {
+  const pool = pick(seed, weights) === "oauth" ? "oauth" : "apikey";
+  const { light, heavy } = makeRungs(env, { spawnFn, oauthRun, pool, log }), state = { heavy: false }, skipped = new Set();
   return async function ladder(messages) {
     const queue = state.heavy ? [heavy, ...light] : [...light], errs = []; let triedHeavy = false;
     while (queue.length) {
       const r = queue.shift(), key = env[r.keyEnv];
       if (r === heavy) triedHeavy = true;
-      if (!key) { if (!skipped.has(r.name)) { skipped.add(r.name); log(`scour: rung ${r.name} skipped: ${r.keyEnv} is not set`); } errs.push(`${r.name}: no key`); continue; }
+      if (r.keyEnvs ? !r.keyEnvs.some(k => env[k]) : !key) {
+        if (!skipped.has(r.name)) {
+          skipped.add(r.name);
+          log(`scour: rung ${r.name} skipped: ${r.keyEnvs ? r.keyEnvs.join(" and ") : r.keyEnv} is not set`);
+        }
+        errs.push(`${r.name}: no key`); continue;
+      }
       const t0 = clock(), slowNow = () => { if (r.slowable && clock() - t0 > slowMs && !state.heavy) { state.heavy = true; log(`scour: ${r.name} took more than ${slowMs / 1000}s: heavy rung (${HEAVY_MODEL}) from now on`); if (!triedHeavy) queue.unshift(heavy); } };
       try {
         const text = await r.run(messages, { key, fetchFn });
@@ -460,7 +518,7 @@ export async function scour(ctx) {
   const needLlm = ctx.deltaFiles === null ? !!ctx.diff.trim() : codeFiles.length > 0;
   if (needLlm) {
     try {
-      if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / OPENROUTER_API_KEY / ANTHROPIC_API_KEY)");
+      if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY)");
       const chunks = chunkDiff(summarizeBanks(ctx.diff), ctx.chunkChars || 30000);
       if (chunks.length > (ctx.maxChunks || 30)) throw new Error(`diff is ${chunks.length} chunks, cap ${ctx.maxChunks || 30}`);
       const known = ex.items.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
@@ -556,7 +614,7 @@ async function main(argv) {
   const headSha = process.env.HEAD_SHA || git(repo, ["rev-parse", head]).out.trim();
   let g;
   try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
-  const model = process.env.SCOUR_MODEL || MODEL, ladder = makeLadder({ log: (s) => console.error(s) });
+  const model = process.env.SCOUR_MODEL || MODEL, ladder = makeLadder({ log: (s) => console.error(s), seed: `${pr}:${headSha}` });
   const r = await scour({
     pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, blastJson: g.blastJson,
     deltaFiles: g.deltaFiles, diff: g.diff, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
@@ -661,6 +719,35 @@ async function selfTest() {
   const rt = parseJsonl(toJsonl({ meta: { meta: "blast-scour", scoured_sha: "s" }, items: done, overrides: [{ override: "scour-unavailable", head_sha: "h", ts: "t" }] }));
   eq([rt.items.length, rt.overrides.length, rt.meta.scoured_sha, rt.bad.length], [done.length, 1, "s", 0], "JSONL round trip");
   eq(table(done).split("\n").length, done.length + 2, "table = header + rule + rows");
+  // 9. heavy pool: deterministic ~3/4 oauth roll; missing or auth-failed oauth falls back to the API key once; both missing = skip
+  const picks = Array.from({ length: 1000 }, (_, i) => pickPool(`pr-${i}:${HEAD}`));
+  const share = picks.filter(p => p === "oauth").length / picks.length;
+  eq([share >= 0.70 && share <= 0.80, new Set(picks).size], [true, 2], `pickPool: oauth share ${share.toFixed(3)} in [0.70,0.80], both pools used`);
+  eq(pickPool("9:" + HEAD), pickPool("9:" + HEAD), "same seed -> same pool");
+  eq(makeRungs({ OPENCODE_API_KEY: "k1", OPENROUTER_API_KEY: "k2" }).light.map(r => r.name), ["opencode-dsf", "opencode-glm"], "the OpenRouter rung is gone");
+  let spawned;
+  const oauthText = callClaudeOauth([{ role: "system", content: "S" }, { role: "user", content: "U" }], { token: "oauth-token-xyz", spawnFn: (bin, args, opt) => { spawned = { bin, args, opt }; return { status: 0, stdout: "{}", stderr: "" }; } });
+  eq([oauthText, spawned.bin, spawned.args.includes("claude-sonnet-5-5"), spawned.args.includes("medium"), spawned.opt.input, spawned.opt.env.CLAUDE_CODE_OAUTH_TOKEN, spawned.opt.env.ANTHROPIC_API_KEY], ["{}", "claude", true, true, "U", "oauth-token-xyz", undefined], "oauth calls claude -p with the heavy model/effort and no API key");
+  const chat = { ok: true, status: 200, text: async () => reply({ choices: [{ message: { content: "{}" } }] }) };
+  const claude = { ok: true, status: 200, text: async () => reply({ stop_reason: "end_turn", content: [{ type: "text", text: "{}" }] }) };
+  const poolFetch = (urls) => async (u) => { urls.push(u); if (u.includes("opencode.ai")) return chat; if (u === ANTHROPIC_URL) return claude; throw new Error("unexpected " + u); };
+  const heavy = async (env, urls, logs, opts = {}) => { const l = makeLadder({ env, fetchFn: poolFetch(urls), log: (s) => logs.push(s), slowMs: -1, clock: () => 0, ...opts }); await l([]); return l([]); };
+  let urls = [], logs = [];
+  let h = await heavy({ OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3" }, urls, logs, { pick: () => "oauth" });
+  eq([h.rung, logs.includes("scour: sonnet oauth failed (CLAUDE_CODE_OAUTH_TOKEN is not set), trying apikey"), logs.includes("scour: rung sonnet via apikey")], ["sonnet", true, true], "missing oauth token -> apikey, fallback logged");
+  urls = []; logs = [];
+  h = await heavy({ OPENCODE_API_KEY: "k1", CLAUDE_CODE_OAUTH_TOKEN: "oauth-token-xyz", ANTHROPIC_API_KEY: "k3" }, urls, logs, { pick: () => "oauth", oauthRun: async () => { throw new Error("HTTP 401 bad token"); } });
+  eq([h.rung, logs.includes("scour: sonnet oauth failed (HTTP 401 bad token), trying apikey")], ["sonnet", true], "oauth 401 -> apikey once");
+  urls = []; logs = [];
+  await heavy({ OPENCODE_API_KEY: "k1", CLAUDE_CODE_OAUTH_TOKEN: "oauth-token-xyz" }, urls, logs, { pick: () => "apikey", oauthRun: async () => "{}" });
+  eq(logs.includes("scour: rung sonnet via oauth"), true, "missing API key -> oauth once");
+  urls = []; logs = [];
+  h = await heavy({ OPENCODE_API_KEY: "k1" }, urls, logs, { pick: () => "oauth" });
+  eq([h.rung, logs.some(l => l.startsWith("scour: rung sonnet skipped: "))], ["opencode-dsf", true], "both heavy secrets missing -> rung skipped, light carries");
+  let rolls = 0; urls = []; logs = [];
+  const run3 = makeLadder({ env: { OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3" }, fetchFn: poolFetch(urls), log: (s) => logs.push(s), slowMs: -1, clock: () => 0, pick: () => { rolls++; return "oauth"; } });
+  await run3([]); await run3([]); await run3([]);
+  eq(rolls, 1, "pool is rolled once per run, not per chunk");
   console.log("blast-scour self-test: ok");
   return 0;
 }
