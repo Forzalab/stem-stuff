@@ -1,7 +1,7 @@
 // shuffle.mjs: the seeded shuffle behind MC choices and the question order (docs/design/NAV.md)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL, redoPick } from "../client/pure_logic_modules/shuffle.mjs";
+import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL, redoPick, listTree } from "../client/pure_logic_modules/shuffle.mjs";
 
 const codes = Array.from({ length: 50 }, (_, i) => "CSCI26_Q" + i);
 
@@ -527,4 +527,31 @@ test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and t
   qShow(st, "TWN1_T001"); qAnswer(st, "TWN1_T001", false);
   const p = redoPick(st, { code: "TWN1_T001", redeem: true, again: true }, deck, c => by.get(c), "TWN1_T001");
   assert.equal(p.code, "TWN1_T002");
+});
+
+test("listTree: seen twins only, kind nodes need 2 seen kinds, letters follow first-served order", () => {
+  const items = new Map([["T", {}], ["A1", { twin: "a", parent_template: "T", twin_topic: "New scenario" }], ["A2", { twin: "a", parent_template: "T", twin_topic: "New scenario" }],
+    ["B1", { twin: "b", parent_template: "T", twin_topic: "Twisted" }], ["L", {}], ["O", { twin: "a", parent_template: "GONE" }]]);
+  const of = c => items.get(c), codes = [...items.keys()];
+  const seen = (s, f = {}) => Object.fromEntries(s.map(c => [c, { n: 1, last: 1, ...(f[c] != null ? { f: f[c] } : {}) }]));
+  assert.deepEqual(listTree(["X", "Y"], () => ({}), {}), [{ c: "X" }, { c: "Y" }]);                       // no twins: flat, as today
+  const none = listTree(codes, of, {});
+  assert.deepEqual(none.map(e => e.c), ["T", "L", "O"]);                                                  // unseen twins have no row; a twin without its template stays a row
+  assert.equal(none[0].fam, null);                                                                         // nothing seen: no chevron, no count
+  const one = listTree(codes, of, seen(["T", "B1"]))[0].fam;
+  assert.deepEqual(one.kids, [{ c: "B1", letter: "a" }]); assert.equal(one.kinds, null);                  // the only seen twin is a, whatever its file place; one kind: no kind node
+  const two = listTree(codes, of, seen(["T", "B1", "A2"], { T: 0, B1: 1, A2: 2 }))[0].fam;
+  assert.deepEqual(two.kids, [{ c: "B1", letter: "a" }, { c: "A2", letter: "b" }]);                        // first served first, not file order (A2 is earlier in the file)
+  assert.deepEqual(two.kinds.map(k => k.topic), ["Twisted", "New scenario"]);                             // kind nodes follow their first kid
+  assert.deepEqual(two.all, ["T", "A2", "B1"]);                                                           // the root mark keeps file order
+  const oldSeen = { T: { n: 1, last: 1 }, A1: { n: 1, last: 1 }, B1: { n: 1, last: 1 }, A2: { n: 1, last: 1, f: 2 } };
+  assert.deepEqual(listTree(codes, of, oldSeen)[0].fam.kids, [{ c: "A2", letter: "a" }, { c: "A1", letter: "b" }, { c: "B1", letter: "c" }]);   // records without f sort after, then file order
+});
+test("qShow stamps f at the first showing; a re-showing keeps it", () => {
+  const st = qNew("f");
+  qShow(st, "B1");
+  assert.equal(st.seen.B1.f, 1);
+  qShow(st, "B1");
+  assert.equal(st.seen.B1.f, 1, "a letter never changes once given");
+  assert.equal(qMigrate(qNew("m"), ["B1"], () => ({ done: "correct" })).seen.B1.f, 0, "a migrated mark was seen first");
 });
