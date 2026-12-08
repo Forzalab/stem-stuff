@@ -23,7 +23,7 @@ function rig(handlers, takes = {}) {
   };
   return { clock, calls, fetchFn };
 }
-const KEYS = { OPENCODE_API_KEY: "k1", OPENROUTER_API_KEY: "k2", ANTHROPIC_API_KEY: "k3" };
+const KEYS = { OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3" };
 
 test("ladder: opencode flash answers first, with the session header and a log-able rung", async () => {
   const r = rig({ "opencode.ai": okChat(ANSWER) });
@@ -33,22 +33,23 @@ test("ladder: opencode flash answers first, with the session header and a log-ab
   assert.equal(r.calls[0].body.model, "deepseek-v4.1-flash");
 });
 
-test("ladder: flash fails -> glm -> openrouter; all fail = allFailed", async () => {
-  let r = rig({ "opencode.ai": (n) => (n === 1 ? bad(503) : bad(500)), "openrouter.ai": okChat(ANSWER) });
+test("ladder: flash fails -> glm; all fail = allFailed", async () => {
+  let r = rig({ "opencode.ai": (n) => (n === 1 ? bad(503) : okChat(ANSWER)), "openrouter.ai": okChat(ANSWER) });
   let out = await makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([]);
-  assert.equal(out.rung, "openrouter-dsf");
-  assert.deepEqual(r.calls.map(c => c.body.model).slice(0, 2), ["deepseek-v4.1-flash", "glm-5.4"]);
-  assert.equal(r.calls[2].headers["x-opencode-session"], undefined, "no opencode header on OpenRouter");
-  r = rig({ "opencode.ai": bad(500), "openrouter.ai": bad(500) });
+  assert.equal(out.rung, "opencode-glm");
+  assert.deepEqual(r.calls.map(c => c.body.model), ["deepseek-v4.1-flash", "glm-5.4"]);
+  assert.equal(r.calls.some(c => c.host === "openrouter.ai"), false, "the OpenRouter rung is gone");
+  r = rig({ "opencode.ai": bad(500), "openrouter.ai": okChat(ANSWER) });
   await assert.rejects(makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([]), (e) => e.allFailed === true);
+  assert.equal(r.calls.some(c => c.host === "openrouter.ai"), false, "the OpenRouter rung is gone");
 });
 
 test("ladder: a rung whose key is missing is skipped with one log line", async () => {
-  const logs = [], r = rig({ "openrouter.ai": okChat(ANSWER) });
-  const ladder = makeLadder({ env: { OPENROUTER_API_KEY: "k2" }, fetchFn: r.fetchFn, log: (s) => logs.push(s), clock: () => r.clock.t });
-  assert.equal((await ladder([])).rung, "openrouter-dsf");
-  await ladder([]);
-  assert.equal(logs.filter(l => /opencode-dsf skipped: OPENCODE_API_KEY/.test(l)).length, 1);
+  const logs = [], r = rig({ "opencode.ai": okChat(ANSWER) });
+  const ladder = makeLadder({ env: { OPENCODE_API_KEY: "k1" }, fetchFn: r.fetchFn, log: (s) => logs.push(s), slowMs: -1, clock: () => r.clock.t });
+  assert.equal((await ladder([])).rung, "opencode-dsf");
+  assert.equal((await ladder([])).rung, "opencode-dsf");
+  assert.equal(logs.filter(l => /rung sonnet skipped: CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY is not set/.test(l)).length, 1);
   assert.equal(r.calls.length, 2);
 });
 
