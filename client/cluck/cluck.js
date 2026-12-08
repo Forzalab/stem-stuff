@@ -18,7 +18,7 @@
 import { traceparent } from "../pure_logic_modules/incident.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
 import { quack } from "../pure_logic_modules/quack.mjs";
-import { clampPos, dimAt, progress, radiusAt, snapTo } from "../pure_logic_modules/sheet.mjs";
+import { clampPos, dimAt, glanceSnap, glanceTap, miniTop, progress, radiusAt, rubber, snapTo, snapV1, snapV2, snapV3 } from "../pure_logic_modules/sheet.mjs";
 import { speakable } from "../pure_logic_modules/speak.mjs";
 import { pipeHold, pipeTable, renumberSteps } from "../pure_logic_modules/steps.mjs";
 import { drawIn } from "./figures/drawin.js";
@@ -711,10 +711,20 @@ function clBakeStandin(canvas, el, bd, box) {
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
+  /* ?sheet=v1..v5 picks a drag feel on the phone; it sticks in localStorage, and ?sheet=0 clears it (demo links). */
+  const variant = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get("sheet");
+      if (q !== null) try { q === "0" ? localStorage.removeItem("cl.sheet") : localStorage.setItem("cl.sheet", q); } catch { /* private mode */ }
+      const id = q ?? localStorage.getItem("cl.sheet");
+      return /^v[1-5]$/.test(id) ? id : "v0";
+    } catch { return "v0"; }
+  })();
   let standin, skirt, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
   let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, rise, dimRise, finishRise, p, t, drag;
   let rasterTop = 0;
-  const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
+  const miniAt = () => miniTop(vh, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+  const resting = () => el.dataset.state === "peek" || el.dataset.state === "full" || el.dataset.state === "mini";
   const cancelBake = () => {
     clearTimeout(bake);
     if (idle) cancelIdleCallback(idle);
@@ -783,7 +793,8 @@ function clDrag(el) {
     notch.classList.add("shown");
   };
   const state = () => {
-    el.dataset.state = full ? "full" : "peek";
+    const mini = variant === "v5" && vh && !full && Math.abs(pos - miniAt()) < 1;
+    el.dataset.state = full ? "full" : mini ? "mini" : "peek";
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
   };
   const appearance = at => {
@@ -823,7 +834,7 @@ function clDrag(el) {
     const step = now => {
       let dt = Math.min(0.032, (now - last) / 1000); last = now;
       while (dt > 0) { const h = Math.min(dt, 0.004); vel += (-380 * (pos - to) - damping * vel) * h; pos += vel * h; dt -= h; }
-      if (pos < 0) { pos = 0; vel = 0; }
+      if (pos < 0 && variant !== "v4") { pos = 0; vel = 0; }
       if ((to >= vh && pos >= vh - 1) || (Math.abs(pos - to) < 0.5 && Math.abs(vel) < 8)) {
         raf = 0; pos = to; paint(); settle(to); return;
       }
@@ -870,27 +881,42 @@ function clDrag(el) {
     go(vh);
   };
   const begin = gesture => {
-    if (!resting() || !bakedHeight) return false;
+    if (!resting()) return false;
+    if (!bakedHeight && variant !== "v0") {   // FIX-BAKE: the first raster is often still queued; bake now so the sheet drags right after it opens.
+      const holdP = p, holdT = t;
+      p = t = null;
+      cancelBake(); bakeStill();
+      p = holdP; t = holdT;
+    }
+    if (!bakedHeight) return false;
     drag = gesture;
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
     cover(); el.dataset.state = "dragging";
     return true;
   };
   const track = y => {
-    pos = clampPos(drag.start + y - drag.y, vh);
+    const raw = drag.start + y - drag.y;
+    pos = variant === "v4" && raw < 0 ? Math.min(vh, rubber(-raw, vh)) : clampPos(raw, vh);   // v4: no hard stop at full
     drag.samples.push([performance.now(), y]);
     if (drag.samples.length > 6) drag.samples.shift();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
   };
   const end = () => {
-    const samples = drag.samples; drag = null;
+    const samples = drag.samples, start = drag.start; drag = null;
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
-    const to = snapTo(pos, peek, vh, v, full);
+    let to = snapTo(pos, peek, vh, v, full);
+    if (variant === "v1" || variant === "v4") to = snapV1(pos, peek, vh, v, full);
+    else if (variant === "v2") to = snapV2(pos, peek, vh, v, full);
+    else if (variant === "v3") to = snapV3(pos, peek, vh, v);
+    else if (variant === "v5") to = glanceSnap(pos, peek, vh, miniAt(), v, start);
     appearance(pos); // The live sheet catches up once, at release; the raster alone moves during the drag.
     go(to, v);
   };
-  const toggle = () => { if (resting() && bakedHeight) go(full ? peek : 0); };
+  const toggle = () => {
+    if (!resting() || !bakedHeight) return;
+    go(variant === "v5" ? glanceTap(pos, peek) : full ? peek : 0);
+  };
   const interruptRise = () => {
     if (!rise) return;
     rise.cancel(); dimRise?.cancel();

@@ -34,7 +34,7 @@ Non-goals: no prompts, leak guards or reply gates ([server](server.md)); no figu
 | `client/cluck/pops.js` | When Cluck may crack a humor pop (pure). | humor pop rules |
 | `client/resources/texts/` | Cluck line pools (JS data: repair, nudge, seen, stage lines) and payload spec (payload.mjs). | Cluck wording |
 
-cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wishLog, ckKey, ckPut, wishFromCache, wishEl, wishReset, wishNew) · §live-figs (leadOut, slotsResolve, viewImage, figDrop, wishFigs, wishHTML, wishBody, wishCut) · §peek (peekText, ctaHTML, wishPaint) · §sheet (clEl, clDrag, clPlace, clOpen, clPerm, cluckToast) · §ask-field (clIdleSync, clAskFocus, clAsk, clLockSync, askFit, clTry, clStatus, clHist, clSend).
+cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wishLog, ckKey, ckPut, wishFromCache, wishEl, wishReset, wishNew) · §live-figs (leadOut, slotsResolve, viewImage, figDrop, wishFigs, wishHTML, wishBody, wishCut) · §peek (peekText, ctaHTML, wishPaint) · §sheet (clEl, clDrag with the `?sheet=v1..v5` drag variants, clPlace, clOpen, clPerm, cluckToast) · §ask-field (clIdleSync, clAskFocus, clAsk, clLockSync, askFit, clTry, clStatus, clHist, clSend).
 
 ## Entry points
 - cluck.js: `drill:answer` listener, `window.stemCluckAsk` (the button), `clSend` (§ask-field).
