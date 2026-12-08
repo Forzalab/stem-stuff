@@ -14,8 +14,12 @@
                         false-positive item with an empty reason. No network.
           --scope       env FILES (newline list), AUTHOR, HEAD_REF: print `run=true|false` + `reason=...` (the job's skip rule).
           --self-test   fixture smoke (fake API response, no git, no network) and exit
-   env:   OPENCODE_API_KEY  bearer key (never printed). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below),
-          SCOUR_CHUNK_CHARS (default 120000 of diff per call), SCOUR_MAX_CHUNKS (default 12; more = scour unavailable),
+          --codemap-gate  env FILES, PR_CREATED_AT, AUTHOR, HEAD_REF: print `codemap_gate=pass|fail|skip`; exit 1 on fail (code PR after CODEMAP_CUTOFF, no codemap change)
+   LADDER (v2, per call): light = OpenCode Go deepseek-v4.1-flash -> glm-5.4 -> OpenRouter flash (OPENROUTER_API_KEY, SCOUR_OR_MODEL); a flash call > 60 s
+          flips this chunk's later rounds and all later chunks to Claude Sonnet (ANTHROPIC_API_KEY, effort medium); Sonnet failing -> light. A rung without
+          its key is skipped with a log line. First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
+   env:   OPENCODE_API_KEY  bearer key (never printed). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below),
+          SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
    Item (one JSONL line): { id: sha1(file|anchor|kind), file, anchor, kind: token|literal|js-read|layout-math|assert, cause,
@@ -41,7 +45,19 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODEL = "deepseek-v4.1-flash";   // Go model id of `ow dsf`; override with SCOUR_MODEL
 const BASE_URL = "https://opencode.ai/inference/go/v1";   // Go chat-completions base (usage: <base>/usage); override with SCOUR_BASE_URL
 const EFFORT = "high";   // reasoning_effort (ow uses max for dsf, high for --high); override with SCOUR_EFFORT
+// v2 ladder (Tony 2026-12-07, spec "v2 decisions"): light = OpenCode Go DeepSeek -> OpenCode Go GLM -> OpenRouter DeepSeek;
+// heavy = Claude Sonnet once a DeepSeek call took > SLOW_MS (that chunk's later rounds and every later chunk); Sonnet fails -> light.
+const GLM_MODEL = "glm-5.4";   // OpenCode Go (live /models 2026-12-07); glm-5.3-flash is gone
+// GUESS, unverified: the OpenRouter models list could not be fetched at build time (hook OR2 wants Tony's OK). Override with SCOUR_OR_MODEL; pin the real id here.
+const OR_MODEL = "deepseek/deepseek-v4.1-flash";   // OpenRouter id of DeepSeek V4.1 Flash
+const OR_BASE_URL = "https://openrouter.ai/api/v1";
+const HEAVY_MODEL = "claude-sonnet-5-5";   // Anthropic Messages API, output_config.effort medium
+const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+const SLOW_MS = 60000;   // a DeepSeek call slower than this flips the run to the heavy rung
 const OVERRIDE_LABEL = "scour-ok-tony";
+// CODEMAP gate (spec v2): a code PR (client/**, server/**/*.py, tools/**) with no CODEMAP.md / codemap/** change is red, only for PRs
+// created after this instant. GUESS: set to the gate's merge time when it merges (the orc edits this const).
+export const CODEMAP_CUTOFF = "2026-12-08T00:00:00Z";
 const OVERRIDE_MAX_MIN = 30;
 const KINDS = ["token", "literal", "js-read", "layout-math", "assert"];
 const STATUSES = ["open", "remedied", "false-positive", "ask-user"];
@@ -76,6 +92,19 @@ export function scope({ files, author = "", headRef = "" }) {
   const code = files.filter(isCodeFile);
   if (!code.length) return { run: false, reason: "diff touches no code (only *.md, brain, docs, .github, .blast)" };
   return { run: true, reason: `${code.length} code file(s)` };
+}
+
+// CODEMAP gate (spec v2): a code PR with no CODEMAP.md / codemap/** change is red, only for PRs created after `cutoff`.
+const GATE_CODE = /^(client\/|tools\/)|^server\/.*\.py$/;
+export function codemapGate({ files, createdAt, author = "", headRef = "", cutoff = CODEMAP_CUTOFF }) {
+  if (/^dependabot/.test(author) || /^dependabot\//.test(headRef)) return { state: "skip", reason: "dependabot PR" };
+  const t = Date.parse(createdAt || "");
+  if (!(t > 0)) return { state: "skip", reason: "PR created_at unknown: gate not applied" };
+  if (t <= Date.parse(cutoff)) return { state: "skip", reason: `PR created ${createdAt}, not after the gate cutoff ${cutoff}` };
+  const code = files.filter(f => GATE_CODE.test(f));
+  if (!code.length) return { state: "pass", reason: "diff touches no client/** server/**/*.py tools/** file" };
+  if (files.some(f => f === "CODEMAP.md" || f.startsWith("codemap/"))) return { state: "pass", reason: "code change comes with a codemap change" };
+  return { state: "fail", reason: `${code.length} code file(s) (e.g. ${code[0]}) and no CODEMAP.md / codemap/** change: add or fix the codemap row(s)` };
 }
 
 /* == §seed == blast-radius.mjs --list --json -> items (pure) == */
@@ -194,24 +223,90 @@ export function chunkDiff(diff, max) {
   return out;
 }
 
+// server/data/banks/*.json + problems.json hunks are never sent raw: a summary (codes added / removed / changed + the field names touched).
+const BANK_FILE = /^diff --git a\/(server\/data\/(?:banks\/[^\s]+\.json|problems\.json)) /;
+export function summarizeBankDiff(block) {
+  const name = BANK_FILE.exec(block)[1], per = new Map(), listed = (a) => (a.length > 120 ? a.slice(0, 120).join(", ") + `, ... +${a.length - 120} more` : a.join(", "));
+  let cur = null, plus = 0, minus = 0;
+  const get = (c) => { if (!per.has(c)) per.set(c, { add: false, del: false, fields: new Set() }); return per.get(c); };
+  for (const l of block.split("\n")) {
+    if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file)/.test(l)) continue;
+    if (l.startsWith("@@")) { cur = null; continue; }
+    const k = l[0]; if (k !== " " && k !== "+" && k !== "-") continue;
+    const body = l.slice(1), cm = /^\s*"code"\s*:\s*"([^"]+)"/.exec(body);
+    if (cm) { cur = cm[1]; const e = get(cur); if (k === "+") { e.add = true; plus++; } if (k === "-") { e.del = true; minus++; } continue; }
+    if (k === " ") continue;
+    if (k === "+") plus++; else minus++;
+    const fm = /^\s*"([A-Za-z_][\w-]*)"\s*:/.exec(body), e = get(cur || "(before the first code in a hunk)");
+    e.fields.add(fm ? fm[1] : "(list element)");
+  }
+  const added = [], removed = [], changed = [], fields = new Set();
+  for (const [c, e] of per) {
+    e.fields.forEach(f => fields.add(f));
+    if (e.add && !e.del) added.push(c); else if (e.del && !e.add) removed.push(c); else changed.push(`${c}{${[...e.fields].join(",") || "code"}}`);
+  }
+  return `diff --git a/${name} b/${name}\n[bank summary: raw hunks omitted, +${plus}/-${minus} lines]\nadded (${added.length}): ${listed(added)}\nremoved (${removed.length}): ${listed(removed)}\nchanged (${changed.length}): ${listed(changed)}\nfield names touched: ${[...fields].join(", ")}\n`;
+}
+export const summarizeBanks = (diff) => diff.split(/^(?=diff --git )/m).map(b => (BANK_FILE.test(b) ? summarizeBankDiff(b) : b)).join("");
+
+/* == §codemap == CODEMAP pages for the first turn, need extraction (pure) == */
+
+// First turn carries NO code: CODEMAP.md + the codemap/*.md pages that list a changed file (or one of its dirs). files = changed paths.
+export function codemapPages({ files, fileList, readFile, cap = 60000 }) {
+  if (!fileList.includes("CODEMAP.md")) return "";
+  const dirs = new Set(); for (const f of files) { const p = f.split("/"); for (let i = 1; i < p.length; i++) dirs.add(p.slice(0, i).join("/") + "/"); }
+  const out = [`=== CODEMAP.md\n${readFile("CODEMAP.md") || ""}`];
+  for (const pg of fileList.filter(f => /^codemap\/.+\.md$/.test(f) && !/glossary\.md$/.test(f))) {
+    const t = readFile(pg) || "";
+    if (files.some(f => t.includes("`" + f + "`")) || [...dirs].some(d => t.includes("`" + d + "`"))) out.push(`=== ${pg}\n${t}`);
+  }
+  const s = out.join("\n"); return s.length > cap ? s.slice(0, cap) + "\n[... codemap cut ...]" : s;
+}
+
+// A need is { file, section? "§name", lines? [a, b] } or a string "path", "path#§name", "path:10-40". Never a whole file: a bare path gets its first 60 lines (the header).
+export function normNeed(x) {
+  if (typeof x === "string") {
+    let m = /^(.+?):(\d+)-(\d+)$/.exec(x); if (m) return { file: m[1], lines: [+m[2], +m[3]] };
+    m = /^(.+?)(?:#|::)(§?.+)$/.exec(x); if (m) return { file: m[1], section: m[2] };
+    return { file: x };
+  }
+  if (x && typeof x.file === "string") return { file: x.file, section: typeof x.section === "string" ? x.section : undefined, lines: Array.isArray(x.lines) && x.lines.length === 2 && x.lines.every(Number.isInteger) ? x.lines : undefined };
+  throw new Error("need_files entry is not a path, a string or { file, section, lines }");
+}
+export function extractNeed(text, n, maxLines = 400) {
+  const L = (text || "").split("\n"), esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (n.section) {
+    const name = n.section.replace(/^§/, "").trim(), re = new RegExp("== §" + esc(name) + "(?![\\w-])"), at = L.findIndex(l => re.test(l));
+    if (at < 0) return { label: `${n.file} §${name} [section marker not found]`, text: "", start: 1 };
+    let end = L.findIndex((l, i) => i > at && /== §/.test(l)); if (end < 0 || end - at > maxLines) end = Math.min(L.length, at + maxLines);
+    return { label: `${n.file} §${name}`, text: L.slice(at, end).join("\n"), start: at + 1 };
+  }
+  if (n.lines) {
+    const a = Math.max(1, Math.min(...n.lines)), b = Math.min(L.length, Math.max(...n.lines), a + maxLines - 1);
+    return { label: `${n.file}:${a}-${b}`, text: L.slice(a - 1, b).join("\n"), start: a };
+  }
+  return { label: `${n.file} (first 60 lines only: ask for a § section or a line range)`, text: L.slice(0, 60).join("\n"), start: 1 };
+}
+
 /* == §llm == prompt, API call, validation (the network is injected) == */
 
 const SYSTEM = `You are the BLAST-SCOUR reviewer of a web app repo (plain JS/CSS client, Playwright + node smoke specs). You get a git diff chunk and the repo file list.
 Find code OUTSIDE the diff that silently depends on what the diff changed and may now break or lie: JS that reads a changed CSS custom property or computed style, layout math that hardcodes the old size / radius / gap / offset, px or colour asserts in specs, selectors or class names that were renamed or removed, other CSS that repeats an old literal, text a spec asserts that the diff reworded. Only dependencies, never style nits, never the diff's own lines.
 Reply with ONE JSON object and nothing else:
 {"need_files": ["path", ...], "items": [{"file": "<existing repo path from the file list>", "anchor": "<function name, §section, selector or test title inside that file>", "kind": "token|literal|js-read|layout-math|assert", "cause": "<short: what changed, e.g. --r-surface 16->20>", "cause_file": "<the diff file that changed it>", "hits": [{"line": <int>, "snippet": "<the exact source line text>", "why": "<why it breaks>"}]}]}
-You cannot see file contents unless you ask: put up to 12 paths you need to read in need_files (items may then be empty); you will get them in the next message and must then answer with "need_files": [] and the final items. Every hit snippet must be an exact line of a file you were shown. If nothing depends on the change, answer {"need_files": [], "items": []}.`;
+The first message holds NO source code except the diff chunk: only CODEMAP.md, the codemap pages of the changed files and the file list. You cannot see file contents unless you ask: put up to 12 entries in need_files, each {"file": "<path>", "section": "§name"} (a section named in a file header, as in CODEMAP) or {"file": "<path>", "lines": [from, to]} (at most 400 lines); never a whole file. Items may then be empty. You get exactly those sections / ranges in the next message and must then answer with "need_files": [] and the final items. Every hit snippet must be an exact line of a file you were shown. If nothing depends on the change, answer {"need_files": [], "items": []}.`;
 
-export function buildMessages({ chunk, fileList, known = [], files = null }) {
+export function buildMessages({ chunk, fileList, known = [], files = null, codemap = "" }) {
   const knownTxt = known.length ? `\nAlready tracked, do NOT report again:\n${known.map(k => `- ${k.file} :: ${k.anchor} (${k.kind})`).join("\n")}\n` : "";
-  const user = `Repo file list (${fileList.length} paths):\n${fileList.join("\n")}\n${knownTxt}\nDiff chunk:\n${chunk}`;
+  const cm = codemap ? `CODEMAP (the code map of this repo; no source code is attached):\n${codemap}\n\n` : "";
+  const user = `${cm}Repo file list (${fileList.length} paths):\n${fileList.join("\n")}\n${knownTxt}\nDiff chunk:\n${chunk}`;
   const msgs = [{ role: "system", content: SYSTEM }, { role: "user", content: user }];
-  if (files) msgs.push({ role: "user", content: "Contents of the files you asked for (numbered `line| text`). Answer now with the final JSON, need_files = [].\n" + Object.entries(files).map(([p, t]) => `=== ${p}\n${t}`).join("\n") });
+  if (files) msgs.push({ role: "user", content: "Contents of the files you asked for (numbered with the real file line, `line| text`). Answer now with the final JSON, need_files = [].\n" + Object.entries(files).map(([p, t]) => `=== ${p}\n${t}`).join("\n") });
   return msgs;
 }
 
-export function numbered(text, cap = 60000) {
-  const s = text.split("\n").map((l, i) => `${i + 1}| ${l}`).join("\n");
+export function numbered(text, cap = 60000, start = 1) {
+  const s = text.split("\n").map((l, i) => `${i + start}| ${l}`).join("\n");
   return s.length > cap ? s.slice(0, cap) + "\n[... file cut ...]" : s;
 }
 
@@ -222,7 +317,8 @@ export function parseAnswer(content, { fileList, diffFiles }) {
   let o; try { o = JSON.parse(strip(String(content || ""))); } catch (e) { throw new Error("model reply is not JSON"); }
   if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("model reply is not a JSON object");
   const need = o.need_files === undefined ? [] : o.need_files;
-  if (!Array.isArray(need) || need.some(p => typeof p !== "string")) throw new Error("need_files is not a string list");
+  if (!Array.isArray(need)) throw new Error("need_files is not a list");
+  let needs; try { needs = need.map(normNeed); } catch (e) { throw new Error(e.message); }
   if (!Array.isArray(o.items)) throw new Error("items is not a list");
   const known = new Set(fileList), items = [], dropped = [];
   for (const x of o.items) {
@@ -231,7 +327,7 @@ export function parseAnswer(content, { fileList, diffFiles }) {
     if (!known.has(x.file)) { dropped.push(`${x.file}: not in the file list`); continue; }
     items.push({ file: x.file, anchor: x.anchor.trim(), kind: x.kind, cause: x.cause.trim().slice(0, 200), cause_file: typeof x.cause_file === "string" && diffFiles.includes(x.cause_file) ? x.cause_file : "", hits: x.hits });
   }
-  return { need: need.filter(p => known.has(p)).slice(0, 12), items, dropped };
+  return { need: needs.filter(n => known.has(n.file)).slice(0, 12), items, dropped };
 }
 
 // A hit must quote a real line: keep it (line corrected to where the text really is) or drop it. An item with no real hit is dropped.
@@ -254,12 +350,12 @@ export function verifyItems(items, readFile) {
 }
 
 // OpenAI-compatible chat completions. Never logs the key; error text is scrubbed.
-export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fetch }) {
+export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT }) {
   const res = await fetchFn(`${baseUrl}/chat/completions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "x-opencode-session": "blast-scour" },
-    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: 32000, reasoning_effort: process.env.SCOUR_EFFORT || EFFORT, response_format: { type: "json_object" } }),
-    signal: AbortSignal.timeout(240000),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(opencode ? { "x-opencode-session": "blast-scour" } : {}) },
+    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: 32000, ...(opencode ? { reasoning_effort: effort } : {}), response_format: { type: "json_object" } }),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const body = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`.split(key).join("***"));
@@ -269,25 +365,80 @@ export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fe
   return c;
 }
 
-// One diff chunk -> verified items. api(messages) -> text. Up to 2 rounds (round 1 may ask for files). Each api call retries once.
-export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, sleep = (ms) => new Promise(r => setTimeout(r, ms)) }) {
+// Claude Messages API (raw fetch: this script has no dependencies). effort medium; no sampling params (400 on this model).
+export async function callAnthropic(messages, { key, model = HEAVY_MODEL, fetchFn = fetch, timeoutMs = 300000 }) {
+  const res = await fetchFn(ANTHROPIC_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model, max_tokens: 16000, system: messages.filter(m => m.role === "system").map(m => m.content).join("\n\n"), messages: messages.filter(m => m.role !== "system").map(m => ({ role: m.role, content: m.content })), output_config: { effort: "medium" } }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const body = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`.split(key).join("***"));
+  let j; try { j = JSON.parse(body); } catch { throw new Error("API reply is not JSON"); }
+  if (j.stop_reason === "refusal") throw new Error("model refused");
+  const t = (j.content || []).filter(b => b && b.type === "text").map(b => b.text).join("");
+  if (!t.trim()) throw new Error("API reply has no text block");
+  return t;
+}
+
+// The model ladder. Light: OpenCode Go flash -> OpenCode Go GLM -> OpenRouter flash. Heavy: Sonnet once a flash call took > slowMs.
+export function makeRungs(env = process.env) {
+  const lt = +env.SCOUR_RUNG_TIMEOUT_MS || 120000, go = env.SCOUR_BASE_URL || BASE_URL;
+  const light = [
+    { name: "opencode-dsf", keyEnv: "OPENCODE_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_MODEL || MODEL, baseUrl: go, timeoutMs: lt }) },
+    { name: "opencode-glm", keyEnv: "OPENCODE_API_KEY", slowable: false, run: (m, o) => callOpenCode(m, { ...o, model: GLM_MODEL, baseUrl: go, timeoutMs: lt }) },
+    { name: "openrouter-dsf", keyEnv: "OPENROUTER_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_OR_MODEL || OR_MODEL, baseUrl: OR_BASE_URL, opencode: false, timeoutMs: lt }) },
+  ];
+  const heavy = { name: "sonnet", keyEnv: "ANTHROPIC_API_KEY", slowable: false, run: (m, o) => callAnthropic(m, { key: o.key, fetchFn: o.fetchFn }) };
+  return { light, heavy };
+}
+
+// ladder(messages) -> { text, rung, secs }. State (heavy) lives across chunks. A rung whose key env is missing is skipped with a log line.
+// A DeepSeek call slower than slowMs (even one that then failed) flips the run to heavy: the rest of that chunk and every later chunk try Sonnet first.
+export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS } = {}) {
+  const { light, heavy } = makeRungs(env), state = { heavy: false }, skipped = new Set();
+  return async function ladder(messages) {
+    const queue = state.heavy ? [heavy, ...light] : [...light], errs = []; let triedHeavy = false;
+    while (queue.length) {
+      const r = queue.shift(), key = env[r.keyEnv];
+      if (r === heavy) triedHeavy = true;
+      if (!key) { if (!skipped.has(r.name)) { skipped.add(r.name); log(`scour: rung ${r.name} skipped: ${r.keyEnv} is not set`); } errs.push(`${r.name}: no key`); continue; }
+      const t0 = clock(), slowNow = () => { if (r.slowable && clock() - t0 > slowMs && !state.heavy) { state.heavy = true; log(`scour: ${r.name} took more than ${slowMs / 1000}s: heavy rung (${HEAVY_MODEL}) from now on`); if (!triedHeavy) queue.unshift(heavy); } };
+      try {
+        const text = await r.run(messages, { key, fetchFn });
+        slowNow();
+        return { text, rung: r.name, secs: (clock() - t0) / 1000 };
+      } catch (e) {
+        slowNow();
+        const msg = String(e.message || e).split(key).join("***").slice(0, 200);
+        log(`scour: rung ${r.name} failed after ${((clock() - t0) / 1000).toFixed(1)}s: ${msg}`); errs.push(`${r.name}: ${msg}`);
+      }
+    }
+    const err = new Error("every rung failed: " + errs.join("; ")); err.allFailed = true; throw err;
+  };
+}
+
+// One diff chunk -> verified items. api(messages) -> text | { text, rung, secs }. Up to 2 rounds (round 1 may ask for files). Each api call retries once.
+export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", sleep = (ms) => new Promise(r => setTimeout(r, ms)) }) {
+  const used = []; let secs = 0;
   const ask = async (messages) => {
     let last;
     for (let a = 0; a < 2; a++) {
-      try { return parseAnswer(await api(messages), { fileList, diffFiles }); }
-      catch (e) { last = e; if (a === 0) await sleep(2000); }
+      try { const x = await api(messages); if (x && x.rung) { used.push(x.rung); secs += x.secs || 0; } return parseAnswer(typeof x === "string" ? x : x.text, { fileList, diffFiles }); }
+      catch (e) { last = e; if (e.allFailed) break; if (a === 0) await sleep(2000); }   // a ladder with every rung down is not retried again
     }
     throw last;
   };
-  let r = await ask(buildMessages({ chunk, fileList, known }));
+  let r = await ask(buildMessages({ chunk, fileList, known, codemap }));
   const items = [...r.items], dropped = [...r.dropped];
   if (r.need.length) {
-    const files = {}; for (const p of r.need) { try { files[p] = numbered(readFile(p) || ""); } catch { /* unreadable: skip */ } }
-    r = await ask(buildMessages({ chunk, fileList, known, files }));
+    const files = {}; for (const n of r.need) { try { const x = extractNeed(readFile(n.file) || "", n); files[x.label] = numbered(x.text, 60000, x.start); } catch { /* unreadable: skip */ } }
+    r = await ask(buildMessages({ chunk, fileList, known, files, codemap }));
     items.push(...r.items); dropped.push(...r.dropped);
   }
   const v = verifyItems(items, readFile);
-  return { items: v.kept, dropped: [...dropped, ...v.dropped] };
+  return { items: v.kept, dropped: [...dropped, ...v.dropped], rung: [...new Set(used)].join("+") || "api", secs };
 }
 
 export function llmItems(raw, sha) {
@@ -309,13 +460,14 @@ export async function scour(ctx) {
   const needLlm = ctx.deltaFiles === null ? !!ctx.diff.trim() : codeFiles.length > 0;
   if (needLlm) {
     try {
-      if (!ctx.api) throw new Error("OPENCODE_API_KEY is not set");
-      const chunks = chunkDiff(ctx.diff, ctx.chunkChars || 120000);
-      if (chunks.length > (ctx.maxChunks || 12)) throw new Error(`diff is ${chunks.length} chunks, cap ${ctx.maxChunks || 12}`);
+      if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / OPENROUTER_API_KEY / ANTHROPIC_API_KEY)");
+      const chunks = chunkDiff(summarizeBanks(ctx.diff), ctx.chunkChars || 30000);
+      if (chunks.length > (ctx.maxChunks || 30)) throw new Error(`diff is ${chunks.length} chunks, cap ${ctx.maxChunks || 30}`);
       const known = ex.items.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, chunk] of chunks.entries()) {
-        const r = await scourChunk({ chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || [...chunk.matchAll(/^diff --git a\/(\S+) b\//gm)].map(m => m[1]), readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep });
-        log(`scour: chunk ${n + 1}/${chunks.length}: ${r.items.length} item(s)${r.dropped.length ? `, ${r.dropped.length} dropped (${r.dropped.slice(0, 3).join("; ")})` : ""}`);
+        const cfiles = [...chunk.matchAll(/^diff --git a\/(\S+) b\//gm)].map(m => m[1]);
+        const r = await scourChunk({ chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }) });
+        log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
         raw.push(...r.items);
       }
     } catch (e) { unavailable = String(e.message || e); }
@@ -385,6 +537,12 @@ async function main(argv) {
     const r = scope({ files: (process.env.FILES || "").split("\n").filter(Boolean), author: process.env.AUTHOR || "", headRef: process.env.HEAD_REF || "" });
     console.log(`run=${r.run}\nreason=${r.reason}`); return 0;
   }
+  if (has("--codemap-gate")) {
+    const r = codemapGate({ files: (process.env.FILES || "").split("\n").filter(Boolean), createdAt: process.env.PR_CREATED_AT || "", author: process.env.AUTHOR || "", headRef: process.env.HEAD_REF || "" });
+    console.log(`codemap_gate=${r.state}\nreason=${r.reason}`);
+    if (r.state === "fail") console.error(`codemap-gate: RED: ${r.reason}`);
+    return r.state === "fail" ? 1 : 0;
+  }
   const repo = path.resolve(arg("--repo") || path.join(HERE, "../.."));
   const pr = arg("--pr") || process.env.PR_NUMBER;
   if (!/^\d+$/.test(pr || "")) { console.error("blast-scour: need --pr <N> (or PR_NUMBER)"); return 2; }
@@ -398,12 +556,12 @@ async function main(argv) {
   const headSha = process.env.HEAD_SHA || git(repo, ["rev-parse", head]).out.trim();
   let g;
   try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
-  const key = process.env.OPENCODE_API_KEY || "", model = process.env.SCOUR_MODEL || MODEL, baseUrl = process.env.SCOUR_BASE_URL || BASE_URL;
+  const model = process.env.SCOUR_MODEL || MODEL, ladder = makeLadder({ log: (s) => console.error(s) });
   const r = await scour({
     pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, blastJson: g.blastJson,
     deltaFiles: g.deltaFiles, diff: g.diff, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
-    chunkChars: +process.env.SCOUR_CHUNK_CHARS || 120000, maxChunks: +process.env.SCOUR_MAX_CHUNKS || 12,
-    api: key ? (m) => callOpenCode(m, { key, model, baseUrl }) : null, log: (s) => console.error(s),
+    chunkChars: +process.env.SCOUR_CHUNK_CHARS || 30000, maxChunks: +process.env.SCOUR_MAX_CHUNKS || 30,
+    api: (m) => ladder(m), log: (s) => console.error(s),
   });
   if (!r.ok) { console.error(`blast-scour: ${r.unavailable}`); return 1; }
   for (const n of r.notes) console.error(`blast-scour: ${n}`);

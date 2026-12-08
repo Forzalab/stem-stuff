@@ -552,6 +552,102 @@ class Layers(unittest.TestCase):
         self.assertNotIn("cache_control", json.dumps(body["messages"][-1]))                              # block B and the newest turn: never
 
 
+class ProseBank(unittest.TestCase):
+    """TQ-FDAB25: a bank profile "format": "prose" replaces the LaTeX rules in block 2; every other bank's block 2 is byte-identical."""
+    def blocks(self, prof=None):
+        with mock.patch.object(serve, "_index", return_value={"prof": {P1["code"]: prof} if prof is not None else {}}):
+            return serve.bank_block(P1), serve.system_for("BASE", P1)
+
+    def test_prose_appends_the_override(self):
+        bank, system = self.blocks({"format": "prose"})
+        self.assertEqual(bank, serve.AUDIENCE_LINE + "\n\n" + serve.FORMAT_PROSE)
+        self.assertEqual(system, "BASE\n" + serve.AUDIENCE_LINE + "\n\n" + serve.FORMAT_PROSE)
+        for want in ("replaces the LaTeX rules above", "no \\text{}", "no \\boxed", "**bold**"):
+            self.assertIn(want, serve.FORMAT_PROSE)
+
+    def test_v2_key_line_instruction_is_prose_only(self):
+        _, system = self.blocks({"format": "prose"})
+        self.assertIn("*the definition in words* = **the term**", system)
+        self.assertIn("italic definition, bold term", system)
+        _, math = self.blocks({"format": "math"})
+        self.assertNotIn("*the definition in words*", math)
+        self.assertNotIn("italic definition", math)
+
+    def test_default_and_math_banks_are_unchanged(self):
+        for prof in (None, {}, {"format": "math"}, {"format": "poetry"}, {"audience": "CS majors."}):
+            with self.subTest(prof=prof):
+                bank, system = self.blocks(prof)
+                line = ("Audience: CS majors. Plain everyday words; explain a subject word the first time."
+                        if prof and prof.get("audience") else serve.AUDIENCE_LINE)
+                self.assertEqual(bank, line)
+                self.assertEqual(system, "BASE\n" + line)
+
+    def test_repo_psy4_is_prose_and_a_math_item_is_not(self):
+        idx = serve._index()
+        self.assertIn("\n\n" + serve.FORMAT_PROSE, serve.bank_block(idx["by_code"]["PSY4_AA2"]))
+        self.assertNotIn(serve.FORMAT_PROSE, serve.bank_block(idx["by_code"]["CALC1_X2P"]))
+
+
+class ProseNet(unittest.TestCase):
+    """TQ-FDAB25 follow-up: the deterministic net rewrites LaTeX-for-words line by line; a math bank is byte-identical."""
+    def test_boxed_text_line(self):
+        self.assertEqual(serve.prose_line("$$\\boxed{\\text{a. a stereotype}}$$"), "**a. a stereotype**")
+
+    def test_equation_of_words_line(self):
+        for src, want in (("$$\\text{Prejudice} = \\text{a negative attitude toward a group}$$",
+                           "Prejudice = **a negative attitude toward a group**"),
+                          ("$$\\text{A} \\to \\text{B}$$", "A → B"), ("$$\\text{A} \\ne \\text{B}$$", "A ≠ B"),
+                          ("$$\\text{A} \\neq \\text{B}$$", "A ≠ B"), ("$$\\text{A}, \\text{B}$$", "A, B"),
+                          ("$$\\text{A}\\ \\text{B}$$", "A B")):
+            with self.subTest(src=src):
+                self.assertEqual(serve.prose_line(src), want)
+
+    def test_inline_text(self):
+        self.assertEqual(serve.prose_line("The answer is $\\text{a stereotype}$."), "The answer is a stereotype.")
+        self.assertEqual(serve.prose_line("The answer is \\(\\text{a stereotype}\\)."), "The answer is a stereotype.")
+
+    def test_emphasis_markers_survive(self):
+        line = "*the definition in words* = **the term**"
+        self.assertEqual(serve.prose_line(line), line)
+        self.assertEqual("".join(serve.prose_safe([line + "\n"], True)), line + "\n")
+
+    def test_bracket_display_and_bare_boxed(self):
+        self.assertEqual(serve.prose_line("\\[\\boxed{\\text{a) the contact hypothesis}}\\]"), "**a) the contact hypothesis**")
+        self.assertEqual(serve.prose_line("\\boxed{\\text{a) the contact hypothesis}}"), "**a) the contact hypothesis**")
+        self.assertEqual(list(serve.prose_safe(["\\[\n", "\\boxed{\\text{x}}\n", "\\]\n"], True)), ["**x**\n"])
+
+    def test_real_math_kept(self):
+        for line in ("$$P = 52.0\\ \\text{J} / 4.0\\ \\text{s}$$", "$52.0\\ \\text{J}$", "$$\\frac{1}{2} mv^2$$"):
+            with self.subTest(line=line):
+                self.assertEqual(serve.prose_line(line), line)
+
+    def test_default_bank_passthrough(self):
+        chunks = ["A line with $$\\boxed{\\text{x}}$$", " and more.\n", "$$\\text{A} = \\text{B}$$"]
+        self.assertFalse(serve.prose_bank(P1))
+        self.assertEqual("".join(serve.prose_safe(chunks, serve.prose_bank(P1))), "".join(chunks))
+
+    def test_partial_line_buffers_until_newline(self):
+        self.assertEqual(list(serve.prose_safe(["$$\\boxed{\\te", "xt{x}}$$\nnext"], True)), ["**x**\n", "next"])
+
+    def test_partial_display_line_is_unchanged(self):
+        line = "So $$\\boxed{\\text{x}}$$ is the idea."
+        self.assertEqual(serve.prose_line(line), line)
+
+    def test_subject_replace_record_is_rewritten(self):
+        rec = serve.RS + json.dumps({"replace": "$$\\boxed{\\text{x}}$$"}) + "\n"
+        self.assertEqual(json.loads("".join(serve.prose_safe([rec], True))[1:])["replace"], "**x**")
+
+    def test_relay_hook_prose_and_math(self):
+        def run(code, text):
+            status, _, body = serve._relay({"code": code}, lambda: iter([text]), "test", {})
+            self.assertEqual(status, 200)
+            return b"".join(body).decode()
+        self.assertEqual(run("PSY4_AA2", "$$\\boxed{\\text{x}}$$\n"), "**x**\n")
+        self.assertEqual(run("PSY4_AA2", "\\[\n\\boxed{\\text{x}}\n\\]\n"), "**x**\n")
+        self.assertEqual(run("CALC1_X2P", "$$\\boxed{\\text{x}}$$\n"), "$$\\boxed{\\text{x}}$$\n")
+        self.assertEqual(run("CALC1_X2P", "\\[\n\\boxed{\\text{x}}\n\\]\n"), "\\[\n\\boxed{\\text{x}}\n\\]\n")
+
+
 class Handlers(unittest.TestCase):
     """/explain then /chat through serve.explain / serve.chat: the wiring, REVEAL by turn, replay of the earlier turns"""
     def setUp(self):
@@ -564,6 +660,9 @@ class Handlers(unittest.TestCase):
             p.start()
         serve.MEM.clear()
         serve.MEM_TURNS.clear()
+        serve._asked.clear()                    # every test here uses one sid: a prior class's asks must not spend this one's hourly cap
+        serve._chats.clear()                    # and the follow-up cap (5) is per (sid, code), also shared by every class
+        serve._starters.clear()
         serve._claude_spent.clear()
         serve._last_err.clear()                 # a billing error in an earlier test would start the Claude cooldown
         self.bodies = []

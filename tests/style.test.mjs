@@ -122,9 +122,12 @@ test("§2.2 weights: 400 (--w-body: 400, 450 under ui-v7) and 600 (--w-em), noth
   const bad = ALL.filter(d => d.sel !== "@font-face" && (d.prop === "font-weight" && !["400", "600", "var(--w-em)", "var(--w-body)", "var(--w-body, 400)", "inherit", "normal"].includes(d.value)) || (d.prop === "font" && w(d.value) && !["400", "600"].includes(w(d.value))));
   assert.deepEqual(bad.map(fmt), [], "two weights (STYLE.md §2.2)");
 });
-test("§2.2 no italic outside math", () => {
-  const bad = ALL.filter(d => d.prop === "font-style" && d.value === "italic" && !/katex/i.test(d.sel));
-  assert.deepEqual(bad.map(fmt), [], "italic lives in $..$ only (STYLE.md §2.2)");
+test("§2.2 no italic outside math and Cluck's reply emphasis", () => {
+  // @font-face registers a real face, it styles no text; Cluck's *x* is the one UI exception (Tony, Dec 7 V2)
+  const OK = sel => /katex/i.test(sel) || sel === "@font-face" || sel === ".wtext em";
+  const bad = ALL.filter(d => d.prop === "font-style" && d.value === "italic" && !OK(d.sel));
+  assert.deepEqual(bad.map(fmt), [], "italic lives in $..$ and Cluck's .wtext em only (STYLE.md §2.2)");
+  for (const sel of ["em", ".foo em", ".wtext em strong", ".wtext em, .x"]) assert.equal(OK(sel), false, sel);
 });
 
 test("§4 no colour emoji in the UI", () => {

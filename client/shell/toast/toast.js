@@ -432,7 +432,21 @@
     if (!o) for (i = 0; i < q.length; i++) if (q[i].kind === 'curfew') { o = q[i]; break; }
     if (o) { o.until = w.until; o.t0 = w.t0; if (o === cur) curfewBar(); }
   }
-  function curfewHide() { q = q.filter(function (o) { return o.kind !== 'curfew'; }); if (cur && cur.kind === 'curfew') hide(false, 'expired'); }
+  /* the wait is over: the curfew goes AT ONCE, with no motion left to run (one blink: nothing may move beside the answer's own
+     next frame). Its bar keeps a 600 ms transform tween from the last tick and a tap's pulse can still run; hidden is not gone
+     (`visibility: hidden` keeps layout, and the motion specs count any running animation on an element with rects), so cancel the
+     subtree's animations and take the bar straight to its end before the toast leaves. */
+  function curfewHide() {
+    q = q.filter(function (o) { return o.kind !== 'curfew'; });
+    if (cur && cur.kind === 'curfew') {
+      if (el) {
+        try { el.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); } catch (e) { /* older engine: no subtree option */ }
+        var i = el.querySelector('.stoast-bar i');
+        if (i) { i.style.transition = 'none'; i.style.setProperty('--p', 0); }
+      }
+      hide(true, 'expired');
+    }
+  }
   function pulse() { if (el && cur && cur.kind === 'curfew') { el.classList.remove('stoast-pulse'); void el.offsetWidth; el.classList.add('stoast-pulse'); } }
 
   /* hide(): the one on screen goes now (the next queued one follows); clear(): it and the queue.

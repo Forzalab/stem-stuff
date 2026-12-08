@@ -71,9 +71,50 @@ function fill(v, t) {
 const dis = (el, on) => (on ? el.setAttribute("disabled", "") : el.removeAttribute("disabled"));
 const cls = (el, name, on) => el.classList[on ? "add" : "remove"](name);
 
-/** "**bold**" is the only emphasis (weight, never colour); everything else is plain text. */
+/** Inline emphasis, the reply's rules (Tony Dec 8): *italic* / _italic_, **bold**, __underline__, ***both***; a marker needs a
+    non-space inside and no word character on its outer side, so a*b, snake_case and x__init__y stay literal. `code` and $math$ stay literal. */
+const VWORD = /[0-9A-Za-z_\u00c0-\u024f]/;
+const vRun = (s, i) => { const c = s[i]; let n = 1; while (s[i + n] === c) n++; return n; };
+const vMark = (s, i) => {
+  const c = s[i]; if (c !== "*" && c !== "_") return null;
+  const run = vRun(s, i); if (run > 3 || (i > 0 && VWORD.test(s[i - 1]))) return null;
+  const mark = (n, kind) => (run === n && s[i + n] !== undefined && !/\s/.test(s[i + n]) ? { c, n, kind } : null);
+  return c === "*" ? (mark(3, "bi") || mark(2, "b") || mark(1, "i")) : (mark(2, "u") || mark(1, "i"));
+};
+const vClose = (s, i, n) => (i > 0 && !/\s/.test(s[i - 1]) && (s[i + n] === undefined || !VWORD.test(s[i + n])));
+const vFind = (s, from, c, n) => {
+  let depth = 0;
+  for (let i = from; i < s.length;) {
+    if (s[i] !== c) { i++; continue; }
+    const run = vRun(s, i);
+    if (run === n) {
+      if (vClose(s, i, n)) { if (!depth) return i; depth--; }
+      else if (i > 0 && !VWORD.test(s[i - 1]) && s[i + n] !== undefined && !/\s/.test(s[i + n])) depth++;
+    }
+    i += run;
+  }
+  return -1;
+};
+const VEMPH = { i: ["em"], b: ["b"], u: ["u"], bi: ["b", "em"] };
+function vNodes(doc, s) {
+  const out = []; let text = "";
+  const flush = () => { if (text) { out.push(textNode(doc, text)); text = ""; } };
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] !== "*" && s[i] !== "_") { text += s[i++]; continue; }
+    const m = vMark(s, i), run = vRun(s, i), close = m ? vFind(s, i + m.n, m.c, m.n) : -1;
+    if (!m || close < 0) { text += s.slice(i, i + run); i += run; continue; }
+    flush();
+    const kids = vNodes(doc, s.slice(i + m.n, close));
+    out.push(VEMPH[m.kind].reduceRight((k, tag) => [h(doc, tag, null, ...k)], kids)[0]);
+    i = close + m.n;
+  }
+  flush();
+  return out;
+}
 function rich(doc, s) {
-  return String(s ?? "").split(/\*\*(.+?)\*\*/).map((t, i) => (i % 2 ? h(doc, "b", null, t) : SLOT.test(t) ? textNode(doc, t) : t)).filter(t => t !== "");
+  return String(s ?? "").split(/(`[^`\n]+`|\$\$[^$]+\$\$|\$[^$\n]+\$)/).flatMap((t, i) =>
+    (i % 2 ? (SLOT.test(t) ? [textNode(doc, t)] : [t]) : vNodes(doc, t))).filter(t => t !== "");
 }
 
 // The site sprite's paths (index.html), inlined so a view draws without the sprite.

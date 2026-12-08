@@ -30,8 +30,9 @@ cd tests && npm install && npm test
 A bank file may add a `"bank"` flag (optional): the bank's id, `BANK_` + 3–6 of `A-Z0-9`, e.g. `"bank": "BANK_BEAR"`. A file that uses only the built-in code prefixes never needs it. A file that contains any custom-prefix code must carry a valid flag whose name matches that prefix (see Codes). A hosted bank's id is its file name (`banks/BANK_XXX.json`); an uploaded bank's id is this field, and the upload's file name is never read.
 
 A bank file may add a `"profile"` (optional): `subject` (physics.mechanics | physics.em | discrete | cs), `audience` (one sentence:
-who the students are; it replaces the default Fresno physics line in Cluck's prompts), `skill_domains` (["algebra"]), `kits` (visual
-kits that fit: author/kits/). No profile = today's behavior.
+who the students are; it replaces the default Fresno physics line in Cluck's prompts), `format` (`math` (default: the LaTeX reply
+rules) | `prose`: no equations, so words stay plain sentences and a key term or the answer is **bold**; serve.py appends the override
+to Cluck's per-bank block), `skill_domains` (["algebra"]), `kits` (visual kits that fit: author/kits/). No profile = today's behavior.
 
 A bank file may add a `"burst_gap_s"` (optional, top level next to `profile`): a number, 60 to 600, the minimum seconds between two full-screen reward bursts in that bank (sugar mode; a level up always bursts). Absent = 15 s, today's behavior. Anything else (a string, a number outside 60-600) is ignored as if absent. Dead-easy items (`saccharine.dead`) never burst and never touch the gap. serve.py sends it in `GET /b/<code>.json` only when set; app.js passes it to `Rewards.gap()`.
 
@@ -505,6 +506,7 @@ Marks (the only state words): `cur`, `done`, `front`, `rec`, `idle`, `tree`, `se
     "profile": {"type": "object", "additionalProperties": false, "description": "optional, per bank file (gen-UI step 5): who it is for and which visual kits fit; serve.py puts audience into Cluck's prompts",
       "properties": {"subject": {"enum": ["physics.mechanics", "physics.em", "discrete", "cs"]},
         "audience": {"type": "string", "minLength": 10, "maxLength": 300},
+        "format": {"enum": ["math", "prose"], "description": "optional reply format for this bank: math (default, the LaTeX rules) or prose (no equations: words stay plain, a key term or the answer is **bold**)"},
         "skill_domains": {"type": "array", "uniqueItems": true, "items": {"enum": ["algebra"]}},
         "kits": {"type": "array", "uniqueItems": true, "items": {"enum": ["mechanics", "energy-bars", "graph-search"]}}}}},
   "$defs": {

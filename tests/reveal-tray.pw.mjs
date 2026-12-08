@@ -181,7 +181,7 @@ try {
     });
   }
   for (const w of W.filter(w => w >= 720)) {
-    await step(`${w}: Cluck's box: the stage row and the reply's first line sit in the text column, right of the avatar, nothing clipped`, async () => {
+    await step(`${w}: Cluck's box: the stage row and the reply's first line start at the body's inner left (no reply avatar)`, async () => {
       const page = await open(w);
       try {
         await typeAnswer(page, "1.636");
@@ -190,14 +190,18 @@ try {
         await settled(page, "#cluck");   // Cluck's reply is drawn and its box stopped moving
         const m = await page.evaluate(() => {
           const msg = [...document.querySelectorAll("#cluck .msg:not(.me)")].find(x => /Egg-cellent/.test(x.textContent));
-          const r = e => e && e.getBoundingClientRect(), av = r(msg.querySelector(".av")), rows = [...msg.children].filter(e => !e.matches(".av") && e.getClientRects().length);
-          let clip = null; for (let e = msg.parentElement; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX !== "visible" || cs.overflowY !== "visible") { clip = r(e); break; } }
+          const r = e => e && e.getBoundingClientRect(), bd = document.querySelector("#cluck .cl-bd"), bar = document.querySelector("#cluck .cl-bar .cl-av");
+          if (!bd) return { bd: false };
+          const rows = [...msg.children].filter(e => e.getClientRects().length);
+          const bdL = r(bd).left + parseFloat(getComputedStyle(bd).paddingLeft);
           const out = rows.filter(e => !e.matches(".sr-only")).map(e => ({ cls: e.className, l: Math.round(r(e).left) }));
-          return { av: av && [Math.round(av.left), Math.round(av.right)], rows: out, clip: clip && Math.round(clip.left), msgL: Math.round(r(msg).left) };
+          return { av: msg.querySelectorAll(".av").length, bar: !!bar && bar.getClientRects().length > 0, bd: true, bdL: Math.round(bdL * 100) / 100, rows: out, msgL: Math.round(r(msg).left) };
         });
         if (SHOTS) await page.locator("#cluck").screenshot({ path: join(SHOTS, `rt-cluck-${w}.png`) });
-        assert.ok(m.av && m.clip != null && m.av[0] >= m.clip, "the avatar is clipped on the left: " + JSON.stringify(m));
-        assert.ok(m.rows.length && m.rows.every(x => x.l >= m.av[1] + 4), "a row starts under the avatar column: " + JSON.stringify(m));
+        assert.ok(m.bd, "the Cluck body is missing: " + JSON.stringify(m));
+        assert.equal(m.av, 0, "a reply still has the duck avatar: " + JSON.stringify(m));
+        assert.ok(m.bar, "the top bar's Cluck avatar is missing: " + JSON.stringify(m));
+        assert.ok(m.rows.length && m.rows.every(x => Math.abs(x.l - m.bdL) <= 1), "a row does not start at the Cluck body's inner left: " + JSON.stringify(m));
       } finally { await page.context().close(); }
     });
     if (w >= 900) await step(`${w}: Cluck starts to generate: the brainrot folds (as its Hide link does) and the box takes the room`, async () => {
