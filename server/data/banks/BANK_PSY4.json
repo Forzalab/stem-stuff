@@ -1,6 +1,7 @@
 {
  "v": 20261207,
  "bank": "BANK_PSY4",
+ "profile": {"format": "prose", "audience": "Community college students in an intro social psychology course, studying for an exam."},
  "problems": [
   {
    "code": "PSY4_AA2",

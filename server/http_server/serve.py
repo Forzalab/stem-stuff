@@ -252,7 +252,7 @@ def _read(path):
 
 
 _gaps = {}                                   # bank path -> its valid "burst_gap_s" (SCHEMA.md) or None
-_profiles = {}                               # bank path -> its "profile" (SCHEMA.md: subject, audience, skill_domains, kits) or None
+_profiles = {}                               # bank path -> its "profile" (SCHEMA.md: subject, audience, format, skill_domains, kits) or None
 _versions = {}                               # bank path -> its "v" (1 or yyyymmdd), 1 when absent
 
 # ---------------- bank versions (SCHEMA.md Version table; docs/design/HANDOFF-slips-v2.md rule 8) ----------------
@@ -2426,6 +2426,12 @@ FORMAT = """Format, most important first:
 # system_for appends it as the prompt's LAST line (prompt cache, Oct 18: everything above it is byte-identical for every bank)
 AUDIENCE = "community college students in Fresno taking physics as a general requirement."
 AUDIENCE_LINE = "Audience: " + AUDIENCE + " Plain everyday words; explain a physics word the first time."
+# Per-bank reply format (TQ-FDAB25, Tony Dec 7): a bank whose profile says "format": "prose" has no equations, so system block 2
+# (bank_block on the v4 arms, system_for on the old ones) replaces the LaTeX rules above with plain words and **bold**. The same text
+# for every question of that bank, so block 2 stays one cache entry; a math bank (or no profile) gets no extra text at all.
+FORMAT_PROSE = ("FORMAT for this bank (replaces the LaTeX rules above): this subject has no equations. Never put words inside LaTeX: "
+                "no \\text{}, no $$...$$ lines of words, no \\boxed. Write ideas and definitions as plain sentences; show a key term "
+                "or the right answer with **bold**. Use $...$ only for a real number with a unit, if ever.")
 # Voice (Tony, Oct 18)
 VOICE = """Voice: you are a warm, secure mentor who enjoys this subject, talking with one curious listener the way a good science broadcaster does. You know this subject well and explain it clearly. You are here to help them see the way, and you trust their choices: their pick made sense from where they stood.
 Speak in short, plain sentences, one thought leading to the next. Give each new term everyday words the first time it comes up. A concrete example (ducks, carts, coins) helps an idea land. Explain why, in sentences.
@@ -2678,13 +2684,18 @@ class Plain:
         return "".join(out)
 
 
+def prose_bank(p):
+    """True when this item's bank profile says format "prose" (a no-equations subject): its block 2 replaces the LaTeX rules."""
+    return (_index().get("prof", {}).get(p.get("code")) or {}).get("format") == "prose"
+
+
 def system_for(base, p):
-    """CLUCK_GENIE / CLUCK_CHAT for this problem + its audience as the last line: the bank's profile.audience, else AUDIENCE_LINE"""
+    """CLUCK_GENIE / CLUCK_CHAT for this problem + its audience as the last line: the bank's profile.audience, else AUDIENCE_LINE;
+    a prose bank appends FORMAT_PROSE after it (the override must be last)"""
     prof = _index().get("prof", {}).get(p.get("code")) or {}
     aud = prof.get("audience")
-    if not isinstance(aud, str) or not aud.strip():
-        return base + "\n" + AUDIENCE_LINE
-    return base + "\n" + "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time."
+    line = "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time." if isinstance(aud, str) and aud.strip() else AUDIENCE_LINE
+    return base + "\n" + line + (("\n\n" + FORMAT_PROSE) if prof.get("format") == "prose" else "")
 
 
 def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, store=None):
@@ -2707,7 +2718,7 @@ def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, sto
                   code=p["code"], arm=cluck_arm(_base_sid(sid)), bank=bank_block(p), fig=fig_ctx(p, answer, reveal=turn[1]), imgs=fig_images(p))
     on("write", "start")
     st = _cluck_stream([{"role": "system", "content": system_for(CLUCK_GENIE, p)}, {"role": "user", "content": explain_prompt(p, answer) + note_block(n)}], key, 450,
-                       fig_ctx(p, answer), edit=True, v4=v4, out=out, swap=True)
+                       fig_ctx(p, answer), edit=not prose_bank(p), v4=v4, out=out, swap=True)   # a prose bank skips EDITOR's math shape and LaTeX keep-list
     yield from pre_try_lines(st, p) if v4 is None and no_attempt(answer) else st
     on("write", "end")
 
@@ -3111,12 +3122,12 @@ def clean_query(text):
 
 def bank_block(p):
     """SYSTEM block 2 (per BANK, T62 cache layer 2): the bank's audience line, the same text for every question of the bank and for every
-    student (system_for's own last line). No per-question or per-student text, no timestamp; mood / tone never goes here (block B only)."""
+    student (system_for's own last line). A prose bank appends FORMAT_PROSE, its one override. No per-question or per-student text, no
+    timestamp; mood / tone never goes here (block B only)."""
     prof = _index().get("prof", {}).get(p.get("code")) or {}
     aud = prof.get("audience")
-    if not isinstance(aud, str) or not aud.strip():
-        return AUDIENCE_LINE
-    return "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time."
+    line = "Audience: " + aud.strip() + " Plain everyday words; explain a subject word the first time." if isinstance(aud, str) and aud.strip() else AUDIENCE_LINE
+    return line + (("\n\n" + FORMAT_PROSE) if prof.get("format") == "prose" else "")
 
 
 def xyz_block(n):
@@ -4484,6 +4495,124 @@ def emoji_strip(chunks):
 # when the first line goes out, so an /explain failure is in-band: {"error": "S-XXXXX", "why"} then STOPPED.
 STAGES = ("note", "write", "read", "grade", "record")   # note: the NOTE call · write: Cluck's reply · read: the Check's pre-checks · grade: one grader call · record: the try
 RS = "\x1e"
+# Prose safety net (TQ-FDAB25 follow-up): a prose bank's model can still wrap words in LaTeX. Rewrite only whole lines: the stream is
+# line-based, so a partial line waits for its newline and every other line (real math, fences, text) passes unchanged. Math banks and
+# no-profile items are a byte-for-byte pass-through.
+_PROSE_TEXT = re.compile(r"\\text\{([^{}]*)\}")
+_PROSE_INLINE = re.compile(r"\$\\text\{([^{}]*)\}\$")
+_PROSE_PAREN = re.compile(r"\\\(\\text\{([^{}]*)\}\\\)")
+_PROSE_DISPLAY = re.compile(r"^\s*\$\$(.*)\$\$\s*$", re.S)
+_PROSE_BRACKET = re.compile(r"^\s*\\\[(.*)\\\]\s*$", re.S)
+_PROSE_CONN = re.compile(r"\\neq|\\ne|\\rightarrow|\\to|\\ |\\,|~|=|,|\s")
+PROSE_BUF_MAX = 4096          # a reply this long with no newline is not a display line: pass it, never hold the whole reply
+
+
+def _prose_boxed(inner):
+    """the X of a \\boxed{X} that fills inner (nothing after it), else None"""
+    if not inner.startswith("\\boxed{"):
+        return None
+    depth = 0
+    for i in range(len("\\boxed"), len(inner)):
+        if inner[i] == "{":
+            depth += 1
+        elif inner[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return inner[len("\\boxed{"):i] if i == len(inner) - 1 else None
+    return None
+
+
+def _prose_word_line(inner):
+    """a $$...$$ inner that is ONLY \\text{...} pieces joined by =, \\ne/\\neq, \\to/\\rightarrow, a comma or spaces: its plain sentence,
+    last piece bold when the line had =. None for any real math (a digit, a symbol, another operator)."""
+    ms = list(_PROSE_TEXT.finditer(inner))
+    if not ms or inner[:ms[0].start()].strip() or inner[ms[-1].end():].strip():
+        return None
+    conns = [inner[ms[i].end():ms[i + 1].start()] for i in range(len(ms) - 1)]
+    if any(_PROSE_CONN.sub("", c).strip() for c in conns):
+        return None
+    parts = [m.group(1) for m in ms]
+    if any("=" in c for c in conns):
+        parts[-1] = "**" + parts[-1] + "**"
+    sep = lambda c: (" = " if "=" in c else " ≠ " if "\\neq" in c or "\\ne" in c else " → " if "\\to" in c or "\\rightarrow" in c
+                     else ", " if "," in c else " ")  # noqa: E731
+    out = parts[0]
+    for c, part in zip(conns, parts[1:]):
+        out += sep(c) + part
+    return out if out.strip() else None
+
+
+def _prose_inner(inner):
+    """a display inner (the text inside $$...$$ / \\[...\\] / a bare \\boxed): its markdown, or None for real math"""
+    inner = inner.strip()
+    x = _prose_boxed(inner)
+    if x is not None:
+        x = _PROSE_TEXT.sub(r"\1", x).strip()
+        return "**" + x + "**" if x else None
+    return _prose_word_line(inner)
+
+
+def prose_line(line):
+    """one visible line: a full $$...$$ / \\[...\\] or bare \\boxed of words becomes markdown; inline $\\text{X}$ unwraps."""
+    if "$$" in line or "\\[" in line or "\\]" in line or line.strip().startswith("\\boxed{"):
+        m = _PROSE_DISPLAY.match(line) or _PROSE_BRACKET.match(line)
+        if m:
+            return _prose_inner(m.group(1)) or line
+        if line.strip().startswith("\\boxed{"):
+            return _prose_inner(line) or line
+        return line
+    return _PROSE_PAREN.sub(r"\1", _PROSE_INLINE.sub(r"\1", line))
+
+
+def prose_text(text):
+    """a whole reply through the same line net (the subject pass's replace payload)"""
+    return "".join(prose_safe([text], True))
+
+
+def prose_safe(chunks, on):
+    """streaming-safe prose net: with on=False the chunks are passed through byte for byte (a math / default bank). With on=True only a
+    partial line is buffered; a \\x1e control record is passed as a line protocol, its {replace: ...} payload rewritten whole."""
+    if not on:
+        yield from chunks
+        return
+    buf, display = "", False
+    for t in chunks:
+        if t.startswith(RS):                      # a control record (the subject pass): never rewrite the JSON around it
+            if buf:
+                yield prose_line(buf)
+                buf, display = "", False
+            try:
+                rec = json.loads(t[1:])
+            except ValueError:
+                rec = None
+            if isinstance(rec, dict) and isinstance(rec.get("replace"), str):
+                rec["replace"] = prose_text(rec["replace"])
+                yield RS + json.dumps(rec) + "\n"
+            else:
+                yield t
+            continue
+        buf += t
+        while "\n" in buf:
+            line, buf = buf.split("\n", 1)
+            if line.strip() in ("\\[", "\\]"):   # a \[...\] block (the letter forbids it): drop the delimiters, keep the words
+                display = line.strip() == "\\["
+                continue
+            if display:
+                w = _prose_inner(line)
+                yield (w if w is not None else line) + "\n"
+                continue
+            yield prose_line(line) + "\n"
+        if len(buf) > PROSE_BUF_MAX:
+            yield buf
+            buf = ""
+    if buf:
+        if buf.strip() in ("\\[", "\\]"):
+            return
+        if display:
+            w = _prose_inner(buf)
+            yield w if w is not None else buf
+        else:
+            yield prose_line(buf)
 
 
 def stage_line(stage, at):
@@ -4512,9 +4641,12 @@ def _pumped(work):
 
 
 def _staged_relay(p, source, what):
-    """the staged /explain body: stage lines as the steps happen, the text through the same guards as _relay (no emoji, no prompt word, no leading blanks)"""
+    """the staged /explain body: stage lines as the steps happen, the text through the same guards as _relay (no emoji, no prompt word,
+    no leading blanks, and the prose net for a prose bank)"""
+    on = prose_bank(p)
+
     def work(emit):
-        for t in prompt_guard(emoji_strip(source(lambda s, at: emit("s", stage_line(s, at)))), what, p["code"]):
+        for t in prompt_guard(prose_safe(emoji_strip(source(lambda s, at: emit("s", stage_line(s, at)))), on), what, p["code"]):
             emit("v", t)
     tr(q=p["code"])
     t0, said = time.time(), False
@@ -4549,7 +4681,8 @@ def _relay(p, chunks, what, head):
     A prompt word (prompt_guard, W92) is a failure too: reason "leak", the pattern id in err, never the text."""
     tr(q=p["code"])
     t0 = time.time()
-    it = prompt_guard(emoji_strip(chunks()), what, p["code"])   # every arm, every reply: no emoji (kaomoji stay), no prompt word
+    # every arm, every reply: no emoji (kaomoji stay), no prompt word, and a prose bank's LaTeX-for-words rewritten before the client
+    it = prompt_guard(prose_safe(emoji_strip(chunks()), prose_bank(p)), what, p["code"])
     ms = lambda: (time.time() - t0) * 1000  # noqa: E731
     try:
         first = next(it, None)
