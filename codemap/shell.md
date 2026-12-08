@@ -28,7 +28,7 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/shell/welcome/welcome-first.js` | Sends new visitors to the welcome page once (cram window). | first-visit redirect |
 | `client/shell/login/login.js` | "My Cluck" save and login dialog. | accounts UI |
 | `client/shell/login/login.css` | Styles of the login dialog. | login look |
-| `client/shell/toast/toast.js` | The one toast component (`window.stemToast`): stage toasts, notes. Callers: app.js, strip.js, cluckbtn.js, calc-coach.js, shell.js, rewards/engine.js. | toasts, notes |
+| `client/shell/toast/toast.js` | The one toast component (`window.stemToast`): stage toasts, notes, and the 10 s second-try curfew (app.js §second-try: one calm line + countdown bar, undismissable, obeys the overlap rule, leaves at once with no motion when the wait ends). Callers: app.js, strip.js, cluckbtn.js, calc-coach.js, shell.js, rewards/engine.js. | toasts, notes, curfew |
 | `client/shell/toast/toast.css` | Styles of the toast: `.stoast` (radius 10px, z 50); the sugar drop banner is `.fx-toast` in rewards.css (radius `--rw-r-m`), v7 tiles use `--r-tile` (app.css :root). | toast look |
 | `client/shell/popover.js` | The one rich-context popup (`window.Pop`); its look is not here — `.pop` styles live in client/answer/drill_core/app.css (just before §cluck-surfaces). | popovers |
 | `client/shell/offline.js` | Offline layer: registers sw.js, uploaded problems.json bank (`window.stemOffline`). | offline, upload |
@@ -97,7 +97,7 @@ shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (R
 - stemT event name or prop -> telemetry.js scrub, flight.js milestone mirror, intent.js `_` names -> tests/telemetry.test.mjs, tests/flight.test.mjs.
 - §boot order -> index.html module order -> tests/split-gate.test.mjs, tests/reload.pw.mjs.
 - offline.js upload or SW registration -> sw.js routing -> tests/offline.test.mjs, tests/update.pw.mjs.
-- stemToast API (show / clear / config) -> its 6 callers (app.js, strip.js, cluckbtn.js, calc-coach.js, shell.js, rewards/engine.js) -> tests/toast-note.pw.mjs, tests/toast-gap.pw.mjs, tests/toast-outside.pw.mjs.
+- stemToast API (show / clear / config / curfew / curfewTick / curfewHide / pulse) -> its 6 callers (app.js, strip.js, cluckbtn.js, calc-coach.js, shell.js, rewards/engine.js) -> tests/toast-note.pw.mjs, tests/toast-gap.pw.mjs, tests/toast-outside.pw.mjs, tests/retry-wait.pw.mjs.
 
 ## Traps
 - Login dialog missing in the app -> login.js / login.css are loaded only by client/labs/login-lab.html -> add to index.html + sw.js BASE to ship.
