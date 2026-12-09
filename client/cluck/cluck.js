@@ -141,6 +141,8 @@ async function wishStart(auto) {
   w.fresh = true;                                         // FIG-DRAW-IN: this reply is being streamed now (a cache hit never sets it: static)
   w.key = key; w.tr = clTry(t);                                                           // the try this text explains (Compare: a later right one needs its own)
   w.started = true; w.ctl = new AbortController();
+  clFlushOpen();                                                             // a pending phone build lands before this stream needs the sheet
+  clWait();                                                                  // T1: a new ask turns the sheet's wheel on at once (it may already be open on desktop)
   w.stg?.stop(); w.stg = Stages.make({ host: () => wishStgHost(w) });         // stages.js: the reply's real steps, shown in the sheet only while it is open
   window.stemT?.("_ask");   // telemetry: cluck_stream's first_token_ms starts here
   if (!auto) window.stemT?.("cluck_ask", { kind: "explain", ...ckTel(), item: w.code, text: "" });   // telemetry: an Explain press (the background ask is not the student's)
@@ -165,6 +167,7 @@ async function wishStart(auto) {
         const { value, done } = await rd.read(); if (done) break;
         bytes += value.length; fr.f();
         const c = Stages.feed(sp, dec.decode(value, { stream: true }));
+        clFlushOpen();                                                       // stage rows + the wish area first (w.open): a pending phone build beats the first event/text
         for (const e of c.events) e.error ? (err = e) : typeof e.replace === "string" ? (swap = e.replace) : w.stg.event(e);       // an {"error": "S-XXXXX"} line: the server's in-band failure (status was 200 already); {"replace"}: the subject pass's fixed text
         w.text += c.text;
         window.stemT?.("_tok");   // telemetry: first chunk time
@@ -179,6 +182,7 @@ async function wishStart(auto) {
       else if (!w.text && !w.ctl.signal.aborted) { w.failed = 1; w.inc = inc({ why: "empty", phase: "stream", bytes, status: r.status }); }   // 200 and then nothing
     }
   } catch (e) { fr.x(e); if (!w.ctl.signal.aborted) { w.failed = 1; w.inc = inc(r ? { e, phase: "stream", bytes, status: r.status } : { e }); } }   // r: the headers came, the stream broke
+  clFlushOpen();                                                             // done/error line: the build lands before the tick paint and wishDraw below
   w.ctl.signal.aborted ? w.stg.stop() : w.stg.finish(!w.failed && !!w.text);   // the tick only for a whole reply
   w.done = true;
   if (!w.failed && w.text && !w.ctl.signal.aborted && cacheable) ckPut(key, w.text);   // a whole reply only: not a failure, not one cut by leaving the question
@@ -510,6 +514,7 @@ function wishFrame(now) {
       x.querySelector(".wretry")?.addEventListener("click", e => { e.stopPropagation(); wishRetry(w); wishDraw(); });
       say(w.off ? CLUCK_OFF : w.failed ? "Couldn't load Cluck." : "Cluck is out of wishes for this hour.");
     }
+    clWait();                                                             // T1: the error line is the sheet's content: the wheel goes
     x.classList.remove("wrun"); return;
   }
   if (now < w.at || !t) {
@@ -518,6 +523,7 @@ function wishFrame(now) {
       if (!w.thought) { w.thought = true; say("Cluck is thinking."); }
       w.drawn = -1;
     }
+    clWait();                                                             // T1: still waiting for the first word (or a retry after a failure)
     w.tick = now; x.classList.toggle("wrun", !w.done || now < w.at); if (!w.done || now < w.at) wishText(); return; }
   const dt = now - (w.tick || now); w.tick = now;
   w.pos = w.skip || bridge.reduceMQ.matches ? t.length : Math.min(t.length, Math.max(w.pos || 0, w.shown) + dt * WISH_CPS / 1000);
@@ -534,6 +540,7 @@ function wishFrame(now) {
     x.querySelector(".wlost .wretry")?.addEventListener("click", e => { e.stopPropagation(); wishRetry(w); wishDraw(); });
     wishFigs(x);
     w.drawn = w.shown; w.ended = end;
+    clWait();                                                             // T1: first content painted: the wheel is done
   }
   x.classList.toggle("wrun", !end);                                       // the rim turns while Cluck thinks and types
   if (!end) { wishText(); return; }
@@ -625,7 +632,7 @@ function clEl() {
   const el = document.createElement("aside");
   el.id = "cluck"; el.className = "cl ai-skin ai-box"; el.hidden = true; el.setAttribute("aria-label", "Explain");
   el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span></div>
-    <div class="cl-bd"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
+    <div class="cl-bd"><span class="cl-wait" hidden aria-hidden="true"><i></i></span><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
       <button type="button" class="cl-fold" id="clFold" aria-expanded="false" aria-controls="clTabSP"><span class="cl-fold-t">See reference solution</span><span class="cl-fold-n"></span>${icon("i-down")}</button>
       <div class="cl-pane" id="clTabSP"></div></div>
     <div class="cl-ft"><button type="button" class="cl-more" aria-label="Scroll down">${icon("i-down")}</button><div class="cl-fi"></div></div>`;   // .cl-fi: the ask field / done row (clAsk); the hint stays
@@ -659,6 +666,29 @@ function clXSync() {
   b.type = "button"; b.className = "cl-x"; b.setAttribute("aria-label", "Close"); b.innerHTML = icon("i-x");
   b.addEventListener("click", () => clUserClose(true));
   bar.append(b);
+}
+/* T1 (Tony Dec 8): the waiting wheel. From the Ask Cluck tap until the reply's first content is painted in the sheet (text or its
+   error line; a cached reply is already typed, so it never shows one), the sheet body holds a small ring and aria-busy. One home,
+   the body, because the sheet itself is the thing that appears at once; the button needs no second state. Colours are the sheet's
+   existing --help / --help-muted pair; reduced motion swaps the turn for a still ellipsis (cluckbtn.css rules do not reach here). */
+function clWait() {
+  if (!cl) return;
+  const w = wish;
+  const run = cl.open && !!w && w.started && !w.idle && !wishTyped(w) && (w.off || ![404, 503].includes(w.failed)) && !(w.drawn > 0) && w.drawn !== -2;
+  const spin = cl.el.querySelector(".cl-wait"), bd = cl.el.querySelector(".cl-bd");
+  if (!spin || !bd || run === !spin.hidden) return;   // already in this state: no write per frame
+  spin.hidden = !run;
+  if (run) bd.setAttribute("aria-busy", "true"); else bd.removeAttribute("aria-busy");
+}
+const afterPaint = fn => requestAnimationFrame(() => setTimeout(fn, 0));   // T1: after the frame the tap painted, so measuring/focus cannot hold it back
+/* A stream that needs the sheet's build (stage rows, the wish area, the error line) flushes a still-pending phone deferred build
+   first: its rAF+task may not run before the stream ends (a paused timer queue never fires it), leaving w.open false so the stage
+   paint finds no host and wishDraw is skipped — the wheel stays on and no error line lands. Pending is cleared before running: once. */
+function clFlushOpen() {
+  const f = cl?.later;
+  if (!f) return;
+  cl.later = null;
+  f();
 }
 const SHEET_DRAG_PX = 3;
 const SHEET_SETTLE_MS = 320, SHEET_EASE = "cubic-bezier(.05,.7,.1,1)";   // the sheet's rise (sheetIn) + the phone dim / corner CSS transitions (app.css --cl-settle / --cl-settle-ease)
@@ -932,15 +962,23 @@ function clOpen(tab, from, auto) {                                        // aut
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
   clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
-  const openingPhone = !bridge.sideMQ.matches;
-  clPlace(); clAsk(true); clTab(tab, !auto, openingPhone); bridge.padRule();
-  cl.sheetIn();
-  if (!openingPhone) bridge.layoutFreeze();
+  const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1; cl.later = null;   // a new open supersedes a still-pending deferred build (clFlushOpen runs the current one)
+  clPlace(); clWait();                                                      // T1: the wheel rides the first painted frame (clWait)
+  /* T1 (phone): only what the rise needs runs in the tap's task: the sheet is placed and sheetIn starts the rise in this frame. The ask
+     field, the tab render, its focus and every measuring read wait until after the first painted frame (rAF, then a task), so none of
+     them can hold that frame back. A cached reply still draws in the deferred pass, unchanged; desktop keeps the column path as it was. */
+  const later = () => {
+    if (cl.later === later) cl.later = null;                                // run (or flushed): no longer pending; the gen guard below still rejects a stale build
+    if (!cl.open || cl.gen !== gen) return;                                 // a close or a newer open replaced this one in the one-frame wait
+    clAsk(true); clTab(tab, !auto, openingPhone); bridge.padRule();
+    if (!openingPhone) bridge.layoutFreeze();
+    if (bridge.sideMQ.matches && !auto) {                                            // its ask field lands in view. The sheet fits the window below the column's top (app.css
+      const ft = cl.el.querySelector(".cl-ft"), r = ft.getBoundingClientRect();   // #work.cl-on), so the page moves only when the field is really off screen (W129 L4: "start" scrolled the page under the student)
+      if (r.top < 0 || r.bottom > innerHeight) ft.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
+    }
+  };
+  if (openingPhone) { cl.sheetIn(); cl.later = later; afterPaint(later); } else { later(); cl.sheetIn(); }
   dispatchEvent(new CustomEvent("stem:layers"));                            // nav.js: the iOS Back button
-  if (bridge.sideMQ.matches && !auto) {                                            // its ask field lands in view. The sheet fits the window below the column's top (app.css
-    const ft = cl.el.querySelector(".cl-ft"), r = ft.getBoundingClientRect();   // #work.cl-on), so the page moves only when the field is really off screen (W129 L4: "start" scrolled the page under the student)
-    if (r.top < 0 || r.bottom > innerHeight) ft.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
-  }
 }
 const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint. NO-CLOSE (Tony Nov 30): no X, no Escape close, no dismiss on any desktop; phones keep both
 /* the first close of Cluck's sheet on this device (flag stem-ob-cluck, set only when the note was placed): a note on the way back in */
@@ -999,7 +1037,9 @@ function clEnter() {
   if (clAvail() !== "ready") return false;
   if (V7() && clPreTry()) {                                                  // the box holds Cluck's opener, the starter chip and the locked strip; the chip takes focus (the field is locked)
     if (!cl || !cl.open) clOpen("explain", ENTRY);
-    const chip = cl && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length) chip.focus({ preventScroll: true });
+    afterPaint(() => {                                                       // T1: clOpen builds the starters past the first frame; the same chip still takes the focus
+      const chip = cl && cl.open && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length) chip.focus({ preventScroll: true });
+    });
     return true;
   }
   if (!wish || wish.code !== S.code || wish.idle) {
@@ -1075,6 +1115,7 @@ function clTab(tab, focus, openingPhone = false) {
     else if (bridge.sideMQ.matches && ta && !ta.disabled && !cl.el.querySelector(".cl-ft").hidden) ta.focus({ preventScroll: true });
     else { cl.wantAsk = bridge.sideMQ.matches; [...cl.el.querySelectorAll(".cl-x, .cl-fold")].find(b => b.getClientRects().length)?.focus({ preventScroll: true }); }   // desktop: the ask field once the text is typed, else the fold; phone: no keyboard pop
   }
+  clWait();                                                                 // T1: the wheel follows the pane state (a cached reply hides it at once; a close clears it)
 }
 /* the thread reads like a chat (Lane 2, Oct 13): no name/time line; Cluck's text on the sheet at the box edge (no reply avatar,
    Tony Dec 8: only the top-bar duck stays), the student's words in a bubble. The speaker's name stays for screen readers */
