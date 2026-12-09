@@ -502,11 +502,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "people always help outgroups more"
+     "md": "bias appears from open prejudice toward outgroups"
     },
     {
      "id": "b",
-     "md": "helping has nothing to do with race"
+     "md": "bias appears from glorifying one's own group"
     },
     {
      "id": "c",
@@ -514,7 +514,7 @@
     },
     {
      "id": "d",
-     "md": "old-fashioned racism is gone"
+     "md": "bias appears from believing a group has certain attributes"
     }
    ],
    "correct": "c",
@@ -559,11 +559,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "people always help outgroups more"
+     "md": "old-fashioned racism is the cause"
     },
     {
      "id": "b",
-     "md": "helping has nothing to do with race"
+     "md": "pluralistic ignorance is the cause"
     },
     {
      "id": "c",
@@ -571,7 +571,7 @@
     },
     {
      "id": "d",
-     "md": "old-fashioned racism is gone"
+     "md": "diffusion of responsibility is the cause"
     }
    ],
    "correct": "c",
@@ -722,11 +722,11 @@
     },
     {
      "id": "b",
-     "md": "she is lying about liking both groups"
+     "md": "a priming procedure activated a concept before the task"
     },
     {
      "id": "c",
-     "md": "the keyboard favors one side"
+     "md": "the affect misattribution procedure measured ratings after a prime"
     },
     {
      "id": "d",
@@ -779,11 +779,11 @@
     },
     {
      "id": "b",
-     "md": "she is lying about liking both groups"
+     "md": "a priming procedure activated a concept before the task"
     },
     {
      "id": "c",
-     "md": "the keyboard favors one side"
+     "md": "the affect misattribution procedure measured ratings after a prime"
     },
     {
      "id": "d",
@@ -834,7 +834,7 @@
     },
     {
      "id": "c",
-     "md": "deliberate prejudice in choices"
+     "md": "controlled processing shaped the fast judgment"
     },
     {
      "id": "d",
@@ -891,7 +891,7 @@
     },
     {
      "id": "c",
-     "md": "deliberate prejudice in choices"
+     "md": "controlled processing shaped the fast judgment"
     },
     {
      "id": "d",
@@ -934,11 +934,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "the tools were drawn to look like guns"
+     "md": "the outgroup homogeneity effect shaped the judgment"
     },
     {
      "id": "b",
-     "md": "students could not see the screen clearly"
+     "md": "subtyping explained away the exception to the stereotype"
     },
     {
      "id": "c",
@@ -946,7 +946,7 @@
     },
     {
      "id": "d",
-     "md": "students wanted to look tough to the experimenter"
+     "md": "an illusory correlation linked faces and weapons"
     }
    ],
    "correct": "c",
@@ -991,11 +991,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "the tools were drawn to look like guns"
+     "md": "the outgroup homogeneity effect shaped the judgment"
     },
     {
      "id": "b",
-     "md": "students could not see the screen clearly"
+     "md": "subtyping explained away the exception to the stereotype"
     },
     {
      "id": "c",
@@ -1003,7 +1003,7 @@
     },
     {
      "id": "d",
-     "md": "students wanted to look tough to the experimenter"
+     "md": "an illusory correlation linked faces and weapons"
     }
    ],
    "correct": "c",
@@ -1042,15 +1042,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "explicit hatred drove every officer"
+     "md": "old-fashioned racism drove their deliberate actions"
     },
     {
      "id": "b",
-     "md": "bystanders failed to help"
+     "md": "modern racism shaped their stated beliefs"
     },
     {
      "id": "c",
-     "md": "the officers had no training at all"
+     "md": "a self-report questionnaire revealed their explicit prejudice"
     },
     {
      "id": "d",
@@ -1099,15 +1099,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "explicit hatred drove every officer"
+     "md": "old-fashioned racism drove their deliberate actions"
     },
     {
      "id": "b",
-     "md": "bystanders failed to help"
+     "md": "modern racism shaped their stated beliefs"
     },
     {
      "id": "c",
-     "md": "the officers had no training at all"
+     "md": "a self-report questionnaire revealed their explicit prejudice"
     },
     {
      "id": "d",
@@ -1213,7 +1213,7 @@
     },
     {
      "id": "c",
-     "md": "a minimal group label"
+     "md": "the minimal group paradigm"
     },
     {
      "id": "d",
@@ -1425,15 +1425,15 @@
     },
     {
      "id": "b",
-     "md": "contact always reduces prejudice"
+     "md": "the groups lacked equal status during contact"
     },
     {
      "id": "c",
-     "md": "the boys were too young to change"
+     "md": "the groups lacked institutional support for contact"
     },
     {
      "id": "d",
-     "md": "the activities were too competitive"
+     "md": "the groups shared a superordinate goal during contact"
     }
    ],
    "correct": "a",
@@ -1482,15 +1482,15 @@
     },
     {
      "id": "b",
-     "md": "contact always reduces prejudice"
+     "md": "the groups lacked equal status during contact"
     },
     {
      "id": "c",
-     "md": "the boys were too young to change"
+     "md": "the groups lacked institutional support for contact"
     },
     {
      "id": "d",
-     "md": "the activities were too competitive"
+     "md": "the groups shared a superordinate goal during contact"
     }
    ],
    "correct": "a",
@@ -1529,7 +1529,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "groups clash because they fear what is unfamiliar"
+     "md": "groups clash because members bask in reflected glory"
     },
     {
      "id": "b",
@@ -1586,7 +1586,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "groups clash because they fear what is unfamiliar"
+     "md": "groups clash because members bask in reflected glory"
     },
     {
      "id": "b",
@@ -1637,7 +1637,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "an ethnocentric goal"
+     "md": "ethnocentrism"
     },
     {
      "id": "b",
@@ -1649,7 +1649,7 @@
     },
     {
      "id": "d",
-     "md": "a descriptive norm"
+     "md": "realistic group conflict theory"
     }
    ],
    "correct": "c",
@@ -1802,15 +1802,15 @@
     },
     {
      "id": "b",
-     "md": "competition for scarce rewards"
+     "md": "equal status"
     },
     {
      "id": "c",
-     "md": "arbitrary group labels"
+     "md": "institutional support"
     },
     {
      "id": "d",
-     "md": "mere exposure"
+     "md": "ingroup favoritism"
     }
    ],
    "correct": "a",
@@ -1867,7 +1867,7 @@
     },
     {
      "id": "d",
-     "md": "mere exposure"
+     "md": "ethnocentrism"
     }
    ],
    "correct": "a",
@@ -1906,7 +1906,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "nothing changed"
+     "md": "only their liking of school improved"
     },
     {
      "id": "b",
@@ -1963,7 +1963,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "nothing changed"
+     "md": "only their liking of school improved"
     },
     {
      "id": "b",
@@ -2026,7 +2026,7 @@
     },
     {
      "id": "d",
-     "md": "the Robbers Cave design"
+     "md": "the Robbers Cave experiment"
     }
    ],
    "correct": "c",
@@ -2073,7 +2073,7 @@
     },
     {
      "id": "b",
-     "md": "they misread the point table"
+     "md": "they wanted the most points for their own group"
     },
     {
      "id": "c",
@@ -2130,7 +2130,7 @@
     },
     {
      "id": "b",
-     "md": "they misread the point table"
+     "md": "they wanted their group to get the most points possible"
     },
     {
      "id": "c",
@@ -2511,11 +2511,11 @@
     },
     {
      "id": "c",
-     "md": "subtyping"
+     "md": "ingroup favoritism"
     },
     {
      "id": "d",
-     "md": "the outgroup homogeneity effect"
+     "md": "ethnocentrism"
     }
    ],
    "correct": "a",
@@ -2562,11 +2562,11 @@
     },
     {
      "id": "c",
-     "md": "people rate outgroups fairly when threatened"
+     "md": "people boost self-esteem by basking in reflected glory"
     },
     {
      "id": "d",
-     "md": "people forget their own scores"
+     "md": "people think outgroup members are all alike"
     }
    ],
    "correct": "b",
@@ -2619,11 +2619,11 @@
     },
     {
      "id": "c",
-     "md": "people rate outgroups fairly when threatened"
+     "md": "people boost self-esteem by basking in reflected glory"
     },
     {
      "id": "d",
-     "md": "people forget their own scores"
+     "md": "people think outgroup members are all alike"
     }
    ],
    "correct": "b",
@@ -2770,15 +2770,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "they make people unfair to everyone"
+     "md": "they cause people to subtype exceptions to the stereotype"
     },
     {
      "id": "b",
-     "md": "they are easy to give up"
+     "md": "they cause people to see outgroups as homogeneous"
     },
     {
      "id": "c",
-     "md": "they only work when people are tired"
+     "md": "they create illusory correlations based on distinctiveness"
     },
     {
      "id": "d",
@@ -2827,15 +2827,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "they make people unfair to everyone"
+     "md": "they explain away exceptions by subtyping"
     },
     {
      "id": "b",
-     "md": "they are easy to give up"
+     "md": "they create illusory correlations through paired distinctiveness"
     },
     {
      "id": "c",
-     "md": "they only work when people are tired"
+     "md": "they make outgroups seem more alike than ingroups"
     },
     {
      "id": "d",
@@ -2882,15 +2882,15 @@
     },
     {
      "id": "b",
-     "md": "people are always biased at noon"
+     "md": "people form illusory correlations from distinctive acts"
     },
     {
      "id": "c",
-     "md": "guilt judgments never use stereotypes"
+     "md": "people explain exceptions by creating subcategories"
     },
     {
      "id": "d",
-     "md": "evening people are more prejudiced"
+     "md": "people see outgroups as more alike than ingroups"
     }
    ],
    "correct": "a",
@@ -2939,15 +2939,15 @@
     },
     {
      "id": "b",
-     "md": "people are always biased at noon"
+     "md": "people form illusory correlations from distinctive acts"
     },
     {
      "id": "c",
-     "md": "guilt judgments never use stereotypes"
+     "md": "people explain exceptions by creating subcategories"
     },
     {
      "id": "d",
-     "md": "evening people are more prejudiced"
+     "md": "people see outgroups as more alike than ingroups"
     }
    ],
    "correct": "a",
@@ -3744,7 +3744,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "only the visitors should change"
+     "md": "prejudice drops without a shared goal"
     },
     {
      "id": "b",
@@ -3756,7 +3756,7 @@
     },
     {
      "id": "d",
-     "md": "nothing should change"
+     "md": "prejudice drops without equal status"
     }
    ],
    "correct": "b",
@@ -3801,7 +3801,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "only the visitors should change"
+     "md": "prejudice drops without a shared goal"
     },
     {
      "id": "b",
@@ -3813,7 +3813,7 @@
     },
     {
      "id": "d",
-     "md": "nothing should change"
+     "md": "prejudice drops without equal status"
     }
    ],
    "correct": "b",
@@ -3856,7 +3856,7 @@
     },
     {
      "id": "b",
-     "md": "attitudes cannot be measured over time"
+     "md": "prejudice drops only at the end of camp"
     },
     {
      "id": "c",
@@ -3913,7 +3913,7 @@
     },
     {
      "id": "b",
-     "md": "attitudes cannot be measured over time"
+     "md": "prejudice drops only at the end of camp"
     },
     {
      "id": "c",
@@ -3964,11 +3964,11 @@
     },
     {
      "id": "b",
-     "md": "the groups will merge into one"
+     "md": "prejudice will drop with support alone"
     },
     {
      "id": "c",
-     "md": "only the bosses will change"
+     "md": "prejudice will drop without equal status"
     },
     {
      "id": "d",
@@ -4021,11 +4021,11 @@
     },
     {
      "id": "b",
-     "md": "the groups will merge into one"
+     "md": "prejudice will drop with support alone"
     },
     {
      "id": "c",
-     "md": "only the bosses will change"
+     "md": "prejudice will drop without equal status"
     },
     {
      "id": "d",
@@ -4176,7 +4176,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "priming has no effect on judgment"
+     "md": "prejudiced people reject stereotypes, unprejudiced people believe them"
     },
     {
      "id": "b",
@@ -4233,7 +4233,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "priming has no effect on judgment"
+     "md": "prejudiced people reject stereotypes, unprejudiced people believe them"
     },
     {
      "id": "b",
@@ -4296,7 +4296,7 @@
     },
     {
      "id": "d",
-     "md": "race never affected the ratings"
+     "md": "prejudice affected ratings only for clearly weak applicants"
     }
    ],
    "correct": "c",
@@ -4353,7 +4353,7 @@
     },
     {
      "id": "d",
-     "md": "race never affected the ratings"
+     "md": "prejudice affected ratings only for clearly weak applicants"
     }
    ],
    "correct": "c",
@@ -4400,7 +4400,7 @@
     },
     {
      "id": "c",
-     "md": "stereotypes cannot be measured"
+     "md": "reading ingroup diaries reduces negative stereotyping"
     },
     {
      "id": "d",
@@ -4457,7 +4457,7 @@
     },
     {
      "id": "c",
-     "md": "stereotypes cannot be measured"
+     "md": "reading ingroup diaries reduces negative stereotyping"
     },
     {
      "id": "d",
@@ -4720,7 +4720,7 @@
     },
     {
      "id": "b",
-     "md": "the old-fashioned, modern, and aversive views"
+     "md": "the stereotype, prejudice, and discrimination views"
     },
     {
      "id": "c",
@@ -4777,7 +4777,7 @@
     },
     {
      "id": "b",
-     "md": "the old-fashioned, modern, and aversive views"
+     "md": "the stereotype, prejudice, and discrimination views"
     },
     {
      "id": "c",
@@ -4932,7 +4932,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "an audience always makes people try harder"
+     "md": "the presence of others can speed up a simple task"
     },
     {
      "id": "b",
@@ -4989,7 +4989,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "an audience always makes people try harder"
+     "md": "the presence of others can speed up a simple task"
     },
     {
      "id": "b",
@@ -5052,7 +5052,7 @@
     },
     {
      "id": "d",
-     "md": "approach/inhibition theory"
+     "md": "self-awareness theory"
     }
    ],
    "correct": "a",
@@ -5109,7 +5109,7 @@
     },
     {
      "id": "d",
-     "md": "approach/inhibition theory"
+     "md": "self-awareness theory"
     }
    ],
    "correct": "a",
@@ -5472,7 +5472,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "correct response"
+     "md": "mere presence"
     },
     {
      "id": "b",
@@ -5529,7 +5529,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "correct response"
+     "md": "mere presence"
     },
     {
      "id": "b",
@@ -5696,7 +5696,7 @@
     },
     {
      "id": "c",
-     "md": "he is trying to impress Grandma"
+     "md": "he worries about being evaluated by others"
     },
     {
      "id": "d",
@@ -5753,7 +5753,7 @@
     },
     {
      "id": "c",
-     "md": "he is trying to impress Grandma"
+     "md": "he worries about being evaluated by others"
     },
     {
      "id": "d",
@@ -5800,7 +5800,7 @@
     },
     {
      "id": "b",
-     "md": "working harder when a crowd watches"
+     "md": "performing better on a well-learned task when others are present"
     },
     {
      "id": "c",
@@ -5857,7 +5857,7 @@
     },
     {
      "id": "b",
-     "md": "working harder when a crowd watches"
+     "md": "performing better on a well-learned task when others are present"
     },
     {
      "id": "c",
@@ -6012,15 +6012,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "the group had too many outside experts"
+     "md": "the group shifted to a more extreme view"
     },
     {
      "id": "b",
-     "md": "the group was too large to talk"
+     "md": "members exerted less effort on the group task"
     },
     {
      "id": "c",
-     "md": "the group lacked a clear leader"
+     "md": "members lost their individual identity in a crowd"
     },
     {
      "id": "d",
@@ -6069,15 +6069,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "the group had too many outside experts"
+     "md": "the group shifted to a more extreme view"
     },
     {
      "id": "b",
-     "md": "the group was too large to talk"
+     "md": "members exerted less effort on the group task"
     },
     {
      "id": "c",
-     "md": "the group lacked a clear leader"
+     "md": "members lost their individual identity in a crowd"
     },
     {
      "id": "d",
@@ -6389,11 +6389,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "group mind"
+     "md": "outside expert"
     },
     {
      "id": "b",
-     "md": "dominant response"
+     "md": "anonymous polling"
     },
     {
      "id": "c",
@@ -6446,11 +6446,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "group mind"
+     "md": "outside expert"
     },
     {
      "id": "b",
-     "md": "dominant response"
+     "md": "anonymous polling"
     },
     {
      "id": "c",
@@ -6617,7 +6617,7 @@
     },
     {
      "id": "d",
-     "md": "the spotlight effect"
+     "md": "deindividuation"
     }
    ],
    "correct": "a",
@@ -6882,7 +6882,7 @@
     },
     {
      "id": "c",
-     "md": "the jury wanted to finish and go home"
+     "md": "members exerted less effort on the task"
     },
     {
      "id": "d",
@@ -6939,7 +6939,7 @@
     },
     {
      "id": "c",
-     "md": "the jury wanted to finish and go home"
+     "md": "members exerted less effort on the task"
     },
     {
      "id": "d",
@@ -7094,11 +7094,11 @@
     },
     {
      "id": "b",
-     "md": "a strong feeling of confidence"
+     "md": "going after goals and making quick judgments"
     },
     {
      "id": "c",
-     "md": "the wish to lead other people"
+     "md": "the vices of Machiavellianism, narcissism, and psychopathy"
     },
     {
      "id": "d",
@@ -7151,11 +7151,11 @@
     },
     {
      "id": "b",
-     "md": "a strong feeling of confidence"
+     "md": "going after goals and making quick judgments"
     },
     {
      "id": "c",
-     "md": "the wish to lead other people"
+     "md": "the vices of Machiavellianism, narcissism, and psychopathy"
     },
     {
      "id": "d",
@@ -7314,11 +7314,11 @@
     },
     {
      "id": "c",
-     "md": "power, hierarchy, status"
+     "md": "manipulativeness, deception, dominance"
     },
     {
      "id": "d",
-     "md": "anonymity, arousal, overload"
+     "md": "entitlement, superiority, grandiosity"
     }
    ],
    "correct": "a",
@@ -7371,11 +7371,11 @@
     },
     {
      "id": "c",
-     "md": "power, hierarchy, status"
+     "md": "manipulativeness, deception, dominance"
     },
     {
      "id": "d",
-     "md": "anonymity, arousal, overload"
+     "md": "entitlement, superiority, grandiosity"
     }
    ],
    "correct": "a",
@@ -7419,7 +7419,7 @@
     },
     {
      "id": "b",
-     "md": "both paths worked about equally"
+     "md": "virtue signals helped through dominance and manipulation"
     },
     {
      "id": "c",
@@ -7427,7 +7427,7 @@
     },
     {
      "id": "d",
-     "md": "neither path mattered at all"
+     "md": "vice signals helped through kindness and sympathy"
     }
    ],
    "correct": "c",
@@ -7475,7 +7475,7 @@
     },
     {
      "id": "b",
-     "md": "both paths worked about equally"
+     "md": "virtue signals helped through dominance and manipulation"
     },
     {
      "id": "c",
@@ -7483,7 +7483,7 @@
     },
     {
      "id": "d",
-     "md": "neither path mattered at all"
+     "md": "vice signals helped through kindness and sympathy"
     }
    ],
    "correct": "c",
@@ -7638,7 +7638,7 @@
     },
     {
      "id": "c",
-     "md": "power makes everyone more kind"
+     "md": "low power makes people quick in judgments"
     },
     {
      "id": "d",
@@ -7695,7 +7695,7 @@
     },
     {
      "id": "c",
-     "md": "power makes everyone more kind"
+     "md": "low power makes people quick in judgments"
     },
     {
      "id": "d",
@@ -7855,11 +7855,11 @@
     },
     {
      "id": "c",
-     "md": "refuse to draw anything"
+     "md": "draw the E sideways for the reader"
     },
     {
      "id": "d",
-     "md": "ask the other person to draw it"
+     "md": "draw the E on the other person's forehead"
     }
    ],
    "correct": "b",
@@ -7911,11 +7911,11 @@
     },
     {
      "id": "c",
-     "md": "refuse to draw anything"
+     "md": "pay careful attention to others first"
     },
     {
      "id": "d",
-     "md": "ask the other person to draw it"
+     "md": "constrain their behavior and follow others"
     }
    ],
    "correct": "b",
@@ -7958,7 +7958,7 @@
     },
     {
      "id": "b",
-     "md": "all drivers stopped about equally"
+     "md": "fancy cars always stopped at the crosswalk"
     },
     {
      "id": "c",
@@ -8015,7 +8015,7 @@
     },
     {
      "id": "b",
-     "md": "all drivers stopped about equally"
+     "md": "fancy cars stopped every time"
     },
     {
      "id": "c",
@@ -8182,7 +8182,7 @@
     },
     {
      "id": "d",
-     "md": "a shift to the group's average view"
+     "md": "a shift to a more extreme view"
     }
    ],
    "correct": "a",
@@ -8239,7 +8239,7 @@
     },
     {
      "id": "d",
-     "md": "a shift to the group's average view"
+     "md": "a shift to a more extreme view"
     }
    ],
    "correct": "a",
@@ -8495,7 +8495,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "war paint makes warriors braver"
+     "md": "mere presence of others increases arousal"
     },
     {
      "id": "b",
@@ -8507,7 +8507,7 @@
     },
     {
      "id": "d",
-     "md": "self-awareness raises guilt"
+     "md": "self-awareness makes people act carefully"
     }
    ],
    "correct": "c",
@@ -8551,7 +8551,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "war paint makes warriors braver"
+     "md": "mere presence of others increases arousal"
     },
     {
      "id": "b",
@@ -8563,7 +8563,7 @@
     },
     {
      "id": "d",
-     "md": "self-awareness raises guilt"
+     "md": "self-awareness makes people act carefully"
     }
    ],
    "correct": "c",
@@ -8719,11 +8719,11 @@
     },
     {
      "id": "c",
-     "md": "the mirror made no difference"
+     "md": "students felt more anonymous with the mirror"
     },
     {
      "id": "d",
-     "md": "everyone cheated in both rooms"
+     "md": "students were less concerned with their values"
     }
    ],
    "correct": "b",
@@ -8775,11 +8775,11 @@
     },
     {
      "id": "c",
-     "md": "the mirror made no difference"
+     "md": "students felt more anonymous with the mirror"
     },
     {
      "id": "d",
-     "md": "everyone cheated in both rooms"
+     "md": "students were less concerned with their values"
     }
    ],
    "correct": "b",
@@ -8823,11 +8823,11 @@
     },
     {
      "id": "b",
-     "md": "make no difference to pay"
+     "md": "make people act less carefully"
     },
     {
      "id": "c",
-     "md": "make people stop buying milk"
+     "md": "make people feel anonymous at the box"
     },
     {
      "id": "d",
@@ -8879,11 +8879,11 @@
     },
     {
      "id": "b",
-     "md": "make no difference to pay"
+     "md": "make people act less carefully"
     },
     {
      "id": "c",
-     "md": "make people stop buying milk"
+     "md": "make people feel anonymous at the box"
     },
     {
      "id": "d",
@@ -8931,7 +8931,7 @@
     },
     {
      "id": "b",
-     "md": "they all liked each other"
+     "md": "they became highly cohesive as a group"
     },
     {
      "id": "c",
@@ -8939,7 +8939,7 @@
     },
     {
      "id": "d",
-     "md": "they had picked a leader"
+     "md": "they had formed a social hierarchy"
     }
    ],
    "correct": "c",
@@ -8983,11 +8983,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "they were all in the same small box"
+     "md": "they expected to interact again later"
     },
     {
      "id": "b",
-     "md": "they all liked each other"
+     "md": "they knew each other's reputations"
     },
     {
      "id": "c",
@@ -8995,7 +8995,7 @@
     },
     {
      "id": "d",
-     "md": "they had picked a leader"
+     "md": "they had institutional support"
     }
    ],
    "correct": "c",
@@ -9043,11 +9043,11 @@
     },
     {
      "id": "c",
-     "md": "a test of who should lead"
+     "md": "a way to test dominance in the group"
     },
     {
      "id": "d",
-     "md": "a way to make the group larger"
+     "md": "a way to make people feel identifiable"
     }
    ],
    "correct": "a",
@@ -9099,11 +9099,11 @@
     },
     {
      "id": "c",
-     "md": "a test of who should lead"
+     "md": "a way to test dominance in the group"
     },
     {
      "id": "d",
-     "md": "a way to make the group larger"
+     "md": "a way to make people feel identifiable"
     }
    ],
    "correct": "a",
@@ -9251,15 +9251,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "solitude sharpens the mind"
+     "md": "isolation made them lose individual identity"
     },
     {
      "id": "b",
-     "md": "prisoners prefer to be alone"
+     "md": "isolation made them act more impulsively"
     },
     {
      "id": "c",
-     "md": "group life causes stress"
+     "md": "isolation increased concern with self-evaluation"
     },
     {
      "id": "d",
@@ -9307,15 +9307,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "solitude sharpens the mind"
+     "md": "isolation made them lose individual identity"
     },
     {
      "id": "b",
-     "md": "prisoners prefer to be alone"
+     "md": "isolation made them act more impulsively"
     },
     {
      "id": "c",
-     "md": "group life causes stress"
+     "md": "isolation increased concern with self-evaluation"
     },
     {
      "id": "d",
@@ -9471,7 +9471,7 @@
     },
     {
      "id": "b",
-     "md": "power always corrupts good people"
+     "md": "power makes people behave unethically"
     },
     {
      "id": "c",
@@ -9479,7 +9479,7 @@
     },
     {
      "id": "d",
-     "md": "power makes people work less"
+     "md": "power makes people more likely to stereotype others"
     }
    ],
    "correct": "a",
@@ -9527,7 +9527,7 @@
     },
     {
      "id": "b",
-     "md": "power always corrupts good people"
+     "md": "power makes people behave unethically"
     },
     {
      "id": "c",
@@ -9535,7 +9535,7 @@
     },
     {
      "id": "d",
-     "md": "power makes people work less"
+     "md": "power makes people more likely to stereotype others"
     }
    ],
    "correct": "a",
@@ -9587,7 +9587,7 @@
     },
     {
      "id": "d",
-     "md": "deindividuation"
+     "md": "culture of honor"
     }
    ],
    "correct": "b",
@@ -9642,7 +9642,7 @@
     },
     {
      "id": "d",
-     "md": "the weapons effect"
+     "md": "dehumanization"
     }
    ],
    "correct": "c",
@@ -9750,7 +9750,7 @@
     },
     {
      "id": "d",
-     "md": "social loafing"
+     "md": "dehumanization"
     }
    ],
    "correct": "a",
@@ -9806,7 +9806,7 @@
     },
     {
      "id": "d",
-     "md": "social loafing"
+     "md": "dehumanization"
     }
    ],
    "correct": "a",
@@ -9954,15 +9954,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "the weapons effect"
+     "md": "media violence"
     },
     {
      "id": "b",
-     "md": "the heat effect"
+     "md": "heat"
     },
     {
      "id": "c",
-     "md": "the green-space effect"
+     "md": "access to green spaces"
     },
     {
      "id": "d",
@@ -9988,7 +9988,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: b. Violent crime rose in hotter cities while nonviolent crime did not, the heat effect."
+    "key": "Answer: b. Violent crime rose in hotter cities while nonviolent crime did not, so the cause is heat."
    },
    "twin": "a",
    "parent_template": "PSY4_CWD",
@@ -10013,15 +10013,15 @@
     },
     {
      "id": "b",
-     "md": "feeling tired from the heat"
+     "md": "seeing weapons nearby"
     },
     {
      "id": "c",
-     "md": "learning violent scripts"
+     "md": "playing a violent game"
     },
     {
      "id": "d",
-     "md": "wanting to escape the room"
+     "md": "dehumanizing the partner"
     }
    ],
    "correct": "a",
@@ -10069,15 +10069,15 @@
     },
     {
      "id": "b",
-     "md": "feeling tired from the heat"
+     "md": "dehumanizing the partner"
     },
     {
      "id": "c",
-     "md": "learning violent scripts"
+     "md": "watching violent TV shows"
     },
     {
      "id": "d",
-     "md": "wanting to escape the room"
+     "md": "living without green spaces"
     }
    ],
    "correct": "a",
@@ -10121,7 +10121,7 @@
     },
     {
      "id": "b",
-     "md": "a hot-weather effect"
+     "md": "violent media exposure"
     },
     {
      "id": "c",
@@ -10177,7 +10177,7 @@
     },
     {
      "id": "b",
-     "md": "a hot-weather effect"
+     "md": "violent media exposure"
     },
     {
      "id": "c",
@@ -10233,11 +10233,11 @@
     },
     {
      "id": "c",
-     "md": "the heat effect"
+     "md": "heat"
     },
     {
      "id": "d",
-     "md": "deindividuation"
+     "md": "social rejection"
     }
    ],
    "correct": "c",
@@ -10259,7 +10259,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: c. Assaults rose in the hot week while car thefts did not, supporting the heat effect."
+    "key": "Answer: c. Assaults rose in the hot week while car thefts did not, so the cause is heat."
    },
    "twin": null
   },
@@ -10278,19 +10278,19 @@
    "choices": [
     {
      "id": "a",
-     "md": "catharsis"
+     "md": "hot weather"
     },
     {
      "id": "b",
-     "md": "the heat effect"
+     "md": "social rejection"
     },
     {
      "id": "c",
-     "md": "the media violence effect"
+     "md": "media violence"
     },
     {
      "id": "d",
-     "md": "social loafing"
+     "md": "income inequality"
     }
    ],
    "correct": "c",
@@ -10312,7 +10312,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: c. Violent game players gave longer, louder noise blasts, the media violence effect."
+    "key": "Answer: c. Violent game players gave longer, louder noise blasts, media violence."
    },
    "twin": null
   },
@@ -10334,19 +10334,19 @@
    "choices": [
     {
      "id": "a",
-     "md": "catharsis"
+     "md": "hot weather"
     },
     {
      "id": "b",
-     "md": "the heat effect"
+     "md": "social rejection"
     },
     {
      "id": "c",
-     "md": "the media violence effect"
+     "md": "media violence"
     },
     {
      "id": "d",
-     "md": "social loafing"
+     "md": "income inequality"
     }
    ],
    "correct": "c",
@@ -10368,7 +10368,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: c. Fighting-game players sent longer, louder buzzes, which is the media violence effect."
+    "key": "Answer: c. Fighting-game players sent longer, louder buzzes, which is media violence."
    }
   },
   {
@@ -10386,7 +10386,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "the films gave anger a safe outlet"
+     "md": "the films raised aggressive emotions"
     },
     {
      "id": "b",
@@ -10398,7 +10398,7 @@
     },
     {
      "id": "d",
-     "md": "the films lowered heart rate and calm"
+     "md": "the films raised blood pressure and heart rate"
     }
    ],
    "correct": "b",
@@ -10442,7 +10442,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "the films gave anger a safe outlet"
+     "md": "the films raised aggressive emotions"
     },
     {
      "id": "b",
@@ -10454,7 +10454,7 @@
     },
     {
      "id": "d",
-     "md": "the films lowered heart rate and calm"
+     "md": "the films raised blood pressure and heart rate"
     }
    ],
    "correct": "b",
@@ -10502,7 +10502,7 @@
     },
     {
      "id": "c",
-     "md": "the sleeper effect"
+     "md": "external validity"
     },
     {
      "id": "d",
@@ -10558,7 +10558,7 @@
     },
     {
      "id": "c",
-     "md": "the sleeper effect"
+     "md": "external validity"
     },
     {
      "id": "d",
@@ -10606,15 +10606,15 @@
     },
     {
      "id": "b",
-     "md": "shocks are too strong"
+     "md": "only short-term effects were captured"
     },
     {
      "id": "c",
-     "md": "the film was too short"
+     "md": "peer group aggression was not controlled"
     },
     {
      "id": "d",
-     "md": "the room was too hot"
+     "md": "violence in the family was not controlled"
     }
    ],
    "correct": "a",
@@ -10662,15 +10662,15 @@
     },
     {
      "id": "b",
-     "md": "shocks are too strong"
+     "md": "demand characteristics affected their responses"
     },
     {
      "id": "c",
-     "md": "the film was too short"
+     "md": "there was no random assignment"
     },
     {
      "id": "d",
-     "md": "the room was too hot"
+     "md": "third variables affected their responses"
     }
    ],
    "correct": "a",
@@ -10710,7 +10710,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "rejection causes physical injury"
+     "md": "rejection leads to withdrawal"
     },
     {
      "id": "b",
@@ -10718,11 +10718,11 @@
     },
     {
      "id": "c",
-     "md": "rejection is not painful"
+     "md": "rejection leads to prosocial outreach"
     },
     {
      "id": "d",
-     "md": "the brain cannot feel social events"
+     "md": "rejection leads to noise blasts"
     }
    ],
    "correct": "b",
@@ -10766,7 +10766,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "rejection causes physical injury"
+     "md": "rejection activates a threat-defense system"
     },
     {
      "id": "b",
@@ -10774,11 +10774,11 @@
     },
     {
      "id": "c",
-     "md": "rejection is not painful"
+     "md": "rejection increases vigilance and hostility"
     },
     {
      "id": "d",
-     "md": "the brain cannot feel social events"
+     "md": "rejection leads to withdrawal or aggression"
     }
    ],
    "correct": "b",
@@ -10830,7 +10830,7 @@
     },
     {
      "id": "d",
-     "md": "rejection has no effect on behavior"
+     "md": "rejection activates a physical pain area"
     }
    ],
    "correct": "c",
@@ -10886,7 +10886,7 @@
     },
     {
      "id": "d",
-     "md": "rejection has no effect on behavior"
+     "md": "rejection leads to dehumanization"
     }
    ],
    "correct": "c",
@@ -10938,7 +10938,7 @@
     },
     {
      "id": "d",
-     "md": "deindividuation"
+     "md": "dehumanization"
     }
    ],
    "correct": "c",
@@ -10994,7 +10994,7 @@
     },
     {
      "id": "d",
-     "md": "deindividuation"
+     "md": "dehumanization"
     }
    ],
    "correct": "c",
@@ -11038,15 +11038,15 @@
     },
     {
      "id": "b",
-     "md": "it lowers blood sugar"
+     "md": "it raises aggressive thoughts"
     },
     {
      "id": "c",
-     "md": "it teaches aggression by example"
+     "md": "it undermines trust and goodwill"
     },
     {
      "id": "d",
-     "md": "it creates a new social norm"
+     "md": "it makes outgroups seem less human"
     }
    ],
    "correct": "a",
@@ -11094,15 +11094,15 @@
     },
     {
      "id": "b",
-     "md": "it lowers blood sugar"
+     "md": "it dehumanizes the cashier"
     },
     {
      "id": "c",
-     "md": "it teaches aggression by example"
+     "md": "violent media taught her to snap"
     },
     {
      "id": "d",
-     "md": "it creates a new social norm"
+     "md": "hot weather increased her anger"
     }
    ],
    "correct": "a",
@@ -11199,7 +11199,7 @@
     },
     {
      "id": "b",
-     "md": "the heat effect"
+     "md": "hot weather"
     },
     {
      "id": "c",
@@ -11250,11 +11250,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "it lowers the temperature"
+     "md": "it increases exposure to violent media"
     },
     {
      "id": "b",
-     "md": "it increases green space"
+     "md": "it reduces access to green spaces"
     },
     {
      "id": "c",
@@ -11262,7 +11262,7 @@
     },
     {
      "id": "d",
-     "md": "it reduces competition for mates"
+     "md": "it blames arousal on other people"
     }
    ],
    "correct": "c",
@@ -11306,11 +11306,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "it lowers the temperature"
+     "md": "it increases exposure to violent media"
     },
     {
      "id": "b",
-     "md": "it increases green space"
+     "md": "it reduces access to green spaces"
     },
     {
      "id": "c",
@@ -11318,7 +11318,7 @@
     },
     {
      "id": "d",
-     "md": "it reduces competition for mates"
+     "md": "it blames arousal on other people"
     }
    ],
    "correct": "c",
@@ -11358,11 +11358,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "heat raises testosterone"
+     "md": "heat arousal is blamed on others"
     },
     {
      "id": "b",
-     "md": "people copy violent models"
+     "md": "violent media raises aggressive thoughts"
     },
     {
      "id": "c",
@@ -11414,11 +11414,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "heat raises testosterone"
+     "md": "heat arousal is blamed on others"
     },
     {
      "id": "b",
-     "md": "people copy violent models"
+     "md": "violent media raises aggressive thoughts"
     },
     {
      "id": "c",
@@ -11466,11 +11466,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "the green-space effect"
+     "md": "access to green spaces"
     },
     {
      "id": "b",
-     "md": "the heat effect"
+     "md": "hot weather"
     },
     {
      "id": "c",
@@ -11500,7 +11500,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: a. Less violent crime near greener buildings with similar residents supports the green-space effect."
+    "key": "Answer: a. Less violent crime near greener buildings with similar residents supports access to green spaces."
    },
    "twin": null
   },
@@ -11522,11 +11522,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "the green-space effect"
+     "md": "access to green spaces"
     },
     {
      "id": "b",
-     "md": "the heat effect"
+     "md": "hot weather"
     },
     {
      "id": "c",
@@ -11556,7 +11556,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: a. Similar residents had less violent crime near the blocks with trees and grass, which supports the green-space effect."
+    "key": "Answer: a. Similar residents had less violent crime near the blocks with trees and grass, which supports access to green spaces."
    }
   },
   {
@@ -11578,15 +11578,15 @@
     },
     {
      "id": "b",
-     "md": "trees raise the rent and push crime out"
+     "md": "hot weather raises stress and aggression"
     },
     {
      "id": "c",
-     "md": "trees hide criminal activity"
+     "md": "income inequality raises stress and aggression"
     },
     {
      "id": "d",
-     "md": "trees make the block hotter"
+     "md": "social rejection raises stress and aggression"
     }
    ],
    "correct": "a",
@@ -11634,15 +11634,15 @@
     },
     {
      "id": "b",
-     "md": "trees raise the rent and push crime out"
+     "md": "hot weather raises stress and aggression"
     },
     {
      "id": "c",
-     "md": "trees hide criminal activity"
+     "md": "income inequality raises stress and aggression"
     },
     {
      "id": "d",
-     "md": "trees make the block hotter"
+     "md": "social rejection raises stress and aggression"
     }
    ],
    "correct": "a",
@@ -11686,7 +11686,7 @@
     },
     {
      "id": "b",
-     "md": "the green-space effect"
+     "md": "access to nature"
     },
     {
      "id": "c",
@@ -11742,7 +11742,7 @@
     },
     {
      "id": "b",
-     "md": "the green-space effect"
+     "md": "access to green spaces"
     },
     {
      "id": "c",
@@ -11794,15 +11794,15 @@
     },
     {
      "id": "b",
-     "md": "it always leads to violence"
+     "md": "it makes people see others as less than human"
     },
     {
      "id": "c",
-     "md": "it makes people more careful"
+     "md": "it makes people aggressive around weapons"
     },
     {
      "id": "d",
-     "md": "it lowers arousal"
+     "md": "it makes people calmer around green spaces"
     }
    ],
    "correct": "a",
@@ -11850,15 +11850,15 @@
     },
     {
      "id": "b",
-     "md": "it always leads to violence"
+     "md": "it makes people see others as less than human"
     },
     {
      "id": "c",
-     "md": "it makes people more careful"
+     "md": "it makes people aggressive around weapons"
     },
     {
      "id": "d",
-     "md": "it lowers arousal"
+     "md": "it makes people calmer around green spaces"
     }
    ],
    "correct": "a",
@@ -11906,11 +11906,11 @@
     },
     {
      "id": "c",
-     "md": "badminton gear raises aggression"
+     "md": "anger raises aggression only when weapons are absent"
     },
     {
      "id": "d",
-     "md": "shock levels do not matter"
+     "md": "weapons raise aggression mainly after social rejection"
     }
    ],
    "correct": "b",
@@ -11962,11 +11962,11 @@
     },
     {
      "id": "c",
-     "md": "badminton gear raises aggression"
+     "md": "anger raises aggression only when weapons are absent"
     },
     {
      "id": "d",
-     "md": "shock levels do not matter"
+     "md": "weapons raise aggression mainly after social rejection"
     }
    ],
    "correct": "b",
@@ -12010,7 +12010,7 @@
     },
     {
      "id": "b",
-     "md": "catharsis"
+     "md": "expressive writing"
     },
     {
      "id": "c",
@@ -12066,7 +12066,7 @@
     },
     {
      "id": "b",
-     "md": "catharsis"
+     "md": "dehumanization"
     },
     {
      "id": "c",
@@ -12226,11 +12226,11 @@
     },
     {
      "id": "b",
-     "md": "dehumanization makes men shy"
+     "md": "dehumanization reduces sexual aggression"
     },
     {
      "id": "c",
-     "md": "pairing speed has no meaning"
+     "md": "faster animal pairing predicts less harassment"
     },
     {
      "id": "d",
@@ -12282,11 +12282,11 @@
     },
     {
      "id": "b",
-     "md": "dehumanization makes men shy"
+     "md": "dehumanization reduces sexual aggression"
     },
     {
      "id": "c",
-     "md": "pairing speed has no meaning"
+     "md": "faster animal pairing predicts less harassment"
     },
     {
      "id": "d",
@@ -12330,7 +12330,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "social connection always reduces bias"
+     "md": "social connection reduces dehumanization"
     },
     {
      "id": "b",
@@ -12342,7 +12342,7 @@
     },
     {
      "id": "d",
-     "md": "torture is unrelated to groups"
+     "md": "dehumanization can increase social connection"
     }
    ],
    "correct": "c",
@@ -12386,7 +12386,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "social connection always reduces bias"
+     "md": "social connection reduces dehumanization"
     },
     {
      "id": "b",
@@ -12398,7 +12398,7 @@
     },
     {
      "id": "d",
-     "md": "torture is unrelated to groups"
+     "md": "dehumanization can increase social connection"
     }
    ],
    "correct": "c",
@@ -12450,7 +12450,7 @@
     },
     {
      "id": "d",
-     "md": "loyalty is unrelated to groups"
+     "md": "dehumanization can reduce cruelty to outsiders"
     }
    ],
    "correct": "a",
@@ -12506,7 +12506,7 @@
     },
     {
      "id": "d",
-     "md": "loyalty is unrelated to groups"
+     "md": "dehumanization can reduce cruelty to outsiders"
     }
    ],
    "correct": "a",
@@ -12558,7 +12558,7 @@
     },
     {
      "id": "d",
-     "md": "the heat effect"
+     "md": "hot weather"
     }
    ],
    "correct": "b",
@@ -12614,7 +12614,7 @@
     },
     {
      "id": "d",
-     "md": "the heat effect"
+     "md": "hot weather"
     }
    ],
    "correct": "b",
@@ -12766,7 +12766,7 @@
     },
     {
      "id": "b",
-     "md": "the weapons effect"
+     "md": "culture of honor"
     },
     {
      "id": "c",
@@ -12822,7 +12822,7 @@
     },
     {
      "id": "b",
-     "md": "the weapons effect"
+     "md": "culture of honor"
     },
     {
      "id": "c",
@@ -13086,7 +13086,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "helping is always about praise"
+     "md": "helping is driven by social reward"
     },
     {
      "id": "b",
@@ -13094,11 +13094,11 @@
     },
     {
      "id": "c",
-     "md": "people help only to reduce their own distress"
+     "md": "helping is driven by personal distress"
     },
     {
      "id": "d",
-     "md": "escape makes people help more"
+     "md": "helping increases empathic concern"
     }
    ],
    "correct": "b",
@@ -13142,7 +13142,7 @@
    "choices": [
     {
      "id": "a",
-     "md": "helping is always about praise"
+     "md": "helping is driven by social reward"
     },
     {
      "id": "b",
@@ -13150,11 +13150,11 @@
     },
     {
      "id": "c",
-     "md": "people help only to reduce their own distress"
+     "md": "helping is driven by personal distress"
     },
     {
      "id": "d",
-     "md": "escape makes people help more"
+     "md": "helping increases empathic concern"
     }
    ],
    "correct": "b",
@@ -13198,11 +13198,11 @@
     },
     {
      "id": "b",
-     "md": "it makes the study longer"
+     "md": "it rules out personal distress"
     },
     {
      "id": "c",
-     "md": "it hides the shocks"
+     "md": "it increases empathic concern"
     },
     {
      "id": "d",
@@ -13254,11 +13254,11 @@
     },
     {
      "id": "b",
-     "md": "it makes the study longer"
+     "md": "it rules out personal distress"
     },
     {
      "id": "c",
-     "md": "it hides the shocks"
+     "md": "it increases empathic concern"
     },
     {
      "id": "d",
@@ -13529,7 +13529,7 @@
     },
     {
      "id": "d",
-     "md": "volunteerism"
+     "md": "reciprocal altruism"
     }
    ],
    "correct": "c",
@@ -13586,7 +13586,7 @@
     },
     {
      "id": "d",
-     "md": "volunteerism"
+     "md": "reciprocal altruism"
     }
    ],
    "correct": "c",
@@ -13634,11 +13634,11 @@
     },
     {
      "id": "c",
-     "md": "the street is quiet"
+     "md": "others are also present"
     },
     {
      "id": "d",
-     "md": "no one is watching"
+     "md": "someone else will help"
     }
    ],
    "correct": "a",
@@ -13690,11 +13690,11 @@
     },
     {
      "id": "c",
-     "md": "the street is quiet"
+     "md": "the need is ambiguous"
     },
     {
      "id": "d",
-     "md": "no one is watching"
+     "md": "no one else is responding"
     }
    ],
    "correct": "a",
@@ -13742,11 +13742,11 @@
     },
     {
      "id": "c",
-     "md": "neither group"
+     "md": "those who did not understand"
     },
     {
      "id": "d",
-     "md": "only people who knew him"
+     "md": "those who saw a silent victim"
     }
    ],
    "correct": "b",
@@ -13798,11 +13798,11 @@
     },
     {
      "id": "c",
-     "md": "neither group"
+     "md": "those who did not understand"
     },
     {
      "id": "d",
-     "md": "only people who knew him"
+     "md": "those who saw a silent victim"
     }
    ],
    "correct": "b",
@@ -13850,7 +13850,7 @@
     },
     {
      "id": "c",
-     "md": "similarity has no effect"
+     "md": "people help more in urban areas"
     },
     {
      "id": "d",
@@ -13906,7 +13906,7 @@
     },
     {
      "id": "c",
-     "md": "similarity has no effect"
+     "md": "people help more in urban areas"
     },
     {
      "id": "d",
@@ -14058,11 +14058,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "shout to everyone at once"
+     "md": "make your need clear to everyone"
     },
     {
      "id": "b",
-     "md": "wait for someone to lead"
+     "md": "assume nothing is wrong if others are calm"
     },
     {
      "id": "c",
@@ -14070,7 +14070,7 @@
     },
     {
      "id": "d",
-     "md": "stay quiet and calm"
+     "md": "assume someone else will help"
     }
    ],
    "correct": "c",
@@ -14114,11 +14114,11 @@
    "choices": [
     {
      "id": "a",
-     "md": "shout to everyone at once"
+     "md": "make your need clear to everyone"
     },
     {
      "id": "b",
-     "md": "wait for someone to lead"
+     "md": "assume nothing is wrong if others are calm"
     },
     {
      "id": "c",
@@ -14126,7 +14126,7 @@
     },
     {
      "id": "d",
-     "md": "stay quiet and calm"
+     "md": "assume someone else will help"
     }
    ],
    "correct": "c",
@@ -14178,7 +14178,7 @@
     },
     {
      "id": "d",
-     "md": "the bystander effect"
+     "md": "deindividuation"
     }
    ],
    "correct": "a",
@@ -14274,15 +14274,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "groups make people lazy"
+     "md": "social loafing falls when faces are seen"
     },
     {
      "id": "b",
-     "md": "diffusion grows face-to-face"
+     "md": "diffusion of responsibility breaks when faces are seen"
     },
     {
      "id": "c",
-     "md": "helping falls in all groups"
+     "md": "pluralistic ignorance grows when faces are seen"
     },
     {
      "id": "d",
@@ -14330,15 +14330,15 @@
    "choices": [
     {
      "id": "a",
-     "md": "groups make people lazy"
+     "md": "social loafing falls when faces are seen"
     },
     {
      "id": "b",
-     "md": "diffusion grows face-to-face"
+     "md": "diffusion of responsibility breaks when faces are seen"
     },
     {
      "id": "c",
-     "md": "helping falls in all groups"
+     "md": "pluralistic ignorance grows when faces are seen"
     },
     {
      "id": "d",
@@ -15013,7 +15013,7 @@
    ],
    "ask": "Which cause of aggression does this study show?",
    "saccharine": {
-    "key": "Answer: d. Officers in a very warm room saw more aggression and drew guns more, the heat effect."
+    "key": "Answer: d. Officers in a very warm room saw more aggression and drew guns more, which points to hot weather."
    },
    "twin": null
   },
@@ -15069,7 +15069,7 @@
     }
    ],
    "saccharine": {
-    "key": "Answer: d. Guards in a very hot room saw more hostility and reached for weapons more, which is the heat effect."
+    "key": "Answer: d. Guards in a very hot room saw more hostility and reached for weapons more, which points to hot weather."
    }
   },
   {
