@@ -29,7 +29,7 @@
    The front door (DESIGN-v3 §1, Tony #2-#4): the front bank is the one "/" opens (serve.py's "last" for a new browser); serve.py FRONT
    is the one source, its payload says "front": the bar title (window.stemBank.front). Its bar says only that title, and Next plays the
    noob ramp (shuffle.mjs ramp) until "Shuffle" (the queue above). */
-import { listTree, glue, family, twinGate, redoPick, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON } from "../../pure_logic_modules/shuffle.mjs";
+import { listTree, glue, family, twinGate, redoPick, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON, NEAR } from "../../pure_logic_modules/shuffle.mjs";
 import { isBankId, bareBank } from "../../pure_logic_modules/codes.mjs";
 import { cardTitle } from "../../pure_logic_modules/titles.mjs";
 // == §bank-link ==
@@ -37,6 +37,16 @@ import { cardTitle } from "../../pure_logic_modules/titles.mjs";
 export function deepBank(search) {
   const s = String(new URLSearchParams(search).get("bank") || "").trim().toUpperCase();
   return isBankId(s) ? s : (bareBank(s) || {}).code || null;
+}
+/* the rest rule, measured on the whole deck: a code still inside its wait (a right first pick sets FAR,
+   shuffle.mjs: "a right first pick: this many others before it may come back"; a miss GAPS, a skip SKIP)
+   must not be served again yet. Lanes that pick from a subset (a ramp review, a topic pull) measure
+   their gaps on the subset, so §queue re-picks without the resting codes. capN = deck size - 1. */
+export function qResting(st, code, capN) {
+  const s = st && st.seen && st.seen[code];
+  if (!s || s.last == null || !s.n) return false;
+  const cap = Math.max(0, capN | 0), others = st.pos + 1 - s.last - 1;
+  return others < Math.max(Math.min(s.wait ?? 0, cap), Math.min(NEAR, cap));
 }
 const MAX = 60;
 const SPAM_MS = 2000;                                               // a pick faster than this is a guess (Fable fix 4)
@@ -513,7 +523,11 @@ function init() {
     else {
       const p0 = noob() ? ramp(st, [...live], tierOf, famOf) : qPick(st, [...live], topicOf, famOf);
       if (!p0) return null;
-      const p = redoPick(st, p0, deck(st), c => off() && off().get(c), cur);   // SCHEMA.md "Twins": a redo serves an unseen twin, never the same item verbatim
+      let p = redoPick(st, p0, deck(st), c => off() && off().get(c), cur);   // SCHEMA.md "Twins": a redo serves an unseen twin, never the same item verbatim
+      if (qResting(st, p.code, live.size - 1)) {   // a subset lane served a code still resting its wait: re-pick without the resting codes (all resting -> the pick stands)
+        const alt = [...live].filter(c => !qResting(st, c, live.size - 1));
+        if (alt.length) { const q0 = noob() ? ramp(st, alt, tierOf, famOf) : qPick(st, alt, topicOf, famOf); if (q0) p = redoPick(st, q0, alt, c => off() && off().get(c), cur); }
+      }
       code = p.code; redeem = p.redeem; from = p.from;
     }
     const sn = all().find(c => snack(c) && beforeOf(c) === code && !st.seen[c]);   // a snack goes once, before its real's first showing
@@ -530,7 +544,11 @@ function init() {
     const st = Q(), live = twinGate(list.filter(c => !snack(c) && !dead(c) && !(window.stemHidden && window.stemHidden(c))), c => off() && off().get(c), st.seen);
     const fresh = st.pos === 0 && !Object.keys(st.seen).length;
     const od = deadOpen(st, opener(list.filter(c => dead(c) && !(window.stemHidden && window.stemHidden(c)))));   // T28 P2: a fresh queue starts on a dead-easy
-    const p = od ? { code: od } : !live.length ? null : noob() ? ramp(st, live, tierOf, famOf) : fresh ? { code: live[0] } : qPick(st, live, topicOf, famOf);
+    let p = od ? { code: od } : !live.length ? null : noob() ? ramp(st, live, tierOf, famOf) : fresh ? { code: live[0] } : qPick(st, live, topicOf, famOf);
+    if (p && !od && qResting(st, p.code, live.length - 1)) {   // the same rest rule as upNext (§queue)
+      const alt = live.filter(c => !qResting(st, c, live.length - 1));
+      if (alt.length) p = noob() ? ramp(st, alt, tierOf, famOf) : qPick(st, alt, topicOf, famOf);
+    }
     return p ? [p.code, ...list.filter(c => c !== p.code)] : list;
   };
   /* the list (a jump index, not the queue): file order, Q1, Q2, ... as the bank JSON lists them (a second upload joins after the
