@@ -1271,7 +1271,8 @@ html:not(.side) { --cl-settle: 320ms; --cl-settle-ease: cubic-bezier(.05,.7,.1,1
    squircle; no rim (T3), no orange top line, no dim on the question */
 html:not(.side) .cl { --cl-edge: transparent; }   /* T3: no rim on the phone panel; the 1px transparent border keeps the layout. Desktop keeps its card */
 html:not(.side) .cl { position: fixed; z-index: 45; inset: var(--cl-top, 112px) 0 0; overflow: hidden; border: 1px solid var(--cl-edge); border-bottom: 0; border-radius: 10px 10px 0 0; }
-html:not(.side) .cl.cl-live { inset: 0 0 auto 0; height: var(--cl-h, 100dvh); will-change: transform; }   /* the one phone sheet (v1): a once-frozen, full-height sheet moved by transform only; --cl-top no longer sets the inset */
+html:not(.side) #cluck.cl.cl-live { inset: 0 0 auto 0; height: var(--cl-h, 100dvh); will-change: transform; }
+html:not(.side) #cluck.cl.cl-live:not(.cl-flat) { --shadow-skirt: 0 var(--cl-h, 100dvh) 0 0 var(--sheet); /* the phone sheet's ground below a stale frozen height; #842 — declared here, not :root, so var(--cl-h) resolves on the sheet */ box-shadow: var(--shadow-skirt); }   /* the one phone sheet (v1): a once-frozen, full-height sheet moved by transform only; --cl-top no longer sets the inset. Overflow stays hidden (the phone rule above), so .cl::before (the ember) is cut to the rounded corners again; the SLICE H skirt is this box-shadow copy one box-height below the box — an element's own shadow is not clipped by its own overflow, so a stale frozen height never shows the page below it. :not(.cl-flat) keeps the skirt off the moving sheet, so it is present only at rest. */
 html.cl-open body { overflow: hidden; }
 .cl-dim { display: none; }
 /* blur gate (20261013-T40, fx.js): a .glass surface blurs only on html.fx-blur, and minimally (Tony: "blur minimally").
