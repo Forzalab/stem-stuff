@@ -689,6 +689,11 @@ function clDrag(el) {
   let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
   const ft = el.querySelector(".cl-ft");
   const ftY = at => -Math.min(at, peek);   // the footer's lift: on the screen bottom down to the dock
+  /* SLICE H: the frozen live height follows the VIEWPORT, not a stale innerHeight. vh and --cl-h share one source
+     (fitLive); peek stays clTop's px. A resize while not resting is remembered dirty and applied at the next rest
+     (atRest), never dropped */
+  let fitDirty = false;
+  const fitLive = () => { vh = Math.round(visualViewport?.height ?? innerHeight); fitDirty = false; el.style.setProperty("--cl-h", vh + "px"); };
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
   const flatRest = () => {   // glass back one paint after rest (main's default): cl-flat is only for motion
     cancelAnimationFrame(flatFrame);
@@ -697,12 +702,9 @@ function clDrag(el) {
       if (resting() && !p && !t && !drag) el.classList.remove("cl-flat");
     });
   };
-  addEventListener("resize", () => {
-    if (phone() && cl.open && resting()) {   // the frozen height only follows the window at rest
-      vh = innerHeight;
-      el.style.setProperty("--cl-h", vh + "px");
-    }
-  });
+  const onResize = () => { if (phone() && cl.open) { if (resting()) fitLive(); else fitDirty = true; } };   // at rest: refit now; rising/dragging/settling: apply at the next rest
+  addEventListener("resize", onResize);
+  visualViewport?.addEventListener("resize", onResize);   // the keyboard moves the visual viewport (often without a timely window resize)
 
   const paint = () => { el.style.transform = `translateY(${pos}px)`; ft.style.transform = `translateY(${ftY(pos)}px)`; };   // two compositor-only writes per frame: the sheet and its ask bar
   const state = () => {
@@ -719,6 +721,7 @@ function clDrag(el) {
     paint();   // --cl-top stays the dock's source; the live inset ignores it
   };
   const atRest = () => {
+    if (fitDirty) fitLive();   // a resize dropped mid-rise/mid-drag lands here, at the rest it was waiting for
     ft.style.transform = `translateY(${ftY(pos)}px)`;   // same formula as paint: the bar sits on the screen bottom down to the dock
     bd.style.setProperty("--fl", Math.min(pos, peek) + "px");   // the body inset is written only at rest: a drag stays compositor-only (the fade may sit off for the length of the move)
     appearance(pos);
@@ -774,6 +777,7 @@ function clDrag(el) {
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     el.classList.remove("cl-live", "cl-flat");
+    fitDirty = false;   // the live classes are gone: no deferred fit lands until the next sheetIn refits
     el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
     ft.style.removeProperty("transform");
     bd.style.removeProperty("--fl"); el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
@@ -783,8 +787,7 @@ function clDrag(el) {
     if (!phone()) return;
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat", "cl-live");   // frozen height; the footer is pinned by paint
-    vh = innerHeight;
-    el.style.setProperty("--cl-h", vh + "px");
+    fitLive();
     peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
     pos = vh;
     ft.style.transform = `translateY(${ftY(peek)}px)`;   // it is part of the sheet below the dock: it rises with the box
@@ -909,8 +912,7 @@ function clDrag(el) {
       clTop();
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       el.classList.add("cl-live", "cl-flat");
-      vh = innerHeight;
-      el.style.setProperty("--cl-h", vh + "px");
+      fitLive();
       paint(); atRest();
     }
   });
@@ -1153,7 +1155,7 @@ function clAsk(build) {
   if (build || !ft.querySelector(".ask")) {
     ft.innerHTML = `<form class="ask${ag ? " ag" : ""}">${ag ? ag.html() : ""}<label class="ff"><span class="sr-only">Ask Cluck about a step</span><textarea rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Ask Cluck about a step"></textarea></label><span class="left"></span><button type="submit" class="send" aria-label="Send">${ag ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : icon("i-send")}</button></form>`;
     const f = ft.querySelector(".ask"), inp = f.querySelector("textarea");   // inp: the typed fields' Enter (STYLE.md §5 list), no new shortcut
-    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { const from = ag?.textRect(inp); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });
+    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });
     inp.addEventListener("keydown", e => {                                  // Enter sends (as the old one-line field did); Shift+Enter is a new line; never mid-IME
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       e.preventDefault(); if (!f.querySelector(".send").disabled) f.requestSubmit();
@@ -1345,7 +1347,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   } else { w.chat.push({ role: "assistant", content: slotsResolve(text) }); say(speakable(stripFigs(text))); }
   clAsk();
   re.scrollIntoView({ block: "nearest" });
-  if (!w.out) cl.el.querySelector(".ask textarea")?.focus();
+  if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 
 

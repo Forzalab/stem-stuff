@@ -9,6 +9,8 @@
 //   guard     phone sugar (393): no starters, no box on load
 //   genmiss   every width, matched / generic / freeform miss, tries left or out of tries (MC + freeform): the tray's Ask Cluck is the one Cluck entry;
 //             no peek, no "okay, but how?"; out of tries, no "Try again" anywhere
+//   focus     ask field: a phone tap draws no orange ring (Tab does), and a finished /chat reply refocuses
+//             the field on desktop only (phone: the keyboard must stay closed)
 // CV_W=1280,721 (desk) or 393 (phone); default all. run-all splits them: cluck-v2@desk, cluck-v2@phone. Own serve.py + a stub OpenRouter. No page.clock jumps (nothing here waits on time).
 //   node tests/cluck-v2.pw.mjs <port> [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -69,10 +71,10 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function open(w, hash = "#BANK_CVT") {
+async function open(w, hash = "#BANK_CVT", v7 = false) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
+  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); if (v) localStorage.setItem("stem-ui", "v7"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
@@ -262,6 +264,60 @@ for (const w of W) for (const [kind, miss] of [["matched", wrong], ["generic", g
     await page.context().close();
   });
 }
+// ask-field focus (TQ-FAE85A/TQ-50B051): the /chat mock is serve.py + the stub above.
+const askSel = "#cluck .ask textarea", formSel = "#cluck .ask.ag";
+const chatDone = page => page.waitForFunction(() => {
+  const f = document.querySelector("#cluck .ask.ag"), send = f?.querySelector(".send"), ta = f?.querySelector("textarea");
+  return /Egg-cellent/.test(document.querySelector("#cluck .cl-thread")?.innerText || "") && !document.querySelector("#cluck")?.classList.contains("wbusy") && send && !send.disabled && ta && !ta.disabled;
+}, null, { timeout: 10000 });
+const pw_ = W.find(w => w < 720);
+if (pw_) await step(`@phone ${pw_}: tap focus draws no orange ring, Tab does, and a finished reply does not refocus the field`, async () => {
+  const page = await open(pw_, "#BANK_CVT", true);
+  await toNum(page); await num(page, "7");
+  await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000 });
+  await page.evaluate(() => window.stemClOpen("explain", null));
+  await page.waitForFunction(sel => { const f = document.querySelector("#cluck .ask.ag"), ta = document.querySelector(sel); return f && ta && !ta.disabled && ta.getClientRects().length && !f.classList.contains("locked") && !f.classList.contains("opening") && !f.classList.contains("sweep"); }, askSel, { timeout: 12000 });
+  await page.tap(askSel);
+  await page.waitForFunction(sel => document.activeElement?.matches?.(sel), askSel, { timeout: 3000 });
+  const tapOutline = await page.evaluate(sel => getComputedStyle(document.querySelector(sel)).outlineStyle, formSel);
+  assert.equal(tapOutline, "none", "tap focus must not draw the orange ring: " + tapOutline);
+  const prev = await page.evaluate(sel => {
+    const ta = document.querySelector(sel);
+    const els = [...document.querySelectorAll("#cluck button:not([disabled]), #cluck textarea:not([disabled]), #cluck a[href], #cluck [tabindex]")]
+      .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none" && !e.closest("[inert]") && e.tabIndex >= 0);
+    const p = els[els.indexOf(ta) - 1];
+    if (!p) return "";
+    p.focus({ preventScroll: true });
+    return p.className || p.tagName;
+  }, askSel);
+  assert.ok(prev, "no previous focusable control to Tab from");
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(sel => document.activeElement?.matches?.(sel), askSel, { timeout: 3000 });
+  const kbOutline = await page.evaluate(sel => getComputedStyle(document.querySelector(sel)).outlineStyle, formSel);
+  assert.equal(kbOutline, "solid", "Tab focus must draw the orange ring: " + kbOutline + " (prev=" + prev + ")");
+  await page.keyboard.type("why?");
+  await page.keyboard.press("Enter");
+  await chatDone(page);
+  assert.equal(page.chats.length, 1, "one /chat call");
+  const focused = await page.evaluate(sel => document.activeElement?.matches?.(sel), askSel);
+  assert.equal(focused, false, "phone: the field refocused after the reply (the keyboard would pop back up)");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+const dw_ = W.find(w => w >= 720);
+if (dw_) await step(`@desk ${dw_}: a finished reply refocuses the ask field (desktop keeps today's behaviour)`, async () => {
+  const page = await open(dw_, "#BANK_CVT", true);
+  await toNum(page); await num(page, "7"); await streamed(page);
+  await page.waitForFunction(sel => { const f = document.querySelector("#cluck .ask.ag"), ta = document.querySelector(sel); return f && ta && !ta.disabled && !f.classList.contains("locked") && !f.classList.contains("opening") && !f.classList.contains("sweep"); }, askSel, { timeout: 12000 });
+  await page.click(askSel);
+  await page.keyboard.type("why?");
+  await page.keyboard.press("Enter");
+  await chatDone(page);
+  await page.waitForFunction(sel => document.activeElement?.matches?.(sel), askSel, { timeout: 3000 });
+  assert.equal(page.chats.length, 1, "one /chat call");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);

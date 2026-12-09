@@ -303,6 +303,9 @@ function mount(form, sc, locked) {
     ST.set(form, s); sc._ag = s;
     form.classList.toggle('locked', s.locked);
     form.querySelector('.g-lock').setAttribute('aria-hidden', String(!s.locked));
+    form.addEventListener('pointerdown', () => form.classList.add('ag-ptr'));   // pointer focus: no orange ring (ask-glass.css); Tab anywhere clears it, so keyboard focus rings again
+    const onTab = e => { if (!form.isConnected) D.removeEventListener('keydown', onTab); else if (e.key === 'Tab') form.classList.remove('ag-ptr'); };
+    D.addEventListener('keydown', onTab);
     attach(sc);
     if (g.ResizeObserver) { s.ro = new ResizeObserver(() => { clearTimeout(s.rt); s.rt = setTimeout(() => size(s), 150); }); s.ro.observe(form); s.ro.observe(sc); }
     if (s.cl) { s.mo = new MutationObserver(() => later(s, true)); s.mo.observe(s.cl, { attributes: true, attributeFilter: ['class', 'data-state'] }); }
