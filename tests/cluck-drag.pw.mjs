@@ -102,7 +102,10 @@ async function drag(page, offsets, { fling = false } = {}) {
     if (!fling) { await painted(page); snaps.push(await geo(page)); }
   }
   if (fling) await page.evaluate(() => new Promise(r => requestAnimationFrame(r)));
-  else await page.waitForTimeout(120);   // a slow release: a sample older than 80 ms is not a fling
+  else {
+    await page.evaluate(() => { window.__lastMoveAt = performance.now(); });   // the last pointermove has been dispatched: the app's t1 is at or before this
+    await page.waitForFunction(() => performance.now() - window.__lastMoveAt > 80);   // cluck.js §sheet end(): a sample older than 80 ms reads v = 0
+  }
   const n = await page.evaluate(() => (window.__ct || []).length);
   await page.evaluate(() => {
     document.addEventListener("pointerup", () => queueMicrotask(() => {
