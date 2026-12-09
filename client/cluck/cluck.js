@@ -626,6 +626,7 @@ function wishPaint(skipPhoneLayout = false) {
    (NO-CLOSE, Tony Nov 30). Focus goes back to its opener when it closes. */
 const CHAT_TURNS = 5;                                                       // serve.py CHAT_TURNS: the server keeps the same count
 let cl = null;   // { el, tab, open, from }
+let clDimT = 0;  // the phone dim's fade-out timer (T2: it is hidden after the transition, never before)
 function clEl() {
   if (cl) return cl.el;
   const el = document.createElement("aside");
@@ -641,7 +642,7 @@ function clEl() {
     if (!cl.fold && S && S.orig && !S.orig.open && S.orig.lvl === 3) bridge.origPeeked();   // folded away after a solve: looking again is a peek
     cl.fold = !cl.fold; clTab(cl.fold ? "steps" : cl.tab, false);
   });
-  cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it (no dim colour: the question stays bright)
+  cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it; its opacity fades with the settle (app.css)
   document.body.append(cl.dim);
   clDrag(el);
   const bd = el.querySelector(".cl-bd"), ro = new ResizeObserver(clMore);   // the scroll-down hint follows the scroll, the sheet's size and the text as it types in
@@ -690,6 +691,7 @@ function clFlushOpen() {
   f();
 }
 const SHEET_DRAG_PX = 3;
+const SHEET_SETTLE_MS = 320, SHEET_EASE = "cubic-bezier(.05,.7,.1,1)";   // the sheet's rise (sheetIn) + the phone dim / corner CSS transitions (app.css --cl-settle / --cl-settle-ease)
 
 /* v1 (the one phone sheet): the real sheet moves by transform while dragging, the ask bar stays pinned to the
    screen bottom, and a body swipe that starts on the reply rises to full and then scrolls the body. Handle capture;
@@ -723,10 +725,15 @@ function clDrag(el) {
     el.dataset.state = full ? "full" : "peek";
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
   };
-  const appearance = at => {
+  /* T2/T5: the stop the settle is heading to, written once when it starts; app.css fades the phone dim's
+     opacity and rounds the sheet's corners toward them while the spring runs (no per-frame writes) */
+  const targets = at => {
     el.style.setProperty("--rr", radiusAt(at, peek, 30) + "px");
-    el.style.setProperty("--pp", progress(at, peek));
     cl.dim.style.setProperty("--da", dimAt(at, peek, vh));
+  };
+  const appearance = at => {
+    targets(at);
+    el.style.setProperty("--pp", progress(at, peek));
   };
   const layout = to => {
     pos = to; full = to === 0;
@@ -750,6 +757,7 @@ function clDrag(el) {
     cancelAnimationFrame(flatFrame); flatFrame = 0;   // a pending glass restore must not land mid-move
     el.classList.add("cl-flat");   // glass off only while the sheet moves
     el.dataset.state = "moving";
+    targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
     if (bridge.reduceMQ.matches) { settle(to); return; }
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
@@ -815,8 +823,8 @@ function clDrag(el) {
     };
     if (bridge.reduceMQ.matches) { finish(); return; }
     rise = el.animate([{ transform: `translateY(${vh}px)` }, { transform: `translateY(${peek}px)` }],
-      { duration: 320, easing: "cubic-bezier(.05,.7,.1,1)" });
-    dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: 200 });
+      { duration: SHEET_SETTLE_MS, easing: SHEET_EASE });
+    dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: SHEET_SETTLE_MS, easing: SHEET_EASE });
     finishRise = finish;
     rise.onfinish = finish;
   };
@@ -946,6 +954,7 @@ function clPlace() {                                                        // s
   document.documentElement.classList.toggle("cl-open", cl.open && !bridge.sideMQ.matches);
 }
 function clOpen(tab, from, auto) {                                        // auto (the desktop default, Tony Oct 5): no focus, no scroll
+  clearTimeout(clDimT); clDimT = 0; document.documentElement.classList.remove("cl-closing");   // T2: a reopen during the dim's fade cancels it
   window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
   clEl(); if (!cl.open) cl.y = scrollY;
   cl.sheetReset();
@@ -994,7 +1003,18 @@ function clClose(force) {                                                  // fo
   rpUnmount(); if (!force) cluckToast();                                   // the brown repair box goes with the sheet; the first time ever, a note says where Cluck went
   window.stemT?.("cluck_dwell");   // telemetry: ms + scrolled_pct are measured in telemetry.js
   const back = !cl.auto || cl.el.contains(document.activeElement);         // focus goes back to the opener, but an auto-open never pulls it
-  cl.open = false; cl.wantAsk = false; cl.el.hidden = true; cl.sheetReset?.();
+  /* T2: fade the phone dim out before it is hidden. A sheetOut close wrote --da:0 when its settle began, so
+     it is already invisible here; a direct close starts the fade now and html.cl-closing keeps the dim on
+     screen until it ends. Reduced motion and programmatic (force) closes stay instant. */
+  const dimOut = !force && !bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.dim && parseFloat(getComputedStyle(cl.dim).opacity) > 0.001;
+  cl.open = false; cl.wantAsk = false; cl.sheetReset?.();
+  if (dimOut) {   // before the next style flush: the fade runs from the dim's current value to 0
+    cl.dim.style.setProperty("--da", "0");
+    document.documentElement.classList.add("cl-closing");
+    clearTimeout(clDimT);
+    clDimT = setTimeout(() => { clDimT = 0; document.documentElement.classList.remove("cl-closing"); }, SHEET_SETTLE_MS);
+  }
+  cl.el.hidden = true;
   clTab(cl.tab, false); clPlace(); bridge.padRule();
   bridge.layoutFreeze();
   dispatchEvent(new CustomEvent("stem:layers"));
@@ -1168,7 +1188,7 @@ function clAsk(build) {
   if (build || !ft.querySelector(".ask")) {
     ft.innerHTML = `<form class="ask${ag ? " ag" : ""}">${ag ? ag.html() : ""}<label class="ff"><span class="sr-only">Ask Cluck about a step</span><textarea rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Ask Cluck about a step"></textarea></label><span class="left"></span><button type="submit" class="send" aria-label="Send">${ag ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : icon("i-send")}</button></form>`;
     const f = ft.querySelector(".ask"), inp = f.querySelector("textarea");   // inp: the typed fields' Enter (STYLE.md §5 list), no new shortcut
-    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });
+    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { cl.wantAsk = false; const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });   // SLICE M: an accepted submit consumes wantAsk, so clSend's clAsk() cannot re-focus the field after the send
     inp.addEventListener("keydown", e => {                                  // Enter sends (as the old one-line field did); Shift+Enter is a new line; never mid-IME
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       e.preventDefault(); if (!f.querySelector(".send").disabled) f.requestSubmit();
@@ -1317,13 +1337,28 @@ async function clSend(msg, o = {}) {                                      // o.s
   th.append(me, box);
   w.chat.push({ role: "user", content: msg }); w.busy = true; if (o.starter) w.free = 1; clAsk();
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
-  re.scrollIntoView({ block: "nearest" });
-  if (o.from) window.stemAskGlass?.flip(o.from, me.lastChild);                      // v7: the typed text's box (or the chip) flies to the new bubble
+  /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
+  const scrollReply = () => {
+    const sc = clScrollTarget() || cl.el.querySelector(".cl-bd"); if (!sc) return;
+    const r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
+    if (r.bottom > c.bottom) sc.scrollTop += r.bottom - c.bottom;
+    else if (r.top < c.top) sc.scrollTop += r.top - c.top;
+  };
+  scrollReply();
+  /* SLICE M: .sending hides the placeholder while the clone flies; the thinking row waits for flip()'s promise
+     (the Stages host answers null until then; the fetch below is NOT delayed). */
+  const form = cl.el.querySelector(".ask");
+  let landed = !o.from, stg;
+  if (o.from) {
+    form?.classList.add("sending");
+    let flight; try { flight = window.stemAskGlass?.flip(o.from, me.lastChild); } catch (e) { flight = null; }
+    Promise.resolve(flight).catch(() => { /* the flight promise settles either way */ }).then(() => { landed = true; form?.classList.remove("sending"); stg?.paint(); });
+  }
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
   const ty = { text: "", pos: 0, shown: 0, done: false }, typed = wishType(re, ty);   // the reply is typed word by word as it comes, not drawn per chunk
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
-  const sp = { buf: "" }, stg = Stages.make({ host: () => { if (!box.isConnected) return null; let h = box.querySelector(":scope > .stg"); if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); re.before(h); } return h; } });   // the same thinking line as an /explain reply (stages.js), the free starter chip included
+  const sp = { buf: "" }; stg = Stages.make({ host: () => { if (!landed || !box.isConnected) return null; let h = box.querySelector(":scope > .stg"); if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); re.before(h); } return h; } });   // SLICE M: null host until the bubble has landed, so no .stg paints during the flight; the same thinking line as an /explain reply (stages.js), the free starter chip included
   let sErr = null;
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)
@@ -1359,7 +1394,7 @@ async function clSend(msg, o = {}) {                                      // o.s
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : "Oops, didn't load. Ask again?") + incHTML(inc);
   } else { w.chat.push({ role: "assistant", content: slotsResolve(text) }); say(speakable(stripFigs(text))); }
   clAsk();
-  re.scrollIntoView({ block: "nearest" });
+  scrollReply();
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 

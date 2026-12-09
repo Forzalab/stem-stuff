@@ -16,7 +16,7 @@
    The short toast (W133, todo 133: the twist toast): bar: false = no progress bar (a line, not a count); action: { label, run } = one
    outlined .btn under the words (never .btn-go), a tap runs it and closes the toast; clear = a selector of boxes it must never lie on
    although they take no tap (the twist toast: the answer area #q, the ladder in it, Next); onshow() = called once it is on screen.
-   A float toast yields at once (the X's close): a pointerdown in a `clear` box, or a page scroll over 8 px since it showed. */
+   A float toast yields at once (the X's close): a pointerdown in a `clear` box, or a page scroll over 48 px since it showed. */
 (function (g) {
   'use strict';
   var d = g.document, el = null, q = [], cur = null, timer = 0, left = 0, since = 0, raf = 0, wait = 0, nEl = null;
@@ -69,7 +69,16 @@
     }
     return out;
   }
+  /* the open code-suggestion list (#codeSug, the code bar's dropdown): its li take no live-control selector, so place() would
+     lay over it and eat the tap. Every toast avoids it like a `clear` box. */
+  var sugHit = function (x, y, w, h) {
+    var s = d.getElementById('codeSug');
+    if (!s || s.hidden) return false;
+    var r = s.getBoundingClientRect();
+    return !(r.width < 2 || r.height < 2 || r.right <= x || r.left >= x + w || r.bottom <= y || r.top >= y + h);
+  };
   var covers = function (x, y, w, h) {
+    if (sugHit(x, y, w, h)) return true;
     if (hits(x, y, w, h).length) return true;
     var cs = cur && cur.clear && !(cur.dock && desk()) ? d.querySelectorAll(cur.clear) : [];   // a docked toast on the desktop foot lies below the column: no clear needed
     for (var i = 0; i < cs.length; i++) {                                // `clear`: never on these boxes, tap or no tap (W133)
@@ -83,9 +92,9 @@
      (844x390) is side too but has no foot to spare, so it stays a phone here */
   var desk = function () { var vv = g.visualViewport; return d.documentElement.classList.contains('side') && (vv ? vv.height : innerHeight) >= 500; };
   /* PHONE-TOAST-FLOAT: a float toast is the one that may lie over the answer tiles, so it yields on the student's own gesture:
-     a pointerdown in one of its `clear` boxes (capture only: the tap still reaches the tile) or a page scroll over 8 px since it showed.
+     a pointerdown in one of its `clear` boxes (capture only: the tap still reaches the tile) or a page scroll over 48 px since it showed (48, not 8: a small finger jiggle on a phone must not close it; the first 600 ms absorb the app's own verdict scroll).
      The listeners live only while that toast is up (fltSync from place(), fltOff from hide()/done()): no leak across toasts. */
-  var fltOn = false, fltY = 0;
+  var fltOn = false, fltY = 0, fltAt = 0;
   function fltTap(e) {
     if (!cur || !el || el.dataset.side !== 'float' || !cur.clear) return;
     var cs = d.querySelectorAll(cur.clear);
@@ -94,13 +103,15 @@
   function fltScroll() {
     if (!cur || !el || el.dataset.side !== 'float') { fltOff(); return; }
     if (cur.kind === 'curfew') return;                                  // S2: it never auto-hides while the wait runs
-    if (Math.abs((g.scrollY || g.pageYOffset || 0) - fltY) > 8) hide(false, 'dismissed');
+    var y = g.scrollY || g.pageYOffset || 0;
+    if (Date.now() - fltAt < 600 && el.dataset.done !== '1') { fltY = y; return; }  // settle grace: the app's own verdict scroll beside the shake (hintFold smooth scroll, layoutFreeze restore) lands in the first 600ms while the count still runs — absorb it into the baseline; once the count lands (or 600ms passes) the student's scroll yields at 48px
+    if (Math.abs(y - fltY) > 48) hide(false, 'dismissed'); // 48px scroll-out (was 8px): phone finger jiggle is not a dismissal
   }
   function fltOff() { if (!fltOn) return; fltOn = false; d.removeEventListener('pointerdown', fltTap, true); g.removeEventListener('scroll', fltScroll); }
   function fltSync() {
     if (!cur || !el || el.dataset.side !== 'float') { fltOff(); return; }
     if (fltOn) return;
-    fltOn = true; fltY = g.scrollY || g.pageYOffset || 0;
+    fltOn = true; fltY = g.scrollY || g.pageYOffset || 0; fltAt = Date.now(); // grace clock starts when the float arms
     d.addEventListener('pointerdown', fltTap, true);
     g.addEventListener('scroll', fltScroll, { passive: true });
   }
@@ -126,13 +137,41 @@
     for (var i = 0; i < sides.length; i++) {
       var y = Math.round(sides[i] === 'foot' ? foot - gut - h : sides[i] === 'lift' ? foot - gut - 48 - h : b.bottom + 12);   // lift: above the corner links (privacy, 44px) at the foot
       if (sides[i] === 'float') y = Math.round(foot - 12 - h);          // fixed over the answer tiles (z 50, its X works), under the top bar; no live-control rule: it is the one exception
-      if (y < barB + 8 || (sides[i] !== 'float' && (y + h > bottom || covers(x, y, w, h)))) continue;
+      if (y < barB + 8 || (sides[i] !== 'float' && (y + h > bottom || covers(x, y, w, h))) || (sides[i] === 'float' && sugHit(x, y, w, h))) continue; // float skips covers() but never the open suggestion list
       el.style.left = x + 'px'; el.style.top = y + 'px';               // whole px: the words stay on the pixel grid
       el.dataset.side = sides[i];
       fltSync();                                                       // PHONE-TOAST-FLOAT: only the float listens for its yield
       return true;
     }
     return false;
+  }
+  /* onClear(): the toast's own rect lies on one of its `clear` boxes (the float side is the one exception, as in place()).
+     A toast is never drawn on a clear box, so this bypasses the debounce below. */
+  function onClear() {
+    if (!cur || !el || el.dataset.side === 'float') return false; // float: lying over the tiles is its exception (the observer below still re-places it off the suggestion list)
+    var r = el.getBoundingClientRect();
+    if (sugHit(r.left, r.top, r.width, r.height)) return true;    // on the open suggestion list: at once, for every toast
+    if (!cur.clear || (cur.dock && desk())) return false;
+    var cs = d.querySelectorAll(cur.clear);
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i].getBoundingClientRect();
+      if (c.width < 1 || c.height < 1 || c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.bottom) continue;
+      return true;
+    }
+    return false;
+  }
+  /* noRoom(): the follow tick's death test (the clear-box observer below keeps its own instant test). yields() (Cluck/lock-help
+     really owns the moment) hides at once, and so does onClear(); otherwise a missing place must fail 250 ms straight first:
+     at verdict/shake time the layout churns for a few frames (the Cluck button's FLIP/hop sweep, wishPaint) and place() can
+     transiently see no side, which used to kill the toast at ~120 ms beside the shake. A control really under it still hides
+     it, ~250 ms later. */
+  var failAt = 0;
+  function noRoom() {
+    if (yields()) { failAt = 0; return true; }
+    if (place()) { failAt = 0; return false; }
+    if (onClear()) return true;
+    if (!failAt) failAt = Date.now();
+    return Date.now() - failAt >= 250;
   }
   /* the curfew obeys the overlap rule too (REVEAL-TRAY: the hint card lands after a miss): a side with room, else hidden until
      one appears. Never dismissed: the wait keeps running, and the next tick / reflow shows it again. */
@@ -207,15 +246,16 @@
     var follow = setInterval(function () {                               // the question may still be laying out under it
       if (cur !== o) { clearInterval(follow); if (mo) mo.disconnect(); return; }
       if (o.kind === 'curfew') { curfewFit(); return; }                  // S2: never auto-hides while the wait runs
-      if (!place() || yields()) hide(true);                              // scrolled out of its room, a control came under it, the duck rose or Cluck opened: gone at once (no exit motion beside the answer's: one blink)
+      if (noRoom()) hide(true);                                          // scrolled out of its room, a control came under it, the duck rose or Cluck opened: quiet (one blink), but a missing place must fail 250 ms straight (shake-time churn is transient)
     }, 120);
     /* a `clear` box that fills while it shows (the hint card landing after a miss, REVEAL-TRAY Nov 3): re-placed before that frame paints, not at
-       the next tick, so it is never drawn on it */
-    if (o.clear && g.MutationObserver) {
-      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (!place() || yields()) hide(true); });
-      d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
+       the next tick, so it is never drawn on it. The open suggestion list (#codeSug) is observed the same way for every toast. */
+    if ((o.clear || d.getElementById('codeSug')) && g.MutationObserver) {
+      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (!place() || yields()) hide(true); }); // a clear box / the suggestion list changed: re-place or hide at once, before paint (never drawn on it; the 250 ms debounce would leave it there)
+      if (o.clear) d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
+      var sug = d.getElementById('codeSug'); if (sug) mo.observe(sug, { childList: true, subtree: true, characterData: true, attributes: true }); // the list opening under the toast re-places it off the list before the tap can land on the toast
     }
-    if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(150, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives 150 ms per character (Tony, Nov 16) of its words (title + sub); the drain bar reads the same --life
+    if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(2500, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives max(2500ms, 150ms/character) (was max(150,...), too fast to read) of its words (title + sub); the drain bar reads the same --life
     else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }
@@ -270,13 +310,13 @@
   }
   /* o.cls (calc toast, ui-v7): adds a scoped class stoast-c-<cls> (reset each toast) so a feature can style its own toast without editing toast.css. */
   function clsPut(o) { el.className = el.className.replace(/\s*stoast-c-\S+/g, '') + (o.cls ? ' stoast-c-' + o.cls : ''); }
-  function done() { if (!el) return; fltOff(); el.classList.remove('on', 'out', 'stoast-pulse'); cur = null; actionPut({}); next(); }
+  function done() { if (!el) return; fltOff(); failAt = 0; el.classList.remove('on', 'out', 'stoast-pulse'); cur = null; actionPut({}); next(); } // failAt reset: the next toast gets its own 250 ms no-place window
   function hide(quiet, why) {
     clearTimeout(timer); left = 0;
     fltOff();
     if (!cur || !el) return;
     if (cur.onend && why) { var oe = cur.onend; cur.onend = null; try { oe(why); } catch (e) { /* the caller's */ } }   // onend('dismissed' | 'expired'), once
-    if (quiet || busy() || reduced() || !el.classList.contains('on')) { done(); return; }
+    if (quiet || busy() || !el.classList.contains('on')) { done(); return; } // reduced motion still plays (toast.css fade-only .out, animationend -> done); quiet (one-blink/no-room) and busy (FX moving) stay instant
     el.classList.add('out');
   }
   function show(o) { if (!o || !o.text) return; q.push(o); next(); }
