@@ -1272,7 +1272,7 @@ html:not(.side) .cl { --cl-edge: var(--ai-line); }   /* the rim: Cluck's warm or
 html:not(.side) .cl { position: fixed; z-index: 45; inset: var(--cl-top, 112px) 0 0; overflow: hidden; border: 1px solid var(--cl-edge); border-bottom: 0; border-radius: 10px 10px 0 0; }
 html:not(.side) .cl.cl-live { inset: 0 0 auto 0; height: var(--cl-h, 100dvh); will-change: transform; }   /* KILL TEST ?sheet=live: a once-frozen, full-height sheet moved by transform only; --cl-top no longer sets the inset */
 html:not(.side) .cl.cl-live.cl-live-drag .cl-ft { visibility: hidden; }   /* the footer sits at the box's bottom (off screen); it returns once at rest */
-.cl-sheet-badge { position: fixed; z-index: 60; top: 4px; left: 4px; white-space: nowrap; pointer-events: none; padding: 2px 6px; border-radius: 4px; background: rgb(0 0 0 / .7); color: #fff; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }   /* each drag's frame gaps (?sheet=v1..v5|live), written once at rest */
+.cl-sheet-badge { position: fixed; z-index: 60; top: 4px; left: 4px; white-space: nowrap; pointer-events: none; padding: 2px 6px; border-radius: 4px; background: var(--scrim); color: var(--ink); opacity: .8; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }   /* each drag's frame gaps (?sheet=v1..v5|live), written once at rest */
 html.cl-open body { overflow: hidden; }
 .cl-dim { display: none; }
 /* blur gate (20261013-T40, fx.js): a .glass surface blurs only on html.fx-blur, and minimally (Tony: "blur minimally").
@@ -1314,6 +1314,20 @@ html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-r
 html.side .cl-grab { display: none; }
 html:not(.side) .cl[data-state="dragging"] { user-select: none; -webkit-user-select: none; }
 html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grabbing; }
+/* KILL TEST ?sheet=scroll: the real sheet is a flow child of a native scroll container, and CSS scroll snap does the whole
+   motion. scrollTop 0 = page, clientHeight - --cl-top = dock, clientHeight = full. No transform/filter/will-change in the
+   scroller or the sheet: the browser owns the scroll layer and no JS positions the sheet. */
+html:not(.side) .cl-scroller { position: fixed; inset: 0; z-index: 45; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+html:not(.side) .cl-scroller[hidden] { display: none; }
+html:not(.side) .cl-scroller::-webkit-scrollbar { display: none; }
+html:not(.side) .cl-sp { height: 100%; scroll-snap-align: start; }
+html:not(.side) .cl-snap-dock { position: absolute; left: 0; top: calc(100% - var(--cl-top, 112px)); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
+html:not(.side) .cl.cl-scrollmode { position: relative; inset: auto; height: 100%; flex: none; overflow: clip; scroll-snap-align: start; transform: none; will-change: auto; filter: none; }
+html:not(.side) .cl.cl-scrollmode .cl-ft { position: sticky; bottom: 0; }   /* the footer stays at the screen's bottom while the sheet slides under it */
+html:not(.side) .cl.cl-scrollmode :is(.cl-grab, .cl-bar) { touch-action: pan-y; }   /* the handle and header must not block native scroll */
+html:not(.side) .cl.cl-scrollmode .cl-bar { cursor: default; }
+html:not(.side) .cl.cl-scrollmode .cl-bd { overflow-y: hidden; overscroll-behavior: auto; }   /* at the dock an upward finger scrolls the wrapper (expands the sheet) */
+html:not(.side) .cl.cl-scrollmode[data-state="full"] .cl-bd { overflow-y: auto; overscroll-behavior: auto; }   /* at full the body scrolls, then chains down to the wrapper */
 /* header H3a (Tony, Oct 13): 48px duck avatar, a solid green dot cut out of it by a 4px gap ring, the PEACH name at 21px, TUTOR, the X in a 10px squircle */
 .cl-bar { flex: none; display: flex; align-items: center; gap: var(--s3); width: auto; min-height: 68px; padding: var(--s2) var(--s2) var(--s2) var(--cl-in); }
 .cl-avw { position: relative; flex: none; width: 48px; height: 48px; }
