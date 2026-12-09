@@ -619,6 +619,7 @@ function wishPaint(skipPhoneLayout = false) {
    (NO-CLOSE, Tony Nov 30). Focus goes back to its opener when it closes. */
 const CHAT_TURNS = 5;                                                       // serve.py CHAT_TURNS: the server keeps the same count
 let cl = null;   // { el, tab, open, from }
+let clDimT = 0;  // the phone dim's fade-out timer (T2: it is hidden after the transition, never before)
 function clEl() {
   if (cl) return cl.el;
   const el = document.createElement("aside");
@@ -634,7 +635,7 @@ function clEl() {
     if (!cl.fold && S && S.orig && !S.orig.open && S.orig.lvl === 3) bridge.origPeeked();   // folded away after a solve: looking again is a peek
     cl.fold = !cl.fold; clTab(cl.fold ? "steps" : cl.tab, false);
   });
-  cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it (no dim colour: the question stays bright)
+  cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it; its opacity fades with the settle (app.css)
   document.body.append(cl.dim);
   clDrag(el);
   const bd = el.querySelector(".cl-bd"), ro = new ResizeObserver(clMore);   // the scroll-down hint follows the scroll, the sheet's size and the text as it types in
@@ -660,6 +661,7 @@ function clXSync() {
   bar.append(b);
 }
 const SHEET_DRAG_PX = 3;
+const SHEET_SETTLE_MS = 320, SHEET_EASE = "cubic-bezier(.05,.7,.1,1)";   // the sheet's rise (sheetIn) + the phone dim / corner CSS transitions (app.css --cl-settle / --cl-settle-ease)
 
 /* v1 (the one phone sheet): the real sheet moves by transform while dragging, the ask bar stays pinned to the
    screen bottom, and a body swipe that starts on the reply rises to full and then scrolls the body. Handle capture;
@@ -684,10 +686,15 @@ function clDrag(el) {
     el.dataset.state = full ? "full" : "peek";
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
   };
-  const appearance = at => {
+  /* T2/T5: the stop the settle is heading to, written once when it starts; app.css fades the phone dim's
+     opacity and rounds the sheet's corners toward them while the spring runs (no per-frame writes) */
+  const targets = at => {
     el.style.setProperty("--rr", radiusAt(at, peek, 30) + "px");
-    el.style.setProperty("--pp", progress(at, peek));
     cl.dim.style.setProperty("--da", dimAt(at, peek, vh));
+  };
+  const appearance = at => {
+    targets(at);
+    el.style.setProperty("--pp", progress(at, peek));
   };
   const layout = to => {
     pos = to; full = to === 0;
@@ -707,6 +714,7 @@ function clDrag(el) {
   const go = (to, v0 = 0) => {
     cancelAnimationFrame(raf); raf = 0;
     el.dataset.state = "moving";
+    targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
     if (bridge.reduceMQ.matches) { settle(to); return; }
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
@@ -770,8 +778,8 @@ function clDrag(el) {
     };
     if (bridge.reduceMQ.matches) { finish(); return; }
     rise = el.animate([{ transform: `translateY(${vh}px)` }, { transform: `translateY(${peek}px)` }],
-      { duration: 320, easing: "cubic-bezier(.05,.7,.1,1)" });
-    dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: 200 });
+      { duration: SHEET_SETTLE_MS, easing: SHEET_EASE });
+    dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: SHEET_SETTLE_MS, easing: SHEET_EASE });
     finishRise = finish;
     rise.onfinish = finish;
   };
@@ -898,6 +906,7 @@ function clPlace() {                                                        // s
   document.documentElement.classList.toggle("cl-open", cl.open && !bridge.sideMQ.matches);
 }
 function clOpen(tab, from, auto) {                                        // auto (the desktop default, Tony Oct 5): no focus, no scroll
+  clearTimeout(clDimT); clDimT = 0; document.documentElement.classList.remove("cl-closing");   // T2: a reopen during the dim's fade cancels it
   window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
   clEl(); if (!cl.open) cl.y = scrollY;
   cl.sheetReset();
@@ -938,7 +947,18 @@ function clClose(force) {                                                  // fo
   rpUnmount(); if (!force) cluckToast();                                   // the brown repair box goes with the sheet; the first time ever, a note says where Cluck went
   window.stemT?.("cluck_dwell");   // telemetry: ms + scrolled_pct are measured in telemetry.js
   const back = !cl.auto || cl.el.contains(document.activeElement);         // focus goes back to the opener, but an auto-open never pulls it
-  cl.open = false; cl.wantAsk = false; cl.el.hidden = true; cl.sheetReset?.();
+  /* T2: fade the phone dim out before it is hidden. A sheetOut close wrote --da:0 when its settle began, so
+     it is already invisible here; a direct close starts the fade now and html.cl-closing keeps the dim on
+     screen until it ends. Reduced motion and programmatic (force) closes stay instant. */
+  const dimOut = !force && !bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.dim && parseFloat(getComputedStyle(cl.dim).opacity) > 0.001;
+  cl.open = false; cl.wantAsk = false; cl.sheetReset?.();
+  if (dimOut) {   // before the next style flush: the fade runs from the dim's current value to 0
+    cl.dim.style.setProperty("--da", "0");
+    document.documentElement.classList.add("cl-closing");
+    clearTimeout(clDimT);
+    clDimT = setTimeout(() => { clDimT = 0; document.documentElement.classList.remove("cl-closing"); }, SHEET_SETTLE_MS);
+  }
+  cl.el.hidden = true;
   clTab(cl.tab, false); clPlace(); bridge.padRule();
   bridge.layoutFreeze();
   dispatchEvent(new CustomEvent("stem:layers"));
