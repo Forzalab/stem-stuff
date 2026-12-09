@@ -711,18 +711,43 @@ function clBakeStandin(canvas, el, bd, box) {
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
-  /* ?sheet=v1..v5 picks a drag feel on the phone; it sticks in localStorage, and ?sheet=0 clears it (demo links). */
+  /* ?sheet=v1..v5|live picks a drag feel on the phone; it sticks in localStorage, and ?sheet=0 clears it (demo links). */
   const variant = (() => {
     try {
       const q = new URLSearchParams(location.search).get("sheet");
       if (q !== null) try { q === "0" ? localStorage.removeItem("cl.sheet") : localStorage.setItem("cl.sheet", q); } catch { /* private mode */ }
       const id = q ?? localStorage.getItem("cl.sheet");
-      return /^v[1-5]$/.test(id) ? id : "v0";
+      return /^(v[1-5]|live)$/.test(id) ? id : "v0";
     } catch { return "v0"; }
   })();
   let standin, skirt, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
   let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, rise, dimRise, finishRise, p, t, drag;
   let rasterTop = 0;
+  const live = variant === "live";   // the kill test: the real sheet, frozen size, transform only
+  const ft = el.querySelector(".cl-ft");
+  /* the picked variant's frame gaps, measured from drag begin to rest, written once at rest (none for v0) */
+  const badge = variant === "v0" ? null : document.createElement("div");
+  if (badge) { badge.className = "cl-sheet-badge"; badge.hidden = true; document.body.append(badge); }
+  let badgeT = 0, badgeLast = 0, badgeGaps = [];
+  const badgeStart = () => {
+    if (!badge) return;
+    badgeGaps = []; badgeLast = performance.now();
+    const tick = now => {
+      if (!badgeT) return;
+      badgeGaps.push(now - badgeLast); badgeLast = now;
+      badgeT = requestAnimationFrame(tick);
+    };
+    badgeT = requestAnimationFrame(tick);
+  };
+  const badgeStop = () => {
+    if (!badgeT) return;
+    cancelAnimationFrame(badgeT); badgeT = 0;
+    const g = badgeGaps.slice().sort((a, b) => a - b), n = g.length;
+    if (!n) return;
+    const med = n % 2 ? g[n >> 1] : (g[n / 2 - 1] + g[n / 2]) / 2;
+    badge.textContent = `${variant} med ${Math.round(med)} worst ${Math.round(g[n - 1])} n ${n}`;
+    badge.hidden = false;
+  };
   const miniAt = () => miniTop(vh, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full" || el.dataset.state === "mini";
   const cancelBake = () => {
@@ -732,6 +757,7 @@ function clDrag(el) {
   };
   const bakeStill = () => {
     idle = 0;
+    if (live) return;
     if (!phone() || !cl.open || !resting() || p || t) return;
     const box = el.getBoundingClientRect();
     if (!box.height || !box.width) return;
@@ -764,6 +790,7 @@ function clDrag(el) {
     }
   };
   const prepare = (delay = 80) => {
+    if (live) return;
     if (!bakedHeight && (bake || idle)) return; // Let the first raster land even if the reply is still typing.
     cancelBake();
     if (phone() && cl.open && resting()) bake = setTimeout(() => {
@@ -778,14 +805,22 @@ function clDrag(el) {
   const observer = new ResizeObserver(() => prepare());
   observer.observe(el); observer.observe(bd); observer.observe(el.querySelector(".cl-ft"));
   bd.addEventListener("scroll", () => prepare(), { passive: true });
-  addEventListener("resize", () => prepare());
+  addEventListener("resize", () => {
+    if (live && phone() && cl.open && resting()) {   // the frozen height only follows the window at rest
+      vh = innerHeight;
+      el.style.setProperty("--cl-h", vh + "px");
+    }
+    prepare();
+  });
 
   const paint = () => {
+    if (live) { el.style.transform = `translateY(${pos}px)`; return; }   // the whole point: one compositor-only write per frame
     standin.style.transform = `translateY(${pos - rasterTop}px)`;
     skirt.style.transform = `translateY(${pos + bakedHeight}px)`;
     notch.style.transform = `translateY(${pos}px)`;
   };
   const cover = () => {
+    if (live) return;   // no stand-in: the sheet itself moves and stays visible
     paint();
     el.classList.add("cl-flat", "cl-covered");
     standin.classList.add("shown");
@@ -804,29 +839,39 @@ function clDrag(el) {
   };
   const layout = to => {
     pos = to; full = to === 0;
-    el.style.setProperty("--cl-top", to + "px");
-    appearance(to);
+    if (live) paint();   // --cl-top stays the dock's source; the live inset ignores it
+    else { el.style.setProperty("--cl-top", to + "px"); appearance(to); }
   };
   const atRest = () => {
     fade = null;
+    if (live) {
+      el.classList.remove("cl-live-drag");
+      ft.style.transform = `translateY(${-pos}px)`;   // the box's bottom is off screen at the dock; lift the footer to the screen's
+      appearance(pos);
+      state();
+      badgeStop();
+      return;   // cl-flat stays: the experiment is glass-off throughout
+    }
     standin?.classList.remove("shown");
     skirt?.classList.remove("shown");
     notch?.classList.remove("shown");
     el.classList.remove("cl-flat");
     state();
     prepare(0);
+    badgeStop();
   };
   const settle = to => {
     if (to >= vh) { clClose(); return; }
     layout(to);
     el.classList.remove("cl-covered");
-    if (bridge.reduceMQ.matches) { atRest(); return; }
+    if (live || bridge.reduceMQ.matches) { atRest(); return; }
     fade = el.animate([{ opacity: 0 }, { opacity: 1 }], SHEET_FADE_MS);
     fade.onfinish = atRest;
   };
   const go = (to, v0 = 0) => {
     cancelAnimationFrame(raf); raf = 0;
     el.dataset.state = "moving";
+    if (live) el.classList.add("cl-live-drag");
     cover();
     if (bridge.reduceMQ.matches) { settle(to); return; }
     let vel = v0, last = performance.now();
@@ -844,6 +889,7 @@ function clDrag(el) {
   };
   cl.sheetReset = () => {
     cancelAnimationFrame(raf); cancelAnimationFrame(glassFrame); cancelBake();
+    badgeStop();
     fade?.cancel(); fade = null;
     rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
     const pointer = p;
@@ -854,44 +900,62 @@ function clDrag(el) {
     skirt?.classList.remove("shown");
     notch?.classList.remove("shown");
     el.classList.remove("cl-flat", "cl-covered");
+    if (live) {
+      el.classList.remove("cl-live", "cl-live-drag");
+      el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
+      ft.style.removeProperty("transform");
+    }
     el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
     grab.setAttribute("aria-label", "Expand Cluck to full screen");
   };
   cl.sheetIn = () => {
     if (!phone()) return;
     el.classList.add("cl-flat");
+    if (live) {
+      el.classList.add("cl-live", "cl-live-drag");   // frozen height; the footer joins at rest
+      vh = innerHeight;
+      el.style.setProperty("--cl-h", vh + "px");
+      peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
+      pos = vh;
+      el.style.transform = `translateY(${peek}px)`;   // the fallback under the rise: no flash at its end
+    }
     el.dataset.state = "moving";
     const finish = () => {
       rise = dimRise = finishRise = null;
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
+      if (live) { paint(); atRest(); }
       clMore(true);
       bridge.layoutFreeze();
-      state();
-      prepare(0);
+      if (!live) { state(); prepare(0); }
     };
     if (bridge.reduceMQ.matches) { finish(); return; }
-    rise = el.animate([{ transform: "translateY(100%)" }, { transform: "none" }],
+    rise = el.animate([{ transform: live ? `translateY(${vh}px)` : "translateY(100%)" },
+      { transform: live ? `translateY(${peek}px)` : "none" }],
       { duration: 320, easing: "cubic-bezier(.05,.7,.1,1)" });
     dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: 200 });
     finishRise = finish;
     rise.onfinish = finish;
   };
   cl.sheetOut = () => {
-    if (!resting() || !bakedHeight) { clClose(); return; }
+    if (!resting() || (!live && !bakedHeight)) { clClose(); return; }
     go(vh);
   };
   const begin = gesture => {
     if (!resting()) return false;
-    if (!bakedHeight && variant !== "v0") {   // FIX-BAKE: the first raster is often still queued; bake now so the sheet drags right after it opens.
-      const holdP = p, holdT = t;
-      p = t = null;
-      cancelBake(); bakeStill();
-      p = holdP; t = holdT;
+    if (!live) {
+      if (!bakedHeight && variant !== "v0") {   // FIX-BAKE: the first raster is often still queued; bake now so the sheet drags right after it opens.
+        const holdP = p, holdT = t;
+        p = t = null;
+        cancelBake(); bakeStill();
+        p = holdP; t = holdT;
+      }
+      if (!bakedHeight) return false;
     }
-    if (!bakedHeight) return false;
     drag = gesture;
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
     cover(); el.dataset.state = "dragging";
+    badgeStart();
+    if (live) el.classList.add("cl-live-drag");
     return true;
   };
   const track = y => {
@@ -906,15 +970,15 @@ function clDrag(el) {
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
     let to = snapTo(pos, peek, vh, v, full);
-    if (variant === "v1" || variant === "v4") to = snapV1(pos, peek, vh, v, full);
+    if (variant === "v1" || variant === "v4" || live) to = snapV1(pos, peek, vh, v, full);
     else if (variant === "v2") to = snapV2(pos, peek, vh, v, full);
     else if (variant === "v3") to = snapV3(pos, peek, vh, v);
     else if (variant === "v5") to = glanceSnap(pos, peek, vh, miniAt(), v, start);
-    appearance(pos); // The live sheet catches up once, at release; the raster alone moves during the drag.
+    if (!live) appearance(pos); // The live sheet catches up once, at rest; the raster alone moves during the drag.
     go(to, v);
   };
   const toggle = () => {
-    if (!resting() || !bakedHeight) return;
+    if (!resting() || (!live && !bakedHeight)) return;
     go(variant === "v5" ? glanceTap(pos, peek) : full ? peek : 0);
   };
   const interruptRise = () => {
@@ -977,8 +1041,12 @@ function clDrag(el) {
     if (phone() && cl.open) {
       clTop();
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
-      state();
-      prepare(0);
+      if (live) {
+        el.classList.add("cl-live", "cl-flat");
+        vh = innerHeight;
+        el.style.setProperty("--cl-h", vh + "px");
+        paint(); atRest();
+      } else { state(); prepare(0); }
     }
   });
 }
