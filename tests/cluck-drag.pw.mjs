@@ -53,8 +53,8 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 const VP = { width: 390, height: 844 };
 
 /* a wrong pick streams Cluck's reply; the idle duck's tap opens the phone sheet on it (as cluck-more) */
-async function openSheet() {
-  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
+async function openSheet({ vp = VP } = {}) {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
@@ -205,6 +205,52 @@ await step("a small pull down, then release: --cl-top holds, the sheet ends at t
   assert.equal(after.state, "peek", "released back: docked");
   assert.equal(after.top, before.top, "ends at the same top as before the drag");
   assert.equal(after.clTop, before.clTop, "the same --cl-top as before");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("SLICE H: live sheet height follows the viewport at rest and after a resize dropped mid-drag", async () => {
+  const liveGeo = page => page.evaluate(() => {
+    const el = document.getElementById("cluck"), r = el.getBoundingClientRect(), f = el.querySelector(".cl-ft").getBoundingClientRect(), cs = getComputedStyle(el);
+    return { clH: parseFloat(el.style.getPropertyValue("--cl-h")) || 0, h: Math.round(r.height * 10) / 10, ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight,
+      state: el.dataset.state || "", overflow: cs.overflow, sheetBg: cs.backgroundColor, shadow: cs.boxShadow,
+      afterContent: getComputedStyle(el, "::after").content };
+  });
+  /* a) resting resize: shrink 852 -> 500 (keyboard-ish); the frozen height and the pinned footer follow */
+  let page = await openSheet({ vp: { width: 393, height: 852 } });
+  assert.equal((await liveGeo(page)).clH, 852, "opens at the viewport height: " + JSON.stringify(await liveGeo(page)));
+  await page.setViewportSize({ width: 393, height: 500 });
+  await page.waitForFunction(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-h")) === 500, null, { timeout: 4000 });
+  const rest = await liveGeo(page);
+  console.log("     rest-shrink:", JSON.stringify(rest));
+  assert.equal(rest.clH, 500, "resting resize refits --cl-h");
+  assert.ok(Math.abs(rest.h - 500) < 1, "box height (rect.bottom minus its transform) is the viewport height at rest");
+  assert.ok(Math.abs(rest.ftBottom - 500) < 1.5, "the pinned footer sits on the shrunken viewport bottom: " + JSON.stringify(rest));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+  /* b) dropped resize: grow 500 -> 852 while the sheet is dragging (not resting); the fit must land at the next rest, never be dropped */
+  page = await openSheet({ vp: { width: 393, height: 500 } });
+  assert.equal((await liveGeo(page)).clH, 500, "opens at the small viewport height");
+  const b = await page.locator("#cluck .cl-bar").boundingBox(), bx = b.x + b.width / 2, by = b.y + b.height / 2;
+  await page.mouse.move(bx, by); await page.mouse.down();
+  await page.mouse.move(bx, Math.max(5, by - 70), { steps: 10 });
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "dragging", null, { timeout: 4000 });
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForFunction(() => innerHeight === 852, null, { timeout: 4000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // the resize has been dispatched (and dropped) by now
+  await page.mouse.up();
+  await settled(page);
+  await page.waitForFunction(() => !document.querySelector('#cluck').classList.contains('cl-flat'), null, { timeout: 4000 });
+  const dropped = await liveGeo(page);
+  console.log("     dropped-resize:", JSON.stringify(dropped));
+  assert.equal(dropped.clH, 852, "a resize dropped mid-drag is applied at the next rest, not lost: " + JSON.stringify(dropped));
+  assert.ok(Math.abs(dropped.h - 852) < 1, "box height follows the restored viewport: " + JSON.stringify(dropped));
+  assert.ok(Math.abs(dropped.ftBottom - 852) < 1.5, "the pinned footer sits on the restored viewport bottom");
+  /* the skirt is the sheet's own box-shadow now, so overflow stays hidden and the ember ::before is cut to the rounded corners */
+  assert.equal(dropped.overflow, "hidden", ".cl-live keeps the phone sheet's overflow:hidden, so nothing inside escapes the rounded clip");
+  assert.ok(dropped.shadow.includes(dropped.sheetBg), "the shadow copy paints in the sheet's own colour: " + dropped.shadow);
+  assert.ok(dropped.shadow.includes(`${dropped.clH}px`), "the shadow copy sits exactly one box height below (0 var(--cl-h)), filling any stale-height gap: " + dropped.shadow);
+  assert.equal(dropped.afterContent, "none", "no ::after skirt pseudo paints under the live sheet");
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });

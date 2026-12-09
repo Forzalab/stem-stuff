@@ -671,6 +671,11 @@ function clDrag(el) {
   let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
   const ft = el.querySelector(".cl-ft");
   const ftY = at => -Math.min(at, peek);   // the footer's lift: on the screen bottom down to the dock
+  /* SLICE H: the frozen live height follows the VIEWPORT, not a stale innerHeight. vh and --cl-h share one source
+     (fitLive); peek stays clTop's px. A resize while not resting is remembered dirty and applied at the next rest
+     (atRest), never dropped */
+  let fitDirty = false;
+  const fitLive = () => { vh = Math.round(visualViewport?.height ?? innerHeight); fitDirty = false; el.style.setProperty("--cl-h", vh + "px"); };
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
   const flatRest = () => {   // glass back one paint after rest (main's default): cl-flat is only for motion
     cancelAnimationFrame(flatFrame);
@@ -679,12 +684,9 @@ function clDrag(el) {
       if (resting() && !p && !t && !drag) el.classList.remove("cl-flat");
     });
   };
-  addEventListener("resize", () => {
-    if (phone() && cl.open && resting()) {   // the frozen height only follows the window at rest
-      vh = innerHeight;
-      el.style.setProperty("--cl-h", vh + "px");
-    }
-  });
+  const onResize = () => { if (phone() && cl.open) { if (resting()) fitLive(); else fitDirty = true; } };   // at rest: refit now; rising/dragging/settling: apply at the next rest
+  addEventListener("resize", onResize);
+  visualViewport?.addEventListener("resize", onResize);   // the keyboard moves the visual viewport (often without a timely window resize)
 
   const paint = () => { el.style.transform = `translateY(${pos}px)`; ft.style.transform = `translateY(${ftY(pos)}px)`; };   // two compositor-only writes per frame: the sheet and its ask bar
   const state = () => {
@@ -701,6 +703,7 @@ function clDrag(el) {
     paint();   // --cl-top stays the dock's source; the live inset ignores it
   };
   const atRest = () => {
+    if (fitDirty) fitLive();   // a resize dropped mid-rise/mid-drag lands here, at the rest it was waiting for
     ft.style.transform = `translateY(${ftY(pos)}px)`;   // same formula as paint: the bar sits on the screen bottom down to the dock
     bd.style.setProperty("--fl", Math.min(pos, peek) + "px");   // the body inset is written only at rest: a drag stays compositor-only (the fade may sit off for the length of the move)
     appearance(pos);
@@ -756,6 +759,7 @@ function clDrag(el) {
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     el.classList.remove("cl-live", "cl-flat");
+    fitDirty = false;   // the live classes are gone: no deferred fit lands until the next sheetIn refits
     el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
     ft.style.removeProperty("transform");
     bd.style.removeProperty("--fl"); el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
@@ -765,8 +769,7 @@ function clDrag(el) {
     if (!phone()) return;
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat", "cl-live");   // frozen height; the footer is pinned by paint
-    vh = innerHeight;
-    el.style.setProperty("--cl-h", vh + "px");
+    fitLive();
     peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
     pos = vh;
     ft.style.transform = `translateY(${ftY(peek)}px)`;   // it is part of the sheet below the dock: it rises with the box
@@ -891,8 +894,7 @@ function clDrag(el) {
       clTop();
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       el.classList.add("cl-live", "cl-flat");
-      vh = innerHeight;
-      el.style.setProperty("--cl-h", vh + "px");
+      fitLive();
       paint(); atRest();
     }
   });
