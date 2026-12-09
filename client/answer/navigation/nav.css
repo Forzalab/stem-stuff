@@ -97,14 +97,22 @@ html.dock-bottom.ql-open.kbup .qlist { visibility: hidden; }
    Nothing here is position:relative / absolute: a row <a>'s offsetParent stays the panel (open() centres the current row with a.offsetTop).
    The chevron is Lucide "chevron-right" (ISC, vendored as index.html #i-right), turned 90deg when open. */
 .qlist ol.qtree { --qt-chev: 32px; --qt-ind: 32px; --qt-num: 20px; --qt-row: var(--btn); --qt-on: var(--raised); --qt-hov: var(--raised); }
-.qlist .qrow, .qlist .qkn { display: flex; align-items: stretch; }
-.qlist .qrow > a { flex: 1; min-width: 0; padding-left: 0; }
+.qlist .qrow, .qlist .qkn { display: flex; align-items: stretch; border-radius: 8px; transition: background-color .18s ease-out; }
+/* one tile per tree row (shadcn sidebar file-tree): the state fill sits on the row container, spanning chevron + number + title;
+   the <a> and the chevron inside it paint nothing (no bg, no radius of their own), so a hovered/tapped chevron can never
+   draw a second, half-shade tile beside the title tile. Plain and leaf rows keep their fill on the <a> (it is the whole row).
+   No positioning here: a row <a>'s offsetParent must stay the panel (open() centres it) */
+.qlist ol.qtree .qrow > a { flex: 1; min-width: 0; padding-left: 0; border-radius: 0; background: none; }
+.qlist ol.qtree .qrow:hover, .qlist ol.qtree .qkn:hover { background: var(--qt-hov); }
+.qlist ol.qtree .qrow:has(> a[aria-current]) { background: var(--qt-on); }
+.qlist ol.qtree .qrow:has(:focus-visible), .qlist ol.qtree .qkn:has(:focus-visible) { outline: var(--ring) solid var(--focus); outline-offset: -3px; }
+.qlist ol.qtree .qrow > a:focus-visible, .qlist ol.qtree .qrow > .qchev:focus-visible, .qlist ol.qtree .qkn > .qchev:focus-visible { outline: none; }
 .qlist ol.qtree a { min-height: var(--qt-row); border-radius: 8px; }
 .qlist ol.qtree > li > a { padding-left: var(--qt-chev); }
 .qlist ol.qtree .qn, .qlist ol.qtree .qa { min-width: var(--qt-num); }
 .qlist .qchev {
   flex: none; width: var(--qt-chev); display: grid; place-items: center; padding: 0;
-  background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; transition: background-color .18s ease-out, color .18s ease-out;
+  background: none; border: 0; border-radius: 0; color: var(--muted); cursor: pointer; transition: color .18s ease-out;
 }
 .qlist .qchev .ico { width: 16px; height: 16px; transition: transform .18s ease-out; }
 .qlist .qfam.open > .qrow .qchev .ico, .qlist .qkind.open > .qkn .qchev .ico { transform: rotate(90deg); }
@@ -118,9 +126,10 @@ html.dock-bottom.ql-open.kbup .qlist { visibility: hidden; }
 /* v7: the panel is --float on a wide screen and --card in the phone dock, so a row's state fill must read on both: --chip (navy-600) for the current row, a half of it for hover.
    The flat list's 1px hairline on the current row is dropped (state by fill, no border) */
 html.ui-v7 #qlist ol.qtree { --qt-on: var(--chip); --qt-hov: color-mix(in srgb, var(--chip) 50%, transparent); }
-html.ui-v7 #qlist ol.qtree a:hover, html.ui-v7 #qlist ol.qtree .qchev:hover { background: var(--qt-hov); }
-html.ui-v7 #qlist ol.qtree .qchev:hover { color: var(--ink); }
+html.ui-v7 #qlist ol.qtree a:hover { background: var(--qt-hov); }   /* plain + leaf rows (the <a> is the row); root rows take the hover on .qrow above */
+html.ui-v7 #qlist ol.qtree .qchev:hover { color: var(--ink); }   /* colour only: the chevron paints no tile of its own */
 html.ui-v7 #qlist ol.qtree a[aria-current] { background: var(--qt-on); box-shadow: none; }
+html.ui-v7 #qlist ol.qtree .qrow > a:hover, html.ui-v7 #qlist ol.qtree .qrow > a[aria-current] { background: none; }   /* fill is on .qrow (one tile) */
 
 /* Apple HIG source list (Tony, Dec 7): a small quiet disclosure chevron, the kind as a section label, children one indent in,
    the current row keeps the v7 fill (the old V4 --qt-on / --qt-hov lost the cascade), accent ink, no state box on the chevron;
