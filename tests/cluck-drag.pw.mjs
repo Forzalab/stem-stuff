@@ -168,11 +168,12 @@ await step("the drag keeps the sheet's position and the dock appearance at relea
   assert.ok(progress > 0.05 && progress < 0.95, "release is between snap points: " + JSON.stringify(release));
   assert.ok(Math.abs(release.pp) < 0.01 && Math.abs(release.rr - 30) < 0.3 && Math.abs(release.da - 0.8) < 0.01, "the dock appearance holds through the drag: " + JSON.stringify(release));
   await settled(page);
+  await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("cl-flat"), null, { timeout: 4000 });
   const after = await page.evaluate(() => ({ flat: document.getElementById("cluck").classList.contains("cl-flat"),
     pp: parseFloat(document.getElementById("cluck").style.getPropertyValue("--pp")),
     rr: parseFloat(document.getElementById("cluck").style.getPropertyValue("--rr")),
     da: parseFloat(document.querySelector(".cl-dim").style.getPropertyValue("--da")) }));
-  assert.equal(after.flat, true, "the phone sheet stays glass-off (cl-flat) at rest");
+  assert.equal(after.flat, false, "glass returns (no cl-flat) once the sheet rests");
   assert.ok((after.pp === 0 && after.rr === 30 && after.da === 0.8) || (after.pp === 1 && after.rr === 0 && after.da === 0.96), "settle applies snap appearance: " + JSON.stringify(after));
   await page.context().close();
 });
