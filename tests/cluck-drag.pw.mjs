@@ -240,6 +240,7 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // the resize has been dispatched (and dropped) by now
   await page.mouse.up();
   await settled(page);
+  await page.waitForFunction(() => !document.querySelector('#cluck').classList.contains('cl-flat'), null, { timeout: 4000 });
   const dropped = await liveGeo(page);
   console.log("     dropped-resize:", JSON.stringify(dropped));
   assert.equal(dropped.clH, 852, "a resize dropped mid-drag is applied at the next rest, not lost: " + JSON.stringify(dropped));
