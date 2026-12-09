@@ -1398,7 +1398,7 @@ function clAsk(build) {
   if (build || !ft.querySelector(".ask")) {
     ft.innerHTML = `<form class="ask${ag ? " ag" : ""}">${ag ? ag.html() : ""}<label class="ff"><span class="sr-only">Ask Cluck about a step</span><textarea rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Ask Cluck about a step"></textarea></label><span class="left"></span><button type="submit" class="send" aria-label="Send">${ag ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : icon("i-send")}</button></form>`;
     const f = ft.querySelector(".ask"), inp = f.querySelector("textarea");   // inp: the typed fields' Enter (STYLE.md §5 list), no new shortcut
-    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });
+    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { cl.wantAsk = false; const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });   // SLICE M: an accepted submit consumes wantAsk, so clSend's clAsk() cannot re-focus the field after the send
     inp.addEventListener("keydown", e => {                                  // Enter sends (as the old one-line field did); Shift+Enter is a new line; never mid-IME
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       e.preventDefault(); if (!f.querySelector(".send").disabled) f.requestSubmit();
@@ -1547,13 +1547,28 @@ async function clSend(msg, o = {}) {                                      // o.s
   th.append(me, box);
   w.chat.push({ role: "user", content: msg }); w.busy = true; if (o.starter) w.free = 1; clAsk();
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
-  re.scrollIntoView({ block: "nearest" });
-  if (o.from) window.stemAskGlass?.flip(o.from, me.lastChild);                      // v7: the typed text's box (or the chip) flies to the new bubble
+  /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
+  const scrollReply = () => {
+    const sc = clScrollTarget() || cl.el.querySelector(".cl-bd"); if (!sc) return;
+    const r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
+    if (r.bottom > c.bottom) sc.scrollTop += r.bottom - c.bottom;
+    else if (r.top < c.top) sc.scrollTop += r.top - c.top;
+  };
+  scrollReply();
+  /* SLICE M: .sending hides the placeholder while the clone flies; the thinking row waits for flip()'s promise
+     (the Stages host answers null until then; the fetch below is NOT delayed). */
+  const form = cl.el.querySelector(".ask");
+  let landed = !o.from, stg;
+  if (o.from) {
+    form?.classList.add("sending");
+    let flight; try { flight = window.stemAskGlass?.flip(o.from, me.lastChild); } catch (e) { flight = null; }
+    Promise.resolve(flight).catch(() => { /* the flight promise settles either way */ }).then(() => { landed = true; form?.classList.remove("sending"); stg?.paint(); });
+  }
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
   const ty = { text: "", pos: 0, shown: 0, done: false }, typed = wishType(re, ty);   // the reply is typed word by word as it comes, not drawn per chunk
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
-  const sp = { buf: "" }, stg = Stages.make({ host: () => { if (!box.isConnected) return null; let h = box.querySelector(":scope > .stg"); if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); re.before(h); } return h; } });   // the same thinking line as an /explain reply (stages.js), the free starter chip included
+  const sp = { buf: "" }; stg = Stages.make({ host: () => { if (!landed || !box.isConnected) return null; let h = box.querySelector(":scope > .stg"); if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); re.before(h); } return h; } });   // SLICE M: null host until the bubble has landed, so no .stg paints during the flight; the same thinking line as an /explain reply (stages.js), the free starter chip included
   let sErr = null;
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)
@@ -1589,7 +1604,7 @@ async function clSend(msg, o = {}) {                                      // o.s
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : "Oops, didn't load. Ask again?") + incHTML(inc);
   } else { w.chat.push({ role: "assistant", content: slotsResolve(text) }); say(speakable(stripFigs(text))); }
   clAsk();
-  re.scrollIntoView({ block: "nearest" });
+  scrollReply();
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 

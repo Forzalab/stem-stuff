@@ -556,13 +556,13 @@ const spring = () => {   // x(t) = 1 - (1 + wt) e^(-wt): critically damped, sett
   return 'linear(' + p.join(',') + ')';
 };
 function flip(from, bubble) {
-  if (!from || !bubble || reduced() || !bubble.animate) return;
+  if (!from || !bubble || reduced() || !bubble.animate) return Promise.resolve();
   /* bubble = the .md text; the filled pill (.msg.me) behind it is the bubble the eye sees, so the clone flies to THAT box:
      its fill, radius and padding are the target, and it is the node hidden for the flight (hiding the text alone left the pill
      sitting under the letters, and the letters then snapped into the pill's padding when they landed). */
   const pill = bubble.closest('.msg.me') || bubble;
   const to = pill.getBoundingClientRect();
-  if (!to.width || !to.height || to.bottom < 0 || to.top > g.innerHeight) return;
+  if (!to.width || !to.height || to.bottom < 0 || to.top > g.innerHeight) return Promise.resolve();
   const cs = getComputedStyle(bubble), ps = getComputedStyle(pill), fly = D.createElement('div');
   fly.className = 'ag-fly'; fly.setAttribute('aria-hidden', 'true'); fly.textContent = bubble.textContent;
   fly.style.cssText = 'position:fixed;left:0;top:0;margin:0;z-index:70;pointer-events:none;box-sizing:border-box;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:' + cs.lineHeight + ';font-family:' + cs.fontFamily + ';font-weight:' + cs.fontWeight;
@@ -571,12 +571,31 @@ function flip(from, bubble) {
   pill.style.visibility = 'hidden';
   const k = (r, st) => ({ transform: 'translate(' + r.left + 'px,' + r.top + 'px)', width: r.width + 'px', height: r.height + 'px', borderRadius: st.rad, backgroundColor: st.bg, color: st.color, fontSize: st.fs, padding: st.pad });
   const end = { rad: ps.borderTopLeftRadius, bg: ps.backgroundColor, color: cs.color, fs: cs.fontSize, pad: ps.padding };
-  const a = fly.animate([k(from, from), k(to, end)], { duration: 420, easing: spring(), fill: 'both' });
-  /* swap on the frame AFTER the finish: the last keyframe (the pill's exact box) is painted once, then the real bubble takes over
-     in the same spot. Removing it in the finish microtask instead skipped that frame, so the last painted clone was still ~1px
-     short of the pill on WebKit and the text visibly settled into place. */
-  const done = () => requestAnimationFrame(() => { fly.remove(); pill.style.visibility = was; });
-  a.finished.then(done, done);
+  /* SLICE M: the target was measured with the phone keyboard still open; closing it resizes the viewport and the sheet,
+     so the pill moves mid-flight. Fix: if its box changes (resize or a per-frame re-measure), finish at the NEW box at once. */
+  const moved = r => Math.abs(r.left - to.left) > 1 || Math.abs(r.top - to.top) > 1 || Math.abs(r.width - to.width) > 1 || Math.abs(r.height - to.height) > 1;
+  return new Promise(res => {
+    let settled = false, rafCheck = 0;
+    const a = fly.animate([k(from, from), k(to, end)], { duration: 420, easing: spring(), fill: 'both' });
+    const snap = () => {   // cancel the WAAPI fill (it overrides inline styles), then paint the live pill box
+      try { a.cancel(); } catch (e) { /* */ }
+      const f = k(pill.getBoundingClientRect(), end); for (const key in f) fly.style[key] = f[key];
+    };
+    /* swap only after the final box has painted (two frames, so even a snapped clone is seen at the pill box first) */
+    const settle = () => {
+      if (settled) return; settled = true;
+      cancelAnimationFrame(rafCheck); g.removeEventListener('resize', onResize);
+      if (g.visualViewport) g.visualViewport.removeEventListener('resize', onResize);
+      requestAnimationFrame(() => requestAnimationFrame(() => { fly.remove(); pill.style.visibility = was; res(); }));
+    };
+    const onResize = () => { snap(); settle(); };
+    const check = () => { if (!settled && moved(pill.getBoundingClientRect())) { snap(); settle(); } else if (!settled) rafCheck = requestAnimationFrame(check); };
+    g.addEventListener('resize', onResize);
+    if (g.visualViewport) g.visualViewport.addEventListener('resize', onResize);
+    rafCheck = requestAnimationFrame(check);
+    const landed = () => { if (!settled && moved(pill.getBoundingClientRect())) snap(); settle(); };
+    a.finished.then(landed, landed);
+  });
 }
 function snap(el) {   // the first box when a chip (not the field) is the sender
   const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
