@@ -641,7 +641,8 @@ function clEl() {
   bd.addEventListener("scroll", clMore, { passive: true }); ro.observe(bd); [...bd.children].forEach(c => ro.observe(c));
   el.querySelector(".cl-more").addEventListener("click", () => {
     window.stemT?.("cluck_more", { act: "tap" });   // Jev (on device: telemetry.js never sends it)
-    bd.scrollBy({ top: bd.clientHeight * 0.8, behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
+    const to = clScrollTarget();   // ?sheet=scroll: the wrapper is the one scroller
+    to?.scrollBy({ top: to.clientHeight * 0.8, behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
   });
   el.querySelector(".wtext").addEventListener("click", () => { const w = wish; if (w && w.open && !w.skip && !wishTyped(w)) { w.skip = true; w.at = 1; wishDraw(); } });   // a tap skips the typing
   clPlace();
@@ -711,20 +712,24 @@ function clBakeStandin(canvas, el, bd, box) {
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
-  /* ?sheet=v1..v5|live picks a drag feel on the phone; it sticks in localStorage, and ?sheet=0 clears it (demo links). */
+  /* ?sheet=v1..v5|live|blur picks a drag feel on the phone; v1..v5 + live move the real sheet, blur keeps the old blurred raster;
+     it sticks in localStorage, and ?sheet=0 clears it (demo links). */
   const variant = (() => {
     try {
       const q = new URLSearchParams(location.search).get("sheet");
       if (q !== null) try { q === "0" ? localStorage.removeItem("cl.sheet") : localStorage.setItem("cl.sheet", q); } catch { /* private mode */ }
       const id = q ?? localStorage.getItem("cl.sheet");
-      return /^(v[1-5]|live|scroll)$/.test(id) ? id : "v0";
+      return /^(v[1-5]|live|scroll|blur)$/.test(id) ? id : "v0";
     } catch { return "v0"; }
   })();
   let standin, skirt, notch, bakedHeight = 0, vh = 0, peek = 0, pos = 0, full = false;
-  let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, rise, dimRise, finishRise, p, t, drag;
+  let raf = 0, bake = 0, idle = 0, glassFrame = 0, fade, rise, dimRise, finishRise, p, t, drag, momentum = 0;
   let rasterTop = 0;
-  const live = variant === "live";   // the kill test: the real sheet, frozen size, transform only
+  const live = /^(v[1-5]|live)$/.test(variant);   // every picked drag feel but blur/scroll: the real sheet, frozen size, transform only
   const ft = el.querySelector(".cl-ft");
+  const V4_STRETCH = 120;   // v4: the frozen box is this much taller than the window, and the drag's stretch stops there
+  const liveH = () => vh + (variant === "v4" ? V4_STRETCH : 0);   // the live box's height (only v4 is taller than the window)
+  const ftY = at => -Math.min(at, peek) - (liveH() - vh);   // the footer's lift: on the screen bottom down to the dock, then it rides the box
   /* the picked variant's frame gaps, measured from drag begin to rest, written once at rest (none for v0) */
   const badge = variant === "v0" ? null : document.createElement("div");
   if (badge) { badge.className = "cl-sheet-badge"; badge.hidden = true; document.body.append(badge); }
@@ -759,7 +764,7 @@ function clDrag(el) {
     clearTimeout(scroll.t);
     const w = scroll.wrap, top = w.scrollTop, h = w.clientHeight;
     if (top <= 2) { scroll.live = false; clClose(); return; }   // scrolled shut: the close a drag ends with at the bottom
-    const full = Math.abs(top - h) <= 2;
+    const full = top >= h - 2;   // the sheet's top is at the scrollport's top; past it the same scroll runs on through the content
     el.dataset.state = full ? "full" : "peek";
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
     cl.dim.style.setProperty("--da", full ? "0.96" : "0.8");
@@ -844,13 +849,13 @@ function clDrag(el) {
   addEventListener("resize", () => {
     if (live && phone() && cl.open && resting()) {   // the frozen height only follows the window at rest
       vh = innerHeight;
-      el.style.setProperty("--cl-h", vh + "px");
+      el.style.setProperty("--cl-h", liveH() + "px");
     }
     prepare();
   });
 
   const paint = () => {
-    if (live) { el.style.transform = `translateY(${pos}px)`; return; }   // the whole point: one compositor-only write per frame
+    if (live) { el.style.transform = `translateY(${pos}px)`; ft.style.transform = `translateY(${ftY(pos)}px)`; return; }   // two compositor-only writes per frame: the sheet and its ask bar
     standin.style.transform = `translateY(${pos - rasterTop}px)`;
     skirt.style.transform = `translateY(${pos + bakedHeight}px)`;
     notch.style.transform = `translateY(${pos}px)`;
@@ -881,8 +886,7 @@ function clDrag(el) {
   const atRest = () => {
     fade = null;
     if (live) {
-      el.classList.remove("cl-live-drag");
-      ft.style.transform = `translateY(${-pos}px)`;   // the box's bottom is off screen at the dock; lift the footer to the screen's
+      ft.style.transform = `translateY(${ftY(pos)}px)`;   // same formula as paint: the bar sits on the screen bottom down to the dock, below it rides the box
       appearance(pos);
       state();
       badgeStop();
@@ -907,7 +911,6 @@ function clDrag(el) {
   const go = (to, v0 = 0) => {
     cancelAnimationFrame(raf); raf = 0;
     el.dataset.state = "moving";
-    if (live) el.classList.add("cl-live-drag");
     cover();
     if (bridge.reduceMQ.matches) { settle(to); return; }
     let vel = v0, last = performance.now();
@@ -916,6 +919,7 @@ function clDrag(el) {
       let dt = Math.min(0.032, (now - last) / 1000); last = now;
       while (dt > 0) { const h = Math.min(dt, 0.004); vel += (-380 * (pos - to) - damping * vel) * h; pos += vel * h; dt -= h; }
       if (pos < 0 && variant !== "v4") { pos = 0; vel = 0; }
+      if (variant === "v4" && pos < -V4_STRETCH) { pos = -V4_STRETCH; vel = 0; }   // no page under the box's bottom edge: the stretch stops at its 120px
       if ((to >= vh && pos >= vh - 1) || (Math.abs(pos - to) < 0.5 && Math.abs(vel) < 8)) {
         raf = 0; pos = to; paint(); settle(to); return;
       }
@@ -923,8 +927,25 @@ function clDrag(el) {
     };
     raf = requestAnimationFrame(step);
   };
+  const momentumStop = () => { if (momentum) cancelAnimationFrame(momentum); momentum = 0; };
+  const momentumRun = v => {   // phase 2's release: the body keeps the finger's velocity, a native-feeling decay
+    momentumStop();
+    if (bridge.reduceMQ.matches) return;
+    let vel = -v, last = performance.now();   // v is the finger's (+ = down); the body scrolls the other way
+    if (Math.abs(vel) < 20) return;
+    const step = now => {
+      const dt = Math.min(32, now - last); last = now;
+      const before = bd.scrollTop;
+      bd.scrollTop = before + vel * dt / 1000;
+      if (bd.scrollTop === before) { momentum = 0; return; }   // the body's end
+      vel *= Math.pow(0.998, dt);
+      if (Math.abs(vel) < 20) { momentum = 0; return; }
+      momentum = requestAnimationFrame(step);
+    };
+    momentum = requestAnimationFrame(step);
+  };
   cl.sheetReset = () => {
-    cancelAnimationFrame(raf); cancelAnimationFrame(glassFrame); cancelBake();
+    cancelAnimationFrame(raf); cancelAnimationFrame(glassFrame); cancelBake(); momentumStop();
     badgeStop();
     fade?.cancel(); fade = null;
     rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
@@ -937,7 +958,7 @@ function clDrag(el) {
     notch?.classList.remove("shown");
     el.classList.remove("cl-flat", "cl-covered");
     if (live) {
-      el.classList.remove("cl-live", "cl-live-drag");
+      el.classList.remove("cl-live");
       el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
       ft.style.removeProperty("transform");
     }
@@ -967,11 +988,12 @@ function clDrag(el) {
       return;
     }
     if (live) {
-      el.classList.add("cl-live", "cl-live-drag");   // frozen height; the footer joins at rest
+      el.classList.add("cl-live");   // frozen height; the footer is pinned by paint
       vh = innerHeight;
-      el.style.setProperty("--cl-h", vh + "px");
+      el.style.setProperty("--cl-h", liveH() + "px");
       peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       pos = vh;
+      ft.style.transform = `translateY(${ftY(peek)}px)`;   // it is part of the sheet below the dock: it rises with the box
       el.style.transform = `translateY(${peek}px)`;   // the fallback under the rise: no flash at its end
     }
     el.dataset.state = "moving";
@@ -1016,27 +1038,39 @@ function clDrag(el) {
     }
     drag = gesture;
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
+    drag.body = live && gesture.top != null; drag.scroll0 = gesture.top || 0; drag.phase2 = false;   // live: a body drag's phase 2 hands its extra travel to the body
+    if (drag.body && variant === "v4") drag.max = bd.scrollHeight - bd.clientHeight;   // v4's band needs the body's end; read once, not per frame
     cover(); el.dataset.state = "dragging";
     badgeStart();
-    if (live) el.classList.add("cl-live-drag");
     return true;
   };
   const track = y => {
     const raw = drag.start + y - drag.y;
-    pos = variant === "v4" && raw < 0 ? Math.min(vh, rubber(-raw, vh)) : clampPos(raw, vh);   // v4: no hard stop at full
+    let over = 0;
+    if (drag.body && raw < 0) {                    // phase 2: the panel is full; the body takes the rest of the finger's travel
+      const want = drag.scroll0 - raw;
+      bd.scrollTop = variant === "v4" ? Math.min(want, drag.max) : want;
+      if (variant === "v4") over = Math.max(0, want - drag.max);   // past the body's end the remainder becomes v4's band
+      drag.phase2 = true;
+    } else if (drag.body && drag.phase2) {
+      bd.scrollTop = drag.scroll0; drag.phase2 = false;   // back at full: the way down first un-scrolls the body
+    }
+    if (drag.body) pos = raw >= 0 ? clampPos(raw, vh) : variant === "v4" ? Math.max(-V4_STRETCH, rubber(over, vh)) : 0;
+    else pos = variant === "v4" && raw < 0 ? Math.max(-V4_STRETCH, rubber(-raw, vh)) : clampPos(raw, vh);   // v4: no hard stop at full
     drag.samples.push([performance.now(), y]);
     if (drag.samples.length > 6) drag.samples.shift();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
   };
   const end = () => {
-    const samples = drag.samples, start = drag.start; drag = null;
+    const samples = drag.samples, start = drag.start, phase2 = drag.body && drag.phase2; drag = null;
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
+    if (phase2) { go(0, 0); momentumRun(v); return; }   // the panel is full: it stays, the body keeps the finger's momentum
     let to = snapTo(pos, peek, vh, v, full);
-    if (variant === "v1" || variant === "v4" || live) to = snapV1(pos, peek, vh, v, full);
-    else if (variant === "v2") to = snapV2(pos, peek, vh, v, full);
+    if (variant === "v2") to = snapV2(pos, peek, vh, v, full);
     else if (variant === "v3") to = snapV3(pos, peek, vh, v);
     else if (variant === "v5") to = glanceSnap(pos, peek, vh, miniAt(), v, start);
+    else if (variant !== "v0" && variant !== "scroll") to = snapV1(pos, peek, vh, v, full);   // v1, v4, blur and live keep snapV1
     if (!live) appearance(pos); // The live sheet catches up once, at rest; the raster alone moves during the drag.
     go(to, v);
   };
@@ -1051,6 +1085,7 @@ function clDrag(el) {
     cancelBake(); bakeStill();
   };
   const down = e => {
+    momentumStop();
     if (phone() && !e.target.closest(".cl-x")) interruptRise();
     if (!phone() || !resting() || p || t || e.button > 0 || e.target.closest(".cl-x")) return;
     p = { id: e.pointerId, y: e.clientY, target: e.currentTarget };
@@ -1077,6 +1112,7 @@ function clDrag(el) {
     if (e.detail === 0 && phone()) toggle();   // Enter / Space.
   });
   if (!scrollMode) {
+    el.addEventListener("touchstart", momentumStop, { passive: true });   // the next touch ends phase 2's momentum, wherever on the sheet it lands
     for (const target of [grab, bar]) {
       target.addEventListener("pointerdown", down);
       target.addEventListener("pointermove", move);
@@ -1117,11 +1153,24 @@ function clDrag(el) {
       if (live) {
         el.classList.add("cl-live", "cl-flat");
         vh = innerHeight;
-        el.style.setProperty("--cl-h", vh + "px");
+        el.style.setProperty("--cl-h", liveH() + "px");
         paint(); atRest();
       } else { state(); prepare(0); }
     }
   });
+}
+/* ?sheet=scroll puts the sheet in the wrapper, and the wrapper is the one scroller (its body no longer scrolls): the body's
+   scroll intent goes there with the same meaning. */
+function clScrollTarget() {
+  return cl?.scrollOn && !bridge.sideMQ.matches ? cl.scrollWrap().wrap : cl?.el.querySelector(".cl-bd");
+}
+function clScrollTopAt(el) {                                                // the message's top at the reading edge
+  const bd = cl.el.querySelector(".cl-bd");
+  if (!cl.scrollOn || bridge.sideMQ.matches) { bd.scrollTop += el.getBoundingClientRect().top - bd.getBoundingClientRect().top - 8; return; }
+  const w = cl.scrollWrap().wrap;
+  if (w.scrollTop < w.clientHeight - 2) return;   // not at full yet: the sheet is still opening; a write here would snap back to 0 and close it
+  const head = cl.el.querySelector(".cl-bar").getBoundingClientRect().bottom - w.getBoundingClientRect().top;   // the sticky head covers the top
+  w.scrollTop += el.getBoundingClientRect().top - w.getBoundingClientRect().top - head - 8;
 }
 function clPlace() {                                                        // side by side: the notes column; phone: over the page
   if (!cl) return;
@@ -1332,7 +1381,7 @@ function clIdleSync() {
 }
 function clAskFocus() {                                                     // the tray's Ask Cluck on the permanent box: the field takes the cursor (the box stays where it is)
   const ta = cl && cl.el.querySelector(".cl-ft:not([hidden]) .ask textarea:not(:disabled)");
-  if (ta) ta.focus({ preventScroll: false }); else cl?.el.querySelector(".cl-bd")?.scrollTo({ top: 1e5, behavior: "smooth" });
+  if (ta) ta.focus({ preventScroll: false }); else clScrollTarget()?.scrollTo({ top: 1e5, behavior: "smooth" });
 }
 function clAsk(build) {
   if (!cl) return;
@@ -1442,10 +1491,7 @@ function clHist(land) {                                                     // i
     st.classList.toggle("wrap", !!st._html && fold && open);                // an opened miss shows its whole line too
     st.children[1].replaceWith(b);
   });
-  if (land && segs.length > 1 && !pane.hidden) {                           // the sheet opens on the latest reply
-    const bd = cl.el.querySelector(".cl-bd"), st = segs.at(-1).st;
-    bd.scrollTop += st.getBoundingClientRect().top - bd.getBoundingClientRect().top - 8;
-  }
+  if (land && segs.length > 1 && !pane.hidden) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the
    right answer comes as a NEW message under it (the miss stays above as history), typed like a chat reply and scrolled into view inside the
@@ -1453,7 +1499,7 @@ function clHist(land) {                                                     // i
    chat history (that alternates turns) */
 async function clCompare(w) {
   const t = S.tries.at(-1) || {}, key = ckKey(w.code, t), th = cl.el.querySelector(".cl-thread");
-  const bd = cl.el.querySelector(".cl-bd"), top = el => { bd.scrollTop += el.getBoundingClientRect().top - bd.getBoundingClientRect().top - 8; };   // the message's top at the body's top
+  const top = el => clScrollTopAt(el);   // the message's top at the reading edge (?sheet=scroll: under the sticky head)
   if (w.cmp && w.cmp.key === key && w.cmp.el.isConnected) { top(w.cmp.st || w.cmp.el); return; }
   const tr = clTry(t), st = tr && clStatus(tr);
   const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
