@@ -1295,6 +1295,7 @@ html:not(.side) .cl-grab:focus-visible { outline: var(--ring) solid var(--focus)
 html:not(.side) .cl-bar { padding-top: 30px; touch-action: none; cursor: grab; }   /* 22px lower: clears the 44px grab */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
 html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
+html:not(.side) .cl.cl-live .cl-bd { margin-bottom: var(--fl, 0px); }   /* V1 GEOMETRY: the footer is lifted by min(pos, peek) (cluck.js paint: --fl); the body gives that room back, so its box bottom (and the mask fade) sits on the bar's visible top at every sheet position */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }

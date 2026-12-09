@@ -668,10 +668,17 @@ function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
   let vh = 0, peek = 0, pos = 0, full = false;
-  let raf = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
+  let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
   const ft = el.querySelector(".cl-ft");
   const ftY = at => -Math.min(at, peek);   // the footer's lift: on the screen bottom down to the dock
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
+  const flatRest = () => {   // glass back one paint after rest (main's default): cl-flat is only for motion
+    cancelAnimationFrame(flatFrame);
+    flatFrame = requestAnimationFrame(() => {
+      flatFrame = 0;
+      if (resting() && !p && !t && !drag) el.classList.remove("cl-flat");
+    });
+  };
   addEventListener("resize", () => {
     if (phone() && cl.open && resting()) {   // the frozen height only follows the window at rest
       vh = innerHeight;
@@ -695,9 +702,10 @@ function clDrag(el) {
   };
   const atRest = () => {
     ft.style.transform = `translateY(${ftY(pos)}px)`;   // same formula as paint: the bar sits on the screen bottom down to the dock
+    bd.style.setProperty("--fl", Math.min(pos, peek) + "px");   // the body inset is written only at rest: a drag stays compositor-only (the fade may sit off for the length of the move)
     appearance(pos);
     state();
-    // cl-flat stays: the experiment is glass-off throughout
+    flatRest();
   };
   const settle = to => {
     if (to >= vh) { clClose(); return; }
@@ -706,6 +714,8 @@ function clDrag(el) {
   };
   const go = (to, v0 = 0) => {
     cancelAnimationFrame(raf); raf = 0;
+    cancelAnimationFrame(flatFrame); flatFrame = 0;   // a pending glass restore must not land mid-move
+    el.classList.add("cl-flat");   // glass off only while the sheet moves
     el.dataset.state = "moving";
     if (bridge.reduceMQ.matches) { settle(to); return; }
     let vel = v0, last = performance.now();
@@ -739,7 +749,7 @@ function clDrag(el) {
     momentum = requestAnimationFrame(step);
   };
   cl.sheetReset = () => {
-    cancelAnimationFrame(raf); momentumStop();
+    cancelAnimationFrame(raf); cancelAnimationFrame(flatFrame); flatFrame = 0; momentumStop();
     rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
     const pointer = p;
     p = t = drag = null; raf = 0; full = false;
@@ -748,17 +758,19 @@ function clDrag(el) {
     el.classList.remove("cl-live", "cl-flat");
     el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
     ft.style.removeProperty("transform");
-    el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
+    bd.style.removeProperty("--fl"); el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
     grab.setAttribute("aria-label", "Expand Cluck to full screen");
   };
   cl.sheetIn = () => {
     if (!phone()) return;
+    cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat", "cl-live");   // frozen height; the footer is pinned by paint
     vh = innerHeight;
     el.style.setProperty("--cl-h", vh + "px");
     peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
     pos = vh;
     ft.style.transform = `translateY(${ftY(peek)}px)`;   // it is part of the sheet below the dock: it rises with the box
+    bd.style.setProperty("--fl", peek + "px");   // the body is inset by the bar's lift through the whole rise (paint keeps it after)
     el.style.transform = `translateY(${peek}px)`;   // the fallback under the rise: no flash at its end
     el.dataset.state = "moving";
     const finish = () => {
@@ -782,6 +794,8 @@ function clDrag(el) {
   const begin = gesture => {
     if (!resting()) return false;
     drag = gesture;
+    cancelAnimationFrame(flatFrame); flatFrame = 0;
+    el.classList.add("cl-flat");   // drag start: the perf reason it exists
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
     drag.body = gesture.top != null; drag.scroll0 = gesture.top || 0; drag.phase2 = false;   // a body drag's phase 2 hands its extra travel to the body
     el.dataset.state = "dragging";
@@ -834,6 +848,7 @@ function clDrag(el) {
     p = null;
     if (drag) end();
     else if (tap) toggle();
+    flatRest();   // a tap that never became a drag still ends a pending rise: glass may return
   };
   grab.addEventListener("click", e => {
     if (e.detail === 0 && phone()) toggle();   // Enter / Space.
@@ -867,6 +882,7 @@ function clDrag(el) {
     if (![...e.changedTouches].some(finger => finger.identifier === t?.id)) return;
     t = null;
     if (drag) end();
+    flatRest();
   };
   bd.addEventListener("touchend", tend); bd.addEventListener("touchcancel", tend);
   bridge.sideMQ.addEventListener?.("change", () => {

@@ -1,7 +1,7 @@
 // SHEET-LAG smoke (CLUCK-SHEET-LAG): dragging Cluck's phone sheet was laggy (390x844 touch, html.ui-v7). Deterministic counters (no timing asserts):
 //   a  a press under 3px leaves the sheet at rest; the 3px cut starts the drag on the sheet's frozen height (--cl-h), with no viewport reads
 //   b  the REAL sheet moves by transform only: no inherited style writes (--rr / --pp) during the drag; the appearance applies at the settle
-//   c  the phone sheet is glass-off (cl-flat): the reply copy is hidden and NOT rebuilt at drag release, nor on a reply change or a size change while it stays flat
+//   c  cl-flat is for motion only: during a drag the glass is off and no copy work runs; at rest the glass is back on (not cl-flat) and the copy may be rebuilt for the box after it settles
 //   d  sanity: the sheet settles to the expected snap state and the ask bar stays pinned at its fixed bottom inset
 // Own serve.py + a throwaway bank; /explain is stubbed in the page (no LLM).   node tests/sheet-lag.smoke.mjs [port]
 import { createRequire } from "node:module";
@@ -54,7 +54,7 @@ async function openSheet() {
   }));
   assert.ok(opening.firstTop > opening.finalTop + 1, "sheet rises on its first frame: " + JSON.stringify(opening));
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 6000 });   // the rise has settled
-  // Wait for the finished reply in the real sheet body (the flat phone sheet has no glass copy to wait on).
+  // Wait for the finished reply in the real sheet body (the source the glass copy mirrors once the sheet rests).
   await page.waitForFunction(() => document.querySelector("#cluck .cl-bd .wtext:not(.wrun)")?.textContent.includes("A short canned reply."), null, { timeout: 8000 });
   await settled(page, "#cluck");
   await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.classList.contains("cl-live") && el.style.getPropertyValue("--cl-h") !== ""; }, null, { timeout: 3000 });
@@ -75,7 +75,7 @@ const geo = page => page.evaluate(() => { const el = document.getElementById("cl
     transform: el.style.transform || "", ftBottom: Math.round(f.getBoundingClientRect().bottom * 10) / 10, innerH: innerHeight }; });
 const ticks = (page, ms = 300) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms);   // the ask-glass timer is 40 ms: let it run, then count
 
-await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass or live shadows on the drag layers, no style writes during the drag, no copy work at release; the sheet follows the finger and settles back; the reply copy stays hidden", async () => {
+await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass or live shadows on the drag layers, no style writes during the drag, no copy work at release; the sheet follows the finger and settles back; the reply copy returns at rest", async () => {
   const page = await openSheet();
   const before = await geo(page);
   assert.equal(before.state, "peek", "the sheet is docked at rest: " + JSON.stringify(before));
@@ -101,6 +101,7 @@ await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass 
     });
   });
   assert.ok(effects.every(e => e[0] === "none" && e[1] === "none" && e[2] === "none"), "no active glass or live shadows on the phone drag layers: " + JSON.stringify(effects));
+  assert.ok(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-flat")), "the sheet is glass-off (cl-flat) while it moves");
   await page.evaluate(() => { window.__sl.ih = 0; window.__sl.own = 0; window.__sl.props = []; });   // count from the press: the 60 moves below
   for (let i = 4; i <= 30; i++) await page.mouse.move(x, y + i);          // down 30 px (below the dock: radius and progress stay put)
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -123,8 +124,8 @@ await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass 
   ok(dur.ih <= 10, `innerHeight read ${dur.ih}x in all during a 60-move drag (shell.js layoutFreeze reads it per state change, a small constant; want < 60)`);
   // b
   ok(dur.props.length === 0, "live --rr / --pp writes during the drag: " + JSON.stringify(dur.props));
-  // c: no rebuild at release
-  ok(clonesAfter === 0, `the flat phone sheet cloned the reply ${clonesAfter}x from release to settled`);
+  // c: no rebuild at release when the box did not move
+  ok(clonesAfter === 0, `the sheet cloned the reply ${clonesAfter}x from release to settled (same box: want 0)`);
   // d
   const after = await geo(page);
   assert.deepEqual(bad, [], "counters:\n      " + bad.join("\n      "));
@@ -132,12 +133,11 @@ await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass 
   assert.equal(after.top, before.top, "same docked top as before the drag");
   const cp = await page.evaluate(() => {
     const el = document.getElementById("cluck"), c = el.querySelector(".cl-fi .ask .g-copy");
-    return { has: !!c, flat: el.classList.contains("cl-flat"), display: c ? getComputedStyle(c).display : "" };
+    return { has: !!c, flat: el.classList.contains("cl-flat") };
   });
   assert.ok(cp.has, "the ask bar keeps its copy element: " + JSON.stringify(cp));
-  assert.ok(cp.flat, "the phone v1 sheet is glass-off (cl-flat): " + JSON.stringify(cp));
-  assert.equal(cp.display, "none", "the flat sheet hides the reply copy: " + JSON.stringify(cp));
-  // c: with the phone sheet flat (glass off) a reflow on a state flip, a reply change and a resize all build no copy
+  assert.ok(!cp.flat, "the sheet is glass-on again at rest (not cl-flat): " + JSON.stringify(cp));
+  // c: at rest (glass on) a reflow on a state flip, a reply change and a resize each rebuild the copy for the box
   const sh = await page.evaluate(async () => {
     const sc = document.querySelector("#cluck .cl-bd"), cl = document.getElementById("cluck"), h0 = sc.scrollHeight;
     window.__sl.clones = 0; for (const c of sc.children) c.style.paddingBottom = "900px";
@@ -145,24 +145,21 @@ await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass 
     return { h0, h1 };
   });
   assert.notEqual(sh.h0, sh.h1, "the restyle must change scrollHeight: " + JSON.stringify(sh));
-  await ticks(page);
-  assert.equal(await page.evaluate(() => window.__sl.clones), 0, "the flat sheet rebuilt the copy on a reflow without a DOM mutation");
+  await page.waitForFunction(() => window.__sl.clones >= 1, null, { timeout: 3000 }).catch(() => { throw new Error("a reflow without a DOM mutation did not rebuild the copy"); });
   await page.evaluate(() => { [...document.querySelector("#cluck .cl-bd").children].forEach(c => { c.style.paddingBottom = ""; }); });
   await ticks(page);
-  // c: a changed reply builds no copy either while the sheet stays flat
+  // c: a changed reply rebuilds
   await page.evaluate(() => { window.__sl.clones = 0; const bd = document.querySelector("#cluck .cl-bd"); const p = document.createElement("p"); p.textContent = "A new line in the reply."; bd.appendChild(p); });
-  await ticks(page);
-  assert.equal(await page.evaluate(() => window.__sl.clones), 0, "the flat sheet rebuilt the copy on a changed reply");
-  // c: neither does a changed size
-  await page.evaluate(() => { window.__sl.clones = 0; });
+  await page.waitForFunction(() => window.__sl.clones >= 1, null, { timeout: 3000 }).catch(() => { throw new Error("a changed reply did not rebuild the copy"); });
+  // c: a changed size rebuilds
+  await ticks(page); await page.evaluate(() => { window.__sl.clones = 0; });
   await page.setViewportSize({ width: 360, height: 800 });
-  await ticks(page);
-  assert.equal(await page.evaluate(() => window.__sl.clones), 0, "the flat sheet rebuilt the copy on a resize");
+  await page.waitForFunction(() => window.__sl.clones >= 1, null, { timeout: 3000 }).catch(() => { throw new Error("a resize did not rebuild the copy"); });
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
 
-await step("sheet drag up to full: the real sheet rises with the finger and the ask bar stays pinned at its fixed bottom inset; settles at full with no copy work", async () => {
+await step("sheet drag up to full: the real sheet rises with the finger and the ask bar stays pinned at its fixed bottom inset; settles at full with the copy rebuilt for the new box", async () => {
   const page = await openSheet();
   await instrument(page);
   const before = await geo(page);
@@ -187,7 +184,7 @@ await step("sheet drag up to full: the real sheet rises with the finger and the 
   assert.equal(r.top, 0, "full: top edge 0");
   assert.equal(r.state, "full", "settled at full");
   assert.ok(Math.abs(r.ftBottom - before.ftBottom) < 1.5, `the ask bar stays pinned at full (same ${inset}px inset): ` + JSON.stringify({ dock: before.ftBottom, full: r.ftBottom }));
-  assert.equal(r.clones, 0, "the flat sheet built no copy when the box moved (peek -> full)");
+  assert.ok(r.clones >= 1, "the box moved (peek -> full): the copy was rebuilt at rest");
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
