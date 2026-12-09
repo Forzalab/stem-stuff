@@ -1338,6 +1338,15 @@ html .cl .msg.me { display: block; align-self: flex-end; max-width: 80%; margin:
 .cl-bd { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s4) var(--s5); }
 html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-pane[hidden] { display: none; }
+/* T1 (Tony Dec 8): the sheet's waiting wheel (cluck.js clWait): from the Ask Cluck tap until the reply's first painted line, or its
+   error line. The ring uses the sheet's own pair: --help-muted track, --help arc; reduced motion swaps the turn for a still "…". */
+.cl-wait { display: flex; align-items: center; min-height: 18px; margin: 0 0 var(--s3); }
+.cl-wait i { width: 18px; height: 18px; border-radius: 50%; border: var(--bw) solid var(--help-muted); border-top-color: var(--help); animation: cl-wait-spin .8s linear infinite; }
+@keyframes cl-wait-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .cl-wait i { display: none; }
+  .cl-wait::after { content: "…"; color: var(--help); font-weight: var(--w-em); }
+}
 .cl-thread { display: flex; flex-direction: column; gap: 24px; margin-top: 24px; }   /* V3 compact (Tony, Oct 13): 24 between turns */
 .cl-thread:empty { display: none; }
 /* one speaker, one format (Tony, Oct 5): a reply sits on the sheet like the first answer, no card */
