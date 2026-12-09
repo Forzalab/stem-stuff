@@ -165,6 +165,7 @@ try {
     assert.equal(await page.evaluate(() => window.__ov), 0, "an overlay for a drop with no level up");
     assert.equal(await page.$$eval(".fx-slots", e => e.length), 0, "reels outside a level up");
     assert.equal(await page.$eval("#toast", t => t.classList.contains("on")), false);
+    await page.waitForFunction(() => /Correct! \+\d+ XP\. QUACK! Brain boost!/.test(document.querySelector("#sr")?.textContent || ""), null, { timeout: 5000 });   // say() (app.js) blanks #sr then writes 30 ms later
     assert.match(await page.textContent("#sr"), /Correct! \+\d+ XP\. QUACK! Brain boost!/);
     await quiet(page);
   });

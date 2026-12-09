@@ -529,7 +529,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     }
     assert.equal(hoverSh, m.skin.sh, "hover adds no edge (SHIPPED KEY): " + hoverSh);
     await page.locator("#q .mparts .part:first-child input.ans").focus();
-    await page.waitForTimeout(520);
+    await settled(page, "#q .mparts .part:first-child .ff");
     const focus = await liftOf(page, "#q .mparts .part:first-child .ff");
     const liftR = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? 22.5 : 18);
     assert.equal(focus.tr, SCALE, `focus lifts in place (IB-2): ${focus.tr}`);
@@ -677,7 +677,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     const sel = "#q > .ff#ff";
     const rest = await liftOf(page, sel);
     await page.locator("#ans").focus();
-    await page.waitForTimeout(520);
+    await settled(page, sel);
     const f = await liftOf(page, sel);
     const liftR = await page.evaluate(() => CSS.supports("corner-shape", "superellipse(2)") ? 22.5 : 18);
     assert.equal(f.tr, SCALE, `focus lifts in place: ${f.tr}`);
@@ -894,6 +894,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       const aurora = await auroraAt(page);
       hold.release();
       await page.waitForSelector("#q .ib4-ring", { timeout: 5000 });
+      await page.waitForFunction(() => [...document.querySelectorAll("#q .ib4-ring .ib4-arc:not(.ib4-a)")].every(a => a.getAnimations().length > 0), null, { timeout: 3000 });
       const r0 = await ringAt(page, 0), cov = coverageOf(r0.arcs);
       assert.ok(r0.a0 >= 0 && r0.a0 < 360, `the frozen aurora angle is stored: ${r0.a0}`);
       const da0 = ((r0.a0 - aurora) % 360 + 360) % 360, da = Math.min(da0, 360 - da0);   // wrap-safe: 359.997 is 0.003 behind, not a quarter turn ahead
