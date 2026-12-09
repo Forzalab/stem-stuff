@@ -197,10 +197,10 @@ await step("a small pull down, then release: --cl-top holds, the sheet ends at t
 
 await step("SLICE H: live sheet height follows the viewport at rest and after a resize dropped mid-drag", async () => {
   const liveGeo = page => page.evaluate(() => {
-    const el = document.getElementById("cluck"), r = el.getBoundingClientRect(), f = el.querySelector(".cl-ft").getBoundingClientRect(), sk = getComputedStyle(el, "::after");
+    const el = document.getElementById("cluck"), r = el.getBoundingClientRect(), f = el.querySelector(".cl-ft").getBoundingClientRect(), cs = getComputedStyle(el);
     return { clH: parseFloat(el.style.getPropertyValue("--cl-h")) || 0, h: Math.round(r.height * 10) / 10, ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight,
-      state: el.dataset.state || "", overflow: getComputedStyle(el).overflow, sheetBg: getComputedStyle(el).backgroundColor,
-      skirt: { content: sk.content, top: sk.top, height: sk.height, bg: sk.backgroundColor, pe: sk.pointerEvents } };
+      state: el.dataset.state || "", overflow: cs.overflow, sheetBg: cs.backgroundColor, shadow: cs.boxShadow,
+      afterContent: getComputedStyle(el, "::after").content };
   });
   /* a) resting resize: shrink 852 -> 500 (keyboard-ish); the frozen height and the pinned footer follow */
   let page = await openSheet({ vp: { width: 393, height: 852 }, sheet: "v2" });
@@ -231,13 +231,11 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   assert.equal(dropped.clH, 852, "a resize dropped mid-drag is applied at the next rest, not lost: " + JSON.stringify(dropped));
   assert.ok(Math.abs(dropped.h - 852) < 1, "box height follows the restored viewport: " + JSON.stringify(dropped));
   assert.ok(Math.abs(dropped.ftBottom - 852) < 1.5, "the pinned footer sits on the restored viewport bottom");
-  /* the skirt: a sheet-coloured ::after below the box, so a stale height never shows the page (and .cl-live must not clip it) */
-  assert.equal(dropped.overflow, "visible", ".cl-live lets the skirt paint below the box (overflow:hidden would clip it)");
-  assert.notEqual(dropped.skirt.content, "none", "the live sheet has a skirt pseudo");
-  assert.ok(dropped.skirt.top === "100%" || Math.abs(parseFloat(dropped.skirt.top) - 852) < 1.5, "the skirt starts at the box bottom (padding box: the 1px rim): " + JSON.stringify(dropped.skirt));
-  assert.ok(parseFloat(dropped.skirt.height) > 400, "the skirt reaches a full viewport down: " + JSON.stringify(dropped.skirt));
-  assert.equal(dropped.skirt.bg, dropped.sheetBg, "the skirt paints in the sheet's own background");
-  assert.equal(dropped.skirt.pe, "none", "the skirt takes no taps");
+  /* the skirt is the sheet's own box-shadow now, so overflow stays hidden and the ember ::before is cut to the rounded corners */
+  assert.equal(dropped.overflow, "hidden", ".cl-live keeps the phone sheet's overflow:hidden, so nothing inside escapes the rounded clip");
+  assert.ok(dropped.shadow.includes(dropped.sheetBg), "the shadow copy paints in the sheet's own colour: " + dropped.shadow);
+  assert.ok(dropped.shadow.includes(`${dropped.clH}px`), "the shadow copy sits exactly one box height below (0 var(--cl-h)), filling any stale-height gap: " + dropped.shadow);
+  assert.equal(dropped.afterContent, "none", "no ::after skirt pseudo paints under the live sheet");
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
