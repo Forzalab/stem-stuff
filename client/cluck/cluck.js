@@ -730,6 +730,10 @@ function clDrag(el) {
   const V4_STRETCH = 120;   // v4: the frozen box is this much taller than the window, and the drag's stretch stops there
   const liveH = () => vh + (variant === "v4" ? V4_STRETCH : 0);   // the live box's height (only v4 is taller than the window)
   const ftY = at => -Math.min(at, peek) - (liveH() - vh);   // the footer's lift: on the screen bottom down to the dock, then it rides the box
+  /* SLICE H: the frozen live height follows the VIEWPORT, not a stale innerHeight. vh and --cl-h share one source (ftY only sees vh via liveH()-vh, the v4 stretch, so they must never disagree); peek stays clTop's px. A resize while not resting is remembered dirty and applied at the next rest (atRest), never dropped */
+  const viewH = () => Math.round(visualViewport?.height ?? innerHeight);
+  let fitDirty = false;
+  const fitLive = () => { vh = viewH(); fitDirty = false; el.style.setProperty("--cl-h", liveH() + "px"); };
   /* the picked variant's frame gaps, measured from drag begin to rest, written once at rest (none for v0) */
   const badge = variant === "v0" ? null : document.createElement("div");
   if (badge) { badge.className = "cl-sheet-badge"; badge.hidden = true; document.body.append(badge); }
@@ -846,13 +850,12 @@ function clDrag(el) {
   const observer = new ResizeObserver(() => prepare());
   observer.observe(el); observer.observe(bd); observer.observe(el.querySelector(".cl-ft"));
   bd.addEventListener("scroll", () => prepare(), { passive: true });
-  addEventListener("resize", () => {
-    if (live && phone() && cl.open && resting()) {   // the frozen height only follows the window at rest
-      vh = innerHeight;
-      el.style.setProperty("--cl-h", liveH() + "px");
-    }
+  const onResize = () => {
+    if (live && phone() && cl.open) { if (resting()) fitLive(); else fitDirty = true; }   // at rest: refit now; rising/dragging/settling: apply at the next rest
     prepare();
-  });
+  };
+  addEventListener("resize", onResize);
+  visualViewport?.addEventListener("resize", onResize);   // the keyboard moves the visual viewport (often without a timely window resize)
 
   const paint = () => {
     if (live) { el.style.transform = `translateY(${pos}px)`; ft.style.transform = `translateY(${ftY(pos)}px)`; return; }   // two compositor-only writes per frame: the sheet and its ask bar
@@ -886,6 +889,7 @@ function clDrag(el) {
   const atRest = () => {
     fade = null;
     if (live) {
+      if (fitDirty) fitLive();   // a resize dropped mid-rise/mid-drag lands here, at the rest it was waiting for
       ft.style.transform = `translateY(${ftY(pos)}px)`;   // same formula as paint: the bar sits on the screen bottom down to the dock, below it rides the box
       appearance(pos);
       state();
@@ -961,6 +965,7 @@ function clDrag(el) {
       el.classList.remove("cl-live");
       el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
       ft.style.removeProperty("transform");
+      fitDirty = false;
     }
     if (scroll) {
       scroll.live = false; clearTimeout(scroll.t); scroll.t = 0; scroll.opened = false; scroll.peek = 0;
@@ -989,8 +994,7 @@ function clDrag(el) {
     }
     if (live) {
       el.classList.add("cl-live");   // frozen height; the footer is pinned by paint
-      vh = innerHeight;
-      el.style.setProperty("--cl-h", liveH() + "px");
+      fitLive();
       peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       pos = vh;
       ft.style.transform = `translateY(${ftY(peek)}px)`;   // it is part of the sheet below the dock: it rises with the box
@@ -1152,8 +1156,7 @@ function clDrag(el) {
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       if (live) {
         el.classList.add("cl-live", "cl-flat");
-        vh = innerHeight;
-        el.style.setProperty("--cl-h", liveH() + "px");
+        fitLive();
         paint(); atRest();
       } else { state(); prepare(0); }
     }

@@ -50,13 +50,13 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 const VP = { width: 390, height: 844 };
 
 /* a wrong pick streams Cluck's reply; the idle duck's tap opens the phone sheet on it (as cluck-more) */
-async function openSheet() {
-  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
+async function openSheet({ vp = VP, sheet = "" } = {}) {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_CDRAG");
+  await page.goto(BASE + "/" + (sheet ? `?sheet=${sheet}` : "") + "#BANK_CDRAG");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   const n = await page.evaluate(() => window.__drill.state.tries.length);
   await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
@@ -66,7 +66,7 @@ async function openSheet() {
   await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 4000 });   // the rise has settled
   await animSettled(page, "#cluck");
-  await page.waitForFunction(() => document.querySelector(".cl-standin")?.style.height, null, { timeout: 3000 });
+  if (!sheet) await page.waitForFunction(() => document.querySelector(".cl-standin")?.style.height, null, { timeout: 3000 });   // live variants have no raster stand-in
   return page;
 }
 /* the sheet's numbers at rest or during a drag */
@@ -191,6 +191,53 @@ await step("a small pull down, then release: --cl-top holds, the sheet ends at t
   assert.equal(after.state, "peek", "released back: docked");
   assert.equal(after.top, before.top, "ends at the same top as before the drag");
   assert.equal(after.clTop, before.clTop, "the same --cl-top as before");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("SLICE H: live sheet height follows the viewport at rest and after a resize dropped mid-drag", async () => {
+  const liveGeo = page => page.evaluate(() => {
+    const el = document.getElementById("cluck"), r = el.getBoundingClientRect(), f = el.querySelector(".cl-ft").getBoundingClientRect(), sk = getComputedStyle(el, "::after");
+    return { clH: parseFloat(el.style.getPropertyValue("--cl-h")) || 0, h: Math.round(r.height * 10) / 10, ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight,
+      state: el.dataset.state || "", overflow: getComputedStyle(el).overflow, sheetBg: getComputedStyle(el).backgroundColor,
+      skirt: { content: sk.content, top: sk.top, height: sk.height, bg: sk.backgroundColor, pe: sk.pointerEvents } };
+  });
+  /* a) resting resize: shrink 852 -> 500 (keyboard-ish); the frozen height and the pinned footer follow */
+  let page = await openSheet({ vp: { width: 393, height: 852 }, sheet: "v2" });
+  assert.equal((await liveGeo(page)).clH, 852, "opens at the viewport height: " + JSON.stringify(await liveGeo(page)));
+  await page.setViewportSize({ width: 393, height: 500 });
+  await page.waitForFunction(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-h")) === 500, null, { timeout: 4000 });
+  const rest = await liveGeo(page);
+  console.log("     rest-shrink:", JSON.stringify(rest));
+  assert.equal(rest.clH, 500, "resting resize refits --cl-h");
+  assert.ok(Math.abs(rest.h - 500) < 1, "box height (rect.bottom minus its transform) is the viewport height at rest");
+  assert.ok(Math.abs(rest.ftBottom - 500) < 1.5, "the pinned footer sits on the shrunken viewport bottom: " + JSON.stringify(rest));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+  /* b) dropped resize: grow 500 -> 852 while the sheet is dragging (not resting); the fit must land at the next rest, never be dropped */
+  page = await openSheet({ vp: { width: 393, height: 500 }, sheet: "v2" });
+  assert.equal((await liveGeo(page)).clH, 500, "opens at the small viewport height");
+  const b = await page.locator("#cluck .cl-bar").boundingBox(), bx = b.x + b.width / 2, by = b.y + b.height / 2;
+  await page.mouse.move(bx, by); await page.mouse.down();
+  await page.mouse.move(bx, Math.max(5, by - 70), { steps: 10 });
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "dragging", null, { timeout: 4000 });
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForFunction(() => innerHeight === 852, null, { timeout: 4000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // the resize has been dispatched (and dropped) by now
+  await page.mouse.up();
+  await settled(page);
+  const dropped = await liveGeo(page);
+  console.log("     dropped-resize:", JSON.stringify(dropped));
+  assert.equal(dropped.clH, 852, "a resize dropped mid-drag is applied at the next rest, not lost: " + JSON.stringify(dropped));
+  assert.ok(Math.abs(dropped.h - 852) < 1, "box height follows the restored viewport: " + JSON.stringify(dropped));
+  assert.ok(Math.abs(dropped.ftBottom - 852) < 1.5, "the pinned footer sits on the restored viewport bottom");
+  /* the skirt: a sheet-coloured ::after below the box, so a stale height never shows the page (and .cl-live must not clip it) */
+  assert.equal(dropped.overflow, "visible", ".cl-live lets the skirt paint below the box (overflow:hidden would clip it)");
+  assert.notEqual(dropped.skirt.content, "none", "the live sheet has a skirt pseudo");
+  assert.ok(dropped.skirt.top === "100%" || Math.abs(parseFloat(dropped.skirt.top) - 852) < 1.5, "the skirt starts at the box bottom (padding box: the 1px rim): " + JSON.stringify(dropped.skirt));
+  assert.ok(parseFloat(dropped.skirt.height) > 400, "the skirt reaches a full viewport down: " + JSON.stringify(dropped.skirt));
+  assert.equal(dropped.skirt.bg, dropped.sheetBg, "the skirt paints in the sheet's own background");
+  assert.equal(dropped.skirt.pe, "none", "the skirt takes no taps");
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
