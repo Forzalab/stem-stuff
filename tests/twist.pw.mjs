@@ -206,11 +206,12 @@ try {
     assert.equal(await page.evaluate(() => window.__twistPress), 1, "the tile under the tap got the press");
     await ctx.close();
   });
-  await step("390 ui-v7: a page scroll of 40 px yields the float toast", async () => {
+  await step("390 ui-v7: a page scroll of 60 px yields the float toast", async () => {
     const { ctx, page } = await phoneV7("PHYS_W05");
     await waitToast(page);
     assert.equal(await page.evaluate(() => document.querySelector(".stoast.on").dataset.side), "float");
-    await page.evaluate(() => window.scrollBy(0, 40));
+    await page.waitForFunction(t0 => { const e = document.querySelector(".stoast.on"); return !!e && (e.dataset.done === "1" || Date.now() - t0 >= 650); }, Date.now(), { timeout: 3000 }); // past the 600 ms float settle grace (count landed, or 650 ms passed)
+    await page.evaluate(() => window.scrollBy(0, 60));
     await page.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 1000 });
     await ctx.close();
   });

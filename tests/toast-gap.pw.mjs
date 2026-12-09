@@ -133,7 +133,7 @@ for (const w of [390, 1366]) {
     await ctx.close();
   });
 }
-await step("390: a float row toast keeps a 4 px scroll and yields to 9 px (the 8 px rule), same as a clear-box tap", async () => {
+await step("390: a float row toast keeps a 40 px scroll and yields to 60 px (the 48 px rule), same as a clear-box tap", async () => {
   const { ctx, p } = await fresh(390, true);
   await shown(p);
   await p.evaluate(() => window.stemToast.clear());
@@ -145,13 +145,13 @@ await step("390: a float row toast keeps a 4 px scroll and yields to 9 px (the 8
   await shown(p);
   assert.equal(await p.evaluate(() => document.querySelector(".stoast.on").dataset.side), "float", "the probe floats");
   const y0 = await p.evaluate(() => window.scrollY);
-  await p.evaluate(() => window.scrollBy(0, 4));
-  await p.waitForFunction(y => window.scrollY >= y + 4, y0, { timeout: 1000 });
+  await p.evaluate(() => window.scrollBy(0, 40));
+  await p.waitForFunction(y => window.scrollY >= y + 40, y0, { timeout: 1000 });
   await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // a scroll tick's re-place: the event lands before the next frame
-  assert.equal(await p.evaluate(() => !!document.querySelector(".stoast.on:not(.out)")), true, "4 px since it showed: still up");
-  await p.evaluate(() => window.scrollBy(0, 5));   // 9 px since it showed
-  await p.waitForFunction(y => window.scrollY >= y + 9, y0, { timeout: 1000 });
-  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 600 });
+  assert.equal(await p.evaluate(() => !!document.querySelector(".stoast.on:not(.out)")), true, "40 px since it showed: still up");
+  await p.evaluate(() => window.scrollBy(0, 20));   // 60 px since it showed
+  await p.waitForFunction(y => window.scrollY >= y + 60, y0, { timeout: 1000 });
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 1200 });
   await ctx.close();
 });
 if (process.env.TILT_SHOT !== "0") {
