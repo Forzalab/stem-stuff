@@ -141,6 +141,7 @@ async function wishStart(auto) {
   w.fresh = true;                                         // FIG-DRAW-IN: this reply is being streamed now (a cache hit never sets it: static)
   w.key = key; w.tr = clTry(t);                                                           // the try this text explains (Compare: a later right one needs its own)
   w.started = true; w.ctl = new AbortController();
+  clFlushOpen();                                                             // a pending phone build lands before this stream needs the sheet
   clWait();                                                                  // T1: a new ask turns the sheet's wheel on at once (it may already be open on desktop)
   w.stg?.stop(); w.stg = Stages.make({ host: () => wishStgHost(w) });         // stages.js: the reply's real steps, shown in the sheet only while it is open
   window.stemT?.("_ask");   // telemetry: cluck_stream's first_token_ms starts here
@@ -166,6 +167,7 @@ async function wishStart(auto) {
         const { value, done } = await rd.read(); if (done) break;
         bytes += value.length; fr.f();
         const c = Stages.feed(sp, dec.decode(value, { stream: true }));
+        clFlushOpen();                                                       // stage rows + the wish area first (w.open): a pending phone build beats the first event/text
         for (const e of c.events) e.error ? (err = e) : typeof e.replace === "string" ? (swap = e.replace) : w.stg.event(e);       // an {"error": "S-XXXXX"} line: the server's in-band failure (status was 200 already); {"replace"}: the subject pass's fixed text
         w.text += c.text;
         window.stemT?.("_tok");   // telemetry: first chunk time
@@ -180,6 +182,7 @@ async function wishStart(auto) {
       else if (!w.text && !w.ctl.signal.aborted) { w.failed = 1; w.inc = inc({ why: "empty", phase: "stream", bytes, status: r.status }); }   // 200 and then nothing
     }
   } catch (e) { fr.x(e); if (!w.ctl.signal.aborted) { w.failed = 1; w.inc = inc(r ? { e, phase: "stream", bytes, status: r.status } : { e }); } }   // r: the headers came, the stream broke
+  clFlushOpen();                                                             // done/error line: the build lands before the tick paint and wishDraw below
   w.ctl.signal.aborted ? w.stg.stop() : w.stg.finish(!w.failed && !!w.text);   // the tick only for a whole reply
   w.done = true;
   if (!w.failed && w.text && !w.ctl.signal.aborted && cacheable) ckPut(key, w.text);   // a whole reply only: not a failure, not one cut by leaving the question
@@ -677,6 +680,15 @@ function clWait() {
   if (run) bd.setAttribute("aria-busy", "true"); else bd.removeAttribute("aria-busy");
 }
 const afterPaint = fn => requestAnimationFrame(() => setTimeout(fn, 0));   // T1: after the frame the tap painted, so measuring/focus cannot hold it back
+/* A stream that needs the sheet's build (stage rows, the wish area, the error line) flushes a still-pending phone deferred build
+   first: its rAF+task may not run before the stream ends (a paused timer queue never fires it), leaving w.open false so the stage
+   paint finds no host and wishDraw is skipped — the wheel stays on and no error line lands. Pending is cleared before running: once. */
+function clFlushOpen() {
+  const f = cl?.later;
+  if (!f) return;
+  cl.later = null;
+  f();
+}
 const SHEET_DRAG_PX = 3;
 
 /* v1 (the one phone sheet): the real sheet moves by transform while dragging, the ask bar stays pinned to the
@@ -941,12 +953,13 @@ function clOpen(tab, from, auto) {                                        // aut
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
   clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
-  const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1;
+  const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1; cl.later = null;   // a new open supersedes a still-pending deferred build (clFlushOpen runs the current one)
   clPlace(); clWait();                                                      // T1: the wheel rides the first painted frame (clWait)
   /* T1 (phone): only what the rise needs runs in the tap's task: the sheet is placed and sheetIn starts the rise in this frame. The ask
      field, the tab render, its focus and every measuring read wait until after the first painted frame (rAF, then a task), so none of
      them can hold that frame back. A cached reply still draws in the deferred pass, unchanged; desktop keeps the column path as it was. */
   const later = () => {
+    if (cl.later === later) cl.later = null;                                // run (or flushed): no longer pending; the gen guard below still rejects a stale build
     if (!cl.open || cl.gen !== gen) return;                                 // a close or a newer open replaced this one in the one-frame wait
     clAsk(true); clTab(tab, !auto, openingPhone); bridge.padRule();
     if (!openingPhone) bridge.layoutFreeze();
@@ -955,7 +968,7 @@ function clOpen(tab, from, auto) {                                        // aut
       if (r.top < 0 || r.bottom > innerHeight) ft.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
     }
   };
-  if (openingPhone) { cl.sheetIn(); afterPaint(later); } else { later(); cl.sheetIn(); }
+  if (openingPhone) { cl.sheetIn(); cl.later = later; afterPaint(later); } else { later(); cl.sheetIn(); }
   dispatchEvent(new CustomEvent("stem:layers"));                            // nav.js: the iOS Back button
 }
 const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint. NO-CLOSE (Tony Nov 30): no X, no Escape close, no dismiss on any desktop; phones keep both
