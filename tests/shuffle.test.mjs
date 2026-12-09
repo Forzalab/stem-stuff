@@ -1,7 +1,7 @@
 // shuffle.mjs: the seeded shuffle behind MC choices and the question order (docs/design/NAV.md)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, NEAR, PULL, redoPick, listTree } from "../client/pure_logic_modules/shuffle.mjs";
+import { shuffled, family, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, qKey, GAPS, FAR, NEAR, PULL, redoPick, listTree } from "../client/pure_logic_modules/shuffle.mjs";
 
 const codes = Array.from({ length: 50 }, (_, i) => "CSCI26_Q" + i);
 
@@ -652,4 +652,35 @@ test("qShow stamps f at the first showing; a re-showing keeps it", () => {
   qShow(st, "B1");
   assert.equal(st.seen.B1.f, 1, "a letter never changes once given");
   assert.equal(qMigrate(qNew("m"), ["B1"], () => ({ done: "correct" })).seen.B1.f, 0, "a migrated mark was seen first");
+});
+
+/* ---------- two queue-order bugs (Dec 9): twin spacing after a template's miss, and a twin redo resting its template ---------- */
+const bugItems = { CSCI26_WYS: {}, PHYS_C3Z: { twin: "a", parent_template: "CSCI26_WYS" }, PHYS_D4Z: { twin: "b", parent_template: "CSCI26_WYS" } };
+for (let i = 0; i < 40; i++) bugItems["MATH_" + "ABCDEFGH"[i % 8] + i] = {};
+const bugPool = Object.keys(bugItems), bugOf = c => bugItems[c], bugFam = familyOf(bugOf, family), BUG_TWINS = ["PHYS_C3Z", "PHYS_D4Z"];
+test("twin spacing: a template's miss keeps its twins (a different code prefix) out for the next 3 slots", () => {
+  const st = qNew("bug1");
+  for (const c of bugPool) if (c.startsWith("MATH_")) st.seen[c] = { n: 1, right: 1, miss: 0, last: -100, wait: FAR, gapIdx: 0, owe: false, first: "right", redeem: false, retry: 0 };
+  qShow(st, "CSCI26_WYS"); qAnswer(st, "CSCI26_WYS", false);
+  for (let i = 1; i <= GAPS[0]; i++) {
+    const deck = twinGate(bugPool, bugOf, st.seen);
+    const p = qPick(st, deck, family, bugFam);
+    assert.ok(!BUG_TWINS.includes(p.code), `slot ${st.pos + 1} served ${p.code} right after the template's miss`);
+    qShow(st, p.code); qAnswer(st, p.code, true);
+  }
+});
+test("twin redo: the twin's showing pays the template's debt and rests it FAR from the twin's slot", () => {
+  const st = qNew("bug2"), X = "CSCI26_WYS", T = "PHYS_C3Z";
+  qShow(st, X); qAnswer(st, X, false);
+  qShow(st, T, X);                                        // nav.js: a redoPick showing, from: X
+  assert.deepEqual([st.seen[X].owe, st.seen[X].wait, st.seen[X].last], [false, FAR, st.pos], "X rests like a right answer, from T's slot");
+  for (let i = 1; i <= GAPS[0]; i++) {
+    const p = qPick(st, bugPool, family, bugFam);
+    assert.notEqual(p.code, X, `slot ${st.pos + 1} served X before its rest`);
+    qShow(st, p.code); qAnswer(st, p.code, true);
+  }
+  qAnswer(st, T, false);                                  // T's own miss still owes T's redo (unchanged)
+  assert.equal(st.seen[T].owe, true);
+  assert.equal(st.seen[X].owe, false);
+  assert.deepEqual([st.seen[X].wait, st.seen[X].last], [FAR, 2], "X's rest is untouched by T's later miss");
 });

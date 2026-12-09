@@ -168,12 +168,14 @@ export function listTree(codes, itemOf, seen = {}) {
   }
   return out;
 }
-/* a showing starts: the slot moves on; its first pick is still to come. redeem = it came back owing a miss (D60/D61 data flag). */
-export function qShow(st, code) {
+/* a showing starts: the slot moves on; its first pick is still to come. redeem = it came back owing a miss (D60/D61 data flag).
+   from = the owed code a twin stands in for (redoPick): the showing is its review, so it rests FAR from this slot and owes nothing. */
+export function qShow(st, code, from = null) {
   st.pos += 1;
   const s = st.seen[code] || (st.seen[code] = { n: 0, right: 0, miss: 0, last: null, wait: null, gapIdx: 0, owe: false, first: null, redeem: false, retry: 0, f: st.pos });
   s.n += 1; s.last = st.pos; s.first = null; s.redeem = !!s.owe;   // f stays: the serve counter at the first showing (listTree's letters)
   s.wait = SKIP;                                                 // until a first pick lands
+  if (from && from !== code && st.seen[from]) { const f = st.seen[from]; f.owe = false; f.wait = FAR; f.last = st.pos; }
   return st;
 }
 /* a graded pick on code. ONLY the first pick of a showing moves the queue: right -> rest FAR, the gaps start over; wrong -> back
@@ -264,10 +266,12 @@ export function glue(order, beforeOf) {
    with twins (SCHEMA.md twin a|b + parent_template) plays one of them, picked by hash(salt + n) so a reload agrees; none -> itself.
    st.mock = mockNew(list) rides in the saved queue (additive, like st.ramp): { list, at, res: { CODE: right }, miss, back, done }. */
 export const examQ = p => Number.isInteger(p.exam_q) ? p.exam_q : +((/^X3 Q(\d{1,2})\b(?!-)/.exec(p.title || "") || [])[1] || 0);
-/* the Exam-3 family key (Tony Nov 5): famOf(itemOf, topicOf) -> code -> "X3Q<n>" (the item's examQ, else its parent_template's), else topicOf(code) */
+/* the Exam-3 family key (Tony Nov 5): famOf(itemOf, topicOf) -> code -> "X3Q<n>" (the item's examQ, else its parent_template's).
+   Else a twin takes its template's topic (a twin code can have another prefix), else topicOf(code). */
 export const familyOf = (itemOf, topicOf = family) => c => {
-  const p = itemOf(c), n = p && (examQ(p) || (p.parent_template && itemOf(p.parent_template) ? examQ(itemOf(p.parent_template)) : 0));
-  return n ? "X3Q" + n : topicOf(c);
+  const p = itemOf(c), tpl = p && p.parent_template ? itemOf(p.parent_template) : null;
+  const n = p && (examQ(p) || (tpl ? examQ(tpl) : 0));
+  return n ? "X3Q" + n : topicOf(tpl ? p.parent_template : c);
 };
 const isTpl = p => !p.twin && !p.parent_template && (Number.isInteger(p.exam_q) || !/\b(twin|twist)\b/i.test(p.title));
 export function mockList(items, salt = "") {
