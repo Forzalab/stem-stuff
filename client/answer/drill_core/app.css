@@ -1270,8 +1270,7 @@ html.side .cl { flex: 0 1 auto; min-height: 0; border-radius: 10px; box-shadow: 
    squircle, a 1px --edge (4.6:1 on --paper; the sheet itself is 1.02:1). No orange top line, no dim on the question */
 html:not(.side) .cl { --cl-edge: var(--ai-line); }   /* the rim: Cluck's warm orange edge (35%), set on the sheet itself; a body-level var() froze the page's blue --edge before .ai-box could remap it (Tony, Oct 18) */
 html:not(.side) .cl { position: fixed; z-index: 45; inset: var(--cl-top, 112px) 0 0; overflow: hidden; border: 1px solid var(--cl-edge); border-bottom: 0; border-radius: 10px 10px 0 0; }
-html:not(.side) #cluck.cl.cl-live { inset: 0 0 auto 0; height: var(--cl-h, 100dvh); will-change: transform; box-shadow: 0 var(--cl-h, 100dvh) 0 0 var(--sheet); }   /* KILL TEST ?sheet=live: a once-frozen, full-height sheet moved by transform only; --cl-top no longer sets the inset. Overflow stays hidden (the phone rule above), so .cl::before (the ember) is cut to the rounded corners again; the SLICE H skirt is this box-shadow copy one box-height below the box — an element's own shadow is not clipped by its own overflow, so a stale frozen height never shows the page below it. #cluck out-ranks #cluck.cl-flat's box-shadow:none (a live sheet always carries cl-flat) */
-.cl-sheet-badge { position: fixed; z-index: 60; top: 4px; left: 4px; white-space: nowrap; pointer-events: none; padding: 2px 6px; border-radius: 4px; background: var(--scrim); color: var(--ink); opacity: .8; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }   /* each drag's frame gaps (?sheet=v1..v5|live), written once at rest */
+html:not(.side) #cluck.cl.cl-live { inset: 0 0 auto 0; height: var(--cl-h, 100dvh); will-change: transform; --shadow-skirt: 0 var(--cl-h, 100dvh) 0 0 var(--sheet); /* the phone sheet's ground below a stale frozen height; #842 — declared here, not :root, so var(--cl-h) resolves on the sheet */ box-shadow: var(--shadow-skirt); }   /* the one phone sheet (v1): a once-frozen, full-height sheet moved by transform only; --cl-top no longer sets the inset. Overflow stays hidden (the phone rule above), so .cl::before (the ember) is cut to the rounded corners again; the SLICE H skirt is this box-shadow copy one box-height below the box — an element's own shadow is not clipped by its own overflow, so a stale frozen height never shows the page below it. #cluck out-ranks #cluck.cl-flat's box-shadow:none (a live sheet always carries cl-flat) */
 html.cl-open body { overflow: hidden; }
 .cl-dim { display: none; }
 /* blur gate (20261013-T40, fx.js): a .glass surface blurs only on html.fx-blur, and minimally (Tony: "blur minimally").
@@ -1280,19 +1279,10 @@ html.fx-blur .glass { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(
 html.fx-dim .glass { background-color: color-mix(in srgb, var(--paper) 86%, transparent); }   /* nearly opaque --paper */
 html.cl-open .cl-dim { display: block; position: fixed; z-index: 44; inset: 0; }   /* a tap above the sheet closes it */
 /* The phone sheet (cluck.js clDrag) is round at the dock and square at full. The grab and header move
-   the stand-in, and the body scrolls on its own. The scrim is a plain dim. */
+   the sheet, and the body scrolls on its own. The scrim is a plain dim. */
 html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr);   /* MORE ROUND (V3 melt): 30px at the dock, 0 at full, in proportion to the drag (--pp: 0 dock, 1 full) */
   filter: drop-shadow(0 -6px 36px color-mix(in srgb, var(--glow) calc(9% * (1 - var(--pp, 0))), transparent)); }   /* a faint, wide orange haze above the top edge (Vision Pro glass: low alpha, soft), gone at full */
 html:not(.side) .cl::before { opacity: 1; }
-/* The phone stand-in is painted at rest and only its transform moves. Its pixels already contain the blur. */
-.cl-standin { position: fixed; z-index: 45; top: 0; left: 6px; width: calc(100% - 12px);
-  border-radius: 16px 16px 0 0; background: var(--help-sheet); border-top: 1px solid var(--ai-line);
-  box-sizing: border-box; opacity: 0; pointer-events: none; will-change: transform, opacity; }
-.cl-standin-skirt { position: fixed; z-index: 45; top: 0; left: 6px; width: calc(100% - 12px); height: 100vh; background: var(--help-sheet); opacity: 0; pointer-events: none; will-change: transform, opacity; }
-.cl-standin-notch { position: fixed; z-index: 46; top: 12px; left: 50%; pointer-events: none; opacity: 0; }
-html.side :is(.cl-standin, .cl-standin-skirt, .cl-standin-notch) { display: none; }
-:is(.cl-standin, .cl-standin-skirt, .cl-standin-notch).shown { opacity: 1; }
-html:not(.side) .cl.cl-covered { opacity: 0; }
 html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
 html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
   filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
@@ -1300,34 +1290,18 @@ html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before
 }
 html:not(.side) .cl-dim { background: var(--scrim); opacity: var(--da, .8); }   /* 80% at the dock, 96% at full: a hard dim, no blur */
 html:not(.side) .cl-grab { position: absolute; z-index: 3; top: 0; left: 50%; width: 128px; height: 44px; margin: 0 0 0 -64px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; }
-html:not(.side) .cl-grab i, html:not(.side) .cl-standin-notch { width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); }
-html:not(.side) .cl-grab i { position: absolute; top: 12px; left: 50%; opacity: .7; }
-html:not(.side) .cl-standin-notch.shown { opacity: .7; }
+html:not(.side) .cl-grab i { width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--help-muted); position: absolute; top: 12px; left: 50%; opacity: .7; }
 html:not(.side) .cl-grab:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; }
 html:not(.side) .cl-bar { padding-top: 30px; touch-action: none; cursor: grab; }   /* 22px lower: clears the 44px grab */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
 html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
+html:not(.side) .cl.cl-live .cl-bd { margin-bottom: var(--fl, 0px); }   /* V1 GEOMETRY: the footer is lifted by min(pos, peek) (cluck.js paint: --fl); the body gives that room back, so its box bottom (and the mask fade) sits on the bar's visible top at every sheet position */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
 html.side .cl-grab { display: none; }
 html:not(.side) .cl[data-state="dragging"] { user-select: none; -webkit-user-select: none; }
 html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grabbing; }
-/* KILL TEST ?sheet=scroll: the real sheet is a flow child of a native scroll container, and CSS scroll snap does the whole
-   motion. scrollTop 0 = page, clientHeight - --cl-top = dock, clientHeight = full; past full the same scroll runs on through
-   the sheet's content (its snap area is taller than the scrollport). No transform/filter/will-change in the scroller or the
-   sheet: the browser owns the scroll layer and no JS positions the sheet. */
-html:not(.side) .cl-scroller { position: fixed; inset: 0; z-index: 45; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
-html:not(.side) .cl-scroller[hidden] { display: none; }
-html:not(.side) .cl-scroller::-webkit-scrollbar { display: none; }
-html:not(.side) .cl-sp { height: 100%; scroll-snap-align: start; }
-html:not(.side) .cl-snap-dock { position: absolute; left: 0; top: calc(100% - var(--cl-top, 112px)); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
-html:not(.side) .cl.cl-scrollmode { position: relative; inset: auto; height: auto; min-height: 100%; flex: none; overflow: clip; scroll-snap-align: start; transform: none; will-change: auto; filter: none; }
-html:not(.side) .cl.cl-scrollmode .cl-grab { position: sticky; left: auto; top: 0; z-index: 5; display: block; margin: 0 auto -44px; }   /* the grab handle rides the sticky head (its -44 margin keeps the bar where it was) */
-html:not(.side) .cl.cl-scrollmode .cl-bar { position: sticky; top: 0; z-index: 4; background: var(--help-sheet); cursor: default; }   /* the head stays; opaque, so no text shows through */
-html:not(.side) .cl.cl-scrollmode .cl-ft { position: sticky; bottom: 0; z-index: 3; margin-top: auto; }   /* the footer stays at the screen's bottom; auto margin keeps it there when the content is short */
-html:not(.side) .cl.cl-scrollmode :is(.cl-grab, .cl-bar) { touch-action: pan-y; }   /* the handle and header must not block native scroll */
-html:not(.side) .cl.cl-scrollmode .cl-bd { overflow: visible; flex: none; }   /* the wrapper is the one scroller: the body is flow only */
 /* header H3a (Tony, Oct 13): 48px duck avatar, a solid green dot cut out of it by a 4px gap ring, the PEACH name at 21px, TUTOR, the X in a 10px squircle */
 .cl-bar { flex: none; display: flex; align-items: center; gap: var(--s3); width: auto; min-height: 68px; padding: var(--s2) var(--s2) var(--s2) var(--cl-in); }
 .cl-avw { position: relative; flex: none; width: 48px; height: 48px; }

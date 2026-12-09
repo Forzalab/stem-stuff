@@ -155,6 +155,7 @@ A shadow means "this floats over content". Allowed only on:
 | code suggestions (floats over the page) | `--shadow-3` |
 | verdict drawer (slides out from under the answer bar) and the finger bar (strip PR-B / PR-C) | `--shadow-2` = `0 8px 16px -6px rgb(0 0 0 / .6), 0 1px 2px rgb(0 0 0 / .4)`, between `--shadow-1` and `--shadow-3`, with the drawer's 1px `--line` edge |
 | start page field | `--shadow-1` at rest, `--shadow-3` on hover / focus (Tony: "popping, like Google"; the only thing on that page) |
+| phone live Cluck sheet skirt (`#cluck.cl.cl-live`) | `--shadow-skirt` (declared on that sheet rule, not `:root`, so `var(--cl-h)` resolves on the sheet; its one use is the sheet's ground below a stale frozen height, #842) |
 
 Nothing in the flow gets a shadow: no cards, no buttons, no list. No glows outside "Fades and glows" below. The start field and the Scratchpad button are the two named exceptions among controls.
 
