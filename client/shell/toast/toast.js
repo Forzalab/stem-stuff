@@ -69,7 +69,16 @@
     }
     return out;
   }
+  /* the open code-suggestion list (#codeSug, the code bar's dropdown): its li take no live-control selector, so place() would
+     lay over it and eat the tap. Every toast avoids it like a `clear` box. */
+  var sugHit = function (x, y, w, h) {
+    var s = d.getElementById('codeSug');
+    if (!s || s.hidden) return false;
+    var r = s.getBoundingClientRect();
+    return !(r.width < 2 || r.height < 2 || r.right <= x || r.left >= x + w || r.bottom <= y || r.top >= y + h);
+  };
   var covers = function (x, y, w, h) {
+    if (sugHit(x, y, w, h)) return true;
     if (hits(x, y, w, h).length) return true;
     var cs = cur && cur.clear && !(cur.dock && desk()) ? d.querySelectorAll(cur.clear) : [];   // a docked toast on the desktop foot lies below the column: no clear needed
     for (var i = 0; i < cs.length; i++) {                                // `clear`: never on these boxes, tap or no tap (W133)
@@ -128,7 +137,7 @@
     for (var i = 0; i < sides.length; i++) {
       var y = Math.round(sides[i] === 'foot' ? foot - gut - h : sides[i] === 'lift' ? foot - gut - 48 - h : b.bottom + 12);   // lift: above the corner links (privacy, 44px) at the foot
       if (sides[i] === 'float') y = Math.round(foot - 12 - h);          // fixed over the answer tiles (z 50, its X works), under the top bar; no live-control rule: it is the one exception
-      if (y < barB + 8 || (sides[i] !== 'float' && (y + h > bottom || covers(x, y, w, h)))) continue;
+      if (y < barB + 8 || (sides[i] !== 'float' && (y + h > bottom || covers(x, y, w, h))) || (sides[i] === 'float' && sugHit(x, y, w, h))) continue; // float skips covers() but never the open suggestion list
       el.style.left = x + 'px'; el.style.top = y + 'px';               // whole px: the words stay on the pixel grid
       el.dataset.side = sides[i];
       fltSync();                                                       // PHONE-TOAST-FLOAT: only the float listens for its yield
@@ -139,8 +148,11 @@
   /* onClear(): the toast's own rect lies on one of its `clear` boxes (the float side is the one exception, as in place()).
      A toast is never drawn on a clear box, so this bypasses the debounce below. */
   function onClear() {
-    if (!cur || !cur.clear || !el || el.dataset.side === 'float' || (cur.dock && desk())) return false;
-    var r = el.getBoundingClientRect(), cs = d.querySelectorAll(cur.clear);
+    if (!cur || !el || el.dataset.side === 'float') return false; // float: lying over the tiles is its exception (the observer below still re-places it off the suggestion list)
+    var r = el.getBoundingClientRect();
+    if (sugHit(r.left, r.top, r.width, r.height)) return true;    // on the open suggestion list: at once, for every toast
+    if (!cur.clear || (cur.dock && desk())) return false;
+    var cs = d.querySelectorAll(cur.clear);
     for (var i = 0; i < cs.length; i++) {
       var c = cs[i].getBoundingClientRect();
       if (c.width < 1 || c.height < 1 || c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.bottom) continue;
@@ -237,10 +249,11 @@
       if (noRoom()) hide(true);                                          // scrolled out of its room, a control came under it, the duck rose or Cluck opened: quiet (one blink), but a missing place must fail 250 ms straight (shake-time churn is transient)
     }, 120);
     /* a `clear` box that fills while it shows (the hint card landing after a miss, REVEAL-TRAY Nov 3): re-placed before that frame paints, not at
-       the next tick, so it is never drawn on it */
-    if (o.clear && g.MutationObserver) {
-      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (!place() || yields()) hide(true); }); // a clear box changed: re-place or hide at once, before paint (never drawn on it; the 250 ms debounce would leave it there)
-      d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
+       the next tick, so it is never drawn on it. The open suggestion list (#codeSug) is observed the same way for every toast. */
+    if ((o.clear || d.getElementById('codeSug')) && g.MutationObserver) {
+      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (!place() || yields()) hide(true); }); // a clear box / the suggestion list changed: re-place or hide at once, before paint (never drawn on it; the 250 ms debounce would leave it there)
+      if (o.clear) d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
+      var sug = d.getElementById('codeSug'); if (sug) mo.observe(sug, { childList: true, subtree: true, characterData: true, attributes: true }); // the list opening under the toast re-places it off the list before the tap can land on the toast
     }
     if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(2500, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives max(2500ms, 150ms/character) (was max(150,...), too fast to read) of its words (title + sub); the drain bar reads the same --life
     else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
