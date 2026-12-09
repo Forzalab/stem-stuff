@@ -12,7 +12,7 @@
   color: var(--ink); font: var(--w-body, 400) var(--t-md, 1.0625rem)/round(var(--lh-0, 24px), 2px) var(--font, system-ui, sans-serif);
 }
 .stoast.on { visibility: visible; animation: stoast-in .2s ease-out backwards; }
-.stoast.out { animation: stoast-out .15s ease-in forwards; }
+.stoast.out { animation: stoast-out .2s var(--ease-out, ease-out) forwards; } /* soft exit: 200ms ease-out, enter parity (was .15s ease-in) */
 .stoast-b { min-width: 0; display: grid; gap: 8px; }
 .stoast-t { margin: 0; overflow-wrap: anywhere; }
 .stoast-h { font-weight: 700; }
@@ -40,12 +40,12 @@
 @keyframes stoast-curfew-pulse { 50% { transform: scale(.985); } }
 @media (prefers-reduced-motion: reduce) { .stoast-pulse .stoast-b { animation: none; } }
 @keyframes stoast-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes stoast-out { to { opacity: 0; transform: translateY(8px); } }
+@keyframes stoast-out { to { opacity: 0; transform: translateY(4px); } } /* soft exit: fade-led, 4px drift (was 8px) */
 @keyframes stoast-fade { from { opacity: 0; } }
 @keyframes stoast-fade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .stoast.on { animation: stoast-fade .2s linear backwards; }
-  .stoast.out { animation: stoast-fade-out .15s linear forwards; }
+  .stoast.out { animation: stoast-fade-out .2s linear forwards; } /* reduced motion: opacity only, same 200ms exit timing */
   .stoast-bar i { transition: none; }
 }
 /* the short toast (W133, todo 133: the twist toast): a line and one outlined action, no bar. The action is the site's secondary .btn
@@ -66,7 +66,8 @@ html.ui-v7 .stoast.stoast-v7 {
   font: var(--w-body, 400) var(--fs-0)/var(--lh-0) var(--font, system-ui, sans-serif); color: var(--ink);
 }
 html.ui-v7 .stoast.stoast-v7.on { animation: stoast-in .2s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) backwards; }
-html.ui-v7 .stoast.stoast-v7.out { animation: stoast-out .15s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) forwards; }
+html.ui-v7 .stoast.stoast-v7.out { animation: stoast-out .2s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) forwards; } /* soft exit: 200ms --ease-sheet, enter parity (was .15s) */
+@media (prefers-reduced-motion: reduce) { html.ui-v7 .stoast.stoast-v7.out { animation: stoast-fade-out .2s linear forwards; } } /* reduced: fade only, same timing (beats the v7 slide-out above) */
 /* TOAST-DYN (owner approved): box + padding + gap scale with the message line count (toast.js fit() sets .stoast-1l after layout, 1 line only):
    1 line = 44 box, 14 padding (duck inset = vertical padding, r2), gap 12; 2-3 lines = 64 box, 16 padding, gap 16. Right padding keeps the 44 close clear. */
 html.ui-v7 .stoast.stoast-v7 { --td: 4rem; grid-template-columns: var(--td) minmax(0, 1fr); column-gap: 1rem; padding: 1rem 2.5rem 1rem 1rem; }
