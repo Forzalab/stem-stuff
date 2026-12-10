@@ -132,6 +132,7 @@ for (const [tag, vp] of VPS) {
     assert.ok(g.n > 5, "text lines are on screen: " + g.n);
     assert.ok(g.disc.top >= g.solid - 0.5, `the disc sits in the fade's solid part (disc top ${g.disc.top}, solid from ${g.solid})`);
     assert.ok(g.disc.bottom <= g.ask, "the disc sits above the ask field");
+    assert.ok(g.ask - g.disc.bottom >= 10, `the disc is gapped from the ask bar (gap ${Math.round(g.ask - g.disc.bottom)}px, TQ-7A2DFC)`);
     assert.deepEqual(g.hits, [], "no readable text line under the disc");
     await page.screenshot({ path: join(SHOTS, `built-more-${tag}.png`) });
     const t0 = g.top;

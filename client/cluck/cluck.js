@@ -110,7 +110,9 @@ function wishNew(ex) {                                                       // 
   const spent = wish && wish.idle && wish.code === S.code ? wish.chat.filter(t => t.role === "user").length + (wish.spent || 0) - (wish.free || 0) : 0;   // free: the starter chip's one ask is not counted (the server does not count it either)
   if (wish && wish.ctl) wish.ctl.abort();
   if (wish && wish.idle && cl) { cl.el.querySelector(".cl-thread").innerHTML = ""; cl.el.querySelector(".wtext").innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); }
-  return (wish = Object.assign(newWish(), { spent }, ex));
+  const w = (wish = Object.assign(newWish(), { spent }, ex));
+  clThreadLoad(w);   // TQ-5F5478: this question's saved thread (chat turns + Compare) rides along, so a reload / switch-back shows it again
+  return w;
 }
 const idleWish = () => Object.assign(newWish(), { text: CL_COPY.idle, done: true, started: true, shown: CL_COPY.idle.length, pos: CL_COPY.idle.length, skip: true, at: 1, said: true, idle: true, key: "idle|" + S.code });
 const newWish = () => ({ code: S.code, text: "", started: true, done: false, open: false, failed: 0, shown: 0, at: 0, said: false, chat: [], busy: false, out: false });
@@ -1098,6 +1100,7 @@ function clTab(tab, focus, openingPhone = false) {
   const w = wish, was = !!(w && w.open);
   if (w) w.open = cl.open && has.explain;
   if (w && w.open && !was) { w.said = false; w.drawn = w.ended = undefined; wishDraw(); }   // reopened: w.shown is kept, so the text is redrawn whole, not typed again
+  if (w && w.open && !w._thDone) clThreadPaint(w);   // TQ-5F5478: a restored thread paints under the box text before the history folds it
   clHist(!!(w && w.open && !was));
   if (w && !w.open && was) w.tick = 0;
   if (S && S.orig) {
@@ -1172,6 +1175,16 @@ function clIdleSync() {
   const text = !perm ? "" : (!S.prob.wish || cluckOff) ? CL_COPY.nokey : (!!w && !w.idle && !w.started && S.finished) ? CL_COPY.done : "";
   nt.hidden = !text; nt.textContent = text;
 }
+/* the ask draft (TQ-E528ED): the typed-but-unsent ask, per question code, in this browser only (localStorage "stem-cluck-draft", 7 days like the
+   reply cache, last 8 kept). Restored when the field is built (a reload, or back on the question); cleared when an accepted submit sends it.
+   The student's own text on their own device, like the scratchpad; never telemetry, never the incident record */
+const DRK = "stem-cluck-draft", DR_TTL = 7 * 864e5;
+const drAll = () => { try { const o = JSON.parse(localStorage.getItem(DRK)); return o && typeof o === "object" ? Object.entries(o).filter(([, v]) => v && typeof v.text === "string" && Date.now() - v.t < DR_TTL) : []; } catch { return []; } };
+const drGet = code => code ? drAll().find(([k]) => k === code)?.[1].text || "" : "";
+function drPut(code, text) {
+  if (!code) return;
+  try { const es = drAll().filter(([k]) => k !== code); if (text) es.push([code, { text, t: Date.now() }]); localStorage.setItem(DRK, JSON.stringify(Object.fromEntries(es.slice(-8)))); } catch { /* blocked or full */ }
+}
 function clAskFocus() {                                                     // the tray's Ask Cluck on the permanent box: the field takes the cursor (the box stays where it is)
   const ta = cl && cl.el.querySelector(".cl-ft:not([hidden]) .ask textarea:not(:disabled)");
   if (ta) ta.focus({ preventScroll: false }); else clScrollTarget()?.scrollTo({ top: 1e5, behavior: "smooth" });
@@ -1188,12 +1201,15 @@ function clAsk(build) {
   if (build || !ft.querySelector(".ask")) {
     ft.innerHTML = `<form class="ask${ag ? " ag" : ""}">${ag ? ag.html() : ""}<label class="ff"><span class="sr-only">Ask Cluck about a step</span><textarea rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Ask Cluck about a step"></textarea></label><span class="left"></span><button type="submit" class="send" aria-label="Send">${ag ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : icon("i-send")}</button></form>`;
     const f = ft.querySelector(".ask"), inp = f.querySelector("textarea");   // inp: the typed fields' Enter (STYLE.md §5 list), no new shortcut
-    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { cl.wantAsk = false; const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });   // SLICE M: an accepted submit consumes wantAsk, so clSend's clAsk() cannot re-focus the field after the send
+    const dr = drGet(S?.code); if (dr) inp.value = dr;                        // TQ-E528ED: this question's unsent draft comes back (reload / switch-back)
+    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { cl.wantAsk = false; drPut(S?.code, ""); const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });   // SLICE M: an accepted submit consumes wantAsk, so clSend's clAsk() cannot re-focus the field after the send; TQ-E528ED: sending clears the saved draft
     inp.addEventListener("keydown", e => {                                  // Enter sends (as the old one-line field did); Shift+Enter is a new line; never mid-IME
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       e.preventDefault(); if (!f.querySelector(".send").disabled) f.requestSubmit();
     });
-    inp.addEventListener("input", () => { askFit(inp); sendOn(f); });
+    inp.addEventListener("input", () => { askFit(inp); sendOn(f); drPut(S?.code, inp.value); });   // TQ-E528ED: every keystroke is the saved draft
+    inp.addEventListener("blur", () => drPut(S?.code, inp.value));
+    if (dr) { askFit(inp); sendOn(f); }                                       // a restored draft already fills the field and lights send
     if (window.ResizeObserver) { let w0 = 0; new ResizeObserver(() => { const w = inp.clientWidth; if (w && w !== w0) { w0 = w; askFit(inp); } }).observe(inp); }   // ASK-ALIGN: a width change (window, sash, column back, late webfont) rewraps the text, so the height is refit; width only, so askFit's own height change cannot loop
   }
   const ready = wishTyped(w) && !w.busy;
@@ -1261,6 +1277,47 @@ function clLab(b, st, lab) {                                                // t
   b.append(m, " " + lab.slice(-1));
   requestAnimationFrame(() => m.classList.toggle("cut", m.scrollWidth > m.clientWidth + 1));   // only a clipped line fades
 }
+/* the thread across a reload (TQ-5F5478 / TQ-F8F442, Tony: "Cluck keeps its messages across a reload"): root cause was that the follow-up
+   chat and the Compare box lived only in memory (w.chat) and the DOM (.cl-thread), which a reload (new JS context) and a question switch
+   (clReset clears the thread) both throw away; the /explain box text alone had a localStorage cache (stem-cluck, F3 Reveal:0 only). Now the
+   finished turns are saved per question code in this browser (localStorage "stem-cluck-thread", 7 days, last 8 codes) and repainted when the
+   sheet next opens on that question: w.chat rides back too, so the server history and the "N left" count stay true. A Compare text is kept
+   only when it is in the reply cache (F3: a Reveal:1 text is never stored). The student's own words on their own device, like the draft */
+const THK = "stem-cluck-thread", TH_TTL = 7 * 864e5;
+const thAll = () => { try { const o = JSON.parse(localStorage.getItem(THK)); return o && typeof o === "object" ? Object.entries(o).filter(([, v]) => v && Array.isArray(v?.chat) && Date.now() - v.t < TH_TTL) : []; } catch { return []; } };
+const thGet = code => code ? thAll().find(([k]) => k === code)?.[1] || null : null;
+function thPut(code, rec) {
+  try { localStorage.setItem(THK, JSON.stringify(Object.fromEntries([...thAll().filter(([k]) => k !== code), [code, rec]].slice(-8)))); } catch { /* blocked or full */ }
+}
+const thMark = s => String(s || "").replace(/ [✓✗]$/, "");
+function clThreadSave(w) {
+  if (!w || !w.code) return;
+  const rec = { chat: w.chat, free: w.free || 0, out: !!w.out, t: Date.now() };
+  if (w.cmp?.el?.isConnected) { const st = w.cmp.st, text = w.cmp.text || ckGet(w.cmp.key); if (text) rec.cmp = { key: w.cmp.key, text, tr: st ? { v: st.dataset.v, label: thMark(st.dataset.t), full: thMark(st.dataset.full || st.dataset.t) } : null }; }
+  thPut(w.code, rec);
+}
+function clThreadLoad(w) {
+  const r = thGet(w?.code); if (!r) return;
+  w.chat = r.chat.filter(t => t && (t.role === "user" || t.role === "assistant") && typeof t.content === "string" && t.content.trim());
+  w.free = r.free || 0; w.out = !!r.out; w._thCmp = r.cmp || null;
+}
+function clThreadPaint(w) {
+  w._thDone = true;
+  if (!cl || (!w.chat.length && !w._thCmp)) return;
+  const th = cl.el.querySelector(".cl-thread");
+  for (const t of w.chat) {
+    if (t.role === "user") { const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = t.content; th.append(me); }
+    else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); th.append(box); }
+  }
+  const c = w._thCmp;
+  if (c?.text && c.key && (!S || c.key === ckKey(w.code, S.tries.at(-1)))) {   // the Compare that belongs to the current tries, as clCompare would draw it from the cache
+    const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
+    const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
+    const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re);
+    if (st) th.append(st); th.append(box);
+    w.cmp = { key: c.key, el: box, st };
+  }
+}
 function clHist(land) {                                                     // idempotent: add the first line, fold/open each turn, land on the latest
   if (!cl) return;
   const pane = cl.el.querySelector("#clTabEP");
@@ -1302,7 +1359,7 @@ async function clCompare(w) {
   th.append(box); clHist(); top(st || box);
   const ty = { text: ckGet(key), pos: 0, shown: 0, done: false }, typed = wishType(re, ty);
   window.stemT?.("cluck_ask", { kind: "other", ...ckTel(), item: w.code, text: "" });   // telemetry: the Compare press
-  if (ty.text) { ty.done = true; typed.then(() => top(st || box)); return; }    // this browser has it: no call
+  if (ty.text) { ty.done = true; clThreadSave(w); typed.then(() => top(st || box)); return; }    // this browser has it: no call (TQ-5F5478: the Compare joins the saved thread)
   w.busy = true; clAsk();
   const t0 = Date.now(), tp = traceparent(), fr = frReq("explain", tp);
   let r = null, bytes = 0, inc = null, ftok = null;
@@ -1323,7 +1380,7 @@ async function clCompare(w) {
   window.stemT?.("cluck_reply", { kind: "other", ...ckTel(), item: w.code, ok: !!r && r.ok && !!ty.text.trim() && !inc, error: inc ? String(inc.why || inc.status || "fail") : r && r.status === 429 ? "429" : "", chars: ty.text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: false, text: ty.text });   // telemetry
   if (wish !== w) return;
   const ok = !!r && r.ok && ty.text.trim() && !inc;
-  if (ok) { ty.done = true; await typed; if (wish !== w) return; if (ckOk(r)) ckPut(key, ty.text); top(st || box); say(speakable(stripFigs(ty.text))); }
+  if (ok) { ty.done = true; await typed; if (wish !== w) return; if (ckOk(r)) ckPut(key, ty.text); clThreadSave(w); top(st || box); say(speakable(stripFigs(ty.text))); }
   else { ty.off = true; w.cmp = null; re.innerHTML = wishHTML(r && r.status === 429 ? "Oh duck, Cluck is tired! Come back later." : "Didn't load. Tap Compare to try again.") + incHTML(inc); }   // COPY-PENDING: the Compare retry line
   w.busy = false; clAsk();
 }
@@ -1393,6 +1450,7 @@ async function clSend(msg, o = {}) {                                      // o.s
     if (err === "limit") { w.out = true; box.remove(); }
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : "Oops, didn't load. Ask again?") + incHTML(inc);
   } else { w.chat.push({ role: "assistant", content: slotsResolve(text) }); say(speakable(stripFigs(text))); }
+  clThreadSave(w);   // TQ-5F5478: the finished turn (or the limit) is saved before the field redraws; a failed turn was already popped above
   clAsk();
   scrollReply();
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();

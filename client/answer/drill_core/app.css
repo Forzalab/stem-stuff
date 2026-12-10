@@ -1371,8 +1371,8 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-bd.below { --fb: 4rem; } .cl-bd.above { --ft: 2.5rem; }
 @property --fb { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --ft { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @media (prefers-reduced-motion: no-preference) { .cl-bd { transition: --fb .18s ease-out, --ft .18s ease-out; } }
-.cl-ft .cl-more { position: absolute; z-index: 1; left: 50%; bottom: 100%; width: 44px; height: 44px; margin: 0 0 -8px -22px; padding: 0; border: 0;
-  display: grid; place-items: center; background: none; color: var(--help-on); cursor: pointer; opacity: 0; visibility: hidden; }   /* the disc's foot on the field's 8px top gap */
+.cl-ft .cl-more { position: absolute; z-index: 1; left: 50%; bottom: calc(100% + 4px); width: 44px; height: 44px; margin: 0 0 0 -22px; padding: 0; border: 0;
+  display: grid; place-items: center; background: none; color: var(--help-on); cursor: pointer; opacity: 0; visibility: hidden; }   /* TQ-7A2DFC: the disc floats 12px above the ask bar's top edge in both looks (here the footer's --s2 top padding brings the bar to ftTop+8; under ui-v7 the bar is at ftTop and the disc's 8px inset does the rest), gapped, never touching it */
 .cl-more::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--ai-pill); }
 .cl-more .ico { position: relative; width: 20px; height: 20px; }
 .cl-more:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; border-radius: 50%; }
