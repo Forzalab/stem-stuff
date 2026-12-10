@@ -30,6 +30,7 @@
     J2 toast outcomes: a shown toast arms a SEEN_TOAST_MS (1500) seen clock ("jev  nudge seen"); nudgeEnd(kind) logs exactly one of tap (Cluck opened while up), dismiss (toast X), away (other input after seen), unseen (other input before seen), none (expired); only dismiss doubles the gap and joins the ND list.
     J11 decision log v2: every roll/fire writes one "dec  a=.. via=.. p=.. roll=.. elig=.." line; at item end (done()) one "out  a=.. seen=.. end=.. pick120=.. right=.." per fired action; take() adds n_dec/n_seen/n_pick120 per shipped item.
     J15 session state: snap() (clocks as seconds-ago) / o.restore carry items/nds/firsts/helps/gaps/seen/fams/recs across a reload (the page wiring stores it in sessionStorage stem-jev-s, < 30 min).
+   JB (batch 3b): student buckets c1/c2/c3 (bucket(), CLASSES; BARNUM=1 kill switch -> 0 = old pools only) pick the toast line pool for a cluck_say and ride the dec line + take() as cls; shadow rush dec (JB5, log-only; near skipped, see REPORT.md); first-item invite `first` (J7, replaces Q's first-item branch); a gated bank (no `wish` on its bank entry, JB6) gets no help-inviting toast.
    Spot gate (SLIP_TIE): a wrong /check reply may carry `spot` (points at a place in the formula) beside `hint`; app.js record() asks
    stemJev.spot() once → spotOk (pure, the `spot` seat, SPOT consts) + one "jev  spot=ok|hold ..." line. Off = no stemJev = the plain hint.
    J6 "seen", moments earned / trap_beaten (copy/seen-lines.js): on a correct pick, tree(state) → candidates {moment, fam, why}
@@ -80,6 +81,10 @@
   var HELP_VIA = ["lock", "s5", "s6", "s2", "q"];
   var NUDGE = { ACT: "cluck_say", STATES: ["S2", "S6", "Q"], P_ONE: 0.7, SHARE_ALL: 0.85, GAP_S: 90, TAKE_S: 2, TYPING_S: 3, S2_DEPTH: 2, Q_DEPTH: 2, MISS_S: 5 };
   var SEEN_TOAST_MS = 1500;   // J2: a toast still up this long counts as seen ("jev  nudge seen")
+  /* JB1 student buckets ("ours" thresholds, J3-tunable): c1 fast+successful+persisting, c2 slow/struggling+persisting,
+     c3 lock-then-leave. BARNUM is the kill switch: 1 = bucket pools + the first invite live, 0 = old pools only (o.barnum overrides per session). */
+  var CLASSES = { MIN_ANSWERED: 2, FAST_S: 30, RATE: 0.6, SLOW_S: 30, SLOW_PICKS: 3, SLOW_PICK_S: 60, LEAVE_S: 60 };
+  var BARNUM = 1, FIRST_S = 45, FIRST_QUIET_S = 5;
   /* JEV-OUT (Tony Dec 9): the output stage. Default TRUE (on in prod); ?jevtoast=0 stores stem-jev-toast=0 in localStorage
      (like ?jev=0 -> stem-jev) and the old say seat runs instead; ?jevtoast=1 clears it. Parsed in the on/off section below. */
   var JEV_TOAST = true;
@@ -132,6 +137,21 @@
     if (!xs || !xs.length) return 0;
     var s = xs.slice().sort(function (a, b) { return a - b; }), m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  /* JB1: the student bucket for this session. Pure. qs = { answering, leaveS (s from the last wrong pick to a skip/bail/away/
+     no_thanks, null = none), leaveCluck }; hist = answered items [{ gap (median pick s), ok (first-try right), slow? (# picks > 60 s) }].
+     c3 (lock-then-leave) is event-shaped, so it is checked before the rate gate; c1/c2 need >= MIN_ANSWERED answered items and
+     still answering. c2 wins over c1 when the median is slow or >= SLOW_PICKS picks ran over SLOW_PICK_S. */
+  function bucket(qs, histArr) {
+    var xs = (histArr || []).filter(function (x) { return x && typeof x.gap === "number"; });
+    qs = qs || {};
+    if (qs.leaveS != null && qs.leaveS <= CLASSES.LEAVE_S && !qs.leaveCluck) return "c3";
+    if (qs.answering === false || xs.length < CLASSES.MIN_ANSWERED) return "";
+    var med = median(xs.map(function (x) { return x.gap; })), slow = 0;
+    xs.forEach(function (x) { slow += x.slow | 0; });
+    if (med > CLASSES.SLOW_S || slow >= CLASSES.SLOW_PICKS) return "c2";
+    var ok = xs.filter(function (x) { return x.ok; }).length / xs.length;
+    return med < CLASSES.FAST_S && ok >= CLASSES.RATE ? "c1" : "";
   }
   /* The J6 decision tree, homebrew: answers the `credit` (earned | lucky) and `error` (slip | misconception) seats; Jev answers the same
      seats with the same shape later, via the one seam (art. 8). Pure. st.node "pick" (default) | "end".
@@ -225,6 +245,14 @@
     var hl = { n: 0, at: -Infinity, gap: HELP_GAP_S, up: false, cur: null }, itemsWH = [], nds = [];   // itemsWH: [{ w, h }] wrong submits + a hand Cluck open per finished item (HA) · nds: [{ at, rescued }] nudges that ended with no tap (ND)      // help_modal: shows, the last show's clock, the current gap
     var sz = { n: 0, used: {}, last: null }, ring = [], sid = o.sid || (o.restore && typeof o.restore.sid === "string" && o.restore.sid) || "s", itemNo = 0, aw = null;   // aw: the away episode { at, via }
     var fams = {}, recs = [], out = [];
+    var barnum = o.barnum != null ? !!o.barnum : !!BARNUM, leaveRec = null;   // JB1/JB6: leaveRec = { dt, code } of the last lock-then-leave (c3)
+    function gated() { try { return !!(o.cluckGated && o.cluckGated(q && q.code)); } catch (e) { return false; } }   // JB6: no help-inviting toast on a gated bank
+    function curCls() { return bucket({ answering: !!(q && !q.solved), leaveS: leaveRec ? leaveRec.dt : null }, recs); }
+    function noteLeave() {   // JB1 c3: a skip/bail/away/no_thanks within LEAVE_S of a wrong pick (or lock), with no Cluck opened on the item
+      if (!q || q.help || q.solved || !q.errAt) return;
+      var dt = (now() - q.errAt) / 1000;
+      if (dt <= CLASSES.LEAVE_S) leaveRec = { dt: dt, code: q.code };
+    }
     /* J15 restore: o.restore = a snap() (see snap below); clocks come back as now() - agoS. Junk fields are skipped one by one. */
     (function () {
       var r = o.restore;
@@ -238,7 +266,7 @@
       try { if (r.help) { hl.gap = num(r.help.gap, hl.gap); hl.n = Math.max(0, num(r.help.n, 0)); hl.at = ago(r.help.agoS); } } catch (e) { /* keep defaults */ }
       try { sz.n = Math.max(0, num(r.seenN, 0)); } catch (e) { /* keep defaults */ }
       try { if (r.fams && typeof r.fams === "object") Object.keys(r.fams).forEach(function (k) { if (r.fams[k]) fams[k] = 1; }); } catch (e) { /* keep defaults */ }
-      try { if (Array.isArray(r.recs)) recs = r.recs.slice(-20).map(function (x) { return { ok: !!(x && x.ok), gap: num(x && x.gap, 0) }; }); } catch (e) { /* keep defaults */ }
+      try { if (Array.isArray(r.recs)) recs = r.recs.slice(-20).map(function (x) { return { ok: !!(x && x.ok), gap: num(x && x.gap, 0), slow: Math.max(0, num(x && x.slow, 0) | 0) }; }); } catch (e) { /* keep defaults */ }
     })();
     // J6 tree, this session: families wrong on earlier items · [{ ok: first-try right, gap }] per item · out: lines not shipped yet, [{ i, c, l }] per item (take)
     function sec(t) { return (t - q.open) / 1000; }
@@ -250,15 +278,16 @@
       ring.push({ s: sid, i: itemNo, c: q.code, l: l });                  // J6: the session ring, memory only
       if (ring.length > RING_CAP) ring.shift();
       var g = out[out.length - 1];
-      if (!g || g.i !== itemNo) { out.push(g = { i: itemNo, c: q.code, l: [], n_dec: 0, n_seen: 0, n_pick120: 0 }); if (out.length > 20) out.shift(); }
+      if (!g || g.i !== itemNo) { out.push(g = { i: itemNo, c: q.code, l: [], n_dec: 0, n_seen: 0, n_pick120: 0, cls: "-" }); if (out.length > 20) out.shift(); }
       if (g.l.length < 200) g.l.push(l);                                // one event stays small
     }
     /* J11 counters ride on the open item's out group (bump), so a partial (hide) ship keeps its fragment's counts */
     function bump(field, n) { var g = out[out.length - 1]; if (g && g.i === itemNo) g[field] = (g[field] || 0) + (n || 1); }
     function decLog(a, via, p, roll, elig) {
-      var fmt = function (x) { return Math.round(x * 100) / 100; };
-      log("dec", "a=" + a + " via=" + via + " p=" + fmt(p) + " roll=" + (roll == null ? "-" : fmt(roll)) + " elig=" + elig);
+      var fmt = function (x) { return Math.round(x * 100) / 100; }, cls = curCls() || "-";
+      log("dec", "a=" + a + " via=" + via + " p=" + fmt(p) + " roll=" + (roll == null ? "-" : fmt(roll)) + " elig=" + elig + " cls=" + cls);
       bump("n_dec");
+      var g = out[out.length - 1]; if (g && g.i === itemNo) g.cls = cls;   // JB3: the item's flat cls rides take()
     }
     function fireRec(a, via) { var r = { a: a, via: via, at: now(), seen: a === "help_modal" ? 1 : 0, end: null, pick120: 0, atPick: q.gaps.length }; q.fired.push(r); return r; }
     function notePick(t) {   // the pick just pushed onto q.pickTimes: a fired action gets pick120 if it is within 120 s after it
@@ -287,7 +316,7 @@
     function take(all) {
       var n = all ? out.length : out.filter(function (g) { return g.i < itemNo; }).length;
       var gs = out.splice(0, n);
-      gs.forEach(function (g) { g.n_dec = g.n_dec || 0; g.n_seen = g.n_seen || 0; g.n_pick120 = g.n_pick120 || 0; });
+      gs.forEach(function (g) { g.n_dec = g.n_dec || 0; g.n_seen = g.n_seen || 0; g.n_pick120 = g.n_pick120 || 0; g.cls = g.cls || "-"; });
       return gs;
     }
     function hit(st, why) {
@@ -314,7 +343,7 @@
         if (q) { flowRun = q.ok && !q.bad ? flowRun + 1 : 0; done(); }  // the item before it ends here
         items++;
         q = { code: p.code, open: t, from: t, step: t, depth: 0, ok: false, bad: false, help: false, picks: [], fast: 0, errAt: 0,
-          wrong: 0, first: null, solved: false, firstItem: items === 1, nudged: false, rolled: {}, s6: false, q: false, fired: [], pickTimes: [],
+          wrong: 0, ferrAt: 0, first: null, solved: false, firstItem: items === 1, nudged: false, rolled: {}, s6: false, q: false, fired: [], pickTimes: [],
           errs: [], gaps: [], deep: 0, s5: false, mode: p.mode, tries: p.tries, type: p.type, hl: {}, hnew: 0, hdone: false, hheld: {}, aheld: {}, hold: { on: false, n: 0, at: -Infinity }, sheet: false, backAt: -Infinity, pend: false };
         itemNo++;
         lines = []; log("q_open", (p.code || "?") + " " + (p.type || "?") + dims(p.code));
@@ -340,9 +369,10 @@
         if (q.first == null) q.first = p.verdict === "correct";
         if (p.verdict === "wrong") {
           q.bad = true; q.errAt = t; q.wrong++; if (p.error) q.errs.push(String(p.error));
+          if (q.wrong === 1) q.ferrAt = t; else if (q.wrong === 2 && (t - q.ferrAt) < 8000) decLog("none", "rush", 0, null, "-");   // JB5 shadow rush: log-only, fires nothing
           tlog(tree({ verdict: "wrong", wrong: q.wrong, fam: p.error ? String(p.error) : "", fams: Object.keys(fams) }));
         }
-        else { q.solved = true; if (!q.bad && !q.help && sec(t) < FLOW_S) q.ok = true; }
+        else { q.solved = true; leaveRec = null; if (!q.bad && !q.help && sec(t) < FLOW_S) q.ok = true; }   // JB1: answering again ends a c3 leave
         q.from = q.step = t; q.depth = 0; q.hold.on = false; q.pend = false;   // checked: the held pick is gone; a real verdict ends any pending check (J17)
         if (!q.s6 && s6()) { q.s6 = true; hit("S6", "wrong=" + q.wrong); }
         if (p.verdict === "wrong" && typeof p.tries_left === "number" && p.tries_left <= 0 && q.tries === 2) { log("jev", "lock"); mark("lock"); }
@@ -378,6 +408,7 @@
       if (name === "_kepttap") log("kepttap", p.choice == null ? "-" : String(p.choice));   // a tap on a kept row (only the first toasts)
       if (name === "_ob") log("ob", String(p.beat || "-") + " " + (p.n || 1));   // an onboarding note shown (app.js rwTip: right, three, miss, redo); log only
       if (name === "_copy") log("copy", "stem");                          // a copy inside the question stem (the wrapper checks where); never the text
+      if (name === "next" || name === "skip" || name === "bail") noteLeave();   // JB1 c3: left the item right after a wrong pick
     }
     /* J6 streak signals, log only: q_open's " w=<stem words> ch=<choices>" (a field with no value is left out; d=<difficulty> appends here when a bank carries one) */
     function dims(code) {
@@ -393,6 +424,7 @@
       var s = (t - aw.at) / 1000, via = aw.via; aw = null;
       if (s >= AWAY_S) log("away", Math.round(s) + "s via=" + via);
       if (!q) return false;
+      if (s >= AWAY_S) noteLeave();   // JB1 c3: went away within LEAVE_S of a wrong pick
       if (s >= AWAY_STALL_S) { q.backAt = t; if (!hidden) stall(); return true; }       // W96: a long away counts toward S2, checked now (the first input back resets it); J3: the nudge itself waits out BACK_QUIET_S
       if (s >= AWAY_S) { q.step = t; q.depth = 0; }                     // back from a real away: a fresh step (a short blur only paused S2)
       return false;
@@ -408,7 +440,9 @@
       if (d > q.depth && !aw) {                                          // an open away episode (blur or hide) pauses S2
         q.depth = d; if (d > q.deep) q.deep = d; hit("S2", "depth=" + d + " p75=" + lim + "s");
       }
-      if (!q.q && !q.pend && qRule()) { q.q = true; hit("Q", q.firstItem && !q.picks.length ? "first item, no pick" : "left before x" + quits[q.code]); }   // J17: a pending check is not "no answer"
+      if (!q.q && !q.pend && barnum && pool.first && pool.first.length && q.firstItem && q.first == null && !q.picks.length && sec(now()) >= FIRST_S && (now() - q.step) >= FIRST_QUIET_S * 1000) {
+        if (firstFire(pool.first)) q.q = true;   // J7: the first invite replaces Q's first-item branch; it retries on later ticks until it fires (or the item ends)
+      } else if (!q.q && !q.pend && qRule()) { q.q = true; hit("Q", q.firstItem && !q.picks.length ? "first item, no pick" : "left before x" + quits[q.code]); }   // J17: a pending check is not "no answer"
       settle();
     }
     /* lane 4: the held-pick nudge (see the head comment). The clock = the later of the last input and the last hold nudge */
@@ -434,8 +468,9 @@
     function tlog(cs) { cs.forEach(function (c) { if (c.moment !== "earned" && c.moment !== "trap_beaten") log("tree", c.why); }); }   // the log-only branches
     /* the item ends (next item): skill + help history for S6 */
     function done() {
+      noteLeave();   // JB1 c3: the item ended (skipped) within LEAVE_S of its last wrong pick
       q.errs.forEach(function (f) { fams[f] = 1; });
-      if (q.gaps.length && recs.length < 1000) recs.push({ ok: q.first === true, gap: median(q.gaps) });
+      if (q.gaps.length && recs.length < 1000) recs.push({ ok: q.first === true, gap: median(q.gaps), slow: q.gaps.filter(function (g) { return g > CLASSES.SLOW_PICK_S; }).length });
       tlog(tree({ node: "end", items: recs }));
       if (nz.up) { markSeen(); disarmSeen(); nz.up = false; }   // J11: a still-up toast ends as none on the out line below (no extra line)
       (q.fired || []).forEach(function (r) { log("out", "a=" + r.a + " seen=" + (r.seen ? 1 : 0) + " end=" + (r.end || "none") + " pick120=" + (r.pick120 ? 1 : 0) + " right=" + (q.solved ? 1 : 0)); });
@@ -450,7 +485,7 @@
     }
     function qRule() {
       if (q.help || q.solved) return false;
-      return (q.firstItem && !q.picks.length && q.depth >= 1) || ((quits[q.code] || 0) >= 1 && q.depth >= NUDGE.Q_DEPTH);
+      return (q.firstItem && !q.picks.length && q.depth >= 1 && !(barnum && pool.first && pool.first.length)) || ((quits[q.code] || 0) >= 1 && q.depth >= NUDGE.Q_DEPTH);   // J7: with BARNUM on and a `first` pool, the first-item branch is the invite's, not Q's
     }
 
     /* ---- help_modal: the gate (see HELP_SCN). mark() = a trigger went live; helpGate() runs once per event that marked one ---- */
@@ -503,14 +538,14 @@
     }
     /* the modal's outcome (lockhelp.js): No thanks doubles the gap (max HELP_GAP_MAX_S), Open help panel resets it */
     function helpEnd(kind) {
-      if (kind === "no_thanks") hl.gap = Math.min(hl.gap * 2, HELP_GAP_MAX_S); else if (kind === "open_help") hl.gap = HELP_GAP_S;
+      if (kind === "no_thanks") { hl.gap = Math.min(hl.gap * 2, HELP_GAP_MAX_S); noteLeave(); } else if (kind === "open_help") hl.gap = HELP_GAP_S;   // JB1 c3: "No thanks" within LEAVE_S of a wrong
       if (hl.cur && !hl.cur.end) hl.cur.end = kind;   // J11 out end=open_help|no_thanks (the first end sticks)
       hl.up = false;
       log("jev", "help " + kind + " gap=" + hl.gap + "s");
     }
     /* ---- J5: the nudge gate. The live states in table order; each rolls once per item; the caps hold a roll for later ---- */
     function live() {
-      if (q.help || q.solved) return [];
+      if (q.help || q.solved || gated()) return [];   // JB6: a gated bank gets no help-inviting nudge (the seen path does not use live())
       return on.filter(function (st) { return st === "S2" ? q.depth >= NUDGE.S2_DEPTH : st === "S6" ? q.s6 : q.q; });
     }
     function block(t) {
@@ -533,9 +568,9 @@
         var roll = rand();
         decLog(NUDGE.ACT, st, pk, roll, sts.join(","));   // J11: one dec line per roll (fire, pass or busy)
         if (roll >= pk) { log("jev", "nudge " + st + " pass"); continue; }
-        var line = pick(st);
+        var cls = barnum ? curCls() : "", pk2 = cls && pool[cls] && pool[cls].length ? cls : st, line = pickFrom(pool[pk2] || [], pk2);   // JB2: the bucket pool (never the same line twice in a row), else the state's own pool
         if (!line || !jevOut(NUDGE.ACT, line, { state: st })) { log("jev", "nudge " + st + " busy"); continue; }
-        q.nudged = true; nz.n++; nz.at = t; nz.up = true; nz.upAt = t; nz.seen = false; nz.cur = fireRec(NUDGE.ACT, st); nz.prev[st] = line;
+        q.nudged = true; nz.n++; nz.at = t; nz.up = true; nz.upAt = t; nz.seen = false; nz.cur = fireRec(NUDGE.ACT, st); nz.prev[pk2] = line;
         nz.last = { state: st, line: line, code: q.code };
         last = { state: st, action: NUDGE.ACT, src: "home", why: "nudge", line: line };
         log("jev", "nudge " + st + " say");
@@ -572,10 +607,28 @@
       if (!r.winner) return;   // both held: neither gate runs, both triggers stay live for the next event
       if (r.winner.action === "help_modal") helpGate(); else nudges();
     }
-    function pick(st) {
-      var all = pool[st] || [], xs = all.filter(function (l) { return l !== nz.prev[st]; });   // never the same line twice in a row
-      if (!xs.length) xs = all;
+    function pickFrom(all, key) {
+      var xs = (all || []).filter(function (l) { return l !== nz.prev[key]; });   // never the same line twice in a row
+      if (!xs.length) xs = all || [];
       return xs[Math.floor(rand() * xs.length)] || "";
+    }
+    function pick(st) { return pickFrom(pool[st] || [], st); }
+    /* J7 first-item invite: first item of the visit, no answer yet, FIRST_S since q_open, no input for FIRST_QUIET_S (the caller,
+       stall(), checked those). Deterministic (the spec's coin flip is parked): same caps as a nudge via block(), through jevOut.
+       Returns true when this item's slot is spent (fired, or the seat was busy), false to retry on a later tick. */
+    function firstFire(firstPool) {
+      var t = now();
+      mark("q");   // the Q help trigger goes live exactly as hit("Q") would have marked it
+      if (o.helpShow && q.mode != null && !helpWhy("q", scenario(), t)) return false;   // a help trigger is pre-roll live: settle() arbitrates this event (J12), the invite retries next tick
+      if (block(t) || gated()) return false;   // JB6: no invite toast on a gated bank
+      decLog(NUDGE.ACT, "first", 1, 0, "first");
+      var line = pickFrom(firstPool, "first");
+      if (!line || !jevOut(NUDGE.ACT, line, { state: "first" })) { log("jev", "first busy"); return true; }
+      q.nudged = true; nz.n++; nz.at = t; nz.up = true; nz.upAt = t; nz.seen = false; nz.cur = fireRec(NUDGE.ACT, "first"); nz.prev.first = line;
+      nz.last = { state: "first", line: line, code: q.code };
+      last = { state: "first", action: NUDGE.ACT, src: "home", why: "first invite", line: line };
+      log("jev", "first say");
+      return true;
     }
     /* JEV-OUT: the one output adapter every Jev line goes through. cluck_say + JEV_TOAST on -> the EXISTING toast system
        (window.stemToast.show, the plain bar:false info line, same no-cover placement rules as every toast; help_modal is
@@ -676,7 +729,7 @@
       if (q && (q.wrong > 0 || q.help)) its.push({ w: q.wrong, h: q.help });
       return { v: 1, sid: sid, items: its.slice(-HELP_SCN.HA_ITEMS), nds: nds.map(function (x) { return { agoS: ago(x.at), rescued: !!x.rescued }; }),
         firsts: firsts.slice(), helps: helps.slice(), nudge: { gap: nz.gap, n: nz.n, agoS: ago(nz.at) }, help: { gap: hl.gap, n: hl.n, agoS: ago(hl.at) },
-        seenN: sz.n, fams: Object.assign({}, fams), recs: recs.slice(-20).map(function (x) { return { ok: x.ok, gap: x.gap }; }) };
+        seenN: sz.n, fams: Object.assign({}, fams), recs: recs.slice(-20).map(function (x) { return { ok: x.ok, gap: x.gap, slow: x.slow | 0 }; }) };
     }
     /* the page goes with this item open and unsolved: one "left before" for Q next time */
     function leave() {
@@ -697,7 +750,7 @@
       }
     };
   }
-  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, BACK_QUIET_S: BACK_QUIET_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate, SEEN_TOAST_MS: SEEN_TOAST_MS, get JEV_TOAST() { return JEV_TOAST; } };
+  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, BACK_QUIET_S: BACK_QUIET_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate, SEEN_TOAST_MS: SEEN_TOAST_MS, CLASSES: CLASSES, BARNUM: BARNUM, FIRST_S: FIRST_S, bucket: bucket, get JEV_TOAST() { return JEV_TOAST; } };
 
   /* ---- on for all (art. 11); ?jev=0 = off on this device, ?jev=1 = back on ---- */
   var on = false;
@@ -740,6 +793,15 @@
   jev = create(function () { return performance.now(); }, hist, {
     lines: W.__stemNudgeLines, quits: quits, seenLines: W.__stemSeenLines, seenOff: seenOff, sid: sid, restore: restore,
     title: function (code) { var b = W.stemBank, p = b && b.get && b.get(code); return p && typeof p.title === "string" ? p.title : ""; },
+    cluckGated: function (code) {   // JB6: the bank entry exists and carries no `wish` (serve.py view() sets wish:true only with a Cluck key; the page shows CL_COPY.nokey then, cluck.js clIdleSync). Diet mode's served problems also lack `wish`, so only sugar reads gated (the stem-mode cookie is mode.mjs's truth).
+      try {
+        var b = W.stemBank, p = b && b.get && b.get(code);
+        if (!p) return false;
+        var ck = String((W.document && W.document.cookie) || "");
+        var diet = /(?:^|;\s*)stem-mode=(?:diet|hard)(?:;|$)/.test(ck) && /(?:^|;\s*)stem-mode-v=2(?:;|$)/.test(ck);
+        return !diet && !p.wish;
+      } catch (e) { return false; }
+    },
     size: function (code) {                                          // J6: the item's stem words + choice count (bank items; an upload has no bank entry → none)
       var b = W.stemBank, p = b && b.get && b.get(code);
       if (!p) return null;
