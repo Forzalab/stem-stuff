@@ -1172,6 +1172,16 @@ function clIdleSync() {
   const text = !perm ? "" : (!S.prob.wish || cluckOff) ? CL_COPY.nokey : (!!w && !w.idle && !w.started && S.finished) ? CL_COPY.done : "";
   nt.hidden = !text; nt.textContent = text;
 }
+/* the ask draft (TQ-E528ED): the typed-but-unsent ask, per question code, in this browser only (localStorage "stem-cluck-draft", 7 days like the
+   reply cache, last 8 kept). Restored when the field is built (a reload, or back on the question); cleared when an accepted submit sends it.
+   The student's own text on their own device, like the scratchpad; never telemetry, never the incident record */
+const DRK = "stem-cluck-draft", DR_TTL = 7 * 864e5;
+const drAll = () => { try { const o = JSON.parse(localStorage.getItem(DRK)); return o && typeof o === "object" ? Object.entries(o).filter(([, v]) => v && typeof v.text === "string" && Date.now() - v.t < DR_TTL) : []; } catch { return []; } };
+const drGet = code => code ? drAll().find(([k]) => k === code)?.[1].text || "" : "";
+function drPut(code, text) {
+  if (!code) return;
+  try { const es = drAll().filter(([k]) => k !== code); if (text) es.push([code, { text, t: Date.now() }]); localStorage.setItem(DRK, JSON.stringify(Object.fromEntries(es.slice(-8)))); } catch { /* blocked or full */ }
+}
 function clAskFocus() {                                                     // the tray's Ask Cluck on the permanent box: the field takes the cursor (the box stays where it is)
   const ta = cl && cl.el.querySelector(".cl-ft:not([hidden]) .ask textarea:not(:disabled)");
   if (ta) ta.focus({ preventScroll: false }); else clScrollTarget()?.scrollTo({ top: 1e5, behavior: "smooth" });
@@ -1188,12 +1198,15 @@ function clAsk(build) {
   if (build || !ft.querySelector(".ask")) {
     ft.innerHTML = `<form class="ask${ag ? " ag" : ""}">${ag ? ag.html() : ""}<label class="ff"><span class="sr-only">Ask Cluck about a step</span><textarea rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Ask Cluck about a step"></textarea></label><span class="left"></span><button type="submit" class="send" aria-label="Send">${ag ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : icon("i-send")}</button></form>`;
     const f = ft.querySelector(".ask"), inp = f.querySelector("textarea");   // inp: the typed fields' Enter (STYLE.md §5 list), no new shortcut
-    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { cl.wantAsk = false; const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });   // SLICE M: an accepted submit consumes wantAsk, so clSend's clAsk() cannot re-focus the field after the send
+    const dr = drGet(S?.code); if (dr) inp.value = dr;                        // TQ-E528ED: this question's unsent draft comes back (reload / switch-back)
+    f.addEventListener("submit", e => { e.preventDefault(); const m = inp.value.trim(); if (m && !inp.disabled) { cl.wantAsk = false; drPut(S?.code, ""); const from = ag?.textRect(inp); if (!bridge.sideMQ.matches) inp.blur(); inp.value = ""; askFit(inp); sendOn(f); clSend(m, { from }); } });   // SLICE M: an accepted submit consumes wantAsk, so clSend's clAsk() cannot re-focus the field after the send; TQ-E528ED: sending clears the saved draft
     inp.addEventListener("keydown", e => {                                  // Enter sends (as the old one-line field did); Shift+Enter is a new line; never mid-IME
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       e.preventDefault(); if (!f.querySelector(".send").disabled) f.requestSubmit();
     });
-    inp.addEventListener("input", () => { askFit(inp); sendOn(f); });
+    inp.addEventListener("input", () => { askFit(inp); sendOn(f); drPut(S?.code, inp.value); });   // TQ-E528ED: every keystroke is the saved draft
+    inp.addEventListener("blur", () => drPut(S?.code, inp.value));
+    if (dr) { askFit(inp); sendOn(f); }                                       // a restored draft already fills the field and lights send
     if (window.ResizeObserver) { let w0 = 0; new ResizeObserver(() => { const w = inp.clientWidth; if (w && w !== w0) { w0 = w; askFit(inp); } }).observe(inp); }   // ASK-ALIGN: a width change (window, sash, column back, late webfont) rewraps the text, so the height is refit; width only, so askFit's own height change cannot loop
   }
   const ready = wishTyped(w) && !w.busy;
