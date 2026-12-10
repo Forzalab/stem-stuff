@@ -1034,9 +1034,9 @@ html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
 /* the dock is a 234px window onto the wall (DOCK-FIT, Dec 2: was 40% x --rot-dock-k, ~162px at 1280x800). The Cluck sheet takes the rest */
 html.ui-v7 .rot.docked { --rot-dock-h: 234px; }
 /* the wrap (BRAINROT wrap, option 1, Tony Nov 30): the window is fixed-height, the one mosaic inside it (duo) is moved up by a transform; every tile whose bottom
-   left the window's top is translated down one whole wall (brainrot.js paint), so the loop has no copies. The fade is the container's mask (12px, no box lost). */
+   left the window's top is translated down one whole wall (brainrot.js paint), so the loop has no copies. The fade is the container's mask (top 4px, bottom 12px: TQ-8508D1 shrink the top fade so it does not eat tile tops; was 12px both ends, no box lost). */
 html.ui-v7 .rot.docked .shelf { height: var(--rot-dock-h); overflow: hidden; overflow: clip; position: relative; border-radius: calc(var(--r-card));   /* hidden fallback + clip: nothing may scroll the window (scrollIntoView); radius = the site card token (18px asked) */ touch-action: none; overscroll-behavior: contain;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 4px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 4px, #000 calc(100% - 12px), transparent); }
 html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows; the tiles keep playing muted (NOROT is the only pause) */
 html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 100%; display: block; will-change: transform; }
 html.ui-v7.side #work.cl-on .rot.docked .vid { height: auto; }

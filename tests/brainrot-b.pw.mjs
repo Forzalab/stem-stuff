@@ -74,7 +74,8 @@ try {
     const box = await page.$eval("#rot .shelf", e => { const s = getComputedStyle(e); return { r: parseFloat(s.borderTopLeftRadius), o: s.overflow, m: s.maskImage || s.webkitMaskImage }; });
     assert.ok(box.r > 0, "the container is rounded: " + box.r);
     assert.ok(box.o === "hidden" || box.o === "clip", "the container clips its tiles: " + box.o);
-    assert.match(box.m, /12px/, "the container's mask fades 12px: " + box.m);
+    assert.match(box.m, /4px/, "the container's mask fades the top over just 4px so it does not eat tile tops (TQ-8508D1): " + box.m);
+    assert.match(box.m, /12px/, "the container's mask still fades the bottom over 12px: " + box.m);
     /* the sheet (open from load) keeps its header and the ask field in the window; the page does not scroll */
     const sh = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, ih: innerHeight, cl: document.querySelector("#work .cl").getBoundingClientRect().top, ask: document.querySelector("#work .cl-ft .ask").getBoundingClientRect().bottom }));
     const gap = await page.evaluate(() => ({ main: document.querySelector("#main").getBoundingClientRect().top, work: document.querySelector("#work").getBoundingClientRect(), dock: document.querySelector("#rot .shelf").getBoundingClientRect().height, z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 }));
