@@ -658,3 +658,60 @@ test("help: no helpShow seat (or both P_* at 0 - the kill switch is the constant
   assert.equal(JL(j, /help /).length, 0);
   assert.equal(typeof load({ search: "?jev=0" }).win.stemJev, "undefined");
 });
+
+/* ---- J12: one arbiter — at most ONE Jev action per user event ---- */
+const plain = x => JSON.parse(JSON.stringify(x));
+test("J12 arbitrate (pure): precedence wins, losers held reason=prec; the prec argument is honoured; no candidates = no winner", () => {
+  const A = load().win.__stemJev;
+  assert.equal(typeof A.arbitrate, "function");
+  const cands = [{ action: "cluck_say", via: "S6", p: 0.7 }, { action: "help_modal", via: "lock", p: 0.95 }];
+  const r = A.arbitrate(cands, {}, A.PREC);
+  assert.equal(r.winner.action, "help_modal");
+  assert.deepEqual(plain(r.held), [{ action: "cluck_say", reason: "prec" }]);
+  const rev = A.arbitrate(cands, {}, ["cluck_say", "help_modal"]);
+  assert.equal(rev.winner.action, "cluck_say");
+  assert.deepEqual(plain(rev.held), [{ action: "help_modal", reason: "prec" }]);
+  assert.deepEqual(plain(A.arbitrate([], {}, A.PREC)), { winner: null, held: [] });
+});
+test("J12 arbitrate (pure): the existing caps hold by action — hidden all, typing (a lock skips it), miss + flow for the nudge only, modal for the help only; a cap-blocked front-runner gets its cap reason, not prec", () => {
+  const A2 = load().win.__stemJev, arb = A2.arbitrate, PREC = A2.PREC;
+  const both = [{ action: "help_modal", via: "s6", p: 0.8 }, { action: "cluck_say", via: "S6", p: 0.7 }];
+  assert.deepEqual(plain(arb(both, { hidden: true }, PREC)), { winner: null, held: [{ action: "help_modal", reason: "hidden" }, { action: "cluck_say", reason: "hidden" }] });
+  assert.equal(arb(both, { typing: true }, PREC).winner, null, "typing holds a non-lock help and the nudge");
+  const lock = arb([{ action: "help_modal", via: "lock", p: 0.95 }, { action: "cluck_say", via: "S6", p: 0.7 }], { typing: true }, PREC);
+  assert.equal(lock.winner.action, "help_modal", "the lock skips typing, as helpGate does");
+  assert.deepEqual(plain(arb([{ action: "cluck_say", via: "S6", p: 0.7 }], { sinceMissS: 2 }, PREC).held), [{ action: "cluck_say", reason: "miss" }]);
+  assert.deepEqual(plain(arb([{ action: "cluck_say", via: "S6", p: 0.7 }], { flow: true }, PREC).held), [{ action: "cluck_say", reason: "flow" }]);
+  assert.equal(arb([{ action: "help_modal", via: "s6", p: 0.8 }], { sinceMissS: 0, flow: true }, PREC).winner.action, "help_modal", "miss / flow never held the help");
+  const blocked = arb(both, { modalUp: true }, PREC);
+  assert.equal(blocked.winner.action, "cluck_say", "a modal-up help loses to the nudge");
+  assert.deepEqual(plain(blocked.held), [{ action: "help_modal", reason: "modal" }]);
+});
+test("J12 smoke: a pick that makes both the lock help modal and an S6 nudge live fires exactly one action (the help modal) and logs one held reason=prec line; the nudge's say seat never runs and its roll is not spent", () => {
+  const said = [];
+  const j = helper(0.1, undefined, { on: ["S6"], rand: () => 0, lines: { S6: ["x"] }, say: (l, st) => { said.push(st); return true; } });
+  j.at(0); j.open("A1");
+  j.at(10).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });   // S6 live; help holds scn (1 wrong, no HA yet)
+  assert.deepEqual(said, [], "inside MISS_S the nudge does not fire on the miss itself");
+  j.at(30).ev("pick", { choice: "c", verdict: "wrong", tries_left: 0 });   // the lock: HA by itself, p .95, roll .1 -> fires
+  assert.equal(j.shows.length, 1);
+  assert.equal(j.shows[0].via, "lock");
+  const fired = JL(j, / fired$/);
+  assert.equal(fired.length, 1, "exactly one fired line: " + JSON.stringify(fired));
+  assert.match(fired[0], /jev {2}help p=0\.95 via=lock scn=ha fired$/);
+  const prec = JL(j, /held reason=prec/);
+  assert.equal(prec.length, 1, "exactly one held reason=prec line: " + JSON.stringify(j.state().lines));
+  assert.match(prec[0], /jev {2}nudge S6 held reason=prec$/);
+  assert.deepEqual(said, [], "the held nudge never reached its say seat");
+});
+test("J12 stall: an S2 tick with both the nudge and the help live also fires exactly one (the help) with one held reason=prec", () => {
+  const said = [];
+  const j = helper(0.1, undefined, { on: ["S2"], rand: () => 0, lines: { S2: ["x"] }, say: (l, st) => { said.push(st); return true; } });
+  ha(j); j.at(12); j.open("A2");
+  j.at(112).tick();   // S2 depth 2 (45 s fallback): the nudge trigger and the s2 help trigger go live together
+  assert.equal(j.shows.length, 1); assert.equal(j.shows[0].via, "s2");
+  assert.equal(JL(j, / fired$/).length, 1);
+  assert.equal(JL(j, /nudge S2 held reason=prec$/).length, 1, JSON.stringify(j.state().lines));
+  assert.equal(JL(j, /nudge S2 say$/).length, 0, "the nudge did not also fire on this tick");
+  assert.deepEqual(said, []);
+});

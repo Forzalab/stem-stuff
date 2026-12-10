@@ -73,6 +73,42 @@
   var HELP_SCN = { HA_WRONG: 2, HA_ITEMS: 3, ND_N: 2, ND_AFTER_S: 120 };
   var HELP_VIA = ["lock", "s5", "s6", "s2", "q"];
   var NUDGE = { ACT: "cluck_say", STATES: ["S2", "S6", "Q"], P_ONE: 0.7, SHARE_ALL: 0.85, GAP_S: 90, TAKE_S: 2, TYPING_S: 3, S2_DEPTH: 2, Q_DEPTH: 2, MISS_S: 5 };
+  /* J12: the one precedence list (the registry row is parked, so this const is it for now). Pure arbiter: cands = [{ action, via, p }]
+     live on this event; ui = { hidden, typing, duckUp, modalUp, sheetOpen, sinceMissS, flow, quiet } (quiet has no source today:
+     SEEN.QUIET is a roll, not a ui state, so it is accepted and ignored — see REPORT.md). Returns { winner, held: [{ action, reason }] }:
+     the first candidate in prec order that passes the existing caps for its action wins; candidates behind it are held reason=prec,
+     a cap-blocked leader keeps its own cap reason, and nobody passing = no winner. The per-gate caps not in ui (the nudge budget/gap,
+     the help mode/scn/gap/item) stay inside nudges()/helpGate() — settle() only arbitrates when both gates are pre-roll runnable. */
+  var PREC = ["help_modal", "cluck_say"];
+  function arbCap(c, ui) {
+    if (!c || !ui) return "";
+    if (ui.hidden) return "hidden";
+    if (c.action === "help_modal") {
+      if (ui.modalUp) return "modal";
+      if (ui.sheetOpen) return "sheet";
+      if (ui.duckUp) return "duck";
+      if (ui.typing && c.via !== "lock") return "typing";   // a lock skips the typing cap, as helpGate does
+    } else if (c.action === "cluck_say") {
+      if (ui.duckUp) return "duck";
+      if (ui.sheetOpen) return "sheet";
+      if (ui.flow) return "flow";
+      if (ui.typing) return "typing";
+      if (ui.sinceMissS != null && ui.sinceMissS < NUDGE.MISS_S) return "miss";
+    }
+    return "";
+  }
+  function arbitrate(cands, ui, prec) {
+    var list = prec && prec.length ? prec : PREC, xs = (cands || []).map(function (c, i) { return { c: c, i: i, r: list.indexOf(c && c.action) }; });
+    xs.sort(function (a, b) { return ((a.r < 0 ? list.length : a.r) - (b.r < 0 ? list.length : b.r)) || a.i - b.i; });
+    var winner = null, wi = -1;
+    for (var k = 0; k < xs.length; k++) if (!arbCap(xs[k].c, ui)) { winner = xs[k].c; wi = k; break; }
+    var held = [];
+    xs.forEach(function (x, i) {
+      if (x.c === winner) return;
+      held.push({ action: x.c && x.c.action, reason: wi >= 0 && i > wi ? "prec" : arbCap(x.c, ui) || "prec" });
+    });
+    return { winner: winner, held: held };
+  }
 
   /* the share of P_ONE left when k of the n nudge states are on: 1 for one, SHARE_ALL for all, linear between */
   function share(k, n) { n = n || NUDGE.STATES.length; return k <= 1 ? 1 : 1 - (1 - NUDGE.SHARE_ALL) * (k - 1) / (n - 1); }
@@ -166,7 +202,9 @@
      (default all 3) · rand() in [0, 1) · quits = { code: times left unsolved } (the caller stores it)
      o (J6 streak signals, optional): size(code) → { w: stem words, ch: choices } for the q_open line (missing → no field)
      o (J6, optional; without seenLines the seen moments are inert): seenLines = { fam: { <family>: [{ id, text, kind }] }, any: [...] } · seenOff() → true
-     when the student turned it off · title(code) → the item's title for {title} · sid = this session's id in the dump */
+     when the student turned it off · title(code) → the item's title for {title} · sid = this session's id in the dump.
+   J12 one arbiter: on an event with both a nudge trigger and a help trigger live, settle() collects the candidates,
+   arbitrate() (pure, above) picks at most one winner by PREC, and only it runs; the losers log one held line each. */
   function create(now, hist, o) {
     hist = hist || {}; o = o || {};
     var q = null, lines = [], last = null, flowRun = 0, hidden = false, items = 0, keyAt = -Infinity, firsts = [], helps = [];
@@ -216,7 +254,7 @@
         items++;
         q = { code: p.code, open: t, from: t, step: t, depth: 0, ok: false, bad: false, help: false, picks: [], fast: 0, errAt: 0,
           wrong: 0, first: null, solved: false, firstItem: items === 1, nudged: false, rolled: {}, s6: false, q: false,
-          errs: [], gaps: [], deep: 0, s5: false, mode: p.mode, tries: p.tries, type: p.type, hl: {}, hnew: 0, hdone: false, hheld: {}, hold: { on: false, n: 0, at: -Infinity }, sheet: false };
+          errs: [], gaps: [], deep: 0, s5: false, mode: p.mode, tries: p.tries, type: p.type, hl: {}, hnew: 0, hdone: false, hheld: {}, aheld: {}, hold: { on: false, n: 0, at: -Infinity }, sheet: false };
         itemNo++;
         lines = []; log("q_open", (p.code || "?") + " " + (p.type || "?") + dims(p.code));
         if (flowRun) hit("F", "run=" + flowRun);
@@ -246,8 +284,7 @@
         q.from = q.step = t; q.depth = 0; q.hold.on = false;               // checked: the held pick is gone
         if (!q.s6 && s6()) { q.s6 = true; hit("S6", "wrong=" + q.wrong); }
         if (p.verdict === "wrong" && typeof p.tries_left === "number" && p.tries_left <= 0 && q.tries === 2) { log("jev", "lock"); mark("lock"); }
-        nudges();
-        helpGate();
+        settle();
         return p.verdict === "correct" ? seen() : undefined;
       }
       if (name === "cluck_open") {
@@ -305,8 +342,7 @@
         q.depth = d; if (d > q.deep) q.deep = d; hit("S2", "depth=" + d + " p75=" + lim + "s");
       }
       if (!q.q && qRule()) { q.q = true; hit("Q", q.firstItem && !q.picks.length ? "first item, no pick" : "left before x" + quits[q.code]); }
-      nudges();
-      helpGate();
+      settle();
     }
     /* lane 4: the held-pick nudge (see the head comment). The clock = the later of the last input and the last hold nudge */
     function held() {
@@ -367,18 +403,23 @@
       var ha = w >= HELP_SCN.HA_WRONG && !h, nd = nds.filter(function (d) { return !d.rescued; }).length >= HELP_SCN.ND_N;
       return ha && nd ? "ha+nd" : ha ? "ha" : nd ? "nd" : "none";
     }
+    /* the help caps before the roll (J12: settle() asks the same question to collect its candidates) */
+    function helpWhy(via, scn, t) {
+      if (q.mode !== "sugar" || q.tries !== 2 || q.type === "proof" || q.type === "multi" || (o.helpBlock && o.helpBlock(via))) return "mode";
+      if (q.hdone) return "item";
+      if (hidden) return "hidden";
+      if (via !== "lock" && (t - keyAt) / 1000 < NUDGE.TYPING_S) return "typing";
+      if ((t - hl.at) / 1000 < hl.gap) return "gap";
+      if (scn === "none") return "scn";                              // no scenario live: nothing to offer yet (spends nothing; a later trigger re-checks)
+      return "";
+    }
     function helpGate() {
       if (!o.helpShow || !q || !q.hnew || q.mode == null) return;   // no mode on q_open = a caller that does not know it (old tests): silent
       q.hnew = 0;
       var live = HELP_VIA.filter(function (v) { return q.hl[v]; }), via = live[0], t = now();
       var scn = scenario(), p = scn === "none" ? 0 : scn === "ha+nd" || via === "lock" ? HELP_P_BOTH : HELP_P_ONE, why = "";
       if (!(HELP_P_BOTH > 0 || HELP_P_ONE > 0)) return;                  // every P at 0 = switched off
-      if (q.mode !== "sugar" || q.tries !== 2 || q.type === "proof" || q.type === "multi" || (o.helpBlock && o.helpBlock(via))) why = "mode";
-      else if (q.hdone) why = "item";
-      else if (hidden) why = "hidden";
-      else if (via !== "lock" && (t - keyAt) / 1000 < NUDGE.TYPING_S) why = "typing";
-      else if ((t - hl.at) / 1000 < hl.gap) why = "gap";
-      else if (scn === "none") why = "scn";                              // no scenario live: nothing to offer yet (spends nothing; a later trigger re-checks)
+      why = helpWhy(via, scn, t);
       if (why) { helpHeld(via, p, null, why, scn); return; }
       var roll = Math.round(helpRand() * 100) / 100;
       q.hdone = true;                                                    // an rng fail or a show spends the item
@@ -426,6 +467,36 @@
         log("jev", "nudge " + st + " say");
         return;
       }
+    }
+    /* J12: collect -> arbitrate -> run the winner. Only when BOTH a nudge trigger (unrolled) and a pre-roll-runnable help
+       trigger are live does the arbiter decide — a loser held here spends nothing (the nudge keeps its roll, the help keeps
+       q.hnew), so a later event on the same item can still fire it. With fewer than two candidates the legacy back-to-back
+       order runs unchanged (each gate keeps its own cap-held / pass / busy logging). ui.quiet has no source today (skipped). */
+    function settle() {
+      if (!q) return;
+      var t = now(), sts = live().filter(function (st) { return !q.rolled[st]; }), cands = [], hScn = "none";
+      if (sts.length) cands.push({ action: "cluck_say", via: sts[0], p: pk });
+      if (o.helpShow && q.hnew && q.mode != null && (HELP_P_BOTH > 0 || HELP_P_ONE > 0)) {
+        var lv = HELP_VIA.filter(function (v) { return q.hl[v]; });
+        if (lv.length) {
+          hScn = scenario();
+          var hp = hScn === "none" ? 0 : hScn === "ha+nd" || lv[0] === "lock" ? HELP_P_BOTH : HELP_P_ONE;
+          if (!helpWhy(lv[0], hScn, t)) cands.push({ action: "help_modal", via: lv[0], p: hp });
+        }
+      }
+      if (cands.length < 2) { nudges(); helpGate(); return; }
+      var ui = { hidden: hidden, typing: (t - keyAt) / 1000 < NUDGE.TYPING_S, duckUp: nz.up, modalUp: hl.up, sheetOpen: q.sheet,
+        sinceMissS: q.errAt ? (t - q.errAt) / 1000 : null, flow: flowRun > 0 && !q.bad };
+      var r = arbitrate(cands, ui, PREC);
+      for (var i = 0; i < r.held.length; i++) {
+        var cand = null;
+        for (var j = 0; j < cands.length; j++) if (cands[j].action === r.held[i].action) cand = cands[j];
+        if (!cand) continue;
+        if (cand.action === "help_modal") helpHeld(cand.via, cand.p, null, r.held[i].reason, hScn);
+        else if (!q.aheld[cand.action + ":" + r.held[i].reason]) { q.aheld[cand.action + ":" + r.held[i].reason] = 1; log("jev", "nudge " + cand.via + " held reason=" + r.held[i].reason); }
+      }
+      if (!r.winner) return;   // both held: neither gate runs, both triggers stay live for the next event
+      if (r.winner.action === "help_modal") helpGate(); else nudges();
     }
     function pick(st) {
       var all = pool[st] || [], xs = all.filter(function (l) { return l !== nz.prev[st]; });   // never the same line twice in a row
@@ -499,7 +570,7 @@
       }
     };
   }
-  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk };
+  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate };
 
   /* ---- on for all (art. 11); ?jev=0 = off on this device, ?jev=1 = back on ---- */
   var on = false;
