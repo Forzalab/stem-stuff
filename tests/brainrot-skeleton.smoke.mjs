@@ -195,6 +195,23 @@ try {
     await c.close();
   });
 
+  await step("buffering just after a tab return keeps the loaded frame, no wireframe flash (TQ-FF9DBF); past the grace it skeletons again", async () => {
+    const { c, page } = await open(cats);
+    await play(page);
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    const buffer = () => page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-buffer" }), "https://www.youtube-nocookie.com"); } catch { /* */ } }));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));   // tab back: starts the 1.5s grace
+    await buffer();
+    await page.waitForTimeout(300);
+    assert.ok((await tiles(page)).every(t => t.state === "video"), "inside the grace the tiles keep their frame, no skeleton");
+    await page.waitForTimeout(1700);   // grace spent
+    await buffer();
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
+    await play(page);
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    await c.close();
+  });
+
   await step("initialDelivery with playerState 1 shows the video without waiting for onStateChange", async () => {
     const { c, page } = await open([["A", [v("aaaaaaaaaa1")]]], new Set(), new Set([0]));
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });

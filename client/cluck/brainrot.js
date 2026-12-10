@@ -32,7 +32,7 @@
    preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
    the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one whole wall; same iframe, same timestamp, no reload) and sideways motion is locked.
    Every player pauses while the dock is folded and plays again when it unfolds.
-   Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows; buffering (state 3) after the first play returns it to the skeleton until playing, and
+   Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows; buffering (state 3) after the first play returns it to the skeleton until playing (except inside the 1.5s re-entry grace after a tab return, TQ-FF9DBF), and
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
    canplaythrough: the IFrame API's playing state is the iframe equivalent. One state per tile: skeleton XOR video, never both, never neither, never a black box. A DEAD player shows the skeleton while its
    slot takes the category's next unused video; an exhausted category borrows another category's unused video (W105); with no spare anywhere the tile stays skeleton.
@@ -143,6 +143,12 @@
     clearTimeout(s.reveal);
     s.reveal = setTimeout(() => { if (!s.gone) setState(s, "video"); }, REVEAL_MS);
   }
+  /* TQ-FF9DBF: on tab return YouTube rebuffers (state 3) for a moment; flipping every tile to the skeleton then
+     flashes the whole dock wireframe until state 1. For REENTRY_MS after the tab becomes visible again (and while
+     it is hidden) a buffering report keeps the loaded frame; past the grace, buffering skeletons as before. */
+  const REENTRY_MS = 1500;
+  let visAt = 0;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) visAt = Date.now(); });
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
@@ -183,7 +189,7 @@
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
       if (m.info === 1) { s.played = true; showVideo(s); }                   // playing: reveal after the start glyph (..TQ-F9EA74)
-      else if (m.info === 3 && s.played) { clearTimeout(s.reveal); setState(s, "skeleton"); }                    // buffering after first play: back to the skeleton
+      else if (m.info === 3 && s.played) { clearTimeout(s.reveal); if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }                    // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
       else if ((m.info === 0 || m.info === 2) && s.played) { clearTimeout(s.reveal); setState(s, "video"); }     // ended / paused: the loaded frame, not a skeleton
     }
     if (m.event === "onError") { clearTimeout(s.reveal); setState(s, "skeleton"); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
