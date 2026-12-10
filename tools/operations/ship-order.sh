@@ -3,8 +3,8 @@
 # This one helper answers "may this deploy go out?": exit 0 = deploy ok, exit 3 = target is a STRICT ancestor of live (refuse).
 # usage: tools/operations/ship-order.sh <target_sha> <live_sha>
 #        tools/operations/ship-order.sh --selftest
-# Fail open (ok, print why): an empty/unknown live sha, or one outside this clone's history, never blocks a ship: a stale or empty
-# version.json must not stop a deploy. Equal = ok (the caller's "already live" no-op handles it).
+# Fail open (ok, print why): an empty/unknown live sha, or one outside this clone's history, never blocks a ship: an empty live sha
+# (the Vercel API read returned none, e.g. a missing/no-op VERCEL_TOKEN or no READY production deployment) must not stop a deploy. Equal = ok (the caller's "already live" no-op handles it).
 set -uo pipefail
 
 # --selftest: a throwaway repo proves the answers (newer ok, equal ok, older refused, empty live ok, unknown live ok). No network.
