@@ -304,9 +304,26 @@ def _steep(s):
     return min(a, 180 - a) > 60
 
 
-def fix(marks):
-    """(fixed copy of a scene's marks, sorted finding codes): contact / anchor / direction. Mirrors graph.js fix()."""
+def _friction_dir(text):
+    """+1 when the text says friction acts up the ramp/slope, -1 down it, None when it names neither (BUG-FRIC: the nearest-axis
+    snap alone turned a 150 deg friction arrow to 210 deg, down the ramp, under text saying up the ramp)"""
+    if not isinstance(text, str) or not text:
+        return None
+    found = None
+    for clause in re.split(r"[.!?\n;]+", text.lower()):
+        if "friction" not in clause:
+            continue
+        for m in re.finditer(r"\b(up|down)(?:hill|-slope|\s+(?:the\s+)?(?:ramp|slope|incline|hill))\b", clause):
+            found = 1 if m.group(1) == "up" else -1
+    return found
+
+
+def fix(marks, text=""):
+    """(fixed copy of a scene's marks, sorted finding codes): contact / anchor / direction. Mirrors graph.js fix(), except that
+    text naming friction's ramp direction (up/down) binds the friction snap to that side of the surface axis instead of the
+    nearer one (BUG-FRIC); no such text keeps the graph.js nearest-axis snap."""
     codes, out = set(), [dict(m) if isinstance(m, dict) else m for m in marks]
+    named = _friction_dir(text)
     out_d = [m for m in out if isinstance(m, dict)]
     surf, bodies = _surfaces(out_d), []
     paths = [p for m in out_d if m.get("mark") == "path" for p in (m.get("pts") or []) if _pt(p)]
@@ -422,7 +439,11 @@ def fix(marks):
                 want = _ang(rest["n"])
             elif rest and s in FRICTION:
                 a = _ang(rest["u"])
-                want = a if _turn(d, a) <= _turn(d, a + 180) else a + 180
+                if named is not None and abs(rest["u"][1]) > 1e-9:      # up-ramp = the surface direction with the higher end
+                    up = a if rest["u"][1] > 0 else a + 180
+                    want = up if named > 0 else up + 180
+                else:
+                    want = a if _turn(d, a) <= _turn(d, a + 180) else a + 180
             if want is not None and _turn(d, want) > tol:
                 m["angle"] = (want - (frame or 0)) % 360
                 codes.add("direction")
@@ -448,7 +469,7 @@ def fix(marks):
     return out, sorted(codes)
 
 
-def check(g, ctx, warn=None):
+def check(g, ctx, warn=None, text=""):
     """None when the figure may be shown, else the reason it is dropped (a short code, logged; never shown).
     warn: a list that gets the scene pre-pass findings (contact / anchor / direction): the figure is not dropped for those, it is
     shown fixed (fixed(g)); the later rules (dash-force, no-force) read the fixed marks."""
@@ -473,7 +494,7 @@ def check(g, ctx, warn=None):
     if _labels(g) > MAX_LABELS:
         return "labels"
     if kind == "scene":
-        marks, found = fix(marks)
+        marks, found = fix(marks, text + " " + str(g.get("alt") or ""))
         if warn is not None:
             warn.extend(found)
     bodies =[tuple(m["at"]) for m in marks if m.get("mark") == "body"]
@@ -512,10 +533,11 @@ def check(g, ctx, warn=None):
     return None
 
 
-def fixed(g):
-    """the figure as it is drawn: a scene with fix() applied (any other kind, or a figure check() has not passed, as it came)"""
+def fixed(g, text=""):
+    """the figure as it is drawn: a scene with fix() applied (any other kind, or a figure check() has not passed, as it came);
+    the figure's own alt counts as text for the friction ramp direction (BUG-FRIC)"""
     if isinstance(g, dict) and g.get("kind") == "scene" and isinstance(g.get("marks"), list):
-        return {**g, "marks": fix(g["marks"])[0]}
+        return {**g, "marks": fix(g["marks"], text + " " + str(g.get("alt") or ""))[0]}
     return g
 
 
@@ -546,6 +568,7 @@ class Fence:
         # plain: words a dropped fence leaves behind (views_gate: a figure-less stepper's captions as numbered lines). They go out in the
         # fence's place; with a slot they wait (slot_plain) for the re-ask, and show only if it brings no figure
         self.plain, self.slot_plain = "", ""
+        self.prose = ""                          # the reply text streamed so far (tail): it names friction's ramp direction (BUG-FRIC)
 
     def _block(self, lang, body):
         if self.ctx is None:
@@ -554,14 +577,14 @@ class Fence:
             return self.log.append("second") or ""
         g = parse(body) if lang in ("fig", "json", "") else None
         warn = []
-        why = "json" if g is None else check(g, self.ctx, warn)
+        why = "json" if g is None else check(g, self.ctx, warn, self.prose)
         self.log.append(why or ("ok:" + "+".join(warn) if warn else "ok"))
         self.seen.append((lang or "fig", body[:300], self.log[-1]))     # ok:contact+anchor = shown, fixed by the pre-pass
         # (no finding: sent as written; graph.js still snaps it exactly, the residual is under every tolerance)
         if why:
             return ""
         self.shown += 1
-        return "\n```fig\n" + json.dumps(fixed(g) if warn else g, ensure_ascii=False, separators=(",", ":")) + "\n```\n"
+        return "\n```fig\n" + json.dumps(fixed(g, self.prose) if warn else g, ensure_ascii=False, separators=(",", ":")) + "\n```\n"
 
     def feed(self, chunk):
         self.buf += chunk
@@ -573,9 +596,11 @@ class Fence:
                 h = HOLD.search(self.prev + self.buf)
                 cut = min(len(self.buf.rstrip("`")), max(h.start() - 1, 0) if h else len(self.buf))   # 1-2 backticks or "\n::" may open one
                 out.append(self.buf[:cut])
+                self.prose = (self.prose + self.buf[:cut])[-4000:]
                 self.prev, self.buf = (self.buf[:cut] or self.prev)[-1], self.buf[cut:]
                 break
             out.append(self.buf[:i])
+            self.prose = (self.prose + self.buf[:i])[-4000:]
             self.prev, self.buf = (self.buf[:i] or self.prev)[-1], self.buf[i:]
             m = FENCE.match(self.buf)
             if not m:
