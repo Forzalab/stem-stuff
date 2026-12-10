@@ -512,7 +512,7 @@ if [ "${#specs[@]}" -gt 0 ]; then
   srv_start() {
     PORT="$(free_port)"
     python3 server/http_server/serve.py "$PORT" >>"$TMP/serve.log" 2>&1 & SRV=$!
-    for _ in $(seq 50); do srv_up && return 0; sleep 0.2; done; return 1
+    for _ in $(seq 150); do srv_up && return 0; sleep 0.2; done; return 1   # P7/CI-TOP4: 30 s boot budget (was 10 s): python+sympy import under stress (lanes + CPU hogs) exceeds it; srv_gate still reports a truly dead server with its log
   }
   srv_repick=0
   srv_gate() {
