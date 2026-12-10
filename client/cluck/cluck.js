@@ -92,9 +92,11 @@ function wishFromCache(w) {                                                // a 
   if (!S || S.code !== w.code || !S.tries.length) return false;
   /* TQ-12C8AE: the reply was stored under the try it explained, at the try count then; on a re-entry the last try may be a later one
      (a right pick after the miss), so probe every graded try under both keys: its index key (the count when it was the ask) and the
-     legacy current-length key. The try Cluck would explain now (askTry, else the latest wrong) is probed first. */
-  const wrong = [...S.tries].reverse().find(x => x.v === "wrong");
-  const cands = [...new Set([askTry(), wrong, ...[...S.tries].reverse()].filter(Boolean))];
+     legacy current-length key. The try Cluck would explain now (askTry, else the latest wrong) is probed first.
+     But when that try IS a miss (askTry: the latest wrong, or the last try on a non-multi), it is the only candidate: probing
+     older tries served the FIRST miss's reply after a 2nd wrong and no new /explain ever fired for the new value (cluck-v2). */
+  const at = askTry(), wrong = [...S.tries].reverse().find(x => x.v === "wrong");
+  const cands = [...new Set(at?.v === "wrong" ? [at] : [at, wrong, ...[...S.tries].reverse()].filter(Boolean))];
   for (const t of cands) {
     for (const key of [...new Set([ckKey(w.code, t, S.tries.indexOf(t) + 1), ckKey(w.code, t)])]) {
       const text = ckGet(key);
