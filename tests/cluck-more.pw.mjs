@@ -45,7 +45,9 @@ const TABLE2 = ["Units:\n\n| unit | symbol | meaning |\n|---|---|---|\n", "| new
 let parts = LONG;
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
-  if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
+  let jb = null; try { jb = JSON.parse(body); } catch { /* empty/non-JSON (e.g. GET /auth/key from serve.py's /health): not a chat call */ }
+  if (req.url.includes("/auth/key")) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ data: { limit: 100, usage: 0, limit_remaining: 100, is_free_tier: false } })); return; }
+  if (!jb?.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const mine = parts; let i = 0;
   const t = setInterval(() => {

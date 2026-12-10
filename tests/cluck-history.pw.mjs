@@ -32,7 +32,9 @@ PROBS.push({ code: "CALC1_CHIST3", title: "Grid", type: "mc", pick: "all", grid:
 writeFileSync(join(banks, "BANK_CHIST.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
-  if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
+  let jb = null; try { jb = JSON.parse(body); } catch { /* empty/non-JSON (e.g. GET /auth/key from serve.py's /health): not a chat call */ }
+  if (req.url.includes("/auth/key")) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ data: { limit: 100, usage: 0, limit_remaining: 100, is_free_tier: false } })); return; }
+  if (!jb?.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const tick = (/Tick: ([a-d])/.exec(body) || [, "b"])[1];                // the stub's reply names the item's own key letter (the server's leak gate checks it)
   const parts = ["POOF! A reply with some words in it.\n", `Tick: ${tick}. Egg-cellent.`]; let i = 0;
@@ -159,6 +161,7 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
   /* TQ-E528ED + TQ-5F5478/TQ-F8F442: an unsent ask is a per-question draft; the finished thread (miss, Compare, follow-up) survives a reload */
   await step(`${tag}: draft + thread survive a reload; sending clears the draft`, async () => {
     const page = await flow(vp);
+    const api = []; page.on("request", r => { if (/\/(explain|chat)(\?|$)/.test(r.url())) api.push(r.url()); });   // TQ-5F5478: the reloads below must make no new /explain or /chat calls
     await page.waitForSelector("#cluck .ask textarea:not(:disabled)", { timeout: 8000 });
     await page.fill("#cluck .ask textarea", "why does friction cancel out?");
     await page.waitForFunction(() => /why does friction/.test(localStorage.getItem("stem-cluck-draft") || ""), null, { timeout: 5000 });
@@ -172,11 +175,13 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
     await page.waitForFunction(() => !/why does friction/.test(localStorage.getItem("stem-cluck-draft") || ""), null, { timeout: 5000 });
     await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)), null, { timeout: 8000 });
     await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2, null, { timeout: 15000 });
+    await page.waitForFunction(() => /why does friction cancel out\?/.test(localStorage.getItem("stem-cluck-thread") || "") && /Egg-cellent/.test(localStorage.getItem("stem-cluck-thread") || ""), null, { timeout: 8000 });   // the finished turn is in the one thread store (typed DOM text can show a frame before clThreadSave lands; a reload before it loses the turn by design)
+    const apiBeforeReload = api.length;
     await page.reload();
     await page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
     await page.waitForSelector(".cue-ok", { timeout: 8000 });
     await page.click(".cue-ok");
-    await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 8000 });
+    await page.waitForFunction(() => window.stemCluckOpen() && [...document.querySelectorAll("#cluck .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)) && [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2 && /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && document.querySelector("#cluck .ask textarea"), null, { timeout: 10000 });   // phone: clTab/clThreadPaint are deferred past the first frame (T1) — stemCluckOpen() alone is true before any of it paints
     const back = await page.evaluate(() => ({
       me: [...document.querySelectorAll("#cluck .cl-thread .msg.me")].map(m => m.textContent.trim()),
       replies: [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length,
@@ -187,6 +192,7 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
     assert.equal(back.replies, 2, "Compare + follow-up replies are back: " + JSON.stringify(back));
     assert.equal(back.draft, "", "the sent draft stayed cleared: " + JSON.stringify(back));
     assert.ok(back.box, "the box reply is back: " + JSON.stringify(back));
+    assert.equal(api.length, apiBeforeReload, "no new /explain or /chat after the reload: " + JSON.stringify(api));
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
