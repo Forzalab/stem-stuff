@@ -48,6 +48,8 @@
   /* W96 (Tony #40 b): an away this long counts toward S2 on return (shorter: a fresh step, as before). 30 s: a glance at another tab or a
      calculator stays "working"; 11 of the 12 aways in Tony's s9l8ji6 dump were >= 34 s and he called them chatting / daydreaming */
   var AWAY_STALL_S = 30;
+  /* J3: after a >= AWAY_STALL_S return, block() stays quiet this long (block() -> "back"): no nudge at the instant of return */
+  var BACK_QUIET_S = 8;
   var ACT = { F: "none", S2: "hint_offer", S5: "slow_cue", S6: "cluck_say", S7: "predict_first", Q: "cluck_say" };   // J5 draws cluck_say (S2 from depth 2 too); the rest wait for J4
   var S6_WRONG = 1, S6_HELP_N = 3, SKILL_N = 8, SKILL_MIN_N = 4, SKILL_HIGH = 0.75;
   /* J5 nudge constants, all "ours" (J3 bench start values) */
@@ -258,7 +260,7 @@
         items++;
         q = { code: p.code, open: t, from: t, step: t, depth: 0, ok: false, bad: false, help: false, picks: [], fast: 0, errAt: 0,
           wrong: 0, first: null, solved: false, firstItem: items === 1, nudged: false, rolled: {}, s6: false, q: false,
-          errs: [], gaps: [], deep: 0, s5: false, mode: p.mode, tries: p.tries, type: p.type, hl: {}, hnew: 0, hdone: false, hheld: {}, aheld: {}, hold: { on: false, n: 0, at: -Infinity }, sheet: false };
+          errs: [], gaps: [], deep: 0, s5: false, mode: p.mode, tries: p.tries, type: p.type, hl: {}, hnew: 0, hdone: false, hheld: {}, aheld: {}, hold: { on: false, n: 0, at: -Infinity }, sheet: false, backAt: -Infinity, pend: false };
         itemNo++;
         lines = []; log("q_open", (p.code || "?") + " " + (p.type || "?") + dims(p.code));
         if (flowRun) hit("F", "run=" + flowRun);
@@ -285,7 +287,7 @@
           tlog(tree({ verdict: "wrong", wrong: q.wrong, fam: p.error ? String(p.error) : "", fams: Object.keys(fams) }));
         }
         else { q.solved = true; if (!q.bad && !q.help && sec(t) < FLOW_S) q.ok = true; }
-        q.from = q.step = t; q.depth = 0; q.hold.on = false;               // checked: the held pick is gone
+        q.from = q.step = t; q.depth = 0; q.hold.on = false; q.pend = false;   // checked: the held pick is gone; a real verdict ends any pending check (J17)
         if (!q.s6 && s6()) { q.s6 = true; hit("S6", "wrong=" + q.wrong); }
         if (p.verdict === "wrong" && typeof p.tries_left === "number" && p.tries_left <= 0 && q.tries === 2) { log("jev", "lock"); mark("lock"); }
         settle();
@@ -303,6 +305,10 @@
         if (sec(t) < HELP_S) hit("S7", "cluck at " + sec(t).toFixed(1) + "s");
         return;
       }
+      if (name === "cluck_reply") {
+        if (p.ok === true && p.auto !== true) { q.help = true; q.ok = false; log("cluck", "text"); }   // J6: a visible reply counts as help taken; an auto background wish (p.auto, like cluck_open's) was never seen, so it does not (ok=false: nothing changes)
+      }
+      if (name === "_pend") { q.pend = true; log("pend"); }                          // J17: the grader never answered (app.js feedback paths); not "no answer"
       if (name === "cluck_dwell") { q.sheet = false; log("cluck", "close"); }
       if (name === "_hold") {                                            // lane 4: the selected choice ("" = none), from the page's own aria-checked
         var hc = p.choice == null ? "" : String(p.choice), was = q.hold.on;
@@ -330,7 +336,7 @@
       var s = (t - aw.at) / 1000, via = aw.via; aw = null;
       if (s >= AWAY_S) log("away", Math.round(s) + "s via=" + via);
       if (!q) return false;
-      if (s >= AWAY_STALL_S) { if (!hidden) stall(); return true; }       // W96: a long away counts toward S2, checked now (the first input back resets it)
+      if (s >= AWAY_STALL_S) { q.backAt = t; if (!hidden) stall(); return true; }       // W96: a long away counts toward S2, checked now (the first input back resets it); J3: the nudge itself waits out BACK_QUIET_S
       if (s >= AWAY_S) { q.step = t; q.depth = 0; }                     // back from a real away: a fresh step (a short blur only paused S2)
       return false;
     }
@@ -345,13 +351,13 @@
       if (d > q.depth && !aw) {                                          // an open away episode (blur or hide) pauses S2
         q.depth = d; if (d > q.deep) q.deep = d; hit("S2", "depth=" + d + " p75=" + lim + "s");
       }
-      if (!q.q && qRule()) { q.q = true; hit("Q", q.firstItem && !q.picks.length ? "first item, no pick" : "left before x" + quits[q.code]); }
+      if (!q.q && !q.pend && qRule()) { q.q = true; hit("Q", q.firstItem && !q.picks.length ? "first item, no pick" : "left before x" + quits[q.code]); }   // J17: a pending check is not "no answer"
       settle();
     }
     /* lane 4: the held-pick nudge (see the head comment). The clock = the later of the last input and the last hold nudge */
     function held() {
       var h = q.hold, t = now();
-      if (!h.on || h.n >= HOLD.CAP || q.solved || q.sheet || aw || (t - keyAt) / 1000 < NUDGE.TYPING_S) return;
+      if (!h.on || h.n >= HOLD.CAP || q.solved || q.sheet || q.pend || aw || (t - keyAt) / 1000 < NUDGE.TYPING_S) return;   // J17: no hold nudge while a check is pending
       var lim = p75(hist[q.code], HOLD.FALLBACK_S);
       if ((t - Math.max(q.step, h.at)) / 1000 < lim) return;
       var k = "";
@@ -449,6 +455,7 @@
     function block(t) {
       if (q.nudged) return "item";
       if (hidden) return "hidden";
+      if ((t - q.backAt) / 1000 < BACK_QUIET_S) return "back";   // J3: no nudge at the instant of a long-away return
       if (flowRun > 0 && !q.bad) return "flow";
       if ((t - keyAt) / 1000 < NUDGE.TYPING_S) return "typing";
       if (q.errAt && (t - q.errAt) / 1000 < NUDGE.MISS_S) return "miss";   // W96 r2: the page's own miss duck (Cluck's reply) rises then; a nudge on the miss raced it (cluck-rise 393x659)
@@ -589,7 +596,8 @@
       return true;
     }
     return {
-      helpEnd: helpEnd, ev: ev, input: input, tick: tick, vis: vis, away: away, nudgeEnd: nudgeEnd, leave: leave, take: take, spot: spot, jevOut: jevOut,
+      helpEnd: helpEnd, helpNoHelp: function (info) { helpHeld(info.via, info.p, info.roll, "nohelp", info.scn); },   // J1: the host adapter found no visible chip to start a reply, so the modal never shows
+      ev: ev, input: input, tick: tick, vis: vis, away: away, nudgeEnd: nudgeEnd, leave: leave, take: take, spot: spot, jevOut: jevOut,
       dump: function () { return ring.map(function (e) { return JSON.stringify(e); }).join("\n"); },     // JSONL, for tools/benchmarks/bench_seen.mjs
       state: function () {
         return { last: last, counts: Object.assign({}, counts), flowRun: flowRun, lines: lines.slice(), code: q && q.code,
@@ -600,7 +608,7 @@
       }
     };
   }
-  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate, get JEV_TOAST() { return JEV_TOAST; } };
+  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, BACK_QUIET_S: BACK_QUIET_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate, get JEV_TOAST() { return JEV_TOAST; } };
 
   /* ---- on for all (art. 11); ?jev=0 = off on this device, ?jev=1 = back on ---- */
   var on = false;
@@ -657,11 +665,19 @@
     },
     helpShow: function (info) {                                      // after the verdict UI settles (the strip chip has drawn; 3 s at most) for lock / s5 / s6, at once for s2 / q
       var code = info.code, t0 = Date.now();
+      function chipEl() {                                            // the entry that starts a reply today: the wish chip / peek CTA, else the v7 Ask Cluck button (ready only)
+        if (!document.querySelectorAll) return null;
+        var xs = document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluckBtn:not([aria-disabled=\"true\"])");
+        for (var i = 0; i < xs.length; i++) if (xs[i].getClientRects && xs[i].getClientRects().length) return xs[i];
+        return null;
+      }
       function go() {
         try {
           if (jev.state().code !== code || document.hidden) return;
-          var chip = !!(document.querySelector && document.querySelector(":is(#wish, .rbox) .wchip, #cluckBtn:not([aria-disabled=\"true\"])"));
-          if (info.delay && !chip && Date.now() - t0 < 3000) { setTimeout(go, 150); return; }
+          if (!chipEl()) {
+            if (Date.now() - t0 < 3000) { setTimeout(go, 150); return; }   // J1: no visible chip to start a reply -> never a blank modal
+            jev.helpNoHelp && jev.helpNoHelp(info); return;                 // held reason=nohelp (the item stays spent: the roll already ran)
+          }
           if (W.stemLockHelp) W.stemLockHelp.show(info);
         } catch (e) { /* never break the app */ }
       }

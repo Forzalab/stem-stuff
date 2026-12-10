@@ -2098,7 +2098,12 @@ function shutPart(i, ok) {
   go.hidden = true;                                                            // a shut part's key leaves; its box mark carries the verdict
   vmark(box, ok ? "i-ok" : "i-lock");
 }
+/* J17: the grader never answered (the "Saved! Tap Copy..." / "Timeout! Tap to try again." notes in both feedback paths):
+   tell Jev a check is pending, so it does not read the wait as "no answer". One stemT call, called from both paths;
+   the queueCheck/dropCheck resend queue (BUG-C) is untouched. */
+function pendNote(r) { if (r.verdict === "pending" || r.verdict === "timeout") window.stemT?.("_pend"); }
 function partFeedback(i, r, typed) {
+  pendNote(r);
   const { hint, box, go } = partEls(i), row = hint.parentElement;
   let h = "";
   if (r.verdict === "wrong" && !S.parts[i].shut) { box.classList.add("bad"); go.hidden = !root.classList.contains("ui-v7"); vmark(box, "i-x"); if (root.classList.contains("ui-v7")) keyVerdict(go, "bad"); }   // the box says it (IB-4: the key takes the verdict, then waits dim for the edit)
@@ -2552,6 +2557,7 @@ function hintFold(el) {
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: bridge.reduceMQ?.matches ? "auto" : "smooth" });
 }
 function feedback(r, typed) {
+  pendNote(r);
   if (r.verdict === "correct") rpUnmount();                                  // right: the repair box has done its job
   const fb = $("#fb");
   let h = "";

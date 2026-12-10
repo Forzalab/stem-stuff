@@ -442,8 +442,12 @@ test("W96 (b) the long-away S2 lands before the first input on return can reset 
   const said = [];
   const j = session({}, { on: ["S2"], rand: lowRoll, lines: { S2: ["s2"] }, say: (l, st) => { said.push(st); return true; } });
   j.at(0).ev("q_open", { code: "A" });
-  j.at(20).vis(true); j.at(300).vis(false); j.at(301).input("pointerdown"); j.at(305).tick();
-  assert.deepEqual(said, ["S2"]);
+  j.at(20).vis(true); j.at(300).vis(false);
+  assert.deepEqual(said, [], "J3: no nudge at the instant of return (BACK_QUIET_S)");
+  j.at(301).input("pointerdown"); j.at(305).tick();
+  assert.deepEqual(said, [], "still in the quiet window / a fresh step from the input");
+  j.at(395).tick();
+  assert.deepEqual(said, ["S2"], "depth 2 again after the input, quiet long past: the nudge may go");
 });
 
 test("W96 (c) thresholds: S6 at 1 wrong pick (S6_WRONG 2→1); S2 fallback 80→45 s; GAP_S 180→90 s", () => {
@@ -714,4 +718,68 @@ test("J12 stall: an S2 tick with both the nudge and the help live also fires exa
   assert.equal(JL(j, /nudge S2 held reason=prec$/).length, 1, JSON.stringify(j.state().lines));
   assert.equal(JL(j, /nudge S2 say$/).length, 0, "the nudge did not also fire on this tick");
   assert.deepEqual(said, []);
+});
+
+/* ---- JEV batch 1: J3 back-quiet, J6 reply-as-help, J17 pending check ---- */
+test("J3: no nudge at the instant of a >= AWAY_STALL_S return (BACK_QUIET_S=8); 10 s later with no input tick() nudges; input 3 s after return does not", () => {
+  assert.equal(load().win.__stemJev.BACK_QUIET_S, 8);
+  const mk = () => { const said = []; const j = session({ A: [10, 10, 10, 10] }, { on: ["S2"], rand: lowRoll, lines: { S2: ["s2"] }, say: (l, st) => { said.push(st); return true; } }); return { j, said }; };
+  const a = mk();                                                     // p75 = 10 s, so the 40 s away lands at depth 4 on return
+  a.j.at(0).ev("q_open", { code: "A" }); a.j.at(5).vis(true); a.j.at(45).vis(false);
+  assert.deepEqual(a.said, [], "no nudge that second (the return instant)");
+  a.j.at(52.9).tick(); assert.deepEqual(a.said, [], "still inside BACK_QUIET_S");
+  a.j.at(55).tick(); assert.deepEqual(a.said, ["S2"], "10 s later, no input: tick() nudges (the roll was held, not spent)");
+  const b = mk();
+  b.j.at(0).ev("q_open", { code: "A" }); b.j.at(5).vis(true); b.j.at(45).vis(false);
+  assert.deepEqual(b.said, []);
+  b.j.at(48).input(); b.j.at(55).tick(); b.j.at(60).tick();
+  assert.deepEqual(b.said, [], "input 3 s after return: no nudge (fresh step, and the quiet window)");
+});
+
+test("J6: cluck_reply ok=true counts as help (log `cluck  text`); ok=false changes nothing", () => {
+  const said = [];
+  const j = session({}, { on: ["S6"], rand: lowRoll, lines: { S6: ["x"] }, say: (l, st) => { said.push(st); return true; } });
+  j.at(0).ev("q_open", { code: "A" });
+  j.at(10).ev("cluck_reply", { ok: true, kind: "wish" });
+  assert.ok(j.state().lines.includes("+10.0  cluck  text"), JSON.stringify(j.state().lines));
+  j.at(20).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });
+  assert.equal(j.state().counts.S6, 0, "help taken before the pick: no S6 on this item");
+  const k = helper();                                                 // the brief's order: wrong pick, then the reply
+  k.at(0); k.open("A0", { tries: 3 });
+  k.at(5).ev("pick", { choice: "b", verdict: "wrong", tries_left: 2 });
+  k.at(6).ev("cluck_reply", { ok: true, kind: "wish" });
+  assert.ok(k.state().lines.some(l => /cluck {2}text$/.test(l)), JSON.stringify(k.state().lines));
+  k.at(20); k.open("A1");                                             // A0's help is in the history now
+  k.at(30).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });   // would be HA (1 + 1 wrong, no help) without J6
+  assert.equal(k.shows.length, 0, "scenario() is not ha on the next item"); assert.equal(k.state().counts.S6, 1, "only A0's pre-reply S6");
+  const au = session({}, { on: ["S6"], rand: lowRoll, lines: { S6: ["x"] }, say: () => true });
+  au.at(0).ev("q_open", { code: "A" });
+  au.at(10).ev("cluck_reply", { ok: true, kind: "wish", auto: true });   // the background prefetch: never seen
+  assert.ok(!au.state().lines.some(l => /cluck {2}text/.test(l)), "an auto reply is not visible help");
+  au.at(20).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });
+  assert.equal(au.state().counts.S6, 1, "auto reply changed nothing: S6 still hits");
+  const f = helper();
+  f.at(0); f.open("A0", { tries: 3 });
+  f.at(5).ev("pick", { choice: "b", verdict: "wrong", tries_left: 2 });
+  f.at(6).ev("cluck_reply", { ok: false, kind: "wish" });
+  assert.ok(!f.state().lines.some(l => /cluck {2}text/.test(l)), "ok=false: no text line");
+  f.at(20); f.open("A1"); f.at(30).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });
+  assert.equal(f.shows.length, 1, "ok=false changes nothing: HA still fires"); assert.equal(f.shows[0].scn, "ha");
+});
+
+test("J17: _pend holds the hold nudge and the Q rule while set; a later pick clears it", () => {
+  const outs = [];
+  const j = session({}, { step: () => "mid", lines: { hold_mid: ["hm"] }, say: (l, st) => { outs.push(st); return true; } });
+  j.at(0).ev("q_open", { code: "A" });
+  j.at(1).ev("_hold", { choice: "a" });
+  j.at(2).ev("_pend");
+  assert.ok(j.state().lines.some(l => / {2}pend$/.test(l)), JSON.stringify(j.state().lines));
+  j.at(30).tick(); assert.deepEqual(outs, [], "pend set: no hold nudge at 30 s (lim 20 s would have fired)");
+  j.at(31).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });   // clears pend (and the held pick)
+  j.at(32).ev("_hold", { choice: "a" });
+  j.at(53).tick(); assert.deepEqual(outs, ["hold_mid"], "pick cleared pend: a fresh held pick nudges again");
+  const q = session({}, { on: [] });
+  q.at(0).ev("q_open", { code: "A" }); q.at(1).ev("_pend"); q.at(46).tick();
+  assert.equal(q.state().counts.S2, 1, "stall still counts depth");
+  assert.equal(q.state().counts.Q, 0, "pend set: the Q rule is skipped (a pending check is not 'no answer')");
 });
