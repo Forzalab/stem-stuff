@@ -15,7 +15,7 @@ weight_of() {  # <unit> -> seconds from weights.json, else weight() case (`a|b) 
   local unit="$1" v=""
   [ -f "$weights" ] && v="$(grep -o "\"$unit\"[[:space:]]*:[[:space:]]*[0-9]\+" "$weights" 2>/dev/null | head -1 | grep -o '[0-9]\+$' || true)"
   if [ -z "$v" ] && [ -f "$run_all" ]; then
-    v="$(awk -v u="$unit" '/^weight\(\)/{inw=1;next} inw&&/^}/{inw=0} inw&&/\)[[:space:]]*echo[[:space:]]*[0-9]+/{lab=$0;sub(/^[[:space:]]*/,"",lab);sub(/\).*$/,"",lab);n=split(lab,p,"|");for(i=1;i<=n;i++)if(p[i]==u){l=$0;sub(/^.*echo[[:space:]]*/,"",l);sub(/[^0-9].*$/,"",l);print l;exit}}' "$run_all" 2>/dev/null || true)"
+    v="$(awk -v u="$unit" '/^weight\(\)/{inw=1} inw&&/^}/{inw=0} inw{rest=$0;while(match(rest,/\)[[:space:]]*echo[[:space:]]*[0-9]+/)){m=substr(rest,RSTART,RLENGTH);lab=substr(rest,1,RSTART-1);sub(/.*;;/,"",lab);sub(/^[[:space:]]*/,"",lab);sub(/[[:space:]]*$/,"",lab);sub(/^.*[[:space:](]/,"",lab);nl=split(lab,p,"|");num=m;sub(/.*echo[[:space:]]*/,"",num);sub(/[^0-9].*$/,"",num);for(i=1;i<=nl;i++)if(p[i]==u){print num;exit}rest=substr(rest,RSTART+RLENGTH)}}' "$run_all" 2>/dev/null || true)"
   fi; printf '%s' "$v"
 }
 has_weight() {  # <stem>: whole entry, weights.json parts, or weight() part labels all count
@@ -58,10 +58,11 @@ main() {
 self_test() {
   local self tmp pass=0 fail=0 out rc
   self="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/$(basename "$0")"; tmp="$(mktemp -d)"; trap "rm -rf \"$tmp\"" EXIT
-  mkdir -p "$tmp/tests"; printf 'weight() {\n  case "$1" in\n    known) echo 42 ;;\n    parted@phone) echo 7 ;; parted@desk) echo 9 ;;\n    *) echo 5 ;;\n  esac\n}\n' >"$tmp/tests/run-all.sh"
+  mkdir -p "$tmp/tests"; printf 'weight() {\n  case "$1" in\n    known) echo 42 ;;\n    parted@phone) echo 7 ;; parted@desk) echo 9 ;;\n    trioa) echo 11 ;; trio) echo 22 ;; trioc) echo 33 ;;\n    *) echo 5 ;;\n  esac\n}\n' >"$tmp/tests/run-all.sh"
   t() { out="$(FILES="$2" RUN_ALL_SH="$tmp/tests/run-all.sh" WEIGHTS_JSON="$tmp/absent.json" bash "$self" 2>&1)"; rc=$?; if [ "$rc" = "$3" ] && grep -q "$4" <<<"$out"; then pass=$((pass+1)); echo "self-test ok: $1"; else fail=$((fail+1)); echo "self-test FAIL $1 (rc=$rc): $out"; fi; }
   t weighted "$(printf 'tests/known.pw.mjs\ntests/newunit.test.mjs')" 0 'known.pw.mjs (weight 42s'
   grep -q 'newunit.test.mjs (unit pipe' <<<"$out" || { fail=$((fail+1)); echo "self-test FAIL unit-flag: $out"; }
+  t trio-middle 'tests/trio.pw.mjs' 0 'trio.pw.mjs (weight 22s'
   t parted 'tests/parted.pw.mjs' 0 'parted.pw.mjs'
   t mystery 'tests/mystery.pw.mjs' 1 'has no weight'
   t clean 'client/x.js' 0 'no new regression test'
