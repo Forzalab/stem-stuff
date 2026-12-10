@@ -118,7 +118,7 @@ await step("a key: libraries load only after the first question shows; app_load,
   const pk = ev.filter(e => e.n === "pick").at(-1).p;
   for (const k of ["code", "choice", "right", "ms_since_open", "tries_left", "sure"]) assert.ok(k in pk, "pick." + k);
   const ji = ev.filter(e => e.n === "jev_item").at(-1);   // Jev on for all (art. 11): the item's lines on pagehide, by beacon
-  assert.deepEqual(Object.keys(ji.p).sort(), ["code", "i", "lines", "sid"]); assert.equal(ji.x && ji.x.transport, "sendBeacon");
+  assert.deepEqual(Object.keys(ji.p).sort(), ["code", "i", "lines", "n_dec", "n_pick120", "n_seen", "sid"]); assert.equal(ji.x && ji.x.transport, "sendBeacon");
   assert.ok(ji.p.lines.length && ji.p.lines.every(l => /^\+\d+\.\d  [a-z_]+/.test(l) && !/err=|fam=/.test(l)), JSON.stringify(ji.p.lines));
   const bail = ev.find(e => e.n === "bail");
   assert.equal(bail.x && bail.x.transport, "sendBeacon", "bail without the beacon transport");
