@@ -397,6 +397,26 @@ async function check(code, answer, st) {   // st: the proof Check's stage tracke
   st?.finish(false);
   return { verdict: "pending", inc };
 }
+/* BUG-C (Dec 8 field: a bank "Load failed", an 8 s timeout): a check that never got a verdict — offline ("pending" above) or an 8 s
+   "timeout" — stayed lost: the note showed, but nothing re-sent it when the network came back (the timeout note's retry key is the
+   student's manual path; the "pending" note has none). Queue that ONE check instead: the browser "online" event re-runs its submit
+   once (the pick/text is still in the box, so the verdict paints like a manual retry). Guards: only a failed check queues (its inc
+   is set: network / 5xx / parse — never the static-host 4xx "pending", where no grader exists to come back to); only while the box
+   still holds that exact pick (an edit drops it: the student presses Check themselves); any newer submit drops it first, so this
+   queue never grades the same try twice (serve.py also folds a repeat: _grade's repeat/locked). A queued "pending" try was already
+   recorded by its submit (record() runs before the pending branch), so the resend splices that one entry out first: one pick, one
+   recorded try. The slot is single: a second failure on the page replaces the first (its box text stays, Check still works). */
+let checkQueued = null;   // { go, still, ti }: the failed check waiting for the network; ti = its recorded "pending" try index, or -1
+function queueCheck(go, still, ti) { checkQueued = { go, still, ti }; }
+function dropCheck() { checkQueued = null; }
+addEventListener("online", () => {
+  const q = checkQueued; checkQueued = null;
+  if (!q || busy || !S || S.finished) return;
+  let still = false; try { still = q.still(); } catch { /* the box is gone: not still */ }
+  if (!still) return;
+  if (q.ti >= 0 && S.tries[q.ti]?.v === "pending") S.tries.splice(q.ti, 1);
+  q.go();
+});
 /* a staged /check body (stages.js): event lines drive the stage rows, the rest is today's JSON; no event at all = a plain JSON body */
 async function staged(r, st) {
   const rd = r.body.getReader(), dec = new TextDecoder(), sp = { buf: "" };
@@ -1717,11 +1737,14 @@ async function submitMC() {
   if (all(S.prob)) return submitAll();
   const o = opts().find(x => x.dataset.id === S.selected); if (!o || S.finished || busy) return;
   const c = S.prob.choices.find(x => x.id === S.selected), mine = S;
-  setBusy(true); waitSubmitted();
+  dropCheck(); setBusy(true); waitSubmitted();
   let r;
   try { r = await check(S.code, { choice: c.id }); } finally { setBusy(false); }
   if (S !== mine) return;                                   // another problem opened meanwhile
-  if (r.verdict === "timeout") { feedback(r); return; }     // not a try: the choice stays picked, retry resends it
+  if (r.verdict === "timeout") {                            // not a try: the choice stays picked, retry resends it
+    if (r.inc) queueCheck(submitMC, () => S === mine && S.selected === c.id, -1);   // BUG-C: re-send once when the network returns
+    feedback(r); return;
+  }
   record({ a: c.md, c: c.id, l: o.dataset.l }, r);
   const send = o.parentElement.querySelector(".send") || $("#mcGo");
   if (r.verdict === "correct") { o.classList.add("right"); glyph(o, "i-ok"); finish(); }   // no pop: Next is the one motion after Check (T17b-1)
@@ -1730,7 +1753,7 @@ async function submitMC() {
     select(null);
     const next = opts().find(x => !x.disabled); if (next) { roving(next); next.focus(); }
     if (r.triesLeft <= 0) finish();
-  } else if (r.verdict === "pending") { o.classList.add("pend"); send.hidden = true; }
+  } else if (r.verdict === "pending") { o.classList.add("pend"); send.hidden = true; if (r.inc) queueCheck(submitMC, () => S === mine && S.selected === c.id, S.tries.length - 1); }   // BUG-C: + the pending try record() just pushed
   else if (r.verdict === "locked") finish();
   feedback(r);
 }
@@ -1748,11 +1771,15 @@ async function submitAll() {
   waitSubmitted();
   const mine = S, c = on.map(o => o.dataset.id), xs = S.prob.fix ? opts().filter(o => markOf(o) === "x" && fixOf(o)) : [];
   const f = Object.fromEntries(xs.map(o => [o.dataset.id, fixOf(o).querySelector("input").value.trim()]));
-  setBusy(true);
+  const still = () => S === mine && ticked().map(o => o.dataset.id).join(",") + "|" + xs.map(o => fixOf(o).querySelector("input").value.trim()).join(",") === c.join(",") + "|" + Object.values(f).join(",");
+  dropCheck(); setBusy(true);
   let r;
   try { r = await check(S.code, { choices: c, ...(S.prob.fix ? { fixes: f } : {}) }); } finally { setBusy(false); }
   if (S !== mine) return;
-  if (r.verdict === "timeout") { feedback(r); return; }     // not a try: the ticks stay, retry resends them
+  if (r.verdict === "timeout") {                            // not a try: the ticks stay, retry resends them
+    if (r.inc) queueCheck(submitAll, still, -1);            // BUG-C: re-send once when the network returns
+    feedback(r); return;
+  }
   const tick = c.map(id => S.prob.choices.find(x => x.id === id).md);
   if (r.verdict !== "invalid") record({ a: S.prob.fix ? { tick, fix: Object.fromEntries(xs.map(o => [o.dataset.l, f[o.dataset.id]])) } : tick, c, l: on.map(o => o.dataset.l),
     ...(S.prob.fix ? { f } : {}), ...(r.struck ? { s: r.struck } : {}), ...(r.fixWrong ? { w: r.fixWrong } : {}), ...(r.kept ? { k: r.kept } : {}) }, r);
@@ -1775,7 +1802,7 @@ async function submitAll() {
     else if (o && (was === o || (was === go && go.disabled))) { const n = opts().find(x => !x.disabled); if (n) { roving(n); n.focus(); } }
     else if (o && o.tabIndex === 0) { const n = opts().find(x => !x.disabled); if (n) roving(n); }
     if (r.triesLeft <= 0) finish();
-  } else if (r.verdict === "pending") for (const o of on) o.classList.add("pend");
+  } else if (r.verdict === "pending") { for (const o of on) o.classList.add("pend"); if (r.inc) queueCheck(submitAll, still, S.tries.length - 1); }   // BUG-C: + the pending try record() just pushed
   else if (r.verdict === "locked") finish();
   feedback(r, Object.values(f).join(", "));                 // invalid here = a fix that can't be read
 }
@@ -1904,13 +1931,17 @@ async function xDiag(r, text, i) {                                         // a 
 async function submitFF() {
   const ins = [...document.querySelectorAll("#q .ans")], vals = ins.map(x => x.value.trim());
   if (vals.some(v => !v) || S.finished || busy || waiting()) return;
-  setBusy(true); waitSubmitted();
+  dropCheck(); setBusy(true); waitSubmitted();
   const t = vals.join(" , ");
   vmark($("#ff"), null);   // a new verdict replaces the old mark, never stacks on it
   try {
     const mine = S, r = await check(S.code, { answer: vals[0] });
     if (S !== mine) return;
-    if (r.verdict === "timeout") { feedback(r); return; }  // not a try: the text stays, retry resends it
+    const still = () => S === mine && [...document.querySelectorAll("#q .ans")].map(x => x.value.trim()).join(" , ") === t;
+    if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
+      if (r.inc) queueCheck(submitFF, still, -1);           // BUG-C: re-send once when the network returns
+      feedback(r); return;
+    }
     if (r.verdict === "expr_needed" || r.verdict === "unparsed") { xOpen(null); xLine(null, r); return; }   // W137: not a try, the text stays
     const closes = r.verdict === "correct" || r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0);
     if (r.verdict !== "invalid") { record({ a: t }, r); const pv = $("#preview"); if (pv) { if (closes) pv.classList.add("spent"); else pv.innerHTML = ""; } }   // closing: the preview hides but keeps its room (nothing moves, T17b-1)
@@ -1919,6 +1950,7 @@ async function submitFF() {
     if (r.exprMode && !closes) xOpen(null);
     if (r.verdict === "correct") { $("#ff").classList.add("ok", "done"); finish(); }
     else if (r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0)) finish();
+    if (r.verdict === "pending" && r.inc) queueCheck(submitFF, still, S.tries.length - 1);   // BUG-C: + the pending try record() just pushed
     feedback(r, t);
   } finally { setBusy(false); }
 }
@@ -2007,13 +2039,16 @@ function rubricChips(g) {
 async function submitProof() {
   const inp = $("#ans"), v = inp ? inp.value : "";
   if (!v.trim() || S.finished || busy) return;
-  setBusy(true);
+  dropCheck(); setBusy(true);
   try {
     const mine = S, host = () => (S === mine ? $("#stgp") : null), st = Stages.make({ host, cap: PROOF_TIMEOUT / 1000 });   // stages.js: the Check's real steps, live
     const h0 = host(); if (h0) h0.innerHTML = h0._stg = "";
     const r = await check(S.code, { answer: v }, st);
     if (S !== mine) { st.stop(); return; }
-    if (r.verdict === "busy" || r.verdict === "timeout" || r.verdict === "pending") { proofWait(r); return; }   // not a try: the text stays
+    if (r.verdict === "busy" || r.verdict === "timeout" || r.verdict === "pending") {   // not a try: the text stays
+      if (r.inc) queueCheck(submitProof, () => S === mine && inp.value === v, -1);   // BUG-C: offline/timeout only (a "busy" grader reply has no inc: its retry key is the path)
+      proofWait(r); return;
+    }
     if (r.verdict !== "invalid") record({ a: v }, r);
     if (r.grade) rubricChips(r.grade);
     if (r.verdict === "correct") { $("#ff").classList.add("ok", "done"); finish(); }
@@ -2063,7 +2098,12 @@ function shutPart(i, ok) {
   go.hidden = true;                                                            // a shut part's key leaves; its box mark carries the verdict
   vmark(box, ok ? "i-ok" : "i-lock");
 }
+/* J17: the grader never answered (the "Saved! Tap Copy..." / "Timeout! Tap to try again." notes in both feedback paths):
+   tell Jev a check is pending, so it does not read the wait as "no answer". One stemT call, called from both paths;
+   the queueCheck/dropCheck resend queue (BUG-C) is untouched. */
+function pendNote(r) { if (r.verdict === "pending" || r.verdict === "timeout") window.stemT?.("_pend"); }
 function partFeedback(i, r, typed) {
+  pendNote(r);
   const { hint, box, go } = partEls(i), row = hint.parentElement;
   let h = "";
   if (r.verdict === "wrong" && !S.parts[i].shut) { box.classList.add("bad"); go.hidden = !root.classList.contains("ui-v7"); vmark(box, "i-x"); if (root.classList.contains("ui-v7")) keyVerdict(go, "bad"); }   // the box says it (IB-4: the key takes the verdict, then waits dim for the edit)
@@ -2083,13 +2123,18 @@ function partFeedback(i, r, typed) {
 async function submitPart(i) {
   const { inp, hint } = partEls(i), v = inp.value.trim();
   if (!v || S.parts[i].shut || S.finished || busy) return;
-  setBusy(true, partEls(i).row);
+  dropCheck(); setBusy(true, partEls(i).row);
   try {
     const mine = S, r = await check(S.code, { part: i, answer: v });
     if (S !== mine) return;
-    if (r.verdict === "timeout") { partFeedback(i, r); bridge.layoutFreeze(); return; }   // not a try: the text stays, retry resends it
+    const still = () => S === mine && partEls(i).inp.value.trim() === v;
+    if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
+      if (r.inc) queueCheck(() => submitPart(i), still, -1);   // BUG-C: re-send once when the network returns
+      partFeedback(i, r); bridge.layoutFreeze(); return;
+    }
     if (r.verdict === "expr_needed" || r.verdict === "unparsed") { xOpen(i); xLine(i, r); bridge.layoutFreeze(); return; }   // W137: not a try
     if (r.verdict !== "invalid") record({ a: v, part: i }, r);
+    if (r.verdict === "pending" && r.inc) queueCheck(() => submitPart(i), still, S.tries.length - 1);   // BUG-C: + the pending try record() just pushed
     if (r.diag) xDiag(r, v, i);
     if (r.exprMode && r.verdict === "wrong" && r.triesLeft > 0) xOpen(i);
     const spent = r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0);
@@ -2512,6 +2557,7 @@ function hintFold(el) {
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: bridge.reduceMQ?.matches ? "auto" : "smooth" });
 }
 function feedback(r, typed) {
+  pendNote(r);
   if (r.verdict === "correct") rpUnmount();                                  // right: the repair box has done its job
   const fb = $("#fb");
   let h = "";

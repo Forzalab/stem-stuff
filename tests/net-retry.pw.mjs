@@ -35,13 +35,13 @@ async function typeCode(page, code) {
   for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) break; if (await page.isVisible(s)) await page.click(s); }
   await page.fill("#code", code); await page.press("#code", "Enter");
 }
-const open = async () => {
+const open = async (failFirstCheck = false) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* */ } });
   const page = await ctx.newPage();
   const seen = { bank: 0, check: 0 };
   await page.route("**/b/BANK_NR12.json", r => (++seen.bank === 1 ? r.abort("failed") : r.continue()));   // 1st dies like Safari's "Load failed"
-  await page.route("**/check", r => { seen.check++; return r.abort("failed"); });
+  await page.route("**/check", r => { seen.check++; return (!failFirstCheck || seen.check === 1) ? r.abort("failed") : r.continue(); });   // BUG-C step: only the 1st POST dies
   return { ctx, page, seen };
 };
 try {
@@ -60,6 +60,22 @@ try {
     await page.fill("#ans", "2"); await page.press("#ans", "Enter");
     await page.waitForTimeout(1500);   // keep: app timer — the retry window must pass with no retry
     assert.equal(seen.check, 1, "one POST, no retry");
+    await ctx.close();
+  });
+  await step("POST /check offline -> Saved! note -> browser online re-sends it EXACTLY once, one verdict (BUG-C)", async () => {
+    const { ctx, page, seen } = await open(true);
+    await typeCode(page, "BANK_NR12");
+    await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_NR1" && !document.querySelector("#freeze").hidden, null, { timeout: 10000 });
+    await page.fill("#ans", "2"); await page.press("#ans", "Enter");
+    await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 10000 });   // the offline "pending" note
+    assert.equal(seen.check, 1, "the failed POST only");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));   // the network returns
+    await page.waitForFunction(() => document.querySelector("#ff")?.classList.contains("done"), null, { timeout: 10000 });   // the re-sent check's verdict: correct
+    assert.equal(seen.check, 2, "exactly one re-send");
+    assert.doesNotMatch(await page.textContent("#fb"), /Saved!|Timeout!/, "one verdict shown, not the failure note");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));   // a 2nd online must not re-send again (no double grading)
+    await page.evaluate(() => fetch("state/CALC1_NR1").then(r => r.text()));   // a real roundtrip after the dispatch: a bogus re-send would have been initiated by now
+    assert.equal(seen.check, 2, "still exactly one re-send");
     await ctx.close();
   });
 } finally {

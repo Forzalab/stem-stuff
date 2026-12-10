@@ -127,6 +127,8 @@
       if (s.ask && s.why == null) { s.why = s.st.why.ok; whyOk = false; }
       s.miss = L().auto || "";
     }
+    const ladderEmit = ok => { try { if (root.stemT) root.stemT("_ladder", { ok: !!ok }); } catch (e) { /* J8: Jev's on-device ladder fact (telemetry drops "_" names) */ } };
+    const judged = (s, v, right, said) => { ladderEmit(right); judge(s, v, right, said); };
     function tryValue(s, v) {
       const st = s.st;
       if (st.ok == null && o.grade) {                                            // the key is on the server: one grade in flight at a time
@@ -138,16 +140,16 @@
           if (o.gen) {                                                           // a generated proof step: the reply is {ok} only, never an answer
             if (r && r.expired) return emit("repair_expired", {});              // the keys are gone (404): the host says so and unmounts
             if (!r || typeof r.ok !== "boolean") return;                         // a network blip is not a wrong try
-            return judge(s, v, r.ok);
+            return judged(s, v, r.ok);
           }
-          if (!r || r.ok === true || r.answer == null) return judge(s, v, !!r && r.ok === true, r && typeof r.hint === "string" ? r.hint : "");   // todo 130: the server's slip / wrong line
+          if (!r || r.ok === true || r.answer == null) return judged(s, v, !!r && r.ok === true, r && typeof r.hint === "string" ? r.hint : "");   // todo 130: the server's slip / wrong line
           const p = st.kind === "pick" && optsOf(st).find(p => p.id === v);         // the step fills in with it; no miss / auto line under it
           solved = { wrong: p ? p.md : String(v), answer: String(r.answer) };
-          missed = true; fillIn(s); s.miss = ""; s.shown = solved.answer; settle();
+          missed = true; ladderEmit(false); fillIn(s); s.miss = ""; s.shown = solved.answer; settle();
         }, () => { s.busy = false; });
         return;
       }
-      judge(s, v, st.kind === "num" ? Math.abs(num(v) - Number(st.ok)) <= (st.tol != null ? st.tol : TOL) * (Math.abs(Number(st.ok)) || 1)
+      judged(s, v, st.kind === "num" ? Math.abs(num(v) - Number(st.ok)) <= (st.tol != null ? st.tol : TOL) * (Math.abs(Number(st.ok)) || 1)
         : String(v) === String(st.ok));
     }
     function judge(s, v, right, said) {                                         // said: the server's {error, hint} line for this miss (a slip family), else ""
