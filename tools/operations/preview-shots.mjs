@@ -13,17 +13,12 @@
 //    PR #804 (brainrot dock): one desktop pair 1280 + 1440, sugar on + a saccharine item (CSCI26_CPA), the docked #rot with its tiles; the players may stay skeletons.
 // 3. <outdir>/numbers.json: MC letter/first-line alignment (tests/lib/mc-ink.mjs measureTiles) per viewport, best effort.
 // Any failed shot exits 1: a missing screenshot is missing evidence, not a partial pass.
-// Pure parts (demoUrl, shaOk) and openBrainrotDock (the brainrot pair's setup) are exported; smoke: tests/preview-shots.test.mjs. The secret is never printed.
+// Pure part (shaOk) and openBrainrotDock (the brainrot pair's setup) are exported; smoke: tests/preview-shots.test.mjs. The secret is never printed.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-// The preview URL ship.sh printed ("demo ready: <url>" / "demo building (...): <url>"); the last one wins.
-export function demoUrl(log) {
-  const m = [...String(log).matchAll(/demo (?:ready|building[^:\n]*): (https:\/\/[a-z0-9.-]+\.vercel\.app)/g)];
-  return m.length ? m[m.length - 1][1] : "";
-}
 // version.json sha is the short sha; the expected one may be full. Prefix either way, never empty.
 export function shaOk(deployed, expected) {
   const a = String(deployed || "").trim().toLowerCase(), b = String(expected || "").trim().toLowerCase();
