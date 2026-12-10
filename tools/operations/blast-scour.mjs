@@ -20,7 +20,7 @@
           CLAUDE_CODE_OAUTH_TOKEN; 1/4 apikey = raw Messages fetch with ANTHROPIC_API_KEY) and falls back to the other pool once on
           401/403/429 or a missing secret; then it fails like any other rung. A rung without its key is skipped with a log line.
           First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
-   env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below),
+   env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
           SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
@@ -450,8 +450,9 @@ export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = c
 export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS, seed = `${env.PR_NUMBER || ""}:${env.HEAD_SHA || ""}`, weights = POOL_WEIGHTS, pick = pickPool, spawnFn = spawnSync, oauthRun = callClaudeOauth } = {}) {
   const pool = pick(seed, weights) === "oauth" ? "oauth" : "apikey";
   const { light, heavy } = makeRungs(env, { spawnFn, oauthRun, pool, log }), state = { heavy: false }, skipped = new Set();
+  const heavyOff = env.SCOUR_HEAVY === "off", lightRungs = heavyOff ? light.slice(0, 1) : light;   // SCOUR_HEAVY=off: primary rung only (a failed chunk goes red, never GLM/Sonnet)
   return async function ladder(messages) {
-    const queue = state.heavy ? [heavy, ...light] : [...light], errs = []; let triedHeavy = false;
+    const queue = state.heavy && !heavyOff ? [heavy, ...lightRungs] : [...lightRungs], errs = []; let triedHeavy = false;
     while (queue.length) {
       const r = queue.shift(), key = env[r.keyEnv];
       if (r === heavy) triedHeavy = true;
@@ -462,7 +463,7 @@ export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {},
         }
         errs.push(`${r.name}: no key`); continue;
       }
-      const t0 = clock(), slowNow = () => { if (r.slowable && clock() - t0 > slowMs && !state.heavy) { state.heavy = true; log(`scour: ${r.name} took more than ${slowMs / 1000}s: heavy rung (${HEAVY_MODEL}) from now on`); if (!triedHeavy) queue.unshift(heavy); } };
+      const t0 = clock(), slowNow = () => { if (!heavyOff && r.slowable && clock() - t0 > slowMs && !state.heavy) { state.heavy = true; log(`scour: ${r.name} took more than ${slowMs / 1000}s: heavy rung (${HEAVY_MODEL}) from now on`); if (!triedHeavy) queue.unshift(heavy); } };
       try {
         const text = await r.run(messages, { key, fetchFn });
         slowNow();
@@ -748,6 +749,12 @@ async function selfTest() {
   const run3 = makeLadder({ env: { OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3" }, fetchFn: poolFetch(urls), log: (s) => logs.push(s), slowMs: -1, clock: () => 0, pick: () => { rolls++; return "oauth"; } });
   await run3([]); await run3([]); await run3([]);
   eq(rolls, 1, "pool is rolled once per run, not per chunk");
+  urls = []; logs = [];
+  h = await heavy({ OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3", SCOUR_HEAVY: "off" }, urls, logs, { pick: () => "oauth" });
+  eq([h.rung, urls.some(u => u === ANTHROPIC_URL), logs.some(l => l.includes("heavy rung"))], ["opencode-dsf", false, false], "SCOUR_HEAVY=off: slow primary stays primary, no heavy switch");
+  const seenOff = []; let offErr = "";
+  try { await makeLadder({ env: { OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3", SCOUR_MODEL: "ember", SCOUR_HEAVY: "off" }, fetchFn: async (u, o) => { const m = JSON.parse(o.body).model; seenOff.push(m); return m === "ember" ? { ok: false, status: 503, text: async () => "down" } : chat; }, log: (s) => logs.push(s), slowMs: -1, clock: () => 0, pick: () => "oauth" })([]); } catch (e) { offErr = e.message; }
+  eq([offErr.startsWith("every rung failed"), seenOff], [true, ["ember"]], "SCOUR_HEAVY=off: failed primary goes red, no GLM, no sonnet");
   console.log("blast-scour self-test: ok");
   return 0;
 }
