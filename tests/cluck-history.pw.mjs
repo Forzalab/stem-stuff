@@ -156,6 +156,40 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
     assert.ok(r.ok && /^chose /.test(r.ok.label), JSON.stringify(r)); assert.equal(r.pr, null);
     await page.context().close();
   });
+  /* TQ-E528ED + TQ-5F5478/TQ-F8F442: an unsent ask is a per-question draft; the finished thread (miss, Compare, follow-up) survives a reload */
+  await step(`${tag}: draft + thread survive a reload; sending clears the draft`, async () => {
+    const page = await flow(vp);
+    await page.waitForSelector("#cluck .ask textarea:not(:disabled)", { timeout: 8000 });
+    await page.fill("#cluck .ask textarea", "why does friction cancel out?");
+    await page.waitForFunction(() => /why does friction/.test(localStorage.getItem("stem-cluck-draft") || ""), null, { timeout: 5000 });
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.waitForSelector(".cue-ok", { timeout: 8000 });
+    await page.click(".cue-ok");
+    await page.waitForFunction(() => window.stemCluckOpen() && document.querySelectorAll("#cluck .cl-st").length === 2 && /Egg-cellent/.test(document.querySelector("#cluck .cl-cmp .wtext")?.textContent || ""), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#cluck .ask textarea")?.value === "why does friction cancel out?", null, { timeout: 8000 });
+    await page.click("#cluck .ask .send");
+    await page.waitForFunction(() => !/why does friction/.test(localStorage.getItem("stem-cluck-draft") || ""), null, { timeout: 5000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)), null, { timeout: 8000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2, null, { timeout: 15000 });
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.waitForSelector(".cue-ok", { timeout: 8000 });
+    await page.click(".cue-ok");
+    await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 8000 });
+    const back = await page.evaluate(() => ({
+      me: [...document.querySelectorAll("#cluck .cl-thread .msg.me")].map(m => m.textContent.trim()),
+      replies: [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length,
+      draft: document.querySelector("#cluck .ask textarea")?.value ?? null,
+      box: /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""),
+    }));
+    assert.deepEqual(back.me.map(t => t.replace(/^You:\s*/, "")), ["why does friction cancel out?"], "the follow-up bubble is back: " + JSON.stringify(back));
+    assert.equal(back.replies, 2, "Compare + follow-up replies are back: " + JSON.stringify(back));
+    assert.equal(back.draft, "", "the sent draft stayed cleared: " + JSON.stringify(back));
+    assert.ok(back.box, "the box reply is back: " + JSON.stringify(back));
+    assert.deepEqual(page.errs, []);
+    await page.context().close();
+  });
 }
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} failed` : "all ok", "· shots:", SHOTS);
