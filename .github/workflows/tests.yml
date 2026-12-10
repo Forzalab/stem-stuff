@@ -327,6 +327,7 @@ jobs:
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      SCOUR_MODEL: muse-ember-1.1-free  # Tony Dec 10: ember only until Dec 11; delete this line to undo
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }   # the PR head itself (not the merge ref): .blast/ and the delta since the last scoured sha live there
