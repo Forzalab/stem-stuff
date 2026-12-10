@@ -134,6 +134,10 @@ export function redoPick(st, p, deck, itemOf, cur = null) {
   const code = unseen.length ? unseen[0] : cand.map((c, i) => [c, i]).sort((a, b) => last(a[0]) - last(b[0]) || a[1] - b[1])[0][0];
   return code === p.code ? p : { ...p, code, from: p.code, again: !!(S(code) && S(code).n), why: "twin" };
 }
+/* TQ-2FDA67: a twin stood in for this owed redo and its showing is starting (nav.js shown calls this with the pick's `from`):
+   the debt is paid, and the original goes back into the normal shuffle pile — it rests FAR like a right first pick (and its
+   miss gaps start over), instead of staying due at its old miss gap and resurfacing right behind its own twin. */
+export function twinPaid(st, from) { const s = st.seen[from]; if (s) { s.owe = false; s.wait = FAR; s.gapIdx = 0; } return st; }
 /* SCHEMA.md "Twins", the tree list (nav.js). codes = the list's codes in file order; itemOf(c) = the bank item; seen = st.seen.
    -> [{ c }] a plain row, or [{ c, fam: { kids, kinds, all } }] a family root (the template + its SEEN twins; unseen twins have NO row):
    kids = [{ c, letter }] the seen twins by first-served order (seen[c].f = the serve counter at the first showing; a record without

@@ -552,6 +552,32 @@ test("TQ-E9D561: in the qPick + twinGate pipeline the twin never comes within GA
     assert.ok(twin - miss - 1 >= GAPS[0], `salt ${s}: twin at ${twin}, miss at ${miss} (${twin - miss - 1} others)`);
   }
 });
+test("TQ-2FDA67: once its twin pays the redo, the original rests FAR (normal pile), not at its miss gap", async () => {
+  const { twinPaid, FAR } = await import("../client/pure_logic_modules/shuffle.mjs");
+  const T = "PHYS_QT0", tw = ["PHYS_QA0", "PHYS_QB0"];
+  const items = { [T]: {}, PHYS_QA0: { parent_template: T }, PHYS_QB0: { parent_template: T } };
+  const fillers = Array.from({ length: 24 }, (_, i) => `PHYS_${"ABCDEFGH"[i % 8]}${i}`);
+  for (const c of fillers) items[c] = {};
+  const pool = [T, ...tw, ...fillers], itemOf = c => items[c];
+  const topicOf = c => (c === T || tw.includes(c)) ? "FAMT" : family(c);
+  const st = qNew("tg0"); let miss = null, twin = null, paid = null; const seq = [];
+  for (let i = 0; i < 90 && (twin == null || seq.filter(c => c === T).length < 2); i++) {
+    const deck = twinGate(pool, itemOf, st.seen);
+    const p0 = qPick(st, deck, topicOf); if (!p0) break;
+    const p = redoPick(st, p0, deck, itemOf, seq.at(-1) || null);
+    if (p.from) { twinPaid(st, p.from); paid = { at: st.pos + 1, from: p.from, wait: st.seen[p.from].wait, owe: st.seen[p.from].owe, gapIdx: st.seen[p.from].gapIdx }; }
+    qShow(st, p.code); seq.push(p.code);
+    const right = !(p.code === T && miss == null);
+    if (p.code === T && miss == null) miss = st.pos;
+    qAnswer(st, p.code, right);
+    if (tw.includes(p.code) && twin == null && miss != null) twin = st.pos;
+  }
+  assert.ok(miss != null && twin != null, "the template was missed and a twin served");
+  assert.ok(paid && paid.from === T && paid.owe === false && paid.wait === FAR && paid.gapIdx === 0, "the twin's showing paid T into the normal pile: " + JSON.stringify(paid));
+  const back = seq.map((c, i) => c === T ? i + 1 : 0).filter(s => s > miss)[0];
+  const cap = Math.min(FAR, pool.length - 1);                         // qPick caps every wait at n - 1
+  assert.ok(back && back - miss - 1 >= cap, `T back at ${back} after only ${back - miss - 1} others (rest ${cap})`);
+});
 test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and the redo rule holds on its items", async () => {
   const { screenBank } = await import("../client/pure_logic_modules/codes.mjs");
   const { readFileSync } = await import("node:fs");
