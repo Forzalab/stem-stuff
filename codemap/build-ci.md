@@ -27,6 +27,8 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 | `client/vendor/auto-skeleton.js` | auto-skeleton core 0.1.1 @419cfad (MIT), build-time only: measure() + renderSkeleton() used by splash_skeleton.mjs; not loaded by the page. Do not edit. | never, unless re-vendoring |
 | `client/vendor/` | KaTeX, fonts (Atkinson Hyperlegible Next variable normal + real italic woff2, Schibsted Grotesk, Archivo digits, Press Start), libs (openui-lang.mjs, marked, math.js, confetti). Do not edit. | never, unless updating a lib or a font face |
 | `tools/operations/` | Workflow + incident scripts (CI train batch.sh / ci-*.mjs, spend, prune, vercel_usage.py). | CI, ops |
+| `tools/operations/prod-smoke.mjs` | Live smoke of the shipped site: `--expect-sha` plus `--repo <owner/name>` passes when the live sha equals the expected sha or is a newer main descendant of it (GitHub compare). | ship.yml live check, a newer-main live sha going red |
+| `tools/operations/ci-ship.mjs` | SHIP_MODE policy + workflow CLI (stamp-write / stamp-find, postdeploy, rollback-plan, shas-between); rollback-plan `--bad <sha>` skips when live is not the red sha. | the ship gate, the rollback plan, the `--bad` skip |
 | `tools/operations/ci-live-ok.sh` | VISUAL-PR GATE verdict of the `live-ok` job (a need of `all`): label nonvisual = pass, visual needs live-ok-tony, neither = fail; drafts and dependabot[bot] pass. Smoke: `tests/test_ci_all_job.py` (LiveOk). | the visual-PR gate, PR labels in CI |
 | `tools/operations/test-weight-check.sh` | TEST-WEIGHT FLAG (P6): flags a diff adding a regression test; hard-fails only a new `.pw` spec with no weight in `tests/run-all.sh` `weight()` or `tests/weights.json` (I7 backstop is the run-all schedule check); `--self-test`. | a new regression test's CI weight; the test-weight step in `tests.yml` |
 | `tools/operations/blast-radius.mjs` | BLAST-RADIUS pre-push check: the global tokens a diff changed (custom props on :root / html, root font-size) -> every spec / smoke that reads them or their old values -> runs that list. `--list`, `--list --json`, `BLAST_SKIP=1`, `--install` (pre-push hook), `--self-test`. | a global token change before push; the blast list; the pre-push hook |
@@ -59,6 +61,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - ship.sh -[calls]-> brain_banks.py, tools/bank_tools/slips.py --strict, schema check, fig_png.mjs | bank + figure gates before deploy
 - vercel.json -[loads]-> api/index.py + includeFiles; -[hooks]-> no-cache on sw.js, version.json
 - tests.yml -[calls]-> tests/run-all.sh --plan / --quick / --affected, tools/operations/ci-select.mjs, ci-pipe.mjs, ci-ship.mjs, sleep-ratchet.mjs, test-weight-check.sh (base-ref copy, head bootstraps)
+- ship.yml -[calls]-> ci-ship.mjs rollback-plan --bad <sha>, prod-smoke.mjs --repo <owner/name> | live ship and rollback checks
 - run-all.sh -[calls]-> tools/repo_checks/codemap.py map, tests/handmaps/gen-auto.mjs (--affected)
 - blast-scour.mjs -[calls]-> blast-radius.mjs --list --json; OpenCode API; -[writes]-> .blast/pr-<N>.jsonl
 - blast-radius.mjs -[reads]-> the diff's :root / html custom props (app.css tokens) -> spec list
