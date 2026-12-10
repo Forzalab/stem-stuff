@@ -7,7 +7,8 @@
      at the very end is dropped, never shown. Without a "\x1e" the text is the chunk, byte for byte.
    Stages.make({ host, cap }) -> a tracker: .event(ev) .finish(ok) .stop() .paint() .seen. host() returns the element to paint in (null = nothing
      is open: it paints when asked again, so a sheet opened later shows the state so far); cap = the seconds limit shown as "4s / 25s"
-     (the proof Check only). Nothing paints until the first event, so a server without stages changes nothing. */
+     (the proof Check only). Nothing paints until the first event, so a server without stages changes nothing. While running, one
+     duck dance (st.dance, 1 of 10, DUCKDANCE) leads the rows; it ends with the wait. */
 (() => {
   const RS = "\x1e";
   function feed(s, chunk) {
@@ -27,8 +28,13 @@
   }
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const secs = ms => Math.max(0, Math.floor(ms / 1000));
+  /* DUCKDANCE (Tony): while a reply/proof response runs (the wait can be the full 30 s first-text cap), a duck dances next to the rows:
+     one of ten moves per wait (assigned once, when the tracker is made), gone when the wait ends. Cram mode keeps it (no mode gate here).
+     Reduced motion collapses every move to one small jump (stages.css). The duck is the precached rewards duck when icons.js has loaded. */
+  let danceSeq = 0;
+  const duckSrc = () => (window.RW_ICONS && window.RW_ICONS.duck) || "client/rewards/icons/duck_color.svg";
   function make({ host = () => null, cap = 0 } = {}) {
-    const L = window.STAGE_LINES || {}, rows = [], st = { rows, seen: false, state: "run", open: false, t0: Date.now(), total: 0, timer: 0 };
+    const L = window.STAGE_LINES || {}, rows = [], st = { rows, seen: false, state: "run", open: false, t0: Date.now(), total: 0, timer: 0, dance: danceSeq++ % 10 };
     const words = r => { const l = L[r.stage] || [[r.stage, r.stage]]; return l[Math.min(r.n, l.length - 1)]; };
     const sum = open => `<button type="button" class="stg-sum${open ? " open" : ""}" aria-expanded="${open}"><i class="stg-ic stg-ok" aria-hidden="true"></i><span>${esc(L.done)} ${Math.max(1, secs(st.total))}s</span><i class="stg-chev" aria-hidden="true"></i></button>`;
     const html = now => {
@@ -38,7 +44,8 @@
         return `<li class="stg-r ${bad ? "bad" : open ? "run" : "done"}"><i class="stg-ic" aria-hidden="true"></i><span class="stg-tx">${esc(bad ? L.fail : words(r)[open ? 0 : 1])}</span>${bad ? "" : `<span class="stg-s">${secs((r.t1 || now) - r.t0)}s</span>`}</li>`;
       }).join("");
       const chip = cap && st.state === "run" ? `<span class="stg-tmr">${secs(now - st.t0)}s / ${cap}s</span>` : "";
-      return `${chip}${st.state === "ok" ? sum(true) : ""}<ol class="stg-l">${lis}</ol>`;
+      const duck = st.state === "run" ? `<span class="stg-duck dd${st.dance}" aria-hidden="true"><img src="${duckSrc()}" alt=""></span>` : "";
+      return `${duck}${chip}${st.state === "ok" ? sum(true) : ""}<ol class="stg-l">${lis}</ol>`;
     };
     st.paint = () => {
       if (!st.seen || st.state === "stop") return;
