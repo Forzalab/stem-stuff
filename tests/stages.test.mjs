@@ -52,6 +52,20 @@ test("tracker: nothing paints before the first event; rows, seconds, the 2nd gra
   el.onclick({ target: { closest: () => ({}) } });
   assert.match(el.innerHTML, /<ol/, "a tap opens the rows"); assert.match(el.innerHTML, /Double-checked/);
 });
+test("DUCKDANCE: one dance per wait (dd0..dd9 cycling), shown while running, gone when the wait ends", () => {
+  const { S, el } = load();
+  const seen = [];
+  for (let i = 0; i < 11; i++) {
+    const st = S.make({ host: () => el });
+    seen.push(st.dance);
+    st.event({ stage: "write", at: "start" });
+    assert.equal((el.innerHTML.match(/stg-duck dd\d/g) || []).length, 1, "one duck");
+    assert.match(el.innerHTML, new RegExp("stg-duck dd" + st.dance + '"'), "the assigned move");
+    st.finish(true);
+    assert.equal(el.innerHTML.includes("stg-duck"), false, "the dance ends with the wait");
+  }
+  assert.deepEqual(seen, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0], "ten moves, then it wraps");
+});
 test("tracker: finish(false) = no tick, the open row says Cluck is slow; stop() clears; an event after finish is harmless", () => {
   const { S, el } = load(), st = S.make({ host: () => el });
   st.event({ stage: "write", at: "start" }); st.finish(false);

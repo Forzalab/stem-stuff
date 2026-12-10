@@ -45,7 +45,9 @@ const TABLE2 = ["Units:\n\n| unit | symbol | meaning |\n|---|---|---|\n", "| new
 let parts = LONG;
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
-  if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
+  let jb = null; try { jb = JSON.parse(body); } catch { /* empty/non-JSON (e.g. GET /auth/key from serve.py's /health): not a chat call */ }
+  if (req.url.includes("/auth/key")) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ data: { limit: 100, usage: 0, limit_remaining: 100, is_free_tier: false } })); return; }
+  if (!jb?.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const mine = parts; let i = 0;
   const t = setInterval(() => {
@@ -132,6 +134,7 @@ for (const [tag, vp] of VPS) {
     assert.ok(g.n > 5, "text lines are on screen: " + g.n);
     assert.ok(g.disc.top >= g.solid - 0.5, `the disc sits in the fade's solid part (disc top ${g.disc.top}, solid from ${g.solid})`);
     assert.ok(g.disc.bottom <= g.ask, "the disc sits above the ask field");
+    assert.ok(g.ask - g.disc.bottom >= 10, `the disc is gapped from the ask bar (gap ${Math.round(g.ask - g.disc.bottom)}px, TQ-7A2DFC)`);
     assert.deepEqual(g.hits, [], "no readable text line under the disc");
     await page.screenshot({ path: join(SHOTS, `built-more-${tag}.png`) });
     const t0 = g.top;

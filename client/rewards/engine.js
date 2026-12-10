@@ -25,7 +25,7 @@
   var PRAISE = ["Cluck nods approvingly!", "Cluck gives a happy quack!", "Cluck is very proud!", "Cluck thinks that deserves a quack!"];
   var LINES = ["QUACK! Brain boost!", "You really quacked this one!", "Worth the brain juice.", PRAISE,
     "Math cracked, and duck's happy 🫡", "Physics is scared of you.", "Fresh, fresh brain juice. Respect.", "You nailed that one!",
-    "Momentum conserved (literally, if you're lucky).", "Energy? Fully charged!", "Newton. Fruity, rolled, and universally hated.",
+    "Momentum conserved, if you are lucky.", "Energy? Fully charged!", "Newton. Fruity, rolled, and hated.",
     "Friction can't slow you down!", "Forward momentum!", "Quack quack, combo pack.", "Golden feather incoming…",
     "Torque? More like tort-ure. Heh.", "Spring locked and loaded.", "Centripetal? I hardly know her!",
     "Egg-cellent work, Cluck approves!"];

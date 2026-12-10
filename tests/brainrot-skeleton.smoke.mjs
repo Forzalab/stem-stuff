@@ -131,10 +131,13 @@ try {
   await step("after each tile's own player plays: every tile is the video, the skeleton is gone, and the XOR holds on every tile", async () => {
     const { c, page, playing } = await open(cats);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "all skeleton before play");
+    const t0 = Date.now();
     await play(page);
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    assert.ok(Date.now() - t0 >= 500, "the reveal waits out YouTube's start glyph, ~600ms, not instant (TQ-F9EA74): " + (Date.now() - t0) + "ms");
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still exactly the 8 players: the wrap adds no copies (option 1)");
+    assert.equal(await page.$$eval("#rot .vid .now", es => es.length), 0, "background videos carry no Playing chip (TQ-A44A24)");
     const st = await tiles(page);
     for (const [i, t] of st.entries()) {
       assert.equal(t.state, "video", `tile ${i} is video`);
@@ -190,6 +193,23 @@ try {
     await play(page);
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "video", `tile ${i} plays again`); assert.ok(!t.sk && t.video, `tile ${i} video visible, skeleton gone`); }
+    await c.close();
+  });
+
+  await step("buffering just after a tab return keeps the loaded frame, no wireframe flash (TQ-FF9DBF); past the grace it skeletons again", async () => {
+    const { c, page } = await open(cats);
+    await play(page);
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    const buffer = () => page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-buffer" }), "https://www.youtube-nocookie.com"); } catch { /* */ } }));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));   // tab back: starts the 1.5s grace
+    await buffer();
+    await page.waitForTimeout(300);
+    assert.ok((await tiles(page)).every(t => t.state === "video"), "inside the grace the tiles keep their frame, no skeleton");
+    await page.waitForTimeout(1700);   // grace spent
+    await buffer();
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
+    await play(page);
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     await c.close();
   });
 

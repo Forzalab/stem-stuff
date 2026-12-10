@@ -36,7 +36,7 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/shell/telemetry/flight.js` | Flight recorder (`window.stemFR`): captures stages and API status at an error. | error reports |
 | `client/shell/fx.js` | Blur gate and device tier (runs in head): html.fx-dim (any reason; deviceMemory <= 1 = MEM_DIM_MAX) + html.fx-dim-a11y (reduced transparency / Save-Data only; the qcard frost keys off it) + the `html.ui-v7` flag. The slow-probe result is session-only. | performance classes, the ui-v7 flag |
 | `client/shell/blind/` | Blind-locale test data (locale.js, `window.stemBlind`). | blind test |
-| `client/rewards/engine.js` | Sugar reward engine + HUD (`window.Rewards`): drop roll, XP, streak, mastery; state `stem-rw:<bank>`; inert until app.js calls `Rewards.use`. | reward rules, XP, mastery |
+| `client/rewards/engine.js` | Sugar reward engine + HUD (`window.Rewards`): drop roll, XP, streak, mastery; state `stem-rw:<bank>`; inert until app.js calls `Rewards.use`. Two praise lines trimmed (COPY-TRIM). | reward rules, XP, mastery |
 | `client/rewards/fx.js` | Sugar reward FX (`window.FX`): pops, sparks, coins, drop banner `.fx-toast`, level-up overlay; aria-hidden nodes. | reward animation, drop banner |
 | `client/rewards/icons.js` | Reward icon set (`window.RW_ICONS`, data only). | reward icons |
 | `client/rewards/rewards.css` | Sugar reward skin; every token on `.rw-skin` (`--rw-*`), `.fx-toast` radii `--rw-r-m` (fallback 20px). | reward colours, toast / banner look |

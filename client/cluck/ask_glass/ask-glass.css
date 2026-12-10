@@ -9,7 +9,7 @@ html.ui-v7 .cl > .cl-ft {
   position: absolute; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 3; padding: 0;   /* full panel width less the same 12px inset on every side (Tony Nov 28: no 560px cap, any state, any width) */
 }
 html.ui-v7 .cl > .cl-bd { padding-bottom: calc(3.5rem + .75rem + 1rem + env(safe-area-inset-bottom, 0px)); }   /* the reply scrolls under the bar and still ends above it */
-html.ui-v7 .cl > .cl-bd.below { --fb: calc(3.5rem + 2.5rem + .75rem); }                                          /* the text dims as it nears the bar */
+html.ui-v7 .cl > .cl-bd.below { --fb: calc(3.5rem + 2.5rem + .75rem + 12px); }                                   /* the text dims as it nears the bar (fade starts 12px higher: it covers the gapped disc's seat too) */
 html.ui-v7 .cl > .cl-ft .done-row { padding: 16px 18px; border-radius: 20px; background: var(--ai-tint, #221c16); }
 
 /* ---- the bar ---- */
