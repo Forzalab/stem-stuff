@@ -133,6 +133,21 @@ jobs:
           echo "skip_block=$skip" >> "$GITHUB_OUTPUT"
           echo "docs_only=$([ "$kind" = docs ] && echo true || echo false)" >> "$GITHUB_OUTPUT"   # docs-only PR: unit + block skip
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - id: testweight   # TEST-WEIGHT FLAG (P6): flag added regression tests; a new .pw spec without a weight() entry fails here (I7, tests/run-all.sh schedule check is the backstop)
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          # GATE-3 pattern (live-ok / blast-scour): run the BASE ref's copy when one exists, so a PR cannot weaken its own flag; the head copy bootstraps on the introducing PR.
+          mkdir -p "$RUNNER_TEMP/gate"
+          if [ -n "${BASE_SHA:-}" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null && git show "$BASE_SHA:tools/operations/test-weight-check.sh" >"$RUNNER_TEMP/gate/test-weight-check.sh" 2>/dev/null; then
+            echo "test-weight: running the base ref's copy"
+          else
+            echo "::notice::test-weight-check is not on the base ref yet: running the head copy (bootstrap)"
+            cp tools/operations/test-weight-check.sh "$RUNNER_TEMP/gate/test-weight-check.sh"
+          fi
+          bash "$RUNNER_TEMP/gate/test-weight-check.sh" "${BASE_SHA:-}" HEAD
   unit:   # unittest + npm (no browser), next to the blocks so they add no wall-clock
     needs: [decide, plan]
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && needs.plan.result == 'success' && !cancelled() && inputs.pipe != 'fast' && needs.decide.outputs.pipe != 'fast' && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.stamped != 'true'   # docs-only PR: skipped; stamped push (P4): the PR run already ran this tree
