@@ -1075,7 +1075,12 @@ function clEnter() {
 window.stemCluckAsk = { state: clAvail, enter: clEnter };
 window.stemCluckOpen = () => !!cl && cl.open;
 window.stemCluckClose = () => clUserClose(false);                               // nav.js: the phone iOS Back button closes the sheet; desktop is blocked (NO-CLOSE)
-window.stemClOpen = (tab, from, auto) => (tab === "explain" && !clPreTry() && clEnter()) || clOpen(tab, from, auto);   // lockhelp.js: "Open help panel"; TQ-4E1B18: after a try, route via clEnter (it starts/loads the reply) so clTab finds an explain tab and the ask footer is not hidden; before the first try the bare open (idle box + locked strip) is right
+window.stemClOpen = (tab, from, auto) => {   // lockhelp.js: "Open help panel"; TQ-4E1B18: after a try, route via clEnter (it starts/loads the reply) so clTab finds an explain tab and the ask footer is not hidden; before the first try the bare open (idle box + locked strip) is right
+  if (tab !== "explain" || clPreTry()) return clOpen(tab, from, auto);
+  const gen = cl?.gen || 0;   // clOpen bumps cl.gen: if clEnter opened the sheet (or the Compare) the gen moved and there is nothing to add
+  clEnter();   // may only focus the already-open permanent box (desktop) or toggle a phone sheet shut: lockhelp means OPEN, so a gen that did not move gets the open here (a real clOpen: explain, not auto, unless the caller passed auto)
+  if ((cl?.gen || 0) === gen) clOpen(tab, from, auto);
+};
 window.stemCluckModal = () => !!cl && cl.open && !cl.perm && !bridge.sideMQ.matches;   // NO-CLOSE: Cluck never owns Escape / iOS Back / toasts on desktop; a phone sheet is still modal
 window.stemLayout = () => { if (S) bridge.layoutFreeze(); };                        // brainrot.js: the docked players folded / unfolded; the notes take the room in the same frame (W129 L4)
 window.stemIdleTap = () => {
