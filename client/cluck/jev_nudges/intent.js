@@ -19,8 +19,9 @@
    "xmark <choice>" (the student's own X in prove mode), "kept n=<n>" / "kepttap <choice>" (sugar kept rows), q_open's " w=<stem words> ch=<choices>". telemetry.js drops the "_"-names they ride on.
    An open away episode (window blur or tab hide) pauses S2; back after >= 5 s = a fresh step (a shorter blur only paused), back after
    >= AWAY_STALL_S (30 s, W96 / Tony #40 b) = the away time COUNTS toward S2 depth, checked at the return (before any input resets it).
-   J5 Cluck nudge, Tier 0 (brain cluck-nudge.md): S2 at depth ≥ 2, S6 and Q may each pick `cluck_say` = Cluck's peek (the duck + its
-   page seam were removed Nov 23, so no line shows; the engine is kept) carrying one line from copy/nudge-lines.js. On-device only, no LLM, no student turn used.
+   J5 Cluck nudge, Tier 0 (brain cluck-nudge.md): S2 at depth ≥ 2, S6 and Q may each pick `cluck_say` carrying one line from
+   copy/nudge-lines.js. Output (jevOut below): JEV_TOAST on (default true, Tony Dec 9) -> the existing toast (window.stemToast,
+   plain bar:false info line); off (?jevtoast=0, stored stem-jev-toast=0) -> the old say seat (o.say). On-device only, no LLM.
      budget  one shared budget: P_ONE = the fire chance when one trigger is on; with k of the 3 on, each live state rolls p_k once per
              item so that P(any | all k fire) = P_ONE × share(k); share(3) = SHARE_ALL = 0.85 (ours, J3 tunes), share(1) = 1, linear between
      caps    max 1 per item · ≥ GAP_S (90 s; W96 180→90) since the last one · never in F flow (a run alive, no wrong pick on this item) · never while
@@ -73,6 +74,9 @@
   var HELP_SCN = { HA_WRONG: 2, HA_ITEMS: 3, ND_N: 2, ND_AFTER_S: 120 };
   var HELP_VIA = ["lock", "s5", "s6", "s2", "q"];
   var NUDGE = { ACT: "cluck_say", STATES: ["S2", "S6", "Q"], P_ONE: 0.7, SHARE_ALL: 0.85, GAP_S: 90, TAKE_S: 2, TYPING_S: 3, S2_DEPTH: 2, Q_DEPTH: 2, MISS_S: 5 };
+  /* JEV-OUT (Tony Dec 9): the output stage. Default TRUE (on in prod); ?jevtoast=0 stores stem-jev-toast=0 in localStorage
+     (like ?jev=0 -> stem-jev) and the old say seat runs instead; ?jevtoast=1 clears it. Parsed in the on/off section below. */
+  var JEV_TOAST = true;
   /* J12: the one precedence list (the registry row is parked, so this const is it for now). Pure arbiter: cands = [{ action, via, p }]
      live on this event; ui = { hidden, typing, duckUp, modalUp, sheetOpen, sinceMissS, flow, quiet } (quiet has no source today:
      SEEN.QUIET is a roll, not a ui state, so it is accepted and ignored — see REPORT.md). Returns { winner, held: [{ action, reason }] }:
@@ -352,7 +356,7 @@
       if ((t - Math.max(q.step, h.at)) / 1000 < lim) return;
       var k = "";
       try { k = o.step ? o.step() || "" : ""; } catch (e) { k = ""; }
-      var kind = "hold_" + (k || "end"), line = pick(kind), shown = !!(line && o.say && o.say(line, kind));
+      var kind = "hold_" + (k || "end"), line = pick(kind), shown = jevOut("hold", line, { state: kind });
       h.at = t;
       if (!k && !shown) { log("jev", "hold busy"); return; }
       h.n++;
@@ -460,7 +464,7 @@
         q.rolled[st] = 1;
         if (rand() >= pk) { log("jev", "nudge " + st + " pass"); continue; }
         var line = pick(st);
-        if (!line || !o.say || !o.say(line, st)) { log("jev", "nudge " + st + " busy"); continue; }
+        if (!line || !jevOut(NUDGE.ACT, line, { state: st })) { log("jev", "nudge " + st + " busy"); continue; }
         q.nudged = true; nz.n++; nz.at = t; nz.up = true; nz.prev[st] = line;
         nz.last = { state: st, line: line, code: q.code };
         last = { state: st, action: NUDGE.ACT, src: "home", why: "nudge", line: line };
@@ -502,6 +506,32 @@
       var all = pool[st] || [], xs = all.filter(function (l) { return l !== nz.prev[st]; });   // never the same line twice in a row
       if (!xs.length) xs = all;
       return xs[Math.floor(rand() * xs.length)] || "";
+    }
+    /* JEV-OUT: the one output adapter every Jev line goes through. cluck_say + JEV_TOAST on -> the EXISTING toast system
+       (window.stemToast.show, the plain bar:false info line, same no-cover placement rules as every toast; help_modal is
+       NOT routed here). Anything else (flag off, no toast seat, other actions) -> the old say seat o.say(line, state).
+       One extra log line ("out toast ...") when a toast shows; every other jev line is unchanged. A dismissed toast is a
+       nudge dismiss (nudgeEnd(false)); an expired one just frees the seat. */
+    function toastAnchor() {
+      if (o.at) { try { var a = typeof o.at === "function" ? o.at() : o.at; if (a) return a; } catch (e) { /* fall through */ } }
+      try { var d = W.document; return d && d.querySelector ? d.querySelector("#q") || d.querySelector("#problem") : null; } catch (e) { return null; }
+    }
+    function jevOut(action, line, meta) {
+      if (!line) return false;
+      meta = meta || {};
+      var on = o.jevToast != null ? !!o.jevToast : JEV_TOAST;
+      if (action === "cluck_say" && on) {
+        var T = o.toast || W.stemToast, show = typeof T === "function" ? T : T && T.show;
+        if (show) {
+          try {
+            show.call(T, { text: line, bar: false, at: function () { return toastAnchor(); }, until: Date.now() + 15000,
+              onend: function (why) { if (why === "dismissed") nudgeEnd(false); else nz.up = false; } });
+            log("out", "toast " + action + (meta.state ? " " + meta.state : ""));
+            return true;
+          } catch (e) { /* fall through to the old seat */ }
+        }
+      }
+      return !!(o.say && o.say(line, meta.state));
     }
     /* the peek went: a tap = taken; put away without a tap = a dismiss → the gap doubles */
     function nudgeEnd(tapped) {
@@ -559,7 +589,7 @@
       return true;
     }
     return {
-      helpEnd: helpEnd, ev: ev, input: input, tick: tick, vis: vis, away: away, nudgeEnd: nudgeEnd, leave: leave, take: take, spot: spot,
+      helpEnd: helpEnd, ev: ev, input: input, tick: tick, vis: vis, away: away, nudgeEnd: nudgeEnd, leave: leave, take: take, spot: spot, jevOut: jevOut,
       dump: function () { return ring.map(function (e) { return JSON.stringify(e); }).join("\n"); },     // JSONL, for tools/benchmarks/bench_seen.mjs
       state: function () {
         return { last: last, counts: Object.assign({}, counts), flowRun: flowRun, lines: lines.slice(), code: q && q.code,
@@ -570,14 +600,17 @@
       }
     };
   }
-  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate };
+  W.__stemJev = { create: create, p75: p75, stemWords: stemWords, comeback: comeback, S6_WRONG: S6_WRONG, AWAY_STALL_S: AWAY_STALL_S, ACT: ACT, HELP_P_BOTH: HELP_P_BOTH, HELP_P_ONE: HELP_P_ONE, HELP_SCN: HELP_SCN, HELP_GAP_S: HELP_GAP_S, HELP_GAP_MAX_S: HELP_GAP_MAX_S, NUDGE: NUDGE, HOLD: HOLD, share: share, chance: chance, tree: tree, SEEN: SEEN, SPOT: SPOT, spotOk: spotOk, PREC: PREC, arbitrate: arbitrate, get JEV_TOAST() { return JEV_TOAST; } };
 
   /* ---- on for all (art. 11); ?jev=0 = off on this device, ?jev=1 = back on ---- */
   var on = false;
   try {
-    var f = new URLSearchParams(location.search).get("jev");
+    var sp = new URLSearchParams(location.search), f = sp.get("jev"), tf = sp.get("jevtoast");
     if (f === "0") localStorage.setItem("stem-jev", "0");
     if (f === "1") localStorage.removeItem("stem-jev");
+    if (tf === "0") localStorage.setItem("stem-jev-toast", "0");   // JEV-OUT kill switch, stored like ?jev=0 above
+    if (tf === "1") localStorage.removeItem("stem-jev-toast");
+    JEV_TOAST = localStorage.getItem("stem-jev-toast") !== "0";
     var tm = W.__stemTelemetry;
     on = localStorage.getItem("stem-jev") !== "0" && !(tm && (tm.optedOut(navigator, W) || tm.userOff(localStorage)));
   } catch (e) { on = false; }
@@ -596,7 +629,9 @@
      whole scenario (__stemDice, tests/pw-browser.mjs jev: <seed>); else Math.random */
   var dice = function (pin) { var f = typeof W[pin] === "function" ? W[pin] : typeof W.__stemDice === "function" ? W.__stemDice : Math.random; return f(); };
   var save = function () { put(HK, hist); }, sid = "s" + Math.random().toString(36).slice(2, 8);
-  /* J5/J6 nudge lines: the duck that showed them is gone (Tony Nov 23), so the page gives Jev no `say`: nudges and seen peeks stay unshown. Help modal still works. */
+  /* J5/J6 nudge lines: the duck that showed them is gone (Tony Nov 23). JEV-OUT: cluck_say lines now show through jevOut ->
+     the toast (JEV_TOAST on, default); the page still gives Jev no `say`, so with ?jevtoast=0 they stay unshown as before.
+     Seen peeks stay unshown (ev returns them to the page). Help modal still works, not routed. */
   var jev = create(function () { return performance.now(); }, hist, {
     lines: W.__stemNudgeLines, quits: quits, seenLines: W.__stemSeenLines, seenOff: seenOff, sid: sid,
     title: function (code) { var b = W.stemBank, p = b && b.get && b.get(code); return p && typeof p.title === "string" ? p.title : ""; },
