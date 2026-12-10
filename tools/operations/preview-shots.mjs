@@ -1,7 +1,9 @@
-// preview-shots.mjs: pre-merge visual evidence of a private Vercel preview (ship.yml mode=demo, Tony Nov 27).
+// preview-shots.mjs: pre-merge visual evidence of a LOCAL build (ship.yml mode=demo shoots locally on the runner;
+// CLAUDE.md gate amendment Dec 6: no agent browser on any *.vercel.app host - one cold load = 257 CDN requests).
 //   node tools/operations/preview-shots.mjs <url> <outdir> [--expect-sha <sha>]
-// The preview sits behind Vercel Authentication: every request carries the "Protection Bypass for Automation" secret
-// (env VERCEL_AUTOMATION_BYPASS_SECRET) as header x-vercel-protection-bypass (+ x-vercel-set-bypass-cookie for the browser).
+// <url> must be loopback (http://127.0.0.1:<port> served by server/http_server/serve.py); any *.vercel.app or other
+// remote host is refused before any request. The Vercel bypass secret is no longer needed (a local server has no
+// login wall); if set it is still sent, harmlessly.
 // 1. GET <url>/version.json; with --expect-sha it must start with / be a prefix of that sha, else exit 1 (the deploy is not the ref).
 // 2. Shots into <outdir>: 390 (dsf 2), 1440, 1920x1080 of home + an MC item (#CSCI26_N4C); desktop also the welcome ladder, answered
 //    through its 4 answers (pick, fill, why, typed answer).
@@ -53,27 +55,40 @@ async function main() {
   const [base0, out] = pos;
   if (!base0 || !out) { console.error("usage: preview-shots.mjs <url> <outdir> [--expect-sha <sha>]"); process.exit(2); }
   const base = base0.replace(/\/$/, ""), secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
-  if (!secret) { console.error("preview-shots: VERCEL_AUTOMATION_BYPASS_SECRET is empty (add the repo secret: Vercel project > Deployment Protection > Protection Bypass for Automation)"); process.exit(1); }
+  // Local-only guard (VERCEL-CUT): refuse every remote host before any request, *.vercel.app first. A routine
+  // screenshot run must deliver 0 requests to the Vercel team; the post-deploy live check is prod-smoke.mjs (fetch-only).
+  let host = "";
+  try { host = new URL(base).hostname.toLowerCase(); } catch { /* handled below as not loopback */ }
+  const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]" || host === "0.0.0.0";
+  if (!loopback) { console.error(`preview-shots: refusing non-loopback base ${base0} (host ${host || "?"}) - serve the PR head locally (python3 server/http_server/serve.py <port>) and shoot http://127.0.0.1:<port>; *.vercel.app browsing is retired`); process.exit(1); }
   mkdirSync(out, { recursive: true });
-  const headers = { "x-vercel-protection-bypass": secret, "x-vercel-set-bypass-cookie": "true" };
+  const headers = secret ? { "x-vercel-protection-bypass": secret, "x-vercel-set-bypass-cookie": "true" } : {};
 
-  const r = await fetch(base + "/version.json?t=" + Date.now(), { headers: { "x-vercel-protection-bypass": secret, "Cache-Control": "no-cache" } });
+  const r = await fetch(base + "/version.json?t=" + Date.now(), { headers: { ...(secret ? { "x-vercel-protection-bypass": secret } : {}), "Cache-Control": "no-cache" } });
   const body = await r.text();
-  let v = {}; try { v = JSON.parse(body); } catch { /* not JSON: a login wall */ }
-  if (!r.ok || !v.sha) { console.error(`preview-shots: ${base}/version.json -> HTTP ${r.status}, no sha (bypass secret wrong, or the deploy is not up)`); process.exit(1); }
-  const verdict = expect ? (shaOk(v.sha, expect) ? "MATCH" : "MISMATCH") : "UNCHECKED";
-  const line = `deployed ${v.sha} (${v.pr || "?"}) expected ${expect || "-"}: ${verdict}`;
-  writeFileSync(join(out, "sha-check.txt"), line + "\n"); console.log("sha check: " + line);
-  if (verdict === "MISMATCH") { console.error(`::error::preview-shots: the preview serves ${v.sha}, not the requested ${expect}`); process.exit(1); }
+  let v = {}; try { v = JSON.parse(body); } catch { /* not JSON: a local serve.py without a stamped version.json */ }
+  // A stamped version.json (ship.yml demo writes one for the ref it serves) must MATCH. A plain local serve.py has
+  // none: proceed as UNCHECKED-LOCAL - the checkout the caller served is the evidence, recorded in sha-check.txt.
+  if (!r.ok || !v.sha) {
+    const line = `deployed <none> expected ${expect || "-"}: UNCHECKED-LOCAL (no version.json sha on this local server)`;
+    writeFileSync(join(out, "sha-check.txt"), line + "\n"); console.log("sha check: " + line);
+  } else {
+    const verdict = expect ? (shaOk(v.sha, expect) ? "MATCH" : "MISMATCH") : "UNCHECKED";
+    const line = `deployed ${v.sha} (${v.pr || "?"}) expected ${expect || "-"}: ${verdict}`;
+    writeFileSync(join(out, "sha-check.txt"), line + "\n"); console.log("sha check: " + line);
+    if (verdict === "MISMATCH") { console.error(`::error::preview-shots: the local server serves ${v.sha}, not the requested ${expect}`); process.exit(1); }
+  }
 
   const require = createRequire(import.meta.url), here = dirname(fileURLToPath(import.meta.url));
   let pw; try { pw = require(join(here, "../../tests/node_modules/playwright")); } catch { pw = require("playwright"); }
   let measureTiles = null; try { ({ measureTiles } = await import(pathToFileURL(join(here, "../../tests/lib/mc-ink.mjs")).href)); } catch { /* optional */ }
+  // serviceWorkers:"block" on every context below: screenshots never need the precache install (measured cold
+  // load 257 requests with it, ~91 without; the SW-enabled offline/update tests stay in the .pw suites).
   const browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
   const numbers = {}, fails = [];
   try {
     for (const V of VIEWS) {
-      const ctx = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, extraHTTPHeaders: headers });
+      const ctx = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, extraHTTPHeaders: headers, serviceWorkers: "block" });
       await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
         for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
       const p = await ctx.newPage();
@@ -116,7 +131,7 @@ async function main() {
       await ctx.close();
       // ---- #778 scenes (Tony Nov 28): a fresh context per scene, so no state leaks between them ----
       const fresh = async (diet = false) => {
-        const c = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, extraHTTPHeaders: headers });
+        const c = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, extraHTTPHeaders: headers, serviceWorkers: "block" });
         await c.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
           for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
         if (diet) await c.addCookies([{ name: "stem-mode", value: "diet", url: base }, { name: "stem-mode-v", value: "2", url: base }]);   // hard mode: pick-all is not split into True / False rows
@@ -226,7 +241,7 @@ async function main() {
     { name: "1280", viewport: { width: 1280, height: 800 } },
     { name: "1440", viewport: { width: 1440, height: 900 } },
   ]) {
-    const ctx = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: 1, extraHTTPHeaders: headers });
+    const ctx = await browser.newContext({ viewport: V.viewport, deviceScaleFactor: 1, extraHTTPHeaders: headers, serviceWorkers: "block" });
     try {
       await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
         for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
