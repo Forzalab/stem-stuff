@@ -7,7 +7,7 @@
      node tools/operations/ci-ship.mjs stamp-write --kind full|affected [--flaky-dir flaky] [--jail tests/quarantine.json]
      node tools/operations/ci-ship.mjs stamp-find <tree> <entries.json>
      node tools/operations/ci-ship.mjs postdeploy --failed <a,b> --flaky <c> [--lkg sha] [--jail ..] [--infra]
-     node tools/operations/ci-ship.mjs rollback-plan --lkg <sha> --deploys <deploys.json>
+     node tools/operations/ci-ship.mjs rollback-plan --lkg <sha> --deploys <deploys.json> [--bad <sha>]
      node tools/operations/ci-ship.mjs shas-between <from> <to>          (the culprit matrix) */
 import { existsSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -114,9 +114,13 @@ export function pickLkg({ live = [], fulls = [] } = {}) {
 
 // Hobby: `vercel rollback` reaches the immediately previous production deploy only. deploys = READY production deploys, newest first,
 // each { id, url, sha } (sha from the deploy's meta.shipSha, set by ship.sh; unknown = null).
-export function planRollback({ lkg, deploys = [] } = {}) {
+// bad = the red sha (tests.yml / smoke-rollback pass it). Roll back only while live IS bad: two merges < 60 s apart can put a newer
+// main commit live before the rollback plans; rolling back then would undo that newer (green) deploy. Unknown live sha = no rollback.
+export function planRollback({ lkg, bad = null, deploys = [] } = {}) {
   if (!lkg) return { action: "none", reason: "no last-known-good" };
   const [cur, prev] = deploys;
+  if (bad && !(cur && shaEq(cur.sha, bad)))
+    return { action: "none", skip: true, reason: `live ${cur && cur.sha ? String(cur.sha).slice(0, 8) : "unknown"} is not the red ${String(bad).slice(0, 8)}: a newer deploy replaced it, no rollback` };
   if (cur && shaEq(cur.sha, lkg)) return { action: "noop", reason: "prod already runs the last-known-good" };
   if (prev && shaEq(prev.sha, lkg)) return { action: "rollback", target: prev.url, id: prev.id, reason: "lkg is the previous production deploy: vercel rollback" };
   return { action: "redeploy", sha: lkg, reason: "lkg is not the previous production deploy (Hobby): redeploy the sha" };
@@ -203,11 +207,11 @@ export function main(argv, now = Date.now()) {
     return 0;
   }
   if (cmd === "rollback-plan") {
-    const p = planRollback({ lkg: flag(argv, "--lkg"), deploys: readJson(flag(argv, "--deploys"), []) });
+    const p = planRollback({ lkg: flag(argv, "--lkg"), bad: flag(argv, "--bad") || null, deploys: readJson(flag(argv, "--deploys"), []) });
     console.error(p.reason);
     out("action", p.action); out("sha", p.sha || ""); out("deploy_url", p.target || "");
     console.log(JSON.stringify(p));
-    return p.action === "none" ? 1 : 0;
+    return p.action === "none" && !p.skip ? 1 : 0;
   }
   if (cmd === "shas-between") {   // first-parent merges oldest first, as JSON [{sha, subject}] (matrix input), capped
     const [, from, to] = argv;
