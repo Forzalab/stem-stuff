@@ -1090,7 +1090,7 @@ function clEnter() {
 window.stemCluckAsk = { state: clAvail, enter: clEnter };
 window.stemCluckOpen = () => !!cl && cl.open;
 window.stemCluckClose = () => clUserClose(false);                               // nav.js: the phone iOS Back button closes the sheet; desktop is blocked (NO-CLOSE)
-window.stemClOpen = (tab, from, auto) => clOpen(tab, from, auto);   // lockhelp.js: "Open help panel"
+window.stemClOpen = (tab, from, auto) => (tab === "explain" && !clPreTry() && clEnter()) || clOpen(tab, from, auto);   // lockhelp.js: "Open help panel"; TQ-4E1B18: after a try, route via clEnter (it starts/loads the reply) so clTab finds an explain tab and the ask footer is not hidden; before the first try the bare open (idle box + locked strip) is right
 window.stemCluckModal = () => !!cl && cl.open && !cl.perm && !bridge.sideMQ.matches;   // NO-CLOSE: Cluck never owns Escape / iOS Back / toasts on desktop; a phone sheet is still modal
 window.stemLayout = () => { if (S) bridge.layoutFreeze(); };                        // brainrot.js: the docked players folded / unfolded; the notes take the room in the same frame (W129 L4)
 window.stemIdleTap = () => {
