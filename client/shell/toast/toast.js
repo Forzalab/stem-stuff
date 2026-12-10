@@ -91,7 +91,8 @@
   /* desktop = the side layout (question column left, Explain + Notes right) on a screen tall enough for a foot; a landscape phone
      (844x390) is side too but has no foot to spare, so it stays a phone here */
   var desk = function () { var vv = g.visualViewport; return d.documentElement.classList.contains('side') && (vv ? vv.height : innerHeight) >= 500; };
-  /* PHONE-TOAST-FLOAT: a float toast is the one that may lie over the answer tiles, so it yields on the student's own gesture:
+  /* PHONE-TOAST-FLOAT: a float toast shows 12px above its anchor (over the question area, never a live control: BUG-A, no float exception),
+     so it yields on the student's own gesture:
      a pointerdown in one of its `clear` boxes (capture only: the tap still reaches the tile) or a page scroll over 48 px since it showed (48, not 8: a small finger jiggle on a phone must not close it; the first 600 ms absorb the app's own verdict scroll).
      The listeners live only while that toast is up (fltSync from place(), fltOff from hide()/done()): no leak across toasts. */
   var fltOn = false, fltY = 0, fltAt = 0;
@@ -133,11 +134,11 @@
     if (bar && getComputedStyle(bar).position === 'sticky') barB = bar.getBoundingClientRect().bottom;
     var vv = g.visualViewport, foot = vv ? vv.offsetTop + vv.height : innerHeight, bottom = foot - 12;
     var x = Math.round(Math.min(Math.max(gut, b.left), vw - gut - w));
-    var sides = cur.kind === 'curfew' ? ['under', 'foot', 'lift'] : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats over the bottom tile row   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it   // the curfew (REVEAL-TRAY): under the hint card, else the foot; every side obeys `clear` + the live controls (no float exception); S2 keeps it queued/hidden while the wait runs, never dismissed
+    var sides = cur.kind === 'curfew' ? ['under', 'foot', 'lift'] : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (BUG-A): the phone's justified bento fills to the foot, no room under #q: the row toast floats 12px above #q (covers-checked like every side), never over a tile or the key   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it   // the curfew (REVEAL-TRAY): under the hint card, else the foot; every side obeys `clear` + the live controls; S2 keeps it queued/hidden while the wait runs, never dismissed
     for (var i = 0; i < sides.length; i++) {
       var y = Math.round(sides[i] === 'foot' ? foot - gut - h : sides[i] === 'lift' ? foot - gut - 48 - h : b.bottom + 12);   // lift: above the corner links (privacy, 44px) at the foot
-      if (sides[i] === 'float') y = Math.round(foot - 12 - h);          // fixed over the answer tiles (z 50, its X works), under the top bar; no live-control rule: it is the one exception
-      if (y < barB + 8 || (sides[i] !== 'float' && (y + h > bottom || covers(x, y, w, h))) || (sides[i] === 'float' && sugHit(x, y, w, h))) continue; // float skips covers() but never the open suggestion list
+      if (sides[i] === 'float') y = Math.round(b.top - 12 - h);          // BUG-A: above the anchor (the question area), covers-checked below like every side: never over a tile or the Check key
+      if (y < barB + 8 || y + h > bottom || covers(x, y, w, h)) continue;
       el.style.left = x + 'px'; el.style.top = y + 'px';               // whole px: the words stay on the pixel grid
       el.dataset.side = sides[i];
       fltSync();                                                       // PHONE-TOAST-FLOAT: only the float listens for its yield
@@ -145,10 +146,10 @@
     }
     return false;
   }
-  /* onClear(): the toast's own rect lies on one of its `clear` boxes (the float side is the one exception, as in place()).
+  /* onClear(): the toast's own rect lies on one of its `clear` boxes.
      A toast is never drawn on a clear box, so this bypasses the debounce below. */
   function onClear() {
-    if (!cur || !el || el.dataset.side === 'float') return false; // float: lying over the tiles is its exception (the observer below still re-places it off the suggestion list)
+    if (!cur || !el) return false;
     var r = el.getBoundingClientRect();
     if (sugHit(r.left, r.top, r.width, r.height)) return true;    // on the open suggestion list: at once, for every toast
     if (!cur.clear || (cur.dock && desk())) return false;
