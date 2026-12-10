@@ -27,7 +27,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 | `server/accounts/acct.py` | My Cluck accounts: token over the sid cookie. | accounts |
 | `server/answer_grading/expr.py` | Expression answers: ask for the student's work after a miss. | expression answers |
 | `server/answer_grading/slips.py` | Slip families for a wrong plain-number answer. | slip hints on server |
-| `server/cluck_reply_checks/livefig.py` | Live figures: one fig fence per reply as data. | figures in replies |
+| `server/cluck_reply_checks/livefig.py` | Live figures: one fig fence per reply as data; its direction repair snaps friction to the ramp direction the reply text/alt names (up/down the ramp), never against it (BUG-FRIC). | figures in replies |
 | `server/cluck_reply_checks/views_gate.py` | Server gate for Cluck's openui fences. | view fence gate |
 | `server/cluck_reply_checks/oui.py` | OpenUI Lang 1.0 parser and validator in Python (port of lang-core): lexer, statement split, Pratt expressions, builtins, schema, validate, materialize, parse + StreamParser, merge, evaluator, canon. Has a CODEMAP header; § list in [files/oui.py.md](files/oui.py.md). | reply view parsing, validation, streaming parse, canonical form |
 | `server/cluck_reply_checks/aiw.py` | Python port of the avoid-ai-writing detector: unicode tables, JS-regex-to-Python engine (jsre), pattern tables, masks, `lint_view_strings`. Must match vendored patterns.js. Has a CODEMAP header; § list in [files/aiw.py.md](files/aiw.py.md). | view string lint verdict; a regex or pattern-table bug |
