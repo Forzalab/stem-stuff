@@ -77,7 +77,7 @@ const shouldPrefetch = code => !painting && wishLog().length < WISH_AUTO && seen
    (a new deploy = new prompts = a fresh reply), value { text, t }; the last 30 kept, none older than 7 days. A revisit or a reload shows the
    text at once: no new call, no wait lines, no caret. Blocked or full storage = no cache, as before */
 const CK = "stem-cluck", CK_MAX = 30, CK_TTL = 7 * 864e5;
-const ckKey = (code, t) => { const p = t ? (t.c ?? t.a ?? "") : ""; return "v2|" + code + "|" + (window.stemRedo?.has(code) ? window.stemRedo.get().n : "-") + "|" + (S && S.code === code ? S.tries.length : 0) + "|" + (t && Number.isInteger(t.part) ? t.part + ":" : "") + (Array.isArray(p) ? [...p].map(String).sort().join(",") : String(p)) + "|" + (document.querySelector('meta[name="stem-build"]')?.content || "dev"); };
+const ckKey = (code, t, n) => { const p = t ? (t.c ?? t.a ?? "") : ""; return "v2|" + code + "|" + (window.stemRedo?.has(code) ? window.stemRedo.get().n : "-") + "|" + (Number.isInteger(n) ? n : (S && S.code === code ? S.tries.length : 0)) + "|" + (t && Number.isInteger(t.part) ? t.part + ":" : "") + (Array.isArray(p) ? [...p].map(String).sort().join(",") : String(p)) + "|" + (document.querySelector('meta[name="stem-build"]')?.content || "dev"); };
 /* F3 (desync): key = "v2|" code | round ("-" outside a redo round, the value check() sends) | tries used so far | sorted picks | build. The round and the
    tries decided the reply on the server (REVEAL, the pre-try rule), so they are part of the key. Old-shape keys (no "v2|") never match: they die by TTL / the cap.
    A reply the server marked closed / REVEAL yes (response header X-Cluck-Reveal: 1) is never put in: ckOk(r) is true only for an explicit "0" (no header = unknown = not cached) */
@@ -87,11 +87,40 @@ const ckGet = key => ckAll().find(([k]) => k === key)?.[1].text || "";
 function ckPut(key, text) {
   try { localStorage.setItem(CK, JSON.stringify(Object.fromEntries([...ckAll().filter(([k]) => k !== key), [key, { text, t: Date.now() }]].slice(-CK_MAX)))); } catch { /* blocked or full */ }
 }
+/* TQ-12C8AE (Firefox Android re-entry): a finished chat thread is kept in this browser like the box reply (same store class, TTL and cap):
+   key = code | round | build; value = the turns + the spent/free counts, so the ask field's "N left" and the history sent to /chat are the
+   ones from before the reload. Only whole, answered turns are stored (ckcPut runs on a finished /chat success in clSend). */
+const CKC = "stem-cluck-chat";
+const ckcKey = code => "v1|" + code + "|" + (window.stemRedo?.has(code) ? window.stemRedo.get().n : "-") + "|" + (document.querySelector('meta[name="stem-build"]')?.content || "dev");
+const ckcAll = () => { try { const o = JSON.parse(localStorage.getItem(CKC)); return o && typeof o === "object" ? Object.entries(o).filter(([, v]) => v && Array.isArray(v.chat) && Date.now() - v.t < CK_TTL) : []; } catch { return []; } };
+function ckcPut(w) {
+  if (!w || !S || w.code !== S.code || !w.chat.length) return;
+  try { localStorage.setItem(CKC, JSON.stringify(Object.fromEntries([...ckcAll().filter(([k]) => k !== ckcKey(w.code)), [ckcKey(w.code), { chat: w.chat, spent: w.spent || 0, free: w.free || 0, t: Date.now() }]].slice(-CK_MAX)))); } catch { /* blocked or full */ }
+}
+function chatRestore(w) {
+  if (!w || !S || w.code !== S.code || w.chat.length) return;
+  const e = ckcAll().find(([k]) => k === ckcKey(w.code))?.[1];
+  if (!e) return;
+  w.chat = e.chat.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
+  w.spent = e.spent || 0; w.free = e.free || 0;
+}
 function wishFromCache(w) {                                                // a hit: the wish is finished already, shown whole (no fetch, no caret, no typing)
-  const key = S && S.code === w.code ? ckKey(w.code, S.tries.at(-1)) : "", text = key ? ckGet(key) : "";
-  if (!text) return false;
-  Object.assign(w, { key, tr: clTry(S.tries.at(-1)), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 });
-  return true;
+  chatRestore(w);                                                          // TQ-12C8AE: the chat thread survives a reload too, hit or miss on the box text
+  if (!S || S.code !== w.code || !S.tries.length) return false;
+  /* TQ-12C8AE: the reply was stored under the try it explained, at the try count then; on a re-entry the last try may be a later one
+     (a right pick after the miss), so probe every graded try under both keys: its index key (the count when it was the ask) and the
+     legacy current-length key. The try Cluck would explain now (askTry, else the latest wrong) is probed first. */
+  const wrong = [...S.tries].reverse().find(x => x.v === "wrong");
+  const cands = [...new Set([askTry(), wrong, ...[...S.tries].reverse()].filter(Boolean))];
+  for (const t of cands) {
+    for (const key of [...new Set([ckKey(w.code, t, S.tries.indexOf(t) + 1), ckKey(w.code, t)])]) {
+      const text = ckGet(key);
+      if (!text) continue;
+      Object.assign(w, { key, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 });
+      return true;
+    }
+  }
+  return false;
 }
 function wishEl() {
   let el = $("#wish");
@@ -137,7 +166,7 @@ const wishRound = code => (window.stemRedo.has(code) ? { round: window.stemRedo.
 /* telemetry (cluck_ask / cluck_reply): where the student is when Cluck is asked. code = the bank, item = the question; telemetry.js scrubs the text */
 const ckTel = () => ({ code: bank ? bank.code : null, item: S ? S.code : null, tries_left: S ? Math.max(0, maxTries(S.prob) - S.tries.length) : null, after_wrong: !!S && S.tries.some(x => x.v === "wrong") });
 async function wishStart(auto) {
-  const w = wish, t = askTry(), key = ckKey(w.code, t);   // a multi: the part that was missed (the newest try may be a later right part: the drawer's Ask Cluck came after it)
+  const w = wish, t = askTry(), key = ckKey(w.code, t, S.tries.indexOf(t) + 1 || S.tries.length);   // a multi: the part that was missed (the newest try may be a later right part: the drawer's Ask Cluck came after it); the count is the explained try's own index, so a re-entry probes back to it (TQ-12C8AE)
   w.fresh = true;                                         // FIG-DRAW-IN: this reply is being streamed now (a cache hit never sets it: static)
   w.key = key; w.tr = clTry(t);                                                           // the try this text explains (Compare: a later right one needs its own)
   w.started = true; w.ctl = new AbortController();
@@ -960,6 +989,7 @@ function clOpen(tab, from, auto) {                                        // aut
   cl.sheetReset();
   cl.perm = clPerm();
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
+  if (wish && wish.idle) chatRestore(wish);                                 // TQ-12C8AE: a starter-chip turn from before the reload is still the thread (its bubbles render in clHist)
   clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
   const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1; cl.later = null;   // a new open supersedes a still-pending deferred build (clFlushOpen runs the current one)
@@ -1261,8 +1291,20 @@ function clLab(b, st, lab) {                                                // t
   b.append(m, " " + lab.slice(-1));
   requestAnimationFrame(() => m.classList.toggle("cut", m.scrollWidth > m.clientWidth + 1));   // only a clipped line fades
 }
+function clThreadRender() {                                                 // TQ-12C8AE: rebuild a restored chat thread's bubbles into the fresh sheet DOM (once: a non-empty thread is left alone)
+  if (!cl || !wish || !wish.chat.length) return;
+  const th = cl.el.querySelector(".cl-thread"); if (!th || th.firstChild) return;
+  for (const m of wish.chat) {
+    const box = document.createElement("div");
+    if (m.role === "user") { box.className = "msg me"; box.innerHTML = clWho(true) + '<p class="md"></p>'; box.lastChild.textContent = m.content; }
+    else { box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply">${wishHTML(m.content)}</div>`; }
+    th.append(box);
+  }
+  th.querySelectorAll(".wreply").forEach(r => { try { wishFigs(r); } catch { /* a figure that will not draw: its alt text already stands */ } });
+}
 function clHist(land) {                                                     // idempotent: add the first line, fold/open each turn, land on the latest
   if (!cl) return;
+  clThreadRender();
   const pane = cl.el.querySelector("#clTabEP");
   if (wish?.tr && !pane.querySelector(":scope > .cl-st")) pane.querySelector(":scope > .msg")?.before(clStatus(wish.tr));
   const segs = [];
@@ -1392,7 +1434,7 @@ async function clSend(msg, o = {}) {                                      // o.s
     w.chat.pop(); if (o.starter) w.free = 0;                               // not answered: it does not count
     if (err === "limit") { w.out = true; box.remove(); }
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : "Oops, didn't load. Ask again?") + incHTML(inc);
-  } else { w.chat.push({ role: "assistant", content: slotsResolve(text) }); say(speakable(stripFigs(text))); }
+  } else { w.chat.push({ role: "assistant", content: slotsResolve(text) }); ckcPut(w); say(speakable(stripFigs(text))); }   // TQ-12C8AE: the finished turn is kept, so a re-entry shows it, not a regen
   clAsk();
   scrollReply();
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
