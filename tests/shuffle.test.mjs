@@ -364,6 +364,8 @@ test("twinGate: the template's graded miss lets its twins in (only its own); a t
   qShow(st, "PHYS_T1A"); qAnswer(st, "PHYS_T1A", true);
   assert.deepEqual(twinGate(twinCodes, twinOf, st.seen), ["PHYS_T1A", "PHYS_T1B", "PHYS_A1C"], "a right answer opens nothing");
   qShow(st, "PHYS_T1B"); qAnswer(st, "PHYS_T1B", false);
+  assert.deepEqual(twinGate(twinCodes, twinOf, st.seen), ["PHYS_T1A", "PHYS_T1B", "PHYS_A1C"], "TQ-E9D561: its twin is still held on the next slot (no gap yet)");
+  for (let i = 0; i < 3; i++) qShow(st, "PHYS_D" + i);            // GAPS[0] others shown since the miss
   assert.deepEqual(twinGate(twinCodes, twinOf, st.seen), ["PHYS_T1A", "PHYS_T1B", "PHYS_A1B", "PHYS_A1C"]);
   assert.deepEqual(twinGate(twinCodes, () => undefined, {}), twinCodes, "an unknown item plays");
 });
@@ -495,7 +497,9 @@ test("redoPick: family [T, a, b]; a miss on T redoes as a or b, then least recen
   const itemOf = c => items[c], st = qNew("s"), deck = ["T", "a", "b", "X"];
   const show = c => { qShow(st, c); return c; };
   const again = code => ({ code, redeem: true, again: true, why: "miss" });
+  let dn = 0; const advance = n => { for (let i = 0; i < n; i++) qShow(st, "DUMMY" + dn++); };   // other questions shown (slots pass)
   show("T"); qAnswer(st, "T", false);                              // a miss on the template
+  advance(3);                                                      // the redo gap (GAPS[0]) before a real redo can be picked
   let p = redoPick(st, again("T"), deck, itemOf, "T");
   assert.ok(p.code === "a" || p.code === "b", "an unseen twin instead of T: " + p.code);
   assert.equal(p.from, "T", "the twin stands in for T's redo");
@@ -504,6 +508,7 @@ test("redoPick: family [T, a, b]; a miss on T redoes as a or b, then least recen
   assert.ok(["a", "b"].includes(p.code) && p.code !== first, "the other twin: " + p.code);
   let cur = show(p.code);
   for (let i = 0; i < 6; i++) {                                    // all seen: least recently seen, never the same code twice in a row
+    advance(8);                                                    // cur was just shown (wait SKIP): its redo gap must pass first (TQ-E9D561)
     p = redoPick(st, again(cur), deck, itemOf, cur);
     const oldest = ["T", "a", "b"].filter(c => c !== cur).sort((x, y) => st.seen[x].last - st.seen[y].last)[0];
     assert.notEqual(p.code, cur, "never the same code twice");
@@ -512,6 +517,40 @@ test("redoPick: family [T, a, b]; a miss on T redoes as a or b, then least recen
   }
   assert.equal(redoPick(st, { code: "X", redeem: true, again: true }, deck, itemOf, "T").code, "X", "a lone item is served as picked");
   assert.equal(redoPick(st, { code: "T", again: false }, deck, itemOf, null).code, "T", "a fresh pick is left alone");
+});
+test("TQ-E9D561: redoPick serves no twin before the origin's wait is out; the twin comes at the first redo gap", () => {
+  const items = { T: {}, a: { parent_template: "T" }, b: { parent_template: "T" }, X: {} };
+  const itemOf = c => items[c], st = qNew("e9"), deck = ["T", "a", "b", "X"], again = code => ({ code, redeem: true, again: true, why: "miss" });
+  qShow(st, "T"); qAnswer(st, "T", false);                          // miss at slot 1 (wait GAPS[0] = 3)
+  assert.equal(redoPick(st, again("T"), deck, itemOf, "T").code, "T", "slot +1: no twin right behind the wrong question");
+  qShow(st, "D1"); qShow(st, "D2");                                 // 2 others shown
+  assert.equal(redoPick(st, again("T"), deck, itemOf, "D2").code, "T", "still inside the gap");
+  qShow(st, "D3");                                                  // 3 others shown: the gap is out
+  const p = redoPick(st, again("T"), deck, itemOf, "D3");
+  assert.ok(["a", "b"].includes(p.code) && p.from === "T", "at the gap the twin stands in: " + p.code);
+});
+test("TQ-E9D561: in the qPick + twinGate pipeline the twin never comes within GAPS[0] others of the miss", () => {
+  const T = "PHYS_QT0", tw = ["PHYS_QA0", "PHYS_QB0"];
+  const items = { [T]: {}, PHYS_QA0: { parent_template: T }, PHYS_QB0: { parent_template: T } };
+  const fillers = Array.from({ length: 24 }, (_, i) => `PHYS_${"ABCDEFGH"[i % 8]}${i}`);
+  for (const c of fillers) items[c] = {};
+  const pool = [T, ...tw, ...fillers], itemOf = c => items[c];
+  const topicOf = c => (c === T || tw.includes(c)) ? "FAMT" : family(c);
+  for (let s = 0; s < 10; s++) {
+    const st = qNew("e9pipe" + s); let miss = null, twin = null;
+    for (let i = 0; i < 60 && twin == null; i++) {
+      const deck = twinGate(pool, itemOf, st.seen);
+      const p0 = qPick(st, deck, topicOf); if (!p0) break;
+      const p = redoPick(st, p0, deck, itemOf, st.hist.at(-1)?.c || null);
+      qShow(st, p.code); st.hist.push({ c: p.code });
+      const right = !(p.code === T && miss == null);
+      if (p.code === T && miss == null) miss = st.pos;
+      qAnswer(st, p.code, right);
+      if (tw.includes(p.code) && miss != null) twin = st.pos;
+    }
+    assert.ok(miss != null && twin != null, `salt ${s}: template missed and a twin served`);
+    assert.ok(twin - miss - 1 >= GAPS[0], `salt ${s}: twin at ${twin}, miss at ${miss} (${twin - miss - 1} others)`);
+  }
 });
 test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and the redo rule holds on its items", async () => {
   const { screenBank } = await import("../client/pure_logic_modules/codes.mjs");
@@ -525,6 +564,7 @@ test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and t
   assert.equal(by.get("TWN1_T002").twin_topic, "New scenario");
   const st = qNew("u"), deck = [...by.keys()];
   qShow(st, "TWN1_T001"); qAnswer(st, "TWN1_T001", false);
+  for (let i = 0; i < 3; i++) qShow(st, "DUMMY" + i);              // the redo gap (GAPS[0]) passes, as in a real queue
   const p = redoPick(st, { code: "TWN1_T001", redeem: true, again: true }, deck, c => by.get(c), "TWN1_T001");
   assert.equal(p.code, "TWN1_T002");
 });
