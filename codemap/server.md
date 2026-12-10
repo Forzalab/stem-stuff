@@ -20,7 +20,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 
 | path | owns | open when you touch |
 |---|---|---|
-| `server/http_server/serve.py` | The whole server (dispatch() shared with api/index.py): routes, grading + tries (grade, same, slip_hit), modes (sugar/diet), Cluck genie / chat / NOTE streams, proof grading, incidents, FORMAT_PROSE (prose banks: *definition* = **term**). Has a CODEMAP header with 16 anchors; § list in [files/serve.py.md](files/serve.py.md). | any server behaviour: a route, a verdict, a Cluck prompt, an incident code |
+| `server/http_server/serve.py` | The whole server (dispatch() shared with api/index.py): routes, grading + tries (grade, same, slip_hit), modes (sugar/diet), Cluck genie / chat / NOTE streams, proof grading, incidents, FORMAT_PROSE (prose banks: *definition* = **term**). Typed-decision leak decide gate for prose banks, env `CLUCK_LEAK_DECIDE`, off by default (TQ-66D1CA). Has a CODEMAP header with 16 anchors; § list in [files/serve.py.md](files/serve.py.md). | any server behaviour: a route, a verdict, a Cluck prompt, an incident code |
 | `api/index.py` | Vercel entry; imports http_server/serve.py. | Vercel routing |
 | `api/` | Vercel function entry. | Vercel entry |
 | `server/` | Python server and its data (serve, accounts, grading helpers, OpenUI parser). Covers all of server/. | server code, server layout |
@@ -71,7 +71,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 
 
 ## Tests
-- Closest unit: tests/test_serve.py (imports serve.py; routes, grading), tests/test_oui.py, tests/test_views_gate.py, tests/test_livefig.py, tests/test_aiw.py, tests/test_copy_gate.py, tests/test_expr.py, tests/test_slips.py, tests/test_acct.py, tests/test_mini.py, tests/test_proof.py, tests/test_kv_frugal.py, tests/test_vercel.py, tests/test_engine.py.
+- Closest unit: tests/test_serve.py (imports serve.py; routes, grading), tests/test_oui.py, tests/test_views_gate.py, tests/test_livefig.py, tests/test_aiw.py, tests/test_copy_gate.py, tests/test_expr.py, tests/test_slips.py, tests/test_acct.py, tests/test_mini.py, tests/test_proof.py, tests/test_kv_frugal.py, tests/test_vercel.py, tests/test_engine.py, tests/test_leak_decide.py (the `CLUCK_LEAK_DECIDE` typed-decision gate, TQ-66D1CA).
 - Closest PW: tests/expr.pw.mjs, tests/proof.pw.mjs, tests/views-oui.pw.mjs (real serve.py + fake Claude), tests/incident.pw.mjs.
 - Harness/Seam: python unittest imports serve.py directly; LLM calls are faked at the HTTP edge (CLAUDE_BASE / OPENROUTER_BASE -> a local fake server); the bank path is argv[2].
 - NOT COVERED: client fetch path vs server route agreement (tests/INVARIANTS.md I9).
