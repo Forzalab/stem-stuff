@@ -855,16 +855,16 @@ test("J11: one dec line per roll and one out line per fired action at item end; 
   assert.deepEqual([...j.take(false)].map(g => [g.c, g.n_dec, g.n_seen, g.n_pick120]), [["A", 1, 1, 1]]);
   const j2 = session({}, { on: ["S2"], rand: () => 0, lines: { S2: ["x"] }, say: () => true });
   j2.at(0).ev("q_open", { code: "A" }); j2.at(100).tick();
-  assert.deepEqual(j2.state().lines.filter(l => /  dec  /.test(l)), ["+100.0  dec  a=cluck_say via=S2 p=0.7 roll=0 elig=S2"], JSON.stringify(j2.state().lines));
+  assert.deepEqual(j2.state().lines.filter(l => /  dec  /.test(l)), ["+100.0  dec  a=cluck_say via=S2 p=0.7 roll=0 elig=S2 cls=-"], JSON.stringify(j2.state().lines));
   j2.at(130).ev("pick", { choice: "B", verdict: "correct" });
   j2.at(140).ev("q_open", { code: "B" });
   const g = JSON.parse(JSON.stringify(j2.take(false)));
   assert.equal(g.length, 1);
-  assert.ok(g[0].l.some(l => l === "+100.0  dec  a=cluck_say via=S2 p=0.7 roll=0 elig=S2"), JSON.stringify(g[0].l));
+  assert.ok(g[0].l.some(l => l === "+100.0  dec  a=cluck_say via=S2 p=0.7 roll=0 elig=S2 cls=-"), JSON.stringify(g[0].l));
   assert.deepEqual(g[0].l.filter(l => /  out  a=/.test(l)), ["+140.0  out  a=cluck_say seen=1 end=away pick120=1 right=1"], JSON.stringify(g[0].l));
   const r = session({}, { on: ["S2"], rand: () => 0.99, lines: { S2: ["x"] }, say: () => true });
   r.at(0).ev("q_open", { code: "A" }); r.at(100).tick();   // roll 0.99 >= p 0.7: rolls, does not fire
-  assert.deepEqual(r.state().lines.filter(l => /  dec  /.test(l)), ["+100.0  dec  a=cluck_say via=S2 p=0.7 roll=0.99 elig=S2"]);
+  assert.deepEqual(r.state().lines.filter(l => /  dec  /.test(l)), ["+100.0  dec  a=cluck_say via=S2 p=0.7 roll=0.99 elig=S2 cls=-"]);
   r.at(140).ev("q_open", { code: "B" });
   assert.deepEqual(JSON.parse(JSON.stringify(r.take(false)[0].l.filter(l => /  out  a=/.test(l)))), [], "a rolled-but-not-fired decision writes no out line");
   assert.equal(r.take(false).length, 0);
@@ -880,4 +880,89 @@ test("J8: S7 fires only before any try (q.wrong === 0); _ladder logs ladder righ
   j.at(11).ev("_ladder", { ok: false });
   assert.deepEqual(j.state().lines.filter(l => /  ladder  /.test(l)), ["+10.0  ladder  right", "+11.0  ladder  wrong"]);
   assert.deepEqual(j.state().lines.filter(l => /  jev  hold /.test(l)), [], "a ladder answer is not a hold");
+});
+
+/* ---- JEV batch 3b (JB1-JB7): student buckets, cls, shadow rush, first invite, gated banks ---- */
+const JB = load().win.__stemJev;
+test("JB1 bucket (pure): c1 fast+successful+persisting, c2 slow/struggling, c3 lock-then-leave, \"\" under 2 answered / not answering", () => {
+  assert.equal(JB.BARNUM, 1); assert.equal(JB.FIRST_S, 45);
+  assert.deepEqual({ ...JB.CLASSES }, { MIN_ANSWERED: 2, FAST_S: 30, RATE: 0.6, SLOW_S: 30, SLOW_PICKS: 3, SLOW_PICK_S: 60, LEAVE_S: 60 });
+  const b = JB.bucket;
+  assert.equal(b({ answering: true }, [{ gap: 10, ok: true }, { gap: 20, ok: true }, { gap: 15, ok: false }]), "c1", "median 15 < 30, first-try right 2/3");
+  assert.equal(b({ answering: true }, [{ gap: 50, ok: false }, { gap: 60, ok: true }]), "c2", "median 55 > 30");
+  assert.equal(b({ answering: true }, [{ gap: 20, ok: false, slow: 0 }, { gap: 25, ok: false, slow: 0 }, { gap: 70, ok: true, slow: 3 }]), "c2", ">= 3 picks over 60 s even at a fast median");
+  assert.equal(b({ leaveS: 30 }, [{ gap: 10, ok: true }, { gap: 20, ok: true }]), "c3", "left 30 s after a wrong pick");
+  assert.equal(b({ leaveS: 30, leaveCluck: true, answering: true }, [{ gap: 10, ok: true }, { gap: 20, ok: true }]), "c1", "Cluck opened after the wrong: not a leave");
+  assert.equal(b({ answering: true }, [{ gap: 10, ok: true }]), "", "only 1 answered item");
+  assert.equal(b({ answering: false }, [{ gap: 10, ok: true }, { gap: 20, ok: true }]), "", "not still answering");
+  assert.equal(b({ answering: true }, [{ gap: 10, ok: false }, { gap: 20, ok: false }]), "", "fast but never first-try right and not slow: no bucket");
+});
+function jbSession(extra = {}) {
+  const shown = [];
+  const j = session({}, { on: ["S2"], rand: () => 0, barnum: extra.barnum, lines: { S2: ["old-s2"], c1: ["c1-line"], c2: ["c2-line"], c3: ["c3-line"] }, toast: { show: o => shown.push(o) } });
+  j.at(0).ev("q_open", { code: "A" }); j.at(70).ev("pick", { choice: "a", verdict: "correct" });    // recs: gap 70
+  j.at(80).ev("q_open", { code: "B" }); j.at(160).ev("pick", { choice: "a", verdict: "correct" });   // recs: gap 80 -> session median 75 > 30 = c2
+  j.at(170).ev("q_open", { code: "C" }); j.at(270).tick();                                           // S2 depth 2 stall on C
+  return { j, shown };
+}
+test("JB2/JB3: BARNUM 1 c2 session draws the c2 line via the toast (jevOut), the dec line carries cls=c2, take() carries a flat cls", () => {
+  const { j, shown } = jbSession();
+  assert.equal(shown.length, 1, JSON.stringify(shown)); assert.equal(shown[0].text, "c2-line");
+  const dec = j.state().lines.filter(l => /  dec  /.test(l));
+  assert.ok(dec.some(l => /via=S2 .*cls=c2$/.test(l)), JSON.stringify(dec));
+  j.at(280).ev("q_open", { code: "D" });
+  assert.equal(j.take(false).find(g => g.c === "C").cls, "c2");
+});
+test("JB2: BARNUM 0 twin draws the old S2 pool line, never the bucket pool", () => {
+  const { j, shown } = jbSession({ barnum: 0 });
+  assert.equal(shown.length, 1); assert.equal(shown[0].text, "old-s2");
+  assert.ok(j.state().lines.filter(l => /  dec  /.test(l)).some(l => /cls=c2$/.test(l)), "cls still logs the bucket (the pool draw is what BARNUM gates)");
+});
+test("JB5 rush (shadow, log-only): 2nd wrong < 8 s after the 1st logs dec a=none via=rush and shows nothing; a slower 2nd wrong does not", () => {
+  const shown = [], said = [];
+  const j = session({}, { on: [], lines: {}, toast: { show: o => shown.push(o) }, say: (l, s) => { said.push(s); return true; } });
+  j.at(0).ev("q_open", { code: "A" });
+  j.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 1 });
+  j.at(15).ev("pick", { choice: "b", verdict: "wrong", tries_left: 0 });   // 5 s after the first wrong: rush
+  j.at(40).ev("pick", { choice: "c", verdict: "wrong", tries_left: 0 });   // 3rd wrong, and slow: no second rush line
+  const rush = j.state().lines.filter(l => /  dec  a=none via=rush/.test(l));
+  assert.equal(rush.length, 1, JSON.stringify(j.state().lines));
+  assert.deepEqual(shown, []); assert.deepEqual(said, []);
+});
+test("J7 first: quiet first item fires one `first` toast at FIRST_S with 5 s no input, no Q nudge on the item; recent input resets the quiet clock", () => {
+  const mk = () => {
+    const shown = [];
+    const j = session({}, { on: ["S2", "S6", "Q"], rand: () => 0, lines: { S2: ["s2"], Q: ["q-line"], first: ["first-line"] }, toast: { show: o => shown.push(o) } });
+    return { j, shown };
+  };
+  const a = mk();
+  a.j.at(0).ev("q_open", { code: "A" });
+  a.j.at(44).tick(); assert.equal(a.shown.length, 0, "44 s: too early");
+  a.j.at(45).tick(); assert.equal(a.shown.length, 1); assert.equal(a.shown[0].text, "first-line");
+  a.j.at(90).tick(); assert.equal(a.shown.length, 1, "once per item");
+  assert.equal(a.j.state().counts.Q, 0, "the first invite replaced the Q first-item branch");
+  assert.ok(!a.j.state().lines.some(l => /nudge Q/.test(l)), JSON.stringify(a.j.state().lines));
+  assert.ok(a.j.state().lines.some(l => /dec .*via=first .*cls=-$/.test(l)), JSON.stringify(a.j.state().lines));
+  const b = mk();
+  b.j.at(0).ev("q_open", { code: "A" });
+  b.j.at(44).input("keydown");
+  b.j.at(46).tick(); assert.equal(b.shown.length, 0, "input 2 s ago: not quiet yet");
+  b.j.at(50).tick(); assert.equal(b.shown.length, 1); assert.equal(b.shown[0].text, "first-line");
+});
+test("JB6 gated: no help-inviting toast on a gated bank (first invite and S2 alike); the ungated twin shows", () => {
+  const mk = gated => {
+    const shown = [];
+    const j = session({}, { on: ["S2"], rand: () => 0, cluckGated: code => gated && code === "G1", lines: { S2: ["s2-line"], first: ["first-line"] }, toast: { show: o => shown.push(o) } });
+    return { j, shown };
+  };
+  const a = mk(true);
+  a.j.at(0).ev("q_open", { code: "G1" }); a.j.at(50).tick();
+  assert.deepEqual(a.shown, [], "gated first item, 50 s stall: no toast");
+  const b = mk(false);
+  b.j.at(0).ev("q_open", { code: "G1" }); b.j.at(50).tick();
+  assert.equal(b.shown.length, 1, "ungated twin: the first invite shows"); assert.equal(b.shown[0].text, "first-line");
+  const c = mk(true);
+  c.j.at(0).ev("q_open", { code: "OK" }); c.j.at(10).ev("pick", { choice: "a", verdict: "correct" });
+  c.j.at(20).ev("q_open", { code: "G1" }); c.j.at(120).tick();
+  assert.deepEqual(c.shown, [], "gated second item, S2 stall: no toast");
 });
