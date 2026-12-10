@@ -117,6 +117,7 @@
      YouTube learns nothing new): the page sends {"event":"listening"} every 250 ms until the player answers, then asks for onError and
      onStateChange, the same protocol YouTube's www-widgetapi.js speaks, without loading that script (one more script from YouTube, for 3
      messages). Playing = onStateChange 1, or initialDelivery / infoDelivery with playerState 1 (autoplay can start before the subscription);
+     the frame is revealed REVEAL_MS after that report, so YouTube's own start glyph fades unseen (TQ-F9EA74, showVideo below);
      after the first play, onStateChange 3 (buffering) shows the skeleton again until playing. The tiles are YouTube iframes, not <video>
      elements, so there is no canplaythrough; the playing state is the iframe equivalent. Error codes
      (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding off.
@@ -132,13 +133,23 @@
     v.dataset.state = state;
     v.setAttribute("aria-busy", state === "video" ? "false" : "true");
   }
+  /* TQ-F9EA74: YouTube flashes its own pause/play glyph inside the iframe when playback starts (autoplay, or the
+     pauseVideo we send on fold). Revealing the iframe the instant its player reports playing shows 4-6 glyphs at
+     once. Hold the skeleton REVEAL_MS past the playing report — the glyph runs ~500 ms inside the still-hidden
+     frame — then reveal: no glyph in the first seconds. A reload, swap, error or buffering clears a pending reveal. */
+  const REVEAL_MS = 600;
+  function showVideo(s) {
+    if (!v7() || s.gone || s.f.parentElement?.dataset.state === "video") return;
+    clearTimeout(s.reveal);
+    s.reveal = setTimeout(() => { if (!s.gone) setState(s, "video"); }, REVEAL_MS);
+  }
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
     const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, want: true, paused: false };
     T.slots.push(s); slots.push(s);
     f.addEventListener("load", () => {
-      clearInterval(s.t); s.heard = s.gone = s.played = false;
+      clearInterval(s.t); clearTimeout(s.reveal); s.heard = s.gone = s.played = false;
       setState(s, "skeleton");   // a reload (a swap) starts on the skeleton again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
@@ -154,7 +165,7 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; clearTimeout(o.reveal); setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
@@ -169,13 +180,13 @@
       if (!s.want) playing(s, false);
     }
     const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
-    if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; setState(s, "video"); }
+    if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
-      if (m.info === 1) { s.played = true; setState(s, "video"); }                   // playing: this tile's own player is ready
-      else if (m.info === 3 && s.played) setState(s, "skeleton");                    // buffering after first play: back to the skeleton
-      else if ((m.info === 0 || m.info === 2) && s.played) setState(s, "video");     // ended / paused: the loaded frame, not a skeleton
+      if (m.info === 1) { s.played = true; showVideo(s); }                   // playing: reveal after the start glyph (..TQ-F9EA74)
+      else if (m.info === 3 && s.played) { clearTimeout(s.reveal); setState(s, "skeleton"); }                    // buffering after first play: back to the skeleton
+      else if ((m.info === 0 || m.info === 2) && s.played) { clearTimeout(s.reveal); setState(s, "video"); }     // ended / paused: the loaded frame, not a skeleton
     }
-    if (m.event === "onError") { setState(s, "skeleton"); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
+    if (m.event === "onError") { clearTimeout(s.reveal); setState(s, "skeleton"); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
   /* every live player plays only while the dock shows; the dock folded (or NOROT / parked) pauses all of them. */
   const shouldPlay = () => on && !(el && el.classList.contains("docked") && stashed) && !NOROT.matches;

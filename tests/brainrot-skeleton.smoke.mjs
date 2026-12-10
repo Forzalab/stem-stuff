@@ -131,8 +131,10 @@ try {
   await step("after each tile's own player plays: every tile is the video, the skeleton is gone, and the XOR holds on every tile", async () => {
     const { c, page, playing } = await open(cats);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "all skeleton before play");
+    const t0 = Date.now();
     await play(page);
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
+    assert.ok(Date.now() - t0 >= 500, "the reveal waits out YouTube's start glyph, ~600ms, not instant (TQ-F9EA74): " + (Date.now() - t0) + "ms");
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still exactly the 8 players: the wrap adds no copies (option 1)");
     const st = await tiles(page);
