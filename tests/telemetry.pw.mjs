@@ -18,7 +18,7 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); }
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 400)); }
 }
-const exe = (() => { try { return require("node:fs").readdirSync("/opt/pw-browsers").filter(d => d.startsWith("chromium-")).map(d => `/opt/pw-browsers/${d}/chrome-linux/chrome`)[0]; } catch { return undefined; } })();
+const exe = (() => { try { const fs = require("node:fs"), d = fs.readdirSync("/opt/pw-browsers").filter(x => x.startsWith("chromium-"))[0]; return [`/opt/pw-browsers/${d}/chrome-linux/chrome`, `/opt/pw-browsers/${d}/chrome-linux64/chrome`].find(p => fs.existsSync(p)); } catch { return undefined; } })();
 const browser = await launchBrowser(pw, exe ? { jev: true, executablePath: exe } : { jev: true });
 const HOSTS = /posthog\.com|clarity\.ms/;
 const STUB = `window.posthog = { init(k, o) { window.__ph = { key: k, opts: o, ev: [] }; this.__loaded = true; o.loaded && o.loaded(this); },
@@ -170,7 +170,7 @@ for (const [mode, cookies] of [["sugar", []], ["diet", [{ name: "stem-mode", val
   });
 }
 
-await step("footer: a real 'privacy' link to privacy.html; the page has 8 plain lines", async () => {
+await step("footer: a real 'privacy' link to privacy.html; the page has 9 plain lines", async () => {
   const { ctx, page } = await open({});
   const a = await page.$("a#privacy");
   assert.ok(a, "no #privacy link");
@@ -178,7 +178,7 @@ await step("footer: a real 'privacy' link to privacy.html; the page has 8 plain 
   assert.ok(await a.isVisible(), "link hidden on the start page");
   await a.click();
   await page.waitForURL(/privacy\.html$/);
-  assert.equal((await page.$$("main > p")).length, 8);
+  assert.equal((await page.$$("main > p")).length, 9);
   assert.match(await page.textContent("main"), /never sell your data/, "pledge listed (Tony, Nov 5)");
   for (const [re, what] of [[/you see an error code/, "error codes"], [/short log of its last steps/, "on-device flight log"], [/our server still notes the error code/, "server error lines under DNT"], [/The duck:/, "the duck"]])
     assert.match(await page.textContent("main"), re, "privacy lists " + what);   // a merge once dropped these: the page must stay true
