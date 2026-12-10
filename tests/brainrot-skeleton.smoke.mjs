@@ -137,6 +137,7 @@ try {
     assert.ok(Date.now() - t0 >= 500, "the reveal waits out YouTube's start glyph, ~600ms, not instant (TQ-F9EA74): " + (Date.now() - t0) + "ms");
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still exactly the 8 players: the wrap adds no copies (option 1)");
+    assert.equal(await page.$$eval("#rot .vid .now", es => es.length), 0, "background videos carry no Playing chip (TQ-A44A24)");
     const st = await tiles(page);
     for (const [i, t] of st.entries()) {
       assert.equal(t.state, "video", `tile ${i} is video`);

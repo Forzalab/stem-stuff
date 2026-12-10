@@ -211,10 +211,10 @@
   /* shown by default, muted, playing; only you fold it (Tony, Oct 6: "must mute autoplay and shown by default, u can hide later").
      Gone: the fold while Cluck's sheet is open (Oct 5) and the fold under reduced motion, which made "Show" a dead click */
   const width = () => (desk() && !v7() ? 320 : 176);   // v7: the corner is two 84px 9:16 players + 8 gap, whatever the screen
-  /* one tile: its card, the shared auto-skeleton block, the Playing chip and its iframe. PR-E, v7 only: the 8 tiles are the only players,
+  /* one tile: its card, the shared auto-skeleton block and its iframe (no "Playing" chip: these are background videos, TQ-A44A24). PR-E, v7 only: the 8 tiles are the only players,
      ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
      playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
-  const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}<span class="now" aria-hidden="true"><span class="eq"><b></b><b></b><b></b></span>Playing</span>`;
+  const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}`;
   const vidHTML = ([id, t, short], i) => { const live = v7(), lazy = !live && i > 2;
     return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {

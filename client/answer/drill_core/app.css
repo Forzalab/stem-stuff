@@ -1007,8 +1007,7 @@ html.side .rot-hd .xb-label { margin-bottom: 0; }                          /* th
 .rot .ctl button:focus-visible, .rot .rtab:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .rot.snap, .rot .ctl { transition: none; } }
 /* BRAINROT-B (Tony Nov 14, variant B "bento", ui-v7 ONLY; flag off = every rule above, untouched). Zero borders (the focus ring only), no circles, radii 16 / 12 / 8,
-   gaps 4 8 12 16 24 32, boxes on multiples of 4. .now (the "Playing" chip) shows on the large docked player only. */
-.rot .now { display: none; }
+   gaps 4 8 12 16 24 32, boxes on multiples of 4. */
 /* floating corner (phone + a window too narrow to dock): two 9:16 players side by side, – / ✕ ABOVE them, never on the picture. Always shown (a bare 44px row, no hover dance) */
 html.ui-v7 .rot:not(.docked):not(.stashed) .duo { grid-template-columns: repeat(2, 84px); gap: var(--s2); }
 html.ui-v7 .rot:not(.docked):not(.stashed) .ctl { position: static; grid-column: 1 / -1; grid-row: 1; justify-self: end; opacity: 1; pointer-events: auto; transition: none; gap: var(--s2); }
@@ -1048,15 +1047,10 @@ html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, mi
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
 html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
-/* cover-crop: a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 136% of the tile's height, centred; the title strip and logo fall outside. */
-html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -164.92%; top: -18%; width: 429.83%; height: 136%; }
-html.ui-v7 .rot.docked .vid.short iframe { left: -18%; top: -18%; width: 136%; height: 136%; }
+/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 150% of the tile's height, centred — top -25% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; the old 136% / -18% left the strip's lower half showing. Widths scale with the height so the player keeps its aspect (1.5 x (16/9)^2 = 474.07% for a landscape video in a 9:16 tile). */
+html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -187.03%; top: -25%; width: 474.07%; height: 150%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: -25%; top: -25%; width: 150%; height: 150%; }
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-html.ui-v7 .rot.docked .vid.hero[data-state="video"] .now { position: absolute; z-index: 1; right: var(--s3); top: var(--s3); display: flex; align-items: center; gap: var(--s1); height: 24px; padding: 0 var(--s2); border-radius: 8px; background: color-mix(in srgb, var(--scrim) 55%, transparent); color: var(--ink); font-size: var(--fs--1); font-weight: 600; line-height: var(--lh--1); pointer-events: none; }
-html.ui-v7 .rot .now .eq { display: flex; align-items: flex-end; gap: var(--s1); height: 16px; margin-right: var(--s1); }
-html.ui-v7 .rot .now b { display: block; width: 4px; height: 8px; border-radius: 2px; background: var(--ink); }
-html.ui-v7 .rot .now b + b { height: 4px; }
-html.ui-v7 .rot .now b + b + b { height: 12px; }
 html.ui-v7 .rot.docked .rot-hd { margin-bottom: var(--s3); }
 html.ui-v7 .rot.docked.stashed .rot-hd { margin-bottom: 0; }
 html.ui-v7 .rot.docked .rot-link { text-decoration: none; }   /* no underline: muted text, ink on hover, the focus ring */
