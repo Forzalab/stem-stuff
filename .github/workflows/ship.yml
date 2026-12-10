@@ -245,12 +245,14 @@ jobs:
             preview-shots.log
           if-no-files-found: warn
       # pr-green + live: the PUBLIC domain must now serve this commit (ship.sh smoked the deployment URL). A rollback (`vercel rollback`) turns
-      # auto-assign off, so a later deploy may not be live: promote it once. Still red = smoke_red -> the smoke-rollback job puts the LKG back.
+      # auto-assign off, so a later deploy may not be live: promote it once. Two PRs can merge < 60 s apart, so a newer main descendant of
+      # $SHA is also a pass (--repo asks GitHub's compare; live deploys main only). Still red = smoke_red -> smoke-rollback puts the LKG back.
       - name: prod smoke
         id: post
         if: always() && inputs.mode == 'live' && vars.SHIP_MODE == 'pr-green' && steps.sh.conclusion != 'skipped'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.sha.outputs.sha }}
           SH_OUTCOME: ${{ steps.sh.outcome }}
         run: |
@@ -259,15 +261,16 @@ jobs:
             grep -q 'SMOKE RED' ship.log && echo "smoke_red=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          node tools/operations/prod-smoke.mjs https://stem-stuff.vercel.app --expect-sha "$SHA" && exit 0
+          node tools/operations/prod-smoke.mjs https://stem-stuff.vercel.app --expect-sha "$SHA" --repo "$GITHUB_REPOSITORY" && exit 0
           URL="$(grep -oE 'live (ready|building[^:]*): https://[a-z0-9.-]+\.vercel\.app' ship.log | grep -oE 'https://.*' | tail -1)"
           if [ -n "$URL" ]; then
             echo "prod does not serve $SHA yet: promoting $URL (auto-assign may be off after a rollback)"
             npx -y vercel@latest promote "$URL" --scope forzalabs-projects --token "$VERCEL_TOKEN" --yes
-            node tools/operations/prod-smoke.mjs https://stem-stuff.vercel.app --expect-sha "$SHA" && exit 0
+            node tools/operations/prod-smoke.mjs https://stem-stuff.vercel.app --expect-sha "$SHA" --repo "$GITHUB_REPOSITORY" && exit 0
           fi
           echo "smoke_red=true" >> "$GITHUB_OUTPUT"
   # P5: a red smoke on a live ship -> roll back to the last-known-good. Dispatches ship.yml mode=rollback (queues in the `ship` group behind this run).
+  # bad=$SHA: if live already moved past the red sha (a newer PR merged while this shipped), the rollback plan skips instead of undoing it.
   smoke-rollback:
     needs: ship
     if: always() && needs.ship.outputs.smoke_red == 'true' && vars.SHIP_MODE == 'pr-green'
@@ -277,7 +280,7 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ship.yml --repo "$GITHUB_REPOSITORY" --ref main -f mode=rollback   # target = the lkg tag, resolved by the rollback job
+        run: gh workflow run ship.yml --repo "$GITHUB_REPOSITORY" --ref main -f mode=rollback -f bad="${{ needs.ship.outputs.sha }}"   # target = the lkg tag, resolved by the rollback job
   # P5: the last-known-good moves to a commit that was live AND has a full green. This is the ship half (tests.yml `lkg` is the other half).
   lkg-after-ship:
     needs: ship
@@ -330,7 +333,7 @@ jobs:
               exit 0
             fi
           fi
-          node tools/operations/ci-ship.mjs rollback-plan --lkg "$TARGET" --deploys deploys.json
+          node tools/operations/ci-ship.mjs rollback-plan --lkg "$TARGET" --bad "$BAD" --deploys deploys.json
       - name: dry run
         if: inputs.dry_run
         run: |
