@@ -526,7 +526,7 @@ export async function scour(ctx) {
       for (const [n, chunk] of chunks.entries()) {
         const cfiles = [...chunk.matchAll(/^diff --git a\/(\S+) b\//gm)].map(m => m[1]);
         const r = await scourChunk({ chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }) });
-        log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
+        log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
         raw.push(...r.items);
       }
     } catch (e) { unavailable = String(e.message || e); }
