@@ -1047,9 +1047,9 @@ html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, mi
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
 html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
-/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 150% of the tile's height, centred — top -25% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; the old 136% / -18% left the strip's lower half showing. Widths scale with the height so the player keeps its aspect (1.5 x (16/9)^2 = 474.07% for a landscape video in a 9:16 tile). */
-html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -187.03%; top: -25%; width: 474.07%; height: 150%; }
-html.ui-v7 .rot.docked .vid.short iframe { left: -25%; top: -25%; width: 150%; height: 150%; }
+/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 170% of the tile's height, centred — top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
+html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -218.64%; top: -35%; width: 537.28%; height: 170%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: -35%; top: -35%; width: 170%; height: 170%; }
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 html.ui-v7 .rot.docked .rot-hd { margin-bottom: var(--s3); }
 html.ui-v7 .rot.docked.stashed .rot-hd { margin-bottom: 0; }
