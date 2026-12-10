@@ -183,7 +183,9 @@ await step("(e) after No thanks the next fire needs >= 120 s", async () => {
   await wrong(page, "b"); await up(page); await noThanks(page);
   await skew(page, 70); await go(page, "CALC1_LHP2"); await wrong(page, "b"); await wrong(page, "c");   // 70 s: past 60, short of 120
   assert.ok(await gone(page));
-  await skew(page, 60); await go(page, "CALC1_LHP4"); await wrong(page, "b");                          // 130 s since the show
+  await skew(page, 60); await go(page, "CALC1_LHP4");
+  await page.evaluate(() => { const x = document.querySelector(".stoast.on .stoast-x"); if (x) x.click(); });   // the LHP2 nudge toast (real 15 s seat; the skew clock cannot expire it) still holds the duck seat: dismiss it or the arbiter holds the modal reason=duck
+  await wrong(page, "b");                          // 130 s since the show
   await up(page);
   await page.context().close();
 });
@@ -269,6 +271,34 @@ await step("a 2-choice mc (one try) -> held reason=mode, never shown", async () 
   const page = await open(VPS.phone, "CALC1_LHP3");
   await wrong(page, "b");
   assert.ok(await gone(page)); assert.ok((await lines(page)).some(l => /held reason=mode/.test(l)));
+  await page.context().close();
+});
+/* J1: the help panel must never be blank. Past the 2-question prefetch (PREFETCH_Q) a wrong answer's wish is
+   NOT started in the background, so opening the sheet alone (stemClOpen) shows nothing: "Open help panel" must
+   press the entry chip (today: #wish .wchip, or the v7 #cluckBtn), whose click starts the reply. The /explain
+   text comes from serve.py with the stub LLM above (OPENROUTER_BASE). */
+await step("(J1) 2 wrong picks -> modal -> Open help panel -> sheet body has text within 8 s (no prefetch started)", async () => {
+  const page = await open(VPS.phone, "CALC1_LHP4");                          // seen #1 (no pick)
+  await go(page, "CALC1_LHP3"); await wrong(page, "b");                      // priming wrong, seen #2 = HA history
+  await go(page, "CALC1_LHP1");                                              // 3rd distinct code: no background reply for this one
+  await wrong(page, "b"); await up(page);                                    // HA across items -> modal via s6
+  await page.click(`${DLG} button:has-text("Open help panel")`);
+  await page.waitForFunction(() => { const e = document.querySelector("#cluck .wtext"); return !!(e && e.textContent.trim()); }, null, { timeout: 8000 });
+  assert.ok(!(await shown(page))); assert.equal(await key(page), null);
+  await page.context().close();
+});
+await step("(J1) no chip in the DOM -> no modal, jev log has reason=nohelp", async () => {
+  const page = await open(VPS.phone, "CALC1_LHP4");
+  await go(page, "CALC1_LHP3"); await wrong(page, "b");
+  await go(page, "CALC1_LHP1");
+  await page.evaluate(() => {                                                // keep every entry chip out of the DOM (repaints included)
+    const kill = () => document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluckBtn").forEach(e => e.remove());
+    kill(); new MutationObserver(kill).observe(document.documentElement, { subtree: true, childList: true });
+  });
+  await wrong(page, "b");                                                    // the modal trigger fires; helpShow polls 3 s for a chip
+  await page.waitForFunction(() => (window.stemJev()?.lines || []).some(l => /held reason=nohelp/.test(l)), null, { timeout: 8000 });
+  assert.ok(!(await shown(page)), "no modal without a chip to start a reply"); assert.equal(await key(page), null);
+  assert.ok((await lines(page)).some(l => /held reason=nohelp/.test(l)), (await lines(page)).join("|"));
   await page.context().close();
 });
 await browser.close(); srv.kill(); stub.close();
