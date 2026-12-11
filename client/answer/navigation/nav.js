@@ -29,7 +29,7 @@
    The front door (DESIGN-v3 §1, Tony #2-#4): the front bank is the one "/" opens (serve.py's "last" for a new browser); serve.py FRONT
    is the one source, its payload says "front": the bar title (window.stemBank.front). Its bar says only that title, and Next plays the
    noob ramp (shuffle.mjs ramp) until "Shuffle" (the queue above). */
-import { listTree, glue, family, twinGate, redoPick, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON, NEAR } from "../../pure_logic_modules/shuffle.mjs";
+import { listTree, glue, family, twinGate, redoPick, twinPaid, qNew, qPick, qShow, qAnswer, qMigrate, qLoad, qSave, deadOpen, deadLead, ramp, rampAnswer, familyOf, skipAhead, mockList, familiesMet, mockNew, mockNext, mockAnswer, mockOn, mockNight, MOCK_NIGHTS_ON, NEAR } from "../../pure_logic_modules/shuffle.mjs";
 import { isBankId, bareBank } from "../../pure_logic_modules/codes.mjs";
 import { cardTitle } from "../../pure_logic_modules/titles.mjs";
 // == §bank-link ==
@@ -487,7 +487,7 @@ function init() {
     if (!fresh && h && h.c === code) return;                         // a reload, Prev / Next through history: the same showing
     const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
     pending = null;
-    if (e.from && st.seen[e.from]) st.seen[e.from].owe = false;     // a twin stood in for this owed redo (shuffle.mjs redoPick): the debt is paid
+    if (e.from) twinPaid(st, e.from);                              // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, the original rests FAR (TQ-2FDA67)
     qShow(st, code);
     if (st.then === code) st.then = null;
     st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);

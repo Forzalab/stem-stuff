@@ -40,7 +40,7 @@ html.ui-v7 .choices.bento .opt[data-brk] .txt { overflow-wrap: anywhere; }
 html.ui-v7 .choices.bento .opt[data-k="s"] .txt, html.ui-v7 .mc-probe .opt[data-k="s"] .txt { font-size: var(--fs-1); line-height: var(--lh-1); font-weight: var(--w-em); letter-spacing: -.01em; }
 html.ui-v7 .choices.bento .opt[data-k="p"] .txt, html.ui-v7 .mc-probe .opt[data-k="p"] .txt { font-size: var(--fs-2); line-height: var(--lh-2); }
 html.ui-v7 .choices.bento .opt .txt > p, html.ui-v7 .mc-probe .opt .txt > p { margin: 0; }
-html.ui-v7 .choices.bento .opt .txt .katex { font-size: calc(1em * var(--mz, 1)); }   /* --mz: LONG-MATH shrink (bento.js mathFit, floor .7) */
+html.ui-v7 .choices.bento .opt .txt .katex { font-size: calc(1.25em * var(--mz, 1)); }   /* TQ-83AE6C: LaTeX one Major Third step above the tile words (--fs-0 16 -> step 1, 20px); --mz: LONG-MATH shrink (bento.js mathFit, floor .7) still scales from this size */
 /* MC-CODE-XHEIGHT: monospace code in an option tile drew ~29% taller than 16px KaTeX beside it (x-height 9 vs 7). Pin the x-height to 7/16 of the tile text; keep the code family. */
 html.ui-v7 .choices .ch code { font-size-adjust: 0.4375; }
 @supports not (font-size-adjust: 1) {
@@ -55,7 +55,7 @@ html.ui-v7 .choices.bento .opt[data-x] .txt::after { content: ""; display: inlin
 html.ui-v7 .choices.bento .opt .txt .kx-scroll { max-width: none; overflow: visible; }
 html.ui-v7 .mc-probe { position: absolute; left: -9999px; top: 0; visibility: hidden; contain: layout; display: grid; justify-items: start; }
 html.ui-v7 .mc-probe .opt { display: block; box-sizing: content-box; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
-html.ui-v7 .mc-probe .katex { font-size: 1em; }
+html.ui-v7 .mc-probe .katex { font-size: 1.25em; }   /* TQ-83AE6C: the probe measures KaTeX at its rendered size (1.25em of the tile words), so column fits use the real width */
 /* pick-all (Tony, BENTO-CHECK-TR): letter = top-left at the MC inset (14/12), the square check = top-right at the same 14px side inset (check 20px, top 10 = centred on the letter's line).
    The words keep a symmetric 36px reserve so they stay centred and clear of both corners. */
 html.ui-v7 .choices.bento.all .ch > .opt.opt { padding-left: 36px; padding-right: 36px; }

@@ -371,6 +371,20 @@ class Gate(unittest.TestCase):
                 self.assertNotIn("deploying", r.stdout)
                 self.assertFalse(self.deployed())
 
+    def test_a_slips_only_bank_stops_before_vercel(self):
+        # E-CI-05: form "12+0" passes the schema and bankcheck but fails slips.py --strict (the sign
+        # slip of +0 equals the answer: SAME), so only the slips gate stops it. Must-not-catch:
+        # test_a_clean_set_deploys (the same BANK_GOOD alone) still deploys.
+        self.bank("bad", "BANK_GOOD")
+        self.bank("bad", "BANK_SAME", form="12+0")
+        r = self.ship("bad")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("SAME", r.stderr)
+        self.assertIn("slips.py --strict failed", r.stderr)
+        self.assertIn("nothing deployed", r.stderr)
+        self.assertNotIn("deploying", r.stdout)
+        self.assertFalse(self.deployed())
+
     def test_no_ajv_fails_closed(self):
         os.remove(os.path.join(self.root, "tests", "node_modules"))
         self.bank("ok", "BANK_GOOD")

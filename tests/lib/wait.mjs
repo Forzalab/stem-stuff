@@ -61,6 +61,9 @@ export async function onEvent(page, name, { timeout = 8000 } = {}) {
    `sel` may be a selector list: every box must hold still (an assert comparing two boxes races either one moving). */
 export async function rectStable(page, sel, { frames = 15, timeout = 8000 } = {}) {
   const sels = Array.isArray(sel) ? sel : [sel];
+  /* fresh count per call (E-TEST-07, as still() in easy.pw.mjs): a stale __rs from the last call on the same
+     selector already had n >= frames, so a moved-and-returned box resolved on the first poll of this call */
+  await page.evaluate(() => { window.__rs = null; });
   await page.waitForFunction(([ss, n]) => {
     const rs = ss.map(s => document.querySelector(s)?.getBoundingClientRect());
     if (rs.some(r => !r)) return false;

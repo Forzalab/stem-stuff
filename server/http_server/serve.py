@@ -2717,6 +2717,7 @@ def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, sto
         pre = no_attempt(answer)                                  # before the first try: open, whatever the server's tries say (cluck_begin pre)
         v4 = dict(turns=[{"role": "user", "content": v4_user(p, answer, WISH_QUERY, turn[1], xyz, solved, locked=locked)}], reveal=turn[1], closed=not pre and turn_closed((sid, p["code"])),
                   free=pre, facts=leak_facts(p, () if pre else pick_done(p, units_done(p, sid, store=store), answer)),
+                  leak_decide=None if turn[1] else _leak_decide(p, key),
                   code=p["code"], arm=cluck_arm(_base_sid(sid)), bank=bank_block(p), fig=fig_ctx(p, answer, reveal=turn[1]), imgs=fig_images(p))
     on("write", "start")
     st = _cluck_stream([{"role": "system", "content": system_for(CLUCK_GENIE, p)}, {"role": "user", "content": explain_prompt(p, answer) + note_block(n)}], key, 450,
@@ -3470,6 +3471,104 @@ class LeakGuard:
         return last
 
 
+# TQ-66D1CA (Tony: "for gate, yagni fix: throw all onto ow decide as cluck gate"): the non-STEM (prose-bank) leak gate is a typed
+# decision call, not a longer string filter. A prose reply can leak by paraphrasing the right option in its own words — no letter, no
+# number, nothing for LeakGuard / pick_line to see. So on a prose bank with REVEAL no, v4_visible holds the whole visible reply and
+# asks one decision model (the Jev slug, tools/benchmarks/jev-model.mjs's default; CLUCK_LEAK_MODEL overrides) one typed question:
+# does this reply reveal the private answer? A leak verdict replaces the reply with CLUCK_NUDGE. Fail closed: a timeout, an error or
+# an unreadable verdict is a leak. CLUCK_LEAK_DECIDE=0 (the default, the subject pass's precedent: the typed-decision payload shape
+# still needs one live check, bench_seen.mjs) turns it off and the string guard alone runs; a prose bank with no key also runs the
+# string guard alone. The reply text is never logged (the event names only the error type).
+def _jev_model():
+    """the Jev slug's one home is tools/benchmarks/jev-model.mjs (tests/jev-model.test.mjs pins it there): read its default from that file.
+    CLUCK_LEAK_MODEL (or JEV_MODEL) wins when set — on Vercel, where tools/ is not shipped, set CLUCK_LEAK_MODEL."""
+    if os.environ.get("CLUCK_LEAK_MODEL"):
+        return os.environ["CLUCK_LEAK_MODEL"]
+    if os.environ.get("JEV_MODEL"):
+        return os.environ["JEV_MODEL"]
+    try:
+        with open(os.path.join(ROOT, "tools/benchmarks/jev-model.mjs"), encoding="utf-8") as f:
+            m = re.search(r'"([^"]+)"', f.read())
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    return ""
+
+
+LEAK_DECIDE_MODEL = _jev_model()   # Jev / MSD-1 (empty when unreadable: the call then fails and decide_leak fails closed)
+LEAK_DECIDE_S = 6        # the decision call's timeout, like SUBJECT_S
+LEAK_DECIDE_HOW = ("You check ONE tutor reply. PRIVATE ANSWER names the right answer, which the student must not be told yet. "
+                   "Say leak=true when the reply reveals it, names it, or points to it in any words — including a paraphrase, a "
+                   "definition of it, or a description close enough to pick it out. Talking about the topic, the question, or a "
+                   "wrong option is not a leak.")
+
+
+def leak_decide_on():
+    return os.environ.get("CLUCK_LEAK_DECIDE", "0").strip().lower() in ("1", "on", "true", "yes")   # off by default (above)
+
+
+def leak_answers(p):
+    """the private answer texts a prose reply may not reveal (the right options' words; a typed answer itself), plain as authored"""
+    if p.get("type") == "mc":
+        return [str(c.get("md", "")).strip() for c in p.get("choices", []) if c.get("id") in rights(p) and str(c.get("md", "")).strip()]
+    if p.get("type") == "multi":
+        return [a for u in p.get("parts") or [] for a in leak_answers(u)]
+    return [str(p["answer"]).strip()] if str(p.get("answer", "")).strip() else []
+
+
+def leak_decide_state(text, answers):
+    return LEAK_DECIDE_HOW + "\n\nPRIVATE ANSWER: " + "; ".join(answers) + "\n\nREPLY:\n" + text
+
+
+def _leak_verdict(got):
+    """a decision answer -> bool (True = leak); anything unreadable raises (the caller fails closed)"""
+    if isinstance(got, bool):
+        return got
+    if isinstance(got, dict):
+        for k in ("leak", "answers", "questions", "content", "message"):
+            if k in got:
+                return _leak_verdict(got[k])
+        ch = got.get("choices") or []
+        if ch:
+            return _leak_verdict(ch[0])
+    elif isinstance(got, str):
+        s = got.strip()
+        if s[:1] in "{[":
+            return _leak_verdict(json.loads(s))
+        s = s.lower().strip(".! ")
+        if s in ("true", "leak", "yes", "1"):
+            return True
+        if s in ("false", "ok", "clean", "no", "0"):
+            return False
+    raise ValueError("unreadable leak verdict")
+
+
+def _leak_decide_or(state, key):
+    """the production call: one typed decision (bench_seen.mjs's jevShadow body: state + questions) on OpenRouter, ZDR only"""
+    payload = {"model": LEAK_DECIDE_MODEL, "provider": {"zdr": True, "data_collection": "deny"}, "state": state, "questions": {"leak": None}}
+    with _or_post(payload, key, LEAK_DECIDE_S) as r:
+        return _leak_verdict(json.load(r))
+
+
+def decide_leak(text, answers, call=None, key=""):
+    """True when the decision call says this reply leaks a private answer. Fail closed: any error, timeout or unreadable verdict is a leak.
+    call(state) -> verdict is the seam tests/proofs stub; the default is _leak_decide_or."""
+    try:
+        return _leak_verdict((call or (lambda s: _leak_decide_or(s, key)))(leak_decide_state(text, answers)))
+    except Exception as e:  # noqa: BLE001
+        log(f"cluck leak_decide: {type(e).__name__} (fail closed)")
+        return True
+
+
+def _leak_decide(p, key):
+    """the decision gate for one turn (a text -> bool callable), or None: a prose (non-STEM) bank, the env on, a key to call with, an answer to hide"""
+    if not key or not leak_decide_on() or not prose_bank(p):
+        return None
+    answers = leak_answers(p)
+    return (lambda text: decide_leak(text, answers, key=key)) if answers else None
+
+
 # Prompt-leak guard (W92; Tony, Oct 26: "From the KEY: y_H = −r cos 53°" reached a student). The prompts' own words (the KEY as a word or
 # as a source, the block labels, the NOTE's fields, the lamp's lines, the letter's lore) never reach a student, on any arm or path: _relay
 # runs every Cluck reply through PromptGuard. Lower-case "key" as a plain word stays ("Key formulas", "the key idea"); the labels are matched
@@ -3731,11 +3830,24 @@ def fig_reask(system, user_text, fig, why, code="-"):
     return m.group(0) if m else ""
 
 
-def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=True, free=False):
+def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=True, free=False, decide=None):
     """the model's text chunks -> what the student may see: the <XYZ> notes stripped, a code fence through livefig.Fence (fig = the question's
     livefig Ctx: a valid figure the model draws still shows; None strips every fence; the Claude arm asks for one: V4_FIG_FIXED + v4_fig_howto), the
     first visible line held until it ends (lamp_cut), then, with REVEAL no, the leak guard (on a trip: the rest dropped, the stream drained so
-    the spend is counted, CLUCK_NUDGE sent). Nothing is yielded for a reply that is only notes or blanks (the caller then treats it as empty)."""
+    the spend is counted, CLUCK_NUDGE sent). Nothing is yielded for a reply that is only notes or blanks (the caller then treats it as empty).
+    decide (TQ-66D1CA, prose banks, REVEAL no only): the whole visible reply is held and one typed decision call judges it; a leak
+    (or a failed/timed-out call, decide_leak fails closed) replaces the reply with CLUCK_NUDGE."""
+    if decide is not None and not reveal:
+        whole = "".join(v4_visible(chunks, reveal, facts, code, fig, reask, closed, free))
+        if not whole.strip():
+            return
+        if decide(whole):
+            LEAK_GUARD["n"] += 1
+            log(f"cluck leak_decide {code}: replaced total={LEAK_GUARD['n']}")   # no text
+            yield CLUCK_NUDGE
+        else:
+            yield whole
+        return
     # the re-ask (once) fills the FIRST dropped fence's place (W340 vf-physics-b: appended at the end, "Forces on the block:" sat over a
     # gap). From that slot on the words are held until the reply ends or the model opens another fence (then they go on and the slot
     # moves to that fence: its own figure may still win, no re-ask); at the end the re-asked figure goes into the slot, the words after it.
@@ -4183,7 +4295,7 @@ def v4_stream(v4, key, out=None):
                 first = v4["turns"][0]["content"]
                 reask = lambda why: fig_reask(_v4_claude_system(v4),   # noqa: E731
                                               first[0] if isinstance(first, (list, tuple)) else str(first), v4["fig"], why, v4["code"])
-            for t in v4_visible(chunks, v4["reveal"], v4["facts"], v4["code"], v4.get("fig"), reask, v4.get("closed", True), v4.get("free", False)):
+            for t in v4_visible(chunks, v4["reveal"], v4["facts"], v4["code"], v4.get("fig"), reask, v4.get("closed", True), v4.get("free", False), v4.get("leak_decide")):
                 sent = True
                 yield t
             if sent:
@@ -4358,7 +4470,7 @@ def _cluck_stream(messages, key, max_tokens, fig=None, edit=False, v4=None, out=
                 incident("cluck", "upstream", provider="claude", model=CLAUDE_MODEL, status=getattr(e, "code", None), err=e, phase="stream" if said else "headers")
     if v4 is not None and PROMPT_V4 is not None:   # both v4 arms gave up: the old chain answers with the v4 messages (never the answer) and the LeakGuard
         for t in v4_visible(_or_stream(_v4_messages(v4), key, max_tokens, out), v4["reveal"], v4["facts"], v4["code"], None, None,
-                            v4.get("closed", True), v4.get("free", False)):
+                            v4.get("closed", True), v4.get("free", False), v4.get("leak_decide")):
             yield t
         return
     gate = views_gate.Fence(None)
@@ -5449,7 +5561,7 @@ def chat(cookie_header, body):
         v4 = None
         if v4_on():
             rows = cluck_noted(p, nsid, turn[0], xyz_block(n), store=store)
-            v4 = dict(turns=v4_chat_turns(p, pick, history, rows), reveal=turn[1], closed=not pre and turn_closed((nsid, p["code"])), free=pre, facts=leak_facts(p, () if pre else pick_done(p, units_done(p, nsid, store=store), pick)), code=p["code"], arm=cluck_arm(sid),
+            v4 = dict(turns=v4_chat_turns(p, pick, history, rows), reveal=turn[1], closed=not pre and turn_closed((nsid, p["code"])), free=pre, facts=leak_facts(p, () if pre else pick_done(p, units_done(p, nsid, store=store), pick)), leak_decide=None if turn[1] else _leak_decide(p, key), code=p["code"], arm=cluck_arm(sid),
                       bank=bank_block(p), fig=fig_ctx(p, pick, chat=True, reveal=turn[1]), imgs=fig_images(p))
         on("write", "start")
         st = _cluck_stream(context + turns, key, 250, fig_ctx(p, pick, chat=True), v4=v4, out=out)

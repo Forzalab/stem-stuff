@@ -1007,8 +1007,7 @@ html.side .rot-hd .xb-label { margin-bottom: 0; }                          /* th
 .rot .ctl button:focus-visible, .rot .rtab:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .rot.snap, .rot .ctl { transition: none; } }
 /* BRAINROT-B (Tony Nov 14, variant B "bento", ui-v7 ONLY; flag off = every rule above, untouched). Zero borders (the focus ring only), no circles, radii 16 / 12 / 8,
-   gaps 4 8 12 16 24 32, boxes on multiples of 4. .now (the "Playing" chip) shows on the large docked player only. */
-.rot .now { display: none; }
+   gaps 4 8 12 16 24 32, boxes on multiples of 4. */
 /* floating corner (phone + a window too narrow to dock): two 9:16 players side by side, – / ✕ ABOVE them, never on the picture. Always shown (a bare 44px row, no hover dance) */
 html.ui-v7 .rot:not(.docked):not(.stashed) .duo { grid-template-columns: repeat(2, 84px); gap: var(--s2); }
 html.ui-v7 .rot:not(.docked):not(.stashed) .ctl { position: static; grid-column: 1 / -1; grid-row: 1; justify-self: end; opacity: 1; pointer-events: auto; transition: none; gap: var(--s2); }
@@ -1035,9 +1034,9 @@ html.ui-v7 .rot .rtab.r { border-right: 0; border-left: var(--edge-hair); }
 /* the dock is a 234px window onto the wall (DOCK-FIT, Dec 2: was 40% x --rot-dock-k, ~162px at 1280x800). The Cluck sheet takes the rest */
 html.ui-v7 .rot.docked { --rot-dock-h: 234px; }
 /* the wrap (BRAINROT wrap, option 1, Tony Nov 30): the window is fixed-height, the one mosaic inside it (duo) is moved up by a transform; every tile whose bottom
-   left the window's top is translated down one whole wall (brainrot.js paint), so the loop has no copies. The fade is the container's mask (12px, no box lost). */
+   left the window's top is translated down one whole wall (brainrot.js paint), so the loop has no copies. The fade is the container's mask (top 4px, bottom 12px: TQ-8508D1 shrink the top fade so it does not eat tile tops; was 12px both ends, no box lost). */
 html.ui-v7 .rot.docked .shelf { height: var(--rot-dock-h); overflow: hidden; overflow: clip; position: relative; border-radius: calc(var(--r-card));   /* hidden fallback + clip: nothing may scroll the window (scrollIntoView); radius = the site card token (18px asked) */ touch-action: none; overscroll-behavior: contain;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 4px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 4px, #000 calc(100% - 12px), transparent); }
 html.ui-v7 .rot.docked.stashed .shelf { display: none; }   /* folded: nothing shows; the tiles keep playing muted (NOROT is the only pause) */
 html.ui-v7 .rot.docked .world { position: absolute; left: 0; top: 0; width: 100%; display: block; will-change: transform; }
 html.ui-v7.side #work.cl-on .rot.docked .vid { height: auto; }
@@ -1048,15 +1047,10 @@ html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, mi
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
 html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
-/* cover-crop: a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 136% of the tile's height, centred; the title strip and logo fall outside. */
-html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -164.92%; top: -18%; width: 429.83%; height: 136%; }
-html.ui-v7 .rot.docked .vid.short iframe { left: -18%; top: -18%; width: 136%; height: 136%; }
+/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 170% of the tile's height, centred — top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
+html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -218.64%; top: -35%; width: 537.28%; height: 170%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: -35%; top: -35%; width: 170%; height: 170%; }
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-html.ui-v7 .rot.docked .vid.hero[data-state="video"] .now { position: absolute; z-index: 1; right: var(--s3); top: var(--s3); display: flex; align-items: center; gap: var(--s1); height: 24px; padding: 0 var(--s2); border-radius: 8px; background: color-mix(in srgb, var(--scrim) 55%, transparent); color: var(--ink); font-size: var(--fs--1); font-weight: 600; line-height: var(--lh--1); pointer-events: none; }
-html.ui-v7 .rot .now .eq { display: flex; align-items: flex-end; gap: var(--s1); height: 16px; margin-right: var(--s1); }
-html.ui-v7 .rot .now b { display: block; width: 4px; height: 8px; border-radius: 2px; background: var(--ink); }
-html.ui-v7 .rot .now b + b { height: 4px; }
-html.ui-v7 .rot .now b + b + b { height: 12px; }
 html.ui-v7 .rot.docked .rot-hd { margin-bottom: var(--s3); }
 html.ui-v7 .rot.docked.stashed .rot-hd { margin-bottom: 0; }
 html.ui-v7 .rot.docked .rot-link { text-decoration: none; }   /* no underline: muted text, ink on hover, the focus ring */
@@ -1269,8 +1263,7 @@ html.side .cl { flex: 0 1 auto; min-height: 0; border-radius: 10px; box-shadow: 
 html:not(.side) { --cl-settle: 320ms; --cl-settle-ease: cubic-bezier(.05,.7,.1,1); }   /* cluck.js SHEET_SETTLE_MS / SHEET_EASE (sheetIn): one phone settle timing for the dim and the sheet's corners */
 /* phone = popup K1, shape P3 (Tony, Oct 13): docked under the question's first two lines (app.js clTop sets --cl-top), the site's 10px (the phone dock is now 30px, to 0 at full: CHATBOX PICK r2, Oct 13 + Oct 17; desktop keeps 10px)
    squircle; no rim (T3), no orange top line, no dim on the question */
-html:not(.side) .cl { --cl-edge: transparent; }   /* T3: no rim on the phone panel; the 1px transparent border keeps the layout. Desktop keeps its card */
-html:not(.side) .cl { position: fixed; z-index: 45; inset: var(--cl-top, 112px) 0 0; overflow: hidden; border: 1px solid var(--cl-edge); border-bottom: 0; border-radius: 10px 10px 0 0; }
+html:not(.side) .cl { position: fixed; z-index: 45; inset: var(--cl-top, 112px) 0 0; overflow: hidden; border: 0; border-radius: 10px 10px 0 0; }   /* TQ-B1E877: no border on the phone panel at all (was a 1px transparent box, T3); desktop keeps its card */
 html:not(.side) #cluck.cl.cl-live { inset: 0 0 auto 0; height: var(--cl-h, 100dvh); will-change: transform; }
 html:not(.side) #cluck.cl.cl-live:not(.cl-flat) { --shadow-skirt: 0 var(--cl-h, 100dvh) 0 0 var(--sheet); /* the phone sheet's ground below a stale frozen height; #842 — declared here, not :root, so var(--cl-h) resolves on the sheet */ box-shadow: var(--shadow-skirt); }   /* the one phone sheet (v1): a once-frozen, full-height sheet moved by transform only; --cl-top no longer sets the inset. Overflow stays hidden (the phone rule above), so .cl::before (the ember) is cut to the rounded corners again; the SLICE H skirt is this box-shadow copy one box-height below the box — an element's own shadow is not clipped by its own overflow, so a stale frozen height never shows the page below it. :not(.cl-flat) keeps the skirt off the moving sheet, so it is present only at rest. */
 html.cl-open body { overflow: hidden; }
@@ -1282,8 +1275,7 @@ html.fx-dim .glass { background-color: color-mix(in srgb, var(--paper) 86%, tran
 html.cl-open .cl-dim { display: block; position: fixed; z-index: 44; inset: 0; }   /* a tap above the sheet closes it */
 /* The phone sheet (cluck.js clDrag) is round at the dock and square at full. The grab and header move
    the sheet, and the body scrolls on its own. The scrim is a plain dim. */
-html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr);   /* MORE ROUND (V3 melt): 30px at the dock, 0 at full, in proportion to the drag (--pp: 0 dock, 1 full); the settle writes --rr and CSS transitions the corners */
-  filter: drop-shadow(0 -6px 36px color-mix(in srgb, var(--glow) calc(9% * (1 - var(--pp, 0))), transparent)); }   /* a faint, wide orange haze above the top edge (Vision Pro glass: low alpha, soft), gone at full */
+html:not(.side) .cl { --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr); }   /* MORE ROUND (V3 melt): 30px at the dock, 0 at full, in proportion to the drag (--pp: 0 dock, 1 full); the settle writes --rr and CSS transitions the corners. No orange top haze (TQ-B1E877: the drop-shadow read as a thin orange rim, and filtered the whole sheet on every drag frame) */
 html:not(.side) .cl::before { opacity: 1; }
 html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
 html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
@@ -1371,8 +1363,8 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-bd.below { --fb: 4rem; } .cl-bd.above { --ft: 2.5rem; }
 @property --fb { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --ft { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @media (prefers-reduced-motion: no-preference) { .cl-bd { transition: --fb .18s ease-out, --ft .18s ease-out; } }
-.cl-ft .cl-more { position: absolute; z-index: 1; left: 50%; bottom: 100%; width: 44px; height: 44px; margin: 0 0 -8px -22px; padding: 0; border: 0;
-  display: grid; place-items: center; background: none; color: var(--help-on); cursor: pointer; opacity: 0; visibility: hidden; }   /* the disc's foot on the field's 8px top gap */
+.cl-ft .cl-more { position: absolute; z-index: 1; left: 50%; bottom: calc(100% + 4px); width: 44px; height: 44px; margin: 0 0 0 -22px; padding: 0; border: 0;
+  display: grid; place-items: center; background: none; color: var(--help-on); cursor: pointer; opacity: 0; visibility: hidden; }   /* TQ-7A2DFC: the disc floats 12px above the ask bar's top edge in both looks (here the footer's --s2 top padding brings the bar to ftTop+8; under ui-v7 the bar is at ftTop and the disc's 8px inset does the rest), gapped, never touching it */
 .cl-more::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--ai-pill); }
 .cl-more .ico { position: relative; width: 20px; height: 20px; }
 .cl-more:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; border-radius: 50%; }
@@ -1406,7 +1398,7 @@ button.cl-st-b:hover { color: var(--ink); }
 button.cl-st-b:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .ask .ff { flex: 1; min-height: var(--btn); padding: 0; border: 0; background: none; box-shadow: none; }
 .ask .ff:focus-within { box-shadow: none; }
-.ask:focus-within { box-shadow: inset 0 0 0 1px var(--help); }
+.ask:has(textarea:focus-visible) { box-shadow: inset 0 0 0 1px var(--help); }   /* TQ-0FE5B1: the orange ring is for keyboard (Tab) focus only; a hand tap on the field draws none (the v7 glass bar gates the same way via .ag-ptr) */
 .ask .ff { height: auto; }                                             /* G: the box grows with its textarea */
 .ask .ff textarea {                                                      /* talk, not an answer: the sans, not the answers' mono */
   --pv: calc((var(--btn) - 1.4em) / 2);                                  /* one line = the old field's --btn height */
@@ -1949,7 +1941,7 @@ html.ui-v7 .btn-go:not(.waiting):active { box-shadow: none; }
 html.ui-v7 .p { box-shadow: none; }   /* resting card: depth = colour only (navy-800 on navy-950), no edge, no lift shadow */
 /* D3/4 Cluck box: unchanged (desk keeps its shadow-3); no rim, no lit top */
 html.ui-v7 .ask { box-shadow: var(--well); }   /* the recessed well; the rotating rim (::before/::after) paints over it while Cluck types */
-html.ui-v7 .ask:focus-within { box-shadow: var(--well), inset 0 0 0 1px var(--help); }
+html.ui-v7 .ask:has(textarea:focus-visible) { box-shadow: var(--well), inset 0 0 0 1px var(--help); }   /* TQ-0FE5B1: keyboard focus only, as at .ask above */
 html.ui-v7 .ask .send { box-shadow: none; }   /* NAVY-MIN: flat, a button sitting in the field, not a key */
 /* D5/6 proof box + short answer: recessed wells. The fill is --field (page navy) on the --card box: 1.08:1 against WCAG 1.4.11's 3:1, so the
    1px --edge stays on both fields (the gate is measured in tests/depth.pw.mjs). Focus keeps its one ring. */

@@ -468,26 +468,32 @@ unit_fails() {
 run() {   # run <name> <cmd...>: green = exit 0 AND no "FAIL" line (older scripts print FAIL and still exit 0). The result line ends with the spec's seconds (CI bench: bench job reads them)
   # W4: a failed spec is retried ONCE (no lane cap since CI-ARCH PR 1; never unittest|npm|batch|codemap). Pass on retry = `FLAKY <name>`
   # + a line in $FLAKY_FILE (default flaky.txt); the lane stays green only if the spec is in the unexpired jail (tests/quarantine.json).
-  local name="$1" t0="$EPOCHREALTIME" s ok=0 flaky=0; shift
+  local name="$1" t0="$EPOCHREALTIME" s sr ok=0 flaky=0 t_first="" t_retry=""; shift
   "$@" >"$TMP/$name.log" 2>&1 & wait $!   # background + wait: bash runs a TERM/INT trap at once during wait, not after a foreground child
   if [ $? -eq 0 ] && ! grep -qE "$FAIL_RE" "$TMP/$name.log"; then ok=1
   elif [[ ! "$name" =~ ^(unittest|npm|batch|codemap)$ ]]; then
     # CI-ARCH PR 1: every spec gets ONE retry (no per-lane cap). An own-server spec's bare port arg gets a fresh free_port, so a
     # port still held by attempt 1's dying server cannot fail the retry. Shared-server specs pass a URL (no bare number): unchanged.
     local a=() x; for x in "$@"; do [[ "$x" =~ ^[0-9]{4,5}$ ]] && x="$(free_port)"; a+=("$x"); done
+    # the result line keeps the spec's own seconds (attempt 1: the CI weight/bench input); the attempts line names the retry so a
+    # red read is not mistaken for a slow spec (TQ-026873: rewards read 294.7 s = 2 x ~147 s, vs 166.4 s green on main = one run)
+    t_first="$(awk -v a="$t0" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')"
     cp "$TMP/$name.log" "$TMP/$name.try1.log" 2>/dev/null || true   # CI-FLAKE-LOGS: keep attempt 1 before the retry overwrites its log
+    local r0="$EPOCHREALTIME"
     "${a[@]}" >"$TMP/$name.log" 2>&1 & wait $!
     if [ $? -eq 0 ] && ! grep -qE "$FAIL_RE" "$TMP/$name.log"; then ok=1; flaky=1; fi
+    t_retry="$(awk -v a="$r0" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')"
   fi
   s="$(awk -v a="$t0" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')"
+  sr="${t_first:-$s}"   # no retry: the one run; retried: attempt 1 (the spec's real seconds), with the retry on the next line
   if [ "$flaky" -eq 1 ]; then
     echo "FLAKY $name"; echo "$name" >>"${FLAKY_FILE:-flaky.txt}"
     # FLAKY_PASS=1 (tests.yml: push to main always, PR only with SHIP_MODE pr-green): an unjailed flake passes; the `all` job files the ticket
     if [ -z "${FLAKY_PASS:-}" ]; then node tools/operations/ci-flaky.mjs jailed "$name" || ok=0; fi
   fi
-  if [ "$ok" -eq 1 ]; then echo "ok   $name $s s"
+  if [ "$ok" -eq 1 ]; then echo "ok   $name $sr s"; [ -n "$t_first" ] && echo "     attempts: ${t_first} s first + ${t_retry} s retry (${s} s lane time)"
   else
-    echo "FAIL $name $s s"
+    echo "FAIL $name $sr s"; [ -n "$t_first" ] && echo "     attempts: ${t_first} s first + ${t_retry} s retry (${s} s lane time)"
     local uf=""; [ "$name" = unittest ] && uf="$(unit_fails "$TMP/$name.log" | head -200)"
     if [ "$flaky" -eq 1 ]; then echo "     flaky: failed once, passed on retry, and not in the unexpired jail (tests/quarantine.json)"
     elif [ -n "$uf" ] && grep -qE '^(FAIL|ERROR): ' <<<"$uf"; then sed 's/^/     /' <<<"$uf"   # the failing tests, not the log's head

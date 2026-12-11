@@ -387,6 +387,37 @@ class Contact(unittest.TestCase):
             if isinstance(c["fig"], dict) and c["fig"].get("kind") == "scene":
                 self.assertNotIn([0, 0.9], [m.get("at") for m in c["fig"].get("marks", []) if isinstance(m, dict)], c["name"])
 
+    def test_friction_repair_never_turns_against_the_named_direction(self):
+        # BUG-FRIC: friction drawn at 150 deg on a ramp rising to the right (up-ramp = 30 deg) while the
+        # text says friction acts up the ramp; the old nearest-axis snap turned it to 210 deg (down-ramp)
+        marks = [
+            {"mark": "incline", "at": [-2, -0.3], "base": 4, "angle": 30},
+            {"mark": "body", "at": [0, 1.143], "shape": "box", "w": 0.8, "h": 0.5, "angle": 30},
+            {"mark": "force", "at": [0, 1.143], "angle": 270, "len": 1.4, "label": "$mg$"},
+            {"mark": "force", "at": [0, 1.143], "angle": 120, "len": 1.2, "label": "$F_N$"},
+            {"mark": "force", "at": [0, 1.143], "angle": 150, "len": 0.8, "label": "$f_k$"},
+        ]
+        def dir_of(ms, label):
+            m = next(x for x in ms if x.get("label") == label)
+            return (m["angle"] + m.get("frame", 0)) % 360
+        g = {"type": "graph", "kind": "scene",
+             "alt": "Box on a ramp rising to the right at 30 degrees. Kinetic friction points up the ramp.",
+             "marks": json.loads(json.dumps(marks))}
+        fixed = livefig.fixed(g)["marks"]
+        self.assertAlmostEqual(dir_of(fixed, "$f_k$"), 30, msg="friction turned down the ramp against the alt text")
+        self.assertAlmostEqual(dir_of(fixed, "$mg$"), 270)
+        self.assertAlmostEqual(dir_of(fixed, "$F_N$"), 120)
+        g2 = dict(g, alt="Forces on the block.")       # neutral alt: only the streamed prose names the direction
+        out = livefig.Fence(ctx()).feed("Friction acts up the ramp.\n" + fence(g2))
+        sent = json.loads(out.split("```fig\n")[1].split("\n```")[0])
+        self.assertAlmostEqual(dir_of(sent["marks"], "$f_k$"), 30, msg="friction turned down the ramp against the reply text")
+        up, _ = livefig.fix(json.loads(json.dumps(marks)), "Friction acts up the ramp.")
+        self.assertAlmostEqual(dir_of(up, "$f_k$"), 30)
+        down, _ = livefig.fix(json.loads(json.dumps(marks)), "Friction acts down the ramp.")
+        self.assertAlmostEqual(dir_of(down, "$f_k$"), 210)
+        plain, _ = livefig.fix(json.loads(json.dumps(marks)))
+        self.assertAlmostEqual(dir_of(plain, "$f_k$"), 210, msg="no text named a direction: nearest-axis snap (graph.js conformance)")
+
     def test_fence_sends_the_fixed_figure_and_logs_the_codes(self):
         sunk = self.CASES[0]
         g = livefig.Fence(ctx())

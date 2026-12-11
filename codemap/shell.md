@@ -20,7 +20,7 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | path | owns | open when you touch |
 |---|---|---|
 | `client/shell/shell.js` | Drill part 3 of 3 (split from app.js): sugar rewards (rewardTry, rewardGo), snack original (origRender), scratchpad + autosave (padPut, copyPad), copy math (selPlain), freeze layer + dock (layoutFreeze, layoutDock), Swap (setSwap), Multitask (applyMT, layoutMT; NO-CLOSE floor MT_CLUCK_MIN = 320 via mtMaxRatio), resume, boot. Multitask = `html.mt` with `overflow: hidden` (app.css §multitask), so the pad page never scrolls; `tests/ux-flows.pw.mjs` flow 46 opens it, and `tests/desktop-no-page-scroll.smoke.mjs` asserts the desktop scroll lock (#802): `.freeze` is the only scroller, `#work` never scrolls. Reaches app.js through `bridge`. Has a CODEMAP header. | rewards, copy math, Swap, Multitask, dock layout, startup order |
-| `client/shell/repair/repair.js` | Repair + welcome ladder UI (mount, variants, typed verdict chips). | repair steps, welcome ladder |
+| `client/shell/repair/repair.js` | Repair + welcome ladder UI (mount, variants, typed verdict chips); each judged ladder answer sends `stemT("_ladder", {ok})` for Jev's on-device log (J8). | repair steps, welcome ladder |
 | `client/shell/repair/repair.css` | Styles of the repair ladder. | repair look |
 | `client/shell/repair/ladder-v7.css` | Ladder card, chips, hint, input under `html.ui-v7`: LADDER-TYPE, LADDER-UNIFY (one look for both ladders), LADDER-FIELD / LADDER-KEY (60px sink well + arrow key), LADDER-SHORT (room for the docked calc toast). | ladder card colours, fonts, chips, hint duck, field, value verdicts |
 | `client/shell/welcome/welcome.js` | Q1 welcome item (`Welcome`). | welcome question |
@@ -32,11 +32,11 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/shell/toast/toast.css` | Styles of the toast: `.stoast` (radius 10px, z 50); the sugar drop banner is `.fx-toast` in rewards.css (radius `--rw-r-m`), v7 tiles use `--r-tile` (app.css :root). | toast look |
 | `client/shell/popover.js` | The one rich-context popup (`window.Pop`); its look is not here — `.pop` styles live in client/answer/drill_core/app.css (just before §cluck-surfaces). | popovers |
 | `client/shell/offline.js` | Offline layer: registers sw.js, uploaded problems.json bank (`window.stemOffline`). | offline, upload |
-| `client/shell/telemetry/telemetry.js` | PostHog + Clarity loader and `window.stemT`. | analytics events |
+| `client/shell/telemetry/telemetry.js` | PostHog + Clarity loader and `window.stemT`; `jev_item` passes Jev's flat `n_dec`/`n_seen`/`n_pick120` counts through (J11). | analytics events |
 | `client/shell/telemetry/flight.js` | Flight recorder (`window.stemFR`): captures stages and API status at an error. | error reports |
 | `client/shell/fx.js` | Blur gate and device tier (runs in head): html.fx-dim (any reason; deviceMemory <= 1 = MEM_DIM_MAX) + html.fx-dim-a11y (reduced transparency / Save-Data only; the qcard frost keys off it) + the `html.ui-v7` flag. The slow-probe result is session-only. | performance classes, the ui-v7 flag |
 | `client/shell/blind/` | Blind-locale test data (locale.js, `window.stemBlind`). | blind test |
-| `client/rewards/engine.js` | Sugar reward engine + HUD (`window.Rewards`): drop roll, XP, streak, mastery; state `stem-rw:<bank>`; inert until app.js calls `Rewards.use`. | reward rules, XP, mastery |
+| `client/rewards/engine.js` | Sugar reward engine + HUD (`window.Rewards`): drop roll, XP, streak, mastery; state `stem-rw:<bank>`; inert until app.js calls `Rewards.use`. Two praise lines trimmed (COPY-TRIM). | reward rules, XP, mastery |
 | `client/rewards/fx.js` | Sugar reward FX (`window.FX`): pops, sparks, coins, drop banner `.fx-toast`, level-up overlay; aria-hidden nodes. | reward animation, drop banner |
 | `client/rewards/icons.js` | Reward icon set (`window.RW_ICONS`, data only). | reward icons |
 | `client/rewards/rewards.css` | Sugar reward skin; every token on `.rw-skin` (`--rw-*`), `.fx-toast` radii `--rw-r-m` (fallback 20px). | reward colours, toast / banner look |
