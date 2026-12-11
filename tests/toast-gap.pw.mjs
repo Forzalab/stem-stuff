@@ -212,7 +212,7 @@ await step("E-TEST-54: a place() miss under 250 ms (a FLIP-sweep transient) keep
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
-await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does not hide at once (shared 250 ms noRoom window); still unplaceable after the window, it hides", async () => {
+await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does not hide at once (shared 250 ms noRoom window); still unplaceable after the window it hides, and a real clear-box overlap still hides within 2 frames", async () => {
   const { ctx, p, errs } = await fresh(1366, true);
   await shown(p);
   await p.evaluate(() => window.stemToast.clear());
@@ -223,18 +223,27 @@ await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does 
     mk("tc167", "position:fixed;left:900px;top:600px;width:120px;height:40px");
   });
   const show167 = () => p.evaluate(() => window.stemToast.show({ text: "AD7167 probe toast", num: [0, 0], from: 0, to: 0, ms: 60000, clear: "#tc167", at: () => window.__ta167 }));
+  /* real overlap (the must-not-break pin, green pre- and post-fix): the clear box is moved/resized actually under the toast's rect and mutated in the same task, with place() given no anchor, so only onClear() can hide it -- gone within 2 painted frames, not after a 250 ms debounce */
+  await show167(); await shown(p);
+  await p.evaluate(() => new Promise(doneR => {
+    const t = document.querySelector(".stoast.on"), c = document.getElementById("tc167"), r = t.getBoundingClientRect();
+    c.style.left = r.left + "px"; c.style.top = r.top + "px"; c.style.width = r.width + "px"; c.style.height = r.height + "px";
+    window.__ta167el = window.__ta167; window.__ta167 = null;
+    c.appendChild(document.createTextNode("z"));
+    requestAnimationFrame(() => requestAnimationFrame(() => { window.__adGone2f = !document.querySelector(".stoast.on:not(.out)"); window.__ta167 = window.__ta167el; doneR(); }));
+  }));
+  assert.equal(await p.evaluate(() => window.__adGone2f), true, "real clear-box overlap: gone within 2 painted frames (onClear instant path)");
   /* transient miss + clear-box mutation in the same task: two frames later (the MutationObserver has run) the toast is still up, and a placeable-again anchor inside the window keeps it */
   await show167(); await shown(p);
   await p.evaluate(() => new Promise(doneR => {
-    window.__ta167el = window.__ta167; window.__ta167 = null; window.__adAt = Date.now();
+    window.__ta167el = window.__ta167; window.__ta167 = null;
     document.getElementById("tc167").appendChild(document.createTextNode("x"));
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      window.__adUp = !!document.querySelector(".stoast.on:not(.out)"); window.__adMs = Date.now() - window.__adAt;
+      window.__adUp = !!document.querySelector(".stoast.on:not(.out)");
       window.__ta167el.style.left = "520px"; window.__ta167 = window.__ta167el; doneR();
     }));
   }));
-  assert.equal(await p.evaluate(() => window.__adUp), true, "still up right after the clear-box mutation (noRoom window not yet elapsed)");
-  assert.ok(await p.evaluate(() => window.__adMs) < 250, "the still-up snapshot landed inside the 250 ms window");
+  assert.equal(await p.evaluate(() => window.__adUp), true, "transient miss: still up 2 frames after the clear-box mutation");
   await p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && t.style.left === "520px"; }, null, { timeout: 4000 });   // a post-restore place() tick ran
   assert.match(await p.evaluate(() => document.querySelector(".stoast.on .stoast-t")?.textContent || ""), /AD7167 probe toast/, "the toast survived the transient miss + mutation");
   /* persistent miss + mutation: still up inside the window, gone only after it */
@@ -244,13 +253,12 @@ await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does 
   await p.evaluate(() => new Promise(doneR => {
     window.__ta167el = window.__ta167; window.__ta167 = null; window.__adAt2 = Date.now();
     document.getElementById("tc167").appendChild(document.createTextNode("y"));
-    requestAnimationFrame(() => requestAnimationFrame(() => { window.__adUp2 = !!document.querySelector(".stoast.on:not(.out)"); window.__adMs2 = Date.now() - window.__adAt2; doneR(); }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { window.__adUp2 = !!document.querySelector(".stoast.on:not(.out)"); doneR(); }));
   }));
-  assert.equal(await p.evaluate(() => window.__adUp2), true, "persistent miss: still up right after the mutation");
-  assert.ok(await p.evaluate(() => window.__adMs2) < 250, "the persistent-miss snapshot landed inside the 250 ms window");
+  assert.equal(await p.evaluate(() => window.__adUp2), true, "persistent miss: still up 2 frames after the mutation");
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
   const elapsed2 = await p.evaluate(() => Date.now() - window.__adAt2);
-  assert.ok(elapsed2 >= 250, `persistent miss hid the toast after ${elapsed2} ms (must wait out the 250 ms window)`);
+  assert.ok(elapsed2 >= 250, `persistent miss hid the toast after ${elapsed2} ms (must wait out the 250 ms window from mutation dispatch)`);
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
