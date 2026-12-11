@@ -59,6 +59,9 @@ export async function onEvent(page, name, { timeout = 8000 } = {}) {
 /* rectStable: `sel`'s box has not moved or resized for `frames` painted frames in a row (web fonts / late reflow nudge a field a few px
    after load; an assert that reads the box once and compares it to a later read races that). Reads exactly what such an assert reads. */
 export async function rectStable(page, sel, { frames = 15, timeout = 8000 } = {}) {
+  /* fresh count per call (E-TEST-07, as still() in easy.pw.mjs): a stale __rs from the last call on the same
+     selector already had n >= frames, so a moved-and-returned box resolved on the first poll of this call */
+  await page.evaluate(() => { window.__rs = null; });
   await page.waitForFunction(([s, n]) => {
     const r = document.querySelector(s)?.getBoundingClientRect(); if (!r) return false;
     const k = [r.x, r.y, r.width, r.height].join(); const w = window.__rs || (window.__rs = {});
