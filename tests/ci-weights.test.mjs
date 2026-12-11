@@ -39,6 +39,12 @@ const plan = JSON.parse(execFileSync("tests/run-all.sh", ["--plan", "4", "3"], {
 const units = plan.include.flatMap((b) => b.lanes.split("|").flatMap((l) => l.split(" ")));
 const listed = execFileSync("tests/run-all.sh", ["--list"], { cwd: root, encoding: "utf8" }).split("\n").filter((n) => n && n !== "unittest" && n !== "npm").sort();
 assert.deepEqual([...units].sort(), listed, "every unit dealt exactly once");
+// E-CI-12: assert on the missing KEY, never the resolved number: the `?? 5` fallback below
+// (and run-all.sh weight()) would otherwise hide a listed unit with no weights.json entry.
+const missingWeights = listed.filter((n) => !Object.prototype.hasOwnProperty.call(wj, n));
+assert.deepEqual(missingWeights, [], `listed units with no weights.json key: ${missingWeights.join(" ")}`);
+// must-not-catch: a unit whose own key really is 5 resolves to the default value but is not missing.
+if (wj.repair === 5) assert.ok(!missingWeights.includes("repair"), "repair has its own weights.json key (value 5) and must not be flagged");
 const sums = plan.include.flatMap((b) => b.lanes.split("|").map((l) => l.split(" ").reduce((s, n) => s + (wj[n] ?? 5), 0)));
 assert.ok(Math.max(...sums) / Math.min(...sums) <= 1.15, `lane ratio ${Math.max(...sums) / Math.min(...sums)}`);
 console.log("ci-weights.test.mjs ok");
