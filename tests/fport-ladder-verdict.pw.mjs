@@ -44,7 +44,7 @@ const stub = createServer(async (req, res) => {
 await new Promise(r => stub.listen(0, "127.0.0.1", r));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_FPV", STEM_FRONT_TITLE: "Exam 3",
   STEM_TODAY: "2026-11-03", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_BASE: `http://127.0.0.1:${stub.address().port}`, OPENROUTER_API_KEY: "sk-test", CLAUDE_API: "" }, stdio: "ignore" });
-await serverUp(BASE);
+await serverUp(BASE, { tries: 300, ms: 100 });   // P7/CI-TOP4: 30 s boot budget (default 8 s): python+sympy import under stress lanes+hogs exceeds 8 s (easy red locally); a dead server still fails loud at once via its URL error
 
 let failures = 0;
 async function step(name, fn) {
@@ -80,7 +80,7 @@ const ladder = page => page.evaluate(() => {
 const settled = (page, sel) => page.waitForFunction(sel => {
   const el = document.querySelector(sel);
   return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running");
-}, sel, { timeout: 5000 });
+}, sel, { timeout: 15000 });   // P7: stress budget (was 5 s): under lanes+hogs the page main thread starves past 5 s wall; the assert still requires truly settled
 /* open the Roll item, miss it, and return the open verdict drawer's height (the same flow for either flag) */
 async function drawerH(w, flag) {
   const page = await open(w, flag, "#PHYS_FP2");
@@ -151,7 +151,7 @@ try {
         const idle = await read();
         assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "0.35", true], "idle key: " + JSON.stringify(idle));
         await inp.fill("3.7");
-        await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check')).opacity >= .999, null, { timeout: 3000 });
+        await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check')).opacity >= .999, null, { timeout: 10000 });   // P7 stress budget (was 3 s)
         const ready = await read();
         assert.deepEqual([ready.dis, ready.op], [false, "1"], "ready key: " + JSON.stringify(ready));
       } finally { await page.context().close(); }

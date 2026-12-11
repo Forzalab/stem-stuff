@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { skipRetryWait } from "./lib/clock.mjs";   // the second try waits 10 s (retry-wait.pw.mjs)
-import { settled, rectStable } from "./lib/wait.mjs";   // CI-ARCH D1: animations + 2 painted frames, not fixed 50-300 ms
+import { settled, rectStable, rects } from "./lib/wait.mjs";   // CI-ARCH D1: animations + 2 painted frames, not fixed 50-300 ms; rects = one-turn atomic box reads (FLAKE2B)
 import { qNew, qPick, qShow } from "../client/pure_logic_modules/shuffle.mjs";
 const require = createRequire(import.meta.url);
 /* the code box: a bank keeps it with the list (Tony, Oct 5 clutter pass C2 / C8), a lone question as a label (C7), a phone strip in the bar */
@@ -39,6 +39,11 @@ async function run(browserType, label, opts = {}) {
     await ctx.addInitScript(() => { try { indexedDB.deleteDatabase("stem-stuff"); } catch { /* no idb */ } });
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("pinned")) { localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })); sessionStorage.setItem("pinned", "1"); } } catch { /* blocked */ } });   // a known queue salt (docs/design/plans/QUEUE.md)
     const page = await ctx.newPage();
+    /* PW_THROTTLE=<rate>: the CDP CPU-throttle repro (FLAKE2B done-check), chromium only. Off by default; e.g. PW_THROTTLE=20 node tests/render.pw.mjs <base> */
+    if (process.env.PW_THROTTLE && label === "chromium") {
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: +process.env.PW_THROTTLE || 4 });
+    }
     await page.clock.install();                                   // the second try waits 10 s (retry-wait.pw.mjs): a test that misses once then answers fast-forwards it
     const errors = [];
     page.on("pageerror", e => errors.push(String(e)));
@@ -112,7 +117,7 @@ async function run(browserType, label, opts = {}) {
       await a.click();
       assert.equal(await a.getAttribute("aria-checked"), "true");
       assert.ok(await sendA.isVisible(), "arrow not visible on selected choice");
-      const box = await sendA.boundingBox(), obox = await a.boundingBox();
+      const [box, obox] = await rects(page, ['.ch[data-id="a"] .send', '.opt[data-id="a"]']);   // atomic: one turn, one layout (was two boundingBox() round-trips)
       assert.ok(box.width >= 44 && box.height >= 44, "arrow under 44px");
       assert.ok(box.x + box.width <= obox.x + obox.width + 0.5 && box.x > obox.x + obox.width / 2, "arrow not flush inside the choice");
       await a.click();
@@ -138,12 +143,14 @@ async function run(browserType, label, opts = {}) {
       assert.ok(await go.isDisabled(), "arrow should be dimmed/disabled while empty");
       await inp.fill("4");
       assert.ok(await go.isEnabled());
-      /* the arrow's rect is read now and compared to the x's after the click: web fonts / late reflow after load nudge the field a few px for up to ~0.7 s (CI-only red, desktop), so wait until the arrow's box holds still */
+      /* the arrow's rect is read now and compared to the x's after the click: web fonts / late reflow after load nudge the field a few px for up to ~0.7 s (CI-only red, desktop), so wait until the arrow's box holds still.
+         FLAKE2B: every box this step compares (#ansGo, #ff, #q, later .vk/#ans) must hold still, and each comparison reads in ONE page turn
+         (rects): separate boundingBox() round-trips straddle a reflow under CPU load/throttle and compare boxes that never coexisted. */
       await page.waitForFunction(() => document.fonts.status === "loaded", null, { timeout: 8000 });
-      await rectStable(page, "#ansGo");
-      const g = await go.boundingBox(), f = await page.locator("#ff").boundingBox();
+      await rectStable(page, ["#ansGo", "#ff", "#q"]);
+      const [g, f, qRect] = await rects(page, ["#ansGo", "#ff", "#q"]);
       assert.ok(g.x + g.width <= f.x + f.width && g.y >= f.y && g.y + g.height <= f.y + f.height + 0.5, "arrow not inside the field");
-      const qH = (await page.locator("#q").boundingBox()).height;
+      const qH = qRect.height;
       await go.click();
       await page.waitForSelector(".cluck");
       // wrong with a try left: the x sits in the arrow's slot, the box is dashed red, no verdict words; typing clears it
@@ -151,18 +158,21 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await page.locator("#fb .verdict").count(), 0, "no verdict words");
       /* the second try's 10 s wait (retry-wait.pw.mjs): the arrow stays in its slot as the sweeping progress bar, the x waits under it */
       assert.ok(await page.locator("#ff.bad").count() === 1 && await go.isVisible() && await go.getAttribute("aria-disabled") === "true", "bad box, the waiting arrow holds the slot");
-      const vk = await page.locator("#ff .vk").boundingBox();
-      assert.ok(!vk || Math.abs(vk.x - g.x) < 1 && Math.abs(vk.y - g.y) < 1, "the x (if shown) is where the arrow was");
+      const [vk, gNow] = await rects(page, ["#ff .vk", "#ansGo"]);   // vs the arrow's CURRENT slot, read in the same turn: a whole-field nudge since the pre-click read is not the x moving
+      assert.ok(!vk || Math.abs(vk.x - gNow.x) < 1 && Math.abs(vk.y - gNow.y) < 1, "the x (if shown) is where the arrow was");
       assert.equal(await page.locator("#toast.on").count(), 0, "no toast (Tony, Oct 5)");
       /* no try dots (Tony, Nov 3 16:23: "retry is always possible"), and no ghost row where they were: the answer area does not grow */
       assert.equal(await page.locator("#q .pips").count(), 0, "try pips are back");
-      assert.ok(Math.abs((await page.locator("#q").boundingBox()).height - qH) < 1, "the answer area grew after the wrong try (a ghost pips row)");
-      const iw = (await inp.boundingBox()).width;
+      await rectStable(page, "#q");
+      assert.ok(Math.abs((await rects(page, ["#q"]))[0].height - qH) < 1, "the answer area grew after the wrong try (a ghost pips row)");
+      await rectStable(page, "#ans");
+      const iw = (await rects(page, ["#ans"]))[0].width;
       await inp.fill("12");
       /* Tony Nov 7 (option A): during the 10 s wait the x stays up (the strip's way back to the drawer) and the waiting Check hides its arrow glyph; the sweep is the bar */
       const glyph = () => go.evaluate(e => getComputedStyle(e.querySelector(".ico")).visibility);
       assert.ok(await page.locator("#ff .vk").isVisible() && await go.isVisible() && await glyph() === "hidden", "typing during the wait: the x is shown, the arrow glyph is hidden");
-      assert.ok(await go.isVisible() && Math.abs((await inp.boundingBox()).width - iw) < 0.5, "nothing moved");
+      await rectStable(page, "#ans");
+      assert.ok(await go.isVisible() && Math.abs((await rects(page, ["#ans"]))[0].width - iw) < 0.5, "nothing moved");
       await skipRetryWait(page);
       assert.ok(!(await page.locator("#ff .vk").isVisible()) && await go.isVisible() && await glyph() === "visible", "after the wait, typing: the x stays in the DOM but is hidden, the arrow is visible");
       await inp.press("Enter");
@@ -374,7 +384,7 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await rows.nth(k0).getAttribute("aria-current"), "true");
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-current")), "true", "focus not on the current row");
       // a dropdown (Tony, Oct 6): floats over the problem, never over its own bar
-      const lr = await page.locator("#qlist").boundingBox(), br = await page.locator("#qlistBtn").boundingBox();
+      const [lr, br] = await rects(page, ["#qlist", "#qlistBtn"]);   // atomic (FLAKE2B): one turn, one layout
       assert.ok(lr.y >= br.y + br.height - 1, "the list covers its own bar");
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#qlist")).position), "absolute", "the list floats");
       if (SHOTS && vname !== "ipad") await page.screenshot({ path: `${SHOTS}/nav-open-${viewport.width}.png` });
@@ -515,7 +525,7 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await arrows(), 1);
       assert.ok(await page.locator("#go0").isHidden() && await page.locator("#go1").isVisible());
       {
-        const g = await page.locator("#go1").boundingBox(), f = await page.locator("#q .part .ff").nth(1).boundingBox(), t = await boxes.nth(1).boundingBox();
+        const [g, f, t] = await rects(page, ["#go1", '#q .part[data-i="1"] .ff', '#q .part[data-i="1"] .ans']);   // atomic (FLAKE2B, packet :504 site): was three boundingBox() round-trips
         assert.ok(g.x + g.width <= f.x + f.width && g.x >= f.x && g.y >= f.y && g.y + g.height <= f.y + f.height + 0.5, "arrow not inside its box");
         assert.ok(t.x + t.width <= g.x + 0.5, "the text field ends where the arrow begins (room reserved, text never under it)");
         assert.equal(await boxes.nth(1).evaluate(e => e.parentElement.contains(document.getElementById("go1"))), true);

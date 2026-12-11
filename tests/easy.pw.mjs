@@ -91,7 +91,7 @@ const stub = createServer(async (req, res) => {
 await new Promise(r => stub.listen(0, "127.0.0.1", r));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_BASE: `http://127.0.0.1:${stub.address().port}`, OPENROUTER_API_KEY: "sk-test" }, stdio: "ignore" });
-await serverUp(BASE);
+await serverUp(BASE, { tries: 300, ms: 100 });   // P7/CI-TOP4: 30 s boot budget (default 8 s): under 2 CPU hogs this spec died twice at serverUp (python+sympy import >8 s); a dead server still fails loud
 
 let failures = 0;
 async function step(name, fn) {
@@ -123,14 +123,14 @@ const still = async (p, sel) => { await p.evaluate(() => { window.__still = null
   const busy = els.some(e => e.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)));
   if (!busy && window.__still === k) return true;
   window.__still = busy ? null : k; return false;
-}, sel, { timeout: 5000 }); };
+}, sel, { timeout: 15000 }); };   // P7 stress budget (was 5 s): two painted frames under lanes+hogs can exceed 5 s wall; still requires the same rect twice
 const settled = async (p, sel) => { await frames(p); await still(p, sel); };
 /* app.js pvFit(): the preview's room is set as style.height and the CSS animates the 150 ms walk to it: the room has arrived */
 const roomSet = p => p.waitForFunction(() => { const pv = document.getElementById("preview"); if (!pv) return false;
-  const to = parseFloat(pv.style.height); return !(to > 0) || Math.abs(pv.getBoundingClientRect().height - to) <= 0.5; }, null, { timeout: 5000 });
+  const to = parseFloat(pv.style.height); return !(to > 0) || Math.abs(pv.getBoundingClientRect().height - to) <= 0.5; }, null, { timeout: 15000 });   // P7 stress budget (was 5 s)
 /* the page's scroll has stopped (a wheel lands on the next frame; nothing animates it) */
 /* E-TEST-07: a Promise predicate ends PW 1.63's wait at its first resolution, even false (1 poll, measured); SYNC predicate + cached y (still()'s pattern, cleared per call) so raf polling really waits for two polls at the same scrollY */
-const scrollSet = async p => { await p.evaluate(() => { window.__scrollY = null; }); return p.waitForFunction(() => { const y = scrollY; if (window.__scrollY != null && Math.abs(y - window.__scrollY) <= 1) return true; window.__scrollY = y; return false; }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`scrollSet: scroll still moving after 5000 ms (${e.message.split("\n")[0]})`); }); };
+const scrollSet = async p => { await p.evaluate(() => { window.__scrollY = null; }); return p.waitForFunction(() => { const y = scrollY; if (window.__scrollY != null && Math.abs(y - window.__scrollY) <= 1) return true; window.__scrollY = y; return false; }, null, { polling: "raf", timeout: 15000 }).catch(e => { throw new Error(`scrollSet: scroll still moving after 15000 ms (${e.message.split("\n")[0]})`); }); };   // P7 stress budget (was 5 s)
 
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 try {
@@ -156,7 +156,7 @@ try {
       const painted = await page.evaluate(() => { window.__probe07Stop = true; return window.__probe07Frames; });
       const dt = (await page.evaluate(() => performance.now())) - t0;
       assert.ok(painted >= 2, `idle still() painted frames: ${painted} frames in ${dt.toFixed(0)} ms (two painted frames required)`);
-      assert.ok(dt < 5000, `idle still() hang guard: ${dt.toFixed(0)} ms in ${painted} frames (still() timeout 5000 ms)`);
+      assert.ok(dt < 5000, `idle still() hang guard: ${dt.toFixed(0)} ms in ${painted} frames (still() timeout 15000 ms, P7 budget)`);
       /* a paused pop at the idle rect, played (jumped 200 ms in) by page rAFs registered before still() polls: the rect moves between still()'s first and second polls */
       await page.evaluate(() => { window.__popDone = false; const a = document.getElementById("probe07in").animate([{ height: "20px" }, { height: "180px" }], { duration: 1500, easing: "linear", fill: "backwards" });
         a.pause(); a.finished.then(() => { window.__popDone = true; });
@@ -335,20 +335,20 @@ try {
     assert.equal(await q[2].getAttribute("aria-expanded"), "true");
     assert.equal(await page.$$eval(".pop .fig, .pop .fd-fig", f => f.length), 0, "a row with no picture (KE_ROT) has no figure");
     await q[1].click();                                                     // I = Σ m r²: formula-figs.js has its picture (docs/design/FORMULA-FIGS.md)
-    await page.waitForFunction(() => document.querySelector(".pop .fd-fig svg"), null, { timeout: 3000 });
+    await page.waitForFunction(() => document.querySelector(".pop .fd-fig svg"), null, { timeout: 9000 });   // P7 stress budget (was 3 s)
     const fig = await page.$eval(".pop", e => { const f = e.querySelector(".fd-fig"), r = e.getBoundingClientRect(), fr = f.getBoundingClientRect(), s = f.querySelector("svg").getBoundingClientRect();
       return { at: [...e.children].indexOf(f), role: f.getAttribute("role"), alt: f.getAttribute("aria-label") === window.FormulaFigs.I_SUM.alt, drawn: s.height > 60 && s.width > 150,
         inside: fr.left >= r.left - 0.5 && fr.right <= r.right + 0.5, labels: f.querySelectorAll(".lbl .katex").length >= 3, inView: r.left >= 0 && r.right <= innerWidth }; });
     assert.deepEqual(fig, { at: 1, role: "img", alt: true, drawn: true, inside: true, labels: true, inView: true }, "the picture sits under the formula: graph.js, role img, its alt as the label, KaTeX labels, inside the popover");
     await q[0].click();
     assert.deepEqual(await open(), [0], "one popover at a time");
-    await q[0].click(); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
+    await q[0].click(); await page.waitForSelector(".pop", { state: "detached", timeout: 6000 });   // P7 stress budget (was 2 s)
     assert.deepEqual(await open(), [], "a second tap closes (and removes it)");
     assert.equal(await q[0].getAttribute("aria-expanded"), "false");
-    await q[1].click(); await page.keyboard.press("Escape"); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
+    await q[1].click(); await page.keyboard.press("Escape"); await page.waitForSelector(".pop", { state: "detached", timeout: 6000 });   // P7 stress budget (was 2 s)
     assert.deepEqual(await open(), [], "Escape closes");
     assert.equal(await page.evaluate(() => document.activeElement === document.querySelectorAll("#fcard .fq")[1]), true, "focus goes back to its ?");
-    await q[1].click(); await page.click("#fcard .fc-notch"); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
+    await q[1].click(); await page.click("#fcard .fc-notch"); await page.waitForSelector(".pop", { state: "detached", timeout: 6000 });   // P7 stress budget (was 2 s)
     assert.deepEqual(await open(), [], "a tap outside closes");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 360");
     await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
@@ -455,7 +455,7 @@ try {
     await page.evaluate(() => { window.__said = []; });
     await page.click(":is(#wish, .rbox) .wchip");
     await page.click("#cluck .wtext");                                       // a tap skips the wait + typing: the text shows as it streams
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 1500 })
+    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 6000 })   // P7 stress budget (was 1.5 s): the stub streams 150 ms pieces on node timers, which stretch under load
       .catch(async e => { throw new Error(e.message + " | wish: " + await page.innerHTML("#cluck") + " | asked " + asked); });
     assert.equal(asked, 1);
     const t = await page.textContent("#cluck .wtext");
@@ -484,7 +484,7 @@ try {
         tag: cr(cs("#cluck .cl-bar .tag").color, cs("#cluck .cl-bar .tag").backgroundColor), name: cr(cs("#cluck .cl-title").color, sheet) };
     });
     for (const [k, v] of Object.entries(aa)) assert.ok(v >= 4.5, `${k} ${v.toFixed(2)}:1 < 4.5`);
-    await page.waitForFunction(() => { const r = document.querySelector("#cluck .ask").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, null, { timeout: 3000 })
+    await page.waitForFunction(() => { const r = document.querySelector("#cluck .ask").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, null, { timeout: 9000 })   // P7 stress budget (was 3 s)
       .catch(() => { throw new Error("the ask field is not on screen when the sheet opens"); });
     for (let n = 1; n <= 5; n++) {
       const a0 = asked;

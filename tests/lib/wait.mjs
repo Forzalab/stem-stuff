@@ -57,16 +57,27 @@ export async function onEvent(page, name, { timeout = 8000 } = {}) {
 }
 
 /* rectStable: `sel`'s box has not moved or resized for `frames` painted frames in a row (web fonts / late reflow nudge a field a few px
-   after load; an assert that reads the box once and compares it to a later read races that). Reads exactly what such an assert reads. */
+   after load; an assert that reads the box once and compares it to a later read races that). Reads exactly what such an assert reads.
+   `sel` may be a selector list: every box must hold still (an assert comparing two boxes races either one moving). */
 export async function rectStable(page, sel, { frames = 15, timeout = 8000 } = {}) {
+  const sels = Array.isArray(sel) ? sel : [sel];
   /* fresh count per call (E-TEST-07, as still() in easy.pw.mjs): a stale __rs from the last call on the same
      selector already had n >= frames, so a moved-and-returned box resolved on the first poll of this call */
   await page.evaluate(() => { window.__rs = null; });
-  await page.waitForFunction(([s, n]) => {
-    const r = document.querySelector(s)?.getBoundingClientRect(); if (!r) return false;
-    const k = [r.x, r.y, r.width, r.height].join(); const w = window.__rs || (window.__rs = {});
-    if (w.s !== s || w.k !== k) { w.s = s; w.k = k; w.n = 0; } else w.n++;
+  await page.waitForFunction(([ss, n]) => {
+    const rs = ss.map(s => document.querySelector(s)?.getBoundingClientRect());
+    if (rs.some(r => !r)) return false;
+    const k = rs.map(r => [r.x, r.y, r.width, r.height].join()).join("|");
+    const id = ss.join("|"); const w = window.__rs || (window.__rs = {});
+    if (w.s !== id || w.k !== k) { w.s = id; w.k = k; w.n = 0; } else w.n++;
     return w.n >= n;
-  }, [sel, frames], { polling: "raf", timeout })
-    .catch(e => { throw new Error(`rectStable(${sel}): still moving after ${timeout} ms (${e.message.split("\n")[0]})`); });
+  }, [sels, frames], { polling: "raf", timeout })
+    .catch(e => { throw new Error(`rectStable(${sels.join(",")}): still moving after ${timeout} ms (${e.message.split("\n")[0]})`); });
+}
+
+/* rects: read several boxes in ONE page turn (FLAKE2B atomic rect read). Two separate Playwright boundingBox() calls are two CDP
+   round-trips; under CPU load/throttle a reflow lands between them and the pair never coexisted, so "a inside b" can fail on a
+   healthy page. One evaluate reads every rect against the same layout. Null for a missing or not-laid-out box (rewards.pw.mjs pattern). */
+export async function rects(page, sels) {
+  return page.evaluate(ss => ss.map(q => { const e = document.querySelector(q); return e && e.getClientRects().length ? e.getBoundingClientRect().toJSON() : null; }), sels);
 }
