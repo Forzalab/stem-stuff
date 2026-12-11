@@ -42,12 +42,14 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 1200)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-/* the answer's geometry is final: the phone fill wrote its spans and is unchanged across two frames */
-const settled = p => p.waitForFunction(() => new Promise(done => {
+/* the answer's geometry is final: the phone fill wrote its spans and is unchanged across two frames.
+   E-TEST-07: the Promise form polled once (PW 1.63 ends the wait at its first resolution, even false), so this is a
+   SYNC predicate with the snapshot cached on window (still()'s shape in easy.pw.mjs, cleared per call against a stale snap) */
+const settled = async p => { await p.evaluate(() => { window.__hintSnap = null; }); return p.waitForFunction(() => {
   const g = document.querySelector("#q .choices");
-  const snap = () => !g ? "" : (g.style.gridTemplateRows || "") + "|" + g.dataset.bento + "|" + g.dataset.fill;
-  const a = snap(); requestAnimationFrame(() => requestAnimationFrame(() => done(snap() === a)));
-}), null, { timeout: 5000 });
+  const snap = !g ? "" : (g.style.gridTemplateRows || "") + "|" + g.dataset.bento + "|" + g.dataset.fill;
+  if (window.__hintSnap === snap) return true; window.__hintSnap = snap; return false;
+}, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`settled(#q .choices): still changing after 5000 ms (${e.message.split("\n")[0]})`); }); };
 /* document-space geometry (scroll does not move it) + the live viewport box */
 const geo = p => p.evaluate(() => {
   const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right, h: r.height }; };
