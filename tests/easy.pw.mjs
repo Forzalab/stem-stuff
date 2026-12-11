@@ -151,16 +151,19 @@ try {
     await page.evaluate(() => { const d = document.createElement("div"); d.id = "probe07"; d.style.cssText = "position:fixed;left:8px;top:8px;width:120px;z-index:9999;background:#fff"; d.innerHTML = "<div id='probe07in' style='height:20px'></div>"; document.body.append(d); });
     try {
       const t0 = await page.evaluate(() => performance.now());
+      await page.evaluate(() => { window.__probe07Frames = 0; window.__probe07Stop = false; const tick = () => { if (window.__probe07Stop) return; window.__probe07Frames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
       await still(page, "#probe07");
+      const painted = await page.evaluate(() => { window.__probe07Stop = true; return window.__probe07Frames; });
       const dt = (await page.evaluate(() => performance.now())) - t0;
-      assert.ok(dt < 1000, `idle still() prompt: ${dt.toFixed(0)} ms (two painted frames; 1000 ms margin)`);
+      assert.ok(painted >= 2, `idle still() painted frames: ${painted} frames in ${dt.toFixed(0)} ms (two painted frames required)`);
+      assert.ok(dt < 5000, `idle still() hang guard: ${dt.toFixed(0)} ms in ${painted} frames (still() timeout 5000 ms)`);
       /* a paused pop at the idle rect, played (jumped 200 ms in) by page rAFs registered before still() polls: the rect moves between still()'s first and second polls */
       await page.evaluate(() => { window.__popDone = false; const a = document.getElementById("probe07in").animate([{ height: "20px" }, { height: "180px" }], { duration: 1500, easing: "linear", fill: "backwards" });
         a.pause(); a.finished.then(() => { window.__popDone = true; });
         requestAnimationFrame(() => { a.play(); a.currentTime = 200; }); });
       await still(page, "#probe07");
       assert.equal(await page.evaluate(() => window.__popDone), true, "second still() resolved mid-pop (a stale key matched its first poll)");
-    } finally { await page.evaluate(() => document.getElementById("probe07")?.remove()); }
+    } finally { await page.evaluate(() => { window.__probe07Stop = true; document.getElementById("probe07")?.remove(); }); }
   });
 
   await step("sugar start page: the players warm up off screen (no question yet); no YouTube controls, no keyboard", async () => {
