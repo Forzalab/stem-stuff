@@ -251,7 +251,7 @@
     /* a `clear` box that fills while it shows (the hint card landing after a miss, REVEAL-TRAY Nov 3): re-placed before that frame paints, not at
        the next tick, so it is never drawn on it. The open suggestion list (#codeSug) is observed the same way for every toast. */
     if ((o.clear || d.getElementById('codeSug')) && g.MutationObserver) {
-      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (!place() || yields()) hide(true); }); // a clear box / the suggestion list changed: re-place or hide at once, before paint (never drawn on it; the 250 ms debounce would leave it there)
+      var mo = new MutationObserver(function () { if (cur !== o) { mo.disconnect(); return; } if (o.kind === 'curfew') { curfewFit(); return; } if (yields() || noRoom()) hide(true); }); // a clear box / the suggestion list changed: re-place or hide at once, before paint (never drawn on it; the 250 ms debounce would leave it there)
       if (o.clear) d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
       var sug = d.getElementById('codeSug'); if (sug) mo.observe(sug, { childList: true, subtree: true, characterData: true, attributes: true }); // the list opening under the toast re-places it off the list before the tap can land on the toast
     }
