@@ -443,3 +443,37 @@ test("CI-ARCH PR 3 tests.yml concurrency: push groups per sha, PR rule unchanged
   assert.match(y, /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m, "PR cancellation is unchanged");
   assert.match(y, /^ {2}queue: \$\{\{ github\.event_name == 'pull_request' && 'single' \|\| 'max' \}\}$/m, "the PR queue branch is unchanged");
 });
+
+// --- E-HOOK-36 (smoke, D3): tests.yml wires bankcheck.py --base, so a changed correct-choice key goes red ----
+// SOURCE: the plan job's `bankcheck` step in .github/workflows/tests.yml (sibling of `testweight`: same
+// BASE_SHA env, same GATE-3 base-ref-copy bootstrap). Literal workflow-text pins, like AC3.14 at :369.
+function stepBlock(id) {
+  const lines = readFileSync(TESTS, "utf8").split("\n");
+  const start = lines.findIndex((l) => l.trim().startsWith(`- id: ${id}`));
+  assert.notEqual(start, -1, `tests.yml must carry a step with id: ${id}`);
+  const body = [];
+  for (const l of lines.slice(start + 1)) {
+    if (/^ {6}- /.test(l) || /^ {2}\S/.test(l)) break;   // next step, or the next job
+    body.push(l);
+  }
+  return body.join("\n");
+}
+
+test("E-HOOK-36 bankcheck step: --base from the PR base, no-bank prints + passes, --ack stated", () => {
+  const step = stepBlock("bankcheck");
+  assert.match(step, /github\.event\.pull_request\.base\.sha/, "BASE_SHA must be the PR base sha (fallback: push `before`)");
+  assert.match(step, /tools\/bank_tools\/bankcheck\.py/, "step must run bankcheck.py (base copy or head bootstrap)");
+  assert.match(step, /--base "\$\{BASE_SHA:-\}"/, "MUST-CATCH: the invocation must pass --base <base-rev> (absent step or absent --base = this fails)");
+  assert.match(step, /running the base ref's copy/, "GATE-3 shape: prefer the base ref's copy, like testweight");
+  assert.match(step, /server\/data\/banks\//, "step must detect a diff touching a bank");
+  assert.match(step, /no bank files changed/, "no-bank diff must print that reason and succeed, not silently green");
+  assert.match(step, /--ack <CODE>/, "step output must state the ack path");
+  assert.match(step, /CODE:label/, "ack form for a labelled part must be stated");
+  assert.match(step, /CODE:parts\[i\]/, "ack form for a multi-part item must be stated");
+  // MUST-NOT-CATCH near-miss: testweight is also base-ref-aware in the same file, but it is not this gate.
+  const tw = stepBlock("testweight");
+  assert.match(tw, /BASE_SHA/, "near-miss premise: testweight also reads BASE_SHA");
+  assert.doesNotMatch(tw, /bankcheck\.py/, "testweight must not count as the bankcheck gate");
+  assert.doesNotMatch(tw, /--base/, "testweight passes BASE_SHA positionally; the --base pin must not fire on it");
+  assert.doesNotMatch(step, /test-weight-check/, "the two sibling steps must not be confused");
+});

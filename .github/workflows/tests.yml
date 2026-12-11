@@ -148,6 +148,19 @@ jobs:
             cp tools/operations/test-weight-check.sh "$RUNNER_TEMP/gate/test-weight-check.sh"
           fi
           bash "$RUNNER_TEMP/gate/test-weight-check.sh" "${BASE_SHA:-}" HEAD
+      - id: bankcheck   # E-HOOK-36: a changed correct-choice key in a bank diff goes red
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          echo "bankcheck: a changed correct/answer key in a bank diff fails this job. To ack a deliberate key change re-run locally with --ack <CODE>, or CODE:label / CODE:parts[i] for a multi part."
+          [ -n "${BASE_SHA:-}" ] || { echo "bankcheck: BANKCHECK SKIP no base revision to compare (BASE_SHA empty): no bank files changed can be verified"; exit 0; }  # --base "" is rc=2 in bankcheck (if a.base: falsy); non-empty unreadable bases SKIP inside bankcheck
+          # GATE-3 in place (not $RUNNER_TEMP): bankcheck ROOT=__file__.parents[2], so an extracted copy cannot import serve
+          script="tools/bank_tools/bankcheck.py"; mkdir -p "$RUNNER_TEMP/gate"
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null && git show "$BASE_SHA:tools/bank_tools/bankcheck.py" >"$RUNNER_TEMP/gate/bankcheck.py" 2>/dev/null; then echo "bankcheck: running the base ref's copy"; cp "$RUNNER_TEMP/gate/bankcheck.py" "$script"; else echo "::notice::bankcheck.py is not on the base ref yet: running the head copy (bootstrap)"; fi
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then diff_files="$(git diff --name-only "$BASE_SHA")"; changed="$(printf '%s\n' "$diff_files" | grep -E '^server/data/banks/|^server/data/problems\.json$|(^|/)BANK_[^/]*\.json$' || true)"; [ -n "$changed" ] || { echo "bankcheck: no bank files changed vs $BASE_SHA"; exit 0; }; echo "bankcheck: changed bank files vs $BASE_SHA:"; printf '%s\n' "$changed"; fi
+          PYTHONPATH=tools/bank_tools python3 "$script" --base "${BASE_SHA:-}"
   unit:   # unittest + npm (no browser), next to the blocks so they add no wall-clock
     needs: [decide, plan]
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && needs.plan.result == 'success' && !cancelled() && inputs.pipe != 'fast' && needs.decide.outputs.pipe != 'fast' && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.stamped != 'true'   # docs-only PR: skipped; stamped push (P4): the PR run already ran this tree
