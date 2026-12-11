@@ -49,11 +49,12 @@ const settled = p => p.waitForFunction(() => new Promise(done => {
 }), null, { timeout: 5000 });
 /* the option's look reached a state: its computed fill equals the expected one (the .18s transition has landed) */
 const bgIs = (p, sel, color) => p.waitForFunction(([s, c]) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).backgroundColor === c; }, [sel, color], { timeout: 5000 });
-async function open(flag, code, w = 390, h = 844) {
+async function open(flag, code, w = 390, h = 844, rootPx) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
-  await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
+  await c.addInitScript(([f, px]) => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
-    if (f === "on") localStorage.setItem("stem-ui", "v7"); }, flag);
+    if (f === "on") localStorage.setItem("stem-ui", "v7");
+    if (px) { const iv = setInterval(() => { const r = document.documentElement; if (r && r.style.fontSize !== px + "px") r.style.fontSize = px + "px"; }, 50); setTimeout(() => clearInterval(iv), 6000); } }, [flag, rootPx]);
   const p = await c.newPage();
   p.errs = []; p.on("pageerror", e => p.errs.push(String(e.message)));
   await p.goto(BASE + "/#BANK_MB1");
@@ -205,6 +206,20 @@ await step("flow: short answers share columns (2+), sentences stack to 1; a pick
   const below = await p.evaluate(() => { const g = document.querySelector("#q .choices").getBoundingClientRect(), k = document.querySelector("#q .chk #mcGo").getBoundingClientRect(); return k.top >= g.bottom - 1; });
   assert.ok(below, "SHIPPED KEY: the MC key sits in the .chk row under the choices, not in the tile");
   assert.equal((await flowMeasure(p)).clip, 0, "no clipping with the key shown");
+  await c.close();
+});
+await step("E-TEST-02: phone (390) math tile does not clip at 2x root when letter padding (--lg) is applied; same tile passes at 1x", async () => {
+  const [c1, p1] = await open("on", "CALC1_MB01", 390, 844);
+  assert.equal((await flowMeasure(p1)).clip, 0, "E-TEST-02 must-not: 1x root, same tile, no clip");
+  await c1.close();
+  const [c, p] = await open("on", "CALC1_MB01", 390, 844, 32);
+  await p.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === "32px", null, { timeout: 5000 });
+  await settled(p); await p.waitForFunction(() => [...document.querySelectorAll("#q .opt")].some(o => o.style.getPropertyValue("--lg") || o.style.getPropertyValue("--mz")), null, { timeout: 5000 }); await settled(p);
+  const m = await p.evaluate(() => { const g = document.querySelector("#q .choices"), os = [...g.querySelectorAll(".opt")];
+    const bad = os.filter(o => { const t = o.querySelector(".txt"), tr = t.getBoundingClientRect(), b = o.getBoundingClientRect(); return tr.bottom > b.bottom - 2 || tr.top < b.top || o.scrollHeight > o.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1; }).map(o => o.dataset.id + ":overW" + (o.querySelector(".txt").scrollWidth - o.querySelector(".txt").clientWidth) + (o.hasAttribute("data-x") ? "+data-x" : ""));
+    return { clip: bad.length, bad, lg: os.filter(o => o.style.getPropertyValue("--lg")).map(o => o.dataset.id + ":" + o.style.getPropertyValue("--lg")) }; });
+  assert.ok(m.lg.length, "E-TEST-02 scenario: letter padding (--lg) actually applied to a tile at 2x: " + JSON.stringify(m));
+  assert.equal(m.clip, 0, "E-TEST-02: no tile clips at root 200% (32px) with --lg in the fit: " + JSON.stringify(m));
   await c.close();
 });
 await step("E-TEST-04: px width is not in the layout seed (drag within one column count does not re-roll); a column-count change may re-roll and is not flagged", async () => {
