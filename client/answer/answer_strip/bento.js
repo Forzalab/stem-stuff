@@ -72,18 +72,19 @@
      mathFit(o): the widest formula of a tile against the text box. Too wide -> shrink it (--mz on .katex, floor MZ_MIN = 70%); still too wide -> data-x:
      that one tile scrolls sideways under an edge fade (bento.css). unfit(o) takes both marks off before a new measure. */
   var MZ_MIN = 0.7;
-  function unfit(o) { o.style.removeProperty("--mz"); o.removeAttribute("data-x"); var t = o.querySelector(".txt"); if (t) t.scrollLeft = 0; }
+  function unfit(o) { o.style.removeProperty("--mz"); o.removeAttribute("data-x"); var t = o.querySelector(".txt"); if (t) { t.scrollLeft = 0; t.style.removeProperty("white-space"); } }
   function mathW(o) { var w = 0; [].forEach.call(o.querySelectorAll(".txt .katex"), function (k) { w = Math.max(w, k.getBoundingClientRect().width); }); return w; }
   function roomOf(o) {
     var g = o.parentNode && o.parentNode.parentNode, t = o.querySelector(".txt");
-    if (g && g.dataset && g.dataset.cs !== "math" && !g.classList.contains("all") && t) return t.clientWidth;   // MCX-2 text look: the words' own grid column (the letter has its column)
+    if (g && g.dataset && g.dataset.cs !== "math" && !g.classList.contains("all") && t) { var b = getComputedStyle(t, "::before"); return t.clientWidth - (b.float !== "none" ? (parseFloat(b.width) || 0) + 1 : 0); }   // MCX-2 text look: the words' own grid column (the letter has its column), minus the MCX-4 first-line float
     var cs = getComputedStyle(o); return o.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }   // the math tile's inner width: .txt itself grows with a formula that cannot wrap
   function mathOver(o) { return mathW(o) > roomOf(o) + 1; }
   function mathFit(o, floor) {
-    var t = o.querySelector(".txt"), w = mathW(o), room = roomOf(o), lo = floor || MZ_MIN;
-    if (!t || !w || w <= room + 1) return;
+    var t = o.querySelector(".txt"), room = roomOf(o), lo = floor || MZ_MIN, w = 0, ks = t ? [].slice.call(t.querySelectorAll(".katex")) : [], ff = [];
+    ks.forEach(function (k) { ff.push(k.style.fontSize); k.style.fontSize = ""; w = Math.max(w, k.getBoundingClientRect().width); });   // app.js fitMath may have shrunk it: fit the natural size
+    if (!t || !w || w <= room + 1) { ks.forEach(function (k, i) { if (ff[i]) k.style.fontSize = ff[i]; }); return; }
     var z = Math.floor(room / w * 1000) / 1000;
-    if (z >= lo) o.style.setProperty("--mz", z); else { o.style.setProperty("--mz", lo); o.setAttribute("data-x", "1"); }
+    if (z >= lo) o.style.setProperty("--mz", z); else { o.style.setProperty("--mz", lo); o.setAttribute("data-x", "1"); t.style.whiteSpace = "nowrap"; }
   }
   /* ---- PHONE-FILL: justified rows ---- */
   function lenOf(c) {
@@ -321,5 +322,6 @@
   addEventListener("resize", late);
   D.addEventListener("drill:problem", soon);
   if (D.fonts && D.fonts.ready) D.fonts.ready.then(function () { key = ""; soon(); });
+  if (D.fonts && D.fonts.addEventListener) D.fonts.addEventListener("loadingdone", function () { requestAnimationFrame(function () { if (cur && cur.flow) cur.chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) { unfit(o); mathFit(o, MZ_MIN); } }); }); });   // KaTeX fonts land after ready: re-fit the natural formula widths, keep the chosen columns
   soon();
 })();
