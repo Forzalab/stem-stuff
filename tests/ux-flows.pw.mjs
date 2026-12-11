@@ -235,7 +235,21 @@ flow(43, "offline-sw", async (page, w, ctx) => {
   const need = await page.evaluate(() => [...new Set([...document.querySelectorAll("script[src], link[href]")].map(e => e.src || e.href).concat(["privacy.html", "client/shell/telemetry/telemetry.js", "client/shell/offline.js", "index.html"].map(p => new URL(p, location.href).href)))]
     .filter(u => new URL(u).origin === location.origin));
   const missing = () => page.evaluate(async urls => { const out = []; for (const u of urls) if (!(await caches.match(u))) out.push(new URL(u).pathname); return out; }, need);
-  await page.waitForFunction(async urls => { for (const u of urls) if (!(await caches.match(u))) return false; return true; }, need, { timeout: 15000 });   // the worker has precached every shell url (polled in the page until the state holds)
+  /* PW 1.63 ends an async predicate's wait at its first false resolution (measured: 1 poll, still empty) and
+     caches.match is inherently async, so keep the predicate SYNC: it returns the last completed check's state
+     and starts the next async check when none is in flight; Playwright's raf polling drives it. */
+  await page.evaluate(() => { window.__swCacheOk = false; window.__swChecking = null; });
+  await page.waitForFunction(urls => {
+    if (window.__swCacheOk) return true;
+    if (!window.__swChecking) {
+      window.__swChecking = (async () => { let ok = true; for (const u of urls) if (!(await caches.match(u))) { ok = false; break; } window.__swCacheOk = ok; })()
+        .catch(() => { window.__swCacheOk = false; }).finally(() => { window.__swChecking = null; });
+    }
+    return false;
+  }, need, { polling: "raf", timeout: 15000 }).catch(async e => {
+    const stillMiss = await missing().catch(() => []);
+    throw new Error(`sw.js precache: still missing after 15000 ms: ${stillMiss.join(", ") || "unknown (recheck failed)"} (${need.length} urls checked; ${e.message.split("\n")[0]})`);
+  });
   const miss = await missing();
   assert.deepEqual(miss, [], `sw.js did not precache what the app needs offline (${need.length} urls checked)`);
   await ctx.setOffline(true);
