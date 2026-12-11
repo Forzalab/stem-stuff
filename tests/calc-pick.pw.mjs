@@ -68,7 +68,18 @@ await step("fresh device: no popup on load, the tip opens it; a chip pick is sav
   await page.locator(DLG + " .cp-chip", { hasText: "TI-30XS" }).click();
   await page.waitForSelector(DLG, { state: "detached" });
   assert.deepEqual(await page.evaluate(() => window.__cpEv.map(e => e.id)), ["ti-30xs-multiview"]);
-  await page.waitForFunction(async () => (await (await fetch("calc")).json()).model === "ti-30xs-multiview");
+  /* E-TEST-07: fetch is genuinely async and the async-predicate form polled once (PW 1.63 ends the wait at its first
+     resolution, even false), so FLOW-43's shape (ux-flows precache): SYNC predicate, the verdict cached on window, exactly
+     one in-flight fetch parked there so a later poll starts no second read, polling: "raf" */
+  await page.evaluate(() => { window.__calcOk = false; window.__calcChecking = null; });
+  await page.waitForFunction(() => {
+    if (window.__calcOk) return true;
+    if (!window.__calcChecking) {
+      window.__calcChecking = (async () => { try { window.__calcOk = (await (await fetch("calc")).json()).model === "ti-30xs-multiview"; } catch { window.__calcOk = false; } })()
+        .finally(() => { window.__calcChecking = null; });
+    }
+    return false;
+  }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`calc model fetch: model "ti-30xs-multiview" not served after 5000 ms (${e.message.split("\n")[0]})`); });
   await page.screenshot({ path: join(SHOTS, "calc-pick-4-saved.png") });
   await page.reload(); await settled(page);
   assert.equal(await page.locator(DLG).count(), 0, "reload: no popup");

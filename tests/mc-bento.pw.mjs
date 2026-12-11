@@ -40,13 +40,14 @@ async function step(name, fn) {
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* the answer's geometry is final: the bento / phone-fill write is in and unchanged across two frames (the guard may re-place once).
-   This is the condition the old fixed pause in open() stood in for. */
-const settled = p => p.waitForFunction(() => new Promise(done => {
+   This is the condition the old fixed pause in open() stood in for.
+   E-TEST-07: the Promise form polled once (PW 1.63 ends the wait at its first resolution, even false), so this is a
+   SYNC predicate with the snapshot cached on window (still()'s shape in easy.pw.mjs, cleared per call against a stale snap) */
+const settled = async p => { await p.evaluate(() => { window.__bentoSnap = null; }); return p.waitForFunction(() => {
   const g = document.querySelector("#q .choices");
-  const snap = () => !g ? "" : (g.style.gridTemplateRows || "") + "|" + [...g.children].map(c => c.style.gridColumn + c.style.gridRow).join("|");
-  const a = snap();
-  requestAnimationFrame(() => requestAnimationFrame(() => done(snap() === a)));
-}), null, { timeout: 5000 });
+  const snap = !g ? "" : (g.style.gridTemplateRows || "") + "|" + [...g.children].map(c => c.style.gridColumn + c.style.gridRow).join("|");
+  if (window.__bentoSnap === snap) return true; window.__bentoSnap = snap; return false;
+}, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`settled(#q .choices): still changing after 5000 ms (${e.message.split("\n")[0]})`); }); };
 /* the option's look reached a state: its computed fill equals the expected one (the .18s transition has landed) */
 const bgIs = (p, sel, color) => p.waitForFunction(([s, c]) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).backgroundColor === c; }, [sel, color], { timeout: 5000 });
 async function open(flag, code, w = 390, h = 844) {
