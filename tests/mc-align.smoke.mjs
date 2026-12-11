@@ -54,15 +54,18 @@ async function ink(p, l) {
   const re = await p.evaluate(l => { const o = document.querySelector(`#q .opt[data-l="${l}"]`), r = o.getBoundingClientRect(), L = (o.querySelector(".lt") || o.querySelector(".badge")).getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height, lx: L.left - r.x, lw: L.width, lt: L.top - r.y, lb: L.bottom - r.y, inline: o.closest(".choices").dataset.cs !== "math" || o.hasAttribute("data-wide") }; }, l);   // MCX-1: inline = the letter sits IN the words' row (text look, or a full-row math tile), not in a corner
   const b64 = (await p.screenshot({ clip: { x: re.x, y: re.y, width: re.w, height: re.h } })).toString("base64");
-  const px = await p.evaluate(async b64 => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode(); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
-    const x = c.getContext("2d"); x.drawImage(im, 0, 0); return { w: c.width, h: c.height, d: Array.from(x.getImageData(0, 0, c.width, c.height).data) }; }, b64);
-  const bg = px.d.slice(0, 3), on = (x, y) => { const i = (y * px.w + x) * 4; return Math.abs(px.d[i] - bg[0]) + Math.abs(px.d[i + 1] - bg[1]) + Math.abs(px.d[i + 2] - bg[2]) > 90; };
   const lx0 = Math.floor(re.lx * 2) - 2, lx1 = Math.ceil((re.lx + re.lw) * 2) + 2, ly0 = Math.floor(re.lt * 2) - 2, ly1 = Math.ceil(re.lb * 2) + 2;
-  const inL = (x, y) => x >= lx0 && x < lx1 && y >= ly0 && y < ly1;
-  const L = { x0: 1e9, x1: -1, y0: 1e9, y1: -1 }, T = { x0: 1e9, x1: -1, y0: 1e9, y1: -1 };
-  for (let y = 2; y < px.h - 2; y++) for (let x = 12; x < px.w - 12; x++) { if (!on(x, y)) continue; const B = inL(x, y) ? L : T; B.x0 = Math.min(B.x0, x); B.x1 = Math.max(B.x1, x + 1); B.y0 = Math.min(B.y0, y); B.y1 = Math.max(B.y1, y + 1); }
-  const c = o => ({ x0: o.x0 / 2, x1: o.x1 / 2, y0: o.y0 / 2, y1: o.y1 / 2 });
-  return { L: c(L), T: c(T), h: re.h, w: re.w, inline: re.inline };
+  // the shot's RGBA never leaves the page: scan in-page, return spans only (same fix as tests/lib/mc-ink.mjs)
+  const spans = await p.evaluate(async ({ b64, lx0, lx1, ly0, ly1 }) => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode(); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+    const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data, bg = [d[0], d[1], d[2]];
+    const on = (px, py) => { const i = (py * c.width + px) * 4; return Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 90; };
+    const inL = (px, py) => px >= lx0 && px < lx1 && py >= ly0 && py < ly1;
+    const L = { x0: 1e9, x1: -1, y0: 1e9, y1: -1 }, T = { x0: 1e9, x1: -1, y0: 1e9, y1: -1 };
+    for (let y = 2; y < c.height - 2; y++) for (let px = 12; px < c.width - 12; px++) { if (!on(px, y)) continue; const B = inL(px, y) ? L : T; B.x0 = Math.min(B.x0, px); B.x1 = Math.max(B.x1, px + 1); B.y0 = Math.min(B.y0, y); B.y1 = Math.max(B.y1, y + 1); }
+    const cc = o => ({ x0: o.x0 / 2, x1: o.x1 / 2, y0: o.y0 / 2, y1: o.y1 / 2 });
+    return { L: cc(L), T: cc(T) }; }, { b64, lx0, lx1, ly0, ly1 });
+  return { L: spans.L, T: spans.T, h: re.h, w: re.w, inline: re.inline };
 }
 for (const [w, h] of [[390, 844], [1280, 800]])
   for (const [code, what] of [["CALC1_AL1", "math, 4 options"], ["CALC1_AL2", "math, 7 options"], ["CALC1_AL3", "plain text, 7 options (one wraps)"], ["CALC1_AL4", "mixed text + math, 7 options"], ["CALC1_AL5", "long text, 7 options (3-line tiles)"]])
