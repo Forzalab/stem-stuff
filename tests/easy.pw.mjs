@@ -116,13 +116,14 @@ const rows = page => page.$$eval("#q .opt .txt", xs => xs.map(x => x.textContent
 const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 /* CI-ARCH B1 (easy W91 ghost gap): the key starts fresh per call (a stale key from the last call matched before the right answer's
    525 ms reward pop moved #ff: rect sampled mid-pop, 336.31 -> 337.82), and a box with a finite animation still running is not still */
-const still = async (p, sel) => { await p.evaluate(() => { window.__still = null; }); return p.waitForFunction(s => new Promise(done => {
+/* sync predicate, on purpose (E-TEST-07): PW 1.63 ends an async predicate's wait at its first false resolution, so the promise form polled once and never saw a second frame; the sync form is re-polled every frame until it holds */
+const still = async (p, sel) => { await p.evaluate(() => { window.__still = null; }); return p.waitForFunction(s => {
   const els = [...document.querySelectorAll(s)];
   const k = els.map(e => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].join(); }).join("|");
   const busy = els.some(e => e.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)));
-  if (!busy && window.__still === k) return done(true);
-  window.__still = busy ? null : k; requestAnimationFrame(() => done(false));
-}), sel, { timeout: 5000 }); };
+  if (!busy && window.__still === k) return true;
+  window.__still = busy ? null : k; return false;
+}, sel, { timeout: 5000 }); };
 const settled = async (p, sel) => { await frames(p); await still(p, sel); };
 /* app.js pvFit(): the preview's room is set as style.height and the CSS animates the 150 ms walk to it: the room has arrived */
 const roomSet = p => p.waitForFunction(() => { const pv = document.getElementById("preview"); if (!pv) return false;
@@ -144,6 +145,23 @@ try {
   });
   const page = await ctx.newPage();
   await page.goto(BASE + "/");
+
+  await step("E-TEST-07 still(): a second call must not resolve mid-pop on a stale key; an idle box resolves promptly", async () => {
+    /* the pop animates a CHILD, so the probe's own getAnimations() is empty (busy=false in still()): only still()'s fresh key separates moving from settled */
+    await page.evaluate(() => { const d = document.createElement("div"); d.id = "probe07"; d.style.cssText = "position:fixed;left:8px;top:8px;width:120px;z-index:9999;background:#fff"; d.innerHTML = "<div id='probe07in' style='height:20px'></div>"; document.body.append(d); });
+    try {
+      const t0 = await page.evaluate(() => performance.now());
+      await still(page, "#probe07");
+      const dt = (await page.evaluate(() => performance.now())) - t0;
+      assert.ok(dt < 1000, `idle still() prompt: ${dt.toFixed(0)} ms (two painted frames; 1000 ms margin)`);
+      /* a paused pop at the idle rect, played (jumped 200 ms in) by page rAFs registered before still() polls: the rect moves between still()'s first and second polls */
+      await page.evaluate(() => { window.__popDone = false; const a = document.getElementById("probe07in").animate([{ height: "20px" }, { height: "180px" }], { duration: 1500, easing: "linear", fill: "backwards" });
+        a.pause(); a.finished.then(() => { window.__popDone = true; });
+        requestAnimationFrame(() => { a.play(); a.currentTime = 200; }); });
+      await still(page, "#probe07");
+      assert.equal(await page.evaluate(() => window.__popDone), true, "second still() resolved mid-pop (a stale key matched its first poll)");
+    } finally { await page.evaluate(() => document.getElementById("probe07")?.remove()); }
+  });
 
   await step("sugar start page: the players warm up off screen (no question yet); no YouTube controls, no keyboard", async () => {
     assert.equal(await page.getAttribute("#code", "placeholder"), "e.g. CALC1_E01", "the start title says what to do; the box shows a code (clutter C16)");
