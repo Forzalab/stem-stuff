@@ -48,6 +48,25 @@ try {
   const ok2 = !b2.mt && b2.bar;
   console.log(`${ok2 ? "ok  " : "FAIL"} blur: back to the proof screen (no split, bar on screen) ${JSON.stringify(b2)}`);
   if (!ok2) fail++;
+  /* E-TEST-46: viewport restored with the caret still in the proof box, no blur called (by this test), and the split exits only
+     after about 500 ms. Proxy: setViewportSize back to tall is the visualViewport resize shell.js layoutDock listens to; in headless
+     Chromium the layout viewport shrinks with it, so this does NOT prove a real Android keyboard-dismiss (visualViewport only). */
+  await p.tap("#q .ans");
+  await p.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 5000 }).catch(() => {});
+  await p.setViewportSize({ width: 412, height: 430 });
+  await p.waitForFunction(() => document.documentElement.classList.contains("kbup"), null, { timeout: 5000 }).catch(() => {});
+  await settled(p);
+  await p.evaluate(() => { window.__kbBlur = []; const a = document.querySelector("#q .ans"), ob = HTMLElement.prototype.blur;
+    HTMLElement.prototype.blur = function () { if (this === a) window.__kbBlur.push(performance.now()); return ob.call(this); }; });
+  const exitP = p.evaluate(() => new Promise(res => { const t0 = performance.now(), iv = setInterval(() => { if (!document.documentElement.classList.contains("mt")) { clearInterval(iv); res(Math.round(performance.now() - t0)); } }, 20);
+    setTimeout(() => { clearInterval(iv); res(-1); }, 3000); }));
+  await p.setViewportSize({ width: 412, height: 860 });   // restored: the test calls no blur; any blur from here is the app's
+  await p.waitForTimeout(200);
+  const early = await p.evaluate(() => { const a = document.querySelector("#q .ans"); return { caret: document.activeElement === a, blurs: (window.__kbBlur || []).length, mt: document.documentElement.classList.contains("mt") }; });
+  const exitMs = await exitP;
+  const ok46 = early.caret && early.blurs === 0 && early.mt && exitMs >= 400 && exitMs < 2500;
+  console.log(`${ok46 ? "ok  " : "FAIL"} E-TEST-46 viewport restored, caret still in proof box, no blur called yet, split exits only after ~500ms ${JSON.stringify({ early, exitMs })}`);
+  if (!ok46) fail++;
   await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + "/proof-blur.png" : "/dev/null" }).catch(() => {});
   /* a short-answer item (text): focus + keyboard leave the layout alone (no swap / split restyle; Tony, Nov 8) */
   await p.goto(`http://localhost:${PORT}/#PSY_8AA`); await p.waitForSelector("#q .ans"); await settled(p);
@@ -62,5 +81,14 @@ try {
   const ok3 = !t1.swap && !t1.mt && t1.prob === t0.prob && t1.ans === t0.ans;
   console.log(`${ok3 ? "ok  " : "FAIL"} text item, keyboard up: layout unchanged ${JSON.stringify({ before: t0, up: t1 })}`);
   if (!ok3) fail++;
+  /* E-TEST-46 must-not: focus in a field that is not the proof box is left untouched by the same restore (no blur, caret stays) */
+  await p.evaluate(() => { window.__kbBlur = []; const a = document.querySelector("#q .ans"), ob = HTMLElement.prototype.blur;
+    HTMLElement.prototype.blur = function () { if (this === a) window.__kbBlur.push(performance.now()); return ob.call(this); }; });
+  await p.setViewportSize({ width: 412, height: 860 });
+  await p.waitForTimeout(300);
+  const t2 = await p.evaluate(() => { const a = document.querySelector("#q .ans"); return { caret: document.activeElement === a, blurs: (window.__kbBlur || []).length }; });
+  const ok46b = t2.caret && t2.blurs === 0;
+  console.log(`${ok46b ? "ok  " : "FAIL"} E-TEST-46 text field untouched on viewport restore ${JSON.stringify(t2)}`);
+  if (!ok46b) fail++;
 } finally { await b.close(); srv.kill(); }
 process.exit(fail ? 1 : 0);
