@@ -26,6 +26,7 @@ Non-goals: nothing here is served raw ([server](server.md) sends the public view
 | `server/data/prompts/` | Runtime LLM system prompts (cluck-v4.txt, cluck-style.txt, mini-cluck.txt). | Cluck prompt text |
 | `SCHEMA.md` | Format of problems, banks, graph blocks, ladders. | any data format |
 | `tools/bank_tools/` | Bank checks + edits (bankcheck.py, slips.py, schema-check.mjs, tol.py, fig_png.mjs, mc_style.py = MCX-1: classify each mc item's `choice_style` math / text and write it). | banks, problems |
+| `tools/bank_tools/bankcheck.py` | BANK-KEY GATE as well as the loader check: `--base <sha>` diffs every changed bank's correct/answer keys against that ref and exits 1 on a changed key (B-DIFF, docs/design/BANKCHECK.md); `--ack <CODE>` waives one item, fed by `bank-ack:` commit trailers in the `bankcheck` step of `tests.yml`. `import serve` is LAZY (`_load_serve`): the `plan` job never runs ci-install.sh, so sympy is absent there and the key-diff path must not import it. Smoke: `tests/test_bankcheck.py`, `tests/ci-gate.test.mjs`. | a bank key change, the bankcheck CI step, the `bank-ack:` trailer |
 | `tools/author/` | Problem authoring loop (gen-loop.mjs). | authoring |
 | `docs/` | Notes, plans and MC.md. `docs/design/` holds the design notes and plans (one .md per feature). | a design note, a plan, MC |
 | `docs/MC.md` | Multiple choice (A–G) and hints. | MC answers, hints |
