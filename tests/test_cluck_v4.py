@@ -845,8 +845,10 @@ class Handlers(unittest.TestCase):
 class Fallbacks(unittest.TestCase):
     def setUp(self):
         self.calls = []
+        self.bodies = []   # every request body, parallel to calls (E-TEST-41 reads the old-chain fallback's)
         self.claude = lambda: Resp(sse_claude(["Claude says hi.\n", "Try again."]))
         self.ds = lambda: Resp(sse_or(["Deep says hi.\n", "Try again."]))
+        self.old = lambda: Resp(sse_or(["Old chain.\n"]))
         self.env = mock.patch.dict(os.environ, {"CLAUDE_API": "sk-ant-test"})
         self.env.start()
         for k in ("CLAUDE_BUDGET_USD", "CLAUDE_RESERVE_USD"):
@@ -865,6 +867,7 @@ class Fallbacks(unittest.TestCase):
 
     def fake(self, req, timeout=None):
         body = json.loads(req.data)
+        self.bodies.append(body)
         if "anthropic.com" in req.full_url:
             self.calls.append("claude")
             r = self.claude()
@@ -873,7 +876,7 @@ class Fallbacks(unittest.TestCase):
             r = self.ds()
         else:
             self.calls.append("old")
-            r = Resp(sse_or(["Old chain.\n"]))
+            r = self.old()
         if isinstance(r, Exception):
             raise r
         return r
@@ -992,6 +995,25 @@ class Fallbacks(unittest.TestCase):
         self.assertEqual(self.run_arm("claude"), "Quack!\n\n" + serve.CLUCK_NUDGE)
         self.assertEqual(self.run_arm("deepseek"), "Quack!\n\n" + serve.CLUCK_NUDGE)
         self.assertEqual(self.run_arm("deepseek", reveal=True), "Quack!\nIt is 13.0 W.")
+
+    def test_deepseek_stuck_fallback_payload_is_v4_and_guarded(self):   # E-TEST-41
+        def stuck_old(reveal):
+            serve._last_err.clear(); self.calls.clear(); self.bodies.clear()
+            logs = []
+            self.ds = lambda: Slow(b": OPENROUTER PROCESSING\n\n" * 4 + sse_or(["Too late.\n"]), {i: 0.05 for i in range(12)})   # keepalives only: no progress, DeepSeek goes stuck
+            self.claude = lambda: http_error(529, "overloaded_error")
+            self.old = lambda: Resp(sse_or(["It is 13.0 W.\n"]))   # the fallback model blurts the answer value
+            with mock.patch.dict(os.environ, {"CLUCK_FIRST_TEXT_S": "0.1", "CLUCK_FIRST_TEXT_S_DEEPSEEK": "30"}), \
+                    mock.patch.object(serve, "log", logs.append):
+                out = self.run_arm("deepseek", reveal=reveal)
+            self.assertTrue(any("fallback from=deepseek reason=stuck" in x for x in logs), logs[-3:])
+            self.assertEqual(self.calls, ["deepseek", "claude", "old"])
+            body = next(b for b, c in zip(self.bodies, self.calls) if c == "old")
+            self.assertTrue(body["messages"][0]["content"].startswith(serve.PROMPT_V4), "the fallback payload carries PROMPT_V4")
+            self.assertIn("REVEAL: yes" if reveal else "REVEAL: no", body["messages"][1]["content"])
+            return out
+        self.assertEqual(stuck_old(False), serve.CLUCK_NUDGE)          # REVEAL no: the leaked fallback reply is nudged, never shown
+        self.assertEqual(stuck_old(True), "It is 13.0 W.\n")           # REVEAL yes: the full reply passes the fallback path
 
     def test_no_prompt_means_old_path(self):
         with mock.patch.object(serve, "PROMPT_V4", None):
