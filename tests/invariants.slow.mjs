@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,6 +77,30 @@ test("I5 sw-precache (ALL): every client js/mjs index.html loads or imports is i
   const base = swBase();
   const missing = [...seen].filter((f) => !base.has(f));
   checkGaps(missing, KNOWN_GAPS_I5, "I5 (client js/mjs missing from sw.js BASE)");
+});
+
+// ---- retired bank v:1 in spec fixtures ----
+// A bank with v:1 is retired (serve.py bank_notice: v < CUTOFF never loads, SCHEMA.md Version table),
+// so a spec fixture copying that shape fails in the browser, not here. An inline bank is v:1 with a
+// non-empty `problems: [...]` (JS object or JSON string) in a *.pw.mjs or *.smoke.mjs.
+// Passes on purpose: localStorage queue/progbar rows carry v:1 with no `problems` (salt/pos/seen,
+// n/notches); tests/prefix.pw.mjs upload-shape probes carry `problems:[]` (empty, so there is no
+// fixture bank to load: "No problems found" / file-too-big branches). Exempt: the retirement test
+// itself, tests/bank.pw.mjs `const OLD = { v: 1, problems: [...] }` (BANK_OL12.json, asserted retired).
+test("retired bank v:1 (ALL): no inline bank with v:1 and non-empty problems in tests/*.pw.mjs or tests/*.smoke.mjs", () => {
+  const files = readdirSync(path.join(ROOT, "tests")).filter((f) => f.endsWith(".pw.mjs") || f.endsWith(".smoke.mjs")).sort();
+  assert.ok(files.length > 50, "spec files should be many");
+  const bad = [];
+  for (const f of files) {
+    const body = readFileSync(path.join(ROOT, "tests", f), "utf8");
+    const lines = body.split("\n");
+    for (const m of body.matchAll(/\{\s*["']?v["']?\s*:\s*1\b[^}]*?["']?problems["']?\s*:\s*\[\s*(?!\])/g)) {
+      const line = body.slice(0, m.index).split("\n").length;
+      if (f === "bank.pw.mjs" && /const\s+OLD\s*=/.test(lines[line - 1])) continue; // the retirement test's own bank
+      bad.push(`tests/${f}:${line}`);
+    }
+  }
+  checkGaps(bad, [], "retired v:1 inline bank in .pw/.smoke spec");
 });
 
 // ---- I6 run-all flags ----
