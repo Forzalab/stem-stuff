@@ -9,6 +9,7 @@ import json
 import threading
 import urllib.parse
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -421,6 +422,30 @@ class FigPng(unittest.TestCase):
     def fig(self, *args):
         return subprocess.run(["node", os.path.join(ROOT, "tools", "bank_tools", "fig_png.mjs"), "--root", self.tmp, *args],
                               capture_output=True, text=True, timeout=120)
+
+    def test_render_page_loads_figcheck_before_graph_and_bars_unit_row_clears(self):
+        # E-CI-08: fig_png's render page must load figcheck.js BEFORE graph.js (index.html's order:
+        # the figcheck module, then graph.js), or Graph.render ships PNGs with no label placement
+        # or figcheck findings. Must-not-catch bars: unit-less bars take the `: 0` branch below.
+        with open(os.path.join(ROOT, "tools", "bank_tools", "fig_png.mjs")) as f:
+            src = f.read()
+        start = src.index("const html = `")
+        html = src[start:src.index("`;", start)]
+        tags = [m.group(0) for m in re.finditer(r"<script\b.*?</script>", html, re.S)]
+        graph = next(i for i, t in enumerate(tags) if "graph.js" in t)
+        self.assertTrue(any("figcheck" in t for t in tags[:graph]),
+                        "fig_png render page must load figcheck.js before graph.js: %r" % (tags,))
+        # bars(): a unit gets its own row above the top tick label (pt reserve, conditional on g.unit);
+        # the unit label box (anchor nw at pt-U, mount offset OFF*0.7) must clear the top tick box (LH 19).
+        with open(os.path.join(ROOT, "client", "cluck", "figures", "graph.js")) as f:
+            g = f.read()
+        bars = g[g.index("function bars(g)"):]
+        bars = bars[:bars.index("// == §circuit ==")]
+        reserve = int(re.search(r"g\.unit \? (\d+) : 0", bars).group(1))
+        unit_dy = int(re.search(r'k\.label\(g\.unit, \[pl - 4, pt - (\d+)\], "nw"', bars).group(1))
+        off = int(re.search(r"const OFF = (\d+)", g).group(1))
+        self.assertGreaterEqual(reserve, unit_dy, "bars() must reserve a unit row at least the unit label offset")
+        self.assertGreater(unit_dy + off * 0.7 - 19 / 2, 0, "bars unit label would sit on the top tick label")
 
     def test_check_fails_on_a_bank_figure_with_no_png(self):
         r = self.fig("--check")

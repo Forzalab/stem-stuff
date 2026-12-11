@@ -44,6 +44,15 @@ class BuildPublic(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.out, "api")))
         self.assertEqual([f for f in os.listdir(self.out) if f.startswith(".")], [], "a dotfile (.env.local holds tokens) reached public/")
 
+    def test_root_files_are_allow_listed(self):
+        # E-CI-07: build output root files are allow-listed, not deny-listed: a new root file
+        # must not ship by default. Must-not-catch: the public pages/assets below still ship.
+        allowed = {"index.html", "sw.js", "calc.html", "privacy.html", "stem-stuff.html", "version.json"}
+        root_files = {f for f in os.listdir(self.out) if os.path.isfile(os.path.join(self.out, f))}
+        self.assertLessEqual(root_files, allowed, root_files - allowed)
+        for f in ("index.html", "sw.js", "calc.html", "privacy.html"):
+            self.assertTrue(os.path.exists(os.path.join(self.out, f)), f)
+
     def test_client_is_there(self):
         for f in ("index.html", "sw.js", "client/answer/drill_core/app.js", "client/answer/drill_core/app.css", "client/shell/offline.js",
                   "client/vendor/katex/katex.min.js"):
