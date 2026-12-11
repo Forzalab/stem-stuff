@@ -2,6 +2,7 @@
 """bankcheck: will a bank file load on the server, and does it follow SCHEMA.md? docs/design/BANKCHECK.md.
 
   python3 tools/bank_tools/bankcheck.py <bank.json | dir>... [--today YYYY-MM-DD] [--load-only] [--codes]
+  python3 tools/bank_tools/bankcheck.py --base <rev> [--ack CODE[:LABEL]]...   (key-diff mode, run at the repo root; no paths)
 
 Every rule comes from server/http_server/serve.py or from the SCHEMA.md "problems" block; nothing is copied here.
 Exit 0 = no FAIL (warnings allowed), 1 = any FAIL. On a FAIL the last line is `Agents: read docs/design/BANKCHECK.md#<CODE>`.
@@ -12,6 +13,7 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,7 +27,7 @@ except ImportError:  # reported as B-DEPS, never a silent skip
     jsonschema = None
 
 # server give-up order (= the pointer's precedence); B-DEPS is a tool failure, listed first
-CODES = ["B-DEPS", "B-NAME", "B-JSON", "B-VER", "B-EMPTY", "B-HIDDEN", "B-SCHEMA", "B-ASK", "B-TICK", "B-TWIN", "B-DUP", "B-PREFIX"]
+CODES = ["B-DEPS", "B-NAME", "B-JSON", "B-VER", "B-EMPTY", "B-HIDDEN", "B-SCHEMA", "B-ASK", "B-TICK", "B-TWIN", "B-DUP", "B-PREFIX", "B-DIFF"]
 LOAD_CODES = {"B-NAME", "B-JSON", "B-VER", "B-EMPTY", "B-HIDDEN"}
 TWIN_V = 20261207  # SCHEMA.md "Twins": the `twin` key on every problem, family cap, twin_topic, same-key rule
 ASK_V = 20261118   # SCHEMA.md Version table: from this v every problem has an `ask` (the question) apart from `body` (the situation)
@@ -233,16 +235,173 @@ def expand(paths):
     return files
 
 
+_MISSING = object()   # a key field absent on one side of the diff
+
+
+def _is_bank_rel(p):
+    return p == "server/data/problems.json" or (os.path.basename(p).startswith("BANK_") and p.endswith(".json"))
+
+
+def _fmt(v):
+    if v is _MISSING:
+        return "<missing>"
+    if isinstance(v, list):
+        try:
+            return repr(sorted(v))
+        except TypeError:
+            return repr(v)
+    return repr(v)
+
+
+def _key_changed(field, old, new):
+    if field == "correct" and (isinstance(old, list) or isinstance(new, list)):
+        o = set(old) if isinstance(old, list) else {old}
+        n = set(new) if isinstance(new, list) else {new}
+        return o != n
+    return old != new
+
+
+def _key_fields(b, w):
+    return [f for f in ("correct", "answer") if f in b or f in w]   # SCHEMA.md key fields; sets[].choices overlays carry neither
+
+
+def _match_by(parts, pb, i, idkey):
+    pid = pb.get(idkey)
+    if isinstance(pid, str) and pid:
+        for pw in parts:
+            if isinstance(pw, dict) and pw.get(idkey) == pid:
+                return pw
+    return parts[i] if i < len(parts) and isinstance(parts[i], dict) else None
+
+
+def _compare_keys(code, where, b, w, acked, out):
+    for f in _key_fields(b, w):
+        old, new = b.get(f, _MISSING), w.get(f, _MISSING)
+        if old is not _MISSING and new is not _MISSING and not _key_changed(f, old, new):
+            continue
+        if old is _MISSING and new is _MISSING:
+            continue
+        if not acked:
+            out.append(f"{code} {where}{f} changed: {_fmt(old)} -> {_fmt(new)}" if where else f"{code} {f} changed: {_fmt(old)} -> {_fmt(new)}")
+
+
+def _compare_item(code, b, w, acks, out):
+    _compare_keys(code, "", b, w, code in acks, out)   # a bare CODE ack lets a top-level key fix through
+    bp = b.get("parts") if isinstance(b.get("parts"), list) else []
+    wp = w.get("parts") if isinstance(w.get("parts"), list) else []
+    for i, pb in enumerate(bp):
+        if not isinstance(pb, dict):
+            continue
+        pw = _match_by(wp, pb, i, "label")
+        if pw is None:
+            continue
+        label = pb.get("label") or pw.get("label")
+        where = f"parts[{i}]" + (f" ({label}) " if label else " ")
+        acked = f"{code}:parts[{i}]" in acks or (bool(label) and f"{code}:{label}" in acks)
+        _compare_keys(code, where, pb, pw, acked, out)   # a multi part needs CODE:label (or CODE:parts[i]); a bare CODE ack does not cover it
+    for rows_b, rows_w in ((_sac_rows(b), _sac_rows(w)),):
+        for i, rb in enumerate(rows_b):
+            if not isinstance(rb, dict):
+                continue
+            rw = _match_by(rows_w, rb, i, "sub") or _match_by(rows_w, rb, i, "code")
+            if rw is None:
+                continue
+            sid = rb.get("sub") or rb.get("code") or f"split[{i}]"
+            _compare_keys(code, f"saccharine[{sid}] ", rb, rw, code in acks or f"{code}:{sid}" in acks, out)
+
+
+def _sac_rows(item):
+    s = item.get("saccharine")
+    if isinstance(s, dict) and isinstance(s.get("split"), list):
+        return s["split"]
+    return s if isinstance(s, list) else []
+
+
+def _problems_by_code(doc):
+    out = {}
+    if isinstance(doc, dict):
+        for p in doc.get("problems") or []:
+            if isinstance(p, dict) and isinstance(p.get("code"), str):
+                out.setdefault(p["code"], p)
+    return out
+
+
+def run_diff(base, acks):
+    """Key-diff mode (--base REV): compare every changed bank file in the worktree against `git show <rev>:<path>`.
+    New, removed and non-key edits pass; a changed correct/answer key (incl. multi parts and saccharine rows) fails
+    with code, part (if any) and old+new values. When no bank/base can be read: pass with a BANKCHECK SKIP note."""
+    ackset = set(acks or [])
+
+    def git(*a, cwd=None):
+        try:
+            return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True)
+        except OSError:
+            return None
+
+    top_r = git("rev-parse", "--show-toplevel")
+    if top_r is None or top_r.returncode != 0:
+        print("BANKCHECK SKIP no base revision to compare (not in a git worktree)")
+        return 0
+    top = top_r.stdout.strip()
+    ver = git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", cwd=top)  # nomutate: rev resolution is cwd-independent inside the repo
+    if ver is None or ver.returncode != 0:
+        print(f"BANKCHECK SKIP no base revision {base} to compare")
+        return 0
+    changed, seen = [], set()
+    for r in (git("diff", "--name-only", base, cwd=top), git("ls-files", "--others", "--exclude-standard", cwd=top)):  # nomutate: cwd=top is the spec'd run-at-root cwd; diff names are root-relative
+        for p in (r.stdout.splitlines() if r is not None and r.returncode == 0 else []):  # nomutate: r None / rc!=0 here are unreachable (same git binary passed the checks above)
+            if p not in seen and _is_bank_rel(p):
+                seen.add(p)  # nomutate: git diff and ls-files --others list disjoint path sets, so dedup cannot fire
+                changed.append(p)
+    if not changed:
+        print(f"BANKCHECK SKIP no bank file changed vs {base}")
+        return 0
+    fails = []
+    for rel in changed:
+        show = git("show", f"{base}:{rel}", cwd=top)  # nomutate: HEAD:path is root-relative, cwd-independent
+        if show is None or show.returncode != 0:  # nomutate: show None needs a missing git binary (guarded above); rc!=0 stdout="" lands in the ValueError SKIP below either way
+            print(f"BANKCHECK SKIP {rel} no base revision to compare (not in {base})")
+            continue
+        work = os.path.join(top, rel)
+        if not os.path.isfile(work):
+            print(f"BANKCHECK SKIP {rel} removed in worktree, nothing to compare")
+            continue
+        try:
+            with open(work, encoding="utf-8") as fh:
+                wdoc = json.load(fh)
+            bdoc = json.loads(show.stdout)
+        except ValueError as e:
+            print(f"BANKCHECK SKIP {rel} no base revision to compare ({e})")   # rel is always a bank path here (filtered above)
+            continue
+        bmap = _problems_by_code(bdoc)
+        for code, pw in _problems_by_code(wdoc).items():
+            if code in bmap:   # AC2 new / AC3 removed items never reach the comparison
+                msgs = []
+                _compare_item(code, bmap[code], pw, ackset, msgs)
+                fails += [f"BANKCHECK FAIL {rel} B-DIFF: {m}" for m in msgs]
+    for l in fails:
+        print(l)
+    if fails:
+        print("Agents: read docs/design/BANKCHECK.md#B-DIFF")
+        return 1
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Check bank files against the server and SCHEMA.md (docs/design/BANKCHECK.md).")
     ap.add_argument("paths", nargs="*", help="bank .json files or directories of them")
     ap.add_argument("--today", help="pin the date (YYYY-MM-DD) for the version check; default serve.today()")
     ap.add_argument("--load-only", action="store_true", help="skip the SPEC checks (throwaway fixtures)")
     ap.add_argument("--codes", action="store_true", help="print the codes in order and exit")
+    ap.add_argument("--base", help="diff changed bank keys against this git revision (run at the repo root, no paths)")  # nomutate: help prose only, no behaviour
+    ap.add_argument("--ack", action="append", default=[], metavar="CODE[:LABEL]",
+                    help="let one deliberate key change through: CODE, or CODE:LABEL / CODE:parts[i] for a multi part; repeatable")
     a = ap.parse_args(argv)
     if a.codes:
         print("\n".join(CODES))
         return 0
+    if a.base:
+        return run_diff(a.base, a.ack)
     if not a.paths:
         ap.error("give a bank file or a directory")
     if a.today:

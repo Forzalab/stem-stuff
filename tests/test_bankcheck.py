@@ -182,5 +182,172 @@ class Parity(unittest.TestCase):
                     shutil.rmtree(d, ignore_errors=True)
 
 
+# E-HOOK-36 diff mode (pinned entry point, coder lane to satisfy): bankcheck.py --base <rev>
+# [--ack CODE | --ack CODE:LABEL]..., run with cwd = repo root, no positional paths. It compares
+# every changed bank file in the worktree (BANK_*.json or server/data/problems.json) against
+# `git show <rev>:<path>`; a changed key is a FAIL naming code, part (if any) and old+new values.
+def _bank(*ps):
+    return {"v": 20261022, "problems": list(ps)}
+
+
+CHOICES = [{"id": "optBee", "md": "bee"}, {"id": "optDee", "md": "dee"}, {"id": "optEx", "md": "ex"}]
+
+
+def _mc(code, correct="optBee", **kw):
+    return {"code": code, "type": "mc", "correct": correct, "choices": json.loads(json.dumps(CHOICES)),
+            "body": [{"type": "text", "md": "synthetic stem"}], **kw}
+
+
+def _num(code, answer="41", **kw):
+    return {"code": code, "type": "num", "answer": answer,
+            "body": [{"type": "text", "md": "synthetic stem"}], **kw}
+
+
+def _multi(ans="41", corr="optBee"):
+    return {"code": "ZZQ9_M001", "type": "multi", "parts": [
+        {"label": "PartZed", "type": "num", "answer": ans},
+        {"type": "mc", "choices": json.loads(json.dumps(CHOICES)), "correct": corr}]}
+
+
+BANK_REL = "server/data/banks/BANK_ZZQ9.json"
+
+
+class Diff(unittest.TestCase):
+    def _git(self, d, *a):
+        subprocess.run(["git", *a], cwd=d, check=True, capture_output=True, text=True)
+
+    def _put(self, d, rel, text):
+        p = os.path.join(d, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text if isinstance(text, str) else json.dumps(text))
+
+    def _repo(self, base_files, work_files=None):
+        root = os.environ.get("OC_SCRATCH_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".scratch")
+        os.makedirs(root, exist_ok=True)
+        d = tempfile.mkdtemp(prefix="bankcheck-diff-", dir=root)
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        self._git(d, "init", "-q")
+        self._git(d, "config", "user.email", "t@t")
+        self._git(d, "config", "user.name", "T")
+        self._git(d, "config", "commit.gpgsign", "false")
+        for rel, text in base_files.items():
+            self._put(d, rel, text)
+        self._git(d, "add", "-A")
+        self._git(d, "commit", "-qm", "base")
+        for rel, text in (work_files or {}).items():
+            self._put(d, rel, text)
+        return d
+
+    def _diff(self, d, *acks, base="HEAD"):
+        cmd = [sys.executable, BANKCHECK, "--base", base]
+        for a in acks:
+            cmd += ["--ack", a]
+        return subprocess.run(cmd, cwd=d, capture_output=True, text=True)
+
+    def _fails(self, r):
+        return [l for l in r.stdout.splitlines() if l.startswith("BANKCHECK FAIL")]
+
+    def test_changed_correct_is_red(self):  # AC1, AC9 (base from git), AC8 pointer line
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001"), _num("ZZQ9_A002"))},
+                       {BANK_REL: _bank(_mc("ZZQ9_A001", correct="optDee"), _num("ZZQ9_A002"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_A001" in l and "optBee" in l and "optDee" in l for l in self._fails(r)), r.stdout)
+        self.assertTrue(r.stdout.splitlines()[-1].startswith("Agents: read docs/design/BANKCHECK.md#"), r.stdout)
+
+    def test_new_removed_and_nonkey_edits_pass(self):  # AC2, AC3, AC4 (must-not-catch)
+        nonkey = _mc("ZZQ9_A001", ask="Synthetic ask?", nudge="synthetic nudge", tol=0.2, twin="a",
+                     wrong=[{"id": "optDee", "say": "synthetic no"}], body=[{"type": "text", "md": "edited stem"}])
+        nonkey["choices"][0]["md"] = "edited bee"
+        raw_b = '{"v": 20261022, "problems": [{"code": "ZZQ9_A001", "type": "num", "answer": "41", "body": [{"type": "text", "md": "s"}]}]}'
+        raw_w = '{"problems": [{"body": [{"md": "s", "type": "text"}], "answer": "41", "type": "num", "code": "ZZQ9_A001"}], "v": 20261022}'
+        cases = [
+            ("new item", _bank(_mc("ZZQ9_A001")), _bank(_mc("ZZQ9_A001"), _num("ZZQ9_A009", answer="99"))),
+            ("removed item", _bank(_mc("ZZQ9_A001"), _num("ZZQ9_A002")), _bank(_mc("ZZQ9_A001"))),
+            ("non-key edits", _bank(_mc("ZZQ9_A001")), _bank(nonkey)),
+            ("json key reorder", raw_b, raw_w),
+        ]
+        for name, base, work in cases:
+            with self.subTest(name):
+                r = self._diff(self._repo({BANK_REL: base}, {BANK_REL: work}))
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self._fails(r), [], r.stdout)
+
+    def test_pick_all_compared_as_set(self):  # AC5
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001", correct=["optBee", "optDee"], pick="all"))},
+                       {BANK_REL: _bank(_mc("ZZQ9_A001", correct=["optDee", "optBee"], pick="all"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self._fails(r), [], r.stdout)
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001", correct=["optBee", "optDee"], pick="all"))},
+                       {BANK_REL: _bank(_mc("ZZQ9_A001", correct=["optBee", "optEx"], pick="all"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_A001" in l and "optDee" in l and "optEx" in l for l in self._fails(r)), r.stdout)
+
+    def test_multi_part_keys_red(self):  # AC6: num part by label, mc part by index
+        d = self._repo({BANK_REL: _bank(_multi())}, {BANK_REL: _bank(_multi(ans="97"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_M001" in l and "PartZed" in l and "41" in l and "97" in l for l in self._fails(r)), r.stdout)
+        d = self._repo({BANK_REL: _bank(_multi())}, {BANK_REL: _bank(_multi(corr="optDee"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_M001" in l and "optBee" in l and "optDee" in l
+                            and ("parts[1]" in l or "[1]" in l or "part 1" in l) for l in self._fails(r)), r.stdout)
+
+    def test_saccharine_split_answer_red(self):  # AC field list: saccharine rows carry their own answer
+        row = {"sub": "ZZQ9_S001A", "stem": "synthetic row", "answer": "41"}
+        d = self._repo({BANK_REL: _bank(_num("ZZQ9_S001", saccharine={"split": [row]}))},
+                       {BANK_REL: _bank(_num("ZZQ9_S001", saccharine={"split": [{**row, "answer": "97"}]}))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_S001" in l and "41" in l and "97" in l for l in self._fails(r)), r.stdout)
+
+    def test_ack_is_per_code_and_part(self):  # AC7 (must-not-catch anchor: real edit + correct ack passes)
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001"))}, {BANK_REL: _bank(_mc("ZZQ9_A001", correct="optDee"))})
+        r = self._diff(d, "ZZQ9_A001")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self._fails(r), [], r.stdout)
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001"), _mc("ZZQ9_A002"))},
+                       {BANK_REL: _bank(_mc("ZZQ9_A001", correct="optDee"), _mc("ZZQ9_A002", correct="optDee"))})
+        r = self._diff(d, "ZZQ9_A001")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_A002" in l for l in self._fails(r)), r.stdout)
+        self.assertFalse(any("ZZQ9_A001" in l for l in self._fails(r)), r.stdout)
+        d = self._repo({BANK_REL: _bank(_multi())}, {BANK_REL: _bank(_multi(ans="97"))})
+        r = self._diff(d, "ZZQ9_M001")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_M001" in l and "PartZed" in l for l in self._fails(r)), r.stdout)
+        r = self._diff(d, "ZZQ9_M001:PartZed")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self._fails(r), [], r.stdout)
+
+    def test_no_bank_in_diff_is_skipped_not_passed(self):  # AC8 trimmed: own skip behaviour, no workflow files
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001")), "README.md": "base\n"}, {"README.md": "changed\n"})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(any(l.startswith("BANKCHECK SKIP") for l in r.stdout.splitlines()), r.stdout)
+        self.assertEqual(self._fails(r), [], r.stdout)
+
+    def test_problems_json_key_change_red(self):  # AC8 first half: problems.json counts as a bank
+        rel = "server/data/problems.json"
+        d = self._repo({rel: _bank(_mc("ZZQ9_A001"))}, {rel: _bank(_mc("ZZQ9_A001", correct="optDee"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(any("ZZQ9_A001" in l and "optBee" in l and "optDee" in l for l in self._fails(r)), r.stdout)
+
+    def test_no_base_revision_passes_with_note(self):  # watchdog extra: new bank file / unreadable base pass, printed
+        d = self._repo({"README.md": "base\n"}, {BANK_REL: _bank(_mc("ZZQ9_A001"))})
+        r = self._diff(d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(any(l.startswith("BANKCHECK SKIP") and "base" in l.lower() for l in r.stdout.splitlines()), r.stdout)
+        d = self._repo({BANK_REL: _bank(_mc("ZZQ9_A001"))}, {BANK_REL: _bank(_mc("ZZQ9_A001", correct="optDee"))})
+        r = self._diff(d, base="no-such-rev-zzz")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(any(l.startswith("BANKCHECK SKIP") and "base" in l.lower() for l in r.stdout.splitlines()), r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
