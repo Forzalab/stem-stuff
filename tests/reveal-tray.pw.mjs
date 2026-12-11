@@ -52,8 +52,10 @@ async function step(name, fn) {
 const drawerSettled = page => page.waitForFunction(() => { const d = document.querySelector("#q .vdrawer"); return !!d && !d.hidden && getComputedStyle(d).display !== "none" && !d.getAnimations({ subtree: true }).some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)); }, null, { timeout: 5000 });
 /* the drawer is gone: hidden after its 240 ms slide and the 260 ms timer (strip.js hide) */
 const drawerGone = page => page.waitForFunction(() => { const d = document.querySelector("#q .vdrawer"); return !d || d.hidden || getComputedStyle(d).display === "none"; }, null, { timeout: 5000 });
-/* the synthesized touch scroll has stopped: scrollY holds across two painted frames (every touch / scroll event of the gesture has fired) */
-const scrollStopped = page => page.waitForFunction(() => new Promise(r => { const y = scrollY; requestAnimationFrame(() => requestAnimationFrame(() => r(Math.abs(scrollY - y) < 1))); }), null, { timeout: 5000 });
+/* the synthesized touch scroll has stopped: scrollY holds across two painted frames (every touch / scroll event of the gesture has fired).
+   E-TEST-07: the Promise form polled once (PW 1.63 ends the wait at its first resolution, even false), so this is a
+   SYNC predicate with scrollY cached on window (scrollSet()'s shape in easy.pw.mjs, cleared per call against a stale y) */
+const scrollStopped = async page => { await page.evaluate(() => { window.__rtY = null; }); return page.waitForFunction(() => { const y = scrollY; if (window.__rtY != null && Math.abs(y - window.__rtY) < 1) return true; window.__rtY = y; return false; }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`scrollStopped: scroll still moving after 5000 ms (${e.message.split("\n")[0]})`); }); };
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(w, o = {}) {
   const phone = w < 500;

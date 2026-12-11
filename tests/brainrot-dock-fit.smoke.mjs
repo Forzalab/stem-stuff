@@ -53,7 +53,7 @@ try {
       overflow: cs.overflow, mask: cs.maskImage || cs.webkitMaskImage, fade: [getComputedStyle(shelfEl, "::before").backgroundImage, getComputedStyle(shelfEl, "::after").backgroundImage], askVisible };
   });
   console.log(`dock window: ${Math.round(m.shelf.h)}px; cols: ${m.cols}; tiles: ${m.tiles.map(t => Math.round(t.w) + "x" + Math.round(t.h)).join(" ")}; visible tiles: ${m.seen}`);
-  console.log(`seams (L->R): ${m.seams.join(" / ")}px; container radius: ${m.radius} (--r-card ${m.cardR}); tile radius: ${m.tileR}; overflow: ${m.overflow}; mask has 12px: ${/12px/.test(m.mask)}`);
+  console.log(`seams (L->R): ${m.seams.join(" / ")}px; container radius: ${m.radius} (--r-card ${m.cardR}); tile radius: ${m.tileR}; overflow: ${m.overflow}; mask top 4px: ${/\b4px\b/.test(m.mask)}, bottom 12px: ${/12px/.test(m.mask)}`);
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, "brainrot-dock-1280.png") });
   assert.ok(Math.abs(m.shelf.h - 234) < 1, `the dock window is 234px: ${m.shelf.h}`);
   assert.equal(m.cols, 4, "4 brick-wall columns: " + m.cols);
@@ -68,7 +68,7 @@ try {
   assert.equal(m.radius, m.cardR, "the container takes the site card radius token");
   assert.equal(m.tileR, "12px", "the tiles take a 12px radius: " + m.tileR);
   assert.ok(m.overflow === "hidden" || m.overflow === "clip", "the container clips its tiles: " + m.overflow);
-  assert.ok(/12px/.test(m.mask), "the container's mask fades the top and bottom over 12px: " + m.mask);
+  assert.ok(/\b4px\b/.test(m.mask) && /12px/.test(m.mask), "the container's mask fades the top over 4px (TQ-8508D1) and the bottom over 12px: " + m.mask);
   assert.deepEqual(m.fade, ["none", "none"], "no overlay pseudo-element fade over the tiles: " + m.fade);
   console.log(`Cluck input fully visible at 1280x800: ${m.askVisible}`);
   await c.close();

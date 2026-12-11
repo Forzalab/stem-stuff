@@ -65,6 +65,35 @@ class CiImage(unittest.TestCase):
                     bad.append(f"{os.path.basename(path)}:{name} runs-on {runs_on}")
         self.assertEqual(bad, [], "pin these jobs to an explicit image (runs-on: ubuntu-24.04); ubuntu-latest moves under you")
 
+    def test_install_jobs_use_ci_install_and_venv_fallback_stays(self):
+        # E-CI-03: a job that installs Playwright browsers must go through the one pinned installer
+        # (tools/operations/ci-install.sh), never a bare unpinned install; and ci-install.sh must keep
+        # its venv fallback (the self-hosted box has no root and an externally-managed python).
+        bad = []
+        for path in sorted(glob.glob(os.path.join(WF, "*.yml"))):
+            for name, (runs_on, text) in jobs(path).items():
+                # strip comments so a note mentioning an install cannot satisfy (or trigger) this
+                code = "\n".join(l.split(" #", 1)[0] for l in text.splitlines())
+                if "playwright install" in code and "ci-install.sh" not in code:
+                    bad.append(f"{os.path.basename(path)}:{name} installs browsers without ci-install.sh")
+                m = re.search(r"\b(?:pip install|npm ci|npx playwright install)\b", code)
+                if m:
+                    bad.append(f"{os.path.basename(path)}:{name} bare `{m.group(0)}` bypasses ci-install.sh")
+        self.assertEqual(bad, [], "route installs through tools/operations/ci-install.sh (pinned requirements + lockfile)")
+        # must-not-catch (real near-misses): tool-free and setup-only jobs install nothing, so they are not flagged
+        for wf, job in (("prune.yml", "prune"), ("flake-report.yml", "report"), ("jail.yml", "jail"),
+                        ("spend.yml", "spend"), ("vercel-usage.yml", "usage")):
+            _, text = jobs(os.path.join(WF, wf))[job]
+            code = "\n".join(l.split(" #", 1)[0] for l in text.splitlines())
+            self.assertNotIn("playwright install", code, f"{wf}:{job}")
+            self.assertNotRegex(code, r"\b(?:pip install|npm ci|npx playwright install)\b", f"{wf}:{job}")
+        # the venv fallback itself (comment-stripped, so a comment alone cannot satisfy it)
+        with open(os.path.join(ROOT, "tools", "operations", "ci-install.sh")) as f:
+            sh = "\n".join(l.split(" #", 1)[0] for l in f.read().splitlines())
+        self.assertIn("elif pip install -r requirements.txt", sh)
+        self.assertIn("python3 -m venv", sh)
+        self.assertIn("GITHUB_PATH", sh)
+
     def test_playwright_jobs_on_supported_image(self):
         # Playwright 1.56.x ships browsers for ubuntu 20.04/22.04/24.04 only; 26.04 needs a Playwright bump (todo 80)
         for path in sorted(glob.glob(os.path.join(WF, "*.yml"))):

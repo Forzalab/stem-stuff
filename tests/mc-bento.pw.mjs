@@ -40,13 +40,14 @@ async function step(name, fn) {
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* the answer's geometry is final: the bento / phone-fill write is in and unchanged across two frames (the guard may re-place once).
-   This is the condition the old fixed pause in open() stood in for. */
-const settled = p => p.waitForFunction(() => new Promise(done => {
+   This is the condition the old fixed pause in open() stood in for.
+   E-TEST-07: the Promise form polled once (PW 1.63 ends the wait at its first resolution, even false), so this is a
+   SYNC predicate with the snapshot cached on window (still()'s shape in easy.pw.mjs, cleared per call against a stale snap) */
+const settled = async p => { await p.evaluate(() => { window.__bentoSnap = null; }); return p.waitForFunction(() => {
   const g = document.querySelector("#q .choices");
-  const snap = () => !g ? "" : (g.style.gridTemplateRows || "") + "|" + [...g.children].map(c => c.style.gridColumn + c.style.gridRow).join("|");
-  const a = snap();
-  requestAnimationFrame(() => requestAnimationFrame(() => done(snap() === a)));
-}), null, { timeout: 5000 });
+  const snap = !g ? "" : (g.style.gridTemplateRows || "") + "|" + [...g.children].map(c => c.style.gridColumn + c.style.gridRow).join("|");
+  if (window.__bentoSnap === snap) return true; window.__bentoSnap = snap; return false;
+}, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`settled(#q .choices): still changing after 5000 ms (${e.message.split("\n")[0]})`); }); };
 /* the option's look reached a state: its computed fill equals the expected one (the .18s transition has landed) */
 const bgIs = (p, sel, color) => p.waitForFunction(([s, c]) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).backgroundColor === c; }, [sel, color], { timeout: 5000 });
 async function open(flag, code, w = 390, h = 844) {
@@ -205,6 +206,53 @@ await step("flow: short answers share columns (2+), sentences stack to 1; a pick
   const below = await p.evaluate(() => { const g = document.querySelector("#q .choices").getBoundingClientRect(), k = document.querySelector("#q .chk #mcGo").getBoundingClientRect(); return k.top >= g.bottom - 1; });
   assert.ok(below, "SHIPPED KEY: the MC key sits in the .chk row under the choices, not in the tile");
   assert.equal((await flowMeasure(p)).clip, 0, "no clipping with the key shown");
+  await c.close();
+});
+await step("E-TEST-04: px width is not in the layout seed (drag within one column count does not re-roll); a column-count change may re-roll and is not flagged", async () => {
+  const [c, p] = await open("on", "CALC1_MB01");
+  const r = await p.evaluate(() => {
+    const L = window.stemBento.layout, msFor = C => [["s", 0, 4], ["p", 52, 6], ["p", 14, 2], ["p", 52, 6], ["p", 39, 4], ["s", 0, 1]].map(([kind, mathW, chars]) => ({ kind, by: Array.from({ length: C }, () => ({ h: 28, over: false })), mathOnly: kind === "p", mathW, chars, text: "" }));
+    const sig = (R, C) => JSON.stringify(L(msFor(C), R, C, { seed: "CALC1_T04_6", W: { MS: 1e9 } }).map(x => [x.i, x.col, x.cs, x.row, x.rs]));
+    return { a: sig(358, 3), b: sig(365, 3), d: sig(372, 3), c4: sig(358, 4) };
+  });
+  assert.ok(r.a === r.b && r.b === r.d, "E-TEST-04: same seed + same column count (3), R dragged 358->365->372px, layout must not re-roll: " + JSON.stringify(r));
+  console.log("      E-TEST-04 must-not: column count 3->4 layout identical = " + (r.a === r.c4) + " (either way is allowed; only the within-count drag is pinned)");
+  await c.close();
+});
+/* E-TEST-26 / E-TEST-55 shared sequence: pick a (wrong), Check (a is judged .wrong), then pick c (a later pick). Returns the computed ink of a/c/d. */
+async function wrongThenLater(p) {
+  await p.click("#q .opt[data-id='a']");
+  await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
+  await p.click("#mcGo");
+  await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.classList.contains("wrong"), null, { timeout: 5000 });
+  await p.click("#q .opt[data-id='c']");
+  await p.waitForFunction(() => document.querySelector("#q .opt[data-id='c']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
+  await bgIs(p, "#q .opt[data-id='c']", rgb("#102542"));   // picked fill landed => the .2s colour transition has landed
+  return p.evaluate(() => { const ink = id => { const o = document.querySelector(`#q .opt[data-id='${id}']`), cs = getComputedStyle(o), b = o.querySelector(".badge"); return { color: cs.color, op: cs.opacity, chOp: getComputedStyle(o.parentNode).opacity, badge: b ? getComputedStyle(b).color : null, cls: o.className }; }; return { a: ink("a"), b: ink("b"), c: ink("c"), d: ink("d") }; });
+}
+await step("E-TEST-26: wrong-answer ink does not fade after a later pick (opacity stays 1); untried dimming and right-tile green are separate", async () => {
+  const [c, p] = await open("on", "CALC1_MB01");
+  const m = await wrongThenLater(p);
+  assert.equal(m.a.op, "1", "E-TEST-26: judged-wrong tile opacity stays 1 after later pick c (no fade): " + JSON.stringify(m.a));
+  assert.equal(m.a.chOp, "1", "E-TEST-26: judged-wrong tile's .ch opacity stays 1: " + JSON.stringify(m.a));
+  assert.equal(m.d.color, rgb("#7a8aae"), "E-TEST-26 must-not: untried tile d dimming to --mc-dim is fine and is not flagged: " + JSON.stringify(m.d));
+  await p.click("#q .opt[data-id='b']");
+  await p.waitForFunction(() => document.querySelector("#q .opt[data-id='b']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
+  await p.click("#mcGo");
+  await p.waitForFunction(() => document.querySelector("#q .opt[data-id='b']")?.classList.contains("right"), null, { timeout: 5000 });
+  await bgIs(p, "#q .opt[data-id='b']", rgb("#0c2c22"));
+  const b = await look(p, "#q .opt[data-id='b']");
+  assert.equal(b.color, rgb("#b9efd8"), "E-TEST-26 must-not: right tile stays green (--correct-on) after its check: " + JSON.stringify(b));
+  assert.equal((await look(p, "#q .opt[data-id='a']")).bg, rgb("#3e141e"), "E-TEST-26 must-not: wrong tile keeps its red fill through the right check");
+  await c.close();
+});
+await step("E-TEST-55: wrong tile ink stays the verdict colour after another option is selected; unselected non-wrong tiles still dim", async () => {
+  const [c, p] = await open("on", "CALC1_MB01");
+  const m = await wrongThenLater(p);
+  assert.equal(m.a.color, rgb("#ffc4c9"), "E-TEST-55: judged-wrong tile keeps --wrong-on ink after later pick c: " + JSON.stringify(m.a));
+  assert.equal(m.a.badge, rgb("#ffc4c9"), "E-TEST-55: judged-wrong tile letter keeps --wrong-on: " + JSON.stringify(m.a));
+  assert.equal(m.d.color, rgb("#7a8aae"), "E-TEST-55 must-not: unselected non-wrong tile d still dims to --mc-dim: " + JSON.stringify(m.d));
+  assert.equal(m.d.badge, rgb("#7a8aae"), "E-TEST-55 must-not: unselected non-wrong letter d still dims: " + JSON.stringify(m.d));
   await c.close();
 });
 await step("answers with \\text{N·m} render with no red KaTeX error text", async () => {

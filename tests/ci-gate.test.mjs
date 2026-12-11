@@ -228,7 +228,7 @@ test("CLI: a docs-only diff since the last green sha ships", () => {
 
 // --- flaky jail + yellow rule (Nov 15), AC3.1-3.14 -----------------------------------
 // Unit names are the ones run-all.sh prints (`flow`, `desk-layout@3`), never `flow.pw.mjs`.
-import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { yellowCleared, yellowVerdict, expiredJail, expiryOf, jailViolations, parseFailedSpecs, JAIL_MAX } from "../tools/operations/ci-gate.mjs";
@@ -442,4 +442,111 @@ test("CI-ARCH PR 3 tests.yml concurrency: push groups per sha, PR rule unchanged
     "push runs get a per-sha group (main runs in parallel); PR runs keep github.ref");
   assert.match(y, /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m, "PR cancellation is unchanged");
   assert.match(y, /^ {2}queue: \$\{\{ github\.event_name == 'pull_request' && 'single' \|\| 'max' \}\}$/m, "the PR queue branch is unchanged");
+});
+
+// --- E-HOOK-36 (smoke, D3): tests.yml wires bankcheck.py --base, so a changed correct-choice key goes red ----
+// SOURCE: the plan job's `bankcheck` step in .github/workflows/tests.yml (sibling of `testweight`: same
+// BASE_SHA env, same GATE-3 base-ref-copy bootstrap). Literal workflow-text pins, like AC3.14 at :369.
+function stepBlock(id) {
+  const lines = readFileSync(TESTS, "utf8").split("\n");
+  const start = lines.findIndex((l) => l.trim().startsWith(`- id: ${id}`));
+  assert.notEqual(start, -1, `tests.yml must carry a step with id: ${id}`);
+  const body = [];
+  for (const l of lines.slice(start + 1)) {
+    if (/^ {6}- /.test(l) || /^ {2}\S/.test(l)) break;   // next step, or the next job
+    body.push(l);
+  }
+  return body.join("\n");
+}
+
+test("E-HOOK-36 bankcheck step: --base from the PR base, no-bank prints + passes, --ack stated", () => {
+  const step = stepBlock("bankcheck");
+  assert.match(step, /github\.event\.pull_request\.base\.sha/, "BASE_SHA must be the PR base sha (fallback: push `before`)");
+  assert.match(step, /tools\/bank_tools\/bankcheck\.py/, "step must run bankcheck.py (base copy or head bootstrap)");
+  assert.match(step, /--base "\$\{BASE_SHA:-\}"/, "MUST-CATCH: the invocation must pass --base <base-rev> (absent step or absent --base = this fails)");
+  assert.match(step, /running the base ref's copy/, "GATE-3 shape: prefer the base ref's copy, like testweight");
+  assert.match(step, /server\/data\/banks\//, "step must detect a diff touching a bank");
+  assert.match(step, /no bank files changed/, "no-bank diff must print that reason and succeed, not silently green");
+  assert.match(step, /--ack <CODE>/, "step output must state the ack path");
+  assert.match(step, /CODE:label/, "ack form for a labelled part must be stated");
+  assert.match(step, /CODE:parts\[i\]/, "ack form for a multi-part item must be stated");
+  // MUST-NOT-CATCH near-miss: testweight is also base-ref-aware in the same file, but it is not this gate.
+  const tw = stepBlock("testweight");
+  assert.match(tw, /BASE_SHA/, "near-miss premise: testweight also reads BASE_SHA");
+  assert.doesNotMatch(tw, /bankcheck\.py/, "testweight must not count as the bankcheck gate");
+  assert.doesNotMatch(tw, /--base/, "testweight passes BASE_SHA positionally; the --base pin must not fire on it");
+  assert.doesNotMatch(step, /test-weight-check/, "the two sibling steps must not be confused");
+});
+
+// --- F2 (ack channel CI can use): a `bank-ack: <CODE>` commit trailer, collected in the step ---
+// The exact collection pipeline below is pinned verbatim in the workflow step (asserted in the
+// first test), then executed here against a temp repo, so the text pin and the behaviour cannot drift.
+const BANKCHECK_PY = fileURLToPath(new URL("../tools/bank_tools/bankcheck.py", import.meta.url));
+const ACK_COLLECT = 'git log --format=%B "$BASE_SHA..HEAD" | sed -n \'s/^bank-ack:[[:space:]]*\\([^[:space:]]*\\).*/\\1/p\'';
+
+test("F2 bankcheck step text: trailers collected from PR commits, each passed as --ack, literal trailer in failure text, F3 overwrite comment", () => {
+  const step = stepBlock("bankcheck");
+  assert.ok(step.includes(ACK_COLLECT), "step must collect every bank-ack trailer from the PR commits with the pinned git-log pipeline");
+  assert.match(step, /--ack "\$ack"/, "each collected trailer must be passed as --ack");
+  assert.match(step, /bank-ack: <CODE>/, "failure text must spell the exact trailer line to add");
+  assert.match(step, /bank-ack: CODE:label/, "failure text must spell the multi-part labelled form");
+  assert.match(step, /bank-ack: CODE:parts\[i\]/, "failure text must spell the multi-part parts[i] form");
+  assert.match(step, /no API call/, "rationale comment: trailer is readable with git log, no API call");
+  assert.match(step, /auditable/, "rationale comment: trailer lives in history so it is auditable");
+  assert.match(step, /later steps in this job then see the base copy/, "F3: comment must say the base-copy overwrite leaves later steps seeing the base copy");
+});
+
+function ackRepo(trailer) {
+  const root = process.env.OC_SCRATCH_DIR || join(here(".."), ".scratch");
+  mkdirSync(root, { recursive: true });
+  const d = mkdtempSync(join(root, "bankcheck-ack-"));
+  const git = (...a) => {
+    const r = spawnSync("git", a, { cwd: d, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${a[0]}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  git("init", "-q");
+  git("config", "user.email", "t@t");
+  git("config", "user.name", "T");
+  git("config", "commit.gpgsign", "false");
+  const rel = join(d, "server/data/banks/BANK_ZZQ9.json");
+  mkdirSync(join(d, "server/data/banks"), { recursive: true });
+  const bank = (correct) => JSON.stringify({ v: 20261022, problems: [{ code: "ZZQ9_A001", type: "mc", correct, choices: [{ id: "optBee", md: "bee" }, { id: "optDee", md: "dee" }] }] });
+  writeFileSync(rel, bank("optBee"));
+  git("add", "-A");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  writeFileSync(rel, bank("optDee"));   // the flipped correct key
+  git("add", "-A");
+  git("commit", "-qm", trailer ? `fix key\n\nbank-ack: ${trailer}` : "fix key");
+  return { d, base };
+}
+
+function runBankcheckWithTrailers(d, base) {
+  const col = spawnSync("bash", ["-c", ACK_COLLECT], { cwd: d, encoding: "utf8", env: { ...process.env, BASE_SHA: base } });
+  assert.equal(col.status, 0, `trailer collection: ${col.stderr}`);
+  const acks = col.stdout.split("\n").filter(Boolean);
+  const r = spawnSync("python3", [BANKCHECK_PY, "--base", base, ...acks.flatMap((a) => ["--ack", a])], { cwd: d, encoding: "utf8" });
+  return { acks, r };
+}
+
+test("F2 must-not-catch: flipped key + matching bank-ack trailer goes green", () => {
+  const { d, base } = ackRepo("ZZQ9_A001");
+  try {
+    const { acks, r } = runBankcheckWithTrailers(d, base);
+    assert.deepEqual(acks, ["ZZQ9_A001"], "the trailer must be collected from the PR commit");
+    assert.equal(r.status, 0, `acked deliberate key fix must pass; stdout: ${r.stdout} stderr: ${r.stderr}`);
+    assert.doesNotMatch(r.stdout, /BANKCHECK FAIL/, "no FAIL line may survive a matching ack");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("F2 must-catch: same flipped key without the trailer stays red", () => {
+  const { d, base } = ackRepo(null);
+  try {
+    const { acks, r } = runBankcheckWithTrailers(d, base);
+    assert.deepEqual(acks, [], "no trailer on any commit: nothing collected");
+    assert.equal(r.status, 1, `unacked key flip must fail; stdout: ${r.stdout} stderr: ${r.stderr}`);
+    assert.match(r.stdout, /BANKCHECK FAIL .*ZZQ9_A001 .*optBee.*optDee/, "FAIL must name the code and old+new keys");
+    assert.doesNotMatch(r.stderr, /Traceback/, "must be the key message, not a crash");
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });

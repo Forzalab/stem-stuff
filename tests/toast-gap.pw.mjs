@@ -32,9 +32,9 @@ let failures = 0;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 700)); } }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* a page on the fixture bank; ui = true turns the row on (localStorage stem-ui, read by fx.js before first paint) */
-async function fresh(w, ui) {
+async function fresh(w, ui, hh) {
   const h = 800, mobile = w < 600;
-  const ctx = await browser.newContext({ viewport: { width: w, height: mobile ? 844 : h }, serviceWorkers: "block", isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: { width: w, height: mobile ? (hh || 844) : h }, serviceWorkers: "block", isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 });
   await ctx.addInitScript((ui) => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
     if (ui) localStorage.setItem("stem-ui", "v7"); else localStorage.removeItem("stem-ui"); } catch { /* blocked */ } }, ui);
@@ -133,6 +133,31 @@ for (const w of [390, 1366]) {
     await ctx.close();
   });
 }
+await step("360x640: the landmark row toast (grown: title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title one line", async () => {
+  const { ctx, p } = await fresh(360, true, 640);
+  await shown(p);
+  await p.evaluate(() => window.Rewards.config({ goal: 4 }));
+  await p.evaluate(() => window.stemToast && window.stemToast.clear());
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await p.evaluate(() => { const R = window.Rewards; R.mastery({ type: "miss", tpl: "Q1", b: false }); R.mastery({ type: "repair_done", tpl: "Q1" }); R.mastery({ type: "twin_a", tpl: "Q1", ok: true }); });
+  await shown(p);
+  const g = await geo(p);
+  assert.ok(g && g.row && g.src.endsWith("duck8-landmark.webp"), "360: landmark row toast is on");
+  assert.equal(g.text, "1 question done.", "360: landmark title");
+  geom(g, "360 landmark"); assert.ok(!g.one, "360: landmark is the grown multi-line toast (the tallest the fixture reaches)");
+  assert.ok(g.words.right <= g.card.right - 40 + 1, "360: no word under the close");
+  assert.ok(g.titleH <= ONE_LINE, `360: title is one line, got ${g.titleH}px`);
+  const ov = await p.evaluate(() => {
+    const t = document.querySelector(".stoast.on"), s = document.querySelector(".qlead");
+    if (!t || !s) return null;
+    const a = t.getBoundingClientRect(), b = s.getBoundingClientRect();
+    return { ox: Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)), oy: Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)), stemBottom: b.bottom, toastTop: a.top, side: t.dataset.side };
+  });
+  assert.ok(ov, "360: question body (.qlead) found");
+  assert.ok(ov.side === "float" || ov.side === "foot", `360: toast docks at the viewport foot, got side ${ov.side}`);
+  assert.ok(!ov.ox || !ov.oy, `360: toast overlaps the question body by ${ov.ox.toFixed(1)}x${ov.oy.toFixed(1)}px (stem bottom ${ov.stemBottom}, toast top ${ov.toastTop}, side ${ov.side})`);
+  await ctx.close();
+});
 await step("390: a float row toast keeps a 40 px scroll and yields to 60 px (the 48 px rule), same as a clear-box tap", async () => {
   const { ctx, p } = await fresh(390, true);
   await shown(p);

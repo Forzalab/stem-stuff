@@ -58,6 +58,24 @@ try {
   check("(c) open reply: one request, one v2 cache key", calls === 1 && k.length === 1 && k[0].startsWith("v2|CALC1_RCS1|-|1|"), `calls=${calls} keys=${JSON.stringify(k)}`);
   await freshPick(p);
   check("(c) same pick, same state again: still one request in all", calls === 1, `calls=${calls}`);
+  // (d) TQ-12C8AE: a finished chat turn survives a reload: same box + chat text shown, no new /explain or /chat request
+  let chatCalls = 0;
+  await ctx.route("**/chat", r => { chatCalls++; r.fulfill({ status: 200, contentType: "text/plain", headers: { "X-Cluck-Reveal": "0" }, body: "Because a.\n" }); });
+  await p.evaluate(() => window.stemIdleTap());
+  await p.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 6000 });
+  await p.waitForFunction(() => /Quack! You picked a/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 9000 });
+  await p.evaluate(() => document.querySelector("#cluck .wtext")?.click());   // skip the typing
+  await p.locator("#cluck .ask textarea").fill("Why a?");
+  await p.locator("#cluck .ask").evaluate(f => f.requestSubmit());
+  await p.waitForFunction(() => /Because a/.test(document.querySelector("#cluck .cl-thread")?.textContent || ""), null, { timeout: 9000 });
+  await p.waitForFunction(() => /Why a/.test(localStorage.getItem("stem-cluck-thread") || ""), null, { timeout: 9000 });   // the one thread store (TQ-5F5478/TQ-12C8AE merged: no second key)
+  const exD = calls, chD = chatCalls;
+  await p.reload({ waitUntil: "domcontentloaded" });
+  await opened(p);
+  await p.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 6000 });
+  await p.evaluate(() => window.stemCluckAsk?.enter?.());
+  await p.waitForFunction(() => /Because a/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && /Quack! You picked a/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 9000 });
+  check("(d) after a reload the box reply and the chat turn show with no new /explain or /chat", calls === exD && chatCalls === chD, `explain=${exD}->${calls} chat=${chD}->${chatCalls}`);
   // (a) the cached reply was written under another state (a redo round, another try count): the first try does not take it
   const orig = await p.evaluate(() => localStorage.getItem("stem-cluck"));
   for (const [i, v, what] of [[2, "2", "round"], [3, "3", "try count"]]) {

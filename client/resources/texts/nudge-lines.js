@@ -64,3 +64,40 @@ window.__stemNudgeLines = {
     "Quack up your calculations."
   ]
 };
+// DRAFT for Tony (JB2, Dec 9): buckets c1/c2/c3 + first
+/* c1 fast, successful, persisting: CHECK THE DETAIL (small on purpose; silence is often right).
+   Non-enumerable until intent wires them, so the untouched J5 pool test (exact keys, >= 6) stays valid; read them as __stemNudgeLines.c1 etc. */
+Object.defineProperties(window.__stemNudgeLines, {
+  c1: { value: [
+    "Most of this is already yours.",
+    "Maybe one small thing is off.",
+    "You can rush, but maybe check."
+  ] },
+  /* c2 slow, struggling, persisting: SMALLER STEP or ASK CLUCK */
+  c2: { value: [
+    "Maybe one piece is the snag.",
+    "Maybe a small step fits. Ask me.",
+    "Part of you is still weighing it.",
+    "Maybe try one smaller step.",
+    "Sometimes one piece hides. Ask me.",
+    "You go solo. Clues still count."
+  ] },
+  /* c3 lock-then-leave: COME BACK WITH ONE MOVE (any pick) */
+  c3: { value: [
+    "Part of you is still on this.",
+    "Breaks help, sometimes. Pick one.",
+    "Maybe the question hides a twist.",
+    "Sometimes you need a pause.",
+    "Maybe a fresh look helps. Tap one.",
+    "One small try may help. Pick one."
+  ] },
+  /* first: first item of a visit, no answer yet, quiet: TRY (pick) */
+  first: { value: [
+    "Part of you has a guess. Tap it.",
+    "One of these looks half right.",
+    "Tap any. Misses cost nothing.",
+    "Maybe one of these fits. Tap it.",
+    "Maybe a guess is waiting. Tap it.",
+    "You can look, but try one."
+  ] }
+});

@@ -243,6 +243,13 @@ test("jev_item: lines go out with err= / fam= stripped; no error / families fiel
   assert.deepEqual(late.map(e => e.event), ["jev_item"]);
 });
 
+test("jev_item: n_dec / n_seen / n_pick120 pass through flat (J11)", async () => {
+  const r = await beaconOf();
+  r.win.stemT("jev_item", { sid: "s1", i: 1, code: "A", lines: ["+0.0  q_open  A mc"], n_dec: 2, n_seen: 1, n_pick120: 1 });
+  const ev = (await r.flush()).find(e => e.event === "jev_item");
+  assert.deepEqual([ev.properties.n_dec, ev.properties.n_seen, ev.properties.n_pick120], [2, 1, 1]);
+});
+
 test("jev_item: no family name anywhere in the beacon", async () => {
   const r = await beaconOf();
   r.win.stemT("jev_item", { sid: "s1", i: 1, code: "A", lines: ["+1.0  pick  A wrong err=negation", "+1.0  tree  wrong d=1 read=slip fam=negation"], error: "negation", families: ["negation"] });

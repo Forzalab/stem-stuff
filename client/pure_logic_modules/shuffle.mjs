@@ -103,25 +103,41 @@ export function qPick(st, pool, topicOf = family, famOf = null) {
 }
 /* todo 121 (live served PHYS_C3Z, the `a` twin of PHYS_WYS, to a fresh device): the deck (ramp / qPick pool) holds back an `a` / `b`
    twin (parent_template) until its template has a graded miss (seen[tpl].miss). A twin whose template is not in the deck plays.
-   The night-before mock keeps its own twin pick (mockList). */
+   The night-before mock keeps its own twin pick (mockList). TQ-E9D561: holding the twin back only until the miss was not enough —
+   it could re-enter the deck as a fresh pick on the very next slot, right behind the wrong question. It now also waits out the
+   first redo gap: admitted only once GAPS[0] other questions have been shown since the template's last showing (`now` = the
+   latest last in seen = st.pos, qShow stamps every showing). */
 export function twinGate(codes, itemOf, seen = {}) {
   const has = new Set(codes);
-  return codes.filter(c => { const t = (itemOf(c) || {}).parent_template; return !t || !has.has(t) || !!(seen[t] && seen[t].miss); });
+  let now = 0; for (const c in seen) { const l = seen[c] && seen[c].last; if (l != null && l > now) now = l; }
+  return codes.filter(c => {
+    const t = (itemOf(c) || {}).parent_template; if (!t || !has.has(t)) return true;
+    const s = seen[t]; return !!(s && s.miss) && (s.last == null || now - s.last >= GAPS[0]);
+  });
 }
 /* SCHEMA.md "Twins", the redo rule. p = qPick's pick; deck = the playable codes (twinGate'd, file order); cur = the code on screen.
    A redo (p.redeem: a miss that is owed) of a family member (template, or a twin by itemOf(code).parent_template) serves an UNSEEN member
    of its family instead (an unseen twin before the template again); none unseen -> the least recently seen member. Never cur when the
-   family has another member. Pure: the result carries `from` (the owing code), the caller clears its owe when the showing starts. */
+   family has another member. Pure: the result carries `from` (the owing code), the caller pays the debt (twinPaid) when the showing starts.
+   TQ-E9D561: the substitution keeps the origin's own spacing — qPick's fallback lanes (topic pull / soonest) can hand back an owed
+   code before its wait is out, and substituting its twin then served the twin right behind the wrong question. While fewer than
+   (the capped) wait others have been shown since the origin's last showing, the pick stands as picked. */
 export function redoPick(st, p, deck, itemOf, cur = null) {
   if (!p || !p.redeem) return p;
   const root = c => (itemOf(c) || {}).parent_template || c, r = root(p.code), S = c => st.seen[c];
   const cand = deck.filter(c => root(c) === r && c !== cur);
   if (!cand.length || !deck.some(c => root(c) === r && c !== p.code)) return p;   // a lone item: served as picked
+  const os = S(p.code);
+  if (os && os.last != null && st.pos + 1 - os.last - 1 < Math.min(os.wait ?? SKIP, Math.max(0, deck.length - 1))) return p;
   const unseen = cand.filter(c => !(S(c) && S(c).n));
   const last = c => (S(c) && S(c).last != null ? S(c).last : -1);
   const code = unseen.length ? unseen[0] : cand.map((c, i) => [c, i]).sort((a, b) => last(a[0]) - last(b[0]) || a[1] - b[1])[0][0];
   return code === p.code ? p : { ...p, code, from: p.code, again: !!(S(code) && S(code).n), why: "twin" };
 }
+/* TQ-2FDA67: a twin stood in for this owed redo and its showing is starting (nav.js shown calls this with the pick's `from`):
+   the debt is paid, and the original goes back into the normal shuffle pile — it rests FAR like a right first pick (and its
+   miss gaps start over), instead of staying due at its old miss gap and resurfacing right behind its own twin. */
+export function twinPaid(st, from) { const s = st.seen[from]; if (s) { s.owe = false; s.wait = FAR; s.gapIdx = 0; } return st; }
 /* SCHEMA.md "Twins", the tree list (nav.js). codes = the list's codes in file order; itemOf(c) = the bank item; seen = st.seen.
    -> [{ c }] a plain row, or [{ c, fam: { kids, kinds, all } }] a family root (the template + its SEEN twins; unseen twins have NO row):
    kids = [{ c, letter }] the seen twins by first-served order (seen[c].f = the serve counter at the first showing; a record without

@@ -22,11 +22,13 @@ const CA = { code: "CSCI26_FB1", type: "mc", pick: "all", shuffle: false, body: 
   choices: ["a", "b", "c", "d", "e", "f"].map(id => ({ id, md: `Option ${id}: raising the angle changes the force on the block by some amount` })).concat([{ id: "g", md: "None of these", lock: true }]) };
 
 const URL_BAR = 56;
-/* nothing moved between two frames: the scroll offset, the window and the button's place (its own rAF re-place included) */
-const settleFor = p => () => p.waitForFunction(() => new Promise(res => {
-  const key = () => `${Math.round(scrollY)}|${innerWidth}|${innerHeight}|${Math.round((document.querySelector("#padFab")?.getBoundingClientRect().top ?? 0) * 10)}`;
-  const a = key(); requestAnimationFrame(() => requestAnimationFrame(() => res(key() === a)));
-}), null, { timeout: 5000 });
+/* nothing moved between two frames: the scroll offset, the window and the button's place (its own rAF re-place included).
+   E-TEST-07: the Promise form polled once (PW 1.63 ends the wait at its first resolution, even false), so this is a
+   SYNC predicate with the key cached on window (still()'s shape in easy.pw.mjs, cleared per call against a stale key) */
+const settleFor = p => async () => { await p.evaluate(() => { window.__fabKey = null; }); return p.waitForFunction(() => {
+  const k = `${Math.round(scrollY)}|${innerWidth}|${innerHeight}|${Math.round((document.querySelector("#padFab")?.getBoundingClientRect().top ?? 0) * 10)}`;
+  if (window.__fabKey === k) return true; window.__fabKey = k; return false;
+}, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`settleFor(#padFab): still moving after 5000 ms (${e.message.split("\n")[0]})`); }); };
 /* the button is diet's on phones: phone sugar has no pad at all (Tony, Oct 14; the last block below) */
 const DIET = [{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }];
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
