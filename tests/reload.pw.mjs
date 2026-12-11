@@ -48,7 +48,19 @@ async function run(type, label, launchOpts) {
     await fc.setFiles({ name: "mine.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(BANK)) });
     await opened(page, "CALC1_ZZ9");
     /* the IndexedDB write (offline.js saveBank): the file is on disk before this context closes */
-    await page.waitForFunction(() => new Promise(res => { const o = indexedDB.open("stem-stuff", 2); o.onsuccess = () => { const r = o.result.transaction("bank").objectStore("bank").get("files"); r.onsuccess = () => { const fs = r.result || []; o.result.close(); res(fs.some(f => f.name === "mine.json")); }; }; }), null, { timeout: 8000 });
+    /* E-TEST-07: IDB is async, but a Promise predicate ends PW 1.63's wait at its first (false) resolution (1 poll, measured); SYNC predicate returns the cached flag, kicks one in-flight read stored on window, raf polling drives it */
+    await page.evaluate(() => { window.__bankOk = false; window.__bankChecking = null; });
+    await page.waitForFunction(() => {
+      if (window.__bankOk) return true;
+      if (!window.__bankChecking) {
+        window.__bankChecking = new Promise(res => { const o = indexedDB.open("stem-stuff", 2); o.onsuccess = () => { try { const r = o.result.transaction("bank").objectStore("bank").get("files"); r.onsuccess = () => { const fs = r.result || []; o.result.close(); window.__bankOk = fs.some(f => f.name === "mine.json"); res(); }; r.onerror = () => { o.result.close(); res(); }; } catch { res(); } }; o.onerror = () => res(); })
+          .finally(() => { window.__bankChecking = null; });
+      }
+      return false;
+    }, null, { polling: "raf", timeout: 8000 }).catch(async e => {
+      const names = await page.evaluate(() => new Promise(res => { const o = indexedDB.open("stem-stuff", 2); o.onsuccess = () => { try { const r = o.result.transaction("bank").objectStore("bank").get("files"); r.onsuccess = () => { const fs = r.result || []; o.result.close(); res(fs.map(f => f.name).join(",")); }; r.onerror = () => res("(read failed)"); } catch (err) { res("(no bank store: " + err.message + ")"); } }; o.onerror = () => res("(open failed)"); })).catch(() => "(recheck failed)");
+      throw new Error(`IndexedDB stem-stuff/bank: mine.json still missing after 8000 ms (store has [${names}]; ${e.message.split("\n")[0]})`);
+    });
     await ctx.close();
     ctx = await launch(); await pin(ctx); page = ctx.pages()[0] || await ctx.newPage();
     await page.goto(BASE + "/#CALC1_ZZ9");

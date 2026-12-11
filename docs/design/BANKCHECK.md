@@ -2,6 +2,9 @@
 
 `python3 tools/bank_tools/bankcheck.py <bank.json | dir>... [--today YYYY-MM-DD] [--load-only] [--codes]`
 
+Key-diff mode (CI, one code only): `python3 tools/bank_tools/bankcheck.py --base <ref> [--ack <CODE>]...`. It takes no file
+arguments: it works out the changed bank files from `git diff --name-only <ref>` itself and checks nothing but B-DIFF.
+
 Run it before a ship or a shoot. Every failure is one text line on stdout, and the last line of a failing run is
 `Agents: read docs/design/BANKCHECK.md#<CODE>`, with the first failing code in the table below. Exit 0 = no FAIL (warnings
 allowed), exit 1 = any FAIL. Rules come from `server/http_server/serve.py` and the SCHEMA.md `problems` block; none are copied.
@@ -94,9 +97,22 @@ Fix: rename the codes to the stem's prefix, or add the `bank` flag (docs/design/
 Server line: app.js:707-710 (the client names the bank from the flag), docs/design/BANK.md §1.
 Rank: last, because it is a warning and it cannot stop a load.
 
+## B-DIFF
+Class: gate. Meaning: `--base <ref>` compared every changed bank file against that ref and a problem's `correct` / `answer` key moved.
+The server is not involved: a key change is a content decision, and silently shipping one turns a right answer into a wrong one for
+every student who already learnt it. Only `--base` runs this check; a plain file run never emits it.
+Fix: if the old key was wrong, say so once. Put `bank-ack: <CODE>` as a commit trailer on any commit in the PR and push (a push
+re-runs CI by itself); the `bankcheck` step of `.github/workflows/tests.yml` reads the trailers over `<base>..HEAD` and passes each
+on as `--ack <CODE>`. A multi-part item needs the spelled-out form the message prints: `bank-ack: CODE:label` or `bank-ack: CODE:parts[i]`.
+A squash merge drops the trailer, which is why the step reads the PR's range and not the merge commit.
+Server line: none (a gate, not a load or SCHEMA.md rule).
+Rank: last, and outside the give-up order below, because it is not a fault in the bank at all: the bank loads fine, the key simply
+changed. The pointer is printed on its own (`bankcheck.py:397`), not through `min(fails, key=CODES.index)`.
+
 ## Why this order
 The order is the order the server gives up in: the name (serve.py:296), the JSON (serve.py:224), the version (serve.py:315), the
-problems that survive the filter (serve.py:322), the mode filter (serve.py:1043). LOAD comes before SPEC because a LOAD fault hides
+problems that survive the filter (serve.py:322), the mode filter (serve.py:1043). B-DIFF is not in it: it is a CI gate, not a
+server give-up step. LOAD comes before SPEC because a LOAD fault hides
 everything after it and is the cheaper fix. One run prints every code it can find; the pointer is the first code in this order over
 all files, so one fix-and-rerun loop does not hide the next fault.
 

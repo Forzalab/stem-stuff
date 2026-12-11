@@ -129,7 +129,8 @@ const settled = async (p, sel) => { await frames(p); await still(p, sel); };
 const roomSet = p => p.waitForFunction(() => { const pv = document.getElementById("preview"); if (!pv) return false;
   const to = parseFloat(pv.style.height); return !(to > 0) || Math.abs(pv.getBoundingClientRect().height - to) <= 0.5; }, null, { timeout: 5000 });
 /* the page's scroll has stopped (a wheel lands on the next frame; nothing animates it) */
-const scrollSet = p => p.waitForFunction(() => new Promise(r => { const y = scrollY; requestAnimationFrame(() => r(Math.abs(scrollY - y) <= 1)); }), null, { timeout: 5000 });
+/* E-TEST-07: a Promise predicate ends PW 1.63's wait at its first resolution, even false (1 poll, measured); SYNC predicate + cached y (still()'s pattern, cleared per call) so raf polling really waits for two polls at the same scrollY */
+const scrollSet = async p => { await p.evaluate(() => { window.__scrollY = null; }); return p.waitForFunction(() => { const y = scrollY; if (window.__scrollY != null && Math.abs(y - window.__scrollY) <= 1) return true; window.__scrollY = y; return false; }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`scrollSet: scroll still moving after 5000 ms (${e.message.split("\n")[0]})`); }); };
 
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 try {
@@ -655,7 +656,9 @@ try {
     await zp.mouse.move(q.x, q.y);
     for (let i = 0; i < 20; i++) await zp.mouse.wheel(0, 200);
     await zp.waitForFunction(() => document.querySelector("#freeze").scrollTop > 0, null, { timeout: 5000 });
-    await zp.waitForFunction(() => new Promise(r => { const f = document.querySelector("#freeze"), y = f.scrollTop; requestAnimationFrame(() => r(Math.abs(f.scrollTop - y) <= 1)); }), null, { timeout: 5000 });   // the wheel run landed and stopped
+    /* E-TEST-07: the Promise form polled once (PW 1.63 ends the wait at its first resolution, even false), so SYNC predicate + cached scrollTop (scrollSet()'s shape, cleared per call); the wheel run landed and stopped */
+    await zp.evaluate(() => { window.__freezeY = null; });
+    await zp.waitForFunction(() => { const f = document.querySelector("#freeze"); if (!f) return false; const y = f.scrollTop; if (window.__freezeY != null && Math.abs(y - window.__freezeY) <= 1) return true; window.__freezeY = y; return false; }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`#freeze scroll: still scrolling after 5000 ms (${e.message.split("\n")[0]})`); });
     const down = await zp.evaluate(() => ({ y: document.querySelector("#freeze").scrollTop, page: scrollY, card: document.querySelector("#fcard").getBoundingClientRect().bottom,
       inner: document.querySelector("#freezeIn").scrollTop, work: document.querySelector("#work").scrollTop, workOv: getComputedStyle(document.querySelector("#work")).overflowY }));
     assert.ok(down.y > 0, `the question column scrolled: #freeze scrollTop ${down.y}`);

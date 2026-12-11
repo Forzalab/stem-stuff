@@ -148,6 +148,26 @@ jobs:
             cp tools/operations/test-weight-check.sh "$RUNNER_TEMP/gate/test-weight-check.sh"
           fi
           bash "$RUNNER_TEMP/gate/test-weight-check.sh" "${BASE_SHA:-}" HEAD
+      - id: bankcheck   # E-HOOK-36: a changed correct-choice key in a bank diff goes red
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          echo "bankcheck: a changed correct/answer key in a bank diff fails this job. If the change is deliberate, add this exact commit trailer on any commit in this PR and push (a push re-runs CI by itself): bank-ack: <CODE> -- the step passes it on as --ack <CODE>. Multi-part items need the spelled-out form: bank-ack: CODE:label or bank-ack: CODE:parts[i]."
+          [ -n "${BASE_SHA:-}" ] || { echo "bankcheck: BANKCHECK SKIP no base revision to compare (BASE_SHA empty): no bank files changed can be verified"; exit 0; }  # --base "" is rc=2 in bankcheck (if a.base: falsy); non-empty unreadable bases SKIP inside bankcheck
+          # GATE-3 in place (not $RUNNER_TEMP): bankcheck ROOT=__file__.parents[2], needed by its serve-importing check paths
+          # Anti-tamper overwrite: the cp below replaces the working-tree bankcheck.py with the base copy, so later steps in this job then see the base copy rather than the PR's. That is intended: a PR must not be able to weaken its own gate.
+          script="tools/bank_tools/bankcheck.py"; mkdir -p "$RUNNER_TEMP/gate"
+          # The base copy is only usable if it HAS --base: on a base that predates this feature, argparse would exit 2 on an unknown argument and the job would be red for every PR that changes a bank. Same bootstrap shape as the testweight step above.
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null && git show "$BASE_SHA:tools/bank_tools/bankcheck.py" >"$RUNNER_TEMP/gate/bankcheck.py" 2>/dev/null && grep -q -- '"--base"' "$RUNNER_TEMP/gate/bankcheck.py"; then echo "bankcheck: running the base ref's copy"; cp "$RUNNER_TEMP/gate/bankcheck.py" "$script"; else echo "::notice::bankcheck.py on the base ref has no --base yet (or is absent): running the head copy (bootstrap)"; fi
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then diff_files="$(git diff --name-only "$BASE_SHA")"; changed="$(printf '%s\n' "$diff_files" | grep -E '^server/data/banks/|^server/data/problems\.json$|(^|/)BANK_[^/]*\.json$' || true)"; [ -n "$changed" ] || { echo "bankcheck: no bank files changed vs $BASE_SHA"; exit 0; }; echo "bankcheck: changed bank files vs $BASE_SHA:"; printf '%s\n' "$changed"; fi
+          # Ack channel (F2): a `bank-ack: <CODE>` trailer on any PR commit -- readable here with git log and no API call, it lives in history so it is auditable, and adding one requires a push, which re-runs CI by itself. Every trailer is passed on as --ack (CODE:label / CODE:parts[i] for a multi part).
+          ack_args=()
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            while IFS= read -r ack; do [ -n "$ack" ] && ack_args+=(--ack "$ack"); done < <(git log --format=%B "$BASE_SHA..HEAD" | sed -n 's/^bank-ack:[[:space:]]*\([^[:space:]]*\).*/\1/p')
+          fi
+          PYTHONPATH=tools/bank_tools python3 "$script" --base "${BASE_SHA:-}" "${ack_args[@]}"
   unit:   # unittest + npm (no browser), next to the blocks so they add no wall-clock
     needs: [decide, plan]
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && needs.plan.result == 'success' && !cancelled() && inputs.pipe != 'fast' && needs.decide.outputs.pipe != 'fast' && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.stamped != 'true'   # docs-only PR: skipped; stamped push (P4): the PR run already ran this tree

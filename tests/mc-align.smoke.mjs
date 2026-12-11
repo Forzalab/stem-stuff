@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,17 +19,24 @@ const PORT = +(process.argv[2] || 8848), BASE = `http://127.0.0.1:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "mcal-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 copyFileSync(join(ROOT, "tests", "fixtures", "BANK_MCAL.json"), join(BANKS, "BANK_MCAL.json"));
+writeFileSync(join(BANKS, "BANK_E50.json"), JSON.stringify({ v: 20261022, problems: [{   // E-TEST-50 set: wide-but-one-line math (2 per row @450, 1 column @390)
+  code: "CALC1_E50", type: "mc", choice_style: "math", shuffle: false,
+  body: [{ type: "text", md: "Pick the one that is marked right." }],
+  choices: ["$123456.7\\ \\text{m/s}^2$", "$-123456.7\\ \\text{m/s}^2$", "$98765.43\\ \\text{m/s}^2$", "$-98765.43\\ \\text{m/s}^2$"].map((md, i) => ({ id: "abcde"[i], md })),
+  correct: "a", wrong: [{ choice: "b", hint: "QUACK. Not b." }],
+  saccharine: { title: "E50 align math", key: "Use: a", slip: { b: "b slip" } },
+}] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 let fails = 0;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 700)); } }
 const browser = await launchBrowser(pw);
-async function open(code, w, h) {
+async function open(code, w, h, bank = "BANK_MCAL") {
   const c = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, serviceWorkers: "block" });
   await c.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
   const p = await c.newPage();
-  await p.goto(BASE + "/#BANK_MCAL");
+  await p.goto(BASE + "/#" + bank);
   await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 10000 });
   await p.evaluate(h => { location.hash = h; }, code);
   await p.waitForFunction(h => document.querySelector("#pcode")?.textContent === h, code, { timeout: 8000 });
@@ -72,6 +79,23 @@ for (const [w, h] of [[390, 844], [1280, 800]])
       await p.context().close();
       assert.equal(bad.length, 0, "ink centre off the tile middle by > 3px without need, or words < 6px from the letter / outside the tile: " + JSON.stringify(bad));
     });
+await step("E-TEST-50: 450px two-column math tile near the line-1 width has ink centred within 3px (both axes); the 390px one-column math tile is unchanged", async () => {
+  const rowsAt = async w => { const p = await open("CALC1_E50", w, 844, "BANK_E50"); await p.waitForFunction(() => !!document.querySelector("#q .choices")?.dataset.bento, null, { timeout: 5000 });
+    const meta = await p.evaluate(() => { const g = document.querySelector("#q .choices"); return { rows: g.dataset.rows || "", bc: g.style.getPropertyValue("--bc") }; });
+    const ls = await p.evaluate(() => [...document.querySelectorAll("#q .opt")].map(o => o.dataset.l)), out = [];
+    for (const l of ls) { const r = await ink(p, l); out.push({ l, w: r.w, inkW: +(r.T.x1 - r.T.x0).toFixed(1), cenY: +((r.T.y0 + r.T.y1) / 2 - r.h / 2).toFixed(1), cenX: +((r.T.x0 + r.T.x1) / 2 - r.w / 2).toFixed(1), inside: r.T.y0 >= 0 && r.T.y1 <= r.h && r.T.x0 >= 0 && r.T.x1 <= r.w }); }
+    await p.context().close(); return { meta, out }; };
+  const at450 = await rowsAt(450);
+  assert.equal(at450.meta.rows, "2+2", "E-TEST-50: @450 the math set lays out two per row: " + JSON.stringify(at450.meta));
+  const slack = Math.min(...at450.out.map(r => r.w - 40 - r.inkW));
+  assert.ok(slack <= 35, "E-TEST-50 scenario: widest ink near the one-line width (inner = tile - 40px side padding), slack " + slack.toFixed(1) + "px: " + JSON.stringify(at450.out));
+  const bad450 = at450.out.filter(r => !r.inside || Math.abs(r.cenY) > 3 || Math.abs(r.cenX) > 3);
+  assert.equal(bad450.length, 0, "E-TEST-50: ink centred within 3px on both axes @450 two-column math: " + JSON.stringify(bad450));
+  const at390 = await rowsAt(390);
+  assert.equal(at390.meta.bc, "1", "E-TEST-50 must-not: @390 the same math set is one-column: " + JSON.stringify(at390.meta));
+  const bad390 = at390.out.filter(r => !r.inside || Math.abs(r.cenY) > 3);   // data-wide one-column tile: the letter joins the centred group, so a cenX offset is by design and must not be flagged
+  assert.equal(bad390.length, 0, "E-TEST-50 must-not: 390px one-column math tile unchanged (vertical centre only): " + JSON.stringify(bad390));
+});
 await browser.close(); srv.kill();
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("all ok");

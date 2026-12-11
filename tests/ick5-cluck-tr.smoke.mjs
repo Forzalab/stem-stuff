@@ -28,7 +28,7 @@ const LONG = "A cart rolls down a straight ramp with a steady acceleration. The 
 if (LONG.length < 400) throw new Error("ICK5 AC6 body is under 400 chars");
 const FILE = { v: 20261022, problems: [
   { code: "PSY_T51", type: "num", answer: "42", tol: 0.01, wish: true, how: "Number only.", body: [{ type: "text", md: LONG }] },
-  { code: "PSY_T52", type: "proof", how: "Say it in your own words.", body: [{ type: "text", md: "Maya must pick a phone this week and has time to read about each one. Leo does not care and is tired. Both see the same ad. Predict who is moved more by strong facts and who by a famous star. Explain why." }],
+  { code: "PSY_T52", type: "proof", wish: true, how: "Say it in your own words.", body: [{ type: "text", md: "Maya must pick a phone this week and has time to read about each one. Leo does not care and is tired. Both see the same ad. Predict who is moved more by strong facts and who by a famous star. Explain why." }],   // wish:true (E-TEST-47): the duck is ready, so a tap on it opens Cluck
     proof: { reference: "Maya is motivated and able, so she uses the central route. Leo is low in motivation and ability, so he uses the peripheral route.", must: ["central route for Maya", "peripheral route for Leo"], hint: "QUACK. Who is ready to think hard?" } },
   { code: "PSY_T53", type: "text", answer: "yes", accept: ["true"], how: "Type yes or no.", body: [{ type: "text", md: "Is the number 4 even?" }] },
   { code: "PSY_T54", type: "num", title: "Cart rolling down a straight ramp", answer: "42", tol: 0.01, how: "Number only.", body: [{ type: "text", md: "A cart starts from rest and rolls down a 3.5 meter ramp." }] },
@@ -184,6 +184,42 @@ try {
     await go(ph.page, "PSY_T53"); await ph.page.locator("#q .ff:not(.proof) input").first().focus();
     await ph.page.waitForTimeout(250);   // keep: observation window; a wrong version moves it a task after focus
     const g = await geo(ph.page); assert.equal(g.parent, "problem", `focus moved the button (parent ${g.parent})`); assert.equal(g.inbox, false, "cb-inbox on a non-proof item");
+  });
+  await step("390 E-TEST-47: tap the in-box duck while typing -> blurs, exits typing mode, tap acts on the card duck (Cluck opens)", async () => {
+    await go(ph.page, "PSY_T52");
+    await ph.page.locator("#q .ff.proof .ans").focus();
+    await inbox(ph.page);
+    await ph.page.waitForFunction(() => document.getElementById("cluckBtn").getAnimations().length === 0, null, { timeout: 3000 });
+    await ph.page.evaluate(() => { window.__openState = null; const iv = setInterval(() => { if (!window.__openState && window.stemCluckOpen && window.stemCluckOpen()) { const b = document.getElementById("cluckBtn");
+      window.__openState = { mt: document.documentElement.classList.contains("mt"), inbox: b.classList.contains("cb-inbox"), parent: b.parentElement && b.parentElement.id, activeAns: document.activeElement === document.querySelector("#q .ff.proof .ans") }; clearInterval(iv); } }, 5);
+      window.__tapBlurs = []; const ob = HTMLElement.prototype.blur, ansEl = document.querySelector("#q .ff.proof .ans"), btnEl = document.getElementById("cluckBtn");
+      HTMLElement.prototype.blur = function () { if (this === ansEl || this === btnEl) window.__tapBlurs.push({ btn: this === btnEl, stack: (new Error().stack || "").split("\n").slice(0, 4).join(" | ") }); return ob.call(this); }; });
+    await ph.page.tap("#cluckBtn");   // a real touch tap on the in-box duck (focus is in the proof box, cb-inbox, mt open)
+    await ph.page.waitForFunction(() => !!window.stemCluckOpen(), null, { timeout: 5000 });
+    await settled(ph.page);
+    const s = await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"), a = document.querySelector("#q .ff.proof .ans");
+      return { blurred: document.activeElement !== a, mt: document.documentElement.classList.contains("mt"), inbox: b.classList.contains("cb-inbox"), parent: b.parentElement && b.parentElement.id, open: !!window.stemCluckOpen(), atOpen: window.__openState, tapBlurs: window.__tapBlurs || [] }; });
+    assert.ok(s.atOpen, "no at-open sample recorded: " + JSON.stringify(s));
+    assert.equal(s.atOpen.mt, false, "Cluck opened while typing split still open (act ran before exit): " + JSON.stringify(s.atOpen));
+    assert.equal(s.atOpen.inbox, false, "Cluck opened while duck still cb-inbox (act ran in-box, not from card): " + JSON.stringify(s.atOpen));
+    assert.equal(s.atOpen.parent, "problem", "Cluck opened while duck not on card: " + JSON.stringify(s.atOpen));
+    assert.ok(s.tapBlurs.length >= 1, "in-box tap called no blur() on the proof box/duck (the tap-focus side effect alone is not the handler leaving typing mode): " + JSON.stringify(s.tapBlurs));
+    assert.ok(s.tapBlurs.some(x => /cluckbtn/.test(x.stack)), "blur() did not come from the duck press handler: " + JSON.stringify(s.tapBlurs));
+    assert.equal(s.blurred, true, "in-box tap did not blur the proof box (activeElement is still the proof ans): " + JSON.stringify(s));
+    assert.equal(s.mt, false, "typing split (mt) still open after the in-box tap: " + JSON.stringify(s));
+    assert.equal(s.inbox, false, "duck still cb-inbox after the tap: " + JSON.stringify(s));
+    assert.equal(s.parent, "problem", "duck not back on the card after the tap: " + JSON.stringify(s));
+    assert.equal(s.open, true, "tap did not act as the card duck (Cluck did not open): " + JSON.stringify(s));
+  });
+  await step("390 E-TEST-47: tap the duck that sits on the card (not typing) still opens it normally", async () => {
+    await ph.page.evaluate(() => window.stemCluckClose());
+    await ph.page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 });
+    const before = await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { parent: b.parentElement && b.parentElement.id, inbox: b.classList.contains("cb-inbox") }; });
+    assert.equal(before.parent, "problem", "duck is not on the card before this tap: " + JSON.stringify(before));
+    assert.equal(before.inbox, false, "duck is cb-inbox before this tap: " + JSON.stringify(before));
+    await ph.page.waitForFunction(() => document.getElementById("cluckBtn").getAnimations().length === 0, null, { timeout: 3000 }).catch(() => {});
+    await ph.page.tap("#cluckBtn");
+    await ph.page.waitForFunction(() => !!window.stemCluckOpen(), null, { timeout: 5000 });
   });
   await step("390x844 L2: the phone still shows Ask Cluck (no side layout)", async () => {
     const v = await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, box: b && b.getBoundingClientRect().width }; });

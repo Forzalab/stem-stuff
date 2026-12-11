@@ -310,6 +310,23 @@ if (dw_) await step(`@desk ${dw_}: a finished reply refocuses the ask field (des
   await toNum(page); await num(page, "7"); await streamed(page);
   await page.waitForFunction(sel => { const f = document.querySelector("#cluck .ask.ag"), ta = document.querySelector(sel); return f && ta && !ta.disabled && !f.classList.contains("locked") && !f.classList.contains("opening") && !f.classList.contains("sweep"); }, askSel, { timeout: 12000 });
   await page.click(askSel);
+  await page.waitForFunction(sel => document.activeElement?.matches?.(sel), askSel, { timeout: 3000 });
+  const deskClickOutline = await page.evaluate(sel => getComputedStyle(document.querySelector(sel)).outlineStyle, formSel);
+  assert.equal(deskClickOutline, "none", "E-TEST-52 desk: click focus must not draw the ring: " + deskClickOutline);
+  const deskPrev = await page.evaluate(sel => {
+    const ta = document.querySelector(sel);
+    const els = [...document.querySelectorAll("#cluck button:not([disabled]), #cluck textarea:not([disabled]), #cluck a[href], #cluck [tabindex]")]
+      .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none" && !e.closest("[inert]") && e.tabIndex >= 0);
+    const p = els[els.indexOf(ta) - 1];
+    if (!p) return "";
+    p.focus({ preventScroll: true });
+    return p.className || p.tagName;
+  }, askSel);
+  assert.ok(deskPrev, "E-TEST-52 desk: no previous focusable control to Tab from");
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(sel => document.activeElement?.matches?.(sel), askSel, { timeout: 3000 });
+  const deskKbOutline = await page.evaluate(sel => getComputedStyle(document.querySelector(sel)).outlineStyle, formSel);
+  assert.equal(deskKbOutline, "solid", "E-TEST-52 desk: Tab focus must draw the orange ring: " + deskKbOutline + " (prev=" + deskPrev + ")");
   await page.keyboard.type("why?");
   await page.keyboard.press("Enter");
   await chatDone(page);
