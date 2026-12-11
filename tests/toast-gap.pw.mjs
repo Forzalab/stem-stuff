@@ -179,6 +179,39 @@ await step("390: a float row toast keeps a 40 px scroll and yields to 60 px (the
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 1200 });
   await ctx.close();
 });
+await step("E-TEST-54: a place() miss under 250 ms (a FLIP-sweep transient) keeps the toast; a real overlap on its clear box hides it at once", async () => {
+  const { ctx, p, errs } = await fresh(1366, true);
+  await shown(p);
+  await p.evaluate(() => window.stemToast.clear());
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await p.evaluate(() => {
+    const mk = (id, css) => { const d = document.createElement("div"); d.id = id; d.style.cssText = css; document.body.append(d); return d; };
+    window.__ta54 = mk("ta54", "position:fixed;left:400px;top:120px;width:200px;height:40px");
+    mk("tc54", "position:fixed;left:900px;top:600px;width:120px;height:40px");
+  });
+  const show54 = () => p.evaluate(() => window.stemToast.show({ text: "E54 probe toast", num: [0, 0], from: 0, to: 0, ms: 60000, clear: "#tc54", at: () => window.__ta54 }));
+  await show54(); await shown(p);
+  const at400 = await p.evaluate(() => { const t = document.querySelector(".stoast.on"); return t && t.style.left; });
+  assert.equal(at400, "400px", "probe toast placed at its anchor's x");
+  /* transient miss (the FLIP sweep): no anchor for 170 ms; a 120 ms follow tick runs inside it, the 250 ms debounce must hold (80 ms margin) */
+  await p.evaluate(() => { window.__ta54el = window.__ta54; window.__ta54 = null; window.__missAt = Date.now(); });
+  await p.waitForFunction(() => Date.now() - window.__missAt > 170, null, { timeout: 3000 });
+  await p.evaluate(() => { window.__ta54el.style.left = "520px"; window.__ta54 = window.__ta54el; });
+  await p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && t.style.left === "520px"; }, null, { timeout: 4000 });   // a post-restore place() tick ran
+  assert.match(await p.evaluate(() => document.querySelector(".stoast.on .stoast-t")?.textContent || ""), /E54 probe toast/, "the toast survived the transient miss");
+  /* real overlap: the clear box moves onto the toast while place() has no anchor: hidden at once, inside the 250 ms */
+  await p.evaluate(() => window.stemToast.clear());
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await show54(); await shown(p);
+  await p.evaluate(() => { const t = document.querySelector(".stoast.on"), c = document.getElementById("tc54"), r = t.getBoundingClientRect();
+    c.style.left = r.left + "px"; c.style.top = r.top + "px"; c.style.width = r.width + "px"; c.style.height = r.height + "px";
+    window.__ta54el = window.__ta54; window.__ta54 = null; window.__hitAt = Date.now(); });
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  const elapsed = await p.evaluate(() => Date.now() - window.__hitAt);
+  assert.ok(elapsed < 250, `clear-box overlap hid the toast in ${elapsed} ms (must beat the 250 ms debounce)`);
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
 if (process.env.TILT_SHOT !== "0") {
   await step("390 + 1366 shot: the start, miss and landmark cards, plus one tilted corner-duck card (demo fixture only)", async () => {
     // DUCK-CORNER-TILT: no production card on main has a duck at its bottom-right, so the tilt is shown on a fixture card only.
