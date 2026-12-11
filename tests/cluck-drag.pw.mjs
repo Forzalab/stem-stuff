@@ -255,6 +255,39 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   await page.context().close();
 });
 
+await step("E-TEST-53: a visualViewport resize while rising or dragging applies --cl-h only at rest; at rest it applies at once", async () => {
+  const clH = page => page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-h")) || 0);
+  /* drive visualViewport alone (no window resize, innerHeight untouched): shadow its height, then dispatch on it */
+  const fakeVV = (page, h) => page.evaluate(h => { window.__vvH = h; Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => window.__vvH }); window.visualViewport.dispatchEvent(new Event("resize")); }, h);
+  let page = await openSheet({ vp: { width: 393, height: 500 } });
+  assert.equal(await clH(page), 500, "opens at the viewport height");
+  await fakeVV(page, 650);   // at rest (peek): refits now, through visualViewport and nothing else
+  await page.waitForFunction(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-h")) === 650, null, { timeout: 3000 });
+  assert.equal((await geo(page)).state, "peek", "resting refit landed while still docked (not deferred): " + JSON.stringify(await geo(page)));
+  await page.click("#cluck .cl-grab");   // rise: the toggle spring sets state=moving
+  const rising = await page.evaluate(() => new Promise(res => { const el = document.getElementById("cluck");
+    const tick = () => { if (el.dataset.state !== "moving") return requestAnimationFrame(tick);
+      window.__vvH = 700; Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => window.__vvH }); window.visualViewport.dispatchEvent(new Event("resize"));
+      requestAnimationFrame(() => requestAnimationFrame(() => res({ state: el.dataset.state, clH: parseFloat(el.style.getPropertyValue("--cl-h")) || 0 }))); };
+    tick(); }));
+  assert.equal(rising.clH, 650, "mid-rise: --cl-h holds the old height until rest: " + JSON.stringify(rising));
+  await settled(page);
+  await page.waitForFunction(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-h")) === 700, null, { timeout: 4000 });
+  const b = await page.locator("#cluck .cl-bar").boundingBox(), bx = Math.round(b.x + b.width / 2), by = Math.round(b.y + b.height / 2);
+  await page.mouse.move(bx, by); await page.mouse.down();
+  await page.mouse.move(bx, Math.max(5, by - 60), { steps: 8 });
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "dragging", null, { timeout: 4000 });
+  await fakeVV(page, 800);
+  await painted(page);
+  assert.equal(await clH(page), 700, "mid-drag: --cl-h still holds until rest");
+  assert.equal((await geo(page)).state, "dragging", "the resize arrived while dragging: " + JSON.stringify(await geo(page)));
+  await page.mouse.up();
+  await settled(page);
+  await page.waitForFunction(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-h")) === 800, null, { timeout: 4000 });
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
 await step("snapV1: from full, a slow drag ending more than 64px below the dock closes the sheet", async () => {
   const page = await openSheet();
   const dock = (await geo(page)).top;

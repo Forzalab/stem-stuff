@@ -415,6 +415,31 @@ flow(23, "cluck-errors", async (page, w) => {
   assert.ok(!(await page.evaluate(() => [...document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta")].some(e => e.getClientRects().length && !e.closest("[hidden]")))),
     "keyless: no Cluck entry on the next miss (this page load)");
   out.push("keyless /explain 503: the press opens the sheet with 'Eggs-tra help currently unavailable.', the chip goes, no entry on the next miss");
+  // (f) E-TEST-16: the Check press is never silent either: /check 503 and 404 both leave the pending note on screen.
+  //     Before the press (a pick, nothing sent) the same failure stays quiet: no note, no try recorded.
+  await page.route("**/check", r => r.fulfill({ status: 503, body: "" }));
+  await go(page, "CALC1_UX07");
+  const n0 = await nTries(page);
+  await tap(page, '#q .opt[data-id="b"]');
+  await page.waitForFunction(() => !document.querySelector('#q .ch[data-id="b"] .send')?.hidden, null, { timeout: 3000 });
+  await frames(page);
+  assert.equal(await nTries(page), n0, "E16: a pick with no press sends nothing");
+  assert.ok(!(await page.evaluate(() => (document.querySelector("#fb")?.textContent || "").includes("Saved!"))), "E16: before the press, the 503 is quiet (no pending note)");
+  await tap(page, '#q .ch[data-id="b"] .send');
+  await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 6000 });
+  assert.equal(await lastV(page), "pending", "E16: the 503 Check press is told (pending note), not silent");
+  await page.unroute("**/check");
+  await page.route("**/check", r => r.fulfill({ status: 404, body: "" }));
+  await go(page, "CALC1_UX08");
+  const n1 = await nTries(page);
+  await tap(page, '#q .opt[data-id="b"]');
+  await page.waitForFunction(() => !document.querySelector('#q .ch[data-id="b"] .send')?.hidden, null, { timeout: 3000 });
+  await tap(page, '#q .ch[data-id="b"] .send');
+  await page.waitForFunction(n => window.__drill.state.tries.length > n, n1, { timeout: 6000 });
+  await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 6000 });
+  assert.equal(await lastV(page), "pending", "E16: the 404 Check press is told (pending note), not silent");
+  await page.unroute("**/check");
+  out.push("Check press 503/404: pending note 'Saved! Tap Copy to send to Tony.' shows; before the press, quiet");
   return "stubbed; " + out.join("; ");
 });
 
