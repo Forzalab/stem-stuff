@@ -78,21 +78,21 @@ try {
     assert.equal(seen.check, 2, "still exactly one re-send");
     await ctx.close();
   });
-  await step("E-TEST-32: a /check failed while down resumes on reconnect events (online/focus/load), exactly once; an immediate retry while down is fine", async () => {
-    const gate = { down: true }, poke = p => p.evaluate(() => { for (const t of ["online", "focus", "load"]) window.dispatchEvent(new Event(t)); });
+  await step("E-TEST-32: a /check failed while down resumes on online, exactly once; an immediate retry while down is fine", async () => {
+    const gate = { down: true }, poke = p => p.evaluate(() => window.dispatchEvent(new Event("online")));
     const { ctx, page, seen } = await open(false, gate);
     await typeCode(page, "BANK_NR12");
     await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_NR1" && !document.querySelector("#freeze").hidden, null, { timeout: 10000 });
     await page.fill("#ans", "2"); await page.press("#ans", "Enter");
     await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 10000 });   // pending, the network still down (any immediate retry also failed: its count is not pinned here)
     assert.ok(seen.check >= 1, "the failed POST(s) went out");
-    gate.down = false; await poke(page);   // the network returns: every reconnect signal fires
-    await page.waitForFunction(() => document.querySelector("#ff")?.classList.contains("done"), null, { timeout: 10000 });   // resumed and graded: a queue never resumed on these events times out here
+    gate.down = false; await poke(page);   // the network returns: online fires (the only signal app.js registers for checkQueued)
+    await page.waitForFunction(() => document.querySelector("#ff")?.classList.contains("done"), null, { timeout: 10000 });   // resumed and graded: a queue never resumed on online times out here
     const after = seen.check;
-    assert.ok(after >= 2, `the queued check was re-sent after the reconnect events (${after} POSTs)`);
+    assert.ok(after >= 2, `the queued check was re-sent after online (${after} POSTs)`);
     await poke(page);
     await page.evaluate(() => fetch("state/CALC1_NR1").then(r => r.text()));   // a real roundtrip: a bogus re-send would have been initiated by now
-    assert.equal(seen.check, after, "a second round of reconnect events must not re-send a graded check");
+    assert.equal(seen.check, after, "a second online must not re-send a graded check");
     await ctx.close();
   });
 } finally {
