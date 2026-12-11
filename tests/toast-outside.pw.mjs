@@ -67,6 +67,28 @@ await step("the pointerdown of the opening gesture does not close a card / note"
   assert.equal(await cardOn(), true, "card closed by its opening gesture");
   assert.equal(await noteOn(), true, "note closed by its opening gesture");
 });
+await step("360x640: the tap that opened a card does not close it, a later outside tap does", async () => {
+  const ctx2 = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: "block", isMobile: true, hasTouch: true });
+  await ctx2.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off"); } catch (e) { /* blocked */ } });
+  const p2 = await ctx2.newPage();
+  await p2.goto(BASE + "/");
+  for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await p2.isVisible("#code")) break; if (await p2.isVisible(s)) await p2.click(s); }
+  await p2.fill("#code", "BANK_TG01"); await p2.press("#code", "Enter");
+  await p2.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
+  await p2.evaluate(() => window.stemToast.clear());
+  await p2.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await p2.evaluate(() => {
+    document.addEventListener("pointerdown", () => { window.stemToast.show({ text: "Opened by tap at 360", at: () => document.querySelector("#q"), ms: 60000 }); }, { once: true });
+  });
+  await p2.touchscreen.tap(2, 2); await p2.waitForSelector(".stoast.on");
+  await p2.evaluate(() => document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));   // a trailing pointerdown of the same gesture
+  await p2.waitForFunction(t => Date.now() >= t, Date.now() + 250);
+  assert.equal(await p2.evaluate(() => !!document.querySelector(".stoast.on:not(.out)")), true, "360: the opening tap closed its own card");
+  await p2.waitForFunction(t => Date.now() >= t, Date.now() + 400);
+  await p2.touchscreen.tap(2, 2);
+  await p2.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 }).catch(() => { throw new Error("360: card still open after an outside tap"); });
+  await ctx2.close();
+});
 await browser.close(); srv.kill();
 console.log(failures ? `\n${failures} failed` : "\nall toast-outside checks passed");
 process.exit(failures ? 1 : 0);
