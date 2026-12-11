@@ -552,6 +552,23 @@ test("TQ-E9D561: in the qPick + twinGate pipeline the twin never comes within GA
     assert.ok(twin - miss - 1 >= GAPS[0], `salt ${s}: twin at ${twin}, miss at ${miss} (${twin - miss - 1} others)`);
   }
 });
+test("E-TEST-30: no twin within GAPS[0] others of a miss via twinGate or redoPick; at the gap, and for an unknown template, it is fine", async () => {
+  const { twinGate } = await import("../client/pure_logic_modules/shuffle.mjs");
+  const items = { T: {}, a: { parent_template: "T" }, b: { parent_template: "T" }, O: { parent_template: "GONE" },
+    D1: {}, D2: {}, D3: {}, D4: {} };
+  const deck = ["T", "a", "b", "O", "U", "D1", "D2", "D3", "D4"], itemOf = c => items[c], againT = { code: "T", redeem: true, again: true };
+  const st = qNew("e30"); qShow(st, "T"); qAnswer(st, "T", false);           // the miss, slot 1
+  for (let d = 0; d < GAPS[0]; d++) {
+    const gated = twinGate(deck, itemOf, st.seen);
+    assert.ok(!gated.includes("a") && !gated.includes("b"), `twinGate serves a twin ${d} other(s) after the miss`);
+    assert.equal(redoPick(st, againT, deck, itemOf, st.hist.at(-1)?.c || "T").code, "T", `redoPick substitutes a twin ${d} other(s) after the miss`);
+    if (d === 0) assert.ok(gated.includes("O") && gated.includes("U"), "a twin whose template is not in the deck / an unknown item plays at once");
+    qShow(st, "D" + (d + 1));                                                // one more other shown
+  }
+  assert.ok(twinGate(deck, itemOf, st.seen).includes("a"), "at GAPS[0] others the gate lets the twin in");
+  const p = redoPick(st, againT, deck, itemOf, "D3");
+  assert.ok(["a", "b"].includes(p.code) && p.from === "T", "at GAPS[0] others redoPick stands the twin in: " + p.code);
+});
 test("TQ-2FDA67: once its twin pays the redo, the original rests FAR (normal pile), not at its miss gap", async () => {
   const { twinPaid, FAR } = await import("../client/pure_logic_modules/shuffle.mjs");
   const T = "PHYS_QT0", tw = ["PHYS_QA0", "PHYS_QB0"];
@@ -577,6 +594,21 @@ test("TQ-2FDA67: once its twin pays the redo, the original rests FAR (normal pil
   const back = seq.map((c, i) => c === T ? i + 1 : 0).filter(s => s > miss)[0];
   const cap = Math.min(FAR, pool.length - 1);                         // qPick caps every wait at n - 1
   assert.ok(back && back - miss - 1 >= cap, `T back at ${back} after only ${back - miss - 1} others (rest ${cap})`);
+});
+test("E-TEST-29: twinPaid clears owe, wait and gapIdx together (a wrong or right qAnswer setting all fields is correct)", async () => {
+  const { twinPaid, FAR } = await import("../client/pure_logic_modules/shuffle.mjs");
+  const triple = s => [s.owe, s.wait, s.gapIdx];
+  const st = qNew("e29"); qShow(st, "T"); qAnswer(st, "T", false);      // a miss: owed, back after GAPS[0]
+  assert.deepEqual(triple(st.seen.T), [true, GAPS[0], 1]);
+  const { last, miss } = st.seen.T;
+  twinPaid(st, "T");                                                   // the twin's showing pays the template's redo
+  assert.deepEqual(triple(st.seen.T), [false, FAR, 0], "twin-pay leaving only owe cleared (wait/gapIdx stale) resurfaces T at its miss gap");
+  assert.equal(st.seen.T.last, last, "last stays the template's own showing slot");
+  assert.equal(st.seen.T.miss, miss, "the miss count is history, not debt");
+  const r = qNew("e29r"); qShow(r, "T"); qAnswer(r, "T", true);
+  assert.deepEqual(triple(r.seen.T), [false, FAR, 0], "a right qAnswer sets the same paid triple: fine");
+  const w = qNew("e29w"); qShow(w, "T"); qAnswer(w, "T", false);
+  assert.deepEqual(triple(w.seen.T), [true, GAPS[0], 1], "a wrong qAnswer sets the owed triple: fine");
 });
 test("AC6: an uploaded twin bank keeps its twin fields through screenBank, and the redo rule holds on its items", async () => {
   const { screenBank } = await import("../client/pure_logic_modules/codes.mjs");

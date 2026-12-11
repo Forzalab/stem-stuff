@@ -35,13 +35,13 @@ async function typeCode(page, code) {
   for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) break; if (await page.isVisible(s)) await page.click(s); }
   await page.fill("#code", code); await page.press("#code", "Enter");
 }
-const open = async (failFirstCheck = false) => {
+const open = async (failFirstCheck = false, gate = null) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* */ } });
   const page = await ctx.newPage();
   const seen = { bank: 0, check: 0 };
   await page.route("**/b/BANK_NR12.json", r => (++seen.bank === 1 ? r.abort("failed") : r.continue()));   // 1st dies like Safari's "Load failed"
-  await page.route("**/check", r => { seen.check++; return (!failFirstCheck || seen.check === 1) ? r.abort("failed") : r.continue(); });   // BUG-C step: only the 1st POST dies
+  await page.route("**/check", r => { seen.check++; return (gate ? gate.down : (!failFirstCheck || seen.check === 1)) ? r.abort("failed") : r.continue(); });   // BUG-C step: only the 1st POST dies; a gate stays down until the test lifts it
   return { ctx, page, seen };
 };
 try {
@@ -76,6 +76,23 @@ try {
     await page.evaluate(() => window.dispatchEvent(new Event("online")));   // a 2nd online must not re-send again (no double grading)
     await page.evaluate(() => fetch("state/CALC1_NR1").then(r => r.text()));   // a real roundtrip after the dispatch: a bogus re-send would have been initiated by now
     assert.equal(seen.check, 2, "still exactly one re-send");
+    await ctx.close();
+  });
+  await step("E-TEST-32: a /check failed while down resumes on reconnect events (online/focus/load), exactly once; an immediate retry while down is fine", async () => {
+    const gate = { down: true }, poke = p => p.evaluate(() => { for (const t of ["online", "focus", "load"]) window.dispatchEvent(new Event(t)); });
+    const { ctx, page, seen } = await open(false, gate);
+    await typeCode(page, "BANK_NR12");
+    await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_NR1" && !document.querySelector("#freeze").hidden, null, { timeout: 10000 });
+    await page.fill("#ans", "2"); await page.press("#ans", "Enter");
+    await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 10000 });   // pending, the network still down (any immediate retry also failed: its count is not pinned here)
+    assert.ok(seen.check >= 1, "the failed POST(s) went out");
+    gate.down = false; await poke(page);   // the network returns: every reconnect signal fires
+    await page.waitForFunction(() => document.querySelector("#ff")?.classList.contains("done"), null, { timeout: 10000 });   // resumed and graded: a queue never resumed on these events times out here
+    const after = seen.check;
+    assert.ok(after >= 2, `the queued check was re-sent after the reconnect events (${after} POSTs)`);
+    await poke(page);
+    await page.evaluate(() => fetch("state/CALC1_NR1").then(r => r.text()));   // a real roundtrip: a bogus re-send would have been initiated by now
+    assert.equal(seen.check, after, "a second round of reconnect events must not re-send a graded check");
     await ctx.close();
   });
 } finally {

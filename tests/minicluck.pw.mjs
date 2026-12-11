@@ -22,7 +22,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const errs = []; page.on("pageerror", e => errs.push(e.message));
   const sent = [];
-  await page.route("**/mini", r => { sent.push(JSON.parse(r.request().postData() || "{}")); r.fulfill({ status: 200, contentType: "text/plain", body: PROG }); });
+  let holdMini = null, failMini = false;   // E-TEST-33: a held /mini stays pending until the test releases it; failMini answers its release with a 500
+  await page.route("**/mini", async r => { sent.push(JSON.parse(r.request().postData() || "{}")); if (holdMini) await holdMini; if (failMini) { failMini = false; r.fulfill({ status: 500, contentType: "text/plain", body: "no" }); } else r.fulfill({ status: 200, contentType: "text/plain", body: PROG }); });
   await page.goto(BASE + "/client/labs/mini-lab.html?live");
   const mini = () => page.$$eval(".ai-box .pop.mini", ps => ps.length);
   const at = sel => page.$eval(sel, el => { const b = el.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return el.contains(t) ? "clear" : t.className; });
@@ -57,6 +58,26 @@ try {
     await until(() => sent.length >= 2);   // the page's own POST /mini (route-recorded)
     assert.equal(sent.at(-1).text, "it pushes back?");
     assert.equal(await mini(), 1, "still open");
+  });
+  await step("E-TEST-33: while /mini is pending the mini-wait cue shows", async () => {
+    let free; holdMini = new Promise(res => free = res);
+    await page.fill(".pop.mini .mini-in", "hold on, please");
+    await page.press(".pop.mini .mini-in", "Enter");
+    await page.waitForSelector(".pop.mini .mini-r.mini-wait", { timeout: 2000 });   // the cue while the reply is still out
+    assert.equal(await page.$eval(".pop.mini .mini-r.mini-wait", r => r.textContent), "…");
+    assert.equal(await page.$$eval(".pop.mini .mini-wait", x => x.length), 1);
+    free(); holdMini = null;
+    await page.waitForSelector(".pop.mini .vw p");
+  });
+  await step("E-TEST-33: the mini-wait cue clears once the reply lands, and once the error lands", async () => {
+    assert.equal(await page.$$eval(".pop.mini .mini-wait", x => x.length), 0, "the reply landed: no cue left");
+    let free; holdMini = new Promise(res => free = res); failMini = true;
+    await page.fill(".pop.mini .mini-in", "and if it fails?");
+    await page.press(".pop.mini .mini-in", "Enter");
+    await page.waitForSelector(".pop.mini .mini-r.mini-wait", { timeout: 2000 });
+    free(); holdMini = null;
+    await page.waitForFunction(() => document.querySelector(".pop.mini .mini-r")?.textContent === "Quantum ducks just made a mess.", null, { timeout: 2000 });
+    assert.equal(await page.$$eval(".pop.mini .mini-wait", x => x.length), 0, "the error landed: no cue left");
   });
   await step("fits a 360 viewport: 16px edges, no sideways scroll", async () => {
     const r = await page.$eval(".pop.mini", p => { const b = p.getBoundingClientRect(); return [Math.round(b.left) >= 16, Math.round(b.right) <= innerWidth - 16, document.documentElement.scrollWidth <= innerWidth]; });
