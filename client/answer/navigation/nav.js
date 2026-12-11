@@ -487,8 +487,8 @@ function init() {
     if (!fresh && h && h.c === code) return;                         // a reload, Prev / Next through history: the same showing
     const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
     pending = null;
-    if (e.from) twinPaid(st, e.from);                              // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, the original rests FAR (TQ-2FDA67)
-    qShow(st, code);
+    if (e.from) twinPaid(st, e.from);                              // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, miss gaps reset (TQ-2FDA67)
+    qShow(st, code, e.from);                                         // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
     if (st.then === code) st.then = null;
     st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
     st.at = st.hist.length - 1;

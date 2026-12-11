@@ -30,7 +30,7 @@ Non-goals: no DOM, no fetch except incident.mjs (/health, /log/incident); no UI 
 | `client/pure_logic_modules/titles.mjs` | isSlugTitle / cardTitle: is a problem title human or a slug (also read by schema-check.mjs). | a slug shown as a title; the title rule |
 | `client/pure_logic_modules/redo.mjs` | What happens after a miss on an item with a ladder. | redo rules |
 | `client/pure_logic_modules/sheet.mjs` | Pure maths of Cluck's phone sheet. | sheet drag |
-| `client/pure_logic_modules/shuffle.mjs` | Seeded shuffle, queue pick, mock list, twin redo (redoPick), twin tree list (listTree; leaf letters by first-served order). Twin spaced out behind a miss (TQ-E9D561); the original rests FAR once its twin pays the redo (twinPaid, TQ-2FDA67). | question order |
+| `client/pure_logic_modules/shuffle.mjs` | Seeded shuffle, queue pick, mock list, twin redo (redoPick), twin tree list (listTree; leaf letters by first-served order). Twin spaced out behind a miss (TQ-E9D561: redoPick holds the substitute while the origin's wait runs; familyOf keys a twin by its TEMPLATE's topic, so famFree holds twins out for FAMGAP slots after the template is served). The original rests FAR once its twin pays the redo (twinPaid + qShow(st, code, from): owe cleared, wait=FAR, last=twin's slot, TQ-2FDA67). | question order |
 | `client/pure_logic_modules/slips.mjs` | JS twin of slips.py: slip matching on device. | slip hints on device |
 | `client/pure_logic_modules/speak.mjs` | Cluck text as words for voiceover. | voiceover |
 | `client/pure_logic_modules/steps.mjs` | Renumber step badges, pipe tables. | step badges |
