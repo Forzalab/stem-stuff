@@ -19,7 +19,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "server" / "http_server"), str(ROOT / "server")]
-import serve  # noqa: E402  (no side effects when imported: serve.py MAIN is False)
+serve = None  # lazy (F1): serve.py imports sympy, absent on the bare `plan` runner; loaded only by the check paths below
+
+
+def _load_serve():
+    """Import serve once, on first check-path use. Key-diff (--base) and --codes never reach here:
+    run_diff/_compare_* use no serve symbols (grep `serve.` when in doubt)."""
+    global serve
+    if serve is None:
+        import serve  # noqa: E402  (no side effects when imported: serve.py MAIN is False)
+    return serve
 
 try:
     import jsonschema
@@ -45,6 +54,7 @@ def schema():
 
 
 def _hidden(p, mode):
+    _load_serve()
     try:
         return serve.hidden(p, mode)
     except Exception:  # a malformed item is the schema's to report, not a crash here
@@ -140,6 +150,7 @@ def twin_problems(problems):
 def check_file(path, load_only):
     """(findings, survivors) for one file. findings = [(level, code, msg)] in check order; survivors = the unfolded problems the
     server would keep (None when the JSON does not load)."""
+    _load_serve()
     out = []
     name = os.path.basename(path)
     stem = name[:-5] if name.endswith(".json") else name
@@ -225,6 +236,7 @@ def check_file(path, load_only):
 
 
 def expand(paths):
+    _load_serve()
     files = []
     for a in paths:
         p = Path(a)
