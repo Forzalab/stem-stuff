@@ -132,6 +132,16 @@ class Wsgi(unittest.TestCase):
         with open(os.path.join(ROOT, "vercel.json")) as f:
             self.assertIn({"source": "/mini", "destination": "/api/index?path=/mini"}, json.load(f)["rewrites"])
 
+    def test_account_files_unreachable_encoded_or_doubled(self):
+        # E-CI-07: root server code (/acct.py) must 404 however it is spelled; serve.blocked()
+        # decodes and slash-collapses before judging (leak hotfix 2026-11-07). Public assets
+        # (must-not-catch) are not blocked.
+        for p in ("/acct.py", "/%61cct.py", "//acct.py"):
+            self.assertEqual(call("GET", p)[0], 404, p)
+            self.assertTrue(serve.blocked(p), p)
+        for p in ("/index.html", "/sw.js", "/calc.html", "/privacy.html", "/client/vendor/katex/katex.min.js"):
+            self.assertFalse(serve.blocked(p), p)
+
     def test_every_post_path_has_a_rewrite(self):                                    # any exact POST path serve.py answers needs a vercel.json rewrite
         with open(os.path.join(ROOT, "server", "http_server", "serve.py")) as f:
             src = f.read()
