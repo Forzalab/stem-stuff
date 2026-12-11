@@ -64,7 +64,19 @@ try {
   });
   await step("tap: reload onto the new version, bar gone", async () => {
     await Promise.all([page.waitForEvent("load"), bar(page).click()]);
-    await page.waitForFunction(async () => { const r = await caches.match(new URL("client/answer/drill_core/app.css", location.href).href); return !!r && (await r.text()).includes("/* v2 */"); }, null, { timeout: 5000 });   // the new shell is in the cache: the bar has nothing left to offer
+    /* E-TEST-07: caches.match is async, but an async predicate ends PW 1.63's wait at its first (false) resolution (1 poll, measured); SYNC predicate returns the cached flag, kicks one in-flight check stored on window, raf polling drives it */
+    await page.evaluate(() => { window.__cssOk = false; window.__cssChecking = null; });
+    await page.waitForFunction(() => {
+      if (window.__cssOk) return true;
+      if (!window.__cssChecking) {
+        window.__cssChecking = (async () => { const r = await caches.match(new URL("client/answer/drill_core/app.css", location.href).href); window.__cssOk = !!r && (await r.text()).includes("/* v2 */"); })()
+          .catch(() => { window.__cssOk = false; }).finally(() => { window.__cssChecking = null; });
+      }
+      return false;
+    }, null, { polling: "raf", timeout: 5000 }).catch(async e => {
+      const have = await page.evaluate(async () => { const r = await caches.match(new URL("client/answer/drill_core/app.css", location.href).href); return !!r && (await r.text()).includes("/* v2 */"); }).catch(() => false);
+      throw new Error(`new app.css in cache: /* v2 */ still missing after 5000 ms (cache has v2=${have}; ${e.message.split("\n")[0]})`);
+    });   // the new shell is in the cache: the bar has nothing left to offer
     await page.waitForFunction(() => !document.querySelector("#updateBar"), null, { timeout: 5000 });   // the bar is gone once the cache holds the new shell (the count assert below)
     assert.equal(await bar(page).count(), 0);
     const css = await page.evaluate(async () => (await caches.match(new URL("client/answer/drill_core/app.css", location.href).href)) ?.text());

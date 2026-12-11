@@ -128,7 +128,8 @@ const settled = async (p, sel) => { await frames(p); await still(p, sel); };
 const roomSet = p => p.waitForFunction(() => { const pv = document.getElementById("preview"); if (!pv) return false;
   const to = parseFloat(pv.style.height); return !(to > 0) || Math.abs(pv.getBoundingClientRect().height - to) <= 0.5; }, null, { timeout: 5000 });
 /* the page's scroll has stopped (a wheel lands on the next frame; nothing animates it) */
-const scrollSet = p => p.waitForFunction(() => new Promise(r => { const y = scrollY; requestAnimationFrame(() => r(Math.abs(scrollY - y) <= 1)); }), null, { timeout: 5000 });
+/* E-TEST-07: a Promise predicate ends PW 1.63's wait at its first resolution, even false (1 poll, measured); SYNC predicate + cached y (still()'s pattern, cleared per call) so raf polling really waits for two polls at the same scrollY */
+const scrollSet = async p => { await p.evaluate(() => { window.__scrollY = null; }); return p.waitForFunction(() => { const y = scrollY; if (window.__scrollY != null && Math.abs(y - window.__scrollY) <= 1) return true; window.__scrollY = y; return false; }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`scrollSet: scroll still moving after 5000 ms (${e.message.split("\n")[0]})`); }); };
 
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 try {
