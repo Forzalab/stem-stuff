@@ -1,0 +1,139 @@
+# Compare the manual box jobs on a disposable hosted VM. Never run on pull_request.
+# Following tests on main is opt-in to avoid duplicating the box's ongoing workload.
+name: runchk-hosted
+on:
+  push:
+    branches: [runchk/hosted-1216]
+  workflow_dispatch:
+  workflow_run:
+    workflows: [tests]
+    branches: [main]
+    types: [completed]
+permissions: { contents: read }
+jobs:
+  smoke:
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v7
+        with: { node-version: "22", package-manager-cache: false }
+      - run: id && python3 --version && node -v && echo hi > "$GITHUB_WORKSPACE/x"
+  flake-hunt:
+    permissions: { contents: read, actions: read }   # download-artifact of the tests run's flaky-block-* artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    if: github.event_name != 'workflow_run' || (vars.RUNCHK_FOLLOW_TESTS == 'true' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    env:
+      LANES: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v7
+        with: { node-version: "22", package-manager-cache: false }
+      - name: playwright install (chromium)
+        run: tools/operations/ci-install.sh
+      - name: download flaky-block-*
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: flaky-block-*
+          path: flaky
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: hunt
+        shell: bash
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -uo pipefail
+          specs=""
+          if [ -n "${RUN_ID:-}" ]; then
+            mkdir -p flaky   # no artifact = empty dir, never a find error under pipefail
+            specs="$(find flaky -type f -name flaky.txt -exec cat {} + 2>/dev/null | sed '/^[[:space:]]*$/d' | LC_ALL=C sort -u | paste -sd' ' -)"
+            if [ -z "$specs" ]; then
+              echo "no flakes in run $RUN_ID" > flake-hunt.txt
+              cat flake-hunt.txt
+              echo "no flakes in run $RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          [ -n "$specs" ] || specs="$(node -e 'const j = require("./tests/quarantine.json"); process.stdout.write((Array.isArray(j) ? j : []).map((e) => e.spec).filter(Boolean).join(" "))')"
+          [ -n "$specs" ] || specs="easy flow expr mc-bento bar"
+          echo "hunting: $specs"
+          : > flake-hunt.txt
+          bad=0
+          for spec in $specs; do
+            pass=0; failed=()
+            for k in 1 2 3 4 5; do
+              if SPECS="$spec" FLAKY_FILE="hunt-$spec-$k.flaky" tests/run-all.sh > "hunt-$spec-$k.log" 2>&1; then
+                pass=$((pass + 1))
+              else
+                failed+=("$k")
+              fi
+            done
+            echo "$spec pass $pass/5" | tee -a flake-hunt.txt
+            [ "$pass" -eq 5 ] && continue
+            bad=1
+            for k in "${failed[@]}"; do
+              echo "  $spec run $k: $(grep -E '^(FAIL|FLAKY|NOT COVERED)' "hunt-$spec-$k.log" | head -5 | paste -sd'; ' -)" >> flake-hunt.txt
+            done
+          done
+          echo; cat flake-hunt.txt
+          { echo "## second opinion (flake-hunt)"; cat flake-hunt.txt; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$bad"
+      - name: upload flake-hunt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-hunt   # never named flaky-block-*: the `all` job downloads only that pattern (AC9.5)
+          path: flake-hunt.txt
+          if-no-files-found: error
+          retention-days: 7
+  quiet-lane:
+    needs: flake-hunt
+    if: always() && (github.event_name != 'workflow_run' || (vars.RUNCHK_FOLLOW_TESTS == 'true' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LANES: 1
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v7
+        with: { node-version: "22", package-manager-cache: false }
+      - name: playwright install (chromium)
+        run: tools/operations/ci-install.sh
+      - name: quiet lane
+        shell: bash
+        run: |
+          set -uo pipefail
+          rc=0
+          SPECS="$(node -p 'require("./tests/wallclock.json").join(" ")')" WALLCLOCK_RUN=1 tests/run-all.sh > quiet.log 2>&1 || rc=$?
+          tail -n 40 quiet.log
+          { echo "quiet-lane $SHA $( [ "$rc" -eq 0 ] && echo PASS || echo FAIL )"; grep -E '^(FAIL|FLAKY) ' quiet.log || true; } > quiet-lane.txt
+          cat quiet-lane.txt
+          { echo "## quiet-lane"; cat quiet-lane.txt; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: upload quiet-lane
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiet-lane
+          path: |
+            quiet-lane.txt
+            quiet.log
+          if-no-files-found: error
+          retention-days: 7
