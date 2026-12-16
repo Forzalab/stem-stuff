@@ -24,7 +24,7 @@ jobs:
   flake-hunt:
     permissions: { contents: read, actions: read }   # download-artifact of the tests run's flaky-block-* artifacts
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35  # 25 sequential browser runs can exceed 20 minutes on hosted VMs
     if: github.event_name != 'workflow_run' || (vars.RUNCHK_FOLLOW_TESTS == 'true' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     env:
       LANES: 2
@@ -77,6 +77,8 @@ jobs:
                 pass=$((pass + 1))
               else
                 failed+=("$k")
+                echo "Failed $spec attempt $k"
+                grep -E '^(FAIL|FLAKY|NOT COVERED)' "hunt-$spec-$k.log" | head -5 || true
               fi
             done
             echo "$spec pass $pass/5" | tee -a flake-hunt.txt
