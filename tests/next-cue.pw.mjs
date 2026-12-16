@@ -309,7 +309,10 @@ for (const mode of MODES) {
          apart, and under reduced motion it may only fade (opacity keyframes, nothing moves). Everything else: g-next-fade only */
       await page.evaluate(() => { window.__rm = new Set(); window.__fx = new Set(); const t = setInterval(() => document.getAnimations().forEach(a => {
         const tg = a.effect && a.effect.target, n = a.animationName || ("transition:" + a.transitionProperty);
-        if (tg && tg.closest && tg.closest(".fx-ov, .fx-toast-host")) window.__fx.add(n + "[" + [...new Set((a.effect.getKeyframes?.() || []).flatMap(k => Object.keys(k).filter(x => !["offset", "easing", "composite", "computedOffset"].includes(x))))].join(",") + "]");
+        // A shell toast can expire during this sample. Check its reduced-motion fade
+        // against the same opacity-only rule as a reward overlay (toast.css).
+        const toastExit = n === "stoast-fade-out" && tg?.matches?.(".stoast.out");
+        if (toastExit || tg?.closest?.(".fx-ov, .fx-toast-host")) window.__fx.add(n + "[" + [...new Set((a.effect.getKeyframes?.() || []).flatMap(k => Object.keys(k).filter(x => !["offset", "easing", "composite", "computedOffset"].includes(x))))].join(",") + "]");
         else window.__rm.add(n);
       }), 10); window.__rmt = t; });
       await close(page, type, "right", { code });
@@ -317,8 +320,8 @@ for (const mode of MODES) {
       const [names, fx] = await page.evaluate(() => { clearInterval(window.__rmt); return [[...window.__rm], [...window.__fx]]; });
       assert.deepEqual(names.filter(n => n !== "g-next-fade" && n !== "vd-fade"), [], "motion besides the fade: " + names);
       assert.ok(names.includes("g-next-fade"), "no g-next-fade: " + names);
-      assert.ok(fx.every(n => /\[opacity\]$/.test(n)), "reduced motion: a reward overlay moves (B2): " + fx);
-      if (fx.length) console.log("      note (B2): reward drop overlay faded in under reduced motion: " + fx.join(" "));
+      assert.ok(fx.every(n => /\[opacity\]$/.test(n)), "reduced motion: overlay or toast moves: " + fx);
+      if (fx.length) console.log("      note: opacity-only overlay under reduced motion: " + fx.join(" "));
     });
     await page.ctx.close();
   }
