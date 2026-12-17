@@ -846,7 +846,7 @@
   var old = W.stemT, heldId = "";
   /* the lines to PostHog: one "jev_item" per taken item, through telemetry.js's stemT (its gates + strip rules; a no-op without a key) */
   function ship(all) {
-    try { jev.take(all).forEach(function (g) { if (old) old("jev_item", { sid: sid, i: g.i, code: g.c, lines: g.l, n_dec: g.n_dec || 0, n_seen: g.n_seen || 0, n_pick120: g.n_pick120 || 0 }); }); } catch (e) { /* never break the app */ }
+    try { jev.take(all).forEach(function (g) { if (old) old("jev_item", { sid: sid, i: g.i, code: g.c, lines: g.l, n_dec: g.n_dec || 0, n_seen: g.n_seen || 0, n_pick120: g.n_pick120 || 0, cls: g.cls }); }); } catch (e) { /* never break the app */ }
   }
   W.stemT = function (name, props) {
     try {

@@ -771,7 +771,7 @@ mark.chg, .chg { background: none; color: inherit; text-decoration: underline 2p
 .ff .vk[data-v="i-ok"] { color: var(--correct); }
 .ff .vk[data-v="i-x"] { color: var(--wrong); }
 .ff .vk[data-v="i-lock"] { color: var(--muted); }
-.mparts .phint { grid-area: ht; min-width: 0; display: grid; gap: var(--s2); }
+.mparts .phint { grid-area: ht; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .phint:empty { display: none; }
 @media (min-width: 40rem) {
   .mparts .part { grid-template-columns: 2rem minmax(0, 1fr) 16rem; grid-template-areas: "mk pr bx"; column-gap: var(--s3); }
@@ -903,7 +903,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 
 /* feedback */
 .fb:empty { display: none; }
-.fb { margin-top: var(--s3); display: grid; gap: var(--s2); }
+.fb { margin-top: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }   /* minmax: a long display-math hint card stays in the column and scrolls its formula, never widens the grid track (BUG-B) */
 .verdict { display: flex; align-items: center; gap: var(--s2); font-weight: var(--w-em); margin: 0; }
 .verdict.ok { color: var(--correct); }
 .verdict.bad { color: var(--wrong); }
@@ -911,7 +911,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .verdict .ico { width: 1.25rem; height: 1.25rem; }
 .verdict .btn { margin-left: auto; flex: none; }
 .verdict .btn .ico { width: var(--ico); height: var(--ico); }
-.cluck { display: flex; gap: var(--s3); align-items: flex-start; background: var(--sheet); border-radius: 12px; padding: var(--s3) var(--s4); }
+.cluck { display: flex; gap: var(--s3); align-items: flex-start; min-width: 0; max-width: 100%; background: var(--sheet); border-radius: 12px; padding: var(--s3) var(--s4); }
 .cluck > .ico { color: var(--help); width: 1.75rem; height: 1.75rem; margin-top: 2px; }
 .cluck .md p { margin: 0; }
 .cluck, .cl { --cl-in: 20px; }   /* INNER MARGIN (Tony, Oct 13, i20): Cluck's text, math and controls sit 20px in from the side */
