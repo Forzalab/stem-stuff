@@ -3,7 +3,7 @@ name: codemap-pure-logic
 description: The pure ES modules (no DOM) the drill imports, their importers, their server mirrors and their one node test each.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 7884d04
+verified: 2026-12-17 @ d0b0ae8+W12
 aliases: [pure_logic_modules, mjs, pure modules, mirrors]
 up: ../CODEMAP.md
 ---
@@ -29,7 +29,7 @@ Non-goals: no DOM, no fetch except incident.mjs (/health, /log/incident); no UI 
 | `client/pure_logic_modules/texfix.mjs` | TeX fix before KaTeX: qmark braces a bare `?` after a relation so `L = ?` keeps its space. Used by app.js renderMath, views.js texNode, graph.js (via FigCheck.qmark, set by app.js). Smoke: `tests/texfix.test.mjs`. | a `?` or other TeX spacing quirk in rendered math |
 | `client/pure_logic_modules/titles.mjs` | isSlugTitle / cardTitle: is a problem title human or a slug (also read by schema-check.mjs). | a slug shown as a title; the title rule |
 | `client/pure_logic_modules/redo.mjs` | What happens after a miss on an item with a ladder. | redo rules |
-| `client/pure_logic_modules/sheet.mjs` | Pure maths of Cluck's phone sheet. | sheet drag |
+| `client/pure_logic_modules/sheet.mjs` | Pure maths of Cluck's phone sheet (verified 2026-12-17 @ d0b0ae8+W12): clampPos, progress, radiusAt (dock 30 -> rFull, default 0), dimAt, sheetTop/sheetLift/sheetPin (gap default 0), bodySwipe (two-phase body drag both ways), snapV1. | sheet drag |
 | `client/pure_logic_modules/shuffle.mjs` | Seeded shuffle, queue pick, mock list, twin redo (redoPick), twin tree list (listTree; leaf letters by first-served order). Twin spaced out behind a miss (TQ-E9D561: redoPick holds the substitute while the origin's wait runs; familyOf keys a twin by its TEMPLATE's topic, so famFree holds twins out for FAMGAP slots after the template is served). The original rests FAR once its twin pays the redo (twinPaid + qShow(st, code, from): owe cleared, wait=FAR, last=twin's slot, TQ-2FDA67). | question order |
 | `client/pure_logic_modules/slips.mjs` | JS twin of slips.py: slip matching on device. | slip hints on device |
 | `client/pure_logic_modules/speak.mjs` | Cluck text as words for voiceover. | voiceover |

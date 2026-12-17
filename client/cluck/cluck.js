@@ -756,12 +756,13 @@ const SHEET_SETTLE_MS = 320, SHEET_EASE = "cubic-bezier(.05,.7,.1,1)";   // the 
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
-  let vh = 0, vw = 0, peek = 0, pos = 0, full = false, gap = 10, rrFull = 20, inset = 0;
+  let vh = 0, vw = 0, peek = 0, pos = 0, full = false, gap = 0, rrFull = 0, inset = 0;
   let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
+  let rrShown = NaN;   // the last --rr written (px): a drag below the dock keeps 30px and writes nothing
   const ft = el.querySelector(".cl-ft");
-  const readShape = () => {                                                   // the full-state shape is CSS-owned (Tony tunes without code)
+  const readShape = () => {                                                   // the full-state shape is CSS-owned (Tony tunes without code; full = edge to edge: gap 0, corners 0)
     const cs = getComputedStyle(el), g = parseFloat(cs.getPropertyValue("--cl-full-gap")), rr = parseFloat(cs.getPropertyValue("--cl-full-rr"));
-    gap = Number.isFinite(g) ? g : 10; rrFull = Number.isFinite(rr) ? rr : 20;
+    gap = Number.isFinite(g) ? g : 0; rrFull = Number.isFinite(rr) ? rr : 0;
   };
   /* SLICE H: the frozen live height follows the VIEWPORT, not a stale innerHeight. vh and --cl-h share one source
      (fitLive); peek stays clTop's px. A resize while not resting is remembered dirty and applied at the next rest
@@ -796,11 +797,20 @@ function clDrag(el) {
   addEventListener("resize", onResize);
   visualViewport?.addEventListener("resize", onResize);   // the keyboard moves the visual viewport (often without a timely window resize)
 
-  const paint = () => {                                                        // three compositor-only writes per frame: top edge, body, ask bar
+  /* the corner radius: --rr follows the finger per frame while dragging (unchanged values write nothing,
+     so a drag below the dock writes nothing); a settle writes only its target so app.css transitions it */
+  const setRr = at => {
+    const v = radiusAt(at, peek, 30, rrFull);
+    if (v === rrShown) return;
+    rrShown = v;
+    el.style.setProperty("--rr", v + "px");
+  };
+  const paint = () => {                                                        // three compositor-only writes per frame: top edge, body, ask bar; a drag also writes --rr
     const lift = sheetLift(pos, peek, gap), pin = sheetPin(pos, peek, gap);
     el.style.transform = `translateY(${lift}px)`;
     bd.style.transform = `translateY(${-pin}px)`;
     ft.style.transform = `translateY(${-pin}px)`;
+    if (drag) setRr(pos);   // TQ-E1A382: the corners follow the drag (app.css keeps the radius transition off while dragging)
   };
   /* a resize dropped mid-move lands here at the rest: height always; when the width changed (orientation)
      clTop re-runs so the dock follows the reflowed question; pos returns to the stop it was aiming for */
@@ -820,9 +830,9 @@ function clDrag(el) {
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
   };
   /* T2/T5: the stop the settle is heading to, written once when it starts; app.css fades the phone dim's
-     opacity and rounds the sheet's corners toward them while the spring runs (no per-frame writes) */
+     opacity and transitions the sheet's corners from the drag value toward them while the spring runs */
   const targets = at => {
-    el.style.setProperty("--rr", radiusAt(at, peek, 30, rrFull) + "px");
+    setRr(at);
     cl.dim.style.setProperty("--da", dimAt(at, peek, vh));
   };
   const appearance = at => {
@@ -894,7 +904,7 @@ function clDrag(el) {
     fitDirty = false;   // the live classes are gone: no deferred fit lands until the next sheetIn refits
     el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
     ft.style.removeProperty("transform"); bd.style.removeProperty("transform"); bd.style.removeProperty("--cl-bt");
-    el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
+    el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da"); rrShown = NaN;
     grab.setAttribute("aria-label", "Expand Cluck to full screen");
   };
   cl.sheetIn = () => {
