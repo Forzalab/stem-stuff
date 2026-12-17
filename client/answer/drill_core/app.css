@@ -1275,6 +1275,7 @@ html.fx-dim .glass { background-color: color-mix(in srgb, var(--paper) 86%, tran
 html.cl-open .cl-dim { display: block; position: fixed; z-index: 44; inset: 0; }   /* a tap above the sheet closes it */
 /* The phone sheet (cluck.js clDrag) is round at the dock and square at full. The grab and header move
    the sheet, and the body scrolls on its own. The scrim is a plain dim. */
+@property --rr { syntax: "<length>"; inherits: false; initial-value: 30px; }   /* TQ-E1A382 W15: the corner radius is the sheet's own value; without this a per-frame --rr write restyles the whole sheet subtree */
 html:not(.side) .cl { --cl-full-gap: 0px; --cl-full-rr: 0px; --rr: 30px; border-top-left-radius: var(--rr); border-top-right-radius: var(--rr); }   /* TQ-3DF127 + TQ-E1A382: at full the sheet is edge to edge (gap 0, corners 0); at the dock 30px. A drag writes --rr per frame with the transition off ([data-state="dragging"]); a settle writes --rr once and CSS transitions the corners. No orange top haze (TQ-B1E877: the drop-shadow read as a thin orange rim, and filtered the whole sheet on every drag frame) */
 html:not(.side) .cl::before { opacity: 1; }
 html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
