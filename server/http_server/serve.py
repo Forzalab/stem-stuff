@@ -76,10 +76,6 @@ import urllib.parse
 import urllib.request
 import zoneinfo
 
-import sympy
-
-from sympy.parsing.sympy_parser import auto_number, parse_expr
-
 SERVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # server/ (this file lives in server/http_server/)
 ROOT = os.path.dirname(SERVER)
 DATA = os.path.join(SERVER, "data")   # the server's own data: problems.json, skills.json, banks/, prompts/
@@ -88,8 +84,21 @@ if SERVER not in sys.path:
 
 from answer_grading import expr  # noqa: E402
 from cluck_reply_checks import livefig  # noqa: E402
-from answer_grading import slips  # noqa: E402
 from cluck_reply_checks import views_gate  # noqa: E402
+
+# sympy and answer_grading.slips are heavy (sympy is ~0.7 s of cold import); both are
+# imported lazily so an MC /check never pays for them. Module attrs still resolve via __getattr__.
+_math_ns_cache = None
+_slips_cache = None
+
+
+def _slips():
+    """answer_grading.slips, imported on first use (it imports sympy; MC /check never calls this)."""
+    global _slips_cache
+    if _slips_cache is None:
+        from answer_grading import slips
+        _slips_cache = slips
+    return _slips_cache
 
 sys.path.insert(0, os.path.join(ROOT, "tools", "build_and_ship"))
 try:
@@ -611,21 +620,35 @@ def public(p, sid=""):
 # ---------------- math: sympy does the math ----------------
 # sympy's parse_expr runs eval(), so text reaches it only after to_python() has allowed every token:
 # numbers, the names below, the variable, + - * / ^ ( ) and commas. Nothing else gets through.
-S = sympy
-NAMES = {
-    "sqrt": S.sqrt, "abs": S.Abs, "exp": S.exp, "ln": S.log, "log": S.log, "log10": lambda x: S.log(x, 10),
-    "sin": S.sin, "cos": S.cos, "tan": S.tan, "asin": S.asin, "acos": S.acos, "atan": S.atan,
-    "sec": S.sec, "csc": S.csc, "cot": S.cot, "sinh": S.sinh, "cosh": S.cosh, "tanh": S.tanh,
-    "pi": S.pi, "e": S.E, "deg": S.pi / 180, "inf": S.oo, "infinity": S.oo,
-}
-FUNCS = {k for k, v in NAMES.items() if callable(v) and not isinstance(v, S.Basic)}
+# sympy is imported lazily here (the namespace is built on first math use) so a cold MC /check never imports it.
+def _math_ns():
+    """The sympy namespace: sympy + parse_expr + the allowlist tables, built on first math use."""
+    global _math_ns_cache
+    if _math_ns_cache is None:
+        import sympy
+        from sympy.parsing.sympy_parser import auto_number, parse_expr
+        S = sympy
+        NAMES = {
+            "sqrt": S.sqrt, "abs": S.Abs, "exp": S.exp, "ln": S.log, "log": S.log, "log10": lambda x: S.log(x, 10),
+            "sin": S.sin, "cos": S.cos, "tan": S.tan, "asin": S.asin, "acos": S.acos, "atan": S.atan,
+            "sec": S.sec, "csc": S.csc, "cot": S.cot, "sinh": S.sinh, "cosh": S.cosh, "tanh": S.tanh,
+            "pi": S.pi, "e": S.E, "deg": S.pi / 180, "inf": S.oo, "infinity": S.oo,
+        }
+        FUNCS = {k for k, v in NAMES.items() if callable(v) and not isinstance(v, S.Basic)}
+        GLOBALS = {"__builtins__": {}, "Integer": S.Integer, "Float": S.Float, "Rational": S.Rational, "Add": S.Add, "Mul": S.Mul, "Pow": S.Pow}
+        _math_ns_cache = {"S": S, "NAMES": NAMES, "FUNCS": FUNCS, "GLOBALS": GLOBALS,
+                          "auto_number": auto_number, "parse_expr": parse_expr}
+    return _math_ns_cache
+
+
 TOKEN = re.compile(r"\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)|([a-z_][a-z0-9_]*)|(\*\*|[-+*/^(),]))")
-GLOBALS = {"__builtins__": {}, "Integer": S.Integer, "Float": S.Float, "Rational": S.Rational, "Add": S.Add, "Mul": S.Mul, "Pow": S.Pow}
 
 
 def to_python(src, var):
     """math.js-ish text -> allowlisted Python text. Adds implicit '*' (2x, 3pi, )(, x(1+x)); '^' -> '**'.
     var: one variable name, or a tuple of names (engine/symbolic.py: several unknowns)."""
+    ns = _math_ns()
+    NAMES, FUNCS = ns["NAMES"], ns["FUNCS"]
     var = (var,) if isinstance(var, str) else tuple(var)
     s = src.strip().lower().replace("π", "pi").replace("∞", "inf").replace("·", "*").replace("×", "*")
     toks, i = [], 0
@@ -654,11 +677,13 @@ def evaluate(src, var="x", at=None):
     """Value (float) of a math.js-style expression, at var = at. Raises ValueError/ArithmeticError if unreadable."""
     if len(src) > 200:
         raise ValueError("too long")
+    ns = _math_ns()
     text = to_python(src, var)
     if not text:
         raise ValueError("empty")
-    loc = dict(NAMES, **{var: S.Symbol(var)})
-    expr = parse_expr(text, local_dict=loc, global_dict=GLOBALS, transformations=(auto_number,), evaluate=False)
+    S = ns["S"]
+    loc = dict(ns["NAMES"], **{var: S.Symbol(var)})
+    expr = ns["parse_expr"](text, local_dict=loc, global_dict=ns["GLOBALS"], transformations=(ns["auto_number"],), evaluate=False)
     if not isinstance(expr, S.Basic):
         raise ValueError("not an expression")
     for p in expr.atoms(S.Pow):  # 9^9^9^9: refuse before sympy tries to build it
@@ -676,10 +701,21 @@ def evaluate(src, var="x", at=None):
     return float(v)
 
 
+def __getattr__(name):
+    """Keep the old lazy module attributes (`serve.slips`, `serve.S`, ...) working without eager imports."""
+    if name == "slips":
+        return _slips()
+    if name in ("S", "NAMES", "FUNCS", "GLOBALS", "auto_number", "parse_expr"):
+        return _math_ns()[name]
+    if name == "sympy":
+        return _math_ns()["S"]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 # == §grading ==
 # ---------------- grading ----------------
 DNE = re.compile(r"^\s*(dne|does not exist)\s*$", re.I)
-UNREADABLE = (ValueError, ArithmeticError, SyntaxError, TypeError, AttributeError, IndexError, RecursionError, MemoryError, sympy.SympifyError)
+UNREADABLE = (ValueError, ArithmeticError, SyntaxError, TypeError, AttributeError, IndexError, RecursionError, MemoryError)  # sympy.SympifyError is a ValueError
 
 
 def squash(text):
@@ -720,10 +756,10 @@ def same(a, b, tol, floor=0.0):
     if isinstance(a, str) or isinstance(b, str):
         return a == b
     if isinstance(a, tuple):
-        return isinstance(b, tuple) and len(a) == len(b) and all(same(x, y, tol, slips.ZERO) for x, y in zip(a, b))
+        return isinstance(b, tuple) and len(a) == len(b) and all(same(x, y, tol, _slips().ZERO) for x, y in zip(a, b))
     if math.isinf(a) or math.isinf(b):
         return a == b
-    return abs(a - b) <= max(tol * abs(b), slips.ZERO if b == 0 else floor)
+    return abs(a - b) <= max(tol * abs(b), _slips().ZERO if b == 0 else floor)
 
 
 def tol_of(u):
@@ -732,7 +768,7 @@ def tol_of(u):
     (sigfig() grades it). app.js tolOf() is the twin (tests/fixtures/tol-of.json). The grading window only: wrong matches and
     repeats keep tol or 1e-6 (98, 99: two tries); slips use slips.SLIP_WIN (Tony D2)."""
     t = next((u[k] for k in ("tol", "topic_tol", "bank_tol") if u.get(k) is not None), None)
-    return t if t is not None else slips.TOL_NUM if u.get("type") == "num" and not u.get("fixbox") else 1e-6
+    return t if t is not None else _slips().TOL_NUM if u.get("type") == "num" and not u.get("fixbox") else 1e-6
 
 
 def sig3(a, b):
@@ -777,7 +813,7 @@ def unit_correct(u, sig):
 def exact_int(u, ans):
     """an exact integer key (question tol <= slips.EXACT, the wiggle test's): no 3 s.f. pass and a window under half a unit, so 1023 is
     wrong for 1024 and 9999 for 10000 (Tony, Oct 23). An irrational exact key (9*sqrt(3)) keeps 3 s.f. app.js exactInt() is the twin."""
-    return isinstance(ans, float) and ans != 0 and ans.is_integer() and u.get("tol", 1) <= slips.EXACT
+    return isinstance(ans, float) and ans != 0 and ans.is_integer() and u.get("tol", 1) <= _slips().EXACT
 
 
 def unit_hit(u, text, sig):
@@ -797,11 +833,12 @@ def unit_hit(u, text, sig):
 def _slip_table(form, ans, ignore):
     """((family, value), ...) of one unit's form, less every SAME (a slip on the answer: already right) and every ignore_slips value."""
     try:
-        if slips.slow(form):          # bounded time: no slip, the nudge as before (cached below)
+        sl = _slips()
+        if sl.slow(form):          # bounded time: no slip, the nudge as before (cached below)
             return ()
-        skip = [float(slips.parse(s).doit()) for s in ignore]
-        return tuple((f, v) for f, v in slips.mutants(form)
-                     if not slips.close(v, ans) and not any(slips.close(v, x) for x in skip))
+        skip = [float(sl.parse(s).doit()) for s in ignore]
+        return tuple((f, v) for f, v in sl.mutants(form)
+                     if not sl.close(v, ans) and not any(sl.close(v, x) for x in skip))
     except Exception:  # noqa: BLE001  a form sympy can't read: no slips, the nudge as before
         return ()
 
@@ -816,11 +853,12 @@ def slip_hit(u, sig):
     except (UNREADABLE, TypeError):
         return None
     ignore = tuple(map(str, u.get("ignore_slips", [])))
-    fam = next((f for f, v in _slip_table(u["form"], ans, ignore) if slips.close(sig, v)), None)   # SLIP_WIN, never tol_of (D2)
-    if not fam and slips.SLIP_K == 2:
+    sl = _slips()
+    fam = next((f for f, v in _slip_table(u["form"], ans, ignore) if sl.close(sig, v)), None)   # SLIP_WIN, never tol_of (D2)
+    if not fam and sl.SLIP_K == 2:
         return _slip_pair(u["form"], ans, ignore, sig)
     if fam and slip_tie_on():
-        tie = [f for f, vals in _slip_raw(u["form"], ans, ignore) if any(slips.close(sig, v) for v in vals)]
+        tie = [f for f, vals in _slip_raw(u["form"], ans, ignore) if any(sl.close(sig, v) for v in vals)]
         if len(tie) > 1:              # 2+ families sit on this value: name none (the plain nudge), say which ones collide
             line = _slip_spot(u["form"], ans, ignore, sig, tuple(tie))
             return {"collide": tie, "spot": line} if line else {"collide": tie}   # spot: WHERE, never what or a number; the page picks
@@ -837,8 +875,9 @@ def _slip_spot(form, ans, ignore, sig, tie):
     """W-SPOT: the safe "spot" line (slips.region: a place in the form, or FINISH for whole-answer slips; never a digit) for a SLIP_TIE
     collision, or None (the plain nudge alone). Same skips as _slip_raw; a form that can't be read gives None."""
     try:
-        skip = (ans, *(float(slips.parse(s).doit()) for s in ignore))
-        return slips.region([c for c in slips.cands(form, sig, skip) if c[0] in tie], form)
+        sl = _slips()
+        skip = (ans, *(float(sl.parse(s).doit()) for s in ignore))
+        return sl.region([c for c in sl.cands(form, sig, skip) if c[0] in tie], form)
     except Exception:  # noqa: BLE001  never let the spot line break a graded try
         return None
 
@@ -847,12 +886,13 @@ def _slip_pair(form, ans, ignore, sig):
     """k=2 (SLIP_K=2): no k=1 slip -> slips.match's "inner+outer" pair (as app.js gradeLocal) -> {error: pair, hint, spot?}: hint = family_hint's
     two lines; spot = the inner slip's place, then the last step (slips.pair_cands). Same skips as _slip_table, else None."""
     try:
-        if slips.slow(form):
+        sl = _slips()
+        if sl.slow(form):
             return None
-        fam = slips.match(form, sig, k=2, skip=(ans, *(float(slips.parse(s).doit()) for s in ignore)))
+        fam = sl.match(form, sig, k=2, skip=(ans, *(float(sl.parse(s).doit()) for s in ignore)))
         if not fam:
             return None
-        line = slips.region(slips.pair_cands(form, sig, fam), form)
+        line = sl.region(sl.pair_cands(form, sig, fam), form)
         o = {"error": fam, "hint": family_hint(fam)}
         return {**o, "spot": line} if line else o
     except Exception:  # noqa: BLE001  same as _slip_table: a form sympy can't read has no slips
@@ -863,11 +903,12 @@ def _slip_pair(form, ans, ignore, sig):
 def _slip_raw(form, ans, ignore):
     """((family, (values...)), ...) in FAMILIES order before mutants() merges equal values (slips.raw), less the same values as _slip_table."""
     try:
-        if slips.slow(form):
+        sl = _slips()
+        if sl.slow(form):
             return ()
-        skip = [float(slips.parse(s).doit()) for s in ignore]
-        return tuple((f, tuple(v for v in vals if not slips.close(v, ans) and not any(slips.close(v, x) for x in skip)))
-                     for f, vals in slips.raw(form))
+        skip = [float(sl.parse(s).doit()) for s in ignore]
+        return tuple((f, tuple(v for v in vals if not sl.close(v, ans) and not any(sl.close(v, x) for x in skip)))
+                     for f, vals in sl.raw(form))
     except Exception:  # noqa: BLE001  same as _slip_table: a form sympy can't read has no slips
         return ()
 
@@ -1871,7 +1912,7 @@ def expr_family(f):
     if not f:
         return None
     f = str(f).strip()
-    if f in slips.FAMILIES:
+    if f in _slips().FAMILIES:
         return f
     slug = re.sub(r"[^a-z0-9]+", "-", f.lower().removeprefix("new:")).strip("-")[:40]
     return "new:" + slug if slug else None
