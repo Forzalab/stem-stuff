@@ -3,12 +3,20 @@
 export const clampPos = (pos, h) => Math.min(h, Math.max(0, pos));
 /* 0 at the docked top, 1 at full screen: radius and dim follow it (round -> square) */
 export const progress = (pos, peek) => peek > 0 ? Math.min(1, Math.max(0, 1 - pos / peek)) : 1;
-export const radiusAt = (pos, peek, r0) => +(r0 * (1 - progress(pos, peek))).toFixed(2);
+/* rFull = the radius at full (default 0 keeps the old callers: round at the dock, square at full) */
+export const radiusAt = (pos, peek, r0, rFull = 0) => +(rFull + (r0 - rFull) * (1 - progress(pos, peek))).toFixed(2);
 /* the dim: 80% at the dock, ramping to 96% at full; sliding down past the dock it fades out with the sheet (h = the window's height). A hard dim, never a blur. */
 export function dimAt(pos, peek, h, base = 0.8, hard = 0.96) {
   if (pos > peek) return +(base * Math.max(0, 1 - (pos - peek) / Math.max(1, h - peek))).toFixed(3);
   return +(base + (hard - base) * progress(pos, peek)).toFixed(3);
 }
+/* Panel shape (TQ-3DF127): between full (pos 0) and the dock (pos peek) the top edge rises
+   from gap to peek while height grows; below the dock the whole sheet translates down. */
+export const sheetTop = (pos, peek, gap = 0) => peek > 0 && pos <= peek ? gap + (peek - gap) * (pos / peek) : (pos > peek ? pos : gap);
+export const sheetLift = (pos, peek, gap = 0) => sheetTop(pos, peek, gap) - gap;
+/* how far the pinned content (body + ask bar) counter-translates: equal to the lift up to the dock,
+   so the content's net shift is 0 between full and dock and pos - peek below the dock. */
+export const sheetPin = (pos, peek, gap = 0) => Math.min(sheetLift(pos, peek, gap), Math.max(0, peek - gap));
 /* release: v = px/s (+ = down). A fling (400 px/s+) goes one snap point its way; slower = the nearest. 64px down from the dock closes. */
 function snap1(pos, peek, h, v) {
   if (v < -400) return pos > peek ? peek : 0;

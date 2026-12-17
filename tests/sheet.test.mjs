@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renumberSteps } from "../client/pure_logic_modules/steps.mjs";
-import { radiusAt, dimAt, progress, clampPos, snapV1 } from "../client/pure_logic_modules/sheet.mjs";
+import { radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1 } from "../client/pure_logic_modules/sheet.mjs";
 
 test("steps the model numbered '1.' each time still count 1, 2, 3", () => {
   const t = "1. The net force points toward the center — a = v^2/r\n$$F = ma$$\n1. Solve for the seat force — N - mg\n1. State the answer";
@@ -30,4 +30,19 @@ test("v1 claude: from full one drag past the dock + 64 closes, and a fast down f
   assert.equal(snapV1(300, P, H, 900, true), H, "from full: a 400+ down fling past the dock closes");
   assert.equal(snapV1(240, P, H, 900, true), P, "a fling at the dock does not close");
   assert.equal(snapV1(200, P, H, -900), 0, "an up fling still goes full");
+});
+test("panel shape: full leaves a gap and keeps round corners; between dock and full content stays pinned, below the dock it translates", () => {
+  const P = 240, G = 10, H = 800;
+  assert.equal(sheetTop(0, P, G), G, "full leaves the gap above the sheet");
+  assert.equal(sheetTop(P, P, G), P, "dock top unchanged");
+  assert.equal(sheetTop(P + 80, P, G), P + 80, "below the dock the top edge follows the drag");
+  assert.equal(sheetTop(0, P), 0, "gap defaults to 0 for old callers");
+  for (const x of [P * 0.2, P * 0.5, P * 0.8]) {
+    assert.equal(sheetLift(x, P, G) - sheetPin(x, P, G), 0, "net content shift is 0 between full and dock at " + x);
+  }
+  assert.equal(sheetLift(P + 80, P, G) - sheetPin(P + 80, P, G), 80, "below the dock the whole sheet translates with the drag");
+  assert.equal(radiusAt(0, P, 30, 20), 20, "full keeps a rounded corner");
+  assert.equal(radiusAt(P / 2, P, 30, 20), 25, "radius interpolates from full 20 to dock 30");
+  assert.equal(radiusAt(P, P, 30, 20), 30, "dock radius stays 30");
+  assert.equal(radiusAt(0, P, 30), 0, "the 3-arg default stays square at full");
 });
