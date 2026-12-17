@@ -653,6 +653,19 @@ function clEl() {
       <div class="cl-pane" id="clTabSP"></div></div>
     <div class="cl-ft"><button type="button" class="cl-more" aria-label="Scroll down">${icon("i-down")}</button><div class="cl-fi"></div></div>`;   // .cl-fi: the ask field / done row (clAsk); the hint stays
   cl = { el, tab: "explain", open: false, from: null, fold: false };
+  const edge = end => {   // phone focus sentinel: visually hidden, tabindex toggled by clPlace (closed/desktop = -1)
+    const s = document.createElement("span");
+    s.className = "cl-edge"; s.tabIndex = -1; s.setAttribute("role", "presentation");
+    s.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+    s.addEventListener("focus", () => {
+      if (!cl?.open || bridge.sideMQ.matches) return;
+      const list = clFocusables(el), to = end ? list[0] : list.at(-1);
+      to?.focus({ preventScroll: true });
+    });
+    return s;
+  };
+  cl.edges = [edge(false), edge(true)];
+  el.prepend(cl.edges[0]); el.append(cl.edges[1]);
   window.CalcCoach?.chrome(el);                                                  // the Calc Coach link in Cluck's chrome, under his text (calc-coach.js)
   el.querySelector(".cl-fold").addEventListener("click", () => {
     if (!cl.fold && S && S.orig && !S.orig.open && S.orig.lvl === 3) bridge.origPeeked();   // folded away after a solve: looking again is a peek
@@ -671,6 +684,13 @@ function clEl() {
   el.querySelector(".wtext").addEventListener("click", () => { const w = wish; if (w && w.open && !w.skip && !wishTyped(w)) { w.skip = true; w.at = 1; wishDraw(); } });   // a tap skips the typing
   clPlace();
   return el;
+}
+/* Phone focus wrap (TQ-2135F0): the edge sentinels in clEl receive focus at the ends of the sheet's tab order
+   and hand it to the opposite first/last real focusable. Desktop NO-CLOSE keeps the sheet as a non-modal side column,
+   where clPlace leaves the sentinels at tabindex -1. */
+function clFocusables(el) {
+  const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  return [...el.querySelectorAll(sel)].filter(x => x.tabIndex >= 0 && !x.classList.contains("cl-edge") && !x.closest("[hidden], [inert]") && x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
 }
 /* NO-CLOSE (Tony Nov 30): the X is a phone control only. On desktop there is no close control in the DOM; the column stays. */
 function clXSync() {
@@ -963,6 +983,7 @@ function clScrollTopAt(el) {                                                // t
 function clPlace() {                                                        // side by side: the notes column; phone: over the page
   if (!cl) return;
   clXSync();
+  cl.edges?.forEach(s => { s.tabIndex = cl.open && !bridge.sideMQ.matches ? 0 : -1; });
   const home = bridge.sideMQ.matches ? $("#work") : document.body;
   if (cl.el.parentElement !== home) home.append(cl.el);
   $("#work").classList.toggle("cl-on", cl.open && bridge.sideMQ.matches);
