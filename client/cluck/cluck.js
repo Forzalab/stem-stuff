@@ -661,6 +661,7 @@ function clEl() {
   cl.dim = document.createElement("div"); cl.dim.className = "cl-dim"; cl.dim.addEventListener("click", () => clUserClose());   // K1: a tap above the sheet closes it; its opacity fades with the settle (app.css)
   document.body.append(cl.dim);
   clDrag(el);
+  document.addEventListener("keydown", clTrap);   // phone modal only: clTrap checks cl.open + !sideMQ (desktop NO-CLOSE is a column, not a modal)
   const bd = el.querySelector(".cl-bd"), ro = new ResizeObserver(clMore);   // the scroll-down hint follows the scroll, the sheet's size and the text as it types in
   bd.addEventListener("scroll", clMore, { passive: true }); ro.observe(bd); [...bd.children].forEach(c => ro.observe(c));
   el.querySelector(".cl-more").addEventListener("click", () => {
@@ -671,6 +672,25 @@ function clEl() {
   el.querySelector(".wtext").addEventListener("click", () => { const w = wish; if (w && w.open && !w.skip && !wishTyped(w)) { w.skip = true; w.at = 1; wishDraw(); } });   // a tap skips the typing
   clPlace();
   return el;
+}
+/* Phone focus trap (TQ-2135F0): Tab / Shift-Tab cycle inside the open sheet. Desktop NO-CLOSE keeps the sheet as a
+   non-modal side column, so clTrap returns early there and never blocks keyboard access to the page. */
+function clFocusables(el) {
+  const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  return [...el.querySelectorAll(sel)].filter(x => x.tabIndex >= 0 && !x.closest("[hidden], [inert]") && x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
+}
+function clTrap(e) {
+  if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+  if (!cl?.open || bridge.sideMQ.matches) return;
+  const el = cl.el, list = clFocusables(el);
+  if (!list.length) return;
+  const first = list[0], last = list.at(-1), cur = document.activeElement;
+  if (!el.contains(cur)) { e.preventDefault(); (e.shiftKey ? last : first).focus({ preventScroll: true }); return; }
+  const i = list.indexOf(cur);
+  if (e.shiftKey ? i <= 0 : i < 0 || i === list.length - 1) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus({ preventScroll: true });
+  }
 }
 /* NO-CLOSE (Tony Nov 30): the X is a phone control only. On desktop there is no close control in the DOM; the column stays. */
 function clXSync() {
