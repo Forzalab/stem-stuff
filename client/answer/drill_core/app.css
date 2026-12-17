@@ -1723,13 +1723,50 @@ html.side .more { display: none; }
 html.side .sash { grid-column: 2; grid-row: 2; align-self: stretch; cursor: col-resize; }
 html.side .sash::before { position: sticky; display: block; top: calc(50dvh - 24px);   /* the grip sits mid-window (Tony, Oct 18: the 16rem cap is gone) */ left: auto; width: 4px; height: 48px; margin: 0 auto; background: var(--muted); z-index: 1; }
 html.side .sash:hover::before, html.side.mt-drag .sash::before { background: var(--ink); }
-/* FF-DRAG (Tony Nov 30: the Cluck column drag lags on Firefox desktop): each frame of a column resize, Gecko re-renders every backdrop-filter, SVG filter and blurred
-   shadow whose box or backdrop moved (measured 40 ms/frame vs 16.7 idle). While the handle drags (html.mt-drag, desktop) they pause and come back on release.
-   Gecko only: Chromium keeps them (fine there). !important on the filters: progbar.css, qcard.css and ask-glass.css set them with high specificity or !important. */
-@supports (-moz-appearance: none) {
-  html.side.mt-drag .top, html.side.mt-drag .top::before, html.side.mt-drag #problem.qc7 > .qfrost, html.side.mt-drag .ask.ag { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  html.side.mt-drag #problem.qc7.qbr .qghost i { filter: none !important; }
-  html.ui-v7.side.mt-drag:not(.mt):not(.swap) :is(#problem.qc7, #cluck, .ask.ag) { box-shadow: none; }   /* out-ranks qcard.css .boxed #problem.qc7 (no !important: STYLE.md §2.7 lint) */
+/* DESKTOP-DRAG-FADE (TQ-8F3DAF + TQ-1C1EB2): one drag look on Chromium, WebKit and Gecko.
+   #801 paused the glass during the desktop column drag on Gecko only (measured 40 ms/frame vs 16.7 idle). Every engine now
+   pauses the same surfaces; the blurred layers cross-fade to the flat tint by OPACITY on a static layer (never a blur radius,
+   never a live filter on the resizing columns): in 120 ms at drag start, hold flat while dragging, back in 160 ms on release.
+   Reduced motion keeps the same states with no transition. !important on the filters: progbar.css, qcard.css and ask-glass.css
+   set them with high specificity or !important. */
+:root { --drag-fade-in: 120ms; --drag-fade-out: 160ms; }
+/* top bar: the blur moves to a static ::before layer above the page (under .top's 45% --paper tint); ::before fades out and is
+   visibility:hidden for the hold, while .top keeps its flat tint. Scrolled, ::before also carries the 36px glass feather below the bar. */
+html.side.ui-v7:not(.start) body > .top { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.side.ui-v7:not(.start) body > .top::before {
+  content: "" !important; position: absolute; left: 0; right: 0; top: 0; bottom: 0; height: auto; z-index: -1; pointer-events: none;
+  background: transparent !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  opacity: 1; visibility: visible;
+  transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s;
+}
+html.side.ui-v7.scrolled:not(.start):not(.ql-open) body > .top::before {
+  bottom: -36px;
+  background: linear-gradient(to bottom, transparent calc(100% - 36px), color-mix(in srgb, var(--paper) 45%, transparent) calc(100% - 36px)) !important;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+}
+html.side.ui-v7.mt-drag:not(.start) body > .top::before {
+  opacity: 0; visibility: hidden;
+  transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in);
+}
+/* question card frost: .qfrost is empty, so its own opacity fades the blurred layer to the flat card; hidden for the hold so
+   Gecko does not paint it while the column resizes. */
+html.side.ui-v7 #problem.qc7 > .qfrost {
+  opacity: 1; visibility: visible;
+  transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s;
+}
+html.side.ui-v7.mt-drag #problem.qc7 > .qfrost {
+  opacity: 0; visibility: hidden;
+  transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in);
+}
+/* the rest of #801 now applies to every engine: no backdrop-filter on the top bar and ask bar, no SVG filter on the ghost,
+   no shadows on the card / column / ask bar while the handle drags. */
+html.side.mt-drag .top, html.side.mt-drag .ask.ag { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.side.mt-drag #problem.qc7.qbr .qghost i { filter: none !important; }
+html.ui-v7.side.mt-drag:not(.mt):not(.swap) :is(#problem.qc7, #cluck, .ask.ag) { box-shadow: none; }   /* out-ranks qcard.css .boxed #problem.qc7 (no !important: STYLE.md §2.7 lint) */
+@media (prefers-reduced-motion: reduce) {
+  html.side.ui-v7:not(.start) body > .top::before,
+  html.side.ui-v7 #problem.qc7 > .qfrost { transition: none !important; }
 }
 html.side .sash::after { top: 0; bottom: 0; height: auto; width: 48px; margin: 0 0 0 -24px; box-sizing: border-box; background: none; }   /* the 48px touch area only: no rail (Tony, Oct 18) */
 html.side #stage > #work { grid-column: 3; grid-row: 2; margin: 0; min-width: 0; }
