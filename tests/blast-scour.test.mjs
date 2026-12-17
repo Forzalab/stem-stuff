@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -150,6 +150,64 @@ test("codemap gate: red only for a code PR created after the cutoff with no code
   assert.equal(g(["server/data/problems.json", "README.md", "server/x.json"], after), "pass", "non-code files");
   assert.equal(codemapGate({ files: ["client/a.js"], createdAt: after, author: "dependabot[bot]" }).state, "skip");
   assert.equal(g(["client/app.js"], ""), "skip");
+});
+
+test("output budget: max_tokens 300000 by default, SCOUR_MAX_TOKENS overrides, effort untouched", async () => {
+  assert.equal(MAX_TOKENS, 300000);
+  let r = rig({ "opencode.ai": okChat(ANSWER) });
+  await makeLadder({ env: KEYS, fetchFn: r.fetchFn, clock: () => r.clock.t })([]);
+  assert.equal(r.calls[0].body.max_tokens, 300000);
+  r = rig({ "opencode.ai": okChat(ANSWER) });
+  const was = process.env.SCOUR_EFFORT; process.env.SCOUR_EFFORT = "max";   // CI sets max (tests.yml); the cap change must not touch it
+  try { await makeLadder({ env: { ...KEYS, SCOUR_MAX_TOKENS: "120000" }, fetchFn: r.fetchFn, clock: () => r.clock.t })([]); }
+  finally { if (was === undefined) delete process.env.SCOUR_EFFORT; else process.env.SCOUR_EFFORT = was; }
+  assert.deepEqual([r.calls[0].body.max_tokens, r.calls[0].body.reasoning_effort], [120000, "max"]);
+});
+
+test("output budget: a 4xx 'max_tokens too large' retries once at the cap the error names, logged", async () => {
+  const tooBig = { ok: false, status: 400, text: async () => JSON.stringify({ error: { message: "max_tokens is too large: 300000. This model supports at most 65536 completion tokens." } }) };
+  const logs = [], r = rig({ "opencode.ai": (n) => (n === 1 ? tooBig : okChat(ANSWER)) });
+  const out = await callOpenCode([], { key: "k1", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: r.fetchFn, maxTokens: 300000, log: (s) => logs.push(s) });
+  assert.equal(out, ANSWER);
+  assert.deepEqual(r.calls.map(c => c.body.max_tokens), [300000, 65536]);
+  assert.equal(logs.filter(l => /refused max_tokens=300000 \(HTTP 400\); retrying once with max_tokens=65536/.test(l)).length, 1);
+  const r2 = rig({ "opencode.ai": tooBig });   // still too large after the retry: one retry only, then the error
+  await assert.rejects(callOpenCode([], { key: "k1", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: r2.fetchFn, maxTokens: 300000 }), /HTTP 400/);
+  assert.equal(r2.calls.length, 2);
+  const r3 = rig({ "opencode.ai": bad(400) });   // a 4xx that names no cap: no retry
+  await assert.rejects(callOpenCode([], { key: "k1", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: r3.fetchFn }), /HTTP 400/);
+  assert.equal(r3.calls.length, 1);
+});
+
+test("empty reply: finish_reason + usage in one logged line, never the key", async () => {
+  const empty = { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: "", reasoning_content: "fake-oc-xyz thinking" }, finish_reason: "length" }], usage: { prompt_tokens: 900, completion_tokens: 32000, completion_tokens_details: { reasoning_tokens: 31990 } } }) };
+  const logs = [], r = rig({ "opencode.ai": empty });
+  await assert.rejects(makeLadder({ env: { OPENCODE_API_KEY: "fake-oc-xyz", SCOUR_HEAVY: "off" }, fetchFn: r.fetchFn, log: (s) => logs.push(s), clock: () => r.clock.t })([]), (e) => e.allFailed === true);
+  const line = logs.find(l => /no message content/.test(l));
+  assert.match(line, /finish_reason=length prompt_tokens=900 completion_tokens=32000 reasoning_tokens=31990/);
+  assert.equal(line.includes("\n"), false, "one line");
+  assert.equal(logs.join("\n").includes("fake-oc-xyz"), false, "no key in the logs");
+});
+
+test("wrong shape: one retry, first 300 chars of the bad reply logged", async () => {
+  const badShape = JSON.stringify({ need_files: [], items: "x".repeat(400) });
+  const replies = [badShape, ANSWER], logs = []; let calls = 0;
+  const api = async () => { calls++; return { text: replies.shift(), rung: "opencode-dsf", secs: 1 }; };
+  const r = await scourChunk({ chunk: "diff --git a/client/a.css b/client/a.css\n", fileList: ["client/a.css"], known: [], diffFiles: ["client/a.css"], readFile: () => "", api, log: (s) => logs.push(s), sleep: async () => {} });
+  assert.deepEqual([calls, r.items], [2, []]);
+  const line = logs.find(l => /bad reply shape \(items is not a list\), retrying once; first 300 chars: /.test(l));
+  assert.ok(line, logs.join("\n"));
+  assert.equal(line.endsWith(JSON.stringify(badShape.slice(0, 300))), true);
+  calls = 0; const api2 = async () => { calls++; return badShape; };   // still wrong: 2 calls total, then the error
+  await assert.rejects(scourChunk({ chunk: "x", fileList: [], known: [], diffFiles: [], readFile: () => "", api: api2, sleep: async () => {} }), /items is not a list/);
+  assert.equal(calls, 2);
+});
+
+test("scour unavailable: the error names the box-seat DeepSeek fallback and scour-ok-tony", async () => {
+  assert.match(UNAVAILABLE, /manual box-seat r1\/r2\/r3 DeepSeek scour, then Tony's scour-ok-tony tag/);
+  const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b", now: Date.now(), model: "m", existingText: "", blastJson: null, deltaFiles: null, diff: "diff --git a/client/a.js b/client/a.js\n+x\n", fileList: [], readFile: () => "", labels: [], sameCode: () => false, api: null });
+  assert.equal(r.ok, false);
+  assert.equal(r.unavailable.startsWith(UNAVAILABLE), true);
 });
 
 test("the script's own --self-test still passes", () => {

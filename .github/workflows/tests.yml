@@ -402,7 +402,7 @@ jobs:
       - if: always() && steps.gate.outputs.run == 'true'
         run: node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --pr "$PR" --check
       - if: always() && steps.scour.outcome == 'failure'
-        run: echo "::error::scour unavailable (see the scour step; needs scour-ok-tony override when the API is down)"; exit 1
+        run: echo "::error::scour unavailable (see the scour step; fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)"; exit 1
   # the one required check: branch protection wants a check named exactly `all`; green only if plan, unit and every block are
   # AC0.2: never skipped (`if: always()`, every pipe). Fast pipe = red "fast pipe only"; skips only for docs-only / zero-.pw (tools/operations/ci-all-verdict.sh)
   all:

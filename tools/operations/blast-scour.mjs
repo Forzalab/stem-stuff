@@ -8,8 +8,8 @@
 
    usage: node tools/operations/blast-scour.mjs [--pr <N>] [--repo <dir>] [--base <ref>] [--head <ref>] [--dry]
           (no flag)     scour: seed + LLM over the delta since the last scoured sha, merge into .blast/pr-<N>.jsonl, write it,
-                        print the table. Exit 1 when the API is down after 1 retry ("scour unavailable: needs scour-ok-tony
-                        override") unless a valid override is on file. --dry = print, write nothing.
+                        print the table. Exit 1 when the API is down ("scour unavailable: fallback = manual box-seat r1/r2/r3
+                        DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing.
           --check       read .blast/pr-<N>.jsonl, print the table, exit 1 on any open / ask-user item or a remedied /
                         false-positive item with an empty reason. No network.
           --scope       env FILES (newline list), AUTHOR, HEAD_REF: print `run=true|false` + `reason=...` (the job's skip rule).
@@ -20,7 +20,7 @@
           CLAUDE_CODE_OAUTH_TOKEN; 1/4 apikey = raw Messages fetch with ANTHROPIC_API_KEY) and falls back to the other pool once on
           401/403/429 or a missing secret; then it fails like any other rung. A rung without its key is skipped with a log line.
           First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
-   env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
+   env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_MAX_TOKENS (OpenCode output budget, default MAX_TOKENS below; a 4xx that names a lower max_tokens cap is retried once at that cap), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
           SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
@@ -47,6 +47,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODEL = "deepseek-v4.1-flash";   // Go model id of `ow dsf`; override with SCOUR_MODEL
 const BASE_URL = "https://opencode.ai/inference/go/v1";   // Go chat-completions base (usage: <base>/usage); override with SCOUR_BASE_URL
 const EFFORT = "high";   // reasoning_effort (ow uses max for dsf, high for --high); override with SCOUR_EFFORT
+// Output budget of an OpenCode call (Tony Dec 17: "300k budget, run thru opencode"; TQ-4B3302 / TQ-627743). Effort max with the old 32000 cap
+// spent the whole cap on reasoning and returned an empty reply: fix the cap, never the effort. Override with SCOUR_MAX_TOKENS.
+export const MAX_TOKENS = 300000;
 // v2 ladder (Tony 2026-12-07, spec "v2 decisions"): light = OpenCode Go DeepSeek -> OpenCode Go GLM;
 // heavy = Claude Sonnet once a DeepSeek call took > SLOW_MS (that chunk's later rounds and every later chunk). Heavy is a weighted
 // pick between the subscription (oauth) and the raw API key (apikey), rolled once per run; the other pool is tried once on auth failure.
@@ -63,7 +66,8 @@ export const CODEMAP_CUTOFF = "2026-12-08T00:00:00Z";
 const OVERRIDE_MAX_MIN = 30;
 const KINDS = ["token", "literal", "js-read", "layout-math", "assert"];
 const STATUSES = ["open", "remedied", "false-positive", "ask-user"];
-const UNAVAILABLE = "scour unavailable: needs scour-ok-tony override";
+// TQ-E9D792: the error always names the fallback.
+export const UNAVAILABLE = "scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag";
 
 /* == §ids == ids, JSONL, scope (pure) == */
 
@@ -351,19 +355,40 @@ export function verifyItems(items, readFile) {
   return { kept, dropped };
 }
 
+// max_tokens a 4xx "too large" error allows: the largest number in the error body below the asked value (>= 1000), else 0 (no retry).
+export function maxTokensCap(status, body, asked) {
+  if (!(status >= 400 && status < 500) || !/max_(completion_)?tokens|output tokens|completion tokens/i.test(body)) return 0;
+  const ns = (String(body).match(/\d+/g) || []).map(Number).filter(n => n >= 1000 && n < asked);
+  return ns.length ? Math.max(...ns) : 0;
+}
+
+// One line about an empty reply (TQ-AFFBA9 / TQ-B207E5): finish_reason + token usage, never the key.
+export function emptyReplyWhy(j) {
+  const ch = j && j.choices && j.choices[0], u = (j && j.usage) || {};
+  const reasoning = u.completion_tokens_details && u.completion_tokens_details.reasoning_tokens != null ? u.completion_tokens_details.reasoning_tokens : u.reasoning_tokens;
+  const n = (v) => (v == null ? "?" : v);
+  return `finish_reason=${n(ch && ch.finish_reason)} prompt_tokens=${n(u.prompt_tokens)} completion_tokens=${n(u.completion_tokens)} reasoning_tokens=${n(reasoning)}`;
+}
+
 // OpenAI-compatible chat completions. Never logs the key; error text is scrubbed.
-export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT }) {
-  const res = await fetchFn(`${baseUrl}/chat/completions`, {
+// A 4xx that names a lower max_tokens cap is retried ONCE at that cap (logged); any other failure throws as before.
+export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {} }) {
+  const post = (mt) => fetchFn(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(opencode ? { "x-opencode-session": "blast-scour" } : {}) },
-    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: 32000, ...(opencode ? { reasoning_effort: effort } : {}), response_format: { type: "json_object" } }),
+    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: mt, ...(opencode ? { reasoning_effort: effort } : {}), response_format: { type: "json_object" } }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const body = await res.text();
+  let res = await post(maxTokens), body = await res.text();
+  const cap = res.ok ? 0 : maxTokensCap(res.status, body, maxTokens);
+  if (cap) {
+    log(`scour: ${model} refused max_tokens=${maxTokens} (HTTP ${res.status}); retrying once with max_tokens=${cap} (the cap the error names)`);
+    res = await post(cap); body = await res.text();
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`.split(key).join("***"));
   let j; try { j = JSON.parse(body); } catch { throw new Error("API reply is not JSON"); }
   const c = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (typeof c !== "string" || !c.trim()) throw new Error("API reply has no message content");
+  if (typeof c !== "string" || !c.trim()) throw new Error(`API reply has no message content (${emptyReplyWhy(j)})`.split(key).join("***"));
   return c;
 }
 
@@ -411,10 +436,10 @@ export function pickPool(seed, weights = POOL_WEIGHTS) {
 
 // The model ladder. Light: OpenCode Go flash -> OpenCode Go GLM. Heavy: Sonnet via the oauth pool or the apikey pool (one roll per run).
 export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = callClaudeOauth, pool = "apikey", log = () => {} } = {}) {
-  const lt = +env.SCOUR_RUNG_TIMEOUT_MS || 120000, go = env.SCOUR_BASE_URL || BASE_URL;
+  const lt = +env.SCOUR_RUNG_TIMEOUT_MS || 120000, go = env.SCOUR_BASE_URL || BASE_URL, mt = Math.floor(+env.SCOUR_MAX_TOKENS) || MAX_TOKENS;
   const light = [
-    { name: "opencode-dsf", keyEnv: "OPENCODE_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_MODEL || MODEL, baseUrl: go, timeoutMs: lt }) },
-    { name: "opencode-glm", keyEnv: "OPENCODE_API_KEY", slowable: false, run: (m, o) => callOpenCode(m, { ...o, model: GLM_MODEL, baseUrl: go, timeoutMs: lt }) },
+    { name: "opencode-dsf", keyEnv: "OPENCODE_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_MODEL || MODEL, baseUrl: go, timeoutMs: lt, maxTokens: mt, log }) },
+    { name: "opencode-glm", keyEnv: "OPENCODE_API_KEY", slowable: false, run: (m, o) => callOpenCode(m, { ...o, model: GLM_MODEL, baseUrl: go, timeoutMs: lt, maxTokens: mt, log }) },
   ];
   const heavy = { name: "sonnet", keyEnvs: [OAUTH_ENV, "ANTHROPIC_API_KEY"], pools: {
     oauth: { keyEnv: OAUTH_ENV, run: (m, o) => oauthRun(m, { token: o.key, spawnFn, timeoutMs: 300000 }) },
@@ -479,12 +504,18 @@ export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {},
 }
 
 // One diff chunk -> verified items. api(messages) -> text | { text, rung, secs }. Up to 2 rounds (round 1 may ask for files). Each api call retries once.
-export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", sleep = (ms) => new Promise(r => setTimeout(r, ms)) }) {
+// A reply that is not JSON or has the wrong shape is logged (first 300 chars, TQ-CDF662) and takes that same one retry; no extra loop.
+export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", log = () => {}, sleep = (ms) => new Promise(r => setTimeout(r, ms)) }) {
   const used = []; let secs = 0;
   const ask = async (messages) => {
     let last;
     for (let a = 0; a < 2; a++) {
-      try { const x = await api(messages); if (x && x.rung) { used.push(x.rung); secs += x.secs || 0; } return parseAnswer(typeof x === "string" ? x : x.text, { fileList, diffFiles }); }
+      try {
+        const x = await api(messages); if (x && x.rung) { used.push(x.rung); secs += x.secs || 0; }
+        const text = typeof x === "string" ? x : x.text;
+        try { return parseAnswer(text, { fileList, diffFiles }); }
+        catch (e) { log(`scour: bad reply shape (${e.message})${a === 0 ? ", retrying once" : ""}; first 300 chars: ${JSON.stringify(String(text || "").slice(0, 300))}`); throw e; }
+      }
       catch (e) { last = e; if (e.allFailed) break; if (a === 0) await sleep(2000); }   // a ladder with every rung down is not retried again
     }
     throw last;
@@ -525,7 +556,7 @@ export async function scour(ctx) {
       const known = ex.items.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, chunk] of chunks.entries()) {
         const cfiles = [...chunk.matchAll(/^diff --git a\/(\S+) b\//gm)].map(m => m[1]);
-        const r = await scourChunk({ chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }) });
+        const r = await scourChunk({ chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log, codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }) });
         log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
         raw.push(...r.items);
       }
@@ -696,7 +727,7 @@ async function selfTest() {
   const down = async () => { tries++; throw new Error("HTTP 503"); };
   const r5 = await scour({ ...base, existingText: "", api: down });
   eq([r5.ok, tries], [false, 2], "1 retry, then unavailable");
-  eq(r5.unavailable.startsWith(UNAVAILABLE), true, "message says needs scour-ok-tony override");
+  eq(r5.unavailable.startsWith(UNAVAILABLE), true, "message names the box-seat DeepSeek fallback and scour-ok-tony");
   const ov = (o) => toJsonl({ meta: null, items: [], overrides: [{ override: "scour-unavailable", head_sha: HEAD, ts: new Date(NOW - 10 * 6e4).toISOString(), by: "orc", ...o }] });
   const withOv = async (text, labels, sameCode) => (await scour({ ...base, existingText: text, api: down, labels, sameCode })).ok;
   eq(await withOv(ov({}), ["scour-ok-tony"]), true, "label + head sha + fresh ts = accepted");
