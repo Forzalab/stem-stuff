@@ -10,6 +10,7 @@ html.ui-v7 .cl > .cl-ft {
 }
 html.ui-v7 .cl > .cl-bd { padding-bottom: calc(3.5rem + .75rem + 1rem + env(safe-area-inset-bottom, 0px)); }   /* the reply scrolls under the bar and still ends above it */
 html.ui-v7 .cl > .cl-bd.below { --fb: calc(3.5rem + 2.5rem + .75rem + 12px); }                                   /* the text dims as it nears the bar (fade starts 12px higher: it covers the gapped disc's seat too) */
+html.ui-v7 .cl.cl-idle > .cl-bd.below { --fb: 0px; }                                                              /* idle starters: no fade while the chips are shown */
 html.ui-v7 .cl > .cl-ft .done-row { padding: 16px 18px; border-radius: 20px; background: var(--ai-tint, #221c16); }
 
 /* ---- the bar ---- */
@@ -119,3 +120,35 @@ html.fx-dim.ui-v7 .ask.ag > .g-copy { display: none; }
 html.ui-v7 .cl-starter.has-free { display: inline-flex; align-items: center; gap: 8px; height: auto; max-width: 100%; padding: 10px 14px; border: 0; border-radius: 12px; background: rgb(255 166 62 / .14); color: var(--help-on); font-weight: 600; font-size: var(--fs-0); line-height: 1.25; text-align: left; }
 html.ui-v7 .cl-starter.has-free:hover { background: rgb(255 166 62 / .22); }
 html.ui-v7 .cl-starter .free { flex: none; padding: 3px 5px; border-radius: 5px; background: var(--help); color: var(--help-ink); font-weight: 800; font-size: var(--fs--1); line-height: 1; letter-spacing: .06em; text-transform: uppercase; }
+
+/* == §drag-fade == DESKTOP-DRAG-FADE (TQ-8F3DAF + TQ-1C1EB2): one drag look and one fade on Chromium, WebKit and Gecko.
+   At rest on desktop side, the Gecko frost blur lives on a static ::before layer so its OPACITY can cross-fade (never a blur
+   radius, never a live filter on the resizing column); the lens copy/haze fade the same way. While html.side.mt-drag holds they
+   are opacity:0 + visibility:hidden and every engine shows the same flat .ag-frost tint. Timings from app.css :root:
+   --drag-fade-in: 120ms at drag start, --drag-fade-out: 160ms on release; reduced motion keeps the states with no transition. */
+html.ui-v7.side .ask.ag.ag-frost { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ui-v7.side .ask.ag.ag-frost::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; corner-shape: inherit; pointer-events: none;
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+  opacity: 1; visibility: visible;
+  transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s;
+}
+html.ui-v7.side .ask.ag > .g-copy,
+html.ui-v7.side .ask.ag > .g-haze { transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s; }
+html.ui-v7.side .ask.ag > .g-tint { transition: background-color var(--drag-fade-out) ease; }
+html.ui-v7.side.mt-drag .ask.ag.ag-frost::before,
+html.ui-v7.side.mt-drag .ask.ag > .g-copy,
+html.ui-v7.side.mt-drag .ask.ag > .g-haze {
+  opacity: 0; visibility: hidden; animation: none;
+  transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in);
+}
+html.ui-v7.side.mt-drag .ask.ag:not(.ag-solid):not(.locked) > .g-tint {
+  background-color: rgb(34 27 21 / .42);
+  transition-duration: var(--drag-fade-in);
+}
+@media (prefers-reduced-motion: reduce) {
+  html.ui-v7.side .ask.ag.ag-frost::before,
+  html.ui-v7.side .ask.ag > .g-copy,
+  html.ui-v7.side .ask.ag > .g-haze,
+  html.ui-v7.side .ask.ag > .g-tint { transition: none !important; }
+}

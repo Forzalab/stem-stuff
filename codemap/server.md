@@ -3,7 +3,7 @@ name: codemap-server
 description: The Python server (serve.py routes, grading, Cluck streams), its imported helpers (grading, reply gates, OpenUI parser, accounts, mini-Cluck) and the Vercel entry, with edges, blast radius and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 7884d04
+verified: 2026-12-16 @ 78941a6
 aliases: [serve.py, server, routes, /check, /explain, /chat, views_gate, oui.py, aiw.py, api/index.py]
 up: ../CODEMAP.md
 ---
@@ -20,7 +20,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 
 | path | owns | open when you touch |
 |---|---|---|
-| `server/http_server/serve.py` | The whole server (dispatch() shared with api/index.py): routes, grading + tries (grade, same, slip_hit), modes (sugar/diet), Cluck genie / chat / NOTE streams, proof grading, incidents, FORMAT_PROSE (prose banks: *definition* = **term**). Typed-decision leak decide gate for prose banks, env `CLUCK_LEAK_DECIDE`, off by default (TQ-66D1CA). Has a CODEMAP header with 16 anchors; § list in [files/serve.py.md](files/serve.py.md). | any server behaviour: a route, a verdict, a Cluck prompt, an incident code |
+| `server/http_server/serve.py` | The whole server (dispatch() shared with api/index.py): routes, grading + tries (grade, same, slip_hit), modes (sugar/diet), Cluck genie / chat / NOTE streams, proof grading, incidents, FORMAT_PROSE (prose banks: *definition* = **term**). Typed-decision leak decide gate for prose banks, env `CLUCK_LEAK_DECIDE`, off by default (TQ-66D1CA). sympy and `answer_grading.slips` load lazily (`_math_ns()`, `_slips()`; module `__getattr__` keeps `serve.S` / `serve.slips` / `serve.NAMES` working) so a cold MC `/check` skips the import (TQ-BB7E38). Has a CODEMAP header with 16 anchors; § list in [files/serve.py.md](files/serve.py.md). | any server behaviour: a route, a verdict, a Cluck prompt, an incident code |
 | `api/index.py` | Vercel entry; imports http_server/serve.py. | Vercel routing |
 | `api/` | Vercel function entry. | Vercel entry |
 | `server/` | Python server and its data (serve, accounts, grading helpers, OpenUI parser). Covers all of server/. | server code, server layout |
@@ -43,7 +43,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 - Routes: GET /p/<CODE>.json, /b/<BANK>.json, /state/<code>, /repair/<code>, /health, /calc; POST /check, /repair/<code>/check, /narrate, /diagnose, /diagnose/explain, /mini, /calc, /log/incident, /explain, /chat.
 
 ## Edges out
-- serve.py -[calls]-> expr.py, slips.py, livefig.py, views_gate.py | top-level imports (sys.path = server/)
+- serve.py -[calls]-> expr.py, livefig.py, views_gate.py | top-level imports (sys.path = server/); slips.py and sympy lazy via _slips() / _math_ns() (TQ-BB7E38)
 - serve.py:mini_route -[calls]-> mini.py | lazy import inside the /mini handler
 - serve.py:calc_route -[calls]-> acct.py:get_calc, put_calc, get_welcomed, put_welcomed | lazy import
 - serve.py:§genie/§prompt-v4 -[calls]-> views_gate.py:Fence, gate; livefig.py:Fence, weave, rule | every reply stream passes the gates

@@ -3,7 +3,7 @@ name: codemap-shell
 description: The page shell around the drill (shell.js part 3, boot, layout, offline + service worker client, fx flags, telemetry, toast, popover, repair / welcome ladders, login, rewards, Calc Coach) with edges, blast radius and tests.
 type: codemap-area
 status: active
-verified: 2026-12-01 @ 7884d04
+verified: 2026-12-16 @ 78941a6
 aliases: [shell.js, boot, offline, fx.js, ui-v7 flag, telemetry, stemT, toast, repair ladder, welcome, rewards, Calc Coach]
 up: ../CODEMAP.md
 ---
@@ -29,10 +29,10 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/shell/login/login.js` | "My Cluck" save and login dialog. | accounts UI |
 | `client/shell/login/login.css` | Styles of the login dialog. | login look |
 | `client/shell/toast/toast.js` | The one toast component (`window.stemToast`): stage toasts, notes, and the 10 s second-try curfew (app.js §second-try: one calm line + countdown bar, undismissable, obeys the overlap rule, leaves at once with no motion when the wait ends). Timings: ui-v7 row life max(2500 ms, 150 ms/char), others `o.ms` or 4000 ms; float scroll-yield 48 px after a 600 ms settle grace absorbing the app's own verdict scroll; noRoom() is the one quiet-hide death test shared by the follow tick and the clear-box/#codeSug MutationObserver: yields() (Cluck/lock-help really owns the moment) and onClear() (a real clear box or open #codeSug under the toast) hide at once, otherwise 250 ms of continuous place() failure first (shake/FLIP transients survive; every toast avoids #codeSug like a clear box); exit 200 ms ease-out/--ease-sheet fade + 4 px drift (reduced motion: fade only, same timing); quiet hide kept for one-blink/no-room/curfew. Callers: app.js, strip.js, cluckbtn.js, calc-coach.js, shell.js, rewards/engine.js. | toasts, notes, curfew |
-| `client/shell/toast/toast.css` | Styles of the toast: `.stoast` (radius 10px, z 50); the sugar drop banner is `.fx-toast` in rewards.css (radius `--rw-r-m`), v7 tiles use `--r-tile` (app.css :root). | toast look |
+| `client/shell/toast/toast.css` | Styles of the toast: `.stoast` (radius 10px, z 50); the sugar drop banner is `.fx-toast` in rewards.css (radius `--rw-r-m`), v7 tiles use `--r-tile` (app.css :root); the v7 duck icon has no drop-shadow outline (TQ-17F3D0). | toast look |
 | `client/shell/popover.js` | The one rich-context popup (`window.Pop`); its look is not here — `.pop` styles live in client/answer/drill_core/app.css (just before §cluck-surfaces). | popovers |
 | `client/shell/offline.js` | Offline layer: registers sw.js, uploaded problems.json bank (`window.stemOffline`). | offline, upload |
-| `client/shell/telemetry/telemetry.js` | PostHog + Clarity loader and `window.stemT`; `jev_item` passes Jev's flat `n_dec`/`n_seen`/`n_pick120` counts through (J11). | analytics events |
+| `client/shell/telemetry/telemetry.js` | PostHog + Clarity loader and `window.stemT`; `jev_item` passes Jev's flat `n_dec`/`n_seen`/`n_pick120` counts and item `cls` through (J11, TQ-4A80E2). | analytics events |
 | `client/shell/telemetry/flight.js` | Flight recorder (`window.stemFR`): captures stages and API status at an error. | error reports |
 | `client/shell/fx.js` | Blur gate and device tier (runs in head): html.fx-dim (any reason; deviceMemory <= 1 = MEM_DIM_MAX) + html.fx-dim-a11y (reduced transparency / Save-Data only; the qcard frost keys off it) + the `html.ui-v7` flag. The slow-probe result is session-only. | performance classes, the ui-v7 flag |
 | `client/shell/blind/` | Blind-locale test data (locale.js, `window.stemBlind`). | blind test |

@@ -66,14 +66,15 @@ test("jev_item: one event per ended item at the next q_open, the open item's lin
   assert.equal(items().length, 0, "nothing while the item is open");
   t = 20000; L.win.stemT("q_open", { code: "B", type: "mc" });
   const [a] = items();
-  assert.deepEqual(Object.keys(a).sort(), ["code", "i", "lines", "n_dec", "n_pick120", "n_seen", "sid"]);
+  assert.deepEqual(Object.keys(a).sort(), ["cls", "code", "i", "lines", "n_dec", "n_pick120", "n_seen", "sid"]);
+  assert.equal(a.cls, "-", "cls carries take()'s normalized value");
   assert.deepEqual([a.n_dec, a.n_seen, a.n_pick120], [0, 0, 0], "J11: A's S6 roll is held by the miss cap (no roll, no dec) and nothing fires");
   assert.match(a.sid, /^s[a-z0-9]+$/); assert.equal(a.i, 1); assert.equal(a.code, "A");
   assert.deepEqual(a.lines.filter(l => !/  jev  nudge S6 /.test(l) && !/  dec  /.test(l) && !/  out  a=/.test(l)), ["+0.0  q_open  A mc", "+9.0  pick  B wrong tries_left=2 err=sign", "+9.0  tree  wrong d=1 read=slip fam=sign", "+9.0  jev  S6 wrong=1"], "raw here: telemetry.js strips err= / fam= (telemetry.test.mjs)");
   const hide = L.listeners.indexOf("visibilitychange");
   assert.ok(hide >= 0);
   t = 25000; L.win.document.hidden = true; L.handlers[hide]();
-  assert.deepEqual(items()[1], { sid: a.sid, i: 2, code: "B", lines: ["+0.0  q_open  B mc"], n_dec: 0, n_seen: 0, n_pick120: 0 }, "hide: the open item so far");
+  assert.deepEqual(items()[1], { sid: a.sid, i: 2, code: "B", lines: ["+0.0  q_open  B mc"], n_dec: 0, n_seen: 0, n_pick120: 0, cls: "-" }, "hide: the open item so far");
   t = 40000; L.win.document.hidden = false; L.handlers[hide]();
   L.win.stemT("_copy"); L.win.stemT("q_open", { code: "C", type: "mc" });
   assert.deepEqual(items()[2].lines, ["+20.0  away  15s via=hide", "+20.0  copy  stem"], "only what was not sent yet; never the copied text");

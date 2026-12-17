@@ -505,7 +505,7 @@ function wishType(el, s) {
       s.pos = bridge.reduceMQ.matches ? s.text.length : Math.max(s.pos, s.shown) + (now - last) * WISH_CPS / 1000; last = now;
       s.shown = Math.max(s.shown, wishCut(s.text, s.pos, s.done));
       const end = s.done && s.shown >= s.text.length;
-      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); drawn = s.shown; }
+      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); drawn = s.shown; if (end && !s.off) clCopyChip(el, () => s.text); }
       end ? res() : requestAnimationFrame(f);
     };
     requestAnimationFrame(f);
@@ -555,6 +555,7 @@ function wishFrame(now) {
       : w.failed && w.inc ? `<div class="wl">${incHTML(w.inc).trim()}</div>` : ""), !end);   // the stream broke mid-reply: what came, then the clean line (+ its code)
     x.querySelector(".wlost .wretry")?.addEventListener("click", e => { e.stopPropagation(); wishRetry(w); wishDraw(); });
     wishFigs(x);
+    if (end && !w.failed && !w.capped && !w.off && !w.idle) clCopyChip(x, () => w.text);
     w.drawn = w.shown; w.ended = end;
     clWait();                                                             // T1: first content painted: the wheel is done
   }
@@ -570,6 +571,26 @@ function wishStgHost(w) {
   return h;
 }
 const wishTyped = w => w.done && w.text && w.shown >= w.text.length;
+/* A finished reply's Copy action: the codeblock .cb-copy button (icon only, 44px, .done -> i-ok) but its own class, because shell.js's
+   delegated .cb-copy handler would catch it. Copies the raw reply source (slots resolved; live figure/view fences removed), never while
+   streaming or on a failed / empty / capped reply. One row per rendered reply box; getText is read once, at finish. */
+const clCopySrc = t => stripFigs(String(t ?? "")).trim();
+function clCopyChip(box, getText) {
+  if (!box || box.querySelector(":scope > .cl-copyrow")) return;
+  const text = clCopySrc(getText()); if (!text) return;
+  const row = document.createElement("div"); row.className = "cl-copyrow";
+  row.innerHTML = `<button type="button" class="cl-copy" aria-label="Copy reply" title="Copy reply">${icon("i-copy")}</button><span class="cl-copied" aria-live="polite"></span>`;
+  const b = row.querySelector(".cl-copy"), live = row.querySelector(".cl-copied");
+  b.addEventListener("click", async e => {
+    e.stopPropagation();
+    const ok = typeof bridge.copyText === "function" ? await bridge.copyText(text) : false;
+    if (!ok) { say("Copy failed"); return; }
+    clearTimeout(b.doneT);
+    b.classList.add("done"); b.querySelector("use").setAttribute("href", "#i-ok"); live.textContent = "Copied";
+    b.doneT = setTimeout(() => { b.classList.remove("done"); b.querySelector("use").setAttribute("href", "#i-copy"); live.textContent = ""; }, 1200);
+  });
+  box.append(row);
+}
 /* == §peek == */
 /* the peek: only the start of the steps (the rest is under the fade); wishCut never splits a $..$ */
 const peekHTML = w => wishHTML(w.text.slice(0, wishCut(w.text, 600, w.done)));
@@ -653,6 +674,19 @@ function clEl() {
       <div class="cl-pane" id="clTabSP"></div></div>
     <div class="cl-ft"><button type="button" class="cl-more" aria-label="Scroll down">${icon("i-down")}</button><div class="cl-fi"></div></div>`;   // .cl-fi: the ask field / done row (clAsk); the hint stays
   cl = { el, tab: "explain", open: false, from: null, fold: false };
+  const edge = end => {   // phone focus sentinel: visually hidden, tabindex toggled by clPlace (closed/desktop = -1)
+    const s = document.createElement("span");
+    s.className = "cl-edge"; s.tabIndex = -1; s.setAttribute("role", "presentation");
+    s.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+    s.addEventListener("focus", () => {
+      if (!cl?.open || bridge.sideMQ.matches) return;
+      const list = clFocusables(el), to = end ? list[0] : list.at(-1);
+      to?.focus({ preventScroll: true });
+    });
+    return s;
+  };
+  cl.edges = [edge(false), edge(true)];
+  el.prepend(cl.edges[0]); el.append(cl.edges[1]);
   window.CalcCoach?.chrome(el);                                                  // the Calc Coach link in Cluck's chrome, under his text (calc-coach.js)
   el.querySelector(".cl-fold").addEventListener("click", () => {
     if (!cl.fold && S && S.orig && !S.orig.open && S.orig.lvl === 3) bridge.origPeeked();   // folded away after a solve: looking again is a peek
@@ -671,6 +705,13 @@ function clEl() {
   el.querySelector(".wtext").addEventListener("click", () => { const w = wish; if (w && w.open && !w.skip && !wishTyped(w)) { w.skip = true; w.at = 1; wishDraw(); } });   // a tap skips the typing
   clPlace();
   return el;
+}
+/* Phone focus wrap (TQ-2135F0): the edge sentinels in clEl receive focus at the ends of the sheet's tab order
+   and hand it to the opposite first/last real focusable. Desktop NO-CLOSE keeps the sheet as a non-modal side column,
+   where clPlace leaves the sentinels at tabindex -1. */
+function clFocusables(el) {
+  const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  return [...el.querySelectorAll(sel)].filter(x => x.tabIndex >= 0 && !x.classList.contains("cl-edge") && !x.closest("[hidden], [inert]") && x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
 }
 /* NO-CLOSE (Tony Nov 30): the X is a phone control only. On desktop there is no close control in the DOM; the column stays. */
 function clXSync() {
@@ -963,6 +1004,7 @@ function clScrollTopAt(el) {                                                // t
 function clPlace() {                                                        // side by side: the notes column; phone: over the page
   if (!cl) return;
   clXSync();
+  cl.edges?.forEach(s => { s.tabIndex = cl.open && !bridge.sideMQ.matches ? 0 : -1; });
   const home = bridge.sideMQ.matches ? $("#work") : document.body;
   if (cl.el.parentElement !== home) home.append(cl.el);
   $("#work").classList.toggle("cl-on", cl.open && bridge.sideMQ.matches);
@@ -1179,6 +1221,7 @@ function clIdleSync() {
   const st = cl.el.querySelector(".cl-starters"), nt = cl.el.querySelector(".cl-note"), w = wish, perm = cl.open && (cl.perm || (V7() && !!w && w.idle)) && !!S;   // v7: a phone sheet on the idle wish (before the first try) is a home for the chip too
   const idle = perm && !!w && w.idle && w.code === S.code && !w.chat.length && !w.busy && !w.out && CHAT_TURNS - (w.spent || 0) > 0;
   st.hidden = !idle;
+  cl.el.classList.toggle("cl-idle", idle);
   /* the bank's own `starter` (served by /p and /b): ONE chip, "Free" tag, its first ask is not counted (serve.py starter_free). No starter, or a try already made: the three generic chips */
   const own = V7() && clPreTry() && typeof S?.prob?.starter === "string" && S.prob.starter.trim() ? S.prob.starter.trim() : "";
   const key = S ? `${S.code}|${own}` : "";
@@ -1328,13 +1371,13 @@ function clThreadPaint(w) {
   const th = cl.el.querySelector(".cl-thread");
   for (const t of w.chat) {
     if (t.role === "user") { const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = t.content; th.append(me); }
-    else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); th.append(box); }
+    else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); clCopyChip(re, () => t.content); th.append(box); }
   }
   const c = w._thCmp;
   if (c?.text && c.key && (!S || c.key === ckKey(w.code, S.tries.at(-1))) && !(w.cmp && w.cmp.key === c.key && w.cmp.el?.isConnected)) {   // the Compare that belongs to the current tries, as clCompare would draw it from the cache; skipped when clCompare already appended that same Compare before this deferred paint (phone T1), so it is never drawn twice
     const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
     const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
-    const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re);
+    const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re); clCopyChip(re, () => c.text);
     if (st) th.append(st); th.append(box);
     w.cmp = { key: c.key, el: box, st };
   }
