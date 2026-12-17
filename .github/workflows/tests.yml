@@ -337,7 +337,7 @@ jobs:
   blast-scour:   # BLAST-SCOUR gate (brain projects/calc/topics/blast-scour-gate-spec.md): token-scan + LLM scour of what a PR's diff can break; status store = .blast/pr-<N>.jsonl committed by the PR's Claude. pull_request only; skips (green) on dependabot and on a diff with no code
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 30   # measured Dec 11-17 (36 jobs): longest job 22.7 min, mean reviewer call 61 s, max 20 calls per job; per-call limit is SCOUR_RUNG_TIMEOUT_MS
     permissions: { pull-requests: read, contents: read }   # NEVER writes: the job cannot push to the PR branch
     env:
       GH_TOKEN: ${{ github.token }}
@@ -347,7 +347,9 @@ jobs:
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      SCOUR_HEAVY: "off"  # Tony Dec 10: ember only until Dec 11; delete this line to undo
+      SCOUR_RUNG_TIMEOUT_MS: "900000"   # Tony Dec 17: 15 min per reviewer call
+      SCOUR_EFFORT: "max"               # Tony Dec 17: effort max for deepseek flash
+      SCOUR_HEAVY: "off"                # Tony Dec 17: deepseek flash only (no GLM/Sonnet); keep off
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }   # the PR head itself (not the merge ref): .blast/ and the delta since the last scoured sha live there
