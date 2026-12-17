@@ -18,7 +18,7 @@
 import { traceparent } from "../pure_logic_modules/incident.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
 import { quack } from "../pure_logic_modules/quack.mjs";
-import { bodySwipe, clampPos, dimAt, progress, radiusAt, sheetLift, sheetPin, snapV1 } from "../pure_logic_modules/sheet.mjs";
+import { bodySwipe, clampPos, dimAt, firstStopTop, progress, radiusAt, sheetLift, sheetPin, snapV1 } from "../pure_logic_modules/sheet.mjs";
 import { speakable } from "../pure_logic_modules/speak.mjs";
 import { pipeHold, pipeTable, renumberSteps } from "../pure_logic_modules/steps.mjs";
 import { drawIn } from "./figures/drawin.js";
@@ -1190,13 +1190,24 @@ window.stemIdleTap = () => {
   if (b) { b.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" }); b.focus({ preventScroll: true }); }
 };
 /* K1 (Tony, Oct 13): on a phone the sheet docks under the question's first two lines. The page goes to its top (nothing sticky
-   sits over the question there), then the sheet's top sits two lines below the question text's first line (at most 45% down: the chat keeps room) */
+   sits over the question there), then the sheet's top sits two lines below the question text's first line (at most 45% down: the chat keeps room).
+   TQ-F499CA: on a long question (the block runs past that two-line dock) it also stays below the last fully visible MC tile
+   (bottom + 8px), capped by MINH (sheet.mjs firstStopTop); a short question whose block ends at/above the dock keeps today's dock.
+   No snapshot: clTop runs after its scrollTo top, in the dock's viewport coordinates, so every call (open, width change,
+   sideMQ) re-evaluates the same way; tiles stay in layout behind the sheet, so their rects still measure while covered. */
 function clTop() {
   if (bridge.sideMQ.matches) return;
   scrollTo({ top: 0, behavior: "instant" });
   const t = $("#blocks > :not(.ptitle)") || $("#problem"); if (!t) return;
   const lh = parseFloat(getComputedStyle(t).lineHeight) || 28;
-  cl.el.style.setProperty("--cl-top", Math.round(Math.min(Math.max(t.getBoundingClientRect().top + 2 * lh + 2, 48), innerHeight * 0.45)) + "px");
+  const tr = t.getBoundingClientRect();
+  const dock = Math.min(Math.max(tr.top + 2 * lh + 2, 48), innerHeight * 0.45);
+  let tileBottom = null;
+  if (tr.bottom > dock) for (const o of document.querySelectorAll("#q .choices .opt")) {   // app.js renderQuestion: .choices > .ch > button.opt; tiles only
+    const r = o.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= innerHeight) tileBottom = tileBottom == null ? r.bottom : Math.max(tileBottom, r.bottom);
+  }
+  cl.el.style.setProperty("--cl-top", firstStopTop(dock, tileBottom, innerHeight) + "px");
 }
 function clTab(tab, focus, openingPhone = false) {
   const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renumberSteps } from "../client/pure_logic_modules/steps.mjs";
-import { bodySwipe, radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1 } from "../client/pure_logic_modules/sheet.mjs";
+import { bodySwipe, radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1, firstStopTop } from "../client/pure_logic_modules/sheet.mjs";
 
 test("steps the model numbered '1.' each time still count 1, 2, 3", () => {
   const t = "1. The net force points toward the center — a = v^2/r\n$$F = ma$$\n1. Solve for the seat force — N - mg\n1. State the answer";
@@ -62,4 +62,16 @@ test("body swipe: a down swipe at full scrolls the body to 0 first, then lowers 
   assert.deepEqual(s, { pos: P - 100, scroll: 0, fullBody: false }, "up swipe from the dock below full only moves the sheet");
   s = bodySwipe(0, 0, -40, H);
   assert.deepEqual(s, { pos: 0, scroll: 40, fullBody: true }, "up swipe at full scrolls the body");
+});
+test("first stop stays below a visible MC tile, unchanged when none is below the dock, and never leaves the sheet under 40% of the viewport", () => {
+  assert.equal(firstStopTop(180, 400, 844), 408, "top moves below the last visible tile + 8px");
+  assert.equal(firstStopTop(180, 300, 844), 308, "even a tile bottom just below the dock lifts the stop");
+  assert.equal(firstStopTop(180, 160, 844), 180, "short question: tile above the dock leaves the dock unchanged");
+  assert.equal(firstStopTop(180, null, 844), 180, "no visible tiles: dock unchanged");
+  assert.equal(firstStopTop(180, 600, 844), 506, "MINH (round(844 * .40) = 338) caps the top at 506");
+  assert.equal(firstStopTop(200, 500, 800), 480, "h=800: MINH = 320, cap = 480");
+  const p = firstStopTop(180, 400, 844);
+  assert.equal(snapV1(p, p, 844, 0), p, "the lifted first stop is still snapV1's dock");
+  assert.equal(snapV1(p - 50, p, 844, -600), 0, "dragging up from it still snaps to full");
+  assert.equal(snapV1(Math.round(p * 0.75), p, 844, 0, true), p, "dragging back down from full lands on it");
 });

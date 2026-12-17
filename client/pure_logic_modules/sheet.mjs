@@ -42,3 +42,10 @@ export function snapV1(pos, peek, h, v = 0, fromFull = false) {
   if (fromFull && v > 400 && pos > peek) return h;
   return snap1(pos, peek, h, v);
 }
+/* TQ-F499CA: the phone first stop is the lower of the dock or last fully visible MC tile bottom + 8px,
+   but MINH = round(40% of the viewport) stays for the sheet. tileBottom = null when no tile was visible. */
+export const firstStopTop = (dock, tileBottom, h) => {
+  const minH = Math.round(h * 0.4);
+  if (tileBottom == null) return Math.round(dock);
+  return Math.round(Math.min(Math.max(dock, Math.ceil(tileBottom + 8)), h - minH));
+};
