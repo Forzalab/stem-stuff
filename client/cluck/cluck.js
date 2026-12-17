@@ -1527,14 +1527,24 @@ async function clSend(msg, o = {}) {                                      // o.s
     else if (r.top < c.top) sc.scrollTop += r.top - c.top;
   };
   scrollReply();
-  /* SLICE M: .sending hides the placeholder while the clone flies; the thinking row waits for flip()'s promise
-     (the Stages host answers null until then; the fetch below is NOT delayed). */
+  /* SLICE M: the thinking row paints hidden inside a holder during the flight so the pinned body already
+     reserves its height; landing promotes it to the reply box's direct .stg child (no early .stg in the box). */
   const form = cl.el.querySelector(".ask");
-  let landed = !o.from, stg;
+  let landed = !o.from, stg, stgHold = null, stgEl = null;
+  const stgHost = () => {
+    if (!box.isConnected) return null;
+    if (stgEl) return stgEl;
+    stgEl = document.createElement("div"); stgEl.className = "stg"; stgEl.setAttribute("aria-live", "off");
+    if (landed) re.before(stgEl);
+    else { stgHold = document.createElement("div"); stgHold.className = "stg-hold"; stgHold.style.visibility = "hidden"; stgHold.setAttribute("aria-hidden", "true"); stgHold.append(stgEl); re.before(stgHold); }
+    return stgEl;
+  };
   if (o.from) {
     form?.classList.add("sending");
     let flight; try { flight = window.stemAskGlass?.flip(o.from, me.lastChild); } catch (e) { flight = null; }
-    Promise.resolve(flight).catch(() => { /* the flight promise settles either way */ }).then(() => { landed = true; form?.classList.remove("sending"); stg?.paint(); });
+    Promise.resolve(flight).catch(() => { /* the flight promise settles either way */ }).then(() => {
+      landed = true; form?.classList.remove("sending"); if (stgHold) { const h = stgEl; stgHold.remove(); stgHold = null; if (h.innerHTML) re.before(h); else stgEl = null; } stg?.paint();
+    });
   }
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
@@ -1545,7 +1555,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const onHide = () => { leaving = true; savePartial(); };
   addEventListener("pagehide", onHide);
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
-  const sp = { buf: "" }; stg = Stages.make({ host: () => { if (!landed || !box.isConnected) return null; let h = box.querySelector(":scope > .stg"); if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); re.before(h); } return h; } });   // SLICE M: null host until the bubble has landed, so no .stg paints during the flight; the same thinking line as an /explain reply (stages.js), the free starter chip included
+  const sp = { buf: "" }; stg = Stages.make({ host: stgHost }); if (o.from) stgHost();   // SLICE M: hidden holder created at send; the row becomes a direct .stg child at landing
   let sErr = null;
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)
