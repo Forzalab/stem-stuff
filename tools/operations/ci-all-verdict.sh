@@ -57,7 +57,7 @@ esac
 # BLAST-SCOUR gate (tools/operations/blast-scour.mjs): success, or skipped (it only runs on a pull_request; it skips itself green on dependabot / no-code diffs). Unset = an old caller: ignored.
 case "${BLAST_SCOUR-success}" in
   success|skipped) ;;
-  *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: needs scour-ok-tony)" ;;
+  *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)" ;;
 esac
 
 if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit all accounted for)"; fi
