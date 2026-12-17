@@ -118,6 +118,8 @@ jobs:
         with: { node-version: "22", package-manager-cache: false }
       - name: playwright install (chromium)
         run: tools/operations/ci-install.sh
+      - name: Install Firefox and system dependencies for reload
+        run: tools/operations/ci-install.sh --browser firefox --with-deps
       - name: quiet lane
         shell: bash
         run: |
