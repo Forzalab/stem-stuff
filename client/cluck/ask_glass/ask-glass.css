@@ -113,9 +113,9 @@ html.ui-v7:not(.side) .cl.cl-flat .ask.ag > :is(.g-copy, .g-haze) { display: non
 html.ui-v7:not(.side) .cl.cl-flat .ask.ag:not(.ag-frost):not(.ag-solid) > .g-tint { background: color-mix(in srgb, rgb(255 245 232) 3.5%, color-mix(in srgb, rgb(34 27 21) 46%, var(--sheet, #17130f))); transition: none; }
 html.ui-v7:not(.side) .cl.cl-flat .ask.ag.locked:not(.ag-frost):not(.ag-solid) > .g-tint { background: color-mix(in srgb, rgb(255 245 232) 3.5%, color-mix(in srgb, rgb(30 24 19) 66%, var(--sheet, #17130f))); }
 html.ui-v7:not(.side) .cl.cl-flat .ask.ag.ag-solid > .g-tint { background: var(--ai-tint, #221c16); transition: none; }
-html.ui-v7:not(.side) #cluck.cl.cl-flat .ask.ag.ag-frost { -webkit-backdrop-filter: blur(16px) saturate(1.5) !important; backdrop-filter: blur(16px) saturate(1.5) !important; }
-html.ui-v7:not(.side) .cl.cl-flat .ask.ag.ag-frost > .g-tint { transition: none; }
-html.ui-v7:not(.side) .cl.cl-flat .ask.ag.ag-frost.locked > .g-tint { transition: none; }
+html.ui-v7:not(.side) #cluck.cl.cl-flat .ask.ag.ag-frost { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }   /* TQ-F3239E: no frost blur while the phone sheet moves; back at rest */
+html.ui-v7:not(.side) .cl.cl-flat .ask.ag.ag-frost > .g-tint { background: color-mix(in srgb, rgb(34 27 21) 42%, var(--sheet, #17130f)); transition: none; }
+html.ui-v7:not(.side) .cl.cl-flat .ask.ag.ag-frost.locked > .g-tint { background: color-mix(in srgb, rgb(30 24 19) 66%, var(--sheet, #17130f)); transition: none; }
 html.fx-dim.ui-v7:not(.side) .cl.cl-flat .ask.ag:not(.ag-frost):not(.ag-solid) > .g-tint { background: var(--ai-tint, #221c16); transition: none; }
 @media (prefers-reduced-transparency: reduce) { html.ui-v7:not(.side) .cl.cl-flat .ask.ag:not(.ag-frost):not(.ag-solid) > .g-tint { background: var(--ai-tint, #221c16); transition: none; } }
 html.fx-dim.ui-v7 .ask.ag > .g-copy { display: none; }

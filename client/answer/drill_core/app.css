@@ -1295,6 +1295,7 @@ html:not(.side) .cl-bar { padding-top: 30px; touch-action: none; cursor: grab; }
 html:not(.side) .cl.cl-live .cl-bar { z-index: 2; background: var(--sheet); }   /* opaque: the pinned body scrolls under the moving header edge */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
 html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
+html:not(.side) #cluck.cl-flat .cl-bd { -webkit-mask-image: none; mask-image: none; }   /* TQ-F3239E: no body mask repaint while the phone sheet moves; the fade returns at rest */
 html:not(.side) .cl.cl-live .cl-bd { display: flex; flex-direction: column; }   /* TQ-3DF127: the body is pinned by the same counter-transform as the ask bar; --cl-bt is a leading flex spacer (its rest scroll reservation), and ::before grows to take free space so a short reply sits at the bottom (content pinned to the screen bottom) */
 html:not(.side) .cl.cl-live .cl-bd > * { flex: none; }
 html:not(.side) .cl.cl-live .cl-bd::before { content: ""; flex: 1 0 var(--cl-bt, 0px); }
