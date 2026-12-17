@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renumberSteps } from "../client/pure_logic_modules/steps.mjs";
-import { radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1 } from "../client/pure_logic_modules/sheet.mjs";
+import { bodySwipe, radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1 } from "../client/pure_logic_modules/sheet.mjs";
 
 test("steps the model numbered '1.' each time still count 1, 2, 3", () => {
   const t = "1. The net force points toward the center — a = v^2/r\n$$F = ma$$\n1. Solve for the seat force — N - mg\n1. State the answer";
@@ -45,4 +45,21 @@ test("panel shape: full leaves a gap and keeps round corners; between dock and f
   assert.equal(radiusAt(P / 2, P, 30, 20), 25, "radius interpolates from full 20 to dock 30");
   assert.equal(radiusAt(P, P, 30, 20), 30, "dock radius stays 30");
   assert.equal(radiusAt(0, P, 30), 0, "the 3-arg default stays square at full");
+});
+test("body swipe: a down swipe at full scrolls the body to 0 first, then lowers the sheet in the same gesture; an up swipe from the dock rises then scrolls", () => {
+  const P = 240, H = 800;
+  let s = bodySwipe(0, 0, 200, H);
+  assert.deepEqual(s, { pos: 200, scroll: 0, fullBody: false }, "fresh down swipe from full at scrollTop 0 lowers the sheet at once");
+  s = bodySwipe(0, 60, 30, H);
+  assert.deepEqual(s, { pos: 0, scroll: 30, fullBody: true }, "body scrolled: the sheet stays at full while the body scrolls first");
+  s = bodySwipe(0, 60, 200, H);
+  assert.deepEqual(s, { pos: 140, scroll: 0, fullBody: false }, "same gesture: once the body hits 0 the remaining 140px lowers the sheet");
+  s = bodySwipe(0, 60, -20, H);
+  assert.deepEqual(s, { pos: 0, scroll: 80, fullBody: true }, "reversing upward scrolls the body back down past its start");
+  s = bodySwipe(P, 0, -P - 60, H);
+  assert.deepEqual(s, { pos: 0, scroll: 60, fullBody: true }, "up swipe from the dock rises to full then scrolls the body");
+  s = bodySwipe(P, 0, -100, H);
+  assert.deepEqual(s, { pos: P - 100, scroll: 0, fullBody: false }, "up swipe from the dock below full only moves the sheet");
+  s = bodySwipe(0, 0, -40, H);
+  assert.deepEqual(s, { pos: 0, scroll: 40, fullBody: true }, "up swipe at full scrolls the body");
 });

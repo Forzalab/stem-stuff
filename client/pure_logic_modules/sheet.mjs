@@ -17,6 +17,19 @@ export const sheetLift = (pos, peek, gap = 0) => sheetTop(pos, peek, gap) - gap;
 /* how far the pinned content (body + ask bar) counter-translates: equal to the lift up to the dock,
    so the content's net shift is 0 between full and dock and pos - peek below the dock. */
 export const sheetPin = (pos, peek, gap = 0) => Math.min(sheetLift(pos, peek, gap), Math.max(0, peek - gap));
+/* body-started two-phase swipe, both ways. start = sheet pos at touchstart (0 = full), scroll0 = body
+   scrollTop at touchstart, dy = finger travel from start (+ = down), h = viewport height. At full a down
+   swipe first scrolls the body back to 0 then lowers the sheet; an up swipe from the dock rises to full
+   then scrolls the body. fullBody = sheet at full and the body owns the gesture (release stays full). */
+export function bodySwipe(start, scroll0, dy, h) {
+  const raw = start + dy;
+  if (start === 0) {
+    if (raw <= scroll0) return { pos: 0, scroll: scroll0 - raw, fullBody: true };
+    return { pos: clampPos(raw - scroll0, h), scroll: 0, fullBody: false };
+  }
+  if (raw < 0) return { pos: 0, scroll: scroll0 - raw, fullBody: true };
+  return { pos: clampPos(raw, h), scroll: scroll0, fullBody: false };
+}
 /* release: v = px/s (+ = down). A fling (400 px/s+) goes one snap point its way; slower = the nearest. 64px down from the dock closes. */
 function snap1(pos, peek, h, v) {
   if (v < -400) return pos > peek ? peek : 0;
