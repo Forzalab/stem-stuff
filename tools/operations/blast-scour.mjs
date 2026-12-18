@@ -38,6 +38,8 @@
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -370,9 +372,50 @@ export function emptyReplyWhy(j) {
   return `finish_reason=${n(ch && ch.finish_reason)} prompt_tokens=${n(u.prompt_tokens)} completion_tokens=${n(u.completion_tokens)} reasoning_tokens=${n(reasoning)}`;
 }
 
+// Default LLM transport. Node's global fetch (undici) has its own 300 s headers/body timeout that ignores
+// the longer AbortSignal.timeout(SCOUR_RUNG_TIMEOUT_MS), so a slow reasoning call fails as "fetch failed"
+// at ~300 s. Use node:http(s) directly so the caller's signal is the only deadline (currently 1800 s in CI).
+// Returns the Response subset callOpenCode/callAnthropic use: { ok, status, statusText, text() }.
+export function nodeFetch(url, { method = "GET", headers = {}, body = null, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason || new Error("aborted")); return; }
+    const target = new URL(url), hdrs = { ...headers };
+    if (body != null && !Object.keys(hdrs).some(k => k.toLowerCase() === "content-length")) {
+      hdrs["Content-Length"] = Buffer.byteLength(Buffer.isBuffer(body) ? body : String(body));
+    }
+    let response = null, settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(signal?.aborted && signal.reason ? signal.reason : err);
+    };
+    const req = (target.protocol === "http:" ? http : https).request(target, { method, headers: hdrs, signal }, (res) => {
+      response = res;
+      const chunks = [];
+      res.on("data", (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+      res.on("error", fail);
+      res.on("aborted", () => fail(new Error("response aborted")));
+      res.on("end", () => {
+        if (settled) return;
+        settled = true;
+        const status = res.statusCode || 0;
+        const text = Buffer.concat(chunks).toString("utf8");
+        resolve({ ok: status >= 200 && status < 300, status, statusText: res.statusMessage || "", text: async () => text });
+      });
+    });
+    req.on("error", fail);
+    if (signal) signal.addEventListener("abort", () => {
+      const e = signal.reason || new Error("aborted");
+      req.destroy(e); response?.destroy(e);
+    }, { once: true });
+    if (body != null) req.write(body);
+    req.end();
+  });
+}
+
 // OpenAI-compatible chat completions. Never logs the key; error text is scrubbed.
 // A 4xx that names a lower max_tokens cap is retried ONCE at that cap (logged); any other failure throws as before.
-export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {} }) {
+export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = nodeFetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {} }) {
   const post = (mt) => fetchFn(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(opencode ? { "x-opencode-session": "blast-scour" } : {}) },
@@ -392,8 +435,8 @@ export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = fe
   return c;
 }
 
-// Claude Messages API (raw fetch: this script has no dependencies). effort medium; no sampling params (400 on this model).
-export async function callAnthropic(messages, { key, model = HEAVY_MODEL, fetchFn = fetch, timeoutMs = 300000 }) {
+// Claude Messages API (raw node:https: this script has no dependencies). effort medium; no sampling params (400 on this model).
+export async function callAnthropic(messages, { key, model = HEAVY_MODEL, fetchFn = nodeFetch, timeoutMs = 300000 }) {
   const res = await fetchFn(ANTHROPIC_URL, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
