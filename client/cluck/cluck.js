@@ -1198,7 +1198,7 @@ window.stemIdleTap = () => {
 function clTop() {
   if (bridge.sideMQ.matches) return;
   scrollTo({ top: 0, behavior: "instant" });
-  const t = $("#blocks > :not(.ptitle)") || $("#problem"); if (!t) return;
+  const t = $("#blocks > .qtext") || $("#blocks > :not(.ptitle)") || $("#problem"); if (!t) return;
   const lh = parseFloat(getComputedStyle(t).lineHeight) || 28;
   const tr = t.getBoundingClientRect();
   const dock = Math.min(Math.max(tr.top + 2 * lh + 2, 48), innerHeight * 0.45);
