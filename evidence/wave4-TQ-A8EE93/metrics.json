@@ -1,0 +1,247 @@
+{
+  "row": "TQ-A8EE93",
+  "before": {
+    "row": "TQ-A8EE93",
+    "label": "before",
+    "root": "/home/ow-r2/.tmp/wt-wave4-main",
+    "sha": "2451fc5128a1eb1a5db9a8dc6954c88915cd768b",
+    "ts": "2026-12-18T07:17:40.587Z",
+    "bank": "BANK_P4X temp copy (brain phys2a-exam4-bank) deleted at exit; not committed",
+    "shots": [
+      {
+        "width": 390,
+        "height": 844,
+        "png": "/home/ow-r2/.tmp/ev-A8EE93/evidence/wave4-TQ-A8EE93/tq-a8ee93-390x844-step2-before-2451fc51.png",
+        "measurement": {
+          "url": "http://localhost:8945/?ui=v7#P4X_H29",
+          "uiV7": true,
+          "pbTile": true,
+          "pcode": "P4X_H29",
+          "step": "ratio",
+          "ratioChips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 32,
+              "h": 44
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44
+            }
+          ],
+          "chips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 32,
+              "h": 44,
+              "x": 68,
+              "y": 827.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44,
+              "x": 108,
+              "y": 827.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            }
+          ]
+        },
+        "four": {
+          "v": "a",
+          "text": "444",
+          "w": 32,
+          "h": 44
+        }
+      },
+      {
+        "width": 768,
+        "height": 1024,
+        "png": "/home/ow-r2/.tmp/ev-A8EE93/evidence/wave4-TQ-A8EE93/tq-a8ee93-768x1024-step2-before-2451fc51.png",
+        "measurement": {
+          "url": "http://localhost:8945/?ui=v7#P4X_H29",
+          "uiV7": true,
+          "pbTile": true,
+          "pcode": "P4X_H29",
+          "step": "ratio",
+          "ratioChips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 32,
+              "h": 44
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44
+            }
+          ],
+          "chips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 32,
+              "h": 44,
+              "x": 133.4,
+              "y": 917.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44,
+              "x": 173.4,
+              "y": 917.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            }
+          ]
+        },
+        "four": {
+          "v": "a",
+          "text": "444",
+          "w": 32,
+          "h": 44
+        }
+      }
+    ]
+  },
+  "after": {
+    "row": "TQ-A8EE93",
+    "label": "after",
+    "root": "/home/ow-r2/.tmp/rm-A8EE93",
+    "sha": "c822569ba058ae78a4c5918c4485c630bab13457",
+    "ts": "2026-12-18T07:17:40.502Z",
+    "bank": "BANK_P4X temp copy (brain phys2a-exam4-bank) deleted at exit; not committed",
+    "shots": [
+      {
+        "width": 390,
+        "height": 844,
+        "png": "/home/ow-r2/.tmp/ev-A8EE93/evidence/wave4-TQ-A8EE93/tq-a8ee93-390x844-step2-after-c822569b.png",
+        "measurement": {
+          "url": "http://localhost:8946/?ui=v7#P4X_H29",
+          "uiV7": true,
+          "pbTile": true,
+          "pcode": "P4X_H29",
+          "step": "ratio",
+          "ratioChips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 44,
+              "h": 44
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44
+            }
+          ],
+          "chips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 44,
+              "h": 44,
+              "x": 68,
+              "y": 827.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44,
+              "x": 120,
+              "y": 827.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            }
+          ]
+        },
+        "four": {
+          "v": "a",
+          "text": "444",
+          "w": 44,
+          "h": 44
+        }
+      },
+      {
+        "width": 768,
+        "height": 1024,
+        "png": "/home/ow-r2/.tmp/ev-A8EE93/evidence/wave4-TQ-A8EE93/tq-a8ee93-768x1024-step2-after-c822569b.png",
+        "measurement": {
+          "url": "http://localhost:8946/?ui=v7#P4X_H29",
+          "uiV7": true,
+          "pbTile": true,
+          "pcode": "P4X_H29",
+          "step": "ratio",
+          "ratioChips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 44,
+              "h": 44
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44
+            }
+          ],
+          "chips": [
+            {
+              "v": "a",
+              "text": "444",
+              "w": 44,
+              "h": 44,
+              "x": 133.4,
+              "y": 917.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            },
+            {
+              "v": "b",
+              "text": "1/41/41/4",
+              "w": 48,
+              "h": 44,
+              "x": 185.4,
+              "y": 917.1,
+              "fs": "16px",
+              "padL": "12px",
+              "padR": "12px"
+            }
+          ]
+        },
+        "four": {
+          "v": "a",
+          "text": "444",
+          "w": 44,
+          "h": 44
+        }
+      }
+    ]
+  }
+}
