@@ -34,7 +34,7 @@
 /* a chip: a real button, 44px tall; a tried-wrong one keeps its text and gains ✗ (never hue alone) */
 .rp-chip, .rp-check, .rp-skip, .rp-next { box-sizing: border-box; min-height: 44px; margin: 0; padding: var(--s1) var(--s3); border: var(--bw) solid var(--line);
   border-radius: 8px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.rp-chip { border-color: var(--help); background: color-mix(in srgb, var(--help) 10%, var(--help-sheet)); color: var(--help-on); }   /* welcome.css section.wl .rp-chip */
+.rp-chip { min-width: 44px; border-color: var(--help); background: color-mix(in srgb, var(--help) 10%, var(--help-sheet)); color: var(--help-on); }   /* welcome.css section.wl .rp-chip; A-8/TQ-A8EE93: a one-digit answer chip is at least 44px wide */
 .rp-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--help) 20%, var(--help-sheet)); }
 .rp .rp-line em { font-style: italic; }   /* Cluck's leading *action* ("*waddles over*"): app.css .md em sets font-style normal (emphasis = weight); an action aside stays italic */
 .rp-chip:disabled { color: var(--muted); cursor: default; }
