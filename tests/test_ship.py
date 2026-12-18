@@ -36,7 +36,7 @@ def put(base, rel, text):
 
 
 FIG_CODE = "CALC1_A9R"                                                   # a num item whose body[1] is a graph block
-FIG_ASSETS = ("client/cluck/figures/graph.js", "client/answer/drill_core/app.css", "client/vendor/math.min.js")              # + vendor/katex/: what fig_png.mjs's page loads
+FIG_ASSETS = ("client/cluck/figures/figcheck.js", "client/cluck/figures/graph.js", "client/answer/drill_core/app.css", "client/vendor/math.min.js")              # + vendor/katex/: what fig_png.mjs's page loads
 
 
 @functools.lru_cache(None)

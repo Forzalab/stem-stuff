@@ -64,6 +64,9 @@ try {   // the launch too: a failed one must not leave .render.html in banks/fig
   const page = await browser.newPage({ viewport: { width: W, height: 800 }, deviceScaleFactor: 1 });
   await page.goto(pathToFileURL(tmp).href);
   await page.evaluate(() => document.fonts.ready);
+  if (!(await page.evaluate(() => typeof globalThis.FigCheck === "object" && typeof globalThis.FigCheck.autoHues === "function"))) {
+    throw new Error("fig_png: window.FigCheck is not set before graph.js render");
+  }
   for (const { name, block } of all) {
     const draw = w => page.evaluate(([b, w]) => { const f = document.getElementById("f"); f.style.width = w + "px"; f.innerHTML = ""; Graph.render(f, b); return f.getBoundingClientRect().height; }, [block, w]);
     let h = await draw(W);
