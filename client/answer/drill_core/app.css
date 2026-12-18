@@ -1441,16 +1441,6 @@ html.side .cl-ft .ask { --ask-r: 10px; border-radius: 0; border-bottom-left-radi
 .cl-room { flex: none; }
 .cl-peek .wfig { display: none; }                          /* the peek is the start of the text only */
 .wtext.wreply { cursor: auto; }
-/* a finished reply's Copy action: the codeblock .cb-copy icon button (44px hit area, i-copy -> i-ok, .done green)
-   under Cluck's own class so shell.js's delegated .cb-copy handler never catches it; same in both looks */
-.cl-copyrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.cl-copy { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.cl-copy .ico { width: 20px; height: 20px; }
-.cl-copy:hover { background: var(--ai-tint, var(--raised)); color: var(--ink); }
-.cl-copy.done { color: var(--correct); }
-.cl-copy:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-.cl-copied { color: var(--correct); font-size: var(--t-xs); font-weight: var(--w-em); line-height: 1.2; }
-.cl-copied:empty { display: none; }
 .wtext > * { max-width: 58ch; }                                           /* ~65 characters a line, at 1920 too */
 .wtext .tbl { font-family: var(--mono); white-space: pre; font-size: var(--t-xs); }
 .wtext .wtbl { overflow-x: auto; overflow-y: hidden; margin: 0 0 var(--s3); }   /* a GFM pipe table in a reply: the .vw-tb look (views.css); y hidden, the cell padding keeps KaTeX ink inside */
