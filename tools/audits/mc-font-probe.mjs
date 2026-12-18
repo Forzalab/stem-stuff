@@ -1,7 +1,7 @@
-// MC-FONT-PROBE (Tony Dec 5; LETTER-STEP-1 V2 Dec 6): the MC tile words sit at the question body's type step, and the A/B/C letter one Major Third step below them (step -1, 12.8/16 at 390; rem-scaled by ZOOM-C at 1280).
+// MC-FONT-PROBE (Tony Dec 5; LETTER-STEP-1 V2 Dec 6): the MC tile words sit at the question body's type step, the A/B/C letter one Major Third step below them (step -1, 12.8/16 at 390; rem-scaled by ZOOM-C at 1280), and unshrunk tile KaTeX one Major Third step above the words = 1.25x the body em (TQ-83AE6C, Tony Dec 10 11:08 kept the 20px tile math; --mz-shrunk / data-x tiles are skipped).
 //   node tools/audits/mc-font-probe.mjs [port]            probe BANK_PSY4 (text MC) + BANK_P4X (physics KaTeX MC) at 390x844 and 1280x800
 //   SHOTS=1 node tools/audits/mc-font-probe.mjs [port]    also save ./shots/V0..V4-{psy4,p4x}.png for the four look variants
-// Exits 1 when a tile's words font-size / line-height differ from the question body's, or a tile letter's size / line-height differs from Major Third step -1 (0.8rem / 1rem).
+// Exits 1 when a tile's words font-size / line-height differ from the question body's, a tile letter's size / line-height differs from Major Third step -1 (0.8rem / 1rem), or an unshrunk non-data-x tile's KaTeX size differs from 1.25x the body KaTeX size by > 0.05px.
 // BANK_P4X is a local fixture: cp tmp-BANK_P4X.json server/data/banks/BANK_P4X.json before running; never commit it.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
@@ -16,8 +16,8 @@ try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_m
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const PORT = +(process.argv[2] || 8951), BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = process.env.SHOTS === "1", SHOTDIR = join(ROOT, "shots");
-const PSY = ["PSY4_ADJ", "PSY4_ASC", "PSY4_ASB"], P4X = ["P4X_TBK", "P4X_KXT", "P4X_9SG"];
-const LABEL = { PSY4_ADJ: "text · realistic group conflict theory", PSY4_ASC: "text · the contact hypothesis", PSY4_ASB: "text · basking in reflected glory",
+const PSY = ["PSY4_AA2", "PSY4_TAA", "PSY4_AA3"], P4X = ["P4X_TBK", "P4X_KXT", "P4X_9SG"];
+const LABEL = { PSY4_AA2: "text · beliefs about groups", PSY4_TAA: "text · a neighbor's claim", PSY4_AA3: "text · the empty apartment",
   P4X_TBK: "math · entropy numbers", P4X_KXT: "math · fraction formula", P4X_9SG: "math · train frequency" };
 
 /* the four candidate looks, injected only (nothing here is committed CSS). Every size is an app Major Third step:
@@ -92,7 +92,7 @@ for (const [w, h] of [[390, 844], [1280, 800]]) for (const [bank, codes] of [["P
     for (const t of m.tiles) {
       const dFs = t.words && m.body && t.words.size !== m.body.size, dLh = t.words && m.body && t.words.lh !== m.body.lh;
       const dLt = !t.letter || Math.abs(parseFloat(t.letter.size) - m.step.size) > .05, dLtLh = !t.letter || Math.abs(parseFloat(t.letter.lh) - m.step.lh) > .05;
-      const dK = t.katex && !t.katex.x && (parseFloat(t.katex.mz) > .999) && m.bodyK && t.katex.size !== m.bodyK.size;
+      const dK = t.katex && !t.katex.x && (parseFloat(t.katex.mz) > .999) && m.bodyK && Math.abs(parseFloat(t.katex.size) - 1.25 * parseFloat(m.bodyK.size)) > .05;
       console.log(`  ${t.l}: words ${fmt(t.words)} letter ${t.letter ? fmt(t.letter) : "-"}${t.katex ? ` katex ${t.katex.size}${t.katex.mz !== "1" ? ` (mz ${t.katex.mz})` : ""}` : ""}${dFs ? " <<SIZE" : ""}${dLh ? " <<LH" : ""}${dLt ? " <<LETTER" : ""}${dLtLh ? " <<LETTER-LH" : ""}${dK ? " <<KATEX" : ""}`);
       if (dFs || dLh || dLt || dLtLh || dK) { bad++; rows.push(`${tag} ${t.l}: words ${fmt(t.words)} body ${fmt(m.body)} letter ${t.letter ? t.letter.size : "-"} step ${m.step.size.toFixed(1)} katex ${t.katex ? t.katex.size : "-"}${dFs ? " SIZE" : ""}${dLh ? " LH" : ""}${dLt ? " LETTER" : ""}${dLtLh ? " LETTER-LH" : ""}${dK ? " KATEX" : ""}`); }
     }
@@ -117,4 +117,4 @@ if (SHOTS) {
 
 await browser.close(); srv.kill();
 if (bad) { console.log(`\nMC-FONT: RED — ${bad} tile mismatch(es)`); console.log(rows.join("\n")); process.exit(1); }
-console.log("\nMC-FONT: GREEN — every tile word on the question body step, every letter at Major Third step -1, every tile KaTeX at the body em");
+console.log("\nMC-FONT: GREEN — every tile word on the question body step, every letter at Major Third step -1, every unshrunk tile KaTeX at 1.25x the body em");
