@@ -1,0 +1,216 @@
+{
+  "tag": "after",
+  "repo": "/home/ow-r1/.tmp/pr879-after",
+  "1_desktop_1280_middrag": {
+    "before": {
+      "drag": false,
+      "topBf": "none",
+      "askBf": "none",
+      "topBeforeBf": "blur(16px) saturate(1.4)",
+      "qfBf": "url(\"#qg-lens\")",
+      "opacity": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "visibility": [
+        "visible",
+        "visible",
+        "visible",
+        "visible"
+      ],
+      "shadow": [
+        "rgba(1, 2, 9, 0.6) 0px 1px 2px 0px, rgba(1, 2, 9, 0.55) 0px 6px 16px -4px, rgba(0, 0, 0, 0.4) 0px 18px 24px -8px",
+        "rgba(0, 0, 0, 0.55) 0px 10px 24px -6px, rgba(0, 0, 0, 0.35) 0px 2px 4px 0px",
+        "rgba(0, 0, 0, 0.45) 0px 10px 28px 0px"
+      ]
+    },
+    "mid": {
+      "drag": true,
+      "topBf": "none",
+      "askBf": "none",
+      "topBeforeBf": "blur(16px) saturate(1.4)",
+      "qfBf": "url(\"#qg-lens\")",
+      "opacity": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "visibility": [
+        "hidden",
+        "hidden",
+        "hidden",
+        "hidden"
+      ],
+      "shadow": [
+        "none",
+        "none",
+        "none"
+      ]
+    },
+    "screenshot": "after-1-desktop-1280-middrag.png",
+    "afterRelease": {
+      "drag": false,
+      "topBf": "none",
+      "askBf": "none",
+      "topBeforeBf": "blur(16px) saturate(1.4)",
+      "qfBf": "url(\"#qg-lens\")",
+      "opacity": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "visibility": [
+        "visible",
+        "visible",
+        "visible",
+        "visible"
+      ],
+      "shadow": [
+        "rgba(1, 2, 9, 0.6) 0px 1px 2px 0px, rgba(1, 2, 9, 0.55) 0px 6px 16px -4px, rgba(0, 0, 0, 0.4) 0px 18px 24px -8px",
+        "rgba(0, 0, 0, 0.55) 0px 10px 24px -6px, rgba(0, 0, 0, 0.35) 0px 2px 4px 0px",
+        "rgba(0, 0, 0, 0.45) 0px 10px 28px 0px"
+      ]
+    }
+  },
+  "2_duck_toast_390": {
+    "row": true,
+    "text": "Ready when you are",
+    "filter": "none",
+    "outline": "0px none rgb(243, 247, 252)",
+    "box": [
+      57.19999694824219,
+      57.20001220703125
+    ],
+    "rect": [
+      16,
+      420,
+      358,
+      72
+    ],
+    "src": "client/rewards/icons/duck8-start.webp",
+    "screenshot": "after-2-duck-toast-390.png"
+  },
+  "3_copy_reply_390": {
+    "countAll": 2,
+    "countReal": 1,
+    "countClone": 1,
+    "label": "Copy reply",
+    "title": "Copy reply",
+    "realBox": [
+      44,
+      44
+    ],
+    "realDisplay": "grid",
+    "realVisible": true,
+    "cloneBox": [
+      0,
+      0
+    ],
+    "cloneTab": "-1",
+    "cloneInert": true,
+    "wtextText": "QUACK~ (•ω•)9\nPOOF! A short canned reply.\n1\nOn the ramp, gravitational potential energy becomes kinetic energy.\nTick: a. Egg-cellent.",
+    "afterClick": {
+      "copied": "Copied",
+      "done": true,
+      "href": "#i-ok"
+    },
+    "screenshot": "after-3-copy-reply-390.png"
+  },
+  "4_idle_sheet_360x740": {
+    "idleClass": true,
+    "sheetTop": 246,
+    "moreDisplay": "none",
+    "moreVisibility": "visible",
+    "moreOpacity": "1",
+    "moreBox": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "moreRects": 0,
+    "chipCount": 2,
+    "visibleChipCount": 2,
+    "chips": [
+      {
+        "text": "FreeWhy does the normal force do no work on the block as it slides down the frictionless ramp even though the ramp pushes on it the whole time, and how do I know the energy lost to friction on the rough patch equals the work done by friction rather than something else? Please walk me through the energy accounting step by step.",
+        "x": 20,
+        "y": 400,
+        "w": 320,
+        "h": 260,
+        "bottom": 660,
+        "visible": true
+      },
+      {
+        "text": "FreeWhy does the normal force do no work on the block as it slides down the frictionless ramp even though the ramp pushes on it the whole time, and how do I know the energy lost to friction on the rough patch equals the work done by friction rather than something else? Please walk me through the energy accounting step by step.",
+        "x": 20,
+        "y": 400,
+        "w": 320,
+        "h": 260,
+        "bottom": 660,
+        "visible": true
+      }
+    ],
+    "disc": null,
+    "overlaps": [],
+    "chipMaxBottom": 660,
+    "askTop": 684,
+    "bdBelow": true,
+    "fb": "0px",
+    "bdTop": 332,
+    "bdBottom": 740,
+    "bdScrollH": 439,
+    "bdClientH": 408,
+    "screenshot": "after-4-idle-sheet-360x740.png"
+  },
+  "5_long_hint_390": {
+    "cardW": 358,
+    "fbW": 358,
+    "cardLeft": 16,
+    "cardRight": 374,
+    "pageScrollWidth": 390,
+    "viewportW": 390,
+    "pageHScroll": false,
+    "katexDisplayW": 286,
+    "katexDisplayScrollW": 628,
+    "katexDisplayClientW": 286,
+    "katexDisplayOverflowX": "auto",
+    "mdScrollW": 286,
+    "mdClientW": 286,
+    "mdOverflowX": "visible",
+    "cardOverflow": "visible",
+    "cardMinWidth": "0px",
+    "cardMaxWidth": "100%",
+    "ui7": true,
+    "side": false,
+    "cluckOpen": false,
+    "screenshot": "after-5-long-hint-390.png"
+  },
+  "5_long_hint_1280": {
+    "cardW": 597.9,
+    "fbW": 597.9,
+    "cardLeft": 125.4,
+    "cardRight": 723.3,
+    "pageScrollWidth": 1280,
+    "viewportW": 1280,
+    "pageHScroll": false,
+    "katexDisplayW": 524.2,
+    "katexDisplayScrollW": 655,
+    "katexDisplayClientW": 524,
+    "katexDisplayOverflowX": "auto",
+    "mdScrollW": 524,
+    "mdClientW": 524,
+    "mdOverflowX": "visible",
+    "cardOverflow": "visible",
+    "cardMinWidth": "0px",
+    "cardMaxWidth": "100%",
+    "ui7": true,
+    "side": true,
+    "cluckOpen": true,
+    "screenshot": "after-5-long-hint-1280.png"
+  }
+}

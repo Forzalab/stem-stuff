@@ -1,0 +1,220 @@
+{
+  "tag": "before",
+  "repo": "/home/ow-r1/.tmp/pr879-before",
+  "1_desktop_1280_middrag": {
+    "before": {
+      "drag": false,
+      "topBf": "blur(16px) saturate(1.4)",
+      "askBf": "none",
+      "topBeforeBf": "none",
+      "qfBf": "url(\"#qg-lens\")",
+      "opacity": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "visibility": [
+        "visible",
+        "visible",
+        "visible",
+        "visible"
+      ],
+      "shadow": [
+        "rgba(1, 2, 9, 0.6) 0px 1px 2px 0px, rgba(1, 2, 9, 0.55) 0px 6px 16px -4px, rgba(0, 0, 0, 0.4) 0px 18px 24px -8px",
+        "rgba(0, 0, 0, 0.55) 0px 10px 24px -6px, rgba(0, 0, 0, 0.35) 0px 2px 4px 0px",
+        "rgba(0, 0, 0, 0.45) 0px 10px 28px 0px"
+      ]
+    },
+    "mid": {
+      "drag": true,
+      "topBf": "blur(16px) saturate(1.4)",
+      "askBf": "none",
+      "topBeforeBf": "none",
+      "qfBf": "url(\"#qg-lens\")",
+      "opacity": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "visibility": [
+        "visible",
+        "visible",
+        "visible",
+        "visible"
+      ],
+      "shadow": [
+        "rgba(1, 2, 9, 0.6) 0px 1px 2px 0px, rgba(1, 2, 9, 0.55) 0px 6px 16px -4px, rgba(0, 0, 0, 0.4) 0px 18px 24px -8px",
+        "rgba(0, 0, 0, 0.55) 0px 10px 24px -6px, rgba(0, 0, 0, 0.35) 0px 2px 4px 0px",
+        "rgba(0, 0, 0, 0.45) 0px 10px 28px 0px"
+      ]
+    },
+    "screenshot": "before-1-desktop-1280-middrag.png",
+    "afterRelease": {
+      "drag": false,
+      "topBf": "blur(16px) saturate(1.4)",
+      "askBf": "none",
+      "topBeforeBf": "none",
+      "qfBf": "url(\"#qg-lens\")",
+      "opacity": [
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "visibility": [
+        "visible",
+        "visible",
+        "visible",
+        "visible"
+      ],
+      "shadow": [
+        "rgba(1, 2, 9, 0.6) 0px 1px 2px 0px, rgba(1, 2, 9, 0.55) 0px 6px 16px -4px, rgba(0, 0, 0, 0.4) 0px 18px 24px -8px",
+        "rgba(0, 0, 0, 0.55) 0px 10px 24px -6px, rgba(0, 0, 0, 0.35) 0px 2px 4px 0px",
+        "rgba(0, 0, 0, 0.45) 0px 10px 28px 0px"
+      ]
+    }
+  },
+  "2_duck_toast_390": {
+    "row": true,
+    "text": "Ready when you are",
+    "filter": "drop-shadow(rgb(176, 90, 0) 0.5px 0px 0px) drop-shadow(rgb(176, 90, 0) -0.5px 0px 0px) drop-shadow(rgb(176, 90, 0) 0px 0.5px 0px) drop-shadow(rgb(176, 90, 0) 0px -0.5px 0px)",
+    "outline": "3px none rgb(243, 247, 252)",
+    "box": [
+      57.19999694824219,
+      57.20001220703125
+    ],
+    "rect": [
+      16,
+      420,
+      358,
+      72
+    ],
+    "src": "client/rewards/icons/duck8-start.webp",
+    "screenshot": "before-2-duck-toast-390.png"
+  },
+  "3_copy_reply_390": {
+    "countAll": 0,
+    "countReal": 0,
+    "countClone": 0,
+    "realBox": null,
+    "realDisplay": null,
+    "realVisible": false,
+    "cloneBox": null,
+    "cloneInert": true,
+    "wtextText": "QUACK~ (•ω•)9\nPOOF! A short canned reply.\n1\nOn the ramp, gravitational potential energy becomes kinetic energy.\nTick: a. Egg-cellent.",
+    "screenshot": "before-3-copy-reply-390.png"
+  },
+  "4_idle_sheet_360x740": {
+    "idleClass": false,
+    "sheetTop": 246,
+    "moreDisplay": "grid",
+    "moreVisibility": "visible",
+    "moreOpacity": "1",
+    "moreBox": [
+      44,
+      44,
+      158,
+      636
+    ],
+    "moreRects": 1,
+    "chipCount": 2,
+    "visibleChipCount": 2,
+    "chips": [
+      {
+        "text": "FreeWhy does the normal force do no work on the block as it slides down the frictionless ramp even though the ramp pushes on it the whole time, and how do I know the energy lost to friction on the rough patch equals the work done by friction rather than something else? Please walk me through the energy accounting step by step.",
+        "x": 20,
+        "y": 400,
+        "w": 320,
+        "h": 260,
+        "bottom": 660,
+        "visible": true
+      },
+      {
+        "text": "FreeWhy does the normal force do no work on the block as it slides down the frictionless ramp even though the ramp pushes on it the whole time, and how do I know the energy lost to friction on the rough patch equals the work done by friction rather than something else? Please walk me through the energy accounting step by step.",
+        "x": 20,
+        "y": 400,
+        "w": 320,
+        "h": 260,
+        "bottom": 660,
+        "visible": true
+      }
+    ],
+    "disc": {
+      "left": 166,
+      "right": 194,
+      "top": 644,
+      "bottom": 672
+    },
+    "overlaps": [
+      {
+        "text": "FreeWhy does the normal force do no work on the block as it slides down the frictionless ramp even though the ramp pushes on it the whole time, and how do I know the energy lost to friction on the rough patch equals the work done by friction rather than something else? Please walk me through the energy accounting step by step.",
+        "w": 28,
+        "h": 16,
+        "area": 448
+      },
+      {
+        "text": "FreeWhy does the normal force do no work on the block as it slides down the frictionless ramp even though the ramp pushes on it the whole time, and how do I know the energy lost to friction on the rough patch equals the work done by friction rather than something else? Please walk me through the energy accounting step by step.",
+        "w": 28,
+        "h": 16,
+        "area": 448
+      }
+    ],
+    "chipMaxBottom": 660,
+    "askTop": 684,
+    "bdBelow": true,
+    "fb": "120px",
+    "bdTop": 332,
+    "bdBottom": 740,
+    "bdScrollH": 439,
+    "bdClientH": 408,
+    "screenshot": "before-4-idle-sheet-360x740.png"
+  },
+  "5_long_hint_390": {
+    "cardW": 698.2,
+    "fbW": 358,
+    "cardLeft": 16,
+    "cardRight": 714.2,
+    "pageScrollWidth": 714,
+    "viewportW": 714,
+    "pageHScroll": false,
+    "katexDisplayW": 626.2,
+    "katexDisplayScrollW": 628,
+    "katexDisplayClientW": 626,
+    "katexDisplayOverflowX": "auto",
+    "mdScrollW": 626,
+    "mdClientW": 626,
+    "mdOverflowX": "visible",
+    "cardOverflow": "visible",
+    "cardMinWidth": "auto",
+    "cardMaxWidth": "none",
+    "ui7": true,
+    "side": false,
+    "cluckOpen": false,
+    "screenshot": "before-5-long-hint-390.png"
+  },
+  "5_long_hint_1280": {
+    "cardW": 726.4,
+    "fbW": 597.9,
+    "cardLeft": 125.4,
+    "cardRight": 851.8,
+    "pageScrollWidth": 1280,
+    "viewportW": 1280,
+    "pageHScroll": false,
+    "katexDisplayW": 652.7,
+    "katexDisplayScrollW": 655,
+    "katexDisplayClientW": 653,
+    "katexDisplayOverflowX": "auto",
+    "mdScrollW": 653,
+    "mdClientW": 653,
+    "mdOverflowX": "visible",
+    "cardOverflow": "visible",
+    "cardMinWidth": "auto",
+    "cardMaxWidth": "none",
+    "ui7": true,
+    "side": true,
+    "cluckOpen": true,
+    "screenshot": "before-5-long-hint-1280.png"
+  }
+}
