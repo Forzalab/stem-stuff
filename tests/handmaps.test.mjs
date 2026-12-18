@@ -83,3 +83,26 @@ test("--report prints a median and the ALL files", () => {
   assert.match(out, /^report: 2 files, median [0-9.]+ units\/file$/m);
   assert.match(out, /^all \(\d+\): .*index\.html/m);
 });
+
+test("pinned-look CSS maps to the smokes shards (smokes@1 pin; inputbox-static is smokes@2, keyf-glass smoke is smokes@3)", () => {
+  // E-CI-14: parked pin said "smokes@1 (the inputbox-static shard)", but tests/smokes.pw.mjs:11 PIN puts
+  // inputbox-static in smokes@2 (SMOKES_SHARD=2/4) and keyf-glass.smoke.mjs in smokes@3; explicit hand.tsv
+  // rows keep the smokes@1 pin and add the actual current shard so a pinned-look regression runs.
+  // Stems, not literal file names: a literal name here would let gen-auto edge (a) add the file to the map under test.
+  const pinned = [
+    ["client", "answer", "answer_strip", "strip"].join("/") + ".css",
+    ["client", "answer", "answer_strip", "verdict-v7"].join("/") + ".css",
+    ["client", "answer", "keyf_glass", "keyf-glass"].join("/") + ".css",
+  ];
+  for (const f of pinned) {
+    const out = affected(f);
+    assert.match(out, /^smokes@1$/m, `${f} must select smokes@1`);
+    assert.doesNotMatch(out, /^unmapped:/m, `${f} must be mapped in hand.tsv`);
+  }
+  assert.match(affected(pinned[0]), /^smokes@2$/m, "strip.css also selects the current inputbox-static shard (smokes@2)");
+  assert.match(affected(pinned[1]), /^smokes@2$/m, "verdict-v7.css also selects the current inputbox-static shard (smokes@2)");
+  assert.match(affected(pinned[2]), /^smokes@3$/m, "keyf-glass.css selects its own smoke shard (smokes@3)");
+  // must-not-catch: an unrelated mapped CSS must not pull the inputbox smoke in.
+  const unrelated = ["client", "answer", "navigation", "nav"].join("/") + ".css";
+  assert.doesNotMatch(affected(unrelated), /^smokes@1$/m, `${unrelated} must not select smokes@1`);
+});
