@@ -180,7 +180,6 @@ try {
     {
       const [c, p] = await fresh(browser, "on", 1280, 800);
       await p.evaluate(() => document.documentElement.style.setProperty("--r", "0.42"));
-      await p.waitForTimeout(100);
       const m = await geo2(p);
       assert.ok(Math.abs(m.list.x - m.problem.x) <= 0.5, `--r 0.42: list.x ${m.list.x} vs problem.x ${m.problem.x}`);
       assert.ok(Math.abs(m.nav.r - m.work.r) <= 0.5, `--r 0.42: nav.r ${m.nav.r} vs work.r ${m.work.r}`);
