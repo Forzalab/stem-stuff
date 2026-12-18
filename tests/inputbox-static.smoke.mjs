@@ -319,7 +319,7 @@ const headAt = (page, t) => page.evaluate(t => {
     else { x = s - 1.5 * w - 2 * h - w / 2; y = -h / 2; }
     const r = Math.atan2(x, -y) * 180 / Math.PI; return r < 0 ? r + 360 : r; };
   const pos = a => { a = ((a % 360) + 360) % 360; let lo = 0, hi = P; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (ang(m) < a) lo = m; else hi = m; } return lo; };
-  const an = C.getAnimations()[0]; if (t != null) { an.pause(); an.currentTime = t; }
+  const an = C.getAnimations()[0]; if (!an) return null; if (t != null) { an.pause(); an.currentTime = t; }
   const cs = getComputedStyle(C).transform, m = new DOMMatrix(cs === "none" ? "matrix(1,0,0,1,0,0)" : cs);
   let r = Math.atan2(m.b, m.a) * 180 / Math.PI; if (r < 0) r += 360;
   const head = r + parseFloat(C.dataset.len), s0 = pos(a0);
@@ -919,11 +919,13 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.ok(mid.op === "1" && mid.vis === "visible", `the typed value is painted: ${JSON.stringify(mid)}`);
       assert.equal(mid.bg, rest.bg, `wrong ground stays the resting ground mid-sweep: ${mid.bg} vs ${rest.bg}`);
       if (w >= 900) assert.ok(mid.w > 400.5 && mid.maxW === "none", `single field keeps filling the column after the verdict: ${mid.w}px (max-width ${mid.maxW})`);   // Tony Nov 25: no 400px cap
+      await page.waitForFunction(() => document.querySelector("#q .ib4-ring .ib4-c")?.getAnimations().length > 0, null, { timeout: 3000 });
       const heads = [];
       for (let t = 0; t <= 440; t += 40) heads.push(await headAt(page, t));
       for (let i = 1; i < heads.length; i++) assert.ok(heads[i].s >= heads[i - 1].s - 0.01, `head is monotonic: ${heads.map(x => x.s.toFixed(1)).join("/")}`);
       const full = coverageOf((await ringAt(page, 440)).arcs);
       assert.ok(full > 355, `the ring closes: coverage ${full}`);
+      const h5 = await headAt(page, 5);
       await finishRing(page);   // the real close (a paused sweep never resolves strip.js's finished promise)
       await page.waitForFunction(() => document.querySelector("#q .ff")?.classList.contains("ib4-done"), null, { timeout: 3000 });
       await page.waitForFunction(() => { const v = document.querySelector("#q .ff > .vk"); return v && +getComputedStyle(v).opacity >= .99; }, null, { timeout: 3000 });
@@ -941,7 +943,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.equal(fin.bg, rest.bg, `wrong ground after the verdict == ground at rest: ${fin.bg} vs ${rest.bg}`);
       assert.equal(fin.color, rest.color, `wrong value keeps the resting ink: ${fin.color} vs ${rest.color}`);
       if (w >= 900) assert.ok(fin.w > 400.5 && fin.maxW === "none", `single field keeps filling the column at rest after the verdict: ${fin.w}px (max-width ${fin.maxW})`);   // Tony Nov 25: no 400px cap
-      const h5 = await headAt(page, 5), spd = (h5.s - heads[0].s) / 5 * 1000, aur = heads[0].P / heads[0].lap * 1000;   // px/s at t=0 (5ms sample; t is ms)
+      const spd = (h5.s - heads[0].s) / 5 * 1000, aur = heads[0].P / heads[0].lap * 1000;   // px/s at t=0 (5ms sample; t is ms)
       assert.ok(spd > aur * .75 && spd < aur * 1.25, `head leaves at the aurora pace: ${spd.toFixed(0)} vs ${aur.toFixed(0)} px/s`);
       assert.equal(r0.keyHidden, false, "wrong keeps the Check key visible");
       { const sel = "#ansGo", op = await page.waitForFunction(q => { const o = +getComputedStyle(document.querySelector(q)).opacity; return o < 1 ? o : false; }, sel, { timeout: 2000 }).then(h => h.jsonValue()).catch(() => 1);   // KEY-ONE: the dim is read once it shows, not on the ring's first frame (grading drops a tick before .bad lands; under load that frame read 1)
