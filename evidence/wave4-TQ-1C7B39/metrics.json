@@ -1,0 +1,310 @@
+{
+  "row": "TQ-1C7B39",
+  "before": {
+    "row": "TQ-1C7B39",
+    "label": "before",
+    "root": "/home/ow-r2/.tmp/wt-wave4-main",
+    "sha": "2451fc5128a1eb1a5db9a8dc6954c88915cd768b",
+    "ts": "2026-12-18T07:16:21.375Z",
+    "uiV7": true,
+    "pbTile": true,
+    "png": "/home/ow-r2/.tmp/ev-1C7B39/evidence/wave4-TQ-1C7B39/tq-1c7b39-390x844-root32-before-2451fc51.png",
+    "at1x": {
+      "url": "http://localhost:8933/?ui=v7#CALC1_MB01",
+      "uiV7": true,
+      "pbTile": true,
+      "rootFont": "16px",
+      "bento": "flow",
+      "rows": "3+2",
+      "bc": "6",
+      "gridW": 358,
+      "clip": 0,
+      "bad": [],
+      "lg": [],
+      "opts": [
+        {
+          "id": "a",
+          "x": 16,
+          "w": 114,
+          "h": 80.1,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "b",
+          "x": 138,
+          "w": 114,
+          "h": 80.1,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "c",
+          "x": 260,
+          "w": 114,
+          "h": 80.1,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "d",
+          "x": 16,
+          "w": 175,
+          "h": 72,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "e",
+          "x": 199,
+          "w": 175,
+          "h": 72,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        }
+      ]
+    },
+    "at2x": {
+      "url": "http://localhost:8933/?ui=v7#CALC1_MB01",
+      "uiV7": true,
+      "pbTile": true,
+      "rootFont": "32px",
+      "bento": "flow",
+      "rows": "3+2",
+      "bc": "6",
+      "gridW": 326,
+      "clip": 2,
+      "bad": [
+        "a:overW34+data-x",
+        "c:overW41+data-x"
+      ],
+      "lg": [
+        "c:15px"
+      ],
+      "opts": [
+        {
+          "id": "a",
+          "x": 32,
+          "w": 98,
+          "h": 151.2,
+          "lg": null,
+          "mz": "0.7",
+          "dataX": true,
+          "overW": 34,
+          "clips": true
+        },
+        {
+          "id": "b",
+          "x": 146,
+          "w": 98,
+          "h": 151.2,
+          "lg": null,
+          "mz": "0.9",
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "c",
+          "x": 260,
+          "w": 98,
+          "h": 151.2,
+          "lg": "15px",
+          "mz": "0.7",
+          "dataX": true,
+          "overW": 41,
+          "clips": true
+        },
+        {
+          "id": "d",
+          "x": 32,
+          "w": 155,
+          "h": 144,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "e",
+          "x": 203,
+          "w": 155,
+          "h": 144,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        }
+      ]
+    }
+  },
+  "after": {
+    "row": "TQ-1C7B39",
+    "label": "after",
+    "root": "/home/ow-r2/.tmp/rm-1C7B39",
+    "sha": "91b155c240203e8ed40f5ce2e24f57ebdf279f61",
+    "ts": "2026-12-18T07:16:21.430Z",
+    "uiV7": true,
+    "pbTile": true,
+    "png": "/home/ow-r2/.tmp/ev-1C7B39/evidence/wave4-TQ-1C7B39/tq-1c7b39-390x844-root32-after-91b155c2.png",
+    "at1x": {
+      "url": "http://localhost:8934/?ui=v7#CALC1_MB01",
+      "uiV7": true,
+      "pbTile": true,
+      "rootFont": "16px",
+      "bento": "flow",
+      "rows": "3+2",
+      "bc": "6",
+      "gridW": 358,
+      "clip": 0,
+      "bad": [],
+      "lg": [],
+      "opts": [
+        {
+          "id": "a",
+          "x": 16,
+          "w": 114,
+          "h": 80.1,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "b",
+          "x": 138,
+          "w": 114,
+          "h": 80.1,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "c",
+          "x": 260,
+          "w": 114,
+          "h": 80.1,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "d",
+          "x": 16,
+          "w": 175,
+          "h": 72,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "e",
+          "x": 199,
+          "w": 175,
+          "h": 72,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        }
+      ]
+    },
+    "at2x": {
+      "url": "http://localhost:8934/?ui=v7#CALC1_MB01",
+      "uiV7": true,
+      "pbTile": true,
+      "rootFont": "32px",
+      "bento": "flow",
+      "rows": "2+2+1",
+      "bc": "6",
+      "gridW": 326,
+      "clip": 0,
+      "bad": [],
+      "lg": [
+        "c:29px"
+      ],
+      "opts": [
+        {
+          "id": "a",
+          "x": 32,
+          "w": 155,
+          "h": 144,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "b",
+          "x": 203,
+          "w": 155,
+          "h": 144,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "c",
+          "x": 32,
+          "w": 155,
+          "h": 189.3,
+          "lg": "29px",
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "d",
+          "x": 203,
+          "w": 155,
+          "h": 189.3,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        },
+        {
+          "id": "e",
+          "x": 32,
+          "w": 326,
+          "h": 144,
+          "lg": null,
+          "mz": null,
+          "dataX": false,
+          "overW": 0,
+          "clips": false
+        }
+      ]
+    }
+  }
+}
