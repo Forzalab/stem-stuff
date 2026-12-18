@@ -602,7 +602,14 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       await page.fill("#ans", "3.2"); await page.press("#ans", "Enter");
       await page.waitForFunction(() => document.documentElement.classList.contains("grading"), null, { timeout: 5000 });
       await page.waitForSelector("#q .ib3-ring .ib3-spin", { timeout: 3000 });
-      await page.waitForTimeout(460);   // html.grading is 150 ms late; the sink is .42s
+      // IB-3: wait for the real end state (html.grading is 150 ms late; the sink is .42s, the blur .3s), never a fixed sleep.
+      await page.waitForFunction(() => {
+        const ff = document.querySelector("#q > .ff#ff"), inp = ff && ff.querySelector("input.ans"), unit = ff && ff.querySelector(".unit");
+        if (!ff || !inp) return false;
+        const tr = getComputedStyle(ff).transform, blur = getComputedStyle(inp).filter;
+        const blurUnit = unit ? getComputedStyle(unit).filter : "blur(0.8px)";
+        return /^matrix\(0\.986\d*, 0, 0, 0\.986\d*, 0, 0\)$/.test(tr) && blur === "blur(0.8px)" && blurUnit === "blur(0.8px)";
+      }, null, { timeout: 5000 });
       const t = await page.evaluate(() => {
         const ff = document.querySelector("#q > .ff#ff"), inp = ff.querySelector("input.ans"), key = document.querySelector("#ansGo");
         const ring = ff.querySelector(".ib3-ring"), glow = ff.querySelector(".ib3-glow"), unit = ff.querySelector(".unit");
@@ -814,7 +821,11 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       await page.press("#q .mparts .part:first-child input.ans", "Enter");
       await page.waitForFunction(() => document.documentElement.classList.contains("grading"), null, { timeout: 5000 });
       await page.waitForSelector("#q .mparts .part:first-child .ib3-ring", { timeout: 3000 });
-      await page.waitForTimeout(460);
+      // IB-3: wait for the checked part's sink end state, never a fixed sleep.
+      await page.waitForFunction(() => {
+        const ff = document.querySelector("#q .mparts .part:first-child > .ff");
+        return !!ff && /^matrix\(0\.986\d*, 0, 0, 0\.986\d*, 0, 0\)$/.test(getComputedStyle(ff).transform);
+      }, null, { timeout: 5000 });
       const m = await page.evaluate(() => [...document.querySelectorAll("#q .mparts .part")].map((p, i) => {
         const ff = p.querySelector(".ff"), inp = p.querySelector("input.ans"), key = p.querySelector(".send");
         return { i, g: p.classList.contains("g-on"), ring: !!ff.querySelector(".ib3-ring"), ro: inp.readOnly,
