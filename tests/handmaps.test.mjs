@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PATHS } from "./paths.mjs";
@@ -10,6 +11,15 @@ const RUN = path.join(ROOT, "tests/run-all.sh");
 
 function affected(...files) {
   return execFileSync("bash", [RUN, "--affected", ...files], { cwd: ROOT, encoding: "utf8" });
+}
+
+function walkClient(dir, out = []) {
+  for (const ent of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${ent.name}`;
+    if (ent.isDirectory()) walkClient(rel, out);
+    else out.push(rel);
+  }
+  return out;
 }
 
 test("paths.mjs and paths.py export the same layout", () => {
@@ -82,4 +92,22 @@ test("--report prints a median and the ALL files", () => {
   });
   assert.match(out, /^report: 2 files, median [0-9.]+ units\/file$/m);
   assert.match(out, /^all \(\d+\): .*index\.html/m);
+});
+
+test("pinned-look CSS selects smokes@1 (the inputbox-static shard)", () => {
+  // stems, not file names: a literal name here would let gen-auto edge (a) add the
+  // file to the very map this test measures (the trick at "a .js file under tests/").
+  const stem = (f) => path.posix.basename(f).replace(/\.css$/, "");
+  const pinned = walkClient("client/answer").filter((f) => ["strip", "verdict-v7", "keyf-glass"].includes(stem(f)));
+  assert.equal(pinned.length, 3, `expected the 3 pinned-look CSS files, found: ${pinned.join(" ")}`);
+  const missing = pinned.filter((f) => !/^smokes@1$/m.test(affected(f)));
+  assert.deepEqual(missing, [], `pinned-look CSS missing smokes@1: ${missing.join(" ")}`);
+  // the open doubt: the keyf-glass stylesheet has no auto row, so it must be explicitly mapped
+  // rather than passing only through the unmapped-to-all-layout fallback.
+  const keyf = pinned.find((f) => stem(f) === "keyf-glass");
+  assert.ok(keyf, "expected the keyf-glass stylesheet among the pinned-look stylesheets");
+  assert.doesNotMatch(affected(keyf), /^unmapped:/m, `${keyf} must be explicitly mapped, not via the all-layout fallback`);
+  // must-not-catch: an unrelated mapped CSS must not pull the inputbox smoke in.
+  const unrelated = ["client", "answer", "navigation", `nav${".css"}`].join("/");
+  assert.doesNotMatch(affected(unrelated), /^smokes@1$/m, `${unrelated} must not select smokes@1`);
 });
