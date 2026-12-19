@@ -1,6 +1,6 @@
 // PROGBAR P5 smoke (brain ui-polish/PORT-ARCH.md §D2): the v9d bar DOM + CSS behind html.ui-v7. Flag OFF = the nav DOM is untouched; flag ON = list tile
-// (back + list), notch tile (7 notches from stem-pb:<bank>, P4), nav tile (prev + next) at the v9d numbers (fit06/MEASURE.md V9D-POLISH), no h-scroll,
-// hit targets >= 44, notches never under 12 wide (INTEG B1), iOS back replaces the list icon. Smoke size, feature-local. Own serve.py, throwaway bank.
+// (list only), notch tile (7 notches from stem-pb:<bank>, P4), nav tile (prev + next) at the v9d numbers (fit06/MEASURE.md V9D-POLISH), no h-scroll,
+// hit targets >= 44, notches never under 12 wide (INTEG B1), no back button. Smoke size, feature-local. Own serve.py, throwaway bank.
 //   node tests/progbar-bar.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -67,11 +67,11 @@ const states = p => p.evaluate(() => [...document.querySelectorAll("#pbTile .pb-
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
-  await step("flag OFF: nav DOM untouched (no tile, no wrappers, 4 buttons straight under #qnav), buttons keep the live 48px", async () => {
+  await step("flag OFF: nav DOM untouched (no tile, no wrappers, 3 buttons straight under #qnav), buttons keep the live 48px", async () => {
     const [c, p] = await fresh(browser, "off");
     const d = await p.evaluate(() => ({ kids: [...document.querySelector("#qnav").children].map(e => e.id || e.className), tile: !!document.querySelector("#pbTile, .pb-list, .pb-nav"),
       h: document.querySelector("#qlistBtn").getBoundingClientRect().height, flag: document.documentElement.classList.contains("ui-v7") }));
-    assert.deepEqual(d.kids, ["qback", "qlistBtn", "qprev", "qnext"]); assert.equal(d.tile, false); assert.equal(d.flag, false); assert.equal(d.h, 48);
+    assert.deepEqual(d.kids, ["qlistBtn", "qprev", "qnext"]); assert.equal(d.tile, false); assert.equal(d.flag, false); assert.equal(d.h, 48);
     assert.deepEqual(p.__errs, []);
     await c.close();
   });
@@ -126,25 +126,26 @@ try {
     await p.waitForFunction(() => document.querySelectorAll("#pbTile .pb-n.right").length === 2);
     const d = await p.evaluate(() => {
       const tile = document.querySelector(".pb-list").getBoundingClientRect(), lab = document.querySelector("#qlistName").getBoundingClientRect();
-      return { icon: getComputedStyle(document.querySelector("#qlistBtn .ico")).display, backHidden: document.querySelector("#qback").hidden,
+      return { icon: getComputedStyle(document.querySelector("#qlistBtn .ico")).display, qback: document.querySelectorAll("#qback").length,
         tileX: tile.x, labX: lab.x, sw: document.documentElement.scrollWidth, vw: innerWidth };
     });
-    assert.notEqual(d.icon, "none", "list icon hidden after an answer (backHidden=" + d.backHidden + ")");
+    assert.notEqual(d.icon, "none", "list icon hidden after an answer");
+    assert.equal(d.qback, 0, "no #qback");
     assert.ok(d.labX >= d.tileX + 12 - 0.5, `label at ${d.labX}, tile at ${d.tileX}`);
     assert.ok(d.sw <= d.vw, "no h-scroll");
     assert.deepEqual(p.__errs, []);
     await c.close();
   });
 
-  await step("flag ON: a long bank title grows to its 45% cap then ellipsizes, notches give way first but stay 7 and >= 8 wide at 360 (QLIST-FIT, #564); iOS back replaces the list icon", async () => {
+  await step("flag ON: a long bank title grows to its 45% cap then ellipsizes, notches give way first but stay 7 and >= 8 wide at 360 (QLIST-FIT, #564); no back button", async () => {
     const [c, p] = await fresh(browser, "on", 360, 740);
-    await p.evaluate(() => { document.documentElement.classList.add("ios"); document.querySelector("#qlistName").textContent = "Thermodynamics Practice Exam Three"; document.querySelector("#qback").hidden = false; });
+    await p.evaluate(() => { document.documentElement.classList.add("ios"); document.querySelector("#qlistName").textContent = "Thermodynamics Practice Exam Three"; });
     const g = await geo(p);
     assert.equal(g.ns.length, 7); assert.ok(g.ns.every(n => n.w >= 7.9), "notch min 8: " + JSON.stringify(g.ns.map(n => n.w)));
-    assert.ok(g.sw <= g.vw, "no h-scroll"); assert.ok(g.back && g.back.w >= 44 && g.back.h >= 44, "back is a 44 target");
-    const d = await p.evaluate(() => ({ icon: getComputedStyle(document.querySelector("#qlistBtn .ico")).display, inList: !!document.querySelector(".pb-list #qback"), ell: (e => e.scrollWidth > e.clientWidth)(document.querySelector("#qlistName")),
-      backFirst: document.querySelector(".pb-list").firstElementChild.id }));
-    assert.deepEqual([d.icon, d.inList, d.ell, d.backFirst], ["none", true, true, "qback"]);
+    assert.ok(g.sw <= g.vw, "no h-scroll");
+    const d = await p.evaluate(() => ({ icon: getComputedStyle(document.querySelector("#qlistBtn .ico")).display, qback: document.querySelectorAll("#qback").length, inList: !!document.querySelector(".pb-list #qback"), ell: (e => e.scrollWidth > e.clientWidth)(document.querySelector("#qlistName")),
+      first: document.querySelector(".pb-list").firstElementChild.id }));
+    assert.notEqual(d.icon, "none", "list icon stays visible"); assert.equal(d.qback, 0); assert.equal(d.inList, false); assert.equal(d.ell, true); assert.equal(d.first, "qlistBtn");
     await c.close();
   });
 
@@ -160,11 +161,45 @@ try {
     await c.close();
   });
 
-  await step("flag toggles at runtime: ON mounts, OFF puts the 4 buttons back in their order; ?ui=v7 sets the class and keeps it", async () => {
+  await step("TOPBAR-SNAP: .pb-list left = #problem left, .pb-nav right = #work right at 1280/1440 and 720/1024/1920 + --r; 390 no overflow/overlap", async () => {
+    const geo2 = await (async p => p.evaluate(() => {
+      const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, r: b.right, w: b.width, y: b.y }; };
+      return { list: r(".pb-list"), nav: r(".pb-nav"), tile: r("#pbTile"), problem: r("#problem"), work: r("#work"), sw: document.documentElement.scrollWidth, vw: innerWidth };
+    })) ;
+    for (const [w, h] of [[1280, 800], [1440, 900], [720, 800], [1024, 800], [1920, 1080]]) {
+      const [c, p] = await fresh(browser, "on", w, h);
+      const m = await geo2(p);
+      assert.ok(m.problem && m.work, `${w}: main columns present`);
+      assert.ok(Math.abs(m.list.x - m.problem.x) <= 0.5, `${w}: list.x ${m.list.x} vs problem.x ${m.problem.x}`);
+      assert.ok(Math.abs(m.nav.r - m.work.r) <= 0.5, `${w}: nav.r ${m.nav.r} vs work.r ${m.work.r}`);
+      const mid = (m.problem.x + m.work.r) / 2;
+      assert.ok(Math.abs((m.tile.x + m.tile.w / 2) - mid) <= 0.5, `${w}: tile center ${m.tile.x + m.tile.w / 2} vs ${mid}`);
+      assert.ok(m.sw <= m.vw, `${w}: no h-scroll ${m.sw} > ${m.vw}`);
+      await c.close();
+    }
+    {
+      const [c, p] = await fresh(browser, "on", 1280, 800);
+      await p.evaluate(() => document.documentElement.style.setProperty("--r", "0.42"));
+      const m = await geo2(p);
+      assert.ok(Math.abs(m.list.x - m.problem.x) <= 0.5, `--r 0.42: list.x ${m.list.x} vs problem.x ${m.problem.x}`);
+      assert.ok(Math.abs(m.nav.r - m.work.r) <= 0.5, `--r 0.42: nav.r ${m.nav.r} vs work.r ${m.work.r}`);
+      await c.close();
+    }
+    {
+      const [c, p] = await fresh(browser, "on", 390, 844);
+      const g = await geo(p);
+      assert.ok(g.sw <= g.vw, "390: no h-scroll");
+      assert.ok(g.list.r <= g.tile.x + 0.5 && g.tile.x + g.tile.w <= g.nav.x + 0.5, "390: list | notches | nav no overlap");
+      assert.ok(g.list.x >= 11.5 && g.nav.r <= g.vw - 11.5, "390: bar margins stay inside the viewport");
+      await c.close();
+    }
+  });
+
+  await step("flag toggles at runtime: ON mounts, OFF puts the 3 buttons back in their order; ?ui=v7 sets the class and keeps it", async () => {
     const [c, p] = await fresh(browser, "off");
     await p.evaluate(() => document.documentElement.classList.add("ui-v7")); await p.waitForSelector("#pbTile");
     await p.evaluate(() => document.documentElement.classList.remove("ui-v7")); await p.waitForFunction(() => !document.querySelector("#pbTile"));
-    assert.deepEqual(await p.evaluate(() => [...document.querySelector("#qnav").children].map(e => e.id)), ["qback", "qlistBtn", "qprev", "qnext"]);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelector("#qnav").children].map(e => e.id)), ["qlistBtn", "qprev", "qnext"]);
     await c.close();
     const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
     const q = await c2.newPage(); await q.goto(BASE + "/?ui=v7#BANK_PB1");

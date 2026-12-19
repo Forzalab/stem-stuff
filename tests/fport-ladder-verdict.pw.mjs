@@ -25,7 +25,7 @@ const welcome = {
   code: "PHYS_FP1", type: "num", answer: "3.74", tol: 0.01, welcome: true, noob: { tier: 1 }, saccharine: { title: "Lift", tip: "Pressure = force / area.", key: "$P=F/A$\nAnswer: 3.74" },
   body: [{ type: "text", md: "A $70\\ \\text{kg}$ student on the small piston of a hydraulic lift balances a $1200\\ \\text{kg}$ elephant on the big piston, of diameter $2.0\\ \\text{m}$. Find the pressure." }],
   repair: { steps: [
-    { id: "who", label: "Which weight presses on the big piston?", kind: "pick", opts: [{ id: "a", md: "the load's" }, { id: "b", md: "the air's" }], ok: "a" },
+    { id: "who", label: "Which weight presses on the big piston?", kind: "pick", opts: [{ id: "a", md: "the load's" }, { id: "b", md: "the air's" }, { id: "c", md: "4" }], ok: "a" },
     { id: "answer", label: "Final answer", kind: "num", unit: "m/s" }
   ] }
 };
@@ -74,7 +74,7 @@ const ladder = page => page.evaluate(() => {
   const bw = e => ["Top", "Right", "Bottom", "Left"].map(s => getComputedStyle(e)["border" + s + "Width"]).join(" ");
   return { card: card && { bw: bw(card), radius: getComputedStyle(card).borderTopLeftRadius, fill: getComputedStyle(card).backgroundColor },
     ctl: ctl.map(e => { const cs = getComputedStyle(e), fill = bg(e), t = over(rgba(cs.color), fill);
-      return { cls: e.className, bw: bw(e), radius: cs.borderTopLeftRadius, h: Math.round(e.getBoundingClientRect().height), cr: e.matches(".rp-chip, .rp-check") ? +ratio(t, fill).toFixed(2) : null, dashed: cs.borderTopStyle === "dashed" }; }) };
+      return { cls: e.className, bw: bw(e), radius: cs.borderTopLeftRadius, h: Math.round(e.getBoundingClientRect().height), w: Math.round(e.getBoundingClientRect().width), cr: e.matches(".rp-chip, .rp-check") ? +ratio(t, fill).toFixed(2) : null, dashed: cs.borderTopStyle === "dashed" }; }) };
 });
 /* the real "done drawing" condition: el is laid out and nothing inside it is still animating (rp-in, g-nod, vd-out...) */
 const settled = (page, sel) => page.waitForFunction(sel => {
@@ -167,8 +167,8 @@ try {
         assert.equal(m.card.radius, "16px");
         assert.notEqual(m.card.fill, "rgba(0, 0, 0, 0)", "the card is a fill");
         assert.ok(m.ctl.length >= 3, "chips + input + check shown: " + JSON.stringify(m.ctl));
-        const bad = m.ctl.filter(c => c.bw !== ZERO || c.radius.includes("%") || (c.cr != null && c.cr < 4.5) || c.h < 44);
-        assert.deepEqual(bad, [], "a control with an edge, a circle, <4.5:1 or <44px: " + JSON.stringify(m.ctl));
+        const bad = m.ctl.filter(c => c.bw !== ZERO || c.radius.includes("%") || (c.cr != null && c.cr < 4.5) || c.h < 44 || (/\brp-chip\b/.test(c.cls) && c.w < 44));
+        assert.deepEqual(bad, [], "a control with an edge, a circle, <4.5:1 or <44px (height or chip width, TQ-A8EE93): " + JSON.stringify(m.ctl));
         const lines = await page.evaluate(() => [...document.querySelectorAll("#q section.wl, #q section.wl *")].filter(e => !e.closest(".katex") && e.getClientRects().length && !e.matches(":focus-visible, .bad")).map(e => { const cs = getComputedStyle(e); return { cls: String(e.className).slice(0, 30) || e.tagName, bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" ") }; }).filter(x => x.bw !== "0px 0px 0px 0px"));
         assert.deepEqual(lines, [], "a border left inside the ladder card at rest: " + JSON.stringify(lines));
         // type into the Final-answer path: pick a chip, the next step's input appears; focus ring is an outline, not a border

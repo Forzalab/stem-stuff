@@ -81,7 +81,7 @@ cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wis
 - Reply text format (```fig / ```openui, stage lines) -> serve.py livefig / views_gate + cluck.js §live-figs + views.js -> tests/views-oui.pw.mjs + tests/test_views_gate.py.
 - Cache key or X-Cluck-Reveal -> cluck.js §genie + serve.py -> reply-cache-state smoke.
 - A window.stemCluck* name -> every caller in Edges in (grep the name in client/).
-- Sheet / layer open-close -> stem:layers -> nav.js syncBack -> tests/ios-back.pw.mjs.
+- Sheet / layer open-close -> stem:layers -> Cluck / popover handlers; no in-app Back button (tests/ios-back.pw.mjs checks no `#qback`).
 - Stage line text -> resources/texts/stage-lines.js, serve.py §stage-events -> tests/stages.test.mjs, chat-stages smoke.
 
 ## Traps
