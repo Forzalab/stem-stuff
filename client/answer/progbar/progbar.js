@@ -1,7 +1,7 @@
 /* progbar.js: the v9d top bar's DOM (PROGBAR P5, brain ui-polish/PORT-ARCH.md §D2, topbar-v9/SPEC.md + fit06/MEASURE.md V9D-POLISH).
    BEHIND html.ui-v7 (set by fx.js from ?ui=v7 / localStorage stem-ui; default OFF until P6). Flag off = this file touches nothing: no node is
    added, moved or restyled. Flag on = it re-parents the existing nav buttons into the v9d tiles (the ids stay, so nav.js is untouched) and adds
-   the notch tile between them:  [ .pb-list: #qback + #qlistBtn ] [ #pbTile: 7 notches ] [ .pb-nav: #qprev + #qnext ]  (progbar.css lays them out).
+   the notch tile between them:  [ .pb-list: #qlistBtn ] [ #pbTile: 7 notches ] [ .pb-nav: #qprev + #qnext ]  (progbar.css lays them out).
    Reads state only: stem-pb:<bank> (written by app.js pbFeed, P4) through pbLoad / pbView. No writes, no globals, no bridge.
    Re-renders on: "drill:pb" (app.js pbFeed, after it saved), "drill:bank", "drill:problem", "storage" (another tab).
    States per notch (SPEC §2): empty (recessed) · next (ringed) · right · wrong (colour only) · partial (right hue bottom-up to f) · streak (taller, lighter).
@@ -18,10 +18,10 @@ const bankCode = () => (window.stemBank && window.stemBank.code) || null;
 
 function mount() {
   if (tile || !nav) return;
-  const back = $("#qback"), list = $("#qlistBtn"), prev = $("#qprev"), next = $("#qnext");
+  const list = $("#qlistBtn"), prev = $("#qprev"), next = $("#qnext");
   if (!list || !prev || !next) return;
   listW = document.createElement("div"); listW.className = "pb-list";
-  nav.insertBefore(listW, back || list); if (back) listW.append(back); listW.append(list);
+  nav.insertBefore(listW, list); listW.append(list);
   tile = document.createElement("div"); tile.id = "pbTile"; tile.className = "pb"; tile.setAttribute("role", "img"); tile.hidden = true;
   navW = document.createElement("div"); navW.className = "pb-nav";
   nav.insertBefore(tile, prev); nav.insertBefore(navW, prev); navW.append(prev, next);
@@ -29,7 +29,7 @@ function mount() {
 }
 function unmount() {
   if (!tile) return;
-  for (const id of ["qback", "qlistBtn"]) { const b = document.getElementById(id); if (b) nav.insertBefore(b, listW); }
+  for (const id of ["qlistBtn"]) { const b = document.getElementById(id); if (b) nav.insertBefore(b, listW); }
   for (const id of ["qprev", "qnext"]) { const b = document.getElementById(id); if (b) nav.insertBefore(b, navW); }
   stopWave(); listW.remove(); tile.remove(); navW.remove(); tile = listW = navW = null;
 }

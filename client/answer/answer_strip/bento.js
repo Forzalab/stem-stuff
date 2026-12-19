@@ -120,7 +120,9 @@
   }
   /* TILE-CENTER-INK (Tony Nov 21): the words sit at the tile's true middle (bento.css: equal top / bottom padding); the letter keeps its corner. LETTER-CLEAR: a tile where the centred words would come within 6px of a corner mark
      (the letter / the pick-all check; ink = DOM box inset by ~3px) AND overlap it sideways gets --lg = 2 x the shortfall, which bento.css adds to the top padding: the words move down just enough, only there. */
+  function rootPx() { return parseFloat(getComputedStyle(H).fontSize) || 16; }
   function clearLetter(g) {
+    var z = rootPx() / 16;   // ZOOM-C: the corner marks and gaps scale with the root font; 1x keeps the same numbers
     [].forEach.call(g.querySelectorAll(".ch > .opt"), function (o) { o.style.removeProperty("--lg"); });
     [].forEach.call(g.querySelectorAll(".ch > .opt"), function (o) {
       var t = o.querySelector(".txt"), rg, rs, top = 1e9, left = 1e9, right = -1e9, need = 0;
@@ -130,8 +132,8 @@
       rs.forEach(function (x) { top = Math.min(top, x.top); left = Math.min(left, x.left); right = Math.max(right, x.right); });
       [].forEach.call(o.querySelectorAll(".lt, .badge"), function (m) {
         var r = m.getBoundingClientRect(), d = parseFloat(getComputedStyle(o).getPropertyValue("--let-d")) || 0;
-        if (!r.width || left > r.right + 6 || right < r.left - 6) return;                 // clear sideways
-        need = Math.max(need, (r.bottom - d + 6.5) - (top + 3));                          // ink gap >= 6 (+.5 slack)
+        if (!r.width || left > r.right + 6 * z || right < r.left - 6 * z) return;         // clear sideways (rem-scaled clearance)
+        need = Math.max(need, (r.bottom - d + 6.5 * z) - (top + 3 * z));                  // ink gap >= 6 (+.5 slack) at 1x, scaled with root zoom
       });
       if (need > 0) o.style.setProperty("--lg", Math.ceil(need * 2) + "px");
     });
@@ -173,7 +175,7 @@
      A formula wider than its tile still shrinks, then side-scrolls (mathFit). */
   var FLOW_PAD = 104, FLOW_MINW = 96;   // words' side room: left 16 + letter 24 + gap 12 = 52, right = Check / Next key 44 + 8 inset (so a pick never re-wraps); a tile is never narrower than 96px
   function flowPad(ch) {   // the left inset is --mc-pl (bento.css, on the card's text edge: 20 / 32 / 16) + letter 24 + gap 12 + the 52 key reserve; FLOW_PAD is the fallback
-    if (!ch.parentNode.classList.contains("all")) return 40;   // MCX-1 math tile: 20 + 20 side padding, the mini letter sits in the top-left corner (no column), the words are centred
+    if (!ch.parentNode.classList.contains("all")) return 2.5 * rootPx();   // MCX-1 math tile: 1.25rem + 1.25rem side padding (40px at 16px root, 80px at 32px: ZOOM scales the rem padding; the mini letter sits in the top-left corner (no column), the words are centred)
     var pl = parseFloat(getComputedStyle(ch.parentNode).getPropertyValue("--mc-pl"));
     return pl > 0 ? pl + 24 + 12 + 52 : FLOW_PAD;
   }
