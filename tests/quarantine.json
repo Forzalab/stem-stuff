@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "spec": "easy",
+    "test": "*",
+    "owner": "ci-jail bot",
+    "reason": "https://github.com/Forzalab/stem-stuff/actions/runs/50443059239 (4/20 flaky)",
+    "added": "2026-12-19",
+    "expires": "2026-12-26"
+  }
+]
