@@ -27,6 +27,10 @@ mkdirSync(banks); mkdirSync(SHOTS, { recursive: true });
 const txt = md => [{ type: "text", md }];
 const PROBS = [1, 2].map(n => ({ code: `CALC1_CDR${n}`, title: `Drag ${n}`, type: "mc", shuffle: false, body: txt(`A car rounds a flat curve (${n}). Pick one.`), correct: "a",
   choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: `Drag ${n}`, key: "Tick: a", slip: { b: "Two is not one." } } }));
+/* ui-v7 long-MC first stop (TQ: clTop must read v7 qcard .qtext, not h2.qhead) */
+PROBS.push({ code: "CALC1_CDR3", title: "Long MC", type: "mc", shuffle: false, body: txt("A block slides down a frictionless ramp of height h and then crosses a rough patch of length L. Which statement best describes its motion after the patch?"), correct: "a",
+  choices: ["speed rises", "energy lost", "work is μmgL"].map((md, i) => ({ id: "abc"[i], md })), wrong: [{ choice: "b", hint: "QUACK. Energy is not lost." }],
+  saccharine: { title: "Long MC", key: "Use: energy conservation\nAnswer: a", slip: { b: "Energy is not lost." } } });
 writeFileSync(join(banks, "BANK_CDRAG.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const REPLY = ["POOF! A wish is a wish.\n", "Tick: a. Egg-cellent."];
 const stub = createServer(async (req, res) => {
@@ -53,18 +57,27 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 const VP = { width: 390, height: 844 };
 
 /* a wrong pick streams Cluck's reply; the idle duck's tap opens the phone sheet on it (as cluck-more) */
-async function openSheet({ vp = VP } = {}) {
+async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_CDRAG");
+  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}#BANK_CDRAG`);
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  if (code) {
+    await page.evaluate(c => { location.hash = "#" + c; }, code);
+    await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.getElementById("freeze").hidden && (document.querySelector("#q")?.textContent || "").length > 20, code, { timeout: 8000 });
+  }
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  if (ui === "v7") {
+    await page.click('#q .opt[data-id="b"]');
+    await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 });
+    await page.click("#mcGo");
+  } else { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
+  if (ui === "v7") await page.waitForFunction(() => !!document.querySelector("#blocks > .qtext"), null, { timeout: 5000 });   // qcard.js builds on the rAF after #blocks fills (no fixed sleep)
   await page.evaluate(() => window.stemIdleTap());
   await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 4000 });   // the rise has settled
@@ -122,6 +135,28 @@ async function drag(page, offsets, { fling = false } = {}) {
   return { snaps, release, ctDuring };
 }
 const settled = page => page.waitForFunction(() => { const s = document.getElementById("cluck").dataset.state; return s === "full" || s === "peek"; }, null, { timeout: 4000 });
+
+await step("ui-v7: long-MC first stop lifts below the last visible tile (qcard .qtext, not h2.qhead)", async () => {
+  const page = await openSheet({ code: "CALC1_CDR3", ui: "v7" });
+  await page.waitForFunction(() => document.documentElement.classList.contains("ui-v7") && !!document.querySelector("#blocks > .qtext"), null, { timeout: 5000 });
+  const g = await page.evaluate(() => {
+    const el = document.getElementById("cluck"), r = el.getBoundingClientRect();
+    const opts = [...document.querySelectorAll("#q .choices .opt")].map(o => o.getBoundingClientRect()).filter(r => r.top >= 0 && r.bottom <= innerHeight);
+    return { ui7: document.documentElement.classList.contains("ui-v7"), qtext: !!document.querySelector("#blocks > .qtext"), qhead: !!document.querySelector("#blocks > .qhead"),
+      state: el.dataset.state || "", clTop: parseFloat(el.style.getPropertyValue("--cl-top")) || 0, top: Math.round(r.top * 10) / 10,
+      lastBottom: opts.length ? Math.max(...opts.map(o => o.bottom)) : null, innerH: innerHeight };
+  });
+  assert.equal(g.ui7, true, "ui-v7 on: " + JSON.stringify(g));
+  assert.equal(g.qtext, true, "v7 qcard built .qtext");
+  assert.equal(g.state, "peek", "sheet docked at the first stop: " + JSON.stringify(g));
+  assert.ok(g.lastBottom != null, "a visible MC tile was measured: " + JSON.stringify(g));
+  const cap = g.innerH - Math.round(g.innerH * 0.4);
+  const want = Math.min(Math.ceil(g.lastBottom + 8), cap);
+  assert.ok(Math.abs(g.clTop - want) <= 1, `first stop ${g.clTop} lifted to the last tile ${g.lastBottom}+8 (want ${want}); ui7=${g.ui7} qtext=${g.qtext} qhead=${g.qhead}`);
+  assert.ok(Math.abs(g.top - g.clTop) <= 1, `sheet top ${g.top} at the --cl-top ${g.clTop}: ${JSON.stringify(g)}`);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
 
 await step("drag up: the real sheet moves by translateY, the ask bar stays on the screen bottom, and release ends at full", async () => {
   const page = await openSheet();

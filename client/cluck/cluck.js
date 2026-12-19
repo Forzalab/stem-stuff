@@ -18,7 +18,7 @@
 import { traceparent } from "../pure_logic_modules/incident.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
 import { quack } from "../pure_logic_modules/quack.mjs";
-import { clampPos, dimAt, progress, radiusAt, snapV1 } from "../pure_logic_modules/sheet.mjs";
+import { bodySwipe, clampPos, dimAt, firstStopTop, progress, radiusAt, sheetLift, sheetPin, snapV1 } from "../pure_logic_modules/sheet.mjs";
 import { speakable } from "../pure_logic_modules/speak.mjs";
 import { pipeHold, pipeTable, renumberSteps } from "../pure_logic_modules/steps.mjs";
 import { drawIn } from "./figures/drawin.js";
@@ -729,22 +729,37 @@ function clFlushOpen() {
 const SHEET_DRAG_PX = 3;
 const SHEET_SETTLE_MS = 320, SHEET_EASE = "cubic-bezier(.05,.7,.1,1)";   // the sheet's rise (sheetIn) + the phone dim / corner CSS transitions (app.css --cl-settle / --cl-settle-ease)
 
-/* v1 (the one phone sheet): the real sheet moves by transform while dragging, the ask bar stays pinned to the
-   screen bottom, and a body swipe that starts on the reply rises to full and then scrolls the body. Handle capture;
-   the reply still scrolls with a native touch. */
+/* v1 (the one phone sheet): between full and the dock the panel resizes like the Claude panel —
+   the top edge rises while the reply body + ask bar stay pinned to the screen bottom; below the dock
+   the whole sheet translates. Handle capture; the body swipe still rolls into native body scroll at full. */
 function clDrag(el) {
   const grab = el.querySelector(".cl-grab"), bar = el.querySelector(".cl-bar"), bd = el.querySelector(".cl-bd");
   const phone = () => !bridge.sideMQ.matches;
-  let vh = 0, peek = 0, pos = 0, full = false;
+  let vh = 0, vw = 0, peek = 0, pos = 0, full = false, gap = 0, rrFull = 0, inset = 0;
   let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
+  let rrShown = NaN;   // the last --rr written (px): a drag below the dock keeps 30px and writes nothing
   const ft = el.querySelector(".cl-ft");
-  const ftY = at => -Math.min(at, peek);   // the footer's lift: on the screen bottom down to the dock
+  const readShape = () => {                                                   // the full-state shape is CSS-owned (Tony tunes without code; full = edge to edge: gap 0, corners 0)
+    const cs = getComputedStyle(el), g = parseFloat(cs.getPropertyValue("--cl-full-gap")), rr = parseFloat(cs.getPropertyValue("--cl-full-rr"));
+    gap = Number.isFinite(g) ? g : 0; rrFull = Number.isFinite(rr) ? rr : 0;
+  };
   /* SLICE H: the frozen live height follows the VIEWPORT, not a stale innerHeight. vh and --cl-h share one source
      (fitLive); peek stays clTop's px. A resize while not resting is remembered dirty and applied at the next rest
      (atRest), never dropped */
   let fitDirty = false;
-  const fitLive = () => { vh = Math.round(visualViewport?.height ?? innerHeight); fitDirty = false; el.style.setProperty("--cl-h", vh + "px"); };
+  const liveVh = () => Math.round(visualViewport?.height ?? innerHeight);
+  const fitLive = () => { vh = liveVh(); fitDirty = false; el.style.setProperty("--cl-h", vh + "px"); };
   const resting = () => el.dataset.state === "peek" || el.dataset.state === "full";
+  /* rest-only scroll reservation: the body box stays full-height (no ResizeObserver churn while
+     dragging); --cl-bt is the leading flex spacer that keeps the body's top content below the
+     header at a stop. Expanded for motion so per-frame drawing stays transforms only. */
+  const setBodyInset = n => {
+    if (n === inset) return;
+    const st = Math.max(0, bd.scrollTop + n - inset);
+    inset = n;
+    bd.style.setProperty("--cl-bt", n + "px");
+    bd.scrollTop = st;
+  };
   const flatRest = () => {   // glass back one paint after rest (main's default): cl-flat is only for motion
     cancelAnimationFrame(flatFrame);
     flatFrame = requestAnimationFrame(() => {
@@ -752,19 +767,51 @@ function clDrag(el) {
       if (resting() && !p && !t && !drag) el.classList.remove("cl-flat");
     });
   };
-  const onResize = () => { if (phone() && cl.open) { if (resting()) fitLive(); else fitDirty = true; } };   // at rest: refit now; rising/dragging/settling: apply at the next rest
+  const onResize = () => {   // at rest: refit now; rising/dragging/settling: apply at the next rest
+    if (!phone() || !cl.open) return;
+    if (!resting()) { fitDirty = true; return; }
+    if (innerWidth !== vw) { refitRest(); setBodyInset(sheetLift(pos, peek, gap)); appearance(pos); state(); }
+    else fitLive();
+  };
   addEventListener("resize", onResize);
   visualViewport?.addEventListener("resize", onResize);   // the keyboard moves the visual viewport (often without a timely window resize)
 
-  const paint = () => { el.style.transform = `translateY(${pos}px)`; ft.style.transform = `translateY(${ftY(pos)}px)`; };   // two compositor-only writes per frame: the sheet and its ask bar
+  /* the corner radius: --rr follows the finger per frame while dragging (unchanged values write nothing,
+     so a drag below the dock writes nothing); a settle writes only its target so app.css transitions it */
+  const setRr = at => {
+    const v = radiusAt(at, peek, 30, rrFull);
+    if (v === rrShown) return;
+    rrShown = v;
+    el.style.setProperty("--rr", v + "px");
+  };
+  const paint = () => {                                                        // three compositor-only writes per frame: top edge, body, ask bar; a drag also writes --rr
+    const lift = sheetLift(pos, peek, gap), pin = sheetPin(pos, peek, gap);
+    el.style.transform = `translateY(${lift}px)`;
+    bd.style.transform = `translateY(${-pin}px)`;
+    ft.style.transform = `translateY(${-pin}px)`;
+    if (drag) setRr(pos);   // TQ-E1A382: the corners follow the drag (app.css keeps the radius transition off while dragging)
+  };
+  /* a resize dropped mid-move lands here at the rest: height always; when the width changed (orientation)
+     clTop re-runs so the dock follows the reflowed question; pos returns to the stop it was aiming for */
+  const refitRest = () => {
+    const turned = innerWidth !== vw;
+    vw = innerWidth;
+    fitLive();
+    if (turned) {
+      clTop();
+      peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
+    }
+    pos = full ? 0 : peek;
+    paint();
+  };
   const state = () => {
     el.dataset.state = full ? "full" : "peek";
     grab.setAttribute("aria-label", full ? "Shrink Cluck back down" : "Expand Cluck to full screen");
   };
   /* T2/T5: the stop the settle is heading to, written once when it starts; app.css fades the phone dim's
-     opacity and rounds the sheet's corners toward them while the spring runs (no per-frame writes) */
+     opacity and transitions the sheet's corners from the drag value toward them while the spring runs */
   const targets = at => {
-    el.style.setProperty("--rr", radiusAt(at, peek, 30) + "px");
+    setRr(at);
     cl.dim.style.setProperty("--da", dimAt(at, peek, vh));
   };
   const appearance = at => {
@@ -776,15 +823,14 @@ function clDrag(el) {
     paint();   // --cl-top stays the dock's source; the live inset ignores it
   };
   const atRest = () => {
-    if (fitDirty) fitLive();   // a resize dropped mid-rise/mid-drag lands here, at the rest it was waiting for
-    ft.style.transform = `translateY(${ftY(pos)}px)`;   // same formula as paint: the bar sits on the screen bottom down to the dock
-    bd.style.setProperty("--fl", Math.min(pos, peek) + "px");   // the body inset is written only at rest: a drag stays compositor-only (the fade may sit off for the length of the move)
+    if (fitDirty) refitRest();   // a resize dropped mid-rise/mid-drag lands here, at the rest it was waiting for
+    setBodyInset(sheetLift(pos, peek, gap));   // rest applies the leading scroll reservation for the hidden top edge
     appearance(pos);
     state();
     flatRest();
   };
   const settle = to => {
-    if (to >= vh) { clClose(); return; }
+    if (to >= (fitDirty ? liveVh() : vh)) { clClose(); return; }
     layout(to);
     atRest();
   };
@@ -795,6 +841,7 @@ function clDrag(el) {
     el.dataset.state = "moving";
     targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
     if (bridge.reduceMQ.matches) { settle(to); return; }
+    setBodyInset(0);   // motion drops the rest scroll spacer; only the transforms draw each frame
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
     const step = now => {
@@ -829,26 +876,28 @@ function clDrag(el) {
     cancelAnimationFrame(raf); cancelAnimationFrame(flatFrame); flatFrame = 0; momentumStop();
     rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
     const pointer = p;
-    p = t = drag = null; raf = 0; full = false;
+    p = t = drag = null; raf = 0; full = false; inset = 0; vw = 0;
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     el.classList.remove("cl-live", "cl-flat");
     fitDirty = false;   // the live classes are gone: no deferred fit lands until the next sheetIn refits
     el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
-    ft.style.removeProperty("transform");
-    bd.style.removeProperty("--fl"); el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da");
+    ft.style.removeProperty("transform"); bd.style.removeProperty("transform"); bd.style.removeProperty("--cl-bt");
+    el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da"); rrShown = NaN;
     grab.setAttribute("aria-label", "Expand Cluck to full screen");
   };
   cl.sheetIn = () => {
     if (!phone()) return;
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat", "cl-live");   // frozen height; the footer is pinned by paint
-    fitLive();
+    readShape(); vw = innerWidth; fitLive();
     peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
     pos = vh;
-    ft.style.transform = `translateY(${ftY(peek)}px)`;   // it is part of the sheet below the dock: it rises with the box
-    bd.style.setProperty("--fl", peek + "px");   // the body is inset by the bar's lift through the whole rise (paint keeps it after)
-    el.style.transform = `translateY(${peek}px)`;   // the fallback under the rise: no flash at its end
+    const pin = sheetPin(peek, peek, gap);
+    bd.style.transform = `translateY(${-pin}px)`;
+    ft.style.transform = `translateY(${-pin}px)`;   // it is part of the sheet below the dock: it rises with the box
+    inset = pin; bd.style.setProperty("--cl-bt", pin + "px");   // the dock's body viewport for the rise
+    el.style.transform = `translateY(${peek - gap}px)`;   // the fallback under the rise: no flash at its end
     el.dataset.state = "moving";
     const finish = () => {
       rise = dimRise = finishRise = null;
@@ -858,7 +907,7 @@ function clDrag(el) {
       bridge.layoutFreeze();
     };
     if (bridge.reduceMQ.matches) { finish(); return; }
-    rise = el.animate([{ transform: `translateY(${vh}px)` }, { transform: `translateY(${peek}px)` }],
+    rise = el.animate([{ transform: `translateY(${vh - gap}px)` }, { transform: `translateY(${peek - gap}px)` }],
       { duration: SHEET_SETTLE_MS, easing: SHEET_EASE });
     dimRise = cl.dim.animate([{ opacity: 0 }, { opacity: getComputedStyle(cl.dim).opacity }], { duration: SHEET_SETTLE_MS, easing: SHEET_EASE });
     finishRise = finish;
@@ -873,20 +922,19 @@ function clDrag(el) {
     drag = gesture;
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat");   // drag start: the perf reason it exists
+    setBodyInset(0);   // the drag body is full-height; transforms clip the top edge per frame
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
     drag.body = gesture.top != null; drag.scroll0 = gesture.top || 0; drag.phase2 = false;   // a body drag's phase 2 hands its extra travel to the body
     el.dataset.state = "dragging";
     return true;
   };
   const track = y => {
-    const raw = drag.start + y - drag.y;
-    if (drag.body && raw < 0) {                    // phase 2: the panel is full; the body takes the rest of the finger's travel
-      bd.scrollTop = drag.scroll0 - raw;
-      drag.phase2 = true;
-    } else if (drag.body && drag.phase2) {
-      bd.scrollTop = drag.scroll0; drag.phase2 = false;   // back at full: the way down first un-scrolls the body
-    }
-    pos = drag.body && raw < 0 ? 0 : clampPos(raw, vh);
+    if (drag.body) {                               // two-phase swipe both ways (sheet.mjs bodySwipe)
+      const s = bodySwipe(drag.start, drag.scroll0, y - drag.y, vh);
+      bd.scrollTop = s.scroll;
+      drag.phase2 = s.fullBody;
+      pos = s.pos;
+    } else pos = clampPos(drag.start + y - drag.y, vh);
     drag.samples.push([performance.now(), y]);
     if (drag.samples.length > 6) drag.samples.shift();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
@@ -896,7 +944,7 @@ function clDrag(el) {
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
     if (phase2) { go(0, 0); momentumRun(v); return; }   // the panel is full: it stays, the body keeps the finger's momentum
-    go(snapV1(pos, peek, vh, v, full), v);
+    go(snapV1(pos, peek, fitDirty ? liveVh() : vh, v, full), v);   // snap to the viewport it will rest in
   };
   const toggle = () => {
     if (!resting()) return;
@@ -949,7 +997,7 @@ function clDrag(el) {
     const y = touch.clientY, dy = y - t.y;
     if (!drag) {
       if (Math.abs(dy) < SHEET_DRAG_PX) return;
-      if ((dy < 0 && full) || (dy > 0 && (t.top > 0 || bd.scrollTop > 0))) { t.native = true; return; }
+      if ((dy < 0 && full) || (dy > 0 && !full && (t.top > 0 || bd.scrollTop > 0))) { t.native = true; return; }
       if (!e.cancelable || !begin(t)) return;
     }
     if (e.cancelable) e.preventDefault();
@@ -965,10 +1013,12 @@ function clDrag(el) {
   bridge.sideMQ.addEventListener?.("change", () => {
     cl.sheetReset();
     if (phone() && cl.open) {
-      clTop();
+      clTop(); readShape(); vw = innerWidth;
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       el.classList.add("cl-live", "cl-flat");
       fitLive();
+      const pin = sheetPin(peek, peek, gap);
+      inset = pin; bd.style.setProperty("--cl-bt", pin + "px");
       paint(); atRest();
     }
   });
@@ -1119,13 +1169,24 @@ window.stemIdleTap = () => {
   if (b) { b.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" }); b.focus({ preventScroll: true }); }
 };
 /* K1 (Tony, Oct 13): on a phone the sheet docks under the question's first two lines. The page goes to its top (nothing sticky
-   sits over the question there), then the sheet's top sits two lines below the question text's first line (at most 45% down: the chat keeps room) */
+   sits over the question there), then the sheet's top sits two lines below the question text's first line (at most 45% down: the chat keeps room).
+   TQ-F499CA: on a long question (the block runs past that two-line dock) it also stays below the last fully visible MC tile
+   (bottom + 8px), capped by MINH (sheet.mjs firstStopTop); a short question whose block ends at/above the dock keeps today's dock.
+   No snapshot: clTop runs after its scrollTo top, in the dock's viewport coordinates, so every call (open, width change,
+   sideMQ) re-evaluates the same way; tiles stay in layout behind the sheet, so their rects still measure while covered. */
 function clTop() {
   if (bridge.sideMQ.matches) return;
   scrollTo({ top: 0, behavior: "instant" });
-  const t = $("#blocks > :not(.ptitle)") || $("#problem"); if (!t) return;
+  const t = $("#blocks > .qtext") || $("#blocks > :not(.ptitle)") || $("#problem"); if (!t) return;
   const lh = parseFloat(getComputedStyle(t).lineHeight) || 28;
-  cl.el.style.setProperty("--cl-top", Math.round(Math.min(Math.max(t.getBoundingClientRect().top + 2 * lh + 2, 48), innerHeight * 0.45)) + "px");
+  const tr = t.getBoundingClientRect();
+  const dock = Math.min(Math.max(tr.top + 2 * lh + 2, 48), innerHeight * 0.45);
+  let tileBottom = null;
+  if (tr.bottom > dock) for (const o of document.querySelectorAll("#q .choices .opt")) {   // app.js renderQuestion: .choices > .ch > button.opt; tiles only
+    const r = o.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= innerHeight) tileBottom = tileBottom == null ? r.bottom : Math.max(tileBottom, r.bottom);
+  }
+  cl.el.style.setProperty("--cl-top", firstStopTop(dock, tileBottom, innerHeight) + "px");
 }
 function clTab(tab, focus, openingPhone = false) {
   const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line
@@ -1445,14 +1506,24 @@ async function clSend(msg, o = {}) {                                      // o.s
     else if (r.top < c.top) sc.scrollTop += r.top - c.top;
   };
   scrollReply();
-  /* SLICE M: .sending hides the placeholder while the clone flies; the thinking row waits for flip()'s promise
-     (the Stages host answers null until then; the fetch below is NOT delayed). */
+  /* SLICE M: the thinking row paints hidden inside a holder during the flight so the pinned body already
+     reserves its height; landing promotes it to the reply box's direct .stg child (no early .stg in the box). */
   const form = cl.el.querySelector(".ask");
-  let landed = !o.from, stg;
+  let landed = !o.from, stg, stgHold = null, stgEl = null;
+  const stgHost = () => {
+    if (!box.isConnected) return null;
+    if (stgEl) return stgEl;
+    stgEl = document.createElement("div"); stgEl.className = "stg"; stgEl.setAttribute("aria-live", "off");
+    if (landed) re.before(stgEl);
+    else { stgHold = document.createElement("div"); stgHold.className = "stg-hold"; stgHold.style.visibility = "hidden"; stgHold.setAttribute("aria-hidden", "true"); stgHold.append(stgEl); re.before(stgHold); }
+    return stgEl;
+  };
   if (o.from) {
     form?.classList.add("sending");
     let flight; try { flight = window.stemAskGlass?.flip(o.from, me.lastChild); } catch (e) { flight = null; }
-    Promise.resolve(flight).catch(() => { /* the flight promise settles either way */ }).then(() => { landed = true; form?.classList.remove("sending"); stg?.paint(); });
+    Promise.resolve(flight).catch(() => { /* the flight promise settles either way */ }).then(() => {
+      landed = true; form?.classList.remove("sending"); if (stgHold) { const h = stgEl; stgHold.remove(); stgHold = null; if (h.innerHTML) re.before(h); else stgEl = null; } stg?.paint();
+    });
   }
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
@@ -1463,7 +1534,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const onHide = () => { leaving = true; savePartial(); };
   addEventListener("pagehide", onHide);
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
-  const sp = { buf: "" }; stg = Stages.make({ host: () => { if (!landed || !box.isConnected) return null; let h = box.querySelector(":scope > .stg"); if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); re.before(h); } return h; } });   // SLICE M: null host until the bubble has landed, so no .stg paints during the flight; the same thinking line as an /explain reply (stages.js), the free starter chip included
+  const sp = { buf: "" }; stg = Stages.make({ host: stgHost }); if (o.from) stgHost();   // SLICE M: hidden holder created at send; the row becomes a direct .stg child at landing
   let sErr = null;
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)

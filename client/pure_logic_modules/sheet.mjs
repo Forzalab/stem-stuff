@@ -3,11 +3,32 @@
 export const clampPos = (pos, h) => Math.min(h, Math.max(0, pos));
 /* 0 at the docked top, 1 at full screen: radius and dim follow it (round -> square) */
 export const progress = (pos, peek) => peek > 0 ? Math.min(1, Math.max(0, 1 - pos / peek)) : 1;
-export const radiusAt = (pos, peek, r0) => +(r0 * (1 - progress(pos, peek))).toFixed(2);
+/* rFull = the radius at full (default 0 keeps the old callers: round at the dock, square at full) */
+export const radiusAt = (pos, peek, r0, rFull = 0) => +(rFull + (r0 - rFull) * (1 - progress(pos, peek))).toFixed(2);
 /* the dim: 80% at the dock, ramping to 96% at full; sliding down past the dock it fades out with the sheet (h = the window's height). A hard dim, never a blur. */
 export function dimAt(pos, peek, h, base = 0.8, hard = 0.96) {
   if (pos > peek) return +(base * Math.max(0, 1 - (pos - peek) / Math.max(1, h - peek))).toFixed(3);
   return +(base + (hard - base) * progress(pos, peek)).toFixed(3);
+}
+/* Panel shape (TQ-3DF127): between full (pos 0) and the dock (pos peek) the top edge rises
+   from gap to peek while height grows; below the dock the whole sheet translates down. */
+export const sheetTop = (pos, peek, gap = 0) => peek > 0 && pos <= peek ? gap + (peek - gap) * (pos / peek) : (pos > peek ? pos : gap);
+export const sheetLift = (pos, peek, gap = 0) => sheetTop(pos, peek, gap) - gap;
+/* how far the pinned content (body + ask bar) counter-translates: equal to the lift up to the dock,
+   so the content's net shift is 0 between full and dock and pos - peek below the dock. */
+export const sheetPin = (pos, peek, gap = 0) => Math.min(sheetLift(pos, peek, gap), Math.max(0, peek - gap));
+/* body-started two-phase swipe, both ways. start = sheet pos at touchstart (0 = full), scroll0 = body
+   scrollTop at touchstart, dy = finger travel from start (+ = down), h = viewport height. At full a down
+   swipe first scrolls the body back to 0 then lowers the sheet; an up swipe from the dock rises to full
+   then scrolls the body. fullBody = sheet at full and the body owns the gesture (release stays full). */
+export function bodySwipe(start, scroll0, dy, h) {
+  const raw = start + dy;
+  if (start === 0) {
+    if (raw <= scroll0) return { pos: 0, scroll: scroll0 - raw, fullBody: true };
+    return { pos: clampPos(raw - scroll0, h), scroll: 0, fullBody: false };
+  }
+  if (raw < 0) return { pos: 0, scroll: scroll0 - raw, fullBody: true };
+  return { pos: clampPos(raw, h), scroll: scroll0, fullBody: false };
 }
 /* release: v = px/s (+ = down). A fling (400 px/s+) goes one snap point its way; slower = the nearest. 64px down from the dock closes. */
 function snap1(pos, peek, h, v) {
@@ -21,3 +42,10 @@ export function snapV1(pos, peek, h, v = 0, fromFull = false) {
   if (fromFull && v > 400 && pos > peek) return h;
   return snap1(pos, peek, h, v);
 }
+/* TQ-F499CA: the phone first stop is the lower of the dock or last fully visible MC tile bottom + 8px,
+   but MINH = round(40% of the viewport) stays for the sheet. tileBottom = null when no tile was visible. */
+export const firstStopTop = (dock, tileBottom, h) => {
+  const minH = Math.round(h * 0.4);
+  if (tileBottom == null) return Math.round(dock);
+  return Math.round(Math.min(Math.max(dock, Math.ceil(tileBottom + 8)), h - minH));
+};

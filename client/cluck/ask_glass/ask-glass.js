@@ -561,7 +561,7 @@ function flip(from, bubble) {
      its fill, radius and padding are the target, and it is the node hidden for the flight (hiding the text alone left the pill
      sitting under the letters, and the letters then snapped into the pill's padding when they landed). */
   const pill = bubble.closest('.msg.me') || bubble;
-  const to = pill.getBoundingClientRect();
+  let to = pill.getBoundingClientRect();
   if (!to.width || !to.height || to.bottom < 0 || to.top > g.innerHeight) return Promise.resolve();
   const cs = getComputedStyle(bubble), ps = getComputedStyle(pill), fly = D.createElement('div');
   fly.className = 'ag-fly'; fly.setAttribute('aria-hidden', 'true'); fly.textContent = bubble.textContent;
@@ -575,11 +575,11 @@ function flip(from, bubble) {
      so the pill moves mid-flight. Fix: if its box changes (resize or a per-frame re-measure), finish at the NEW box at once. */
   const moved = r => Math.abs(r.left - to.left) > 1 || Math.abs(r.top - to.top) > 1 || Math.abs(r.width - to.width) > 1 || Math.abs(r.height - to.height) > 1;
   return new Promise(res => {
-    let settled = false, rafCheck = 0;
+    let settled = false, rafCheck = 0, tracking = false, calm = 0;
     const a = fly.animate([k(from, from), k(to, end)], { duration: 420, easing: spring(), fill: 'both' });
-    const snap = () => {   // cancel the WAAPI fill (it overrides inline styles), then paint the live pill box
+    const snap = () => {   // cancel the WAAPI fill (it overrides inline styles), then paint the live pill box and retarget
       try { a.cancel(); } catch (e) { /* */ }
-      const f = k(pill.getBoundingClientRect(), end); for (const key in f) fly.style[key] = f[key];
+      const f = k(to = pill.getBoundingClientRect(), end); for (const key in f) fly.style[key] = f[key];
     };
     /* swap only after the final box has painted (two frames, so even a snapped clone is seen at the pill box first) */
     const settle = () => {
@@ -588,12 +588,18 @@ function flip(from, bubble) {
       if (g.visualViewport) g.visualViewport.removeEventListener('resize', onResize);
       requestAnimationFrame(() => requestAnimationFrame(() => { fly.remove(); pill.style.visibility = was; res(); }));
     };
-    const onResize = () => { snap(); settle(); };
-    const check = () => { if (!settled && moved(pill.getBoundingClientRect())) { snap(); settle(); } else if (!settled) rafCheck = requestAnimationFrame(check); };
+    const track = () => {   // follow a moving pill (resize / streaming reply); settle after 2 stable frames
+      if (settled) return;
+      if (moved(pill.getBoundingClientRect())) { calm = 0; snap(); } else if (++calm >= 2) { settle(); return; }
+      rafCheck = requestAnimationFrame(track);
+    };
+    const follow = () => { if (settled || tracking) return; tracking = true; snap(); cancelAnimationFrame(rafCheck); rafCheck = requestAnimationFrame(track); };
+    const onResize = follow;
+    const check = () => { if (!settled && !tracking) { if (moved(pill.getBoundingClientRect())) follow(); else rafCheck = requestAnimationFrame(check); } };
     g.addEventListener('resize', onResize);
     if (g.visualViewport) g.visualViewport.addEventListener('resize', onResize);
     rafCheck = requestAnimationFrame(check);
-    const landed = () => { if (!settled && moved(pill.getBoundingClientRect())) snap(); settle(); };
+    const landed = () => { if (!settled && !tracking) { if (moved(pill.getBoundingClientRect())) follow(); else settle(); } };
     a.finished.then(landed, landed);
   });
 }

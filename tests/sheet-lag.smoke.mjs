@@ -159,7 +159,7 @@ await step("real-sheet drag: the 3px cut moves the sheet by transform, no glass 
   await page.context().close();
 });
 
-await step("sheet drag up to full: the real sheet rises with the finger and the ask bar stays pinned at its fixed bottom inset; settles at full with the copy rebuilt for the new box", async () => {
+await step("sheet drag up to full: the real sheet rises with the finger and the ask bar stays pinned at its fixed bottom inset; settles at full with the pinned body's ask-glass copy kept", async () => {
   const page = await openSheet();
   await instrument(page);
   const before = await geo(page);
@@ -184,7 +184,8 @@ await step("sheet drag up to full: the real sheet rises with the finger and the 
   assert.equal(r.top, 0, "full: top edge 0");
   assert.equal(r.state, "full", "settled at full");
   assert.ok(Math.abs(r.ftBottom - before.ftBottom) < 1.5, `the ask bar stays pinned at full (same ${inset}px inset): ` + JSON.stringify({ dock: before.ftBottom, full: r.ftBottom }));
-  assert.ok(r.clones >= 1, "the box moved (peek -> full): the copy was rebuilt at rest");
+  // W1 pinned the body + footer, so sigOf is unchanged peek -> full and the ask-glass copy is not rebuilt at rest.
+  assert.equal(r.clones, 0, "the box moved (peek -> full) but the pinned body kept the same box: no copy rebuild at rest");
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
