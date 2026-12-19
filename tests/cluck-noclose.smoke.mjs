@@ -1,7 +1,7 @@
 // NO-CLOSE smoke (Tony Nov 30): on desktop (html.side) NO user path closes Cluck's column, in sugar AND diet; phones unchanged.
 //   1280 sugar: no close control in the DOM (red-first); Escape is a guard (main already kept the sugar box open).
 //   1280 sugar -> diet: the mode flip through the code bar (DIET_<code>) keeps the sheet, the box and the column open.
-//   1280 diet:  no X / no return row; Escape keeps the sheet and the column; #qback (with the list open) closes the list, not Cluck;
+//   1280 diet:  no X / no return row; Escape keeps the sheet and the column; #qlistBtn closes the list, not Cluck; no #qback;
 //              the strip drawer's Escape closes the drawer while Cluck stays (the stale stemCluckModal signal).
 //   1280/721 diet: the sash dragged fully right leaves Cluck's column >= 320px; 721 is the JS floor (the test drops the CSS backstop in-page).
 //   1280->721 diet: a desktop resize with no drag re-applies the floor (Cluck >= 320); a full-left drag leaves the question >= 300px at both widths.
@@ -135,19 +135,18 @@ await step("1280 diet: no X / no row; Escape keeps the sheet and the column", as
   await page.context().close();
 });
 
-await step("1280 diet: #qback closes the list, never Cluck", async () => {
+await step("1280 diet: no #qback; #qlistBtn closes the list, never Cluck", async () => {
   const page = await open({ diet: true });
   await page.click("#qlistBtn");
   await page.waitForFunction(() => !document.querySelector("#qlist").hidden, null, { timeout: 3000 });
-  await page.evaluate(() => document.documentElement.classList.add("ios", "dock-bottom", "qnav-on"));   // the iOS Back button's CSS home
   await cluckOpen(page);
-  await page.evaluate(() => { document.querySelector("#qback").style.display = "inline-grid"; });       // desktop harness: show the real iOS Back control
   let s = await state(page);
-  assert.ok(s.open && s.list && s.qback, "Cluck and the list are open, #qback is up: " + JSON.stringify(s));
-  await page.evaluate(() => document.querySelector("#qback").click()); await settled(page);   // the handler's own click: no pointerdown layout shift
+  assert.ok(s.open && s.list, "Cluck and the list are open: " + JSON.stringify(s));
+  assert.equal(await page.evaluate(() => document.querySelectorAll("#qback").length), 0, "no in-app Back button");
+  await page.evaluate(() => document.querySelector("#qlistBtn").click()); await settled(page);
   s = await state(page);
-  assert.ok(s.open && s.box && !s.gone, "#qback leaves Cluck open: " + JSON.stringify(s));
-  assert.equal(s.list, false, "#qback closed the list instead: " + JSON.stringify(s));
+  assert.ok(s.open && s.box && !s.gone, "#qlistBtn leaves Cluck open: " + JSON.stringify(s));
+  assert.equal(s.list, false, "#qlistBtn closed the list: " + JSON.stringify(s));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
