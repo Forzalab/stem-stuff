@@ -117,12 +117,14 @@ const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() =
 /* CI-ARCH B1 (easy W91 ghost gap): the key starts fresh per call (a stale key from the last call matched before the right answer's
    525 ms reward pop moved #ff: rect sampled mid-pop, 336.31 -> 337.82), and a box with a finite animation still running is not still */
 /* sync predicate, on purpose (E-TEST-07): PW 1.63 ends an async predicate's wait at its first false resolution, so the promise form polled once and never saw a second frame; the sync form is re-polled every frame until it holds */
+/* waitForFunction evaluates the predicate once immediately, then on rAF; that immediate poll and the first rAF poll can share a frame under load (a loaded CI runner read the same animated rect twice), so accept a repeated rect only when its document.timeline frame time moved by >= 1 ms: two samples in one frame are not two painted frames */
 const still = async (p, sel) => { await p.evaluate(() => { window.__still = null; }); return p.waitForFunction(s => {
   const els = [...document.querySelectorAll(s)];
   const k = els.map(e => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].join(); }).join("|");
   const busy = els.some(e => e.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)));
-  if (!busy && window.__still === k) return true;
-  window.__still = busy ? null : k; return false;
+  const t = document.timeline ? document.timeline.currentTime : performance.now();
+  if (!busy && window.__still && window.__still.k === k && Math.abs(t - window.__still.t) >= 1) return true;
+  window.__still = busy ? null : { k, t }; return false;
 }, sel, { timeout: 5000 }); };
 const settled = async (p, sel) => { await frames(p); await still(p, sel); };
 /* app.js pvFit(): the preview's room is set as style.height and the CSS animates the 150 ms walk to it: the room has arrived */
