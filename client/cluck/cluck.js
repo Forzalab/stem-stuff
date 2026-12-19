@@ -505,7 +505,7 @@ function wishType(el, s) {
       s.pos = bridge.reduceMQ.matches ? s.text.length : Math.max(s.pos, s.shown) + (now - last) * WISH_CPS / 1000; last = now;
       s.shown = Math.max(s.shown, wishCut(s.text, s.pos, s.done));
       const end = s.done && s.shown >= s.text.length;
-      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); drawn = s.shown; if (end && !s.off) clCopyChip(el, () => s.text); }
+      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); drawn = s.shown; }
       end ? res() : requestAnimationFrame(f);
     };
     requestAnimationFrame(f);
@@ -555,7 +555,6 @@ function wishFrame(now) {
       : w.failed && w.inc ? `<div class="wl">${incHTML(w.inc).trim()}</div>` : ""), !end);   // the stream broke mid-reply: what came, then the clean line (+ its code)
     x.querySelector(".wlost .wretry")?.addEventListener("click", e => { e.stopPropagation(); wishRetry(w); wishDraw(); });
     wishFigs(x);
-    if (end && !w.failed && !w.capped && !w.off && !w.idle) clCopyChip(x, () => w.text);
     w.drawn = w.shown; w.ended = end;
     clWait();                                                             // T1: first content painted: the wheel is done
   }
@@ -571,26 +570,6 @@ function wishStgHost(w) {
   return h;
 }
 const wishTyped = w => w.done && w.text && w.shown >= w.text.length;
-/* A finished reply's Copy action: the codeblock .cb-copy button (icon only, 44px, .done -> i-ok) but its own class, because shell.js's
-   delegated .cb-copy handler would catch it. Copies the raw reply source (slots resolved; live figure/view fences removed), never while
-   streaming or on a failed / empty / capped reply. One row per rendered reply box; getText is read once, at finish. */
-const clCopySrc = t => stripFigs(String(t ?? "")).trim();
-function clCopyChip(box, getText) {
-  if (!box || box.querySelector(":scope > .cl-copyrow")) return;
-  const text = clCopySrc(getText()); if (!text) return;
-  const row = document.createElement("div"); row.className = "cl-copyrow";
-  row.innerHTML = `<button type="button" class="cl-copy" aria-label="Copy reply" title="Copy reply">${icon("i-copy")}</button><span class="cl-copied" aria-live="polite"></span>`;
-  const b = row.querySelector(".cl-copy"), live = row.querySelector(".cl-copied");
-  b.addEventListener("click", async e => {
-    e.stopPropagation();
-    const ok = typeof bridge.copyText === "function" ? await bridge.copyText(text) : false;
-    if (!ok) { say("Copy failed"); return; }
-    clearTimeout(b.doneT);
-    b.classList.add("done"); b.querySelector("use").setAttribute("href", "#i-ok"); live.textContent = "Copied";
-    b.doneT = setTimeout(() => { b.classList.remove("done"); b.querySelector("use").setAttribute("href", "#i-copy"); live.textContent = ""; }, 1200);
-  });
-  box.append(row);
-}
 /* == §peek == */
 /* the peek: only the start of the steps (the rest is under the fade); wishCut never splits a $..$ */
 const peekHTML = w => wishHTML(w.text.slice(0, wishCut(w.text, 600, w.done)));
@@ -1432,13 +1411,13 @@ function clThreadPaint(w) {
   const th = cl.el.querySelector(".cl-thread");
   for (const t of w.chat) {
     if (t.role === "user") { const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = t.content; th.append(me); }
-    else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); clCopyChip(re, () => t.content); th.append(box); }
+    else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); th.append(box); }
   }
   const c = w._thCmp;
   if (c?.text && c.key && (!S || c.key === ckKey(w.code, S.tries.at(-1))) && !(w.cmp && w.cmp.key === c.key && w.cmp.el?.isConnected)) {   // the Compare that belongs to the current tries, as clCompare would draw it from the cache; skipped when clCompare already appended that same Compare before this deferred paint (phone T1), so it is never drawn twice
     const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
     const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
-    const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re); clCopyChip(re, () => c.text);
+    const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re);
     if (st) th.append(st); th.append(box);
     w.cmp = { key: c.key, el: box, st };
   }

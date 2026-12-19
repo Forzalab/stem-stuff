@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour } from "../tools/operations/blast-scour.mjs";
@@ -208,6 +209,50 @@ test("scour unavailable: the error names the box-seat DeepSeek fallback and scou
   const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b", now: Date.now(), model: "m", existingText: "", blastJson: null, deltaFiles: null, diff: "diff --git a/client/a.js b/client/a.js\n+x\n", fileList: [], readFile: () => "", labels: [], sameCode: () => false, api: null });
   assert.equal(r.ok, false);
   assert.equal(r.unavailable.startsWith(UNAVAILABLE), true);
+});
+
+test("default transport: uses node:http(s), not global fetch/undici, and returns the chat answer", async () => {
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      const j = JSON.parse(body);
+      assert.equal(j.max_tokens, MAX_TOKENS);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ choices: [{ message: { content: ANSWER } }] }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const original = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("global fetch/undici must not be used"); };
+  try {
+    const out = await callOpenCode([{ role: "user", content: "x" }], { key: "k1", model: "m", baseUrl: `http://127.0.0.1:${server.address().port}`, timeoutMs: 5000 });
+    assert.equal(out, ANSWER);
+  } finally {
+    globalThis.fetch = original;
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("default transport: timeoutMs aborts a hanging response promptly (no 300 s undici cap)", async () => {
+  const server = createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { "content-type": "application/json" });
+    res.write("{");   // headers + partial body, never finishes
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const t0 = Date.now();
+  try {
+    await assert.rejects(
+      callOpenCode([{ role: "user", content: "x" }], { key: "k1", model: "m", baseUrl: `http://127.0.0.1:${server.address().port}`, timeoutMs: 150 }),
+      (err) => /timeout|abort/i.test(String((err && err.message) || err)),
+    );
+    assert.ok(Date.now() - t0 < 2500, "aborted at the requested timeout, not the old 300 s wall");
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test("the script's own --self-test still passes", () => {
