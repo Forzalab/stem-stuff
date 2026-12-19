@@ -1708,6 +1708,7 @@ function startWait() {
   }
   clearTimeout(waitTimer); clearInterval(waitTick);
   waitPaint(); if (S.prob.type !== "mc") $("#ansGo").hidden = false;                // the typed Check is the bar: up even though the miss hid it (a reload paints the miss first)
+  window.stemToast?.clear?.();                                                    // the wait is silent: drop any toast already on screen (e.g. the stage start line) so nothing paints over the answer tray
   const red = waitReduced(), say = n => { if (red) waitLive().textContent = `Check unlocks in ${n} s`; };
   say(Math.ceil((S.wait.until - Date.now()) / 1000));
   waitTick = setInterval(() => {
