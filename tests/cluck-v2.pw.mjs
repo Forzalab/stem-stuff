@@ -308,6 +308,7 @@ const dw_ = W.find(w => w >= 720);
 if (dw_) await step(`@desk ${dw_}: a finished reply refocuses the ask field (desktop keeps today's behaviour)`, async () => {
   const page = await open(dw_, "#BANK_CVT", true);
   await toNum(page); await num(page, "7"); await streamed(page);
+  assert.equal(await page.locator("#cluck .cl-copyrow, #cluck .cl-copy, #cluck .cl-copied, #cluck [aria-label='Copy reply']").count(), 0, "no Copy button on a finished reply");
   await page.waitForFunction(sel => { const f = document.querySelector("#cluck .ask.ag"), ta = document.querySelector(sel); return f && ta && !ta.disabled && !f.classList.contains("locked") && !f.classList.contains("opening") && !f.classList.contains("sweep"); }, askSel, { timeout: 12000 });
   await page.click(askSel);
   await page.waitForFunction(sel => document.activeElement?.matches?.(sel), askSel, { timeout: 3000 });
