@@ -1,2 +1,11 @@
 index.html	ALL
 sw.js	ALL
+client/answer/drill_core/app.js	incident
+client/calc/coach/calc-coach.js	incident
+client/calc/model_picker/calc-pick.js	incident
+client/cluck/cluck.js	incident
+client/cluck/mini_cluck/minicluck.js	incident
+client/pure_logic_modules/incident.mjs	incident
+client/shell/blind/locale.js	incident
+client/shell/login/login.js	incident
+client/shell/welcome/welcome-first.js	incident
