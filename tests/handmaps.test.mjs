@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PATHS } from "./paths.mjs";
@@ -11,6 +12,19 @@ const RUN = path.join(ROOT, "tests/run-all.sh");
 function affected(...files) {
   return execFileSync("bash", [RUN, "--affected", ...files], { cwd: ROOT, encoding: "utf8" });
 }
+
+function walkClient(dir, out = []) {
+  for (const ent of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${ent.name}`;
+    if (ent.isDirectory()) walkClient(rel, out);
+    else out.push(rel);
+  }
+  return out;
+}
+
+// a real fetch( call, not a comment-only mention: comments blanked the house way (tests/style.test.mjs)
+const hasRealFetch = (rel) =>
+  /\bfetch\s*\(/.test(readFileSync(path.join(ROOT, rel), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " "));
 
 test("paths.mjs and paths.py export the same layout", () => {
   const py = [
@@ -105,4 +119,21 @@ test("pinned-look CSS maps to the smokes shards (smokes@1 pin; inputbox-static i
   // must-not-catch: an unrelated mapped CSS must not pull the inputbox smoke in.
   const unrelated = ["client", "answer", "navigation", "nav"].join("/") + ".css";
   assert.doesNotMatch(affected(unrelated), /^smokes@1$/m, `${unrelated} must not select smokes@1`);
+});
+
+test("every client file with a real fetch( selects incident", () => {
+  const fetchFiles = walkClient("client").filter(
+    (f) => /\.(?:js|mjs|html)$/.test(f) && !f.startsWith("client/vendor/") && hasRealFetch(f),
+  );
+  assert.ok(fetchFiles.length > 0, "probe should find client files calling fetch(");
+  const missing = fetchFiles.filter((f) => !/^incident$/m.test(affected(f)));
+  assert.deepEqual(missing, [], `client fetch( files missing incident: ${missing.join(" ")}`);
+  // must-not-catch, real near misses: the offline wrapper talks about fetch in comments but never calls it;
+  // the vendored font bundle really calls fetch(, yet vendor files are not ours to flag.
+  // stems split at the dot so gen-auto edge (a) does not add these names to the map under test.
+  const offline = ["client", "shell", `offline${".js"}`].join("/");
+  assert.ok(!fetchFiles.includes(offline), `${offline} is comment-only about fetch and must not be flagged`);
+  const vendor = ["client", "vendor", "katex", `katex.min${".js"}`].join("/");
+  assert.ok(readFileSync(path.join(ROOT, vendor), "utf8").includes("fetch("), "vendor near miss should really call fetch(");
+  assert.ok(!fetchFiles.includes(vendor), `${vendor} is vendor code and must not be flagged`);
 });

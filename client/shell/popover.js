@@ -75,7 +75,7 @@
   }
 
   addEventListener("pointerdown", e => {                                        // a tap outside (not on its own anchor: that is the second tap) closes it
-    if (cur && !cur.el.contains(e.target) && !cur.anchor.contains(e.target) && !(e.target.closest && e.target.closest("#qback"))) close();   // #qback (nav.js, iOS Back) pops it on its own click
+    if (cur && !cur.el.contains(e.target) && !cur.anchor.contains(e.target)) close();
   }, true);
   addEventListener("keydown", e => {                                            // Esc closes the popover first, and only it
     if (e.key !== "Escape" || !cur) return;
