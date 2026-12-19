@@ -262,6 +262,7 @@ try {
     assert.equal(await p.$eval("#orig", e => e.parentElement.id), "freezeIn", "phone: on top of the problem");
     assert.equal(await p.getAttribute("#origHd", "aria-expanded"), "false", "phone: folded");
     await p.click("#origHd");
+    await p.waitForFunction(() => document.querySelector("#origHd")?.getAttribute("aria-expanded") === "true", null, { timeout: 4000 });   // phone: clOpen updates the tab one painted frame after the tap (cluck.js afterPaint); wait for it instead of asserting inside the tap task
     assert.equal(await p.getAttribute("#origHd", "aria-expanded"), "true", "the tap opens it");
     await p.waitForFunction(() => document.querySelector("#cluck")?.dataset.state !== "moving", null, { timeout: 2000 }).catch(() => {});   // UIP5: the sheet rises first; measure it docked
     assert.equal(await p.isVisible("#cluck .cl-bar"), true, "phone: the H3a header (Lane 2)");
