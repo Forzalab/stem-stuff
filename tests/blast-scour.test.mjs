@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -202,6 +202,34 @@ test("wrong shape: one retry, first 300 chars of the bad reply logged", async ()
   calls = 0; const api2 = async () => { calls++; return badShape; };   // still wrong: 2 calls total, then the error
   await assert.rejects(scourChunk({ chunk: "x", fileList: [], known: [], diffFiles: [], readFile: () => "", api: api2, sleep: async () => {} }), /items is not a list/);
   assert.equal(calls, 2);
+});
+
+test("scourChunk: a need_files-only reply (no items) asks for files and continues", async () => {
+  const file = ["// head", "const x = 1;", "const y = 2;"].join("\n");
+  const seen = [];
+  const api = async (m) => {
+    seen.push(m);
+    const last = m[m.length - 1].content;
+    const text = last.includes("Contents of the files you asked for")
+      ? ANSWER
+      : JSON.stringify({ need_files: [{ file: "client/x.js", lines: [1, 1] }] });
+    return { text, rung: "opencode-dsf", secs: 1 };
+  };
+  const r = await scourChunk({ chunk: "diff --git a/client/a.css b/client/a.css\n", fileList: ["client/x.js"], known: [], diffFiles: ["client/a.css"], readFile: () => file, api, sleep: async () => {} });
+  assert.equal(seen.length, 2, "first reply parsed, files fetched, then final model call");
+  assert.match(seen[1][seen[1].length - 1].content, /1\| \/\/ head/);
+  assert.deepEqual(r.items, []);
+});
+
+test("parseAnswer: missing items with empty need_files, or non-array items, still throws", () => {
+  const opts = { fileList: ["a.js"], diffFiles: ["a.css"] };
+  for (const reply of [
+    { need_files: [] },
+    { need_files: [], items: null },
+    { need_files: [], items: "x" },
+    { need_files: [{ file: "a.js", lines: [1, 2] }], items: null },
+    { need_files: [{ file: "a.js", lines: [1, 2] }], items: {} },
+  ]) assert.throws(() => parseAnswer(JSON.stringify(reply), opts), /items is not a list/, JSON.stringify(reply));
 });
 
 test("scour unavailable: the error names the box-seat DeepSeek fallback and scour-ok-tony", async () => {
