@@ -2,6 +2,7 @@
 # tests.yml (their flaky-block-* artifacts), decides which specs to jail / un-jail with tools/operations/ci-jail.mjs,
 # and opens a PR against tests/quarantine.json. A spec jailed here still runs; its result is ignored (ci-flaky.mjs).
 # The cap is a hard stop: when a sixth spec wants in, the run goes red on purpose (that red IS the ping to Tony).
+# JAIL_TOKEN = fine-grained PAT (contents + pull-requests write on this repo); without it the PR opens but gets no checks.
 name: jail
 on:
   schedule:
@@ -21,6 +22,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.JAIL_TOKEN || github.token }}
       - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - name: collect the last 20 main push runs
@@ -51,7 +54,7 @@ jobs:
       - name: open the bot PR
         if: steps.decide.outputs.rc == '0'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.JAIL_TOKEN || github.token }}
         run: |
           if git diff --quiet -- tests/quarantine.json; then echo "jail: tests/quarantine.json unchanged"; exit 0; fi
           node -e '
@@ -76,6 +79,12 @@ jobs:
           git checkout -B "$branch"
           git add tests/quarantine.json
           git commit -m "ci: auto-jail $date"
+          gh pr list --state open --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("jail-bot/")) | "\(.number) \(.headRefName)"' |
+          while read -r num old; do
+            if [ "$old" = "$branch" ]; then continue; fi
+            gh pr close "$num" --comment "superseded by $branch" --delete-branch
+          done
           if gh pr view "$branch" --json number >/dev/null 2>&1; then
             git push -f -u origin "$branch"
             echo "jail: updated the open PR for $branch"
