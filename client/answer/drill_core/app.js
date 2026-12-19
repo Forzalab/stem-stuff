@@ -1520,7 +1520,7 @@ function wireMC(q) {
     const send = e.target.closest(".send");
     if (send) { submitMC(); return; }
     const o = e.target.closest(".opt"); if (!o || o.disabled) return;
-    if (waiting() && !all(S.prob)) { window.stemToast?.pulse?.(); return; }  // the 10 s second-try wait: a single MC's options ignore taps; the toast pulses once
+    if (waiting() && !all(S.prob)) { curfewNudge(); return; }  // the 10 s second-try wait: a single MC's options ignore taps; the attempt pops the duck toast
     if (o.classList.contains("kept")) { keptTap(o); return; }
     if (all(S.prob)) tick(o, S.prob.fix && !o.hasAttribute("data-lock") && markOf(o) ? "x" : "on");   // prove: blank -> tick -> X -> blank
     else select(o.getAttribute("aria-checked") === "true" ? null : o);   // tap the selected choice again: deselect
@@ -1538,7 +1538,10 @@ function wireMC(q) {
       return;
     }
     const o = e.target.closest(".opt"); if (!o || !S || S.finished) return;
-    if (waiting() && !all(S.prob)) return;                                   // the second-try wait: no select / Enter on a single MC
+    if (waiting() && !all(S.prob)) {                                         // the second-try wait: no select / Enter on a single MC
+      if (e.key === "Enter" || e.key === " " || (!e.ctrlKey && !e.metaKey && !e.altKey && /^([a-g]|[1-7])$/i.test(e.key))) curfewNudge();
+      return;
+    }
     const many = all(S.prob), live = opts().filter(x => !x.disabled && !x.classList.contains("kept")), i = live.indexOf(o);
     const move = d => { const n = live[(i + d + live.length) % live.length]; roving(n); n.focus(); if (!many) select(n); };
     if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); move(1); }
@@ -1638,12 +1641,12 @@ function nudge(o, cls) {
 /* ---------- the second try costs 10 s (Tony Nov 5; sugar, 2-try items only) ----------
    The first wrong verdict starts S.wait = { until }. The submit is the progress bar: a typed item's #ansGo and a choose-all's #mcGo get a CCW clock sweep (app.css .waiting),
    a single MC's live, un-picked options drain 100% -> 0% in the same neutral tone and ignore taps (aria-disabled + .waiting only: o.disabled means "struck wrong"). Typing / ticking stay allowed.
-   The curfew toast (stemToast.curfew) is the wait's one calm line + countdown bar, read from S.wait each paint.
+   The curfew stays silent until an attempted answer (typed Check, choose-all Check, single-MC tap/Enter): then the duck toast (stemToast.curfew) pops with "Retry after Xs, quack.", X read live from S.wait each paint, and leaves at the wait end.
    No stored timer: a reload or a return with one try left picks up the saved deadline (expired = ready, no new 10 s);
-   leaving hides the toast; returning re-shows it; the wall clock keeps running. Telemetry retry_wait {code, item, phase, waited_ms}. */
+   leaving hides the toast; the wall clock keeps running. Telemetry retry_wait {code, item, phase, waited_ms}. */
 const WAIT_MS = 10000;
-const CURFEW_LINES = ["breathe~ read it once more", "slow down buddy, 10 s", "eyes back on the question~"];
-let waitTimer = 0, waitTick = 0, curfewLine = 0;
+const CURFEW_TEXT = "Retry after {#}s, quack.";
+let waitTimer = 0, waitTick = 0;
 const waiting = () => !!(S && S.wait);
 function waitLive() {
   let e = document.getElementById("waitLive");
@@ -1669,7 +1672,7 @@ function waitPaint() {
     box.classList.add("waiting");
     for (const o of opts()) if (!o.disabled) { o.setAttribute("aria-disabled", "true"); o.dataset.w = "1"; }
   }
-  window.stemToast?.curfewTick?.({ until: S.wait.until, t0: S.wait.t0 });   // the countdown bar reads the one wait, never a timer of its own
+  window.stemToast?.curfewTick?.({ until: S.wait.until, t0: S.wait.t0 });   // the duck toast's live seconds (when popped) read the one wait, never a timer of its own
 }
 function waitClear() {
   clearTimeout(waitTimer); clearInterval(waitTick); waitTimer = waitTick = 0;
@@ -1687,12 +1690,12 @@ function waitSaved(code) {
 }
 function waitSave(code, w) { try { sessionStorage.setItem(WAIT_KEY, JSON.stringify({ code, until: w.until, t0: w.t0 })); } catch (e) {} }
 function waitForget(code) { try { if (waitSaved(code)) sessionStorage.removeItem(WAIT_KEY); } catch (e) {} }
-function curfewToast() {
+function curfewNudge() {   // a blocked answer attempt inside the wait: pop the duck toast with the live seconds left
   const T = window.stemToast;
   if (!T || !T.curfew || !S || !S.wait) return;
-  T.clear();   // S7: the curfew replaces the snack; a snack shown while it runs waits and comes after
-  T.curfew({ text: CURFEW_LINES[curfewLine++ % CURFEW_LINES.length], at: () => ($("#fb")?.textContent.trim() ? $("#fb") : $("#q")), clear: "#fb, #q .cc-welcome", until: S.wait.until, t0: S.wait.t0 });
+  T.curfew({ text: CURFEW_TEXT, at: () => ($("#fb")?.textContent.trim() ? $("#fb") : $("#q")), clear: "#fb, #q .cc-welcome", until: S.wait.until, t0: S.wait.t0, row: true, duck: "late" });
   T.curfewTick?.(S.wait);
+  T.pulse?.();
 }
 function startWait() {
   if (!S || S.finished || modeOf() !== "sugar" || S.triesLeft !== 1 || maxTries(S.prob) !== 2 || /^(proof|multi)$/.test(S.prob.type)) return;
@@ -1705,7 +1708,7 @@ function startWait() {
   }
   clearTimeout(waitTimer); clearInterval(waitTick);
   waitPaint(); if (S.prob.type !== "mc") $("#ansGo").hidden = false;                // the typed Check is the bar: up even though the miss hid it (a reload paints the miss first)
-  curfewToast();
+  window.stemToast?.clear?.();                                                    // the wait is silent: drop any toast already on screen (e.g. the stage start line) so nothing paints over the answer tray
   const red = waitReduced(), say = n => { if (red) waitLive().textContent = `Check unlocks in ${n} s`; };
   say(Math.ceil((S.wait.until - Date.now()) / 1000));
   waitTick = setInterval(() => {
@@ -1733,7 +1736,7 @@ function waitSubmitted() {   // the first submit after the unlock
   if (S && S.waited != null) { window.stemT?.("retry_wait", { code: S.code, item: S.code, phase: "submit", waited_ms: S.waited }); S.waited = null; }
 }
 async function submitMC() {
-  if (waiting()) return;
+  if (waiting()) { curfewNudge(); return; }
   if (all(S.prob)) return submitAll();
   const o = opts().find(x => x.dataset.id === S.selected); if (!o || S.finished || busy) return;
   const c = S.prob.choices.find(x => x.id === S.selected), mine = S;
@@ -1767,7 +1770,9 @@ function rightRest(ticked) {
   for (const o of opts()) if (!ticked.includes(o) && !o.classList.contains("wrong")) { o.classList.remove("kept"); o.classList.add("right"); glyph(o, "i-ok"); }
 }
 async function submitAll() {
-  const on = ticked(), go = $("#mcGo"); if (!go || go.disabled || S.finished || busy || waiting()) return;
+  const on = ticked(), go = $("#mcGo");
+  if (waiting()) { curfewNudge(); return; }
+  if (!go || go.disabled || S.finished || busy) return;
   waitSubmitted();
   const mine = S, c = on.map(o => o.dataset.id), xs = S.prob.fix ? opts().filter(o => markOf(o) === "x" && fixOf(o)) : [];
   const f = Object.fromEntries(xs.map(o => [o.dataset.id, fixOf(o).querySelector("input").value.trim()]));
@@ -1930,7 +1935,8 @@ async function xDiag(r, text, i) {                                         // a 
 }
 async function submitFF() {
   const ins = [...document.querySelectorAll("#q .ans")], vals = ins.map(x => x.value.trim());
-  if (vals.some(v => !v) || S.finished || busy || waiting()) return;
+  if (vals.some(v => !v) || S.finished || busy) return;
+  if (waiting()) { curfewNudge(); return; }
   dropCheck(); setBusy(true); waitSubmitted();
   const t = vals.join(" , ");
   vmark($("#ff"), null);   // a new verdict replaces the old mark, never stacks on it

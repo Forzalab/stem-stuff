@@ -421,7 +421,7 @@ Tony, Oct 4: "is it possible to let AI + explanation box... orange/warm/otherwis
 - A button's label states its action ("Open a problem file", "Show the scratchpad"). The same action keeps the same word everywhere.
 - Errors say what happened and what to do. No apology, no blame.
 - No exclamation marks, no "Oops", no "Great job!". Calm, not cheerful.
-- **Cluck's voice** ("QUACK." then one short question or nudge) appears only inside the Cluck hint. Never in buttons, toasts or errors.
+- **Cluck's voice** ("QUACK." then one short question or nudge) appears only inside the Cluck hint. Never in buttons, toasts or errors. Scoped exception: the curfew duck toast says `Retry after Xs, quack.` (see §10, [TOAST.md](TOAST.md) round 7).
 - **Humour lives in content and easter eggs** (Cluck, a bank's own lines, the scratchpad placeholder "Paste GPT answer here, but me be sad...", lowercase where it is a wink). Never in chrome: buttons, toasts, errors, labels. The wrong-answer toast's "choose wisely" is the only edge it has. Scoped exception (Tony, Oct 15, mock protocol rule 8: humour only with his approval, sparse): the sugar reward onboarding toasts in §3, word for word, including their one exclamation mark. Sugar only; nothing else gets humour from this line. Scoped exception (Tony, Oct 20: "B4 look with H humor ... ship it"): the one row that brings back Cluck's dismissed desktop column ([DISMISS.md](DISMISS.md)) carries one rotating sassy line (four humour kinds, A/B by device), no exclamation marks; its fixed action "Show him" and its accessible name "Show Cluck's explanation" stay plain. That row only; nothing else gets humour from this line.
 
 ### Keyboard
@@ -510,5 +510,6 @@ Re-find by selector (line numbers drift). Remove a row in the commit that fixes 
 
 ## 10. Deliberate exceptions
 
+- **Curfew duck toast (DUCK-TOAST, Tony Dec 18).** Scoped exception to §6 item 13 and the copy-voice rules: when a student tries to answer during the 10 s second-try curfew, the toast (`.stoast[data-kind="curfew"]`, `stemToast.curfew`) shows a duck (`duck8-late.webp` in `.stoast-duck`, ui-v7 row look) and exactly `Retry after Xs, quack.` with X live in the existing `--reward` numeral tint. Sugar only; no other toast gets the duck, the quack copy or the tint. See [TOAST.md](TOAST.md) round 7.
 - **Reward sticker radius (TOAST-R4, Tony Nov 27).** The reward / XP / conquered toast (`rewards.css` `.fx-toast`, shown by `FX.toast`) keeps its sticker look on purpose: 2px `--help-deep` border, tilted `::before`, hard `0 4px 0` shadow, radius 16px (Tony Nov 28; it shipped as 20). The 16px is the named token `--r-sticker`; the row toast (`.stoast-v7`, was 24) reads it too, so every toast is 16 (app.css, next to the radius tokens); `--rw-r-m` maps to it. It is not `--r-card` (that one scales with `--r-k`); do not reuse it for ordinary cards. Ducks inside toasts (`.fx-toast-legend` icon, `.stoast-duck`) carry a 0.5px outline (`--duck-line`).
 - Note: the "design-language §14" named in the task does not exist (DESIGN-LANGUAGE.md is the figure language, 9 sections); this is the UI style doc.

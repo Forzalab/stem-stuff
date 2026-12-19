@@ -226,19 +226,21 @@
     if (cur || !q.length) return;
     if (busy()) { clearTimeout(wait); wait = setTimeout(next, 250); return; }  // after the FX: the toast is the last word
     var o = q[0];
-    if (o.until && Date.now() > o.until) { q.shift(); next(); return; }   // stale (the start line after the student moved on)
+    if (o.until && (o.kind === 'curfew' ? Date.now() >= o.until : Date.now() > o.until)) { q.shift(); next(); return; }   // stale (the start line after the student moved on; a curfew never shows at 0 s)
     if (yields() || !anchor(o)) { clearTimeout(wait); wait = setTimeout(next, 250); return; }
+    var v = o.kind === 'curfew' ? curfewLeft(o) : (o.num ? o.num[1] : '');
+    if (o.kind === 'curfew' && v <= 0) { q.shift(); next(); return; }   // the wait has ended: never show "0s"
     cur = o; mount();
     el.classList.remove('out', 'on');
     el.style.width = '';
     rowPut(o);
     xPut(o);
     actionPut(o);
-    render(el.querySelector('.stoast-t'), o, o.num ? o.num[1] : '');
+    render(el.querySelector('.stoast-t'), o, v);
     fit();
     if (!place()) { cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
     q.shift();
-    el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(o.num ? o.num[1] : '');
+    el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(v);
     if (o.kind === 'curfew') { delete el.dataset.cbar; curfewBar(); } else count(o);
     el.classList.toggle('stoast-fin', o.kind !== 'curfew' && (o.to || 0) >= 1);
     place();
@@ -277,7 +279,7 @@
     if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="64" height="64">'; el.insertBefore(duck, el.firstChild); }
     duck.querySelector('img').src = 'client/rewards/icons/duck8-' + (o.duck || 'start') + '.webp';
     if (!b.querySelector('.stoast-s')) b.innerHTML = ROW_B;
-    el.dataset.kind = 'row';
+    el.dataset.kind = o.kind === 'curfew' ? 'curfew' : 'row';
     var sub = el.querySelector('.stoast-s'); sub.textContent = o.sub || ''; sub.hidden = !o.sub;
   }
   /* the curfew's bar (S1/S6): .stoast-bar reads the one S.wait (until / t0); app.js calls curfewTick on each waitPaint (1 s), so reduced motion steps and there is no second timer. */
@@ -462,15 +464,39 @@
   g.addEventListener('scroll', reflow, { passive: true });
   g.addEventListener('resize', reflow);
 
-  /* the curfew (app.js startWait): the wait's one calm line + its countdown bar. No close; no tap / outside / scroll dismissal; no auto-hide.
+  /* the curfew (app.js curfewNudge, only on a blocked answer attempt): the duck row toast (duck8-late.webp under ui-v7) with
+     "Retry after Xs, quack." (X live, ceil, never 0s), replacing any snack. No close; no tap / outside / scroll dismissal; no auto-hide.
      It still obeys the overlap rule (`clear` + live controls, REVEAL-TRAY): no side with room = hidden, shown again when one appears.
-     The bar is painted from the caller's S.wait on every waitPaint (curfewTick); this component keeps no countdown timer of its own. */
-  function curfew(o) { if (o && o.text) show({ text: o.text, at: o.at, clear: o.clear, kind: 'curfew', until: o.until, t0: o.t0 }); }
+     The text and bar read the caller's S.wait on every waitPaint (curfewTick); this component keeps no countdown timer of its own. */
+  function curfewLeft(o) { return Math.max(0, Math.ceil((o.until - Date.now()) / 1000)); }
+  function curfewPaint(o) {
+    if (!cur || cur !== o || !el) return;
+    var n = curfewLeft(o);
+    if (n <= 0) { curfewHide(); return; }
+    render(el.querySelector('.stoast-t'), o, n);
+    var sr = el.querySelector('.sr-only'); if (sr) sr.textContent = String(o.text).split('{#}').join(n);
+    curfewBar();
+  }
+  function curfew(o) {
+    if (!o || !o.text || typeof o.until !== 'number' || Date.now() >= o.until) return;
+    var have = cur && cur.kind === 'curfew' ? cur : null, i;
+    if (!have) for (i = 0; i < q.length; i++) if (q[i].kind === 'curfew') { have = q[i]; break; }
+    if (have) {
+      have.text = o.text; have.at = o.at; have.clear = o.clear; have.until = o.until; have.t0 = o.t0; have.row = o.row; have.duck = o.duck;
+      if (have === cur) curfewPaint(have);
+      return;
+    }
+    q.length = 0; clearTimeout(timer); left = 0;
+    if (el && cur) done();   // the duck toast replaces any other snack
+    show({ text: o.text, at: o.at, clear: o.clear, kind: 'curfew', until: o.until, t0: o.t0, row: o.row, duck: o.duck });
+  }
   function curfewTick(w) {
     if (!w || typeof w.until !== 'number' || typeof w.t0 !== 'number') return;
     var o = cur && cur.kind === 'curfew' ? cur : null, i;
     if (!o) for (i = 0; i < q.length; i++) if (q[i].kind === 'curfew') { o = q[i]; break; }
-    if (o) { o.until = w.until; o.t0 = w.t0; if (o === cur) curfewBar(); }
+    if (!o) return;
+    o.until = w.until; o.t0 = w.t0;
+    if (o === cur) curfewPaint(o);
   }
   /* the wait is over: the curfew goes AT ONCE, with no motion left to run (one blink: nothing may move beside the answer's own
      next frame). Its bar keeps a 600 ms transform tween from the last tick and a tap's pulse can still run; hidden is not gone
