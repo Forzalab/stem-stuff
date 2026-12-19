@@ -327,9 +327,12 @@ export function parseAnswer(content, { fileList, diffFiles }) {
   const need = o.need_files === undefined ? [] : o.need_files;
   if (!Array.isArray(need)) throw new Error("need_files is not a list");
   let needs; try { needs = need.map(normNeed); } catch (e) { throw new Error(e.message); }
-  if (!Array.isArray(o.items)) throw new Error("items is not a list");
+  // The model may ask for files without spelling out "items": [] on this first-round file request. Treat
+  // a missing items only on a non-empty need_files turn as empty; every other bad shape still throws.
+  const itemsIn = o.items === undefined && need.length > 0 ? [] : o.items;
+  if (!Array.isArray(itemsIn)) throw new Error("items is not a list");
   const known = new Set(fileList), items = [], dropped = [];
-  for (const x of o.items) {
+  for (const x of itemsIn) {
     const bad = !x || typeof x.file !== "string" || typeof x.anchor !== "string" || !x.anchor.trim() || !KINDS.includes(x.kind) || typeof x.cause !== "string" || !Array.isArray(x.hits) || x.hits.some(h => !h || !Number.isInteger(h.line) || typeof h.snippet !== "string" || typeof h.why !== "string");
     if (bad) throw new Error("an item does not match the schema: " + JSON.stringify(x).slice(0, 160));
     if (!known.has(x.file)) { dropped.push(`${x.file}: not in the file list`); continue; }
