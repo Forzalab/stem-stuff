@@ -64,7 +64,6 @@
       if (ev.at === "start") rows.push({ stage: ev.stage, n: rows.filter(r => r.stage === ev.stage).length, t0: now, t1: 0 });
       else { const r = rows.findLast(r => r.stage === ev.stage && !r.t1); if (r) r.t1 = now; }
       st.seen = true;
-      if (cap && !st.timer) st.timer = setInterval(() => (st.state === "run" ? st.paint() : halt()), 100);
       st.paint();
     };
     st.finish = ok => {                                     // ok = the reply (or the JSON) really arrived; anything else = the slow line
@@ -75,6 +74,7 @@
       halt(); st.paint();
     };
     st.stop = () => { halt(); if (st.state === "stop") return; st.state = "stop"; const h = st.seen && host(); if (h) h.innerHTML = h._stg = ""; };   // the student left: nothing stays
+    if (cap) st.timer = setInterval(() => (st.state === "run" ? st.paint() : halt()), 100);
     st.paint();
     return st;
   }
