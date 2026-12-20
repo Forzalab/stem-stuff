@@ -316,7 +316,9 @@ if (dw_) await step(`@desk ${dw_}: a finished reply refocuses the ask field (des
   assert.equal(deskClickOutline, "none", "E-TEST-52 desk: click focus must not draw the ring: " + deskClickOutline);
   const deskPrev = await page.evaluate(sel => {
     const ta = document.querySelector(sel);
-    const els = [...document.querySelectorAll("#cluck button:not([disabled]), #cluck textarea:not([disabled]), #cluck a[href], #cluck [tabindex]")]
+    /* G2: .cl-verify moved to the footer, so in this short panel state the ask field can be the first focusable
+       in #cluck; walk the document order instead so the Tab-focus ring check still starts from a real prior control. */
+    const els = [...document.querySelectorAll("button:not([disabled]), textarea:not([disabled]), a[href], [tabindex]")]
       .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none" && !e.closest("[inert]") && e.tabIndex >= 0);
     const p = els[els.indexOf(ta) - 1];
     if (!p) return "";

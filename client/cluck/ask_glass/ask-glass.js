@@ -299,11 +299,19 @@ function mount(form, sc, locked) {
   let s = ST.get(form);
   if (!s) {
     s = { form, sc, copy: form.querySelector('.g-copy'), cl: form.closest('.cl'), clone: null, gl: null, img: null, base: '', W: 0, H: 0, opts: null, locked: !!locked, last: 0, timer: 0, rt: 0,
-      maps: null, thinkOn: false, raf: 0, gen: 0, clock: 0, mi: 0, dirty: true, chk: false, sig: '', t1: 0, t3: 0, trk: 0, tf: 0, onEnd: null, anim: null };
+      maps: null, thinkOn: false, raf: 0, gen: 0, clock: 0, mi: 0, dirty: true, chk: false, sig: '', t1: 0, t3: 0, trk: 0, tf: 0, onEnd: null, anim: null, shT: 0 };
     ST.set(form, s); sc._ag = s;
     form.classList.toggle('locked', s.locked);
     form.querySelector('.g-lock').setAttribute('aria-hidden', String(!s.locked));
     form.addEventListener('pointerdown', () => form.classList.add('ag-ptr'));   // pointer focus: no orange ring (ask-glass.css); Tab anywhere clears it, so keyboard focus rings again
+    form.addEventListener('click', () => {                                     // G4: a tap on the locked strip gives one small horizontal shake
+      const cur = ST.get(form);
+      if (!cur || !cur.locked || reduced()) return;
+      form.classList.remove('ag-lock-shake'); void form.offsetWidth;
+      form.classList.add('ag-lock-shake');
+      clearTimeout(cur.shT);
+      cur.shT = setTimeout(() => form.classList.remove('ag-lock-shake'), 300);
+    });
     const onTab = e => { if (!form.isConnected) D.removeEventListener('keydown', onTab); else if (e.key === 'Tab') form.classList.remove('ag-ptr'); };
     D.addEventListener('keydown', onTab);
     attach(sc);

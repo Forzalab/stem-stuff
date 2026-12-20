@@ -1,49 +1,18 @@
-/* 160 PR-B "tool call theater" (stages.js): Cluck's real steps while he works. A Step list (mock v1): a spinner + the "now" words per running
-   row, a tick + the past tense per done row, each row's seconds on the right, a "4s / 25s" chip (the proof Check only), and the one-line
-   "Thought for 6s" summary when the reply is whole. Chrome, not Cluck's reply: tokens only, no new colors (the tick is --correct). */
+/* 160 PR-B "tool call theater" (stages.js): Cluck's wait is ONE status line (G1), above the reply / the proof box. No spinner, no tick,
+   no ellipsis; a CSS-only glow sweep moves left to right while running (reduced motion = plain text). Chrome, not Cluck's reply: tokens only. */
 .stg { color: var(--muted); font-size: var(--t-sm); line-height: var(--lh-ui); }
 .stg:empty { display: none; }
-#cluck .stg { margin-bottom: var(--s3); }   /* Tony Nov 4: a breath between the stage rows and the reply opener (the same step as a figure to its text) */
-.stg-l { list-style: none; margin: 0; padding: 0; }
-.stg-r { display: flex; align-items: center; gap: var(--s2); min-height: 1.75rem; }
-.stg-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stg-s, .stg-tmr { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stg-tmr { display: block; text-align: end; font-size: var(--t-xs); }
-.stg-ic { flex: none; position: relative; display: inline-block; width: 1rem; height: 1rem; }
-.stg-r.run .stg-ic { border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: stg-spin .9s linear infinite; }
-.stg-r.done .stg-ic::after, .stg-ok::after { content: ""; position: absolute; left: 4px; top: 0; width: 5px; height: 10px; border: solid var(--correct); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.stg-r.bad .stg-ic { border: 2px dashed var(--wrong-rim); border-radius: 50%; }   /* no tick: an open ring */
-.stg-r.bad { color: var(--wrong-on); }
-.stg-sum { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 28px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.stg-sum > span { flex: 1; }
-.stg-chev { flex: none; width: .5rem; height: .5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform var(--d-move, .2s); }
-.stg-sum.open .stg-chev { transform: rotate(45deg); }
-.stg-sum.open + .stg-l { padding-inline-start: var(--s5); }
-/* DUCKDANCE: the duck that dances while a response runs (stages.js assigns one move per wait, dd0-dd9). Transforms only, no colour. */
-.stg-duck { display: inline-flex; flex: none; width: 1.75rem; height: 1.75rem; margin-right: var(--s2); vertical-align: middle; }
-.stg-duck img { width: 100%; height: 100%; object-fit: contain; transform-origin: 50% 90%; }
-.stg-duck.dd0 img { animation: stg-dd-bob .8s ease-in-out infinite alternate; }
-.stg-duck.dd1 img { animation: stg-dd-sway 1s ease-in-out infinite alternate; }
-.stg-duck.dd2 img { animation: stg-dd-hopspin 1.2s ease-in-out infinite; }
-.stg-duck.dd3 img { animation: stg-dd-step 1s ease-in-out infinite alternate; }
-.stg-duck.dd4 img { animation: stg-dd-tilt 1.4s ease-in-out infinite alternate; }
-.stg-duck.dd5 img { animation: stg-dd-pulse 1s ease-in-out infinite alternate; }
-.stg-duck.dd6 img { animation: stg-dd-moonwalk 1.6s ease-in-out infinite; }
-.stg-duck.dd7 img { animation: stg-dd-twirl 1.6s linear infinite; }
-.stg-duck.dd8 img { animation: stg-dd-squash 1s ease-in-out infinite alternate; }
-.stg-duck.dd9 img { animation: stg-dd-shimmy .45s ease-in-out infinite alternate; }
-@keyframes stg-dd-bob { from { transform: translateY(0); } to { transform: translateY(-4px); } }
-@keyframes stg-dd-sway { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
-@keyframes stg-dd-hopspin { 0% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(180deg); } 100% { transform: translateY(0) rotate(360deg); } }
-@keyframes stg-dd-step { from { transform: translateX(-3px) rotate(-3deg); } to { transform: translateX(3px) rotate(3deg); } }
-@keyframes stg-dd-tilt { from { transform: rotate(-12deg) scale(1.04); } to { transform: rotate(10deg) scale(.96); } }
-@keyframes stg-dd-pulse { from { transform: scale(1); } to { transform: scale(1.14); } }
-@keyframes stg-dd-moonwalk { 0% { transform: translateX(4px); } 50% { transform: translateX(-4px) scaleX(-1); } 100% { transform: translateX(4px); } }
-@keyframes stg-dd-twirl { to { transform: rotate(360deg); } }
-@keyframes stg-dd-squash { from { transform: scale(1.14, .82); } to { transform: scale(.86, 1.14) translateY(-2px); } }
-@keyframes stg-dd-shimmy { from { transform: translateX(-2px) rotate(-4deg); } to { transform: translateX(2px) rotate(4deg); } }
-@keyframes stg-dd-jump { from { transform: translateY(0); } to { transform: translateY(-3px); } }
-@media (pointer: coarse) { .stg-sum { min-height: 44px; } }   /* a finger needs 44; a mouse does not, and the desktop sheet is short */
-@keyframes stg-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .stg-r.run .stg-ic { animation: none; } .stg-chev { transition: none; } .stg-duck[class] img { animation: stg-dd-jump .55s ease-in-out 3 alternate; } }   /* DUCKDANCE reduced motion: every move is one small jump ([class] outranks the ddN rules above) */
-@media (max-width: 480px) { .stg-sum { display: none; } }   /* ui-v7: no "Thought for Ns" line on the phone */
+#cluck .stg { margin-bottom: var(--s3); }   /* a breath between the status line and the reply opener (the same step as a figure to its text) */
+.stg-line { display: flex; align-items: center; gap: var(--s2); min-height: 1.75rem; }
+.stg-tx { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.stg-tx.stg-run {
+  color: transparent; -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(90deg, var(--muted) 0%, var(--help-on) 45%, var(--muted) 65%);
+  background-size: 200% 100%; background-clip: text; -webkit-background-clip: text;
+  animation: stg-glow 1.4s linear infinite;
+}
+@keyframes stg-glow { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.stg-tmr { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .stg-tx.stg-run { animation: none; background-image: none; color: inherit; -webkit-text-fill-color: currentColor; }
+}

@@ -62,6 +62,10 @@ html.ui-v7 .g-lock .shk { transform-origin: 16px 10.5px; transition: transform .
 html.ui-v7 .ask.ag.opening .g-lock .shk { transform: rotate(32deg); }   /* the shackle swings open about its hinge: rotate only, no translate */
 html.ui-v7 .g-lock .txt { display: inline-block; transition: transform .32s cubic-bezier(.5, 0, .75, 0) .14s, opacity .28s ease .14s, filter .28s ease .14s; }
 html.ui-v7 .ask.ag.opening .g-lock .txt { transform: translateY(-14px); opacity: 0; filter: blur(4px); }
+/* G4: one small horizontal shake on a tap of the locked strip (max 4 px, 220 ms); reduced motion = no animation */
+@keyframes ag-lock-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+html.ui-v7 .ask.ag.locked.ag-lock-shake { animation: ag-lock-shake 220ms ease-in-out 1; }
+@media (prefers-reduced-motion: reduce) { html.ui-v7 .ask.ag.locked.ag-lock-shake { animation: none; } }
 /* the unlock light: a tangerine arc runs once round the rim (a rotating square under the static ring mask, 0.9s) */
 html.ui-v7 .ask.ag > .g-sweep, html.ui-v7 .ask.ag > .g-think {
   position: absolute; inset: -1px; z-index: 4; border-radius: inherit; corner-shape: inherit; padding: 1.5px; overflow: hidden; pointer-events: none; opacity: 0;
