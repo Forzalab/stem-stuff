@@ -518,7 +518,9 @@ export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = c
 
 // ladder(messages) -> { text, rung, secs }. State (heavy) and the pool roll live across chunks. A rung whose key env is missing is skipped with a log line.
 // A DeepSeek call slower than slowMs (even one that then failed) flips the run to heavy: the rest of that chunk and every later chunk try Sonnet first.
-export function makeLadder({ env = process.env, fetchFn = fetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS, seed = `${env.PR_NUMBER || ""}:${env.HEAD_SHA || ""}`, weights = POOL_WEIGHTS, pick = pickPool, spawnFn = spawnSync, oauthRun = callClaudeOauth } = {}) {
+// fetchFn defaults to nodeFetch, not the global fetch: rungs spread {key, fetchFn} into callOpenCode/callAnthropic,
+// so a global-fetch default here overrode their nodeFetch default and brought back undici's 300 s cut (TQ-97B77D).
+export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS, seed = `${env.PR_NUMBER || ""}:${env.HEAD_SHA || ""}`, weights = POOL_WEIGHTS, pick = pickPool, spawnFn = spawnSync, oauthRun = callClaudeOauth } = {}) {
   const pool = pick(seed, weights) === "oauth" ? "oauth" : "apikey";
   const { light, heavy } = makeRungs(env, { spawnFn, oauthRun, pool, log }), state = { heavy: false }, skipped = new Set();
   const heavyOff = env.SCOUR_HEAVY === "off", lightRungs = heavyOff ? light.slice(0, 1) : light;   // SCOUR_HEAVY=off: primary rung only (a failed chunk goes red, never GLM/Sonnet)
