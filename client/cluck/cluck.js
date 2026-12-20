@@ -1187,7 +1187,10 @@ function clTop() {
     const r = o.getBoundingClientRect();
     if (r.top >= 0 && r.bottom <= innerHeight) tileBottom = tileBottom == null ? r.bottom : Math.max(tileBottom, r.bottom);
   }
-  cl.el.style.setProperty("--cl-top", firstStopTop(dock, tileBottom, innerHeight) + "px");
+  const top = firstStopTop(dock, tileBottom, innerHeight);
+  // Leave room for the idle greeting, a two-line starter and verification note above the locked bar.
+  const idle = V7() && wish?.idle && !wish.chat.length && clPreTry();
+  cl.el.style.setProperty("--cl-top", (idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
 }
 function clTab(tab, focus, openingPhone = false) {
   const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line
