@@ -38,8 +38,8 @@
       if (line && !line.querySelector(".wl-duck")) line.insertAdjacentHTML("afterbegin", '<svg class="icon wl-duck" aria-hidden="true"><use href="#i-duck"></use></svg>');
     }
     const watch = new MutationObserver(dress);                                   // repair.js swaps the card's children on every draw
-    const rp = root.Repair.mount(box, item, { variant: "welcome", sheet: o.sheet, grade: o.grade, on: (name, data) => {
-      if (name === "repair_done" && o.on) o.on("welcome_done", { why_ok: data.why_ok });
+    const rp = root.Repair.mount(box, item, { variant: "welcome", sheet: o.sheet, grade: o.grade, saved: o.saved, onState: o.onState, on: (name, data) => {
+      if (name === "repair_done" && o.on) o.on("welcome_done", { why_ok: data.why_ok, final_wrong: !!data.final_wrong });
     } });
     dress();
     watch.observe(rp.el, { childList: true });

@@ -25,6 +25,7 @@ const WLC = "PHYS_WQ1";
 const num = (code, n, tier) => ({ code, type: "num", answer: String(n + 2), body: [{ type: "text", md: `Plain ${n}: 2 + ${n}` }], noob: { tier } });
 const welcome = {
   code: WLC, type: "num", answer: "4", form: "8/2", tol: 0.01, welcome: true, noob: { tier: 1 },   // form: its slips name a family (todo 130)
+  saccharine: { title: "Welcome", key: "Tick: 4" },   // Cluck can answer this item once the welcome ends (V3)
   body: [{ type: "text", md: "A $2\\ \\text{m}$ wide piston carries $8\\ \\text{N}$ spread over $2\\ \\text{m}^2$. Find the pressure, in $\\text{Pa}$." }],
   repair: { steps: [
     { id: "who", label: "Which force presses down?", kind: "pick", opts: [{ id: "a", md: "the load's" }, { id: "b", md: "the air's" }], ok: "a" },
@@ -216,12 +217,7 @@ try {
     await act(page, '.rp-why .rp-chip[data-why="0"]');
     await page.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"] .rp-in', { timeout: 4000 });
     await warmFace(page, '#q .rp-step[data-state="active"] .rp-check');
-    await page.fill('#q .rp-step[data-state="active"] .rp-in', "0.25");   // wrong (A/F flipped: form 8/2's reciprocal slip): a hint, not a red state
-    await page.click('#q .rp-step[data-state="active"] .rp-check');
-    await page.waitForSelector('#q .rp-step[data-id="answer"] .rp-miss', { timeout: 4000 });
-    assert.equal(await page.$eval('#q .rp-step[data-id="answer"] .rp-miss', el => el.textContent.trim()),   // todo 130: the slip family's line,
-      "QUACK. Your math got RATIO-ed (not on Twitter).", "the keyless answer's miss is not the slip family's line");   // not the generic tier
-    await page.fill('#q .rp-step[data-state="active"] .rp-in', "4");
+    await page.fill('#q .rp-step[data-state="active"] .rp-in', "4");        // the keyless answer grades on the server
     await page.click('#q .rp-step[data-state="active"] .rp-check');
     await page.waitForSelector('#q .rp-step[data-id="answer"][data-state="done"]', { timeout: 4000 });
     assert.equal(await page.$$eval("#q .wl *", x => x.filter(e => /wrong|red|err/i.test(typeof e.className === "string" ? e.className : "")).length), 0, "a red state");
@@ -253,14 +249,51 @@ try {
   });
   await ctx.close();
 
-  await step("a reload halfway through: still the welcome (it was never finished)", async () => {
+  await step("a reload halfway through: still the welcome at the same guided step (it was never finished)", async () => {
     const r = await fresh();
     await r.page.goto(BASE + "/"); await anyOpen(r.page);
     await r.page.waitForSelector("#q .wl .rp-step", { timeout: 4000 });
     await r.page.click('#q .rp-step[data-state="active"] .rp-val-opts .rp-chip[data-v="a"]');
+    await r.page.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 4000 });
     await r.page.reload(); await anyOpen(r.page);
     assert.equal(await code(r.page), WLC);
     await r.page.waitForSelector("#q .wl .rp-step", { timeout: 4000 });
+    assert.deepEqual(await r.page.$$eval("#q .rp-step", s => s.map(x => x.dataset.id + ":" + x.dataset.state)),
+      ["who:done", "sheet:active", "split:future", "answer:future"], "guided-step position survives a reload");
+    await r.ctx.close();
+  });
+
+  await step("V3: ONE wrong final answer ends the welcome and unlocks Cluck; reload stays unlocked and keeps progress", async () => {
+    const r = await fresh({ "stem-ui": "v7" }, { width: 390, height: 844 });
+    await r.page.goto(BASE + "/"); await anyOpen(r.page);
+    await r.page.waitForSelector("#q .wl .rp-step", { timeout: 4000 });
+    const act = sel => r.page.click(`#q .rp-step[data-state="active"] ${sel}`);
+    await act('.rp-val-opts .rp-chip[data-v="a"]');                        // who
+    await r.page.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 4000 });
+    await act('.rp-val-opts .rp-chip[data-v="PRESSURE"]');                 // sheet
+    await r.page.waitForSelector('#q .rp-step[data-id="split"][data-state="active"]', { timeout: 4000 });
+    await act('.rp-val-opts .rp-chip[data-v="÷"]');                        // split
+    await act('.rp-why .rp-chip[data-why="0"]');
+    await r.page.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"] .rp-in', { timeout: 4000 });
+    assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), "true", "Cluck stays off during the guided steps");
+    await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "0.25");  // wrong final answer
+    await r.page.click('#q .rp-step[data-state="active"] .rp-check');
+    await r.page.waitForSelector("#q #ans", { timeout: 4000 });            // welcome ended -> the normal question is back
+    assert.equal(await r.page.$("#q .wl"), null, "welcome surface gone after the wrong final answer");
+    assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), null, "Ask Cluck is enabled");
+    assert.equal(await r.page.getAttribute("#cluckBtn", "data-st"), "ready", "Ask Cluck ready state");
+    const pb0 = await r.page.evaluate(() => document.querySelector("#pbTile")?.getAttribute("aria-label") || "");
+    await r.page.click("#cluckBtn");
+    await r.page.waitForSelector("#cluck .cl-ft .ask.ag.locked", { state: "visible", timeout: 8000 });
+    assert.equal(/isn't available here/.test(await r.page.textContent("#cluck")), false, "panel no longer says unavailable");
+    await r.page.reload(); await anyOpen(r.page);
+    assert.equal(await code(r.page), WLC);
+    await r.page.waitForSelector("#q #ans", { timeout: 4000 });
+    assert.equal(await r.page.$("#q .wl"), null, "welcome stays ended after reload");
+    assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), null, "Ask Cluck still enabled after reload");
+    assert.equal(await r.page.evaluate(() => document.querySelector("#pbTile")?.getAttribute("aria-label") || ""), pb0, "progress not reset");
+    assert.equal(await r.page.evaluate(() => localStorage.getItem("stem-welcome-BANK_P2X")), "1", "welcome done remembered");
+    assert.deepEqual(r.errs, [], "page errors: " + r.errs.join(" | "));
     await r.ctx.close();
   });
 

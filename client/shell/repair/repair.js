@@ -89,8 +89,30 @@
       st, i, worked: full || (!welcome && st.ok != null && st.id !== "answer" && st.id !== blank),
       ask: i === whyAt && !!st.why, state: full ? "done" : "future", ok: false, why: null, tried: new Set(), whyTried: new Set(), miss: "", auto: false
     }));
-    let whyOk = true, autos = 0, finished = full, timer = 0, gone = false, solved = null;   // solved = { wrong, answer } once the server sends it
+    let whyOk = true, autos = 0, finished = full, timer = 0, gone = false, solved = null, finalWrong = false;   // solved = { wrong, answer } once the server sends it
     let missed = false, taps = 0;                                               // any wrong try (done level); welcome wrong taps on this item (hint tier)
+    if (welcome && o.saved && Array.isArray(o.saved.steps)) {                    // V3: resume the guided-step position on return
+      for (let i = 0; i < S.length; i++) {
+        const sv = o.saved.steps[i]; if (!sv || sv.id !== S[i].st.id) continue;
+        const s = S[i];
+        if (sv.state === "done") {
+          s.state = "done"; s.ok = true;
+          if (sv.val !== undefined) s.val = sv.val;
+          if (sv.why !== undefined && sv.why !== null) s.why = sv.why;
+          if (sv.miss) s.miss = sv.miss;
+          if (sv.missGone) s.missGone = true;
+          if (sv.auto) s.auto = true;
+          if (sv.skipped) s.skipped = true;
+        } else if (sv.state === "active") {
+          s.state = "active";
+          if (sv.val !== undefined) s.val = sv.val;
+          if (sv.miss) s.miss = sv.miss;
+        }
+      }
+      if (typeof o.saved.whyOk === "boolean") whyOk = o.saved.whyOk;
+      if (o.saved.missed) missed = true;
+      if (typeof o.saved.autos === "number") autos = o.saved.autos;
+    }
     const liveSeen = new Set();                                                 // VK-DRAW: a mark animates on the draw that earns it, not on every later redraw
     const firstLive = key => { if (liveSeen.has(key)) return false; liveSeen.add(key); return true; };
     const optsOf = st => st.opts || (st.kind === "pick" && item.choices) || [];
@@ -119,7 +141,7 @@
         if (s.ok && (!s.ask || s.why != null)) { s.state = "done"; continue; }
         s.state = "active"; return;
       }
-      if (!finished) { finished = true; emit("repair_done", { why_ok: whyOk, variant, ladder: el.dataset.ladder, auto: autos }); }
+      if (!finished) { finished = true; emit("repair_done", { why_ok: whyOk, variant, ladder: el.dataset.ladder, auto: autos, final_wrong: finalWrong }); }
     }
     function fillIn(s) {                                                         // out of tries: the step fills itself in, its why shown
       if (o.gen) { s.ok = true; s.skipped = true; s.miss = ""; return; }         // a generated step has no answer here: it is skipped, nothing revealed
@@ -160,6 +182,11 @@
         s.tried.add(String(v)); missed = true; s.missGone = false;
         const h = welcome ? hint() : L().miss || "";
         s.miss = (st.miss && st.miss[v]) || said || h;
+        if (welcome && s === S[S.length - 1]) {                                   // V3: ONE wrong FINAL answer ends the welcome and unlocks Cluck
+          finalWrong = true; whyOk = false; s.ok = true; s.auto = true; s.val = v;
+          settle();
+          return;
+        }
         if (!welcome && s.tried.size >= TRIES) fillIn(s);
       }
       settle();
@@ -384,6 +411,9 @@
       }
       kids.push(foot);
       el.replaceChildren(...kids);
+      if (welcome && o.onState && !gone) {                                        // V3: remember the guided-step position for a return
+        try { o.onState({ steps: S.map(s => ({ id: s.st.id, state: s.state, ok: s.ok, val: s.val, why: s.why, auto: s.auto, skipped: s.skipped, miss: s.miss, missGone: !!s.missGone })), whyOk, missed, autos }); } catch { /* best effort */ }
+      }
     }
 
     if (full) {                                                                 // #36: the full card fills in the answer
