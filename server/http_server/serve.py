@@ -107,6 +107,9 @@ except Exception:  # noqa: BLE001
     bundle = None
 
 MAIN = __name__ == "__main__"   # argv is ours only when run as the server (imported: tests, api/index.py on Vercel)
+if MAIN:
+    import serve_lease
+    serve_lease.strip_args(sys.argv)
 PORT = int(sys.argv[1]) if MAIN and len(sys.argv) > 1 else 5567
 BANK = os.path.abspath(sys.argv[2]) if MAIN and len(sys.argv) > 2 else os.path.join(DATA, "problems.json")
 BANKS = os.environ.get("STEM_BANKS") or os.path.join(DATA, "banks")   # practice banks: banks/BANK_XXX.json (docs/design/BANK.md)
@@ -5913,7 +5916,7 @@ def _other_servers(proc_root="/proc"):
     except OSError:  # no /proc (macOS, Windows), unreadable, or not a directory: nothing to warn about
         return found
     for pid in pids:
-        if not pid.isdigit() or int(pid) == os.getpid():
+        if not pid.isdigit() or int(pid) in (os.getpid(), os.getppid()):
             continue
         try:
             with open(os.path.join(proc_root, pid, "cmdline"), "rb") as f:
@@ -5959,6 +5962,7 @@ def _guard(proc_root="/proc", ask=input, tty=None, kill=os.kill):
 
 
 if __name__ == "__main__":
+    serve_lease.supervise()
     problems()
     _guard()
     socketserver.ThreadingTCPServer.allow_reuse_address = True
