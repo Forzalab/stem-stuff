@@ -54,7 +54,7 @@ test("tracker: ONE status line (gerund running, past done), no rows/duck/tick/el
   st.finish(true);
   assert.match(el.innerHTML, /Double-checked/);
   assert.equal(el.innerHTML.includes("stg-run"), false, "the sweep stops when done");
-  assert.equal(/stg-duck|stg-ok|stg-r\b/.test(el.innerHTML), false, "no duck / tick / rows");
+  assert.equal((el.innerHTML.match(/class="stg-line"/g) || []).length, 1, "one status line, no duck / tick / rows");
   assert.equal(el.innerHTML.includes("…"), false, "no ellipsis");
 });
 test("tracker: finish(false) = no tick, the slow line; stop() clears; an event after finish is harmless", () => {
