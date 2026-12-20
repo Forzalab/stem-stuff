@@ -77,7 +77,7 @@ async function explain(w, reduced) {
   await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
   const req = await until(() => held.explain[before], "the /explain request");
   await page.evaluate(() => window.stemIdleTap());
-  await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
+  await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .stg .stg-tx"), null, { timeout: 4000 });   // phone builds the sheet one frame late (afterPaint): freeze only after the first status line exists
   await freeze(page);
   return { page, req };
 }
