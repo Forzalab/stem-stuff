@@ -1007,6 +1007,10 @@ function drawFigures() {
    (stem-noob-<bank>: nav.js sets it at the first answer), nor with no ladder (offline, an error): then it is a normal question. */
 let forceWelcome = false;                                                         // set by the boot redirect, cleared when the welcome is done (this page load only)
 const wlKey = () => "stem-welcome-" + bank.code;
+const wlPosKey = code => "stem-welcome-pos-" + code;
+const wlDoneKey = code => "stem-welcome-done-" + code;
+const wlPosLoad = code => { try { const o = JSON.parse(localStorage.getItem(wlPosKey(code)) || "null"); return o && Array.isArray(o.steps) ? o : null; } catch { return null; } };
+const wlPosSave = (code, o) => { try { localStorage.setItem(wlPosKey(code), JSON.stringify(o)); } catch { /* blocked */ } };
 function welcomeDue(p) {
   if (!bank || !p || p.welcome !== true || !bank.codes.includes(p.code) || !window.Welcome) return false;
   if (forceWelcome) return true;                                                  // the cram-window redirect (welcome-first.js): even an established user sees the welcome once
@@ -1018,18 +1022,33 @@ async function welcomeLadder(code) {
 function welcomeQ(q) {
   fcardGlassOff();
   $("#fcard")?.remove();                                                         // the Key formulas card would answer its sheet step
-  const mine = S, code = S.code;
+  const mine = S, code = S.code, saved = wlPosLoad(code);
   const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
     credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : null, () => null);   // no answer: a hint, never a dead tap
-  const w = Welcome.mount(q, { ...S.prob, repair: S.wl }, { sheet: S.wl.sheet, grade, on: (name, d) => {
-    if (name !== "welcome_done" || S !== mine) return;
+  let w = null;
+  const finishWelcome = d => {
+    if (S !== mine) return;
     forceWelcome = false;
     window.stemToast?.clear();                                                    // the reward start line queued before Q1 is stale once Q1 is done; it would land on the freed foot after the answer row's key goes, one 8px slide outside the card (desk-layout 4_answer)
-    try { localStorage.setItem(wlKey(), "1"); } catch { /* blocked: it shows again next visit */ }
+    try { localStorage.setItem(wlKey(), "1"); localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
+    S.wl = null;
+    window.stemCluckBtn?.sync();
+    window.stemT?.("welcome_done", { code, bank: bank && bank.code, why_ok: !!d.why_ok, final_wrong: !!d.final_wrong });
+    if (d.final_wrong) {                                                          // V3: end the welcome, unlock Cluck, leave the question answerable (not solved, grading untouched)
+      S.finished = false;
+      const dead = w; w = null;
+      try { dead?.destroy?.(); } catch { /* already gone */ }
+      renderQuestion();
+      bridge.layoutFreeze?.();
+      window.stemCluckBtn?.sync();
+      return;
+    }
     S.finished = true;
-    window.stemT?.("welcome_done", { code, bank: bank && bank.code, why_ok: !!d.why_ok });
     if (!$("#qnav").hidden) { const nx = nextBtn(); w.el.append(nx); nx.focus({ preventScroll: true }); }
-  } });
+  };
+  w = Welcome.mount(q, { ...S.prob, repair: S.wl }, { sheet: S.wl.sheet, grade, saved,
+    onState: d => { if (S === mine && S.wl) wlPosSave(code, d); },
+    on: (name, d) => { if (name === "welcome_done") finishWelcome(d); } });
   window.CalcCoach?.welcomeCard(q);                                              // Calc Coach's welcome entry (calc-coach.js): app chrome under the ladder, never a reply
 }
 

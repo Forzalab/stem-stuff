@@ -20,10 +20,10 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | path | owns | open when you touch |
 |---|---|---|
 | `client/shell/shell.js` | Drill part 3 of 3 (split from app.js): sugar rewards (rewardTry, rewardGo), snack original (origRender), scratchpad + autosave (padPut, copyPad), copy math (selPlain), freeze layer + dock (layoutFreeze, layoutDock), Swap (setSwap), Multitask (applyMT, layoutMT; NO-CLOSE floor MT_CLUCK_MIN = 320 via mtMaxRatio), resume, boot. Multitask = `html.mt` with `overflow: hidden` (app.css §multitask), so the pad page never scrolls; `tests/ux-flows.pw.mjs` flow 46 opens it, and `tests/desktop-no-page-scroll.smoke.mjs` asserts the desktop scroll lock (#802): `.freeze` is the only scroller, `#work` never scrolls. Reaches app.js through `bridge`. Has a CODEMAP header. | rewards, copy math, Swap, Multitask, dock layout, startup order |
-| `client/shell/repair/repair.js` | Repair + welcome ladder UI (mount, variants, typed verdict chips); each judged ladder answer sends `stemT("_ladder", {ok})` for Jev's on-device log (J8). | repair steps, welcome ladder |
+| `client/shell/repair/repair.js` | Repair + welcome ladder UI (mount, variants, typed verdict chips); each judged ladder answer sends `stemT("_ladder", {ok})` for Jev's on-device log (J8). Welcome variant: V3 one wrong FINAL answer ends the welcome (`repair_done.final_wrong`), guided-step position saved/restored through `saved`/`onState`. | repair steps, welcome ladder |
 | `client/shell/repair/repair.css` | Styles of the repair ladder. | repair look |
 | `client/shell/repair/ladder-v7.css` | Ladder card, chips, hint, input under `html.ui-v7`: LADDER-TYPE, LADDER-UNIFY (one look for both ladders), LADDER-FIELD / LADDER-KEY (60px sink well + arrow key), LADDER-SHORT (room for the docked calc toast). | ladder card colours, fonts, chips, hint duck, field, value verdicts |
-| `client/shell/welcome/welcome.js` | Q1 welcome item (`Welcome`). | welcome question |
+| `client/shell/welcome/welcome.js` | Q1 welcome item (`Welcome`); forwards `saved`/`onState` and `welcome_done { why_ok, final_wrong }` (V3). | welcome question |
 | `client/shell/welcome/welcome.css` | Styles of the welcome item. | welcome look |
 | `client/shell/welcome/welcome-first.js` | Sends new visitors to the welcome page once (cram window). | first-visit redirect |
 | `client/shell/login/login.js` | "My Cluck" save and login dialog. | accounts UI |
