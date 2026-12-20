@@ -104,7 +104,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - auto.tsv edits vanish -> tests/handmaps/auto.tsv is regenerated on every `--affected` and gitignored -> edit hand.tsv.
 - A blast-scour.mjs fix does not apply to its own PR -> CI runs the base ref's copy -> expect the effect after merge.
 - blast-scour.mjs `makeLadder` must default `fetchFn` to `nodeFetch`: the ladder passes it into every rung, so a global-`fetch` default brings back undici's 300 s cut ("fetch failed after 300.7s", TQ-97B77D).
-- blast-scour CI sets `SCOUR_CHUNK_CHARS=15000` (tests.yml): one max-effort DeepSeek call must end under OpenCode's ~600 s gateway, else HTTP 504 (TQ-518FAC). Effort stays max (Tony Dec 17).
+- blast-scour CI sets `SCOUR_CHUNK_CHARS=8000` + job `timeout-minutes: 180` (tests.yml, Tony Dec 19 22:22): one max-effort DeepSeek call must end under OpenCode's ~600 s gateway, else HTTP 504 (TQ-518FAC). Effort stays max (Tony Dec 17).
 - Deploy shows the old page -> sw.js shell is cache-first -> check the VERSION stamp (build_public.py) and the update bar.
 
 ## Why
