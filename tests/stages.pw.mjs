@@ -94,7 +94,7 @@ for (const w of WIDTHS) {
     req.write(ev("note", "start"));
     await page.waitForFunction(() => /Fluffing feathers/.test(document.querySelector("#cluck .stg .stg-tx")?.textContent || ""), null, { timeout: 5000 });
     assert.equal(await text(page, "#cluck .stg .stg-tmr"), "", "explain has no cap chip");
-    assert.equal(await page.locator("#cluck .stg .stg-duck, #cluck .stg .stg-r, #cluck .stg .stg-ok").count(), 0, "no duck / rows / tick");
+    assert.equal(await page.locator("#cluck .stg > .stg-line").count(), 1, "one status line, no duck / rows / tick");
     req.write(ev("note", "end") + ev("write", "start"));
     await page.waitForFunction(() => /Drafting the wish/.test(document.querySelector("#cluck .stg .stg-tx")?.textContent || ""), null, { timeout: 5000 });
     assert.equal(await page.locator("#cluck .stg .stg-tx.stg-run").count(), 1, "running has the sweep class");
@@ -108,7 +108,7 @@ for (const w of WIDTHS) {
     await page.clock.runFor(1500);
     assert.match(await text(page, "#cluck .stg .stg-tx"), /Drafted the wish/, "done line is past tense");
     assert.equal(await page.locator("#cluck .stg-tx.stg-run").count(), 0, "sweep stops when done");
-    assert.equal(await page.locator("#cluck .stg-ok, #cluck .stg-sum, #cluck .stg-duck").count(), 0, "no tick / summary / duck");
+    assert.equal(await page.locator("#cluck .stg > .stg-line").count(), 1, "one status line, no tick / summary / duck");
     const t = await text(page, "#cluck .wtext");
     assert.match(t, /Base case: clean/); assert.doesNotMatch(t + (await text(page, "#cluck")), /\x1e|"stage"|"at"/, "no event line in the reply");
     assert.equal(/…|\.\.\./.test(await text(page, "#cluck .stg .stg-tx")), false, "no ellipsis in the line");
@@ -122,7 +122,7 @@ for (const w of WIDTHS) {
     await page.click("#cluck .wtext").catch(() => {});
     await page.clock.runFor(2000);
     await page.waitForFunction(() => /Plain reply/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#cluck .stg-r, #cluck .stg-sum, #cluck .stg-duck").count(), 0, "no stage rows / duck");
+    assert.equal(await page.locator("#cluck .stg > .stg-line").count(), 1, "one status line / no stage rows / duck");
     assert.equal(await page.locator("#cluck .stg .stg-line").count(), 1, "one status line");
     assert.deepEqual(page.errs, []);
     await page.context().close();
@@ -136,7 +136,7 @@ for (const w of WIDTHS) {
     const req = await until(() => held.explain[before], "the /explain request");
     req.write(ev("note", "start") + ev("note", "end") + ev("write", "start") + "QUACK. Done early.\n" + ev("write", "end")); req.end();
     await new Promise(r => setTimeout(r, 400));
-    assert.equal(await page.locator(".stg-r, .stg-sum, .stg-duck").count(), 0, "a closed sheet shows no stage UI");
+    assert.equal(await page.locator("#cluck .stg, #cluck .stg-line, #cluck .stg-tx").count(), 0, "a closed sheet shows no stage UI");
     await page.evaluate(() => window.stemIdleTap());
     await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
     await page.waitForFunction(() => document.querySelector("#cluck .stg-line")?.getAttribute("data-state") === "ok" && /Drafted the wish/.test(document.querySelector("#cluck .stg-tx")?.textContent || ""), null, { timeout: 5000 });
@@ -173,7 +173,7 @@ for (const w of WIDTHS) {
     assert.match(await text(page, "#q .stg .stg-tx"), /Reading your proof/);
     req.write(ev("read", "end") + ev("grade", "start") + ev("grade", "end") + ev("grade", "start"));
     await page.waitForFunction(() => /Double-checking/.test(document.querySelector("#q .stg .stg-tx")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#q .stg .stg-r, #q .stg .stg-ok, #q .stg .stg-duck").count(), 0, "no rows / tick / duck");
+    assert.equal(await page.locator("#q .stg > .stg-line").count(), 1, "one status line / no rows / tick / duck");
     await noScroll(page);
     await page.clock.runFor(2000);
     assert.equal(await text(page, "#q .stg .stg-tmr"), "3s / 25s");
@@ -205,7 +205,7 @@ for (const w of WIDTHS) {
     const { page, req } = await proofOpen();
     req.write(JSON.stringify({ verdict: "wrong", triesLeft: 2, grade: "partial", hint: "QUACK. Use k." }) + "\n"); req.end();
     await waitSel(page, "#rubric [data-v]");
-    assert.equal(await page.locator("#q .stg-r, #q .stg-sum, #q .stg-duck").count(), 0);
+    assert.equal(await page.locator("#q .stg > .stg-line").count(), 1, "one plain status line only");
     assert.match(await text(page, "#fb .cluck"), /Use k\./);
     await page.context().close();
   });
