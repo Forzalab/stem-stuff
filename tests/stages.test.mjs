@@ -1,5 +1,5 @@
-// 160 PR-B tool call theater: stages.js, the pure parts (Stages.feed: the line splitter) and the tracker's rows/seconds/tick on a faked Date.
-// The browser side (stage rows in the sheet and the proof box) is tests/stages.pw.mjs.
+// 160 PR-B tool call theater: stages.js, the pure parts (Stages.feed: the line splitter) and the ONE status line tracker (G1) on a faked Date.
+// The browser side (the status line in the sheet and the proof box) is tests/stages.pw.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -38,38 +38,29 @@ test("feed: a Check body = events, then its JSON as the text", () => {
   assert.equal(n, 2);
   assert.deepEqual(JSON.parse(text), { verdict: "wrong", triesLeft: 2 });
 });
-test("tracker: nothing paints before the first event; rows, seconds, the 2nd grade pair; a tick only on finish(true)", () => {
+test("tracker: ONE status line (gerund running, past done), no rows/duck/tick/ellipsis; the proof cap counts", () => {
   const { S, el, now } = load(), st = S.make({ host: () => el, cap: 25 });
-  st.paint(); assert.equal(el.innerHTML, "", "no event, no paint");
-  st.event({ stage: "read", at: "start" }); now.t = 1300; st.event({ stage: "read", at: "end" });
-  st.event({ stage: "grade", at: "start" }); now.t = 2400; st.event({ stage: "grade", at: "end" });
-  st.event({ stage: "grade", at: "start" }); now.t = 4500; st.paint();
-  assert.match(el.innerHTML, /Read your proof/); assert.match(el.innerHTML, /Checked the steps/); assert.match(el.innerHTML, /Double-checking…/);
-  assert.match(el.innerHTML, /4s \/ 25s/, "the chip counts from the start");
-  assert.equal((el.innerHTML.match(/stg-ok/g) || []).length, 0, "no tick yet");
-  now.t = 6400; st.finish(true);
-  assert.match(el.innerHTML, /Thought for 6s/); assert.equal(el.innerHTML.includes("<ol"), false, "collapsed");
-  el.onclick({ target: { closest: () => ({}) } });
-  assert.match(el.innerHTML, /<ol/, "a tap opens the rows"); assert.match(el.innerHTML, /Double-checked/);
+  assert.match(el.innerHTML, /class="stg-line"/, "the line paints at once");
+  assert.match(el.innerHTML, /Drafting the wish/, "initial wait line");
+  assert.match(el.innerHTML, /stg-tx stg-run/, "running has the sweep class");
+  assert.equal(el.innerHTML.includes("…"), false, "no ellipsis in the line");
+  st.event({ stage: "read", at: "start" });
+  assert.match(el.innerHTML, /Reading your proof/);
+  now.t = 1300; st.paint(); assert.match(el.innerHTML, /1s \/ 25s/, "the cap counts from the start");
+  st.event({ stage: "grade", at: "start" }); now.t = 2400; st.paint();
+  assert.match(el.innerHTML, /Checking the steps/);
+  st.event({ stage: "grade", at: "end" }); st.event({ stage: "grade", at: "start" }); now.t = 4500; st.paint();
+  assert.match(el.innerHTML, /Double-checking/);
+  st.finish(true);
+  assert.match(el.innerHTML, /Double-checked/);
+  assert.equal(el.innerHTML.includes("stg-run"), false, "the sweep stops when done");
+  assert.equal(/stg-duck|stg-ok|stg-r\b/.test(el.innerHTML), false, "no duck / tick / rows");
+  assert.equal(el.innerHTML.includes("…"), false, "no ellipsis");
 });
-test("DUCKDANCE: one dance per wait (dd0..dd9 cycling), shown while running, gone when the wait ends", () => {
-  const { S, el } = load();
-  const seen = [];
-  for (let i = 0; i < 11; i++) {
-    const st = S.make({ host: () => el });
-    seen.push(st.dance);
-    st.event({ stage: "write", at: "start" });
-    assert.equal((el.innerHTML.match(/stg-duck dd\d/g) || []).length, 1, "one duck");
-    assert.match(el.innerHTML, new RegExp("stg-duck dd" + st.dance + '"'), "the assigned move");
-    st.finish(true);
-    assert.equal(el.innerHTML.includes("stg-duck"), false, "the dance ends with the wait");
-  }
-  assert.deepEqual(seen, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0], "ten moves, then it wraps");
-});
-test("tracker: finish(false) = no tick, the open row says Cluck is slow; stop() clears; an event after finish is harmless", () => {
+test("tracker: finish(false) = no tick, the slow line; stop() clears; an event after finish is harmless", () => {
   const { S, el } = load(), st = S.make({ host: () => el });
   st.event({ stage: "write", at: "start" }); st.finish(false);
-  assert.match(el.innerHTML, /Cluck is slow, try again/); assert.equal(el.innerHTML.includes("stg-ok"), false);
+  assert.match(el.innerHTML, /Cluck is slow, try again/); assert.equal(el.innerHTML.includes("stg-run"), false);
   const b = load(), s2 = b.S.make({ host: () => b.el }); s2.event({ stage: "note", at: "start" }); s2.stop();
   assert.equal(b.el.innerHTML, ""); s2.event({ stage: "note", at: "end" }); assert.equal(b.el.innerHTML, "");
 });

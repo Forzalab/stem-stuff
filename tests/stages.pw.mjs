@@ -86,51 +86,44 @@ const waitSel = (page, sel) => page.waitForSelector(sel, { timeout: 5000 });
 
 for (const w of WIDTHS) {
   const tag = w < 500 ? "phone" : "desk";
-  await step(`${tag}: /explain with the sheet open: the flag is sent, rows follow the events, seconds count, the tick and "Thought for" wait for the reply`, async () => {
+  await step(`${tag}: /explain with the sheet open: the flag is sent, ONE status line follows the events (gerund -> past), no spinner/tick/ellipsis`, async () => {
     const { page, req } = await explain(w);
     assert.equal(req.body.stages, true, "the request asks for stages");
+    await page.waitForSelector("#cluck .stg .stg-tx", { timeout: 5000 });
+    assert.match(await text(page, "#cluck .stg .stg-tx"), /Drafting the wish/, "initial wait line");
     req.write(ev("note", "start"));
-    await waitSel(page, "#cluck .stg .stg-r.run");
-    assert.match(await text(page, "#cluck .stg .stg-r.run .stg-tx"), /Fluffing feathers/);
-    await page.clock.runFor(1300);
-    assert.equal(await text(page, "#cluck .stg .stg-r.run .stg-s"), "1s", "the row counts its own seconds");
+    await page.waitForFunction(() => /Fluffing feathers/.test(document.querySelector("#cluck .stg .stg-tx")?.textContent || ""), null, { timeout: 5000 });
     assert.equal(await text(page, "#cluck .stg .stg-tmr"), "", "explain has no cap chip");
+    assert.equal(await page.locator("#cluck .stg .stg-duck, #cluck .stg .stg-r, #cluck .stg .stg-ok").count(), 0, "no duck / rows / tick");
     req.write(ev("note", "end") + ev("write", "start"));
-    await page.waitForFunction(() => /Drafting the wish/.test(document.querySelector("#cluck .stg .stg-r.run .stg-tx")?.textContent || ""), null, { timeout: 5000 });
-    assert.match(await text(page, "#cluck .stg .stg-r.done .stg-tx"), /Fluffed feathers/, "the done row is past tense");
-    assert.equal(await page.locator("#cluck .stg .stg-ok").count(), 0, "no tick before the reply");
-    req.write("QUACK. Base case: clean.\nLine 3 teleports.\n");   // sent before the 2 s tick so the first words (after the 900 ms wait) are on the page without moving the clock: no caret stands in for "started" any more (Tony, Nov 4)
+    await page.waitForFunction(() => /Drafting the wish/.test(document.querySelector("#cluck .stg .stg-tx")?.textContent || ""), null, { timeout: 5000 });
+    assert.equal(await page.locator("#cluck .stg .stg-tx.stg-run").count(), 1, "running has the sweep class");
+    req.write("QUACK. Base case: clean.\nLine 3 teleports.\n");
     await page.clock.runFor(2000);
-    assert.equal(await text(page, "#cluck .stg .stg-r.run .stg-s"), "2s");
     await page.waitForFunction(() => /Base case: clean/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#cluck .stg .stg-ok").count(), 0, "text is flowing, the reply is not whole yet: no tick");
+    assert.equal(await page.locator("#cluck .stg-tx.stg-run").count(), 1, "text is flowing, still running: one sweep line");
     req.write(ev("write", "end")); req.end();
-    await page.waitForSelector("#cluck .stg .stg-sum", { state: "attached", timeout: 5000 });   // SUM-PHONE (Nov 17): "Thought for" is display:none on phones, present in the DOM
+    await page.waitForFunction(() => document.querySelector("#cluck .stg-line")?.getAttribute("data-state") === "ok", null, { timeout: 5000 });
     await page.click("#cluck .wtext").catch(() => {});
     await page.clock.runFor(1500);
-    assert.match(await text(page, "#cluck .stg .stg-sum"), /Thought for 3s/);
-    assert.equal(await page.locator("#cluck .stg .stg-ok").count(), 1, "one tick");
+    assert.match(await text(page, "#cluck .stg .stg-tx"), /Drafted the wish/, "done line is past tense");
+    assert.equal(await page.locator("#cluck .stg-tx.stg-run").count(), 0, "sweep stops when done");
+    assert.equal(await page.locator("#cluck .stg-ok, #cluck .stg-sum, #cluck .stg-duck").count(), 0, "no tick / summary / duck");
     const t = await text(page, "#cluck .wtext");
     assert.match(t, /Base case: clean/); assert.doesNotMatch(t + (await text(page, "#cluck")), /\x1e|"stage"|"at"/, "no event line in the reply");
+    assert.equal(/…|\.\.\./.test(await text(page, "#cluck .stg .stg-tx")), false, "no ellipsis in the line");
     await noScroll(page);
-    if (w < 500) assert.equal(await page.$eval("#cluck .stg-sum", b => getComputedStyle(b).display), "none", "phones hide 'Thought for' (Tony Nov 17)");
-    else {
-      const h = await page.$eval("#cluck .stg-sum", b => b.getBoundingClientRect().height);
-      assert.ok(h >= 28, "the summary is a tap target: " + h);
-      await page.click("#cluck .stg-sum");
-      assert.equal(await page.locator("#cluck .stg .stg-r").count(), 2, "a tap opens the rows");
-      assert.match(await text(page, "#cluck .stg"), /Fluffed feathers/); assert.match(await text(page, "#cluck .stg"), /Drafted the wish/);
-    }
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
-  await step(`${tag}: /explain with no stage events (an old server, a flag ignored): no stage UI, the reply is what was sent`, async () => {
+  await step(`${tag}: /explain with no stage events (an old server, a flag ignored): still one plain status line, the reply is what was sent`, async () => {
     const { page, req } = await explain(w);
     req.write("QUACK. Plain reply.\n"); req.end();
     await page.click("#cluck .wtext").catch(() => {});
     await page.clock.runFor(2000);
     await page.waitForFunction(() => /Plain reply/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#cluck .stg-r, #cluck .stg-sum").count(), 0, "no stage rows");
+    assert.equal(await page.locator("#cluck .stg-r, #cluck .stg-sum, #cluck .stg-duck").count(), 0, "no stage rows / duck");
+    assert.equal(await page.locator("#cluck .stg .stg-line").count(), 1, "one status line");
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
@@ -143,19 +136,18 @@ for (const w of WIDTHS) {
     const req = await until(() => held.explain[before], "the /explain request");
     req.write(ev("note", "start") + ev("note", "end") + ev("write", "start") + "QUACK. Done early.\n" + ev("write", "end")); req.end();
     await new Promise(r => setTimeout(r, 400));
-    assert.equal(await page.locator(".stg-r, .stg-sum").count(), 0, "a closed sheet shows no stage UI");
+    assert.equal(await page.locator(".stg-r, .stg-sum, .stg-duck").count(), 0, "a closed sheet shows no stage UI");
     await page.evaluate(() => window.stemIdleTap());
     await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
-    await page.waitForSelector("#cluck .stg .stg-sum", { state: "attached", timeout: 5000 });   // SUM-PHONE (Nov 17): "Thought for" is display:none on phones, present in the DOM
-    assert.match(await text(page, "#cluck .stg .stg-sum"), /Thought for/);
+    await page.waitForFunction(() => document.querySelector("#cluck .stg-line")?.getAttribute("data-state") === "ok" && /Drafted the wish/.test(document.querySelector("#cluck .stg-tx")?.textContent || ""), null, { timeout: 5000 });
     await page.context().close();
   });
   await step(`${tag}: /explain error line mid-stream: no tick, "Cluck is slow, try again", the failure copy`, async () => {
     const { page, req } = await explain(w);
     req.write(ev("note", "start") + RS + JSON.stringify({ error: "S-ABCDE", why: "upstream" }) + "\n"); req.end();
     await page.waitForFunction(() => /Couldn't load Cluck/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#cluck .stg-ok").count(), 0, "no tick");
-    assert.match(await text(page, "#cluck .stg .stg-r.bad"), /Cluck is slow, try again/);
+    assert.equal(await page.locator("#cluck .stg-tx.stg-run").count(), 0, "sweep stops on error");
+    assert.match(await text(page, "#cluck .stg .stg-tx"), /Cluck is slow, try again/);
     assert.match(await text(page, "#cluck .wtext"), /S-ABCDE/, "the server's code is shown");
     await page.context().close();
   });
@@ -171,29 +163,26 @@ for (const w of WIDTHS) {
     const req = await until(() => held.check[before], "the proof /check request");
     return { page, req };
   };
-  await step(`${tag}: proof Check: the flag is sent, the chip counts to 25, grade x2 = 2 rows, the verdict is today's, the tick comes with it`, async () => {
+  await step(`${tag}: proof Check: the flag is sent, the chip counts to 25, ONE status line, the verdict is today's`, async () => {
     const { page, req } = await proofOpen();
     assert.equal(req.body.stages, true);
     req.write(ev("read", "start"));
-    await waitSel(page, "#q .stg .stg-r.run");
+    await waitSel(page, "#q .stg .stg-tx");
     await page.clock.runFor(1000);
     assert.equal(await text(page, "#q .stg .stg-tmr"), "1s / 25s");
-    assert.match(await text(page, "#q .stg .stg-r.run .stg-tx"), /Reading your proof/);
+    assert.match(await text(page, "#q .stg .stg-tx"), /Reading your proof/);
     req.write(ev("read", "end") + ev("grade", "start") + ev("grade", "end") + ev("grade", "start"));
-    await page.waitForFunction(() => /Double-checking/.test(document.querySelector("#q .stg .stg-r.run .stg-tx")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#q .stg .stg-r").count(), 3, "read + 2 grade rows");
-    assert.equal(await page.locator("#q .stg .stg-ok").count(), 0, "no tick yet");
+    await page.waitForFunction(() => /Double-checking/.test(document.querySelector("#q .stg .stg-tx")?.textContent || ""), null, { timeout: 5000 });
+    assert.equal(await page.locator("#q .stg .stg-r, #q .stg .stg-ok, #q .stg .stg-duck").count(), 0, "no rows / tick / duck");
     await noScroll(page);
     await page.clock.runFor(2000);
     assert.equal(await text(page, "#q .stg .stg-tmr"), "3s / 25s");
     req.write(ev("grade", "end") + ev("record", "start") + ev("record", "end") + JSON.stringify({ verdict: "wrong", triesLeft: 2, grade: "partial", hint: "QUACK. Where do you check n = 1?" }) + "\n"); req.end();
     await waitSel(page, "#rubric [data-v]");
     assert.match(await text(page, "#fb .cluck"), /Where do you check n = 1\?/, "the verdict card is today's");
-    await page.waitForSelector("#q .stg .stg-sum", { state: "attached", timeout: 5000 });   // SUM-PHONE (Nov 17): "Thought for" is display:none on phones, present in the DOM
-    assert.match(await text(page, "#q .stg .stg-sum"), /Thought for 3s/);
+    await page.waitForFunction(() => document.querySelector("#q .stg-line")?.getAttribute("data-state") === "ok", null, { timeout: 5000 });
+    assert.match(await text(page, "#q .stg .stg-tx"), /Wrote it in the duck diary/);
     assert.equal(await page.evaluate(() => window.__drill.state.tries.length), 1);
-    if (w < 500) assert.equal(await page.$eval("#q .stg-sum", b => getComputedStyle(b).display), "none", "phones hide 'Thought for' (Tony Nov 17)");
-    else { const h = await page.$eval("#q .stg-sum", b => b.getBoundingClientRect().height); assert.ok(h >= 28, "the summary is a tap target: " + h); }
     await noScroll(page);
     assert.deepEqual(page.errs, []);
     await page.context().close();
@@ -201,32 +190,32 @@ for (const w of WIDTHS) {
   await step(`${tag}: proof Check that stalls: at 25 s no tick, "Cluck is slow, try again", the timeout line as before, no try spent`, async () => {
     const { page, req } = await proofOpen();
     req.write(ev("read", "start"));
-    await waitSel(page, "#q .stg .stg-r.run");
+    await waitSel(page, "#q .stg .stg-tx.stg-run");
     await page.clock.runFor(24000);
     assert.equal(await page.locator("#fb .verdict.wait").count(), 0, "gave up before 25 s");
     await page.clock.runFor(1500);
     await waitSel(page, "#fb .verdict.wait #retry");
     assert.match(await text(page, "#fb"), /taking too long/i);
-    assert.equal(await page.locator("#q .stg-ok, #q .stg-sum").count(), 0, "no tick");
-    assert.match(await text(page, "#q .stg .stg-r.bad"), /Cluck is slow, try again/);
+    assert.equal(await page.locator("#q .stg-tx.stg-run").count(), 0, "no sweep after the timeout");
+    assert.match(await text(page, "#q .stg .stg-tx"), /Cluck is slow, try again/);
     assert.equal(await page.evaluate(() => window.__drill.state.tries.length), 0, "a try was spent");
     await page.context().close();
   });
-  await step(`${tag}: proof Check with no events (the flag ignored): one JSON body = today's verdict, no stage UI`, async () => {
+  await step(`${tag}: proof Check with no events (the flag ignored): one JSON body = today's verdict, one plain status line only`, async () => {
     const { page, req } = await proofOpen();
     req.write(JSON.stringify({ verdict: "wrong", triesLeft: 2, grade: "partial", hint: "QUACK. Use k." }) + "\n"); req.end();
     await waitSel(page, "#rubric [data-v]");
-    assert.equal(await page.locator("#q .stg-r, #q .stg-sum").count(), 0);
+    assert.equal(await page.locator("#q .stg-r, #q .stg-sum, #q .stg-duck").count(), 0);
     assert.match(await text(page, "#fb .cluck"), /Use k\./);
     await page.context().close();
   });
-  await step(`${tag}: reduced motion: the spinner does not turn, the seconds still count`, async () => {
+  await step(`${tag}: reduced motion: the glow sweep does not move, the cap still counts`, async () => {
     const { page, req } = await proofOpen(true);
     req.write(ev("read", "start"));
-    await waitSel(page, "#q .stg .stg-r.run");
-    assert.equal(await page.$eval("#q .stg-r.run .stg-ic", e => getComputedStyle(e).animationName), "none");
+    await waitSel(page, "#q .stg .stg-tx.stg-run");
+    assert.equal(await page.$eval("#q .stg .stg-tx.stg-run", e => getComputedStyle(e).animationName), "none");
     await page.clock.runFor(2000);
-    assert.equal(await text(page, "#q .stg .stg-r.run .stg-s"), "2s");
+    assert.equal(await text(page, "#q .stg .stg-tmr"), "2s / 25s");
     await page.context().close();
   });
 }

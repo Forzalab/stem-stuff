@@ -648,7 +648,7 @@ function clEl() {
   const el = document.createElement("aside");
   el.id = "cluck"; el.className = "cl ai-skin ai-box"; el.hidden = true; el.setAttribute("aria-label", "Explain");
   el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span></div>
-    <div class="cl-bd"><span class="cl-wait" hidden aria-hidden="true"><i></i></span><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
+    <div class="cl-bd"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
       <button type="button" class="cl-fold" id="clFold" aria-expanded="false" aria-controls="clTabSP"><span class="cl-fold-t">See reference solution</span><span class="cl-fold-n"></span>${icon("i-down")}</button>
       <div class="cl-pane" id="clTabSP"></div></div>
     <div class="cl-ft"><button type="button" class="cl-more" aria-label="Scroll down">${icon("i-down")}</button><div class="cl-fi"></div></div>`;   // .cl-fi: the ask field / done row (clAsk); the hint stays
@@ -703,17 +703,15 @@ function clXSync() {
   b.addEventListener("click", () => clUserClose(true));
   bar.append(b);
 }
-/* T1 (Tony Dec 8): the waiting wheel. From the Ask Cluck tap until the reply's first content is painted in the sheet (text or its
-   error line; a cached reply is already typed, so it never shows one), the sheet body holds a small ring and aria-busy. One home,
-   the body, because the sheet itself is the thing that appears at once; the button needs no second state. Colours are the sheet's
-   existing --help / --help-muted pair; reduced motion swaps the turn for a still ellipsis (cluckbtn.css rules do not reach here). */
+/* T1 (Tony Dec 8): the busy state. From the Ask Cluck tap until the reply's first content is painted in the sheet (text or its
+   error line; a cached reply is already typed, so it never shows one), the sheet body carries aria-busy. The one visible wait
+   indicator is the stages.js status line (G1); this keeps the busy state announced for screen readers. */
 function clWait() {
   if (!cl) return;
   const w = wish;
   const run = cl.open && !!w && w.started && !w.idle && !wishTyped(w) && (w.off || ![404, 503].includes(w.failed)) && !(w.drawn > 0) && w.drawn !== -2;
-  const spin = cl.el.querySelector(".cl-wait"), bd = cl.el.querySelector(".cl-bd");
-  if (!spin || !bd || run === !spin.hidden) return;   // already in this state: no write per frame
-  spin.hidden = !run;
+  const bd = cl.el.querySelector(".cl-bd");
+  if (!bd) return;
   if (run) bd.setAttribute("aria-busy", "true"); else bd.removeAttribute("aria-busy");
 }
 const afterPaint = fn => requestAnimationFrame(() => setTimeout(fn, 0));   // T1: after the frame the tap painted, so measuring/focus cannot hold it back

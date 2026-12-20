@@ -50,7 +50,7 @@ try {
   await page.waitForFunction(() => !!window.__chat, null, { timeout: 5000 });
   const RS = "\x1e", ev = (stage, at) => RS + JSON.stringify({ stage, at }) + "\n";
   const line = () => page.evaluate(() => { const m = [...document.querySelectorAll("#cluck .cl-thread .msg:not(.me)")].at(-1), h = m && m.querySelector(".stg");
-    return { rows: h ? [...h.querySelectorAll(".stg-r")].filter(e => e.getClientRects().length).length : 0, run: !!(h && h.querySelector(".stg-r.run")) }; });
+    return { rows: h && h.querySelector(".stg-tx") && h.querySelector(".stg-tx").getClientRects().length ? 1 : 0, run: !!(h && h.querySelector(".stg-tx.stg-run")) }; });
   try {
     assert.equal(await page.evaluate(() => window.__chatBody.stages), true, "the free /chat ask does not ask for stages");
     await page.evaluate(s => window.__chat.w(s), ev("note", "start"));
@@ -58,10 +58,10 @@ try {
     let x = await line(); assert.ok(x.rows >= 1 && x.run, "no thinking line in the wait: " + JSON.stringify(x));
     await page.evaluate(s => window.__chat.w(s), ev("note", "end") + ev("write", "start") + "You read one thing off the graph: the period.");
     await page.waitForTimeout(150);
-    x = await line(); assert.ok(x.rows >= 2 && x.run, "the thinking line went away while the reply streams: " + JSON.stringify(x));
+    x = await line(); assert.ok(x.rows >= 1 && x.run, "the thinking line went away while the reply streams: " + JSON.stringify(x));
     await page.evaluate(s => { window.__chat.w(s); window.__chat.end(); }, ev("write", "end"));
-    await page.waitForFunction(() => !document.querySelector("#cluck .cl-thread .msg:not(.me):last-child .stg-r.run"), null, { timeout: 8000 });
-    console.log("ok   390 free starter /chat: thinking line while streaming, gone (no spinner) when done");
+    await page.waitForFunction(() => !document.querySelector("#cluck .cl-thread .msg:not(.me):last-child .stg-tx.stg-run"), null, { timeout: 8000 });
+    console.log("ok   390 free starter /chat: ONE status line while streaming, sweep stops when done");
   } catch (e) { fails++; console.log("FAIL 390 free starter /chat thinking line\n     ", String(e.message).slice(0, 600)); }
   await ctx.close();
 } finally { await browser.close(); srv.kill(); }
