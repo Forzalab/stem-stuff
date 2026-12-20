@@ -40,6 +40,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -416,13 +417,58 @@ export function nodeFetch(url, { method = "GET", headers = {}, body = null, sign
   });
 }
 
+// Parse a chat-completions body: an SSE stream (stream:true) assembled from its deltas, or plain JSON when the server ignored
+// stream. Returns { content, finish, usage, reasoning, sse }. Throws on a mid-stream error event or an SSE body cut before
+// [DONE] / finish_reason. Reasoning keeps both wire names (reasoning_content, then reasoning) for the debug dump.
+let reasoningSeq = 0;
+export function parseChatStream(text) {
+  const raw = String(text ?? ""), lines = raw.split(/\r\n|\r|\n/);
+  const sse = lines.some(l => /^(?:data|event|id|retry):/.test(l) || l.startsWith(":"));
+  if (!sse) {
+    let j; try { j = JSON.parse(raw); } catch { throw new Error("API reply is not JSON"); }
+    const ch = j && j.choices && j.choices[0], m = (ch && ch.message) || {};
+    const rs = m.reasoning_content ?? m.reasoning ?? (ch && (ch.reasoning_content ?? ch.reasoning));
+    return { content: typeof m.content === "string" ? m.content : "", finish: (ch && ch.finish_reason) ?? null, usage: j && j.usage, reasoning: typeof rs === "string" ? rs : "", sse: false };
+  }
+  let content = "", reasoning = "", finish = null, usage, done = false, ev = "", data = [];
+  const fail = (m) => { throw new Error(`stream error: ${m}`); };
+  const flush = () => {
+    const name = ev, payload = data.join("\n").trim(); ev = ""; data = [];
+    if (!payload) { if (name === "error") fail("server error event"); return; }
+    if (payload === "[DONE]") { done = true; return; }
+    let j; try { j = JSON.parse(payload); } catch { if (name === "error") fail(payload); throw new Error("API stream chunk is not JSON"); }
+    if (j && j.error) fail(typeof j.error === "string" ? j.error : j.error.message || JSON.stringify(j.error));
+    if (name === "error") fail(j && (j.message || j.error) || payload);
+    if (j && j.usage) usage = j.usage;
+    const ch = j && j.choices && j.choices[0]; if (!ch) return;
+    if (ch.finish_reason != null) finish = ch.finish_reason;
+    const d = ch.delta || {}, m = ch.message || {};
+    const c = d.content !== undefined ? d.content : m.content, r = d.reasoning_content ?? d.reasoning ?? m.reasoning_content ?? m.reasoning;
+    if (typeof c === "string") content += c;
+    if (typeof r === "string") reasoning += r;
+  };
+  for (const l of lines) {
+    if (!l.trim()) { flush(); continue; }
+    if (l.startsWith(":")) continue;
+    const m = /^([a-z]+):\s?(.*)$/i.exec(l);
+    if (!m) continue;
+    if (m[1].toLowerCase() === "data") {
+      if (data.length) { const cur = data.join("\n").trim(); let ok = cur === "[DONE]"; if (!ok) { try { JSON.parse(cur); ok = true; } catch {} } if (ok) flush(); }
+      data.push(m[2]);
+    } else if (m[1].toLowerCase() === "event") ev = m[2].trim();
+  }
+  flush();
+  if (!done && finish == null) throw new Error(`stream ended early: ${content.length} content chars`);
+  return { content, finish, usage, reasoning, sse: true };
+}
+
 // OpenAI-compatible chat completions. Never logs the key; error text is scrubbed.
 // A 4xx that names a lower max_tokens cap is retried ONCE at that cap (logged); any other failure throws as before.
 export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = nodeFetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {} }) {
   const post = (mt) => fetchFn(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(opencode ? { "x-opencode-session": "blast-scour" } : {}) },
-    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: mt, ...(opencode ? { reasoning_effort: effort } : {}), response_format: { type: "json_object" } }),
+    body: JSON.stringify({ model, messages, temperature: 0, max_tokens: mt, ...(opencode ? { reasoning_effort: effort, stream: true, stream_options: { include_usage: true } } : {}), response_format: { type: "json_object" } }),
     signal: AbortSignal.timeout(timeoutMs),
   });
   let res = await post(maxTokens), body = await res.text();
@@ -432,8 +478,15 @@ export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = no
     res = await post(cap); body = await res.text();
   }
   if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`.split(key).join("***"));
-  let j; try { j = JSON.parse(body); } catch { throw new Error("API reply is not JSON"); }
-  const c = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  let p; try { p = parseChatStream(body); } catch (e) { throw new Error(String(e && e.message || e).split(key).join("***")); }
+  const j = { choices: [{ message: { content: p.content }, finish_reason: p.finish }], usage: p.usage };
+  let rf = "";
+  try {
+    rf = path.join(os.tmpdir(), `blast-scour-reasoning-${Date.now()}-${process.pid}-${++reasoningSeq}.txt`);
+    fs.writeFileSync(rf, p.reasoning.split(key).join("***"), { mode: 0o600 });
+  } catch (e) { rf = `(write failed: ${String(e.message || e).split(key).join("***").slice(0, 80)})`; }
+  log(`scour: ${model} stream${p.sse ? "" : " sse=false"} reasoning_chars=${p.reasoning.length} content_chars=${p.content.length} reasoning_file=${rf}`);
+  const c = j.choices[0].message.content;
   if (typeof c !== "string" || !c.trim()) throw new Error(`API reply has no message content (${emptyReplyWhy(j)})`.split(key).join("***"));
   return c;
 }
@@ -834,6 +887,42 @@ async function selfTest() {
   const seenOff = []; let offErr = "";
   try { await makeLadder({ env: { OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3", SCOUR_MODEL: "ember", SCOUR_HEAVY: "off" }, fetchFn: async (u, o) => { const m = JSON.parse(o.body).model; seenOff.push(m); return m === "ember" ? { ok: false, status: 503, text: async () => "down" } : chat; }, log: (s) => logs.push(s), slowMs: -1, clock: () => 0, pick: () => "oauth" })([]); } catch (e) { offErr = e.message; }
   eq([offErr.startsWith("every rung failed"), seenOff], [true, ["ember"]], "SCOUR_HEAVY=off: failed primary goes red, no GLM, no sonnet");
+  // 10. streamed OpenCode replies (TQ-518FAC): SSE assembly, plain-JSON fallback, truncated/error/empty lies
+  const sse = (o) => `data: ${JSON.stringify(o)}\r\n\r\n`;
+  const streamBody = [": keep-alive\r\n", sse({ choices: [{ delta: { role: "assistant", content: null } }] }), sse({ choices: [{ delta: { reasoning_content: "think ", reasoning: "drop" } }] }),
+    sse({ choices: [{ delta: { reasoning: "more", content: "" } }] }), sse({ choices: [{ delta: { content: '{"ok":' } }] }),
+    sse({ choices: [{ delta: { content: " true}" }, finish_reason: "stop" }] }), sse({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 20, completion_tokens_details: { reasoning_tokens: 15 } } }),
+    "data: [DONE]\r\n\r\n"].join("");
+  const ps = parseChatStream(streamBody);
+  eq([ps.content, ps.finish, ps.reasoning, ps.sse, ps.usage.completion_tokens, ps.usage.completion_tokens_details.reasoning_tokens], ['{"ok": true}', "stop", "think more", true, 20, 15], "stream: deltas + CRLF + comments + null/empty deltas + usage chunk assemble into one reply");
+  const pj = parseChatStream(reply({ choices: [{ message: { content: "PLAIN", reasoning_content: "p-reason" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 2 } }));
+  eq([pj.content, pj.finish, pj.reasoning, pj.sse], ["PLAIN", "stop", "p-reason", false], "plain JSON fallback: sse=false, parsed as today");
+  eq(parseChatStream('data: {"choices":[{"delta":{"content":"a"}}]}\ndata: {"choices":[{"delta":{"content":"b"},"finish_reason":"stop"}]}\ndata: [DONE]\n').content, "ab", "stream deltas without blank-line separators still assemble");
+  const rejectMsg = async (fn) => { try { await fn(); return ""; } catch (e) { return String(e.message || e); } };
+  eq(await rejectMsg(() => parseChatStream(sse({ choices: [{ delta: { content: "half" } }] }))), "stream ended early: 4 content chars", "truncated stream (no [DONE] / finish_reason) throws");
+  eq(await rejectMsg(() => parseChatStream(sse({ choices: [{ delta: { content: "part" } }] }) + sse({ error: { message: "Upstream failed" } }))), "stream error: Upstream failed", "mid-stream error event throws its message");
+  const sent = [], logs2 = [];
+  const outS = await callOpenCode([], { key: "k-stream-xyz", model: "m-stream", baseUrl: "https://opencode.ai/x", maxTokens: 300000, log: (s) => logs2.push(s),
+    fetchFn: async (u, o) => { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, text: async () => streamBody }; } });
+  const sline = logs2.find(l => l.startsWith("scour: m-stream stream ")) || "", sfile = sline.split("reasoning_file=")[1] || "";
+  eq([outS, sent[0].stream, sent[0].stream_options, /reasoning_chars=10 content_chars=12 reasoning_file=\//.test(sline), fs.readFileSync(sfile, "utf8")],
+    ['{"ok": true}', true, { include_usage: true }, true, "think more"], "callOpenCode requests stream + usage, logs reasoning_chars + temp path, returns content");
+  let plainBody = "", plogs = [];
+  const outP = await callOpenCode([], { key: "k-plain-xyz", model: "m-plain", baseUrl: "https://opencode.ai/x", log: (s) => plogs.push(s),
+    fetchFn: async (u, o) => { plainBody = o.body; return { ok: true, status: 200, text: async () => reply({ choices: [{ message: { content: "PLAIN", reasoning_content: "p-reason" }, finish_reason: "stop" }] }) }; } });
+  const pline = plogs.find(l => l.startsWith("scour: m-plain stream ")) || "";
+  eq([outP, JSON.parse(plainBody).stream, / sse=false reasoning_chars=8 content_chars=5 reasoning_file=/.test(pline)], ["PLAIN", true, true], "callOpenCode falls back on plain JSON and logs sse=false");
+  eq(plainBody, JSON.stringify({ model: "m-plain", messages: [], temperature: 0, max_tokens: 300000, reasoning_effort: process.env.SCOUR_EFFORT || EFFORT, stream: true, stream_options: { include_usage: true }, response_format: { type: "json_object" } }), "opencode=true body carries stream fields");
+  let falseBody = "";
+  await callOpenCode([], { key: "k", model: "m", baseUrl: "https://opencode.ai/x", opencode: false, fetchFn: async (u, o) => { falseBody = o.body; return { ok: true, status: 200, text: async () => reply({ choices: [{ message: { content: "X" } }] }) }; } });
+  eq(falseBody, JSON.stringify({ model: "m", messages: [], temperature: 0, max_tokens: 300000, response_format: { type: "json_object" } }), "opencode=false request body is byte-identical to today");
+  eq(await rejectMsg(() => callOpenCode([], { key: "secret-key-9", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => sse({ choices: [{ delta: { content: "part" } }] }) + sse({ error: { message: "bad secret-key-9 upstream" } }) }) })),
+    "stream error: bad *** upstream", "callOpenCode throws mid-stream error scrubbed of the key");
+  eq(await rejectMsg(() => callOpenCode([], { key: "k", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => sse({ choices: [{ delta: { content: "half" } }] }) }) })),
+    "stream ended early: 4 content chars", "callOpenCode throws a truncated stream, never returns half content");
+  eq(await rejectMsg(() => callOpenCode([], { key: "key-zero-xyz", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => sse({ choices: [{ delta: { role: "assistant" }, finish_reason: "stop" }] }) + "data: [DONE]\r\n\r\n" }) })),
+    "API reply has no message content (finish_reason=stop prompt_tokens=? completion_tokens=? reasoning_tokens=?)", "SSE with zero content + finish_reason keeps today's empty-reply error");
+  for (const f of [sfile, pline.split("reasoning_file=")[1]]) { try { if (f) fs.unlinkSync(f); } catch {} }
   console.log("blast-scour self-test: ok");
   return 0;
 }
