@@ -1321,11 +1321,10 @@ html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grab
 .cl-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--online); }   /* 9.9:1 on the sheet */
 .cl-title { font-size: 1.3125rem; font-weight: var(--w-em); line-height: var(--lh-title); color: var(--help-on); }
 .cl-bar .tag { padding: 1px 6px; border-radius: 4px; background: var(--ai-ct); color: var(--help-on); font-size: var(--t-xs); font-weight: var(--w-em); letter-spacing: 0.05em; line-height: var(--lh-xs); }
-.cl-bar .cl-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: 10px; background: var(--ai-tint); color: var(--ai-text); cursor: pointer; }
+.cl-bar .cl-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: auto; margin-right: calc(var(--cl-in) - var(--s2)); padding: 0; border: 0; border-radius: var(--r-tile); background: var(--ai-tint); color: var(--ai-text); cursor: pointer; }
 .cl-bar .cl-x .ico { width: 24px; height: 24px; }
 /* one scroll, no tabs (Tony, Oct 5: variant a). The column label above the sheet is "Explain" */
-.cl-verify { display: none; margin: var(--s2) 0 0; color: var(--help-muted); font-size: var(--t-xs); }   /* Tony: under Cluck's own text only */
-.cl:has(.wtext:not(:empty)) .cl-verify { display: block; }
+.cl-verify { display: block; margin: var(--s2) 0 0; color: var(--help-muted); font-size: var(--t-xs); text-align: center; }   /* G2: static under the ask bar */
 /* the thread (Tony, Oct 5: explain-column.html C1 "Discord cozy"): no reply avatar (Tony Dec 8); Cluck's text at the box edge, the student's bubble on the right */
 .cl .msg { display: block; margin: 0; padding: 0; }                      /* Tony Dec 8: no reply avatar column; the text uses the whole width, phone and desktop */
 .cl .msg > .av { display: none; }                                        /* the reply duck is gone (only .cl-bar .cl-av stays); kept as a guard for old cached markup */

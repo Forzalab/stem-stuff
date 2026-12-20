@@ -192,7 +192,7 @@ try {
     const { ctx, page } = await fresh({ ...SEEN, "stem-calc-model": "ti-36x-pro" });
     await page.goto(BASE + "/#PHYS_PA1"); await anyUp(page);
     await page.evaluate(() => { const b = document.querySelector("#problem .cc-cta-calc"); b && b.scrollIntoView(); });
-    const r = await page.evaluate(() => { const el = document.getElementById("cluck"); if (el) return !!el.querySelector(".cl-verify + .cc-cl .cc-link") && !el.querySelector(".wtext .cc-cl"); return "lazy"; });
+    const r = await page.evaluate(() => { const el = document.getElementById("cluck"); if (el) return !!el.querySelector("#clTabEP .cc-cl .cc-link") && !el.querySelector(".wtext .cc-cl") && !!el.querySelector(".cl-ft .cl-verify"); return "lazy"; });
     if (r === "lazy") { const { clEl } = {}; }                         // #cluck is built on first open: its markup is checked by the unit test below
     assert.notEqual(r, false);
     await ctx.close();
