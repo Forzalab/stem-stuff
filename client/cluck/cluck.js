@@ -1120,10 +1120,12 @@ function clAvail() {
   if (wish && wish.code === S.code && (wish.out || [404, 503].includes(wish.failed))) return "off";
   return "ready";
 }
-const clPreTry = () => !!S && !S.finished && !S.tries.length;               // before the first graded try: nothing to explain yet, no /explain call
+const preTry = () => !!S && !S.finished && !S.tries.length;                 // before the first graded try: nothing to explain yet, no /explain call
+const wlDone = code => { try { return !!localStorage.getItem("stem-welcome-done-" + code); } catch { return false; } };
+const clPreTry = () => preTry() && (!!S.wl || !wlDone(S.code));             // ask-bar lock: opens once a try lands or that question's welcome ends (TQ-E457CC)
 function clEnter() {
   if (clAvail() !== "ready") return false;
-  if (V7() && clPreTry()) {                                                  // the box holds Cluck's opener, the starter chip and the locked strip; the chip takes focus (the field is locked)
+  if (V7() && preTry()) {                                                    // the box holds Cluck's opener, the starter chip and the ask strip; the chip takes focus
     if (!cl || !cl.open) clOpen("explain", ENTRY);
     afterPaint(() => {                                                       // T1: clOpen builds the starters past the first frame; the same chip still takes the focus
       const chip = cl && cl.open && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length) chip.focus({ preventScroll: true });
@@ -1263,7 +1265,7 @@ function clIdleSync() {
   st.hidden = !idle;
   cl.el.classList.toggle("cl-idle", idle);
   /* the bank's own `starter` (served by /p and /b): ONE chip, "Free" tag, its first ask is not counted (serve.py starter_free). No starter, or a try already made: the three generic chips */
-  const own = V7() && clPreTry() && typeof S?.prob?.starter === "string" && S.prob.starter.trim() ? S.prob.starter.trim() : "";
+  const own = V7() && preTry() && typeof S?.prob?.starter === "string" && S.prob.starter.trim() ? S.prob.starter.trim() : "";
   const key = S ? `${S.code}|${own}` : "";
   if (idle && st.dataset.k !== key) st.textContent = "";                     // a new question, or the first try landed: the chips are redrawn
   if (idle && !st.firstChild) {

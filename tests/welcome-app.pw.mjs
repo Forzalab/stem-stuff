@@ -284,11 +284,13 @@ try {
     assert.equal(await r.page.getAttribute("#cluckBtn", "data-st"), "ready", "Ask Cluck ready state");
     const pb0 = await r.page.evaluate(() => document.querySelector("#pbTile")?.getAttribute("aria-label") || "");
     await r.page.click("#cluckBtn");
-    await r.page.waitForSelector("#cluck .cl-ft .ask.ag.locked", { state: "visible", timeout: 8000 });
+    await r.page.waitForSelector("#cluck .cl-ft .ask.ag:not(.locked)", { state: "visible", timeout: 8000 });
     assert.equal(/isn't available here/.test(await r.page.textContent("#cluck")), false, "panel no longer says unavailable");
     await r.page.reload(); await anyOpen(r.page);
     assert.equal(await code(r.page), WLC);
     await r.page.waitForSelector("#q #ans", { timeout: 4000 });
+    await r.page.click("#cluckBtn");
+    await r.page.waitForSelector("#cluck .cl-ft .ask.ag:not(.locked)", { state: "visible", timeout: 8000 });
     assert.equal(await r.page.$("#q .wl"), null, "welcome stays ended after reload");
     assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), null, "Ask Cluck still enabled after reload");
     assert.equal(await r.page.evaluate(() => document.querySelector("#pbTile")?.getAttribute("aria-label") || ""), pb0, "progress not reset");

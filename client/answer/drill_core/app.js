@@ -1008,6 +1008,7 @@ function drawFigures() {
 let forceWelcome = false;                                                         // set by the boot redirect, cleared when the welcome is done (this page load only)
 const wlKey = () => "stem-welcome-" + bank.code;
 const wlPosKey = code => "stem-welcome-pos-" + code;
+const wlDoneKey = code => "stem-welcome-done-" + code;
 const wlPosLoad = code => { try { const o = JSON.parse(localStorage.getItem(wlPosKey(code)) || "null"); return o && Array.isArray(o.steps) ? o : null; } catch { return null; } };
 const wlPosSave = (code, o) => { try { localStorage.setItem(wlPosKey(code), JSON.stringify(o)); } catch { /* blocked */ } };
 function welcomeDue(p) {
@@ -1029,7 +1030,7 @@ function welcomeQ(q) {
     if (S !== mine) return;
     forceWelcome = false;
     window.stemToast?.clear();                                                    // the reward start line queued before Q1 is stale once Q1 is done; it would land on the freed foot after the answer row's key goes, one 8px slide outside the card (desk-layout 4_answer)
-    try { localStorage.setItem(wlKey(), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
+    try { localStorage.setItem(wlKey(), "1"); localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
     S.wl = null;
     window.stemCluckBtn?.sync();
     window.stemT?.("welcome_done", { code, bank: bank && bank.code, why_ok: !!d.why_ok, final_wrong: !!d.final_wrong });
