@@ -2047,8 +2047,7 @@ async function submitProof() {
   if (!v.trim() || S.finished || busy) return;
   dropCheck(); setBusy(true);
   try {
-    const mine = S, host = () => (S === mine ? $("#stgp") : null), st = Stages.make({ host, cap: PROOF_TIMEOUT / 1000 });   // stages.js: the Check's real steps, live
-    const h0 = host(); if (h0) h0.innerHTML = h0._stg = "";
+    const mine = S, host = () => (S === mine ? $("#stgp") : null), st = Stages.make({ host, cap: PROOF_TIMEOUT / 1000, initial: "read" });   // stages.js: the Check's real steps, live
     const r = await check(S.code, { answer: v }, st);
     if (S !== mine) { st.stop(); return; }
     if (r.verdict === "busy" || r.verdict === "timeout" || r.verdict === "pending") {   // not a try: the text stays
