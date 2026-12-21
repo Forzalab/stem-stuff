@@ -2973,6 +2973,7 @@ CLAUDE_THINKING = {"claude-haiku-5-5": ({"type": "disabled"}, 1), "claude-sonnet
 
 # Sonnet 5.6 can't turn thinking off, and thought ~5 s before Cluck's first word. This line from Anthropic's 5.6 guide, LAST in the
 # system prompt, stops most of it (bench Dec 21, live letter: first word median 7.5 s -> 3.0 s, worst 4.2 s, 0 leak flags in 12).
+# Only _v4_claude_system sends it: claude_system (the old path), the EDITOR rewrite, the NOTE, mini-Cluck and the L3 check do not.
 ZERO_THINKING = ("Use zero thinking. Go on instinct and reply immediately. Even one line of thinking is too slow. The one exception is arithmetic that takes "
                  "several steps: always work that out in your thinking, using only numbers. Your reply should still be complete. If you're missing information, "
                  "look it up before you reply.")
@@ -4244,7 +4245,7 @@ def _v4_claude_system(v4):
     if cram:
         cram_count(v4.get("code"))
         system.append({"type": "text", "text": cram})
-    if STYLE_V4:                                                 # the permanent style card + few-shots, LAST (nearest the turn, where the model follows it best); no breakpoint of its own
+    if STYLE_V4:                                                 # the permanent style card + few-shots, after everything but ZERO_THINKING (near the turn, where the model follows it best); no breakpoint of its own
         system.append({"type": "text", "text": STYLE_V4})
     if re.search(r"claude-sonnet-5[-.]6", CLAUDE_MODEL):         # the very last block, uncached: the cached prefix stays the same for every model
         system.append({"type": "text", "text": ZERO_THINKING})

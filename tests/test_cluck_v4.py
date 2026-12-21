@@ -352,7 +352,7 @@ class Arm(unittest.TestCase):
 
 class CacheShape(unittest.TestCase):
     """the request each arm sends: one system, one static block, replayed turns"""
-    def setUp(self):                         # the permanent style card has its own tests (test_cluck_style.py); the shape here is letter | bank
+    def setUp(self):                         # the permanent style card has its own tests (test_cluck_style.py); the shape here is letter | bank | ZERO_THINKING (Sonnet 5.6)
         p = mock.patch.object(serve, "STYLE_V4", "")
         p.start()
         self.addCleanup(p.stop)
