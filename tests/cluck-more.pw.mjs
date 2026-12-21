@@ -110,6 +110,7 @@ const geo = page => page.evaluate(() => {
   const bd = document.querySelector("#cluck .cl-bd"), ft = document.querySelector("#cluck .cl-ft"), b = document.querySelector("#cluck .cl-more");
   const br = b.getBoundingClientRect(), disc = { left: br.left + 8, right: br.right - 8, top: br.top + 8, bottom: br.bottom - 8 };
   // the fade is a mask on the body (Tony Nov 12, #525): text is fully clear only above its 4rem ramp; --fb eases 0 <-> 4rem
+  // box.bottom is the border-box edge the 4rem fade mask is drawn from, not the content edge: #919's bigger .cl-bd padding-bottom only moves text further from the fade (the safe direction), and this test follows the mask.
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fbv = parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect(), solid = box.bottom - 4 * rem;
   const lines = [], walk = document.createTreeWalker(bd, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {

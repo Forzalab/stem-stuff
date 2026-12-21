@@ -111,6 +111,7 @@ async function openIdleSheet(page) {
   await animSettled(page, "#cluck");
   await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.classList.contains("cl-live") && el.classList.contains("cl-idle") && [...el.querySelectorAll(".cl-starter")].some(s => s.getClientRects().length); }, null, { timeout: 5000 });
 }
+// Since #919 the footer holds the only disclaimer: visibleVerify must find exactly one and inPane must stay false (that is how bug 2 is proven).
 const visibleVerify = page => page.evaluate(() => [...document.querySelectorAll("#cluck .cl-verify")].filter(e => !e.closest('[aria-hidden="true"]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden").map(e => ({ inFt: !!e.closest(".cl-ft"), inPane: !!e.closest("#clTabEP"), text: (e.textContent || "").trim() })));
 async function sendStagedChat(page, lines) {
   const RS = "\x1e", ev = (stage, at) => RS + JSON.stringify({ stage, at }) + "\n";
@@ -138,6 +139,7 @@ const footerOverlap = page => page.evaluate(() => {
   const el = document.getElementById("cluck");
   const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
   const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+  // `>` pins the one footer copy: before #919 a second .cl-verify sat in the pane, so a plain query could match the wrong one.
   const ask = R(el.querySelector(".cl-fi .ask") || el.querySelector(".cl-ft .ask")), ver = R(el.querySelector(".cl-ft > .cl-verify"));
   const texts = [...el.querySelectorAll(".cl-bd:not(.ag-clone) .wtext .wl, .cl-bd:not(.ag-clone) .msg.me .md")].map(e => ({ text: (e.textContent || "").trim().slice(0, 40), r: R(e) }));
   let askArea = 0, verArea = 0; const hits = [];
@@ -209,6 +211,7 @@ await step("ui-v7: long-MC first stop lifts below the last visible tile (qcard .
   assert.equal(g.qtext, true, "v7 qcard built .qtext");
   assert.equal(g.state, "peek", "sheet docked at the first stop: " + JSON.stringify(g));
   assert.ok(g.lastBottom != null, "a visible MC tile was measured: " + JSON.stringify(g));
+  // Literal copy of firstStopTop's rule (+8px lift, 40% cap) in client/pure_logic_modules/sheet.mjs: a change to that function must fail this test loudly, not pass quietly.
   const cap = g.innerH - Math.round(g.innerH * 0.4);
   const want = Math.min(Math.ceil(g.lastBottom + 8), cap);
   assert.ok(Math.abs(g.clTop - want) <= 1, `first stop ${g.clTop} lifted to the last tile ${g.lastBottom}+8 (want ${want}); ui7=${g.ui7} qtext=${g.qtext} qhead=${g.qhead}`);
@@ -260,6 +263,7 @@ await step("the drag keeps the sheet's position and the dock appearance at relea
   assert.equal(release.top, during.top, "release holds the drag's own top: " + JSON.stringify(release));
   const progress = Math.min(1, Math.max(0, 1 - release.top / release.peek));
   assert.ok(progress > 0.05 && progress < 0.95, "release is between snap points: " + JSON.stringify(release));
+  // Dock values (--pp 0, --rr 30, --da 0.8 / 0.96) mirror radiusAt / dimAt in client/pure_logic_modules/sheet.mjs: the test checks the visible look, so it uses literals; importing the functions would let a bug in them agree with itself.
   assert.ok(Math.abs(release.pp) < 0.01 && Math.abs(release.rr - 30) < 0.3 && Math.abs(release.da - 0.8) < 0.01, "the dock appearance holds through the drag: " + JSON.stringify(release));
   await settled(page);
   await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("cl-flat"), null, { timeout: 4000 });
