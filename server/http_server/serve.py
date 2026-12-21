@@ -1853,7 +1853,7 @@ def _l3_openrouter(user, timeout):
     key = os.environ.get("OPENROUTER_API_KEY", "")
     if not key:
         raise OSError("no openrouter key")
-    payload = {"model": EXPR_OR_MODEL, "max_tokens": 900, "provider": {"zdr": True, "data_collection": "deny"},
+    payload = {**_model_params(EXPR_OR_MODEL, 900), "provider": {"zdr": True, "data_collection": "deny"},
                "response_format": {"type": "json_schema", "json_schema": {"name": "diagnosis", "strict": True, "schema": expr.DIAG_SCHEMA}},
                "messages": [{"role": "system", "content": expr.L3_SYSTEM + "\n" + expr.L3_FIELDS}, {"role": "user", "content": user}]}
     with _or_post(payload, key, timeout) as resp:
@@ -2426,7 +2426,9 @@ OPENROUTER_MODELS = [m for m in os.environ.get("OPENROUTER_MODELS", "deepseek/de
 # Each model's own thinking setting (brain topics/cluck-chat-gate.md, bench Oct 5): a thinking model spends max_tokens before it writes
 # (glm-5.3-flash, deepseek with effort low: empty replies). gemini-3.8-flash refuses enabled:false (400), so it thinks a little and gets
 # more room. One OpenRouter `models` array can't carry per-model params, so the server tries the models itself, in order.
+# Claude 5.6 can't turn thinking off either: effort low, more room. First match wins, so its keys (both id spellings) come before "anthropic/".
 REASONING = {"deepseek/": ({"enabled": False}, 1), "google/gemini": ({"effort": "low"}, 4), "openai/": ({"enabled": False}, 1),
+             **{f"anthropic/claude-{m}-5{sep}6": ({"effort": "low"}, 4) for m in ("sonnet", "opus") for sep in ".-"},
              "anthropic/": ({"enabled": False}, 1)}   # NOTE bench Oct 21: Haiku thinking on spent the 400 tokens, 25-40% empty JSON
 
 

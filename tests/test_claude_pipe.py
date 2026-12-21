@@ -203,6 +203,12 @@ class ClaudePipe(unittest.TestCase):
         self.assertEqual([serve.claude_price(m) for m in ("claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6")],
                          [(2.0, 10.0), (2.0, 10.0), (4.0, 20.0), (4.0, 20.0)])
 
+    def test_openrouter_thinking_per_model(self):
+        for model in ("anthropic/claude-sonnet-5.6", "anthropic/claude-sonnet-5-6", "anthropic/claude-opus-5.6", serve.EXPR_OR_MODEL):
+            self.assertEqual(serve._model_params(model, 200), {"model": model, "max_tokens": 800, "reasoning": {"effort": "low"}})
+        for model in ("anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"):   # these can still turn it off
+            self.assertEqual(serve._model_params(model, 200), {"model": model, "max_tokens": 200, "reasoning": {"enabled": False}})
+
     def test_l3_claude_stop_reasons_never_parse(self):
         for stop in ("schema_enforcement_failed", "max_tokens", "refusal"):
             self.claude = lambda s=stop: Resp(json.dumps({"content": [{"type": "text", "text": '{"concept": "x"}'}], "stop_reason": s,
