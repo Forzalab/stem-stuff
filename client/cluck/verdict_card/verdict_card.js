@@ -1,5 +1,5 @@
 /* verdict_card.js: Cluck verdict card (locked spec 2026-12-20; mock panel-v22.html = geometry truth).
-   App-wide UI primitive, behind the default-off ?vc=1 / localStorage stem-verdict-card flag.
+   App-wide UI primitive, on by default; ?vc=0 / localStorage stem-verdict-card=0 turns it off.
    No edit to verdict-v7.css or tests/verdict-card.pw.mjs; ducks = the mock's drawn mallard (new set TQ-2FB1C9 is LATER).
    All script-set lengths are measured or multiplied by rootFontSize / 16; CSS is rem only. */
 const P = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
@@ -218,13 +218,13 @@ export function mountStream(scroller, opts = {}) {
   return { add, refresh, clear, update, slots: slotList, get st() { return ST; } };
 }
 
-/* flag: default off; ?vc=1 / ?vc=0 pick and remember (same pattern as fx.js stem-ui) */
+/* flag: default ON (Tony 2026-12-21); ?vc=0 turns it off and remembers, ?vc=1 turns it back on (same pattern as fx.js stem-ui) */
 export function flagOn() {
   try {
     const q = new URLSearchParams(location.search).get('vc');
     if (q === '1') localStorage.setItem('stem-verdict-card', '1');
-    else if (q === '0') localStorage.removeItem('stem-verdict-card');
-    return localStorage.getItem('stem-verdict-card') === '1';
+    else if (q === '0') localStorage.setItem('stem-verdict-card', '0');
+    return localStorage.getItem('stem-verdict-card') !== '0';
   } catch { return false; }
 }
 

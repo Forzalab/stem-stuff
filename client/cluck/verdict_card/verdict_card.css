@@ -1,5 +1,5 @@
 /* verdict_card.css: Cluck verdict card (locked spec 2026-12-20, mock v22 = geometry truth).
-   App-wide UI primitive, behind the default-off ?vc=1 / localStorage stem-verdict-card flag.
+   App-wide UI primitive, on by default; ?vc=0 / localStorage stem-verdict-card=0 turns it off.
    Every length is rem (no pixel literals); colours are the locked CLUCK role tokens below, no #000/#fff.
    Scoped under .vc-root / .vc-* so it never touches verdict-v7.css or the answer strip. */
 /* registered mask lengths for the expand/collapse hand-off (mock v22 @property, rem) */
