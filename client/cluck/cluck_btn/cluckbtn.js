@@ -118,6 +118,6 @@
     new MutationObserver(later).observe(H, { attributes: true, attributeFilter: ["class"] });   // ICK3 C7: the phone's proof split (html.mt)
     later();
   }
-  g.stemCluckBtn = { sync: function () { if (!raf) raf = requestAnimationFrame(sync); }, sheen: sheen, get el() { return btn; } };
+  g.stemCluckBtn = { sync: function () { if (raf) { cancelAnimationFrame(raf); raf = 0; } sync(); }, sheen: sheen, get el() { return btn; } };   // public sync is immediate: callers like finishWelcome read the button in the same task #ans appears (no next-frame race); later() still coalesces observer bursts
   if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", start); else start();
 })(window);

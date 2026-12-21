@@ -277,8 +277,19 @@ try {
     await r.page.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"] .rp-in', { timeout: 4000 });
     assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), "true", "Cluck stays off during the guided steps");
     await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "0.25");  // wrong final answer
+    await r.page.evaluate(() => {                                          // catch the button state in the same task #ans appears (before any rAF runs)
+      window.__btnAt = null;
+      new MutationObserver(() => {
+        if (!window.__btnAt && document.querySelector("#q #ans") && !document.querySelector("#q .wl")) {
+          const b = document.querySelector("#cluckBtn");
+          if (b) window.__btnAt = { dis: b.getAttribute("aria-disabled"), st: b.dataset.st || "" };
+        }
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+    });
     await r.page.click('#q .rp-step[data-state="active"] .rp-check');
     await r.page.waitForSelector("#q #ans", { timeout: 4000 });            // welcome ended -> the normal question is back
+    const btnAt = await r.page.evaluate(() => window.__btnAt);
+    assert.deepEqual(btnAt, { dis: null, st: "ready" }, "Ask Cluck is ready in the same task #ans appears (no next-frame race)");
     assert.equal(await r.page.$("#q .wl"), null, "welcome surface gone after the wrong final answer");
     assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), null, "Ask Cluck is enabled");
     assert.equal(await r.page.getAttribute("#cluckBtn", "data-st"), "ready", "Ask Cluck ready state");
