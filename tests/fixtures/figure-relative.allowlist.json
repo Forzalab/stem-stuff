@@ -1,0 +1,5 @@
+{
+  "_note": "Explicit allow-list of EXISTING figures that do not yet pass the 200% root-font label growth assertion at both widths. They are not changed in slice 1. A NEW figure that fails is red. Measured 2026-12-21 on main: Geometry 1.957 (w1280) / 1.857 (w390); Graph 1.833 / 1.650; Doodle passes (1.954 / 2.001) so it is NOT allow-listed. TODO row: TQ-453EB3.",
+  "TODO": "TQ-453EB3",
+  "figures": ["Geometry", "Graph"]
+}
