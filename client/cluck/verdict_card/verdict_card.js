@@ -1,0 +1,285 @@
+/* verdict_card.js: Cluck verdict card (locked spec 2026-12-20; mock panel-v22.html = geometry truth).
+   App-wide UI primitive, behind the default-off ?vc=1 / localStorage stem-verdict-card flag.
+   No edit to verdict-v7.css or tests/verdict-card.pw.mjs; ducks = the mock's drawn mallard (new set TQ-2FB1C9 is LATER).
+   All script-set lengths are measured or multiplied by rootFontSize / 16; CSS is rem only. */
+const P = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
+const I = {
+  x: `<svg viewBox="0 0 24 24" ${P} stroke-width="3.2"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  ok: `<svg viewBox="0 0 24 24" ${P} stroke-width="3.2"><path class="vc-draw" style="--len:22" d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" ${P} stroke-width="2.8"><rect x="5" y="11" width="14" height="9" rx="3"/><path class="sh" d="M8.5 11V8a3.5 3.5 0 017 0v3"/></svg>`,
+  dots: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/><rect x="17" y="10" width="4" height="4" rx="1"/></svg>`,
+  max2: `<svg viewBox="0 0 24 24" ${P} stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>`,
+  expand: `<svg viewBox="0 0 24 24" ${P} stroke-width="2"><path d="m15 15 6 6m-6-12 6-6M21 16v5h-5M21 8V3h-5M3 16v5h5M3 21l6-6M3 8V3h5M9 9 3 3"/></svg>`,
+  full: `<svg viewBox="0 0 24 24" ${P} stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect width="10" height="8" x="7" y="8" rx="1"/></svg>`,
+  max: `<svg viewBox="0 0 24 24" ${P} stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
+  min2: `<svg viewBox="0 0 24 24" ${P} stroke-width="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>`,
+};
+const STEPS = [['W = −∫ P dV', ''], ['= −nRT ln(V₂/V₁)', ''], ['= −(1.00)(8.314)(300) ln 2', ''], ['<b>= +1729 J</b>', 'x'], ['ΔU = 0, so Q = −W', ''], ['<span>Q = −1.73 kJ</span>', 'y']];
+const BAD = 3, HIT = 5, RH = 32;
+export const STATES = {
+  long: { id: 'long', name: 'Long answer · wrong', k: 'wrong', h: '−1.73', unit: 'kJ', used: 1, max: 3, one: 'Check your <b>step 4</b>', long: 1, eye: 'look' },
+  short: { id: 'short', name: 'Short answer · wrong', k: 'wrong', h: '<span class="vc-bad" role="img" aria-label="plus"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></span>12.6', unit: 'kJ', used: 2, max: 3, one: 'Check your <b>sign</b>', eye: 'x' },
+  last: { id: 'last', name: 'Out of tries', k: 'out', h: '8.4', unit: 'kJ', used: 3, max: 3, one: 'No <b>tries</b> left', eye: 'flat' },
+  right: { id: 'right', name: 'Right', k: 'right', h: '−12.6', unit: 'kJ', used: 2, max: 3, one: 'You got it <b>right</b>', eye: 'happy' },
+  unit: { id: 'unit', name: 'Unit wrong', k: 'wrong', h: '−12.6', unit: '<span class="vc-bad">J</span>', used: 1, max: 3, one: 'Check your <b>unit</b>', eye: 'x' },
+  mc: { id: 'mc', name: 'Multiple choice · wrong', k: 'wrong', hint: 'Is the pressure constant on this path?', used: 1, max: 2, one: 'You picked <b>B · isobaric</b>', eye: 'x' },
+  parts: { id: 'parts', name: 'Multi-part · one part wrong', k: 'wrong', h: '2<span class="vc-u">of 3</span>', unit: '', used: 1, max: 3, one: 'Check your <b>part b</b>', eye: 'look', parts: ['a', 'b', 'c'], badPart: 1 },
+  pending: { id: 'pending', name: 'Checking (pending)', k: 'pending', h: '−12.6', unit: 'kJ', used: 1, max: 3, one: '<b>Checking</b> your answer<span class="vc-el" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>', eye: 'look' },
+};
+const EYES = {
+  x: '<path class="s" d="M57 31l10 10M67 31L57 41"/>',
+  flat: '<path class="s" d="M56 38h12"/>',
+  happy: '<path class="s" d="M56 38q6-9 12 0"/>',
+  look: '<circle cx="60" cy="38" r="4.5" style="fill:var(--vc-k)" class="pup"/><path class="s" d="M54 27l12-3"/>',
+};
+const GL = {
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  right: '<path d="M20 6 9 17l-5-5"/>',
+};
+const U = () => { const r = parseFloat(getComputedStyle(document.documentElement).fontSize); return Number.isFinite(r) && r > 0 ? r / 16 : 1; };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const one = s => `<div class="vc-one"><span>${s.one || ''}</span></div>`;
+const parts = s => s.parts ? `<div class="vc-parts">${s.parts.map((p, i) => `<i class="${i === s.badPart ? 'vc-x' : 'vc-okp'}"><svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${i === s.badPart ? GL.x : GL.right}</svg>${p}</i>`).join('')}</div>` : '';
+const H = s => s.hint ? `<div class="vc-hint">${s.hint}</div>` : `<div class="vc-hero">${s.k === 'pending' ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u">${s.unit || ''}</span></div>`;
+const duck = s => `<svg class="vc-dk" viewBox="0 0 104 104" aria-hidden="true"><g class="vc-dk-all"><ellipse class="f" cx="46" cy="76" rx="38" ry="25"/><path class="ch" d="M84 76a38 25 0 0 1-19 21.6C58 90 56 76 60 60c10 1 20 6 24 16z"/><path class="w" d="M22 74q16 14 34 0"/><g class="vc-dk-head"><path class="cl2" d="M42 54q20 16 41 3"/><circle class="f hd" cx="62" cy="40" r="25"/><path class="q" d="M84 36l18 6-18 8z"/><g class="vc-dk-eye">${EYES[s.eye] || EYES.x}</g></g></g></svg>`;
+const track = () => {
+  const y = i => i * RH + RH / 2, n = STEPS.length;
+  return `<svg class="vc-trk" style="width:2.5rem;height:${n * RH / 16}rem" viewBox="0 0 40 ${n * RH}"><path class="l" d="M20 ${y(0)}V${y(n - 1)}"/>${STEPS.map((_, i) => i === BAD || i === HIT ? '' : `<circle class="d" cx="20" cy="${y(i)}" r="3"/>`).join('')}
+  <path class="a vc-draw" style="--len:${y(HIT) - y(BAD) + 20}" d="M20 ${y(BAD) + 12}V${y(HIT) - 12}m-5 -6l5 7 5-7"/>
+  <rect class="bx" x="8" y="${y(BAD) - 12}" width="24" height="24" rx="6"/><path class="xx" d="M15.5 ${y(BAD) - 4.5}l9 9M24.5 ${y(BAD) - 4.5}l-9 9"/>
+  <rect class="bx2" x="14" y="${y(HIT) - 6}" width="12" height="12" rx="4"/></svg>`;
+};
+const rows = () => `<div class="vc-rows">${track()}${STEPS.map(([t, c], i) => `<div class="vc-row${c ? ' vc-' + c : ''}" style="animation-delay:${i * 40}ms">${t}</div>`).join('')}</div>`;
+const note = (ic = 'max2', corner) => `<div class="vc-note${corner ? ' vc-corner' : ''}"><div class="vc-win"><div style="margin-top:${-(BAD - 1) * RH / 16}rem">${rows()}</div></div><button type="button" class="vc-more" aria-label="Expand my working">${corner ? '' : 'Expand '}${I[ic]}</button></div>`;
+const ov = (s) => `<div class="vc-ovw"><div class="vc-ov vc-shut" style="--w0:${((BAD - 1) * RH) / 16}rem"><div class="vc-top"><div>${one(s)}${H(s)}</div></div>${rows()}<button type="button" class="vc-cl" aria-label="Collapse">Collapse ${I.min2}</button></div></div>`;
+const cardHTML = s => `<article class="vc-card vc-root vc-vB vc-k-${s.k}${s.long ? ' vc-vInp' : ''}${s.corner ? ' vc-vCorner' : ''}"${s.id ? ` data-vc-state="${esc(s.id)}"` : ''}><div class="vc-bd"><div class="vc-top"><div>${one(s)}${H(s)}</div>${duck(s)}</div>${s.long ? note(s.icon || 'max2', s.corner) : ''}${parts(s)}</div>${s.long ? ov(s) : ''}</article>`;
+
+export function normState(state) {
+  if (typeof state === 'string') state = STATES[state] || {};
+  const s = Object.assign({ k: 'wrong', eye: 'x', h: '', unit: '', used: 1, max: 1, one: 'Check your <b>answer</b>' }, state || {});
+  if (!s.id && state && state.id) s.id = state.id;
+  return s;
+}
+export function createCard(state) {
+  const t = document.createElement('template');
+  t.innerHTML = cardHTML(normState(state));
+  const el = t.content.firstElementChild;
+  return el;
+}
+
+/* one document-level click handler for Expand / Collapse / click-outside */
+let globalBound = false;
+function ensureGlobal() {
+  if (globalBound || typeof document === 'undefined') return;
+  globalBound = true;
+  document.addEventListener('click', e => {
+    const m = e.target.closest && e.target.closest('.vc-more'), c = e.target.closest && e.target.closest('.vc-cl');
+    if (!m && !c) {
+      const oc = document.querySelector('.vc-card.vc-open');
+      if (oc && !(e.target.closest && e.target.closest('.vc-ov'))) oc.querySelector('.vc-cl')?.click();
+      return;
+    }
+    const card = (m || c).closest('.vc-card'); if (!card) return;
+    const w = card.querySelector('.vc-ovw'), o = w.firstChild, R = o.querySelector('.vc-rows');
+    const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    clearTimeout(w._t);
+    if (m) {
+      card.classList.add('vc-lift'); w.style.opacity = 0;
+      if (card.classList.contains('vc-vInp')) {
+        const n = card.querySelector('.vc-note'), u = U();
+        w.style.left = (n.offsetLeft - 8 * u) + 'px';
+        w.style.width = (n.offsetWidth + 16 * u) + 'px';
+        w.style.top = (n.querySelector('.vc-row').getBoundingClientRect().top - card.getBoundingClientRect().top - 6 * u) + 'px';
+        R.classList.remove('vc-go'); R.style.transform = 'none'; R.style.marginTop = '0';
+        w.style.display = 'grid';
+        R.style.marginTop = (n.querySelector('.vc-row').getBoundingClientRect().top - R.querySelector('.vc-row').getBoundingClientRect().top) + 'px';
+      }
+      w.style.display = 'grid';
+      o.style.clipPath = hole(card); R.style.transform = off(card); o.getBoundingClientRect();
+      card.classList.add('vc-open'); w.style.opacity = 1; R.classList.add('vc-go'); o.classList.remove('vc-shut');
+      o.style.clipPath = 'inset(0 0 0 0 round 0)'; R.style.transform = 'none';
+    } else {
+      const t = off(card); R.getBoundingClientRect(); R.classList.add('vc-go'); o.classList.add('vc-shut'); R.style.transform = t; o.style.clipPath = hole(card);
+      w._t = setTimeout(() => {
+        card.classList.remove('vc-open'); w.style.opacity = 0;
+        w._t = setTimeout(() => { w.style.display = 'none'; card.classList.remove('vc-lift'); }, RM ? 0 : 200);
+      }, RM ? 0 : 430);
+    }
+  });
+}
+const hole = card => {
+  const o = card.querySelector('.vc-ov').getBoundingClientRect(), r = card.querySelector('.vc-note').getBoundingClientRect();
+  return `inset(${r.top - o.top}px ${o.right - r.right}px ${Math.max(0, o.bottom - r.bottom)}px ${r.left - o.left}px round ${12 * U()}px)`;
+};
+const off = card => {
+  const R = card.querySelector('.vc-ov .vc-rows');
+  R.classList.remove('vc-go'); R.style.transform = 'none';
+  const a = card.querySelector('.vc-note .vc-row').getBoundingClientRect(), b = R.querySelector('.vc-row').getBoundingClientRect();
+  return `translate(${a.left - b.left}px,${a.top - b.top}px)`;
+};
+
+/* sticky stack + roll up, generic over any scroll container (lab stream or Cluck .cl-bd) */
+export function mountStream(scroller, opts = {}) {
+  ensureGlobal();
+  const container = opts.container || scroller;
+  container.classList.add('vc-stack');
+  let ST = null, RAF = 0, zi = opts.z || 0;
+  const slotList = () => [...container.querySelectorAll(':scope > .vc-slot')];
+  const resetWrap = w => {
+    const c = w.firstElementChild;
+    if (c) {
+      c.style.clipPath = ''; c.style.transform = '';
+      const n = c.querySelector('.vc-note'); if (n) n.style.opacity = '';
+    }
+    w.classList.remove('vc-stuck');
+    w.style.removeProperty('--vc-d'); w.style.removeProperty('--vc-ty');
+    w.style.clipPath = 'none'; w.style.visibility = '';
+  };
+  function update() {
+    if (!ST) return;
+    const u = U(), { stream, wraps, base, top } = ST, S = stream.scrollTop;
+    if (S <= 0) {
+      wraps.forEach(resetWrap);
+      const sr = stream.getBoundingClientRect();
+      wraps.forEach((w, i) => base[i] = w.getBoundingClientRect().top - sr.top);
+    }
+    const H = wraps.map(w => w.offsetHeight), stuck = [];
+    for (let i = 0; i < wraps.length; i++) if (base[i] - S <= top + .01) stuck.push(i);
+    if (!stuck.length) { wraps.forEach(resetWrap); return; }
+    wraps.forEach((w, i) => {
+      const c = w.firstElementChild, n = c.querySelector('.vc-note'); let sh = 0;
+      if (n && stuck.includes(i) && !c.classList.contains('vc-lift')) {
+        const head = n.offsetTop + 4 * u, max = H[i] - head, past = S - (base[i] - top);
+        sh = Math.max(0, Math.min(max, past));
+        n.style.opacity = Math.max(0, Math.min(1, (max - sh) / (32 * u))).toFixed(3);
+      } else if (n) n.style.opacity = '';
+      H[i] -= sh;
+      c.style.clipPath = sh > .5 ? `inset(0 0 ${sh}px 0 round ${16 * u}px)` : '';
+      c.style.transform = '';
+    });
+    const f = stuck[stuck.length - 1], RM = matchMedia('(prefers-reduced-motion: reduce)').matches, next = f + 1;
+    let p = 0;
+    if (!RM && next < wraps.length) {
+      const dist = (base[next] - S) - top, span = H[f];
+      if (dist > 0 && dist < span) p = Math.max(0, Math.min(1, (span - dist) / span));
+      p = 1 - (1 - p) * (1 - p);
+    }
+    const Hn = next < wraps.length ? H[next] : H[f], frontH = H[f] + p * (Hn - H[f]), poses = [];
+    for (const i of stuck) {
+      const d = RM ? (f - i) : (f - i) + p, s = 1 - .06 * d, offy = (d <= 1 ? 12 * d : 10 * d + 2) * u, ty = frontH + offy - H[i] * s;
+      poses[i] = { d, s, ty };
+    }
+    for (let k = 0; k < stuck.length; k++) {
+      const i = stuck[k], q = poses[i], w = wraps[i]; let clip = 0;
+      if (k === stuck.length - 1) clip = Math.max(0, -q.ty / q.s);
+      else {
+        const j = stuck[k + 1], pq = poses[j], predBottom = top + pq.ty + H[j] * pq.s;
+        clip = Math.max(0, (predBottom - (top + q.ty)) / q.s);
+      }
+      w.classList.add('vc-stuck');
+      w.style.setProperty('--vc-d', (+q.d.toFixed(4)).toString());
+      w.style.setProperty('--vc-ty', q.ty.toFixed(3) + 'px');
+      w.style.clipPath = clip > 0.01 ? `inset(${clip.toFixed(3)}px 0 0 0)` : 'none';
+      w.style.visibility = q.d >= 3 - 1e-6 ? 'hidden' : '';
+    }
+    wraps.forEach((w, i) => { if (!stuck.includes(i)) resetWrap(w); });
+  }
+  function refresh() {
+    if (RAF) cancelAnimationFrame(RAF); RAF = 0;
+    const wraps = slotList();
+    if (!wraps.length) { ST = null; return; }
+    const sr = scroller.getBoundingClientRect();
+    const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
+    const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U();
+    ST = { stream: scroller, wraps, base, top };
+    update();
+  }
+  function add(state, o = {}) {
+    const slot = document.createElement('div');
+    slot.className = 'vc-slot';
+    slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
+    slot.append(createCard(state));
+    container.append(slot);
+    refresh();
+    return slot;
+  }
+  function clear() {
+    slotList().forEach(s => s.remove());
+    ST = null;
+  }
+  const onScroll = () => {
+    if (!ST || ST.stream !== scroller || RAF) return;
+    RAF = requestAnimationFrame(() => { RAF = 0; update(); });
+  };
+  scroller.addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', refresh);
+  document.fonts?.ready.then(refresh).catch(() => {});
+  refresh();
+  return { add, refresh, clear, update, slots: slotList, get st() { return ST; } };
+}
+
+/* flag: default off; ?vc=1 / ?vc=0 pick and remember (same pattern as fx.js stem-ui) */
+export function flagOn() {
+  try {
+    const q = new URLSearchParams(location.search).get('vc');
+    if (q === '1') localStorage.setItem('stem-verdict-card', '1');
+    else if (q === '0') localStorage.removeItem('stem-verdict-card');
+    return localStorage.getItem('stem-verdict-card') === '1';
+  } catch { return false; }
+}
+
+/* best-effort app state from the drill state on drill:answer; unknown error family = Check your answer */
+function stateFromDrill() {
+  const S = window.__drill && window.__drill.state;
+  if (!S || !S.prob || !S.tries || !S.tries.length) return null;
+  const prob = S.prob, last = S.tries.at(-1);
+  if (!last) return null;
+  if (last.v === 'correct') {
+    return { id: 'right', k: 'right', h: esc(last.a), unit: esc(prob.unit || ''), one: 'You got it <b>right</b>', eye: 'happy' };
+  }
+  if (last.v === 'wrong' || last.v === 'locked') {
+    if (S.triesLeft === 0) return { id: 'last', k: 'out', h: esc(last.a), unit: esc(prob.unit || ''), one: 'No <b>tries</b> left', eye: 'flat' };
+    if (prob.type === 'mc') {
+      const choice = (prob.choices || []).find(c => c.id === last.c);
+      const idx = (prob.choices || []).findIndex(c => c.id === last.c);
+      const letter = idx >= 0 ? String.fromCharCode(65 + idx) : '';
+      const text = choice ? (choice.md || choice.text || '') : '';
+      const wr = (prob.wrong || []).find(w => w.choice === last.c);
+      const hint = (wr && wr.hint) || prob.hint || 'Check your answer';
+      return { id: 'mc', k: 'wrong', hint: esc(String(hint).replace(/^QUACK\.?\s*/i, '')), one: `You picked <b>${esc(letter)}${text ? ' · ' + esc(text) : ''}</b>`, eye: 'x' };
+    }
+    if (prob.type === 'multi' && last.part != null) {
+      const n = (S.parts || prob.parts || []).length || 1;
+      const right = (S.parts || []).filter(p => p.ok).length;
+      const letter = String.fromCharCode(97 + (last.part || 0));
+      return { id: 'parts', k: 'wrong', h: `${right}<span class="vc-u">of ${n}</span>`, unit: '', one: `Check your <b>part ${letter}</b>`, eye: 'look', parts: Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i)), badPart: last.part };
+    }
+    return { id: 'wrong', k: 'wrong', h: esc(last.a), unit: esc(prob.unit || ''), one: 'Check your <b>answer</b>', eye: 'x' };
+  }
+  return null;
+}
+
+let appStarted = false;
+export function initApp() {
+  if (appStarted || typeof document === 'undefined') return;
+  appStarted = true;
+  if (!flagOn()) return;
+  let stream = null, pending = [], zi = 0;
+  const ensure = () => {
+    if (stream) return stream;
+    const scroller = document.querySelector('#cluck .cl-bd'), thread = document.querySelector('#cluck .cl-thread');
+    if (!scroller || !thread) return null;
+    stream = mountStream(scroller, { container: thread });
+    pending.splice(0).forEach(s => stream.add(s, { zi: ++zi }));
+    return stream;
+  };
+  new MutationObserver(() => ensure()).observe(document.body, { childList: true, subtree: true });
+  addEventListener('drill:answer', () => {
+    const s = stateFromDrill(); if (!s) return;
+    const st = ensure();
+    if (st) st.add(s, { zi: ++zi }); else pending.push(s);
+  });
+  addEventListener('drill:problem', () => { pending = []; if (stream) stream.clear(); });
+  ensure();
+}
+initApp();
