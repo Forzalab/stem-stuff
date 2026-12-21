@@ -649,7 +649,7 @@ function clEl() {
   el.id = "cluck"; el.className = "cl ai-skin ai-box"; el.hidden = true; el.setAttribute("aria-label", "Explain");
   /* .cl-bd is the sheet's scroll region: tabindex=0 gives keyboard users a focus stop to scroll it; on desktop it is also the Tab stop before the ask field when there is no steps fold. */
   el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span></div>
-    <div class="cl-bd" tabindex="0"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><p class="cl-verify">verify b4 use lol</p></div>
+    <div class="cl-bd" tabindex="0"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div></div>
       <button type="button" class="cl-fold" id="clFold" aria-expanded="false" aria-controls="clTabSP"><span class="cl-fold-t">See reference solution</span><span class="cl-fold-n"></span>${icon("i-down")}</button>
       <div class="cl-pane" id="clTabSP"></div></div>
     <div class="cl-ft"><button type="button" class="cl-more" aria-label="Scroll down">${icon("i-down")}</button><div class="cl-fi"></div><p class="cl-verify">verify b4 use lol</p></div>`;   // .cl-fi: the ask field / done row (clAsk); .cl-verify: static disclaimer under the ask bar (G2)
@@ -1262,8 +1262,8 @@ function clMore(late) {
    A question with no Cluck key: the note instead (CL_COPY.nokey). Right on the first try, no steps asked yet: the note points at the duck chip */
 function clIdleSync() {
   if (!cl) return;
-  const st = cl.el.querySelector(".cl-starters"), nt = cl.el.querySelector(".cl-note"), w = wish, perm = cl.open && (cl.perm || (V7() && !!w && w.idle)) && !!S;   // v7: a phone sheet on the idle wish (before the first try) is a home for the chip too
-  const idle = perm && !!w && w.idle && w.code === S.code && !w.chat.length && !w.busy && !w.out && CHAT_TURNS - (w.spent || 0) > 0;
+  const st = cl.el.querySelector(".cl-starters"), nt = cl.el.querySelector(".cl-note"), w = wish, perm = !!(cl.open && (cl.perm || (V7() && w && w.idle)) && !!S);   // v7: a phone sheet on the idle wish (before the first try) is a home for the chip too
+  const idle = !!(perm && w && w.idle && w.code === S.code && !w.chat.length && !w.busy && !w.out && CHAT_TURNS - (w.spent || 0) > 0);
   st.hidden = !idle;
   cl.el.classList.toggle("cl-idle", idle);
   /* the bank's own `starter` (served by /p and /b): ONE chip, "Free" tag, its first ask is not counted (serve.py starter_free). No starter, or a try already made: the three generic chips */
@@ -1505,9 +1505,10 @@ async function clSend(msg, o = {}) {                                      // o.s
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
   const scrollReply = () => {
     const sc = clScrollTarget() || cl.el.querySelector(".cl-bd"); if (!sc) return;
-    const r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
-    if (r.bottom > c.bottom) sc.scrollTop += r.bottom - c.bottom;
-    else if (r.top < c.top) sc.scrollTop += r.top - c.top;
+    const cs = getComputedStyle(sc), r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
+    const top = c.top + (parseFloat(cs.paddingTop) || 0), bottom = c.bottom - (parseFloat(cs.paddingBottom) || 0);   // the reading box ends above the floating footer, not at the border-box bottom
+    if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom;
+    else if (r.top < top) sc.scrollTop += r.top - top;
   };
   scrollReply();
   /* SLICE M: the thinking row paints hidden inside a holder during the flight so the pinned body already

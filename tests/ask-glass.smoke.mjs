@@ -43,7 +43,7 @@ async function step(name, fn) {
 let browser;
 try { browser = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true }); }
 catch { browser = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true, executablePath: "/opt/pw-browsers/chromium" }); }
-const TA = "#cluck .ask textarea", SEND = "#cluck .ask .send", FORM = "#cluck .cl-fi .ask";
+const TA = "#cluck .ask textarea", SEND = "#cluck .ask .send", FORM = "#cluck .cl-fi .ask";   // .cl-fi is the slot clAsk fills (ask field or done row); pointing at the slot waits for the real form, not any .ask in the footer
 // a page on the bank's item n (ui: "?ui=v7" or ""): /explain and /chat are stubbed, /chat bodies are kept in page.chats, /explain calls in page.explains
 async function open(w, n = 1, ui = "?ui=v7") {
   const phone = w < 500;

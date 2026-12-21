@@ -1304,7 +1304,8 @@ html:not(.side) #cluck.cl-flat .cl-bd { -webkit-mask-image: none; mask-image: no
 html:not(.side) .cl.cl-live .cl-bd { display: flex; flex-direction: column; }   /* TQ-3DF127: the body is pinned by the same counter-transform as the ask bar; --cl-bt is a leading flex spacer (its rest scroll reservation), and ::before grows to take free space so a short reply sits at the bottom (content pinned to the screen bottom) */
 html:not(.side) .cl.cl-live .cl-bd > * { flex: none; }
 html:not(.side) .cl.cl-live .cl-bd::before { content: ""; flex: 1 0 var(--cl-bt, 0px); }
-html:not(.side) .cl.cl-live .cl-bd:has(.stg-tx)::before { flex-grow: 0; }   /* G1: with the wait status line present the reply grows DOWN from its fixed top y (the line stays put wait -> text -> figure) */
+html:not(.side) .cl.cl-live.cl-idle .cl-bd::before { flex-grow: 0; }   /* idle: the greeting + starters begin under the header; the rest spacer stays its reserved height */
+html:not(.side) .cl.cl-live .cl-bd:has(.stg-tx.stg-run)::before { flex-grow: 0; }   /* G1: only while the wait status line is running does the reply grow DOWN from its fixed top y; after it finishes the normal bottom pin returns */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
