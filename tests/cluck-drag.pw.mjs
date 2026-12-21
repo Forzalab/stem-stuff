@@ -492,6 +492,14 @@ await step("sheet bug 4 TQ-4DDD5E: idle sheet first content sits under the heade
 
 await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's screen y (no rest/drag layout swap)", async () => {
   const page = await openSheet({ ui: "v7" });
+  /* Deterministic reply state: wait until the /explain reply is fully typed (both lines) and its finished status line is in the
+     sheet before the touch drag starts. On a loaded CI runner the sheet opens while the first line is still typing
+     ("POOF! A wish is a"), so a fixed read right after openSheet saw only one partial line. */
+  await page.waitForFunction(() => {
+    const el = document.getElementById("cluck"), w = el.querySelector(".cl-bd:not(.ag-clone) .wtext");
+    if (!w || w.classList.contains("wrun")) return false;
+    return [...w.querySelectorAll(".wl")].length >= 2 && /Tick: a\. Egg-cellent\./.test(w.textContent || "") && !!el.querySelector(".cl-bd:not(.ag-clone) .stg-tx");
+  }, null, { timeout: 15000 });
   const before = await sheetSample(page);
   assert.equal(before.state, "peek", "docked at rest: " + JSON.stringify(before));
   assert.ok(before.lines.length >= 2, "a reply is in the sheet: " + JSON.stringify(before));
