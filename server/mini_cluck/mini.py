@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 with open(os.path.join(DATA, "prompts", "mini-cluck.txt"), encoding="utf-8") as _f:
     PROMPT = _f.read()
-MINI_MODEL = os.environ.get("MINI_MODEL", "claude-sonnet-5-5")   # TUNABLE: the Oct 26 bench (TONY-DECISIONS #17b) picks it
+MINI_MODEL = os.environ.get("MINI_MODEL", "claude-sonnet-5-6")   # TUNABLE: the Oct 26 bench (TONY-DECISIONS #17b) picks it
 MAX_TOKENS = 200
 TIMEOUT = 6                                  # seconds per call; D4 caps the whole wait at 8 s with its own authored line
 TOL = 0.02                                   # the key's leak window when ctx has no tol (slips.TOL_NUM)
@@ -141,9 +141,12 @@ def ask(system, user):
     if s.claude_ready(out):
         try:
             text, stop = _claude(system, user)
-            if text.strip() and stop != "refusal":
+            if stop in ("refusal", "max_tokens", "schema_enforcement_failed"):
+                s.log(f"mini {MINI_MODEL}: {stop}")
+            elif text.strip():
                 return text
-            s.log(f"mini {MINI_MODEL}: {stop if stop == 'refusal' else 'empty'}")
+            else:
+                s.log(f"mini {MINI_MODEL}: empty")
         except Exception as e:  # noqa: BLE001
             _failed(e, "claude", MINI_MODEL, out)
     key = os.environ.get("OPENROUTER_API_KEY", "")

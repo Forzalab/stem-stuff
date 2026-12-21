@@ -100,6 +100,8 @@ class ClaudePipe(unittest.TestCase):
         want = serve.claude_params(serve.CLAUDE_MODEL, 450)
         self.assertEqual((body["model"], body["max_tokens"], body["stream"]), (serve.CLAUDE_MODEL, want["max_tokens"], True))
         self.assertEqual(body.get("thinking"), want.get("thinking"))
+        self.assertEqual((body["model"], body["max_tokens"], body.get("thinking"), body["output_config"]),
+                         ("claude-sonnet-5-6", 1800, None, {"effort": "low"}))
         self.assertEqual(body["system"], [{"type": "text", "text": "BASE PROMPT" + serve.CLAUDE_DELTA, "cache_control": CACHED}])
         self.assertEqual(body["messages"], MSGS[1:])
         pi, po = serve.claude_price(serve.CLAUDE_MODEL)
@@ -187,11 +189,29 @@ class ClaudePipe(unittest.TestCase):
         self.assertEqual(self.run_it(), "OR words.")
 
     def test_thinking_per_model(self):
+        self.assertEqual(serve.CLAUDE_MODEL, "claude-sonnet-5-6")
         self.assertEqual(serve.claude_params("claude-haiku-5-5", 250)["thinking"], {"type": "disabled"})
         self.assertEqual(serve.claude_params("claude-sonnet-5-5", 250)["thinking"], {"type": "between_tools"})
+        self.assertEqual(serve.claude_params("claude-sonnet-5-5", 250)["max_tokens"], 250)
         o = serve.claude_params("claude-opus-5-5", 250)                      # can't be disabled: effort low, more room
         self.assertNotIn("thinking", o)
         self.assertEqual((o["max_tokens"], o["output_config"]), (1000, {"effort": "low"}))
+        for model in ("claude-sonnet-5-6", "claude-opus-5-6"):
+            p = serve.claude_params(model, 250)
+            self.assertNotIn("thinking", p)
+            self.assertEqual((p["max_tokens"], p["output_config"]), (1000, {"effort": "low"}))
+        self.assertEqual([serve.claude_price(m) for m in ("claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6")],
+                         [(2.0, 10.0), (2.0, 10.0), (4.0, 20.0), (4.0, 20.0)])
+
+    def test_l3_claude_stop_reasons_never_parse(self):
+        for stop in ("schema_enforcement_failed", "max_tokens", "refusal"):
+            self.claude = lambda s=stop: Resp(json.dumps({"content": [{"type": "text", "text": '{"concept": "x"}'}], "stop_reason": s,
+                                                          "usage": {"input_tokens": 1, "output_tokens": 1}}).encode())
+            with self.assertRaises(OSError):
+                serve._l3_claude("{}", 5)
+            body = self.calls[-1][2]
+            self.assertEqual((body["model"], body["max_tokens"], body.get("thinking"), body["output_config"]["effort"]),
+                             ("claude-sonnet-5-6", 3600, None, "low"))
 
     def test_price_env_override(self):
         os.environ.update(CLAUDE_PRICE_IN="1", CLAUDE_PRICE_OUT="2")

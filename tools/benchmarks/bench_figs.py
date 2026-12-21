@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bench Cluck's live figures and reply shape (stdlib only), three ways to run the Claude path:
-  A  solo Opus 5.5   (one stream: text + the ```fig fence, what serve.py ships)
+  A  solo Opus 5.6   (one stream: text + the ```fig fence, what serve.py ships)
   B  solo Haiku 5.5  (the same, CLAUDE_MODEL=claude-haiku-5-5)
   C  two models      (Haiku streams the text and calls the tool draw(brief); Opus draws the fence in parallel while Haiku's
                       follow-up turn keeps the text going: the API needs that second turn after a tool call, its hop is in C's times)
@@ -30,7 +30,7 @@ from cluck_reply_checks import livefig  # noqa: E402
 from http_server import serve  # noqa: E402
 import bench_claude  # noqa: E402
 
-OPUS, HAIKU = "claude-opus-5-5", "claude-haiku-5-5"
+OPUS, HAIKU = "claude-opus-5-6", "claude-haiku-5-5"
 PHYS_KINDS, CS_KINDS = {"scene", "cartesian", "bars"}, {"network"}
 
 

@@ -16,7 +16,7 @@ if os.environ.get("BENCH_FIVE"):
 else:
     JOBS = [(c, "w") for c in HARD for _ in range(reps)] + [(c, "w") for c in WIDE] + [("PHYS_2EP", "r")]
 env = dict(os.environ, CLUCK_ARM="claude", CLAUDE_API=os.environ["OPENROUTER_API_KEY"], CLAUDE_BASE="https://openrouter.ai/api",
-           CLAUDE_MODEL="anthropic/claude-sonnet-5.5", STEM_BANKS=os.path.join(S, "server", "data", "banks"), STEM_FRONT="BANK_P3X",
+           CLAUDE_MODEL="anthropic/claude-sonnet-5.6", STEM_BANKS=os.path.join(S, "server", "data", "banks"), STEM_FRONT="BANK_P3X",
            STEM_TRIES=os.path.join(HERE, f"tries-{tag}.json"))
 log = open(os.path.join(HERE, f"serve-{tag}.log"), "w")
 srv = subprocess.Popen(["python3", os.path.join(tree, "server", "http_server", "serve.py"), str(port)], env=env, stderr=log, stdout=log)
