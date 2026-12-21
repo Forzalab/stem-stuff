@@ -33,7 +33,7 @@ def duck(p, happy=False, cheer=False, tilt=0, look=0):
         o += f'<path d="M22 74q15 13 31 0" {LINE} stroke="{p["wing"]}" stroke-width="5"/>'
         beak = '<path d="M84 36l18 6-18 8z"/>'
     eye = f'<path d="M56 39q6-9 12 0" {LINE} stroke="{p["eye"]}" stroke-width="4.5"/>' if happy else f'<circle cx="{61 + look}" cy="38" r="4.5" fill="{p["eye"]}"/>'
-    return o + f'<g transform="rotate({tilt} 62 58)"><circle cx="62" cy="40" r="25" fill="{p["head"]}"/><g fill="{p["beak"]}">{beak}</g>{eye}</g>'
+    return o + f'<g transform="rotate({tilt} 62 40)"><circle cx="62" cy="40" r="25" fill="{p["head"]}"/><g fill="{p["beak"]}">{beak}</g>{eye}</g>'
 
 
 def star(x, y, r, c):
@@ -59,7 +59,7 @@ BLOCK = f'<path d="M4 114V90Q4 85 9 87L78 114Z" fill="{TAN}"/><path d="M4 92Q4 8
 BOX = 112   # one box for all: the duck has the same size and the same place in each, so the toasts line up; only the props differ
 SPOT = (1, 4)
 MOODS = {
-    "start": at(*SPOT, duck(GREEN), " rotate(9 54 58)") + at(-2, -3, BLOCK),
+    "start": at(*SPOT, duck(GREEN, tilt=8)) + at(-2, -3, BLOCK),
     "landmark": at(-7, -1, confetti()) + at(*SPOT, duck(GREEN, happy=True, cheer=True, tilt=-6)),
     "twist": at(*SPOT, duck(GREEN, tilt=-8, look=-2)) + at(17, 20, BULB, " scale(.82)"),
     "late": at(*SPOT, duck(GREEN)) + at(-1, 7, WAVE, " scale(.95)"),
