@@ -85,6 +85,65 @@ async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
   await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.classList.contains("cl-live") && el.style.getPropertyValue("--cl-h") !== ""; }, null, { timeout: 3000 });
   return page;
 }
+/* ---- phone sheet bug probes: TQ-D955D6 / TQ-906D19 / TQ-4DDD5E ---- */
+async function newSheetPage({ chat = false } = {}) {
+  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
+  await ctx.addInitScript(chat => {
+    try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
+    if (!chat) return;
+    const f0 = window.fetch;
+    window.fetch = (u, o) => {
+      if (!/(^|\/)chat$/.test(String(u))) return f0(u, o);
+      const enc = new TextEncoder();
+      return Promise.resolve(new Response(new ReadableStream({ start(c) { window.__chat = { w: s => c.enqueue(enc.encode(s)), end: () => c.close() }; } }), { status: 200, headers: { "content-type": "text/plain" } }));
+    };
+  }, chat);
+  await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+  const page = await ctx.newPage();
+  page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  await page.goto(`${BASE}/?ui=v7#BANK_CDRAG`);
+  await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  return page;
+}
+async function openIdleSheet(page) {
+  await page.locator("#cluckBtn").tap();
+  await page.waitForFunction(() => window.stemCluckOpen() && document.getElementById("cluck").dataset.state === "peek", null, { timeout: 5000 });
+  await animSettled(page, "#cluck");
+  await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.classList.contains("cl-live") && el.classList.contains("cl-idle") && [...el.querySelectorAll(".cl-starter")].some(s => s.getClientRects().length); }, null, { timeout: 5000 });
+}
+const visibleVerify = page => page.evaluate(() => [...document.querySelectorAll("#cluck .cl-verify")].filter(e => !e.closest('[aria-hidden="true"]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden").map(e => ({ inFt: !!e.closest(".cl-ft"), inPane: !!e.closest("#clTabEP"), text: (e.textContent || "").trim() })));
+async function sendStagedChat(page, lines) {
+  const RS = "\x1e", ev = (stage, at) => RS + JSON.stringify({ stage, at }) + "\n";
+  await page.locator("#cluck .cl-starter").first().tap();
+  await page.waitForFunction(() => !!window.__chat, null, { timeout: 5000 });
+  await page.evaluate(s => window.__chat.w(s), ev("note", "start"));
+  await page.waitForFunction(() => !!document.querySelector("#cluck .cl-thread .stg-tx.stg-run"), null, { timeout: 5000 });
+  const text = lines.join("\n") + "\n", last = lines.at(-1);
+  await page.evaluate(([a, b]) => { window.__chat.w(a); window.__chat.w(b); }, [ev("note", "end") + ev("write", "start"), text]);
+  await page.evaluate(s => { window.__chat.w(s); window.__chat.end(); }, ev("write", "end"));
+  await page.waitForFunction(last => {
+    const el = document.getElementById("cluck"), w = el.querySelector(".cl-thread .msg:not(.me):last-child .wreply");
+    return w && !w.classList.contains("wrun") && !el.querySelector(".stg-tx.stg-run") && (w.textContent || "").includes(last);
+  }, last, { timeout: 15000 });
+  await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "peek" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
+  await animSettled(page, "#cluck");
+}
+const sheetSample = page => page.evaluate(() => {
+  const el = document.getElementById("cluck"), bar = el.querySelector(".cl-bar").getBoundingClientRect();
+  const ask = (el.querySelector(".cl-fi .ask") || el.querySelector(".cl-ft .ask")).getBoundingClientRect();
+  const lines = [...el.querySelectorAll(".cl-bd:not(.ag-clone) .wtext .wl")].map(e => { const r = e.getBoundingClientRect(); return { t: +r.top.toFixed(2), b: +r.bottom.toFixed(2), text: (e.textContent || "").trim().slice(0, 50) }; });
+  return { state: el.dataset.state || "", live: el.classList.contains("cl-live"), flat: el.classList.contains("cl-flat"), top: +el.getBoundingClientRect().top.toFixed(2), barTop: +bar.top.toFixed(2), barBottom: +bar.bottom.toFixed(2), askTop: +ask.top.toFixed(2), askBottom: +ask.bottom.toFixed(2), lines };
+});
+const footerOverlap = page => page.evaluate(() => {
+  const el = document.getElementById("cluck");
+  const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+  const ask = R(el.querySelector(".cl-fi .ask") || el.querySelector(".cl-ft .ask")), ver = R(el.querySelector(".cl-ft > .cl-verify"));
+  const texts = [...el.querySelectorAll(".cl-bd:not(.ag-clone) .wtext .wl, .cl-bd:not(.ag-clone) .msg.me .md")].map(e => ({ text: (e.textContent || "").trim().slice(0, 40), r: R(e) }));
+  let askArea = 0, verArea = 0; const hits = [];
+  for (const t of texts) { const a = area(t.r, ask), v = area(t.r, ver); askArea = Math.max(askArea, a); verArea = Math.max(verArea, v); if (a || v) hits.push({ text: t.text, ask: a, ver: v, rect: t.r }); }
+  return { count: texts.length, askArea: +askArea.toFixed(2), verArea: +verArea.toFixed(2), hits: hits.slice(0, 6) };
+});
 /* the sheet's numbers at rest or during a drag (the real sheet and its pinned ask bar) */
 const geo = page => page.evaluate(() => {
   const el = document.getElementById("cluck"), r = el.getBoundingClientRect(), f = el.querySelector(".cl-ft").getBoundingClientRect();
@@ -402,6 +461,85 @@ if (BROWSER === "chromium") {
     await page.context().close();
   });
 } else console.log("skip  body swipe: the CDP touch driver is Chromium-only");
+
+await step("sheet bug 2: exactly one disclaimer is visible (footer), not the old pane copy", async () => {
+  const page = await newSheetPage();
+  await openIdleSheet(page);
+  const v = await visibleVerify(page);
+  assert.equal(v.length, 1, "visible disclaimers: " + JSON.stringify(v));
+  assert.equal(v[0].inFt, true, "the one disclaimer lives in the footer: " + JSON.stringify(v));
+  assert.equal(v[0].inPane, false, "no old pane disclaimer: " + JSON.stringify(v));
+  assert.equal(v[0].text, "verify b4 use lol", "disclaimer text");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("sheet bug 4 TQ-4DDD5E: idle sheet first content sits under the header (gap <=16px)", async () => {
+  const page = await newSheetPage();
+  await openIdleSheet(page);
+  const g = await page.evaluate(() => {
+    const el = document.getElementById("cluck"), bar = el.querySelector(".cl-bar").getBoundingClientRect();
+    const cand = [...el.querySelectorAll("#clTabEP .cl-quack, #clTabEP .msg .wtext .wl, #clTabEP .cl-starter, #clTabEP .msg")]
+      .find(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && e.getBoundingClientRect().height > 0);
+    const r = cand.getBoundingClientRect();
+    return { barBottom: +bar.bottom.toFixed(2), firstTop: +r.top.toFixed(2), gap: +(r.top - bar.bottom).toFixed(2), first: (cand.className || cand.tagName) + ":" + (cand.textContent || "").trim().slice(0, 30), starters: [...el.querySelectorAll(".cl-starter")].filter(s => s.getClientRects().length).length };
+  });
+  assert.ok(g.starters > 0, "idle starters are visible: " + JSON.stringify(g));
+  assert.ok(g.gap <= 16, `idle header -> first content gap ${g.gap}px must be <=16px: ${JSON.stringify(g)}`);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's screen y (no rest/drag layout swap)", async () => {
+  const page = await openSheet({ ui: "v7" });
+  const before = await sheetSample(page);
+  assert.equal(before.state, "peek", "docked at rest: " + JSON.stringify(before));
+  assert.ok(before.lines.length >= 2, "a reply is in the sheet: " + JSON.stringify(before));
+  const b = await page.locator("#cluck .cl-bar").boundingBox();
+  const x = Math.round(b.x + Math.min(140, b.width * 0.4)), y = Math.round(b.y + b.height * 0.72);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ty) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: ty, id: 1 }] });
+  await touch("touchStart", y);
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await touch("touchMove", y - 6);
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const during = await sheetSample(page);
+  assert.equal(during.state, "dragging", "the 6px move owns the drag: " + JSON.stringify({ before: before.state, during: during.state }));
+  const headerMove = before.barTop - during.barTop;
+  assert.ok(Math.abs(headerMove - 6) <= 12, "header follows the finger (moved " + headerMove.toFixed(1) + "px; <=12px from the 6px finger move)");
+  const shift = Math.max(...before.lines.map((l, i) => Math.abs(during.lines[i].t - l.t)));
+  assert.ok(shift <= 1, `reply lines moved ${shift.toFixed(1)}px on touch-down + 6px (must stay within 1px): before=${JSON.stringify(before.lines.map(l => l.t))} during=${JSON.stringify(during.lines.map(l => l.t))}`);
+  const newest = during.lines.at(-1);
+  assert.ok(newest.b <= during.askTop + 0.5, "newest reply line stays above the ask bar during the drag: " + JSON.stringify({ newest, askTop: during.askTop }));
+  await touch("touchEnd");
+  await page.waitForFunction(() => { const s = document.getElementById("cluck").dataset.state; return s === "peek" || s === "full"; }, null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const after = await sheetSample(page);
+  const sheetMove = Math.abs(after.top - during.top);
+  const releaseMove = Math.max(...after.lines.map((l, i) => Math.abs(l.t - during.lines[i].t)));
+  assert.ok(releaseMove <= sheetMove + 1, `release moved a reply line ${releaseMove.toFixed(1)}px vs sheet ${sheetMove.toFixed(1)}px: ${JSON.stringify({ during: during.lines.map(l => l.t), after: after.lines.map(l => l.t), duringTop: during.top, afterTop: after.top })}`);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer disclaimer 0px at rest/peek and full", async () => {
+  const page = await newSheetPage({ chat: true });
+  await openIdleSheet(page);
+  const lines = ["POOF! A wish is a wish.", ...Array.from({ length: 9 }, (_, i) => `Line ${i + 1}: the normal force and gravity act on the car.`), "Line 10: newest reply line."];
+  await sendStagedChat(page, lines);
+  const peek = await footerOverlap(page);
+  assert.ok(peek.count >= 8, "reply lines are measured: " + JSON.stringify(peek));
+  assert.equal(peek.askArea, 0, "0px reply text overlaps the ask bar at peek: " + JSON.stringify(peek.hits));
+  assert.equal(peek.verArea, 0, "0px reply text overlaps the footer disclaimer at peek: " + JSON.stringify(peek.hits));
+  await page.click("#cluck .cl-grab");
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const full = await footerOverlap(page);
+  assert.equal(full.askArea, 0, "0px reply text overlaps the ask bar at full: " + JSON.stringify(full.hits));
+  assert.equal(full.verArea, 0, "0px reply text overlaps the footer disclaimer at full: " + JSON.stringify(full.hits));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
 
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAIL` : "all ok", "· shots:", SHOTS);
