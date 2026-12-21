@@ -191,6 +191,16 @@ export function table(items) {
   return [line(head), line(w.map(n => "-".repeat(n))), ...rows.map(line)].join("\n");
 }
 
+// The compact table above truncates columns; print every full JSONL item after it so a reviewer can read/mark from the job log.
+export function findingsBlock(items) {
+  const rows = [...items].sort((a, b) => a.file.localeCompare(b.file) || a.anchor.localeCompare(b.anchor) || String(a.kind).localeCompare(String(b.kind)));
+  return [
+    "----- BEGIN BLAST-SCOUR FINDINGS (full JSONL) -----",
+    ...rows.map(i => JSON.stringify(i)),
+    "----- END BLAST-SCOUR FINDINGS (full JSONL) -----",
+  ].join("\n");
+}
+
 /* == §override == (pure, injected clock and tree check) == */
 
 // lines: the override objects of the JSONL. sameCode(sha) -> true when sha's code equals the PR head's (differs only under .blast/).
@@ -711,8 +721,14 @@ function gather({ repo, base, head, pr }) {
 
 const labelsOf = () => (process.env.LABELS || "").split("\n").map(s => s.trim()).filter(Boolean);
 
+function printTable(items) {
+  if (!items.length) { console.log("blast-scour: no items."); return; }
+  console.log(table(items));
+  console.log(findingsBlock(items));
+}
+
 function printCheck(items) {
-  console.log(items.length ? table(items) : "blast-scour: no items.");
+  printTable(items);
   const c = checkItems(items);
   for (const p of c.problems) console.error(`blast-scour: ${p}`);
   if (c.ok) console.error(`blast-scour: ${items.length} item(s), none open. OK.`);
@@ -759,7 +775,7 @@ async function main(argv) {
   if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
   console.error(r.itemsChanged ? `blast-scour: ${path.relative(repo, jf)} CHANGED: commit it to the PR branch (the CI artifact has it), then mark each open item.` : "blast-scour: the committed JSONL is up to date.");
-  console.log(r.items.length ? table(r.items) : "blast-scour: no items.");
+  printTable(r.items);
   return 0;
 }
 
