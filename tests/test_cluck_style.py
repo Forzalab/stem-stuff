@@ -46,6 +46,15 @@ class StyleCard(unittest.TestCase):
             self.assertNotIn("cache_control", blocks[-1], "no extra cache breakpoint (4 is the limit)")
             self.assertEqual(sum("cache_control" in b for b in blocks), 2)
 
+    def test_zero_thinking_line_is_last_on_sonnet_5_6_only(self):
+        """TQ-8063C1: Sonnet 5.6 can't turn thinking off, so the line that skips it goes last, uncached; every other model's prompt is unchanged"""
+        v4 = dict(code="PHYS_MC4", bank="Audience: x.", fig=None, turns=[], arm="claude")
+        with mock.patch.object(serve, "CLAUDE_MODEL", "claude-opus-5-6"):
+            base = sys_text(v4)
+        for m, on in (("claude-sonnet-5-6", True), ("anthropic/claude-sonnet-5.6", True), ("claude-sonnet-5-5", False), ("claude-opus-5-6", False), ("claude-haiku-5-5", False)):
+            with mock.patch.object(serve, "CLAUDE_MODEL", m):
+                self.assertEqual(sys_text(v4), base + ([{"type": "text", "text": serve.ZERO_THINKING}] if on else []), m)
+
     def test_deepseek_head_has_the_card_too(self):
         src = open(os.path.join(ROOT, "server", "http_server", "serve.py"), encoding="utf-8").read()
         self.assertIn("(\"\\n\\n\" + STYLE_V4) if STYLE_V4 else \"\"", src)
