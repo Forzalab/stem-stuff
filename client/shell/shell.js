@@ -204,7 +204,7 @@ const rwSeen = el => { const r = el && rwHud && !rwHud.hidden ? el.getBoundingCl
 function rwBanner(text, sub, tier) {
   const fx = FXL();
   if (document.documentElement.classList.contains("ui-v7") && window.stemToast)
-    window.stemToast.show({ text, sub: sub || undefined, row: true, duck: "landmark", at: () => $("#q"), until: Date.now() + 15000 });
+    window.stemToast.show({ text, sub: sub || undefined, row: true, duck: tier === "legend" ? "legend" : "landmark", cls: tier === "legend" ? "legend" : "", at: () => $("#q"), until: Date.now() + 15000 });
   else if (fx.toast) fx.toast(text, sub, tier);
 }
 async function rewardShow(mine, res) {

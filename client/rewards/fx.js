@@ -200,7 +200,7 @@
     if (!tHost || !tHost.isConnected) tHost = host('fx-toast-host');
     clearTimeout(tTimer);
     if (cur) cur.remove();
-    const t = cur = tHost.appendChild(mk('div', 'fx-toast' + (tier ? ' fx-toast-' + tier : ''), img(TOAST_I[tier] || 'glowing_star_color', 'fx-toast-i' + (tier === 'legend' ? ' fx-gold' : ''))));
+    const t = cur = tHost.appendChild(mk('div', 'fx-toast' + (tier ? ' fx-toast-' + tier : ''), img(TOAST_I[tier] || 'glowing_star_color', 'fx-toast-i')));
     const b = t.appendChild(mk('div', 'fx-toast-b'));
     b.append(txt('div', 'fx-toast-t', text));
     if (sub) b.append(txt('div', 'fx-toast-s', sub));
@@ -261,12 +261,11 @@
     if (!calm) p.classList.add('fx-spin');            // marquee bulbs blink only while the reels move
     const lab = p.querySelector('.fx-slabel'), box = p.querySelector('.fx-reels');
     lab.textContent = label;
-    const winCls = T === 'legend' ? 'fx-gold' : '';
     rs = [0, 1, 2].map(i => {
       const n = 10 + i * 3, icons = []; // icons[1] is the payline result; strip scrolls downward onto it
       for (let k = 0; k < n; k++) { let x = win; if (k !== 1) do x = pick(FILLER); while (x === icons[k - 1]); icons.push(x); }
       const reel = box.appendChild(mk('div', 'fx-reel',
-        `<div class="fx-strip">${icons.map((x, k) => `<div class="fx-cell">${img(x, k === 1 ? winCls : '')}</div>`).join('')}</div>`));
+        `<div class="fx-strip">${icons.map((x, k) => `<div class="fx-cell">${img(x)}</div>`).join('')}</div>`));
       const strip = reel.firstChild, dur = 550 + i * 200;  // inside the ~2.2 s level-up beat: the last reel lands by ~1.25 s
       strip.style.transform = `translateY(${-CELL}px)`;
       if (calm) return { strip };

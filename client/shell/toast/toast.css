@@ -85,6 +85,17 @@ html.ui-v7 .stoast-v7 .stoast-s[hidden] { display: none; }
 /* ICK PR-A (Tony Nov 17, ICK-R2 8a): the row's capsule/countdown bar is gone from the v7 toast; the toast keeps its auto-hide timer (toast.js) */
 html.ui-v7 .stoast-v7 .stoast-bar { display: none; }
 html.ui-v7 .stoast-v7 .stoast-h { font-weight: 600; }
+/* the legendary drop (Tony, Dec 21 2026: "one duck, every moment"): the row toast in the verdict card's layout. A quiet line over a big "+50 XP",
+   the gold duck at the right, on Cluck's warm sheet (#221c16 = --ai-tint, app.css). The colours are the verdict card's role tokens. */
+html.ui-v7 .stoast.stoast-v7.stoast-c-legend, html.ui-v7 .stoast.stoast-v7.stoast-c-legend.stoast-1l {
+  --td: 5rem; grid-template-columns: minmax(0, 1fr) var(--td); column-gap: .5rem; padding: 1rem 2.5rem 1rem 1rem; background: #221c16; color: #f3ece3; }
+html.ui-v7 .stoast-c-legend .stoast-duck { grid-area: 1 / 2; }
+html.ui-v7 .stoast.stoast-v7.stoast-c-legend .stoast-duck img { transform: none; }
+html.ui-v7 .stoast-c-legend .stoast-b { grid-area: 1 / 1; }
+html.ui-v7 .stoast-c-legend .stoast-t { font: 400 .9375rem/1.25rem var(--font, system-ui, sans-serif); color: #a99c8e; white-space: normal; }
+html.ui-v7 .stoast-c-legend .stoast-s { margin-top: .25rem; font: 700 2.5rem/2.75rem "Schibsted Grotesk", system-ui, sans-serif; letter-spacing: -.01em; color: #f3ece3; }
+html.ui-v7 .stoast-c-legend .stoast-u { font: 400 1.25rem/1 var(--font, system-ui, sans-serif); letter-spacing: 0; color: #a99c8e; }
+html.ui-v7 .stoast-c-legend .stoast-x { color: #a99c8e; }
 html.ui-v7 .stoast-v7 .stoast-x { position: absolute; top: .5rem; right: 0; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; }
 html.ui-v7 .stoast-v7 .stoast-x svg { width: 16px; height: 16px; }   /* 16 px glyph = ~11 px ink */
 

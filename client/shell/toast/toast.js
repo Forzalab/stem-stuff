@@ -261,7 +261,7 @@
     else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }
-  /* the row toast (html.ui-v7 only, DUCK-V8-TOAST / TOAST-GAP): o.row + o.duck (a mood: start, landmark, twist, cram, miss, late) = the duck
+  /* the row toast (html.ui-v7 only, DUCK-V8-TOAST / TOAST-GAP): o.row + o.duck (a mood: start, landmark, twist, cram, miss, late, legend) = the duck
      in an 80 px box on the left, the words start at box right + 32, the title (1 line), an optional dim subtitle (o.sub), 5 capsules, a bare close.
      Flag off, or no o.row: the plain markup, untouched. */
   var PLAIN_B = '<p class="stoast-t" aria-hidden="true"></p><span class="stoast-bar" aria-hidden="true"><i></i></span><span class="sr-only" role="status"></span>';
@@ -281,6 +281,9 @@
     if (!b.querySelector('.stoast-s')) b.innerHTML = ROW_B;
     el.dataset.kind = o.kind === 'curfew' ? 'curfew' : 'row';
     var sub = el.querySelector('.stoast-s'); sub.textContent = o.sub || ''; sub.hidden = !o.sub;
+    /* the legendary drop's card (cls 'legend', toast.css .stoast-c-legend): "+50 XP" = a big number and a quiet unit; the text stays the same */
+    var xp = o.cls === 'legend' && /^(\+\d+ )(XP)$/.exec(o.sub || '');
+    if (xp) { sub.textContent = xp[1]; var u = d.createElement('span'); u.className = 'stoast-u'; u.textContent = xp[2]; sub.appendChild(u); }
   }
   /* the curfew's bar (S1/S6): .stoast-bar reads the one S.wait (until / t0); app.js calls curfewTick on each waitPaint (1 s), so reduced motion steps and there is no second timer. */
   function curfewBar() {
