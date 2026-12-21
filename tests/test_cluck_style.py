@@ -43,7 +43,9 @@ class StyleCard(unittest.TestCase):
             txt = "\n".join(b["text"] for b in blocks)
             self.assertIn("One reply holds all the steps", txt, code)
             self.assertNotIn("CRAM DAY GUIDE", txt, code)
-            self.assertNotIn("cache_control", blocks[-1], "no extra cache breakpoint (4 is the limit)")
+            style = [b for b in blocks if serve.STYLE_V4 in b["text"]]
+            self.assertEqual(len(style), 1, code)
+            self.assertNotIn("cache_control", style[0], "no extra cache breakpoint (4 is the limit)")
             self.assertEqual(sum("cache_control" in b for b in blocks), 2)
 
     def test_zero_thinking_line_is_last_on_sonnet_5_6_only(self):

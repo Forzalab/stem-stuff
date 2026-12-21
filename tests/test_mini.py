@@ -84,7 +84,7 @@ class Mini(unittest.TestCase):
         self.assertEqual(mini.reply(CTX), GOOD)
         urls = [u for u, _ in self.calls]
         self.assertTrue(urls[0].startswith(serve.CLAUDE_BASE) and urls[1].startswith(serve.OPENROUTER_BASE))
-        self.assertEqual(self.calls[1][1]["model"], "anthropic/" + mini.MINI_MODEL)
+        self.assertEqual(self.calls[1][1]["model"], "anthropic/claude-sonnet-5.6")
 
     def test_stopped_reply_falls_to_openrouter_never_parsed(self):
         for stop in ("schema_enforcement_failed", "max_tokens"):
@@ -94,7 +94,7 @@ class Mini(unittest.TestCase):
             self.assertEqual((self.calls[0][1]["model"], self.calls[0][1]["max_tokens"], self.calls[0][1].get("thinking"),
                               self.calls[0][1]["output_config"]), ("claude-sonnet-5-6", 800, None, {"effort": "low"}))
             self.assertTrue(self.calls[1][0].startswith(serve.OPENROUTER_BASE), stop)
-            self.assertEqual(self.calls[1][1]["model"], "anthropic/" + mini.MINI_MODEL)
+            self.assertEqual(self.calls[1][1]["model"], "anthropic/claude-sonnet-5.6")
 
     def test_openrouter_refusal_tries_the_next_model(self):
         self.claude, self.orr = [("", "refusal")], [("", "content_filter"), (GOOD,)]

@@ -1,6 +1,6 @@
 """D1 mini-Cluck (DESIGN-v3 §4, TONY-DECISIONS #16): a tiny Socratic helper on one sub-step. System prompt only (prompts/mini-cluck.txt,
 the static prefix, cached), no lore; the user turn carries the problem context. Engine: Claude (MINI_MODEL) first, then OpenRouter with the
-same model id first and OPENROUTER_MODELS after; a refusal, an error or an empty reply moves on. Leak filter: a reply that says the key
+same model first and OPENROUTER_MODELS after; a refusal, an error or an empty reply moves on. Leak filter: a reply that says the key
 (within tol) or the blanked formula is regenerated once; a second leak, a reply that is not OpenUI Lang, or no engine = an authored line.
 Prompt-leak guard (W92c): the same serve.leak_cut / leak_scan as every Cluck reply, on the program's strings (mini is not streamed: no
 PromptGuard needed); a source phrase is cut ("From the KEY: ..."), any other prompt word drops the reply like a key leak + an incident
@@ -124,7 +124,7 @@ def _or(model, system, user, key):
 
 
 def or_models():
-    first = MINI_MODEL if "/" in MINI_MODEL else "anthropic/" + MINI_MODEL
+    first = MINI_MODEL if "/" in MINI_MODEL else "anthropic/" + re.sub(r"-(\d+)-(\d+)$", r"-\1.\2", MINI_MODEL)   # OpenRouter writes 5.6, Claude's own API 5-6
     return [first] + [m for m in _srv().OPENROUTER_MODELS if m != first]
 
 
