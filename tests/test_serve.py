@@ -2805,7 +2805,8 @@ class DrawRule(unittest.TestCase):
         self.assertTrue(fixed.endswith(serve.livefig.RULE_V4 + "\n" + serve.V4_VIEWS))   # todo 113: the VISUALS block closes it
 
     def test_split_fixed_cached_tail_uncached(self):
-        sys_ = self.system(self.v4(self.ctx()))
+        *sys_, zero = self.system(self.v4(self.ctx()))
+        self.assertEqual(zero, {"type": "text", "text": serve.ZERO_THINKING})                  # Sonnet 5.6 (the default): after the how-to, uncached
         self.assertEqual(len(sys_), 3)
         self.assertEqual(sys_[0], {"type": "text", "text": "LETTER" + serve.V4_FIG_FIXED, "cache_control": {"type": "ephemeral", "ttl": "1h"}})
         self.assertIn(serve.livefig.RULE_V4, sys_[0]["text"])
@@ -2826,7 +2827,7 @@ class DrawRule(unittest.TestCase):
 
     def test_kill_switch_no_howto(self):
         before = [{"type": "text", "text": "LETTER", "cache_control": {"type": "ephemeral", "ttl": "1h"}},
-                  {"type": "text", "text": "B", "cache_control": serve.CACHE}]
+                  {"type": "text", "text": "B", "cache_control": serve.CACHE}, {"type": "text", "text": serve.ZERO_THINKING}]
         self.assertEqual(json.dumps(self.system(self.v4(None))), json.dumps(before))           # no fig ctx (CLUCK_LIVE_FIGS=0): no how-to at all
 
     def test_deepseek_gets_the_howto(self):
