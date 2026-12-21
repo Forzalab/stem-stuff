@@ -63,6 +63,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 - Closest PW: tests/views.pw.mjs, tests/views-static.pw.mjs, tests/views-oui.pw.mjs (real serve.py + fake Claude), tests/livefig.pw.mjs, tests/axis-cross.pw.mjs, tests/geomarks.pw.mjs, tests/layers.pw.mjs, tests/figstream.pw.mjs. Smokes: fig-drawin, figcard.
 - Closest unit: tests/figcheck.test.mjs, tests/scene.test.mjs, tests/layout-core.test.mjs, tests/views.test.mjs, tests/views-render.test.mjs, tests/formula-figs.test.mjs, tests/openui.test.mjs, tests/layers.test.mjs.
 - Harness/Seam: figcheck / layout-core / drawin orderTier + timelineOf = pure node; views.js unit tests run on tests/views-dom.mjs (a tiny fake DOM, exactly the calls views.js makes); graph.js is reached by PW (axis-cross, geomarks, layers) and tests/livefig.test.mjs.
+- Mermaid 13 parser proof: `node tools/mermaid-parser-proof.mjs` (pinned mermaid 13.0.0 + esbuild 0.28.2 test-only in tests/package.json): imports the six `@mermaid-js/diagram-{flowchart,sequence,state,mindmap,timeline,pie}/language` parser exports in Node with no window/document, parses one fixture each, prints raw + gzip bytes per parser and all six together, and exits 1 if any renderer path enters the dependency graph.
 - NOT COVERED: layout-core.mjs in a page (no importer outside tests and the docs generator).
 
 ## Invariants
