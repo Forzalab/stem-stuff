@@ -404,10 +404,21 @@ jobs:
         run: node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --pr "$PR" --check
       - if: always() && steps.scour.outcome == 'failure'
         run: echo "::error::scour unavailable (see the scour step; fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)"; exit 1
+  figure-relative:   # RELATIVE-SIZE GATE (Tony Dec 21 07:04/07:05 PST; rows TQ-453EB3/TQ-4DC3F3): 0 px / 0 bare pixel constants in the views renderer figure sources + 200% root-font diagram-label growth >= 1.9 on a local build; existing Geometry/Graph/Doodle allow-listed with TODO TQ-453EB3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - uses: actions/setup-node@v7
+        with: { node-version: "22", cache: npm, cache-dependency-path: tests/package-lock.json }
+      - run: tools/operations/ci-install.sh
+      - run: node tests/figure-relative.probe.mjs
   # the one required check: branch protection wants a check named exactly `all`; green only if plan, unit and every block are
   # AC0.2: never skipped (`if: always()`, every pipe). Fast pipe = red "fast pipe only"; skips only for docs-only / zero-.pw (tools/operations/ci-all-verdict.sh)
   all:
-    needs: [decide, plan, unit, block, live-ok, blast-scour, webkit]
+    needs: [decide, plan, unit, block, live-ok, blast-scour, webkit, figure-relative]
     if: always()
     runs-on: ubuntu-24.04
     outputs:
@@ -426,6 +437,7 @@ jobs:
       LIVE_OK: ${{ needs.live-ok.result }}
       BLAST_SCOUR: ${{ needs.blast-scour.result }}
       WEBKIT: ${{ needs.webkit.result }}
+      FIGURE_RELATIVE: ${{ needs.figure-relative.result }}
       DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
       SKIP_BLOCK: ${{ needs.plan.outputs.skip_block }}
     steps:

@@ -28,7 +28,8 @@ def all_job():
 def verdict(**env):
     """Run the verdict script with the given job results; returns (exit code, output)."""
     base = {"INPUT_PIPE": "", "PIPE": "full", "DECIDE": "success", "PLAN": "success", "UNIT": "success",
-            "BLOCK": "success", "LIVE_OK": "success", "WEBKIT": "success", "EVENT": "pull_request", "DOCS_ONLY": "false", "SKIP_BLOCK": "false"}
+            "BLOCK": "success", "LIVE_OK": "success", "WEBKIT": "success", "FIGURE_RELATIVE": "success",
+            "EVENT": "pull_request", "DOCS_ONLY": "false", "SKIP_BLOCK": "false"}
     base.update(env)
     full_env = {k: v for k, v in os.environ.items() if k not in base}
     full_env.update(base)
@@ -43,7 +44,7 @@ class AllJobNeverSkipped(unittest.TestCase):
 
     def test_needs_every_job_it_judges(self):
         needs = re.search(r"^    needs:\s*\[(.*)\]", all_job(), re.M).group(1)
-        self.assertEqual({n.strip() for n in needs.split(",")}, {"decide", "plan", "unit", "block", "live-ok", "blast-scour", "webkit"})
+        self.assertEqual({n.strip() for n in needs.split(",")}, {"decide", "plan", "unit", "block", "live-ok", "blast-scour", "webkit", "figure-relative"})
 
     def test_runs_the_verdict_script(self):
         self.assertIn("tools/operations/ci-all-verdict.sh", all_job())
@@ -145,6 +146,21 @@ class Verdict(unittest.TestCase):
         self.assertEqual(verdict(WEBKIT="cancelled")[0], 1)
         self.assertEqual(verdict(WEBKIT="skipped")[0], 1)
         self.assertEqual(verdict(WEBKIT="skipped", EVENT="push")[0], 0)
+
+    def test_figure_relative_is_blocking(self):
+        for value in ("failure", "cancelled", "skipped", "missing"):
+            env = {} if value == "missing" else {"FIGURE_RELATIVE": value}
+            if value == "missing":
+                # an old caller with FIGURE_RELATIVE unset is red: the job has no skip path
+                base = {"INPUT_PIPE": "", "PIPE": "full", "DECIDE": "success", "PLAN": "success", "UNIT": "success",
+                        "BLOCK": "success", "LIVE_OK": "success", "WEBKIT": "success", "EVENT": "push",
+                        "DOCS_ONLY": "false", "SKIP_BLOCK": "false"}
+                full = {k: v for k, v in os.environ.items() if k not in base and k != "FIGURE_RELATIVE"}
+                full.update(base)
+                p = subprocess.run(["bash", VERDICT], env=full, capture_output=True, text=True)
+                self.assertEqual(p.returncode, 1, value)
+            else:
+                self.assertEqual(verdict(**env)[0], 1, value)
 
     def test_failed_or_cancelled_needs_are_red(self):
         for env in ({"DECIDE": "failure"}, {"PLAN": "cancelled"}, {"UNIT": "failure"}, {"BLOCK": "failure"},
