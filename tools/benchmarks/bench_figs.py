@@ -9,7 +9,7 @@ and, for A and B, the OLD prompt (CLAUDE_DELTA + livefig.RULE before ccr-cluck-f
     CLAUDE_API=... python3 tools/benchmarks/bench_figs.py --banks DIR --out DIR [--reps 2] [--old old_prompts.py] [--cap 3]
 
 DIR holds BANK_P2X.json and BANK_CEQ.json (https://stem-stuff.vercel.app/b/...). Metrics per run: TTFT, time to the figure,
-total, a valid figure, leaks, FORMAT (tools/bench_claude.check), the GPT-shape score, $, and an Opus judge's 1-5 for the figure.
+total, a valid figure, leaks, FORMAT (tools/bench_claude.check, which also fails on a leak_scan hit), the GPT-shape score, $, and an Opus judge's 1-5 for the figure.
 shape() and fig_info() are pure; tests/test_bench_figs.py runs them without a key."""
 import argparse
 import json
@@ -299,7 +299,8 @@ def score(case, arch, variant, run):
     return {"case": case["name"], "arch": arch, "variant": variant, "visual": case["visual"], "ttft": run["ttft"], "t_fig": run["t_fig"] if fi["fig"] else None,
             "total": run["total"], "hop": run["hop"], "usd": run["usd"], "fig": fi["fig"], "kind": fi["kind"], "kind_ok": fi["fig"] and kind_ok(case, fi["kind"]),
             "fig_log": fi["log"], "leaks": fi["leaks"], "fmt_ok": fmt["ok"], "fmt_bad": [k for k in ("note_leak", "paren_latex", "split_dd", "odd_dollar", "headers",
-            "star_bullets", "star_actions", "hedges", "over_budget") if fmt[k]] + (["new#"] if fmt["new_numbers"] else []) + ([] if fmt["quack"] else ["noQUACK"]),
+            "star_bullets", "star_actions", "hedges", "over_budget") if fmt[k]] + (["new#"] if fmt["new_numbers"] else []) + ([] if fmt["quack"] else ["noQUACK"])
+            + (["leak:" + ",".join(fmt["leak_hits"])] if fmt["leak_hits"] and not fmt["note_leak"] else []),
             "shape": sh["score"], "shape_d": sh, "fig_json": fi["json"], "raw": run["raw"]}
 
 
