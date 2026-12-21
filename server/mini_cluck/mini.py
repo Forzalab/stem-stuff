@@ -1,6 +1,6 @@
 """D1 mini-Cluck (DESIGN-v3 §4, TONY-DECISIONS #16): a tiny Socratic helper on one sub-step. System prompt only (prompts/mini-cluck.txt,
 the static prefix, cached), no lore; the user turn carries the problem context. Engine: Claude (MINI_MODEL) first, then OpenRouter with the
-same model id first and OPENROUTER_MODELS after; a refusal, an error or an empty reply moves on. Leak filter: a reply that says the key
+same model first and OPENROUTER_MODELS after; a refusal, an error or an empty reply moves on. Leak filter: a reply that says the key
 (within tol) or the blanked formula is regenerated once; a second leak, a reply that is not OpenUI Lang, or no engine = an authored line.
 Prompt-leak guard (W92c): the same serve.leak_cut / leak_scan as every Cluck reply, on the program's strings (mini is not streamed: no
 PromptGuard needed); a source phrase is cut ("From the KEY: ..."), any other prompt word drops the reply like a key leak + an incident
@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 with open(os.path.join(DATA, "prompts", "mini-cluck.txt"), encoding="utf-8") as _f:
     PROMPT = _f.read()
-MINI_MODEL = os.environ.get("MINI_MODEL", "claude-sonnet-5-5")   # TUNABLE: the Oct 26 bench (TONY-DECISIONS #17b) picks it
+MINI_MODEL = os.environ.get("MINI_MODEL", "claude-sonnet-5-6")   # TUNABLE: the Oct 26 bench (TONY-DECISIONS #17b) picks it
 MAX_TOKENS = 200
 TIMEOUT = 6                                  # seconds per call; D4 caps the whole wait at 8 s with its own authored line
 TOL = 0.02                                   # the key's leak window when ctx has no tol (slips.TOL_NUM)
@@ -124,7 +124,7 @@ def _or(model, system, user, key):
 
 
 def or_models():
-    first = MINI_MODEL if "/" in MINI_MODEL else "anthropic/" + MINI_MODEL
+    first = MINI_MODEL if "/" in MINI_MODEL else "anthropic/" + re.sub(r"-(\d+)-(\d+)$", r"-\1.\2", MINI_MODEL)   # OpenRouter writes 5.6, Claude's own API 5-6
     return [first] + [m for m in _srv().OPENROUTER_MODELS if m != first]
 
 
@@ -141,9 +141,12 @@ def ask(system, user):
     if s.claude_ready(out):
         try:
             text, stop = _claude(system, user)
-            if text.strip() and stop != "refusal":
+            if stop in ("refusal", "max_tokens", "schema_enforcement_failed"):
+                s.log(f"mini {MINI_MODEL}: {stop}")
+            elif text.strip():
                 return text
-            s.log(f"mini {MINI_MODEL}: {stop if stop == 'refusal' else 'empty'}")
+            else:
+                s.log(f"mini {MINI_MODEL}: empty")
         except Exception as e:  # noqa: BLE001
             _failed(e, "claude", MINI_MODEL, out)
     key = os.environ.get("OPENROUTER_API_KEY", "")

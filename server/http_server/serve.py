@@ -1822,8 +1822,8 @@ def _l3_user(p, u, text, r, seen_):
                       ensure_ascii=False)
 
 
-EXPR_MODEL = os.environ.get("EXPR_MODEL", "claude-sonnet-5-5")
-EXPR_OR_MODEL = os.environ.get("EXPR_OR_MODEL", "anthropic/claude-sonnet-5.5")
+EXPR_MODEL = os.environ.get("EXPR_MODEL", "claude-sonnet-5-6")
+EXPR_OR_MODEL = os.environ.get("EXPR_OR_MODEL", "anthropic/claude-sonnet-5.6")
 
 
 def _l3_claude(user, timeout):
@@ -1844,8 +1844,8 @@ def _l3_claude(user, timeout):
            + used["out"] * o) / 1e6
     claude_add(usd)
     log(f"expr l3 usage: in={used['input_tokens']} out={used['out']} usd={usd:.5f} model={EXPR_MODEL} stop={m.get('stop_reason')}")
-    if m.get("stop_reason") == "refusal":
-        raise OSError("refusal")
+    if m.get("stop_reason") in ("refusal", "max_tokens", "schema_enforcement_failed"):
+        raise OSError(m.get("stop_reason"))
     return json.loads("".join(b.get("text", "") for b in m.get("content", []) if b.get("type") == "text"))
 
 
@@ -1853,7 +1853,7 @@ def _l3_openrouter(user, timeout):
     key = os.environ.get("OPENROUTER_API_KEY", "")
     if not key:
         raise OSError("no openrouter key")
-    payload = {"model": EXPR_OR_MODEL, "max_tokens": 900, "provider": {"zdr": True, "data_collection": "deny"},
+    payload = {**_model_params(EXPR_OR_MODEL, 900), "provider": {"zdr": True, "data_collection": "deny"},
                "response_format": {"type": "json_schema", "json_schema": {"name": "diagnosis", "strict": True, "schema": expr.DIAG_SCHEMA}},
                "messages": [{"role": "system", "content": expr.L3_SYSTEM + "\n" + expr.L3_FIELDS}, {"role": "user", "content": user}]}
     with _or_post(payload, key, timeout) as resp:
@@ -2426,7 +2426,9 @@ OPENROUTER_MODELS = [m for m in os.environ.get("OPENROUTER_MODELS", "deepseek/de
 # Each model's own thinking setting (brain topics/cluck-chat-gate.md, bench Oct 5): a thinking model spends max_tokens before it writes
 # (glm-5.3-flash, deepseek with effort low: empty replies). gemini-3.8-flash refuses enabled:false (400), so it thinks a little and gets
 # more room. One OpenRouter `models` array can't carry per-model params, so the server tries the models itself, in order.
+# Claude 5.6 can't turn thinking off either: effort low, more room. First match wins, so its keys (both id spellings) come before "anthropic/".
 REASONING = {"deepseek/": ({"enabled": False}, 1), "google/gemini": ({"effort": "low"}, 4), "openai/": ({"enabled": False}, 1),
+             **{f"anthropic/claude-{m}-5{sep}6": ({"effort": "low"}, 4) for m in ("sonnet", "opus") for sep in ".-"},
              "anthropic/": ({"enabled": False}, 1)}   # NOTE bench Oct 21: Haiku thinking on spent the 400 tokens, 25-40% empty JSON
 
 
@@ -2832,8 +2834,10 @@ CLAUDE_BASE = os.environ.get("CLAUDE_BASE", "https://api.anthropic.com").rstrip(
 # then first token: opus ~2.5 s vs ~0.6 s, then cost: ~$0.016 vs $0.0004 a reply).
 # Oct 18 re-bench (voice prompt, 216 replies, blind judge): haiku 7.6/7.0 = sonnet, opus 7.8/7.6 at ~55x the cost -> haiku default.
 # Oct 18 (T62, Tony): Sonnet 5.5 default with the v4 letter prompt (prompts/cluck-v4.txt): 0 leaks / 0 injections in the edge bench, ~$0.015 a reply.
-CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5")
-CLAUDE_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}   # $/MTok in, out
+# Dec 21 (TQ-8063C1): default moves to claude-sonnet-5-6; the 5.5 rows stay for env overrides until the bench and deploy are done.
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-6")
+CLAUDE_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-sonnet-5-6": (2.0, 10.0),
+                 "claude-opus-5-5": (4.0, 20.0), "claude-opus-5-6": (4.0, 20.0)}   # $/MTok in, out
 # Spend is per billing cycle (Max API credits expire each cycle, no rollover): key stem:claude_usd:YYYY-MM, the month the current cycle
 # started in, counted from CLAUDE_CYCLE_DAY (1-28, default 1, UTC). Each key expires after 40 days, so old cycles clean themselves up.
 CLAUDE_SPEND_KEY = "stem:claude_usd:"
@@ -2961,9 +2965,18 @@ def _edit(draft, fig, max_tokens):
 
 
 # Thinking off or least, per model (claude-api skill): Haiku 5.5 takes disabled (effort <= high); Sonnet 5.5 400s on disabled, its
-# off switch is between_tools; Opus 5.5 can't turn thinking off at all, so it gets effort low and more room (thinking spends max_tokens).
+# off switch is between_tools; Opus 5.5 and all 5.6 models can't turn thinking off. 5.6 returns 400 on between_tools/disabled/
+# budget_tokens, so 5.6 sends no thinking field and gets effort low + more room (thinking spends max_tokens).
 CLAUDE_THINKING = {"claude-haiku-5-5": ({"type": "disabled"}, 1), "claude-sonnet-5-5": ({"type": "between_tools"}, 1),
-                   "claude-opus-5-5": (None, 4)}
+                   "claude-sonnet-5-6": (None, 4), "claude-opus-5-5": (None, 4), "claude-opus-5-6": (None, 4)}
+
+
+# Sonnet 5.6 can't turn thinking off, and thought ~5 s before Cluck's first word. This line from Anthropic's 5.6 guide, LAST in the
+# system prompt, stops most of it (bench Dec 21, live letter: first word median 7.5 s -> 3.0 s, worst 4.2 s, 0 leak flags in 12).
+# Only _v4_claude_system sends it: claude_system (the old path), the EDITOR rewrite, the NOTE, mini-Cluck and the L3 check do not.
+ZERO_THINKING = ("Use zero thinking. Go on instinct and reply immediately. Even one line of thinking is too slow. The one exception is arithmetic that takes "
+                 "several steps: always work that out in your thinking, using only numbers. Your reply should still be complete. If you're missing information, "
+                 "look it up before you reply.")
 
 
 def claude_params(model, max_tokens):
@@ -4232,8 +4245,10 @@ def _v4_claude_system(v4):
     if cram:
         cram_count(v4.get("code"))
         system.append({"type": "text", "text": cram})
-    if STYLE_V4:                                                 # the permanent style card + few-shots, LAST (nearest the turn, where the model follows it best); no breakpoint of its own
+    if STYLE_V4:                                                 # the permanent style card + few-shots, after everything but ZERO_THINKING (near the turn, where the model follows it best); no breakpoint of its own
         system.append({"type": "text", "text": STYLE_V4})
+    if re.search(r"claude-sonnet-5[-.]6", CLAUDE_MODEL):         # the very last block, uncached: the cached prefix stays the same for every model
+        system.append({"type": "text", "text": ZERO_THINKING})
     return system
 
 
@@ -5079,6 +5094,8 @@ def claude_json(model, system, user, schema, max_tokens, timeout):
     claude_add(usd)
     reply_spend(usd)
     log(f"claude json usage: in={u.get('input_tokens')} out={u.get('output_tokens')} usd={usd:.5f} model={model}")
+    if m.get("stop_reason") in ("refusal", "max_tokens", "schema_enforcement_failed"):
+        raise OSError(m.get("stop_reason"))
     return json.loads("".join(b.get("text", "") for b in m.get("content", []) if b.get("type") == "text"))
 
 

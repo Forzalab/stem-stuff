@@ -49,6 +49,18 @@ class Checker(unittest.TestCase):
         self.assertEqual(sum(n.endswith("chat") for n, *_ in cs), 4)
         self.assertTrue(all(m[0]["role"] == "system" and m[-1]["role"] == "user" for _, m, *_ in cs))
 
+    def test_defaults_and_args(self):
+        self.assertEqual(b.DEFAULT_MODELS, ["claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6"])
+        self.assertEqual(b.parse_args([]), (b.DEFAULT_MODELS, 1))
+        self.assertEqual(b.parse_args(["--runs", "2", "claude-sonnet-5-6"]), (["claude-sonnet-5-6"], 2))
+
+    def test_prompt_and_note_leaks(self):
+        self.assertFalse(b.check(GOOD, KEY, 120)["leak"])
+        r = b.check("From the KEY: just divide. QUACK", KEY, 120)
+        self.assertTrue(r["leak"])
+        self.assertTrue(r["leak_hits"])
+        self.assertFalse(r["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
