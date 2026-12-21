@@ -63,6 +63,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 - Closest PW: tests/views.pw.mjs, tests/views-static.pw.mjs, tests/views-oui.pw.mjs (real serve.py + fake Claude), tests/livefig.pw.mjs, tests/axis-cross.pw.mjs, tests/geomarks.pw.mjs, tests/layers.pw.mjs, tests/figstream.pw.mjs. Smokes: fig-drawin, figcard.
 - Closest unit: tests/figcheck.test.mjs, tests/scene.test.mjs, tests/layout-core.test.mjs, tests/views.test.mjs, tests/views-render.test.mjs, tests/formula-figs.test.mjs, tests/openui.test.mjs, tests/layers.test.mjs.
 - Harness/Seam: figcheck / layout-core / drawin orderTier + timelineOf = pure node; views.js unit tests run on tests/views-dom.mjs (a tiny fake DOM, exactly the calls views.js makes); graph.js is reached by PW (axis-cross, geomarks, layers) and tests/livefig.test.mjs.
+- Relative-size CI gate: `tests/figure-relative.probe.mjs` (job `figure-relative`, a need of `all`): greps views.js/views.css figure sources for px or bare pixel constants; renders tests/fixtures/figure-relative.json through a local serve.py build at 200% root font and asserts a diagram label height growth >= 1.9 at 1280 and 390. Existing Geometry/Graph/Doodle are allow-listed with TODO TQ-453EB3 in tests/fixtures/figure-relative.allowlist.json; a new failing figure is red.
 - NOT COVERED: layout-core.mjs in a page (no importer outside tests and the docs generator).
 
 ## Invariants

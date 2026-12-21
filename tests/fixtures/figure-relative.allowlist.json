@@ -1,0 +1,5 @@
+{
+  "_note": "Explicit allow-list of EXISTING figures that do not yet pass the 200% root-font label growth assertion. They are not changed in slice 1. A NEW figure that fails is red. TODO row: TQ-453EB3.",
+  "TODO": "TQ-453EB3",
+  "figures": ["Geometry", "Graph", "Doodle"]
+}

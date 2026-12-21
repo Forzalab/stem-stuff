@@ -40,6 +40,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 | `tools/benchmarks/` | Bench + replay scripts, jev-model.mjs. | bench, perf |
 | `tools/audits/` | UI screenshots + measures (button_audit, dogfood, splash_shots, bento galleries + smokes). | audit, UI |
 | `tests/` | All tests; run with tests/run-all.sh (--quick for the fast tier). | test or fixture |
+| `tests/figure-relative.probe.mjs` | RELATIVE-SIZE CI gate (rows TQ-453EB3/TQ-4DC3F3): figure sources of the views renderer (views.js figure code, views.css) have 0 px / 0 bare pixel constants; Playwright local-build fixture sets root font 200% and asserts diagram label growth >= 1.9 at 1280 + 390. Existing Geometry/Graph/Doodle allow-listed in tests/fixtures/figure-relative.allowlist.json with TODO TQ-453EB3; a new failing figure is red. | figure sizing rule, the `figure-relative` CI job, or the allow-list |
 | `tests/smokes.pw.mjs` | CI lane that runs every `tests/*.smoke.mjs` in turn (each boots its own server). A new smoke joins CI by its name. | adding a feature smoke |
 | `tests/darkreader-lock.test.mjs` | Every served `.html` outside archive/, tests/, node_modules/ carries `<meta name="darkreader-lock">`; every page except `calc.html` also carries a dark `color-scheme` (calc.html is the one light-mode page, lock only); walks the repo, so a new page is guarded. | a new served HTML page; Dark Reader repaints the site |
 | `tests/inputbox-static.smoke.mjs` | Soft-lift smoke of the typed answer: IB-1..IB-5 look, focus lift, thinking + verdict rings, multi key, typed letter, 390 + 1280, flag off; IB-7 miss hint gap; GAP-BAND step. | the typed-answer look or motion |
@@ -97,7 +98,8 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - New spec -> weight() + tags in run-all.sh -> `bash tests/run-all.sh --list`, tests/lint-tags.test.mjs; a new smoke joins smokes.pw.mjs by name.
 - run-all.sh flag -> tests.yml callers -> tests/run-all.test.mjs, tests/invariants.slow.mjs (I6).
 - vercel.json includeFiles -> every lazily imported server module -> tests/test_vercel.py.
-- A job in `all.needs` -> tools/operations/ci-all-verdict.sh -> tests/test_ci_all_job.py.
+- A job in `all.needs` -> tools/operations/ci-all-verdict.sh -> tests/test_ci_all_job.py (+ tests/ci-gate.test.mjs exact needs list).
+- Figure-relative gate -> `tests/figure-relative.probe.mjs` + `tests/fixtures/figure-relative.json` / `.allowlist.json`; job `figure-relative` in tests.yml is a need of `all` (ci-all-verdict.sh accepts success only).
 - A file moved / added / removed -> `python3 tools/repo_checks/codemap.py fix`, fill TODO rows -> `codemap.py map` = PASS.
 
 ## Traps
