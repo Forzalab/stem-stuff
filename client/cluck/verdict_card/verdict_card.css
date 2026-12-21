@@ -1,0 +1,196 @@
+/* verdict_card.css: Cluck verdict card (locked spec 2026-12-20, mock v22 = geometry truth).
+   App-wide UI primitive, behind the default-off ?vc=1 / localStorage stem-verdict-card flag.
+   Every length is rem (no pixel literals); colours are the locked CLUCK role tokens below, no #000/#fff.
+   Scoped under .vc-root / .vc-* so it never touches verdict-v7.css or the answer strip. */
+/* registered mask lengths for the expand/collapse hand-off (mock v22 @property, rem) */
+@property --vc-m0 { syntax: '<length>'; inherits: false; initial-value: -25rem; }
+@property --vc-m1 { syntax: '<length>'; inherits: false; initial-value: -24.9375rem; }
+@property --vc-m2 { syntax: '<length>'; inherits: false; initial-value: 124.9375rem; }
+@property --vc-m3 { syntax: '<length>'; inherits: false; initial-value: 125rem; }
+
+.vc-root {
+  --vc-k: #120e0b; --vc-a: #1e1813; --vc-w: #f3ece3; --vc-b: #9f9386;
+  --vc-paper: #120e0b; --vc-ink: #f3ece3; --vc-pq: #6f655a; --vc-pone: #9f9386;
+  --vc-hit: #ffa63e; --vc-hitink: #16110d; --vc-acc: #ffa63e; --vc-swp: #d9d2c8;
+  --vc-ok: #4ee6af; --vc-wrong: #eb596e; --vc-nog: #322324; --vc-okg: #1e2621;
+  --vc-f: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --vc-n: "Schibsted Grotesk", system-ui, sans-serif;
+  --vc-e: cubic-bezier(.2,.9,.25,1);
+  color-scheme: dark; color: var(--vc-w); font: 400 .9375rem/1.25rem var(--vc-f);
+}
+.vc-card, .vc-card * { box-sizing: border-box; margin: 0; }
+.vc-card svg, .vc-stream svg { display: block; }
+
+/* card */
+.vc-card { position: relative; display: flex; background: var(--vc-a); border-radius: 1rem; color: var(--vc-w); font: 400 .9375rem/1.25rem var(--vc-f); }
+.vc-bd { flex: 1; min-width: 0; padding: 1rem; }
+.vc-top { display: flex; justify-content: space-between; gap: .5rem; min-height: 4.5rem; }
+.vc-one { color: var(--vc-b); display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.vc-one span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-one b { color: var(--vc-w); font-weight: 600; }
+.vc-k-right .vc-one b { color: var(--vc-ok); }
+.vc-hero { font: 700 2.5rem/2.75rem var(--vc-n); letter-spacing: -.01em; white-space: nowrap; margin-top: .25rem; display: flex; align-items: baseline; }
+.vc-hero .vc-u { font: 400 1.25rem/1 var(--vc-f); color: var(--vc-b); letter-spacing: 0; margin-left: .375rem; }
+.vc-bad { display: inline-block; background: var(--vc-hit); color: var(--vc-hitink); border-radius: .5rem; padding: 0 .375rem; margin-right: .375rem; transform-origin: 50% 60%; }
+.vc-hero > .vc-bad { display: inline-flex; align-items: center; justify-content: center; height: 1.8125rem; padding: 0 .375rem; line-height: 1; align-self: flex-end; margin-bottom: var(--db, .46875rem); }
+.vc-hero > .vc-bad svg { width: 1.1875rem; height: 1.1875rem; fill: none; stroke: currentColor; stroke-width: 5.6; }
+.vc-hero .vc-u .vc-bad { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.8125rem; padding: 0 .375rem .0625rem .4375rem; margin: 0; font-weight: 700; line-height: 1; }
+.vc-hint { font: 600 1.25rem/1.5rem var(--vc-f); color: var(--vc-w); margin-top: .5rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vc-k-pending .vc-hero { color: var(--vc-b); }
+.vc-el i { font-style: normal; }
+
+/* multi-part: one square per part; verdict grounds are dark low-sat tints */
+.vc-parts { display: flex; gap: .5rem; margin-top: .75rem; }
+.vc-parts i { flex: 1; height: 2rem; border-radius: .5rem; display: flex; align-items: center; justify-content: center; gap: .25rem; font: 600 .9375rem/1 var(--vc-f); font-style: normal; color: var(--vc-b); background: var(--vc-paper); }
+.vc-parts svg { width: .875rem; height: .875rem; }
+.vc-parts i.vc-okp { background: var(--vc-okg); color: var(--vc-b); font-weight: 600; }
+.vc-parts i.vc-okp svg { color: var(--vc-ok); }
+.vc-parts i.vc-x { background: var(--vc-nog); color: var(--vc-b); font-weight: 600; }
+.vc-parts i.vc-x svg { color: var(--vc-wrong); }
+
+/* duck: the mock's drawn mallard (new state set TQ-2FB1C9 is LATER) */
+.vc-dk { flex: none; width: 4.5rem; height: 4.5rem; position: relative; z-index: 6; overflow: visible; }
+.vc-dk .f { fill: var(--vc-w); }
+.vc-dk .q { fill: var(--vc-acc); }
+.vc-dk .s { fill: none; stroke: var(--vc-k); stroke-width: 4.5; stroke-linecap: round; }
+.vc-dk .w { fill: none; stroke: var(--vc-b); stroke-width: 5; stroke-linecap: round; }
+.vc-dk .ch, .vc-dk .cl2 { display: none; }
+.vc-card .vc-dk .f { fill: #efedf7; }
+.vc-card .vc-dk .hd { fill: #5a9440; }
+.vc-card .vc-dk .ch { display: block; fill: #8d544b; }
+.vc-card .vc-dk .cl2 { display: block; fill: none; stroke: #efedf7; stroke-width: 6; stroke-linecap: round; }
+.vc-card .vc-dk .q { fill: #f7ca57; }
+.vc-card .vc-dk .w { stroke: #cbc4da; }
+.vc-card .vc-dk .s { stroke: #16110d; }
+.vc-card .vc-dk .pup { fill: #16110d !important; }
+.vc-open .vc-dk .f { fill: var(--vc-ink); }
+.vc-open .vc-dk .pup { fill: var(--vc-paper) !important; }
+.vc-open .vc-dk .s { stroke: var(--vc-paper); }
+.vc-dk-all, .vc-dk-head, .vc-dk-eye { transform-box: fill-box; transform-origin: 50% 90%; }
+.vc-dk-eye { transform-origin: 50% 50%; }
+
+/* the note: your working on paper */
+.vc-note { position: relative; margin-top: .75rem; background: var(--vc-paper); color: var(--vc-ink); border-radius: .75rem; overflow: hidden; }
+.vc-win { height: 6.5rem; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent); }
+.vc-rows { position: relative; padding: .25rem .75rem .25rem 0; }
+.vc-row { height: 2rem; padding-left: 2.5rem; font: 400 .9375rem/2rem var(--vc-f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-row.vc-x b { font-weight: 700; background: var(--vc-hit); color: var(--vc-hitink); border-radius: .375rem; padding: .125rem .375rem; margin-left: 0; }
+.vc-row.vc-y span { box-shadow: inset 0 -.125rem 0 var(--vc-ink); }
+.vc-trk { position: absolute; left: 0; top: .25rem; width: 2.5rem; overflow: visible; }
+.vc-trk .l { stroke: var(--vc-pq); stroke-width: 2; fill: none; }
+.vc-trk .a { stroke: var(--vc-ink); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.vc-trk .d { fill: var(--vc-pq); }
+.vc-trk .bx { fill: var(--vc-nog); }
+.vc-trk .bx2 { fill: var(--vc-paper); stroke: var(--vc-ink); stroke-width: 2.5; }
+.vc-trk .xx { stroke: var(--vc-wrong); stroke-width: 2.4; stroke-linecap: round; fill: none; }
+.vc-more, .vc-cl { cursor: pointer; }
+.vc-more { display: flex; align-items: center; justify-content: center; gap: .375rem; width: 100%; height: 2.75rem; border: 0; background: transparent; color: var(--vc-w); font: 600 .8125rem/1 var(--vc-f); }
+.vc-more svg, .vc-cl svg { width: 1rem; height: 1rem; }
+.vc-note.vc-corner .vc-more { position: absolute; right: 0; top: 0; width: 2.75rem; height: 2.75rem; }
+.vc-note.vc-corner .vc-win { height: 8rem; }
+
+/* expand in place */
+.vc-card.vc-lift { z-index: 10; }
+.vc-vInp .vc-ovw { min-height: 0; right: auto; }
+.vc-vInp .vc-ov { padding: 0 .5rem; border-radius: .75rem; }
+.vc-vInp .vc-ov .vc-top { display: none; }
+.vc-vInp .vc-ov .vc-rows { margin: 0; padding: .25rem .75rem .25rem 0; }
+.vc-vInp .vc-ov .vc-trk { top: .25rem; }
+.vc-vInp .vc-ov .vc-cl { margin-top: 0; }
+.vc-vInp.vc-open .vc-dk { opacity: 0; }
+.vc-ovw { grid-template-columns: minmax(0, 1fr); position: absolute; left: 0; right: 0; top: 0; min-height: 100%; z-index: 5; display: none; filter: drop-shadow(0 .125rem .125rem rgba(0, 0, 0, .10)) drop-shadow(0 .625rem .75rem rgba(0, 0, 0, .20)); }
+.vc-ov { background: var(--vc-paper); color: var(--vc-ink); border-radius: 1rem; padding: 1rem; }
+.vc-ov .vc-one { color: var(--vc-pone); }
+.vc-ov .vc-one b { color: var(--vc-ink); }
+.vc-ov .vc-hero { color: var(--vc-ink); }
+.vc-ov .vc-hero .vc-u { color: var(--vc-pone); }
+.vc-ov .vc-top { min-height: 4.5rem; }
+.vc-ov .vc-rows { padding: 0; margin: .75rem 0 0 -.25rem; --vc-m0: -25rem; --vc-m1: -24.9375rem; --vc-m2: 124.9375rem; --vc-m3: 125rem; -webkit-mask-image: linear-gradient(transparent var(--vc-m0), #000 var(--vc-m1), #000 var(--vc-m2), transparent var(--vc-m3)); mask-image: linear-gradient(transparent var(--vc-m0), #000 var(--vc-m1), #000 var(--vc-m2), transparent var(--vc-m3)); }
+.vc-ov .vc-trk { top: 0; }
+.vc-ov.vc-shut .vc-rows { --vc-m0: var(--w0); --vc-m1: calc(var(--w0) + 1.43rem); --vc-m2: calc(var(--w0) + 4.55rem); --vc-m3: calc(var(--w0) + 6.5rem); }
+.vc-ov .vc-cl { transition: opacity .2s; }
+.vc-ov.vc-shut .vc-cl { opacity: 0; }
+.vc-ov .vc-row, .vc-ov .vc-trk .bx { animation: none; }
+.vc-ov .vc-draw { animation: none; stroke-dasharray: none; }
+.vc-cl { display: flex; align-items: center; justify-content: center; gap: .375rem; width: 100%; height: 2.75rem; margin-top: .25rem; border: 0; background: transparent; color: var(--vc-w); font: 600 .8125rem/1 var(--vc-f); }
+
+/* chat stream: sticky verdict leaves */
+.vc-slot { container-type: inline-size; }
+.vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
+.vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); opacity: var(--o); }
+.vc-stack > .vc-slot:has(> .vc-card.vc-lift) { z-index: 99; }
+.vc-stack > .vc-slot { filter: drop-shadow(0 -.0625rem .1875rem rgba(0, 0, 0, .26)) drop-shadow(0 .0625rem .09375rem rgba(0, 0, 0, .22)) drop-shadow(0 .375rem .4375rem rgba(0, 0, 0, .18)); }
+.vc-stack > .vc-slot.vc-stuck > .vc-card { background: color-mix(in srgb, var(--vc-a) calc(100% - 30% * min(var(--vc-d, 0), 2)), var(--vc-k)); }
+.vc-stream, .vc-stream * { box-sizing: border-box; }
+.vc-stream { position: relative; height: 40rem; max-width: 24rem; overflow-y: auto; background: var(--vc-k); border-radius: 1rem; padding: 0 .75rem; }
+.vc-stream .vc-msg { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; }
+.vc-stream .vc-msg i { display: block; height: .5rem; border-radius: .25rem; background: var(--vc-a); }
+
+/* small card: container query under 14.4375rem wide (231 at a 16 root) */
+@container (max-width: 14.4375rem) {
+  .vc-bd { padding: .75rem; }
+  .vc-top { min-height: 0; }
+  .vc-hero { font-size: 1.75rem; line-height: 2rem; }
+  .vc-hero .vc-u { font-size: .9375rem; margin-left: .25rem; }
+  .vc-vA .vc-ov { left: 2rem; }
+  .vc-ov { padding: .75rem; }
+  .vc-vA .vc-dk { display: none; }
+  .vc-vA .vc-ov .vc-pad { height: 0; }
+  .vc-ov .vc-one { padding-right: 0; }
+  .vc-bd .vc-top { position: relative; }
+  .vc-vB .vc-dk { position: absolute; right: 0; bottom: 0; width: 2.25rem; height: 2.25rem; }
+  .vc-hint { padding-right: 2.25rem; }
+  .vc-ov .vc-top { min-height: 0; }
+  .vc-row { padding-left: 2rem; font-size: .8125rem; }
+  .vc-trk { left: -.25rem; }
+  .vc-hero .vc-u .vc-bad { padding: 0 .25rem 0 .3125rem; min-width: 1.25rem; height: 1.265625rem; }
+  .vc-hero { --db: .359375rem; }
+  .vc-hero > .vc-bad { height: 1.265625rem; padding: 0 .25rem; }
+  .vc-hero > .vc-bad svg { width: .8125rem; height: .8125rem; }
+  .vc-bad { margin-right: .25rem; }
+  .vc-hint { font-size: 1.0625rem; line-height: 1.25rem; }
+}
+@container (max-width: 10.9375rem) {
+  .vc-vB .vc-dk { width: 1.75rem; height: 1.75rem; }
+  .vc-one, .vc-ov .vc-one { gap: .25rem; padding-right: 0; }
+  .vc-hint { padding-right: 1.75rem; }
+}
+
+/* motion: all inside prefers-reduced-motion: no-preference */
+@media (prefers-reduced-motion: no-preference) {
+  .vc-ovw { transition: opacity .18s ease-out; }
+  .vc-ov { transition: clip-path .42s var(--vc-e); }
+  .vc-ov .vc-rows.vc-go { transition: transform .42s var(--vc-e), --vc-m0 .42s var(--vc-e), --vc-m1 .42s var(--vc-e), --vc-m2 .42s var(--vc-e), --vc-m3 .42s var(--vc-e); }
+  .vc-dk .f { transition: fill .25s; }
+  .vc-dk .s { transition: stroke .25s; }
+  .vc-dk-all { animation: vc-bob 3.2s ease-in-out infinite; }
+  .vc-dk-eye { animation: vc-blink 4.6s infinite; }
+  .vc-k-wrong .vc-dk-head { animation: vc-tilt 5s ease-in-out infinite; }
+  .vc-k-right .vc-dk-all { animation: vc-hop 2.6s var(--vc-e) 2, vc-bob 3.2s 5.2s ease-in-out infinite; }
+  .vc-k-out .vc-dk-all { animation: vc-sigh 4.2s ease-in-out infinite; }
+  .vc-draw { stroke-dasharray: var(--len, 40); stroke-dashoffset: var(--len, 40); animation: vc-draw .7s .15s var(--vc-e) forwards; }
+  .vc-bad { animation: vc-breathe 2.8s ease-in-out 2; }
+  .vc-more svg { animation: vc-dip 1.8s ease-in-out infinite; }
+  .vc-trk .bx { animation: vc-thump 2.8s ease-in-out 2; transform-box: fill-box; transform-origin: 50% 50%; }
+  .vc-row { animation: vc-rise .4s var(--vc-e) both; }
+  .vc-vInp .vc-dk { transition: opacity .2s; }
+  .vc-el i:nth-child(2) { animation: vc-el2 1.5s linear infinite; }
+  .vc-el i:nth-child(3) { animation: vc-el3 1.5s linear infinite; }
+  .vc-sw { background: linear-gradient(100deg, var(--vc-b) 35%, var(--vc-swp) 50%, var(--vc-b) 65%) 0 0/300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vc-sweep 1.8s linear infinite; }
+  .vc-k-pending .vc-dk-eye { animation: vc-peek 3.6s ease-in-out infinite; }
+  .vc-parts .vc-x { animation: vc-breathe 2.8s ease-in-out 2; }
+}
+@keyframes vc-bob { 50% { transform: translateY(-.125rem); } }
+@keyframes vc-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+@keyframes vc-tilt { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-7deg); } 88% { transform: rotate(4deg); } }
+@keyframes vc-hop { 0%, 60%, 100% { transform: translateY(0) scaleY(1); } 70% { transform: translateY(.0625rem) scaleY(.94); } 82% { transform: translateY(-.4375rem) scaleY(1.03); } }
+@keyframes vc-sigh { 50% { transform: scaleY(.96) translateY(.0625rem); } }
+@keyframes vc-draw { to { stroke-dashoffset: 0; } }
+@keyframes vc-breathe { 50% { transform: scale(1.05); } }
+@keyframes vc-dip { 50% { transform: scale(1.12); } }
+@keyframes vc-thump { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes vc-peek { 0%, 40%, 100% { transform: translateX(0); } 50%, 70% { transform: translateX(-.1875rem); } 80%, 90% { transform: translateX(.125rem); } }
+@keyframes vc-el2 { 0%, 33% { opacity: 0; } 34%, 100% { opacity: 1; } }
+@keyframes vc-el3 { 0%, 66% { opacity: 0; } 67%, 100% { opacity: 1; } }
+@keyframes vc-sweep { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+@keyframes vc-rise { from { opacity: 0; transform: translateY(.25rem); } }

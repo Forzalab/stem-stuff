@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<style>:root{color-scheme:dark}</style>
+<title>Verdict card v22 — local lab</title>
+<!-- Local lab for the locked verdict card (mock panel-v22.html = geometry truth). Component is behind the
+     default-off ?vc=1 / localStorage stem-verdict-card flag in the app; this page calls the module directly. -->
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: "Schibsted Grotesk"; src: url("../vendor/fonts/schibsted-grotesk-latin-var.woff2") format("woff2"); font-weight: 400 900; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../vendor/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; }
+html { background: #120e0b; }
+body { margin: 0; padding: 0 0 12rem; background: var(--vc-k); color: var(--vc-w); font: 400 .9375rem/1.25rem var(--vc-f); }
+main { max-width: 72rem; margin: 0 auto; padding: 1.25rem .75rem 0; }
+h1 { margin: 0 0 .25rem; font: 700 1.75rem/1.1 var(--vc-n); letter-spacing: -.01em; }
+.lede { margin: 0 0 1.5rem; color: var(--vc-b); font-size: .8125rem; }
+h2 { margin: 1.75rem 0 .125rem; font: 600 .75rem/1 var(--vc-f); letter-spacing: .12em; text-transform: uppercase; color: var(--vc-b); }
+h2 em { font-style: normal; color: var(--vc-w); margin-right: .5rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); gap: 1.25rem .75rem; align-items: start; }
+.grid .vc-slot > small { display: block; margin: 0 .25rem .25rem; font: 600 .75rem/1 var(--vc-f); letter-spacing: .12em; text-transform: uppercase; color: var(--vc-b); }
+.zoom { display: flex; flex-wrap: wrap; gap: 1.25rem .75rem; align-items: flex-start; }
+.zoom .vc-slot > small { display: block; margin: 0 .25rem .25rem; font: 600 .75rem/1 var(--vc-f); letter-spacing: .12em; text-transform: uppercase; color: var(--vc-b); }
+.zoom .w195 { width: 12.1875rem; } .zoom .w160 { width: 10rem; }
+</style>
+<link rel="stylesheet" href="../cluck/verdict_card/verdict_card.css">
+</head>
+<body class="vc-root">
+<main>
+  <h1>Verdict card v22</h1>
+  <p class="lede">Locked spec 2026-12-20 · mock panel-v22.html = truth for geometry · rem-only sizes · default-off flag <code>?vc=1</code> / <code>stem-verdict-card</code></p>
+  <section>
+    <h2><em>S</em>All states</h2>
+    <div class="grid" id="states"></div>
+  </section>
+  <section>
+    <h2><em>Z</em>200% zoom / small cards</h2>
+    <div class="zoom" id="zoom"></div>
+  </section>
+  <section>
+    <h2><em>01</em>Chat stream</h2>
+    <div class="vc-stream vc-stack vc-root" id="stream" aria-label="Verdict card chat stream"></div>
+  </section>
+</main>
+<script type="module">
+import { STATES, createCard, mountStream } from "../cluck/verdict_card/verdict_card.js";
+const states = document.getElementById("states");
+for (const s of Object.values(STATES)) {
+  const slot = document.createElement("div");
+  slot.className = "vc-slot";
+  const label = document.createElement("small"); label.textContent = s.name;
+  slot.append(label, createCard(s));
+  states.append(slot);
+}
+const zoom = document.getElementById("zoom");
+for (const [w, cls] of [["12.1875rem", "w195"], ["10rem", "w160"]]) {
+  for (const id of ["long", "short", "mc", "right"]) {
+    const slot = document.createElement("div");
+    slot.className = "vc-slot " + cls;
+    const label = document.createElement("small"); label.textContent = id + " · " + (w === "10rem" ? "160" : "195");
+    slot.append(label, createCard(STATES[id]));
+    zoom.append(slot);
+  }
+}
+const stream = document.getElementById("stream");
+const ms = mountStream(stream);
+let mi = 0;
+const MSGS = [[74, 48], [92, 63, 41], [55, 86], [68, 44, 79], [88, 52], [47, 71, 93, 58], [83, 49], [61, 90, 45], [76, 54, 67], [43, 87], [95, 62, 48, 72], [57, 81], [69, 46, 91], [84, 53]];
+const msgs = n => { for (let k = 0; k < n; k++) { const m = MSGS[mi++ % MSGS.length]; const d = document.createElement("div"); d.className = "vc-msg"; d.innerHTML = m.map(w => `<i style="width:${w}%"></i>`).join(""); stream.append(d); } };
+msgs(3);
+["short", "unit", "long", "right", "pending"].forEach((id, i) => {
+  const slot = ms.add(STATES[id], { zi: i + 1 });
+  slot.querySelector(".vc-slot > small")?.remove();
+  if (i < 4) msgs(2);
+});
+msgs(3);
+ms.refresh();
+</script>
+</body>
+</html>
