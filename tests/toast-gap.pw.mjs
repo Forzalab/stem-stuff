@@ -51,7 +51,7 @@ const geo = p => p.evaluate(() => {
   const r = s => { const e = t.querySelector(s); return e ? e.getBoundingClientRect().toJSON() : null; };
   const img = t.querySelector(".stoast-duck img");
   return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, card: t.getBoundingClientRect().toJSON(), box: r(".stoast-duck"), words: r(".stoast-b"), title: r(".stoast-t"), x: r(".stoast-x"), src: img ? img.getAttribute("src") : null,
-    titleH: t.querySelector(".stoast-t").getBoundingClientRect().height, row: t.classList.contains("stoast-v7"), one: t.classList.contains("stoast-1l"), text: t.querySelector(".stoast-t").textContent };
+    titleH: t.querySelector(".stoast-t").getBoundingClientRect().height, row: t.classList.contains("stoast-v7"), text: t.querySelector(".stoast-t").textContent };
 });
 const shown = p => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length && t.dataset.done === "1"; }, null, { timeout: 9000 });
 /* one beat: show it through the one toast API (the same call the engine makes), wait for it to land, check the geometry */
@@ -68,10 +68,11 @@ async function beat(p, o, w, mood, opts = {}) {
   if (w < 600) assert.ok(g.titleH <= ONE_LINE, `${w} ${mood}: title is one line at 390, got ${g.titleH}px`);
   return g;
 }
-/* TOAST-DYN rule (approved design change, replaces the fixed 80 box / gap 32): box square, 44 + gap 12 for 1 line, 64 + gap 16 for 2-3 lines */
+/* ONE SLOT (Tony, Dec 21 2026, replaces TOAST-DYN's 44 / 64 boxes): every row toast has the same square 80 box, 12 from the card's left, words 12 after it */
 function geom(g, tag) {
-  const one = g.one, want = (one ? 44 : 64) * g.z, gap = (one ? 12 : 16) * g.z;   // ZOOM-C (Tony Nov 28): the row toast's box and gap are rem
-  assert.ok(Math.abs(g.box.width - g.box.height) < 0.5 && Math.abs(g.box.width - want) < 0.5, `${tag}: duck box ${want.toFixed(1)} square (${one ? "1 line" : "multi"}), got ${g.box.width}x${g.box.height}`);
+  const want = 80 * g.z, gap = 12 * g.z;   // ZOOM-C (Tony Nov 28): the row toast's box and gap are rem
+  assert.ok(Math.abs(g.box.width - g.box.height) < 0.5 && Math.abs(g.box.width - want) < 0.5, `${tag}: duck box ${want.toFixed(1)} square, got ${g.box.width}x${g.box.height}`);
+  assert.ok(Math.abs(g.box.left - g.card.left - 12 * g.z) <= 1, `${tag}: duck box 12 from the card's left, got ${g.box.left - g.card.left}`);
   assert.ok(Math.abs(g.words.left - (g.box.right + gap)) <= 1, `${tag}: words start at box right + ${gap} (box ${g.box.right}, words ${g.words.left})`);
   assert.ok(g.x.width >= 44 * g.z - .5 && g.x.height >= 44 * g.z - .5, `${tag}: close hit area >= 44`);
 }
@@ -86,7 +87,7 @@ for (const w of [390, 1366]) {
     const g = await geo(p);
     assert.ok(g && g.row && g.src.endsWith("duck8-start.webp"), "start row");
     assert.equal(g.text, "Ready when you are", "start line");
-    geom(g, "start"); assert.ok(g.one, "start is 1 line");
+    geom(g, "start");
     if (w < 600) assert.ok(g.titleH <= ONE_LINE, "start title one line at 390");
     await SH(p, `toast-start-${w}.png`);
     assert.deepEqual(errs, [], "no page errors");
@@ -103,7 +104,7 @@ for (const w of [390, 1366]) {
     const g = await geo(p);
     assert.ok(g.src.endsWith("duck8-landmark.webp"), "landmark duck");
     assert.equal(g.text, "1 question done.", "title");
-    geom(g, "landmark"); assert.ok(!g.one, "title + subtitle = multi");
+    geom(g, "landmark");
     if (w < 600) assert.ok(g.titleH <= ONE_LINE, "landmark title one line");
     await SH(p, `toast-landmark-${w}.png`);
     await ctx.close();
@@ -144,7 +145,7 @@ await step("360x640: the landmark row toast (grown: title + subtitle) docks clea
   const g = await geo(p);
   assert.ok(g && g.row && g.src.endsWith("duck8-landmark.webp"), "360: landmark row toast is on");
   assert.equal(g.text, "1 question done.", "360: landmark title");
-  geom(g, "360 landmark"); assert.ok(!g.one, "360: landmark is the grown multi-line toast (the tallest the fixture reaches)");
+  geom(g, "360 landmark");
   assert.ok(g.words.right <= g.card.right - 40 + 1, "360: no word under the close");
   assert.ok(g.titleH <= ONE_LINE, `360: title is one line, got ${g.titleH}px`);
   const ov = await p.evaluate(() => {

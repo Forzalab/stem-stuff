@@ -47,7 +47,7 @@ def at(x, y, art, more=""):
 
 
 def confetti():
-    bits = ((22, 16, ORANGE, 30), (41, 7, BLUE, -20), (28, 33, CREAM, 60), (96, 12, ORANGE, -35), (110, 30, BLUE, 40), (70, 6, CREAM, 12))
+    bits = ((22, 16, ORANGE, 30), (41, 7, BLUE, -20), (28, 33, CREAM, 60), (96, 12, ORANGE, -35), (113, 18, BLUE, 40), (70, 6, CREAM, 12))
     return "".join(f'<rect x="{x - 6}" y="{y - 3}" width="12" height="7" rx="2.5" fill="{c}" transform="rotate({a} {x} {y})"/>' for x, y, c, a in bits)
 
 
@@ -56,25 +56,27 @@ BULB = (f'<circle r="20" fill="{ORANGE}"/><path d="M-9 13H9V24H-9Z" fill="{ORANG
 WAVE = (f'<path d="M2 88Q12 78 22 86T42 86T62 86T82 86T102 86T118 84V98Q118 110 106 110H14Q2 110 2 98Z" fill="{BLUE}"/>'
         f'<path d="M14 98Q24 91 34 98T54 98T74 98" {LINE} stroke="{FOAM}" stroke-width="4.5"/><path d="M8 60Q2 69 8 73Q14 69 8 60Z" fill="{BLUE}"/>')
 BLOCK = f'<path d="M4 114V90Q4 85 9 87L78 114Z" fill="{TAN}"/><path d="M4 92Q4 84 11 87L82 114H66L4 92Z" fill="{ORANGE}"/>'
-MOODS = {   # each in a 120 x 120 box
-    "start": at(12, 3, duck(GREEN), " rotate(12 46 76)") + BLOCK,
-    "landmark": confetti() + at(5, 14, duck(GREEN, happy=True, cheer=True, tilt=-6)),
-    "twist": at(16, 9, duck(GREEN, tilt=-14, look=-2)) + at(23, 31, BULB),
-    "late": at(12, 2, duck(GREEN)) + WAVE,
-    "legend": at(8, 6, duck(GOLD, happy=True)) + star(20, 30, 13, GOLD["collar"]) + star(39, 13, 6.5, GOLD["body"]),
+BOX = 112   # one box for all: the duck has the same size and the same place in each, so the toasts line up; only the props differ
+SPOT = (1, 4)
+MOODS = {
+    "start": at(*SPOT, duck(GREEN), " rotate(9 54 58)") + at(-2, -3, BLOCK),
+    "landmark": at(-7, -1, confetti()) + at(*SPOT, duck(GREEN, happy=True, cheer=True, tilt=-6)),
+    "twist": at(*SPOT, duck(GREEN, tilt=-8, look=-2)) + at(17, 20, BULB, " scale(.82)"),
+    "late": at(*SPOT, duck(GREEN)) + at(-1, 7, WAVE, " scale(.95)"),
+    "legend": at(*SPOT, duck(GOLD, happy=True)) + star(14, 27, 12, GOLD["collar"]) + star(31, 10, 6, GOLD["body"]),
 }
 
 
-def svg(mood, pad=0):
-    return (f'<svg width="32" height="32" viewBox="{-pad} {-pad} {120 + 2 * pad} {120 + 2 * pad}" fill="none" xmlns="http://www.w3.org/2000/svg">'
+def svg(mood):
+    return (f'<svg width="32" height="32" viewBox="0 0 {BOX} {BOX}" fill="none" xmlns="http://www.w3.org/2000/svg">'
             f'{MOODS[mood]}</svg>\n')
 
 
 if __name__ == "__main__":
     import cairosvg
     from PIL import Image
-    for m in MOODS:   # pad 5: the art fills ~92% of the box; the one-line toast scales the img 1.3 (toast.css .stoast-1l)
-        big = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg(m, 5).encode(), output_width=1024, output_height=1024))).convert("RGBA")
+    for m in MOODS:
+        big = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg(m).encode(), output_width=1024, output_height=1024))).convert("RGBA")
         big.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, f"duck8-{m}.webp"), "WEBP", quality=92, method=6, exact=False)
     with open(os.path.join(OUT, "duck_color.svg"), "w", encoding="utf-8") as f:   # the slot reel is near-white: a deeper beak, no pale stars, a bigger duck
         f.write(f'<svg width="32" height="32" viewBox="-1 4 108 108" fill="none" xmlns="http://www.w3.org/2000/svg">{duck({**GOLD, "beak": "#f08c10"}, happy=True)}</svg>\n')

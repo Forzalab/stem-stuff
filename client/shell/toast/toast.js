@@ -205,7 +205,7 @@
     var put = function (v) { render(t, o, v); };   // the same renderer as next(): a stale tween never flattens the bold head
     i.style.transition = 'none'; setP(o.from || 0); void i.offsetWidth; i.style.transition = '';
     el.dataset.done = '0';
-    var fin = function () { put(n[1]); fit(); setP(o.to || 0); el.dataset.done = '1'; };
+    var fin = function () { put(n[1]); setP(o.to || 0); el.dataset.done = '1'; };
     if (reduced()) { fin(); return; }
     put(n[0]);
     cancelAnimationFrame(raf);
@@ -237,7 +237,6 @@
     xPut(o);
     actionPut(o);
     render(el.querySelector('.stoast-t'), o, v);
-    fit();
     if (!place()) { cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
     q.shift();
     el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(v);
@@ -295,13 +294,6 @@
     i.style.transition = reduced() ? 'none' : '';
     setP(v);
     el.dataset.done = '1';
-  }
-  /* TOAST-DYN: one line of words (title + sub together <= 28 px tall) = the small duck row; else the roomy one. Measured once per show / landing, no loop. */
-  function fit() {
-    if (!el || !el.classList.contains('stoast-v7')) { if (el) el.classList.remove('stoast-1l'); return; }
-    var t = el.querySelector('.stoast-t'), s = el.querySelector('.stoast-s');
-    var z = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;   // ZOOM-C: the line heights are rem, so the one-line height scales
-    el.classList.toggle('stoast-1l', t.offsetHeight + (s.hidden ? 0 : s.offsetHeight) <= Math.ceil(28 * z));
   }
   /* the short toast's parts (W133): no bar, and at most one action button under the words */
   function actionPut(o) {
