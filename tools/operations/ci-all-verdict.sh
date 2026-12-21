@@ -10,7 +10,8 @@
 # live-ok (VISUAL-PR GATE, tools/operations/ci-live-ok.sh) must be success on a pull_request; skipped elsewhere.
 # webkit (WEBKIT-CI, blocking since Tony Nov 28) must be success on a pull_request; skipped elsewhere.
 # blast-scour (BLAST-SCOUR gate) must be success or skipped; BLAST_SCOUR unset is ignored.
-# Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
+# figure-relative (relative-size CI gate, rows TQ-453EB3/TQ-4DC3F3) must be success (runs on every pipe/event).
+# Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, FIGURE_RELATIVE, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
 set -uo pipefail
 
 if [ "${INPUT_PIPE:-}" = fast ] || [ "${PIPE:-}" = fast ]; then
@@ -60,5 +61,11 @@ case "${BLAST_SCOUR-success}" in
   *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)" ;;
 esac
 
-if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit all accounted for)"; fi
+# FIGURE-RELATIVE gate (tests/figure-relative.probe.mjs): success on every pipe/event; no skipped path.
+case "${FIGURE_RELATIVE:-}" in
+  success) ;;
+  *) fail "figure-relative: ${FIGURE_RELATIVE:-missing} (0 px / 0 bare pixel constants in figure sources + 200% root-font label growth >= 1.9; run node tests/figure-relative.probe.mjs)" ;;
+esac
+
+if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit, figure-relative all accounted for)"; fi
 exit "$bad"

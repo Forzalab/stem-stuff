@@ -1,0 +1,19 @@
+{
+  "_note": "Minimal nonvisual fixture for the figure-relative CI gate (rows TQ-453EB3 / TQ-4DC3F3). Programs are OpenUI Lang; each is rendered by the real views renderer through a local serve.py build.",
+  "viewports": [[1280, 900], [390, 844]],
+  "labelMinGrowth": 1.9,
+  "figures": [
+    {
+      "name": "Geometry",
+      "program": "root = View([g])\ng = Geometry(\"A 0,0; B 4,0; C 4,3\", [\"seg(A,B)\", \"seg(B,C)\", \"seg(A,C)\", \"right(B,A,C)\", \"angle(B,A,C,θ)\", \"dim(A,C,d + x)\"], \"The slope and the height.\")"
+    },
+    {
+      "name": "Graph",
+      "program": "root = View([g])\ng = Graph(\"W 40 60, F 160 30, U 160 90, S 280 60\", \"W>F, W>U, W>S\", \"\", \"\", \"W:cur F:done\")"
+    },
+    {
+      "name": "Doodle",
+      "program": "root = View([d])\nd = Doodle(\"duck\", \"A small duck.\")"
+    }
+  ]
+}

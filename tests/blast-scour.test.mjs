@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import { createServer } from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer } from "../tools/operations/blast-scour.mjs";
@@ -280,6 +282,44 @@ test("default transport: timeoutMs aborts a hanging response promptly (no 300 s 
   } finally {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("full findings log: --check prints a long finding in full between BEGIN/END markers", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-log-"));
+  const long = {
+    id: "0123456789abcdef0123456789abcdef01234567",
+    file: "tests/" + "long-file-name-".repeat(8) + ".pw.mjs",
+    anchor: "--token-" + "anchor-".repeat(12),
+    kind: "layout-math",
+    cause: "cause " + "C".repeat(160),
+    source: "llm",
+    cause_files: ["client/app.css"],
+    cause_hash: "",
+    scoured_sha: "a".repeat(40),
+    status: "open",
+    reason: "reason " + "R".repeat(180),
+    by: "",
+    ts: "",
+    hits: [{ line: 42, snippet: "const x = '" + "S".repeat(240) + "';", why: "why " + "W".repeat(140) }],
+  };
+  try {
+    fs.mkdirSync(path.join(repo, ".blast"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".blast", "pr-1.jsonl"), JSON.stringify({ meta: "blast-scour", scoured_sha: "a".repeat(40), base_sha: "b".repeat(40), ts: "2026-12-21T00:00:00Z", model: "m", pr: "1" }) + "\n" + JSON.stringify(long) + "\n");
+    const r = spawnSync(process.execPath, [path.join(HERE, "../tools/operations/blast-scour.mjs"), "--repo", repo, "--pr", "1", "--check"], { encoding: "utf8" });
+    assert.equal(r.status, 1, "an open item still blocks --check");
+    const begin = "----- BEGIN BLAST-SCOUR FINDINGS (full JSONL) -----";
+    const end = "----- END BLAST-SCOUR FINDINGS (full JSONL) -----";
+    const start = r.stdout.indexOf(begin), stop = r.stdout.indexOf(end);
+    assert.ok(start >= 0 && stop > start, r.stdout);
+    const rows = r.stdout.slice(start + begin.length, stop).trim().split("\n");
+    assert.deepEqual(rows.map((l) => JSON.parse(l)), [long], "the full JSONL row is printed verbatim between the markers");
+    for (const text of [long.file, long.anchor, long.cause, long.reason, long.hits[0].snippet, long.hits[0].why]) {
+      assert.equal(r.stdout.includes(text), true, `full field present: ${text.slice(0, 40)}`);
+    }
+    assert.ok(long.cause.length > 44 && long.reason.length > 50 && long.hits[0].snippet.length > 200, "test fields exceed the table caps");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
   }
 });
 
