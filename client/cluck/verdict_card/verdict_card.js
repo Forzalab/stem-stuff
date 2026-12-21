@@ -15,7 +15,7 @@ const I = {
   min2: `<svg viewBox="0 0 24 24" ${P} stroke-width="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>`,
 };
 const STEPS = [['W = −∫ P dV', ''], ['= −nRT ln(V₂/V₁)', ''], ['= −(1.00)(8.314)(300) ln 2', ''], ['<b>= +1729 J</b>', 'x'], ['ΔU = 0, so Q = −W', ''], ['<span>Q = −1.73 kJ</span>', 'y']];
-const BAD = 3, HIT = 5, RH = 32;
+const BAD = 3, HIT = 5, RH = 32; // RH must equal .vc-row height (2rem = 32px at 16px root) in verdict_card.css; the note crop uses RH/16 rem
 export const STATES = {
   long: { id: 'long', name: 'Long answer · wrong', k: 'wrong', h: '−1.73', unit: 'kJ', used: 1, max: 3, one: 'Check your <b>step 4</b>', long: 1, eye: 'look' },
   short: { id: 'short', name: 'Short answer · wrong', k: 'wrong', h: '<span class="vc-bad" role="img" aria-label="plus"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></span>12.6', unit: 'kJ', used: 2, max: 3, one: 'Check your <b>sign</b>', eye: 'x' },
@@ -109,7 +109,7 @@ function ensureGlobal() {
 }
 const hole = card => {
   const o = card.querySelector('.vc-ov').getBoundingClientRect(), r = card.querySelector('.vc-note').getBoundingClientRect();
-  return `inset(${r.top - o.top}px ${o.right - r.right}px ${Math.max(0, o.bottom - r.bottom)}px ${r.left - o.left}px round ${12 * U()}px)`;
+  return `inset(${r.top - o.top}px ${o.right - r.right}px ${Math.max(0, o.bottom - r.bottom)}px ${r.left - o.left}px round ${parseFloat(getComputedStyle(card.querySelector('.vc-ov')).borderTopLeftRadius) || 12 * U()}px)`; // radius read from CSS (.vc-ov .75rem); 12*U() is only the fallback
 };
 const off = card => {
   const R = card.querySelector('.vc-ov .vc-rows');
@@ -154,7 +154,7 @@ export function mountStream(scroller, opts = {}) {
         n.style.opacity = Math.max(0, Math.min(1, (max - sh) / (32 * u))).toFixed(3);
       } else if (n) n.style.opacity = '';
       H[i] -= sh;
-      c.style.clipPath = sh > .5 ? `inset(0 0 ${sh}px 0 round ${16 * u}px)` : '';
+      c.style.clipPath = sh > .5 ? `inset(0 0 ${sh}px 0 round ${parseFloat(getComputedStyle(c).borderTopLeftRadius) || 16 * u}px)` : ''; // radius read from CSS (.vc-card 1rem)
       c.style.transform = '';
     });
     const f = stuck[stuck.length - 1], RM = matchMedia('(prefers-reduced-motion: reduce)').matches, next = f + 1;
@@ -190,7 +190,7 @@ export function mountStream(scroller, opts = {}) {
     if (!wraps.length) { ST = null; return; }
     const sr = scroller.getBoundingClientRect();
     const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
-    const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U();
+    const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U(); // fallback only; the real value is .vc-slot top (.5rem) in verdict_card.css
     ST = { stream: scroller, wraps, base, top };
     update();
   }

@@ -3,10 +3,10 @@
    Every length is rem (no pixel literals); colours are the locked CLUCK role tokens below, no #000/#fff.
    Scoped under .vc-root / .vc-* so it never touches verdict-v7.css or the answer strip. */
 /* registered mask lengths for the expand/collapse hand-off (mock v22 @property, rem) */
-@property --m0 { syntax: '<length>'; inherits: false; initial-value: -25rem; }
-@property --m1 { syntax: '<length>'; inherits: false; initial-value: -24.9375rem; }
-@property --m2 { syntax: '<length>'; inherits: false; initial-value: 124.9375rem; }
-@property --m3 { syntax: '<length>'; inherits: false; initial-value: 125rem; }
+@property --vc-m0 { syntax: '<length>'; inherits: false; initial-value: -25rem; }
+@property --vc-m1 { syntax: '<length>'; inherits: false; initial-value: -24.9375rem; }
+@property --vc-m2 { syntax: '<length>'; inherits: false; initial-value: 124.9375rem; }
+@property --vc-m3 { syntax: '<length>'; inherits: false; initial-value: 125rem; }
 
 .vc-root {
   --vc-k: #120e0b; --vc-a: #1e1813; --vc-w: #f3ece3; --vc-b: #9f9386;
@@ -105,9 +105,9 @@
 .vc-ov .vc-hero { color: var(--vc-ink); }
 .vc-ov .vc-hero .vc-u { color: var(--vc-pone); }
 .vc-ov .vc-top { min-height: 4.5rem; }
-.vc-ov .vc-rows { padding: 0; margin: .75rem 0 0 -.25rem; --m0: -25rem; --m1: -24.9375rem; --m2: 124.9375rem; --m3: 125rem; -webkit-mask-image: linear-gradient(transparent var(--m0), #000 var(--m1), #000 var(--m2), transparent var(--m3)); mask-image: linear-gradient(transparent var(--m0), #000 var(--m1), #000 var(--m2), transparent var(--m3)); }
+.vc-ov .vc-rows { padding: 0; margin: .75rem 0 0 -.25rem; --vc-m0: -25rem; --vc-m1: -24.9375rem; --vc-m2: 124.9375rem; --vc-m3: 125rem; -webkit-mask-image: linear-gradient(transparent var(--vc-m0), #000 var(--vc-m1), #000 var(--vc-m2), transparent var(--vc-m3)); mask-image: linear-gradient(transparent var(--vc-m0), #000 var(--vc-m1), #000 var(--vc-m2), transparent var(--vc-m3)); }
 .vc-ov .vc-trk { top: 0; }
-.vc-ov.vc-shut .vc-rows { --m0: var(--w0); --m1: calc(var(--w0) + 1.43rem); --m2: calc(var(--w0) + 4.55rem); --m3: calc(var(--w0) + 6.5rem); }
+.vc-ov.vc-shut .vc-rows { --vc-m0: var(--w0); --vc-m1: calc(var(--w0) + 1.43rem); --vc-m2: calc(var(--w0) + 4.55rem); --vc-m3: calc(var(--w0) + 6.5rem); }
 .vc-ov .vc-cl { transition: opacity .2s; }
 .vc-ov.vc-shut .vc-cl { opacity: 0; }
 .vc-ov .vc-row, .vc-ov .vc-trk .bx { animation: none; }
@@ -160,7 +160,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .vc-ovw { transition: opacity .18s ease-out; }
   .vc-ov { transition: clip-path .42s var(--vc-e); }
-  .vc-ov .vc-rows.vc-go { transition: transform .42s var(--vc-e), --m0 .42s var(--vc-e), --m1 .42s var(--vc-e), --m2 .42s var(--vc-e), --m3 .42s var(--vc-e); }
+  .vc-ov .vc-rows.vc-go { transition: transform .42s var(--vc-e), --vc-m0 .42s var(--vc-e), --vc-m1 .42s var(--vc-e), --vc-m2 .42s var(--vc-e), --vc-m3 .42s var(--vc-e); }
   .vc-dk .f { transition: fill .25s; }
   .vc-dk .s { transition: stroke .25s; }
   .vc-dk-all { animation: vc-bob 3.2s ease-in-out infinite; }
