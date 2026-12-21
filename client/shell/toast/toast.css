@@ -92,7 +92,7 @@ html.ui-v7 .stoast.stoast-v7.stoast-c-legend, html.ui-v7 .stoast.stoast-v7.stoas
 html.ui-v7 .stoast-c-legend .stoast-duck { grid-area: 1 / 2; }
 html.ui-v7 .stoast.stoast-v7.stoast-c-legend .stoast-duck img { transform: none; }
 html.ui-v7 .stoast-c-legend .stoast-b { grid-area: 1 / 1; }
-html.ui-v7 .stoast-c-legend .stoast-t { font: 400 .9375rem/1.25rem var(--font, system-ui, sans-serif); color: #a99c8e; white-space: normal; }
+html.ui-v7 .stoast-c-legend .stoast-t { font: 400 .9375rem/1.25rem var(--font, system-ui, sans-serif); color: #a99c8e; white-space: normal; text-wrap: balance; }
 html.ui-v7 .stoast-c-legend .stoast-s { margin-top: .25rem; font: 700 2.5rem/2.75rem "Schibsted Grotesk", system-ui, sans-serif; letter-spacing: -.01em; color: #f3ece3; }
 html.ui-v7 .stoast-c-legend .stoast-u { font: 400 1.25rem/1 var(--font, system-ui, sans-serif); letter-spacing: 0; color: #a99c8e; }
 html.ui-v7 .stoast-c-legend .stoast-x { color: #a99c8e; }

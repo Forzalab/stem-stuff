@@ -76,5 +76,5 @@ if __name__ == "__main__":
     for m in MOODS:   # pad 5: the art fills ~92% of the box; the one-line toast scales the img 1.3 (toast.css .stoast-1l)
         big = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg(m, 5).encode(), output_width=1024, output_height=1024))).convert("RGBA")
         big.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, f"duck8-{m}.webp"), "WEBP", quality=92, method=6, exact=False)
-    with open(os.path.join(OUT, "duck_color.svg"), "w", encoding="utf-8") as f:
-        f.write(svg("legend"))
+    with open(os.path.join(OUT, "duck_color.svg"), "w", encoding="utf-8") as f:   # the slot reel is near-white: a deeper beak, no pale stars, a bigger duck
+        f.write(f'<svg width="32" height="32" viewBox="-1 4 108 108" fill="none" xmlns="http://www.w3.org/2000/svg">{duck({**GOLD, "beak": "#f08c10"}, happy=True)}</svg>\n')
