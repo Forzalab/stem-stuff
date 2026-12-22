@@ -59,7 +59,7 @@ async function open(w, flag, hash = "") {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(`${BASE}/?ui=${flag}${hash}`);
+  await page.goto(`${BASE}/?ui=${flag}&vc=0${hash}`);   // vc=0: this spec measures the question strip's verdict, not the Cluck verdict card (on by default since #923), so the card stays off and settled() never waits on its animations
   await page.evaluate(() => document.fonts && document.fonts.ready);
   return page;
 }
