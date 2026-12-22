@@ -476,7 +476,6 @@ function wishHTML(t, ended) {
    types out at 120 chars/s (TQ-6033A8, any refresh rate) word by word, a $..$ always whole, the caret riding the end. A tap on the box skips to the end; reduced motion =
    no typing (the wait stays). */
 const WISH_DOTS = 900, WISH_CPS = 120;
-window.__wishCps = WISH_CPS;   // tests (easy.smoke): the typing budget follows this speed, not a copied number
 const WCARET = '<span class="wcaret" aria-hidden="true"></span>';
 /* the caret follows the words (Tony, Nov 4): it sits inline at the end of the last line that has text, never on a line of its own; no text yet = no caret */
 function wishBody(el, html, caret) {

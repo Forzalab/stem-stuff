@@ -513,8 +513,9 @@ try {
       await page.waitForFunction(k => document.querySelectorAll("#cluck .wreply").length === k && !document.querySelector("#cluck.wbusy"), n, { timeout: 9000 });
       if (n === 1) {
         await page.waitForFunction(() => /Egg-cellent/.test(window.__rv.at(-1) || "") && !document.querySelector("#cluck .wreply:last-of-type .wcaret"), null, { timeout: 9000 });   // W141: wait for the end state (whole reply drawn, caret gone), not for a number of frames
-        const [rv, rt, rf, cps] = await page.evaluate(() => [window.__rv, window.__rt, window.__rf, window.__wishCps]), words = t => t.split(" ").filter(Boolean).length;
-        assert.ok(cps > 0, "cluck.js exposes its typing speed (window.__wishCps)");
+        const [rv, rt, rf] = await page.evaluate(() => [window.__rv, window.__rt, window.__rf]), words = t => t.split(" ").filter(Boolean).length;
+        const cps = +(readFileSync(new URL("../client/cluck/cluck.js", import.meta.url), "utf8").match(/\bWISH_CPS = (\d+)/) || [])[1];   // the app's own typing speed, read from its source (no new window global: window-surface)
+        assert.ok(cps > 0, "cluck.js still declares WISH_CPS = <number>");
         // the reveal runs on elapsed time (wishType: WISH_CPS chars/s, 120 since A2 / TQ-6033A8; read from the app so the budget follows it): after a late frame (CPU load, 3 CI lanes) it shows what it owes, ~5 chars a word,
         // in that frame or the next one: the budget counts the time since the state before the last
         // W141: not "~5 chars a word": this reply's words are short (3.8 on average) and the first 23 chars are 6 words, so the 5-char guess owed 5 and
