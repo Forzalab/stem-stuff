@@ -250,6 +250,9 @@ html.ui-v7 #qlist .qmeasure { pointer-events: none; }
 /* scroll content: modes row (front bank), list padding, wide 3 columns */
 html.ui-v7 #qlist.qlist .qmodes { padding: 0 .75rem .5rem; }
 html.ui-v7 #qlist.qlist > ol { padding: .25rem .75rem 1rem; box-sizing: border-box; gap: 2px; }
+/* room: flat ui-v7 rows get var(--s2) = 8px for the eye (tree keeps 2px); code field to Paste is 8px */
+html.ui-v7 #qlist.qlist > ol:not(.qtree) { gap: var(--s2); }
+html.ui-v7 #entry .code-box { gap: var(--s2); }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist > ol { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1rem; }
 
 /* rows: number/letter col --qn-w, title, marks; 48px min, baseline aligned, no borders */

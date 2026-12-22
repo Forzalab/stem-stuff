@@ -1102,6 +1102,40 @@ try {
     } finally { await ctx.close(); }
   });
 
+  await step("room: ui-v7 flat rows and code field to Paste are 8px at 390/820/1280; 142@1280 still fits; tree keeps 2px", async () => {
+    const room = page => page.evaluate(() => {
+      const ql = document.querySelector("#qlist"), ol = ql.querySelector("ol"), cs = e => getComputedStyle(e);
+      const links = [...ol.querySelectorAll("a")].filter(a => !a.closest("li[hidden], ul[hidden]") && a.getBoundingClientRect().height > 0);
+      const lines = [];
+      for (const a of links) { const r = a.getBoundingClientRect(); let l = lines.find(x => Math.abs(x.t - r.top) < 0.8); if (!l) { l = { t: r.top, b: r.bottom }; lines.push(l); } else l.b = Math.max(l.b, r.bottom); }
+      lines.sort((a, b) => a.t - b.t);
+      const pr = ql.getBoundingClientRect(), code = document.querySelector("#code").getBoundingClientRect(), paste = document.querySelector("#codePaste").getBoundingClientRect();
+      return { rowGap: lines.length > 1 ? +(lines[1].t - lines[0].b).toFixed(2) : null, olGap: cs(ol).rowGap, rowH: +(lines[0].b - lines[0].t).toFixed(2),
+        codePasteGap: +(paste.left - code.right).toFixed(2), boxGap: cs(document.querySelector("#entry .code-box")).columnGap,
+        vis: links.filter(a => { const r = a.getBoundingClientRect(); return r.bottom > pr.top && r.top < Math.min(innerHeight, pr.bottom); }).length };
+    });
+    for (const [w, h, phone] of [[390, 844, true], [820, 800, false], [1280, 800, false]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(BASE + "/?ui=v7#BANK_C4142");
+        await anyOpened(page, /^CALC1_H/);
+        await page.evaluate(() => (document.fonts && document.fonts.ready) || true); await raf(page);
+        await openList(page);
+        const r = await room(page);
+        assert.ok(r.rowGap >= 7.5 && r.rowGap <= 8.5, `${w}: flat row gap ${r.rowGap} != 8px (computed ${r.olGap})`);
+        assert.ok(r.codePasteGap >= 7.5 && r.codePasteGap <= 8.5, `${w}: code field to Paste gap ${r.codePasteGap} != 8px (box gap ${r.boxGap})`);
+        assert.ok(r.rowH >= 47.5, `${w}: row height ${r.rowH} < 48px`);
+        if (w === 390) assert.ok(r.vis >= 8, `390: visible rows ${r.vis} < 8 (gap lost more than 1 row)`);
+        if (w === 1280) {
+          const s = await inspect(page);
+          assert.equal(s.nVisLi, 30, "142@1280: group rows changed");
+          assert.ok(s.qlScroll[0] <= s.qlScroll[1] + 1, `142@1280: list scrolls after row gap (${s.qlScroll})`);
+        }
+      } finally { await ctx.close(); }
+    }
+  });
+
   await step("1280x800 twin tree: letters weight 500, chevron right end after marks (qrow anchor then chev; qkn label then chev), a/b on root number/title line", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-q-BANK_C4T", JSON.stringify({ v: 1, salt: "s", pos: 2, seen: { CALC1_T01A: { n: 1, f: 1 }, CALC1_T01B: { n: 1, f: 2 } }, hist: [], at: -1 })); } catch { /* blocked */ } });
@@ -1114,6 +1148,7 @@ try {
       await openList(page);
       const s = await inspect(page);
       assertNoSearch(s, "twins");
+      assert.equal(s.olRowGap, "2px", "tree row gap must stay 2px (room fix is flat list only)");
       assert.equal(await page.evaluate(() => !!document.querySelector("#qlist ol.qtree")), true, "twin bank did not render ol.qtree");
       const root = rowOf(s, "CALC1_T01"), a = rowOf(s, "CALC1_T01A"), b = rowOf(s, "CALC1_T01B");
       assert.ok(root && a && b, "tree rows missing: " + JSON.stringify(s.rows.map(r => r.href)));
@@ -1195,10 +1230,12 @@ try {
         search: !!document.querySelector("#qSearch") || !!document.querySelector(".qsearch"), groups: !!document.querySelector("#qGroups"),
         qnw: document.querySelector("#qlist ol").style.getPropertyValue("--qn-w"),
         entryParent: document.querySelector("#entry").parentElement.id, nLi: document.querySelectorAll("#qlist ol > li").length,
+        rowGap: getComputedStyle(document.querySelector("#qlist ol")).rowGap, codeGap: getComputedStyle(document.querySelector("#entry .code-box")).columnGap,
         curBg: getComputedStyle(document.querySelector("#qlist a[aria-current]")).backgroundColor }));
       assert.equal(f.ui, false, "ui-v7 is on without ?ui=v7");
       assert.equal(f.qlhead, false, "flag off built .qlhead"); assert.equal(f.search, false, "flag off built a search field"); assert.equal(f.groups, false, "flag off built #qGroups");
       assert.equal(f.qnw, "", "flag off set --qn-w"); assert.equal(f.entryParent, "dock", "flag off moved #entry"); assert.equal(f.nLi, 40, "flag off row count");
+      assert.equal(f.rowGap, "2px", "flag off row gap changed"); assert.equal(f.codeGap, "normal", "flag off code-box gap changed");
       assert.notEqual(f.curBg, FILL, "flag off got the v7 current fill");
     } finally { await ctx.close(); }
   });
