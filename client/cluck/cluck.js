@@ -1142,7 +1142,7 @@ function clPinStart(q) {
     bd.scrollTop = S; s.expect = bd.scrollTop;
     return Promise.resolve();
   }
-  const go = ++s.glideId, dur = Math.min(460, Math.max(220, Math.abs(S - S0) * 0.55));
+  const go = ++s.glideId, dur = Math.min(320, Math.max(180, Math.abs(S - S0) * 0.45));   // <=320 ms: ends before the 420 ms send morph settles, so the clone lands on the final pill
   s.gliding = true;
   return new Promise(res => {
     s.resolve = res;
