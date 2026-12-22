@@ -372,6 +372,7 @@ test("AC3.14 parseFailedSpecs: exactly the failed unit names from a timestamped 
 
 // --- CI-LOOSEN 21 (AC9.1-9.5): the box flake-hunt job is never a required job ----------------
 // SOURCE of every box fact below: .github/workflows/box.yml `flake-hunt:` (CI-ARCH PR 3 moved it out of tests.yml);
+// its job goes red when its tests fail (no job-level continue-on-error), and stays non-gating because it is not in `all.needs`;
 // `/all:` (the one required check) stays in tests.yml.
 // Text-only parse, like tests/test_ci_all_job.py: no YAML dep, and a job block ends at the next job-level key/comment.
 const TESTS = fileURLToPath(new URL("../.github/workflows/tests.yml", import.meta.url));

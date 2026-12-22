@@ -9,7 +9,7 @@
    usage: node tools/operations/blast-scour.mjs [--pr <N>] [--repo <dir>] [--base <ref>] [--head <ref>] [--dry]
           (no flag)     scour: seed + LLM over the delta since the last scoured sha, merge into .blast/pr-<N>.jsonl, write it,
                         print the table. Exit 1 when the API is down ("scour unavailable: fallback = manual box-seat r1/r2/r3
-                        DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing.
+                        DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing (no chunk cache either).
           --check       read .blast/pr-<N>.jsonl, print the table, exit 1 on any open / ask-user item or a remedied /
                         false-positive item with an empty reason. No network.
           --scope       env FILES (newline list), AUTHOR, HEAD_REF: print `run=true|false` + `reason=...` (the job's skip rule).
@@ -830,7 +830,7 @@ async function main(argv) {
     pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, blastJson: g.blastJson,
     deltaFiles: g.deltaFiles, diff: g.diff, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
     chunkChars: +process.env.SCOUR_CHUNK_CHARS || 30000, maxChunks: +process.env.SCOUR_MAX_CHUNKS || 30,
-    cacheDir: process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"),
+    cacheDir: has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"),
     api: (m) => ladder(m), log: (s) => console.error(s),
   });
   if (!r.ok) {

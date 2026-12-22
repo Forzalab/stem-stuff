@@ -363,7 +363,7 @@ test("chunk cache: same sha+prompt replays verified chunks without calling api; 
   }
 });
 
-test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/old, next run re-scours all chunks", async () => {
+test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/old; next run reads every chunk with no cache, only the failed one with a cache", async () => {
   const HEAD = "a".repeat(40), OLD = "d".repeat(40);
   const diff = "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n" + "diff --git a/client/b.css b/client/b.css\n@@ -1 +1 @@\n-c\n+d\n";
   const files = { "client/x.js": "// head\nconst inner = r - 4;\n" };
@@ -396,10 +396,20 @@ test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/o
   const apiOk = async (m) => { calls.push(chunkOf(m)); return { text: JSON.stringify({ need_files: [], items: calls.length === 1 ? [item] : [] }), rung: "opencode-dsf", secs: 0.1 }; };
   const r2 = await scour({ ...base, existingText: r1.text, api: apiOk });
   assert.equal(r2.ok, true);
-  assert.deepEqual(calls, ["client/a.css", "client/b.css"], "both chunks scoured again");
+  assert.deepEqual(calls, ["client/a.css", "client/b.css"], "no cacheDir: both chunks scoured again");
   assert.equal(r2.items.filter(i => i.source === "llm").length, 1);
   assert.equal(parseJsonl(r2.text).meta.scoured_sha, HEAD, "successful run records head sha");
   assert.equal(r2.itemsChanged, false, "same item already in existingText: no new item");
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-retry-"));
+  try {
+    calls = [];
+    await scour({ ...base, cacheDir, api: apiFail });
+    calls = [];
+    const r3 = await scour({ ...base, cacheDir, api: async (m) => { calls.push(chunkOf(m)); return { text: ANSWER, rung: "opencode-dsf", secs: 0.1 }; } });
+    assert.deepEqual(calls, ["client/b.css"], "a retry on the same head reads only the chunk that failed");
+    assert.equal(r3.ok, true);
+    assert.ok(r3.items.some(i => i.source === "llm" && i.anchor === "inner"), "the replayed chunk keeps its item");
+  } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
 });
 
 test("the script's own --self-test still passes", () => {
