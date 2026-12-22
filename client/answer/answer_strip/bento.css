@@ -276,6 +276,12 @@ html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot {
   transition: opacity .2s ease-out;
 }
 
+/* phone foot room: beside / tile took the key row out from under the answers, and with it the only free place at the page end for a floating toast
+   (toast.js floatAt: never on an answer). Same height as that row (--s5 + the key), always there, so a pick or a verdict never moves the page. */
+@media (max-width: 480px) {
+  html.ui-v7 main:has(#q > .choices.bento.flow:is([data-key="beside"], [data-key="tile"]))::after { content: ""; display: block; height: calc(var(--s5) + 3.75rem); }
+}
+
 /* motion: 0.2s ease-out only, no overshoot/goo/flash; a tap changes no rect (no :active scale on flow tiles);
    tile + key borders 0; tap highlight transparent on tiles and keys. */
 html.ui-v7 .choices.bento.flow .ch > .opt.opt {

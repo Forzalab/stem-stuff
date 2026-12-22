@@ -134,7 +134,10 @@ async function open(code, w, h, { reduced = false } = {}) {
   await page.waitForFunction(() => !!document.querySelector("#q .choices")?.dataset.bento && !!document.querySelector("#q #mcGo") && !document.querySelector("#splash"), null, { timeout: 10000 });
   // the tile key's disabled arrow eases to .45 over .2s when its slot styles land: wait for the resting value, never a mid-transition sample
   await page.waitForFunction(() => { const g = document.querySelector("#q .choices"), k = document.querySelector("#q #mcGo"), a = k?.querySelector(".ib1-go"); if (!g || !k) return false; if (g.dataset.key === "tile") return !!a && Math.abs(parseFloat(getComputedStyle(a).opacity) - .45) < .02 && getComputedStyle(k).backgroundColor === "rgb(13, 20, 42)"; return true; }, null, { timeout: 2000 });
-  await page.waitForTimeout(80);   // layout/placeKey second pass
+  // layout / placeKey second pass: the key and the answers hold the same place for 6 frames in a row
+  await page.waitForFunction(() => new Promise(done => { let last = "", n = 0, left = 90; const f = () => {
+    const now = [document.querySelector("#q .choices"), document.querySelector("#q #mcGo")].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }).join();
+    n = now === last ? n + 1 : 0; last = now; if (n >= 6) done(true); else if (--left <= 0) done(false); else requestAnimationFrame(f); }; f(); }), null, { timeout: 5000 });
   return { ctx, page };
 }
 /* one snapshot of the key/tile geometry + computed styles */
