@@ -1151,6 +1151,8 @@ function clPinStart(q) {
       if (go !== s.glideId) { res(); return; }
       if (!t0) t0 = now;                                                    // rAF timestamp can precede the send task's now: start at the first frame, never negative
       const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
+      const tg = clPinTargets(), last = clPinLast();                      // a mid-glide resize/keyboard change must not clamp scrollTop (phone resize test)
+      if (tg && last) { const lastBottomAtS = last.getBoundingClientRect().bottom - (S - bd.scrollTop); clPinSetSpare(Math.max(0, tg.readingBottom - lastBottomAtS)); }
       bd.scrollTop = S0 + (S - S0) * e;
       if (p >= 1) {
         bd.scrollTop = S;
