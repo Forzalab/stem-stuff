@@ -117,10 +117,12 @@ test("§2.1 retired colour tokens stay gone (PALETTE-v3 §1: one warm family, un
     .filter(([, , l]) => RETIRED.test(l)).map(([f, n, l]) => `${f}:${n} ${l.trim().slice(0, 90)}`);
   assert.deepEqual(hits, [], "use the v5 role (app.css :root)");
 });
-test("§2.2 weights: 400 (--w-body: 400, 450 under ui-v7) and 600 (--w-em), nothing else", () => {
+test("§2.2 weights: 400 (--w-body: 400, 450 under ui-v7) and 600 (--w-em); C4a ui-v7 list uses mock weights 750/650/500", () => {
   const w = v => (v.match(/^(?:font-weight:)?\s*(\d{3})/) || [])[1];
-  const bad = ALL.filter(d => d.sel !== "@font-face" && (d.prop === "font-weight" && !["400", "600", "var(--w-em)", "var(--w-body)", "var(--w-body, 400)", "inherit", "normal"].includes(d.value)) || (d.prop === "font" && w(d.value) && !["400", "600"].includes(w(d.value))));
-  assert.deepEqual(bad.map(fmt), [], "two weights (STYLE.md §2.2)");
+  /* C4a SPEC2 mock (Tony-approved): row number 750, current title 650, twin letter 500; scoped to the v7 question list only */
+  const listMock = d => d.sel.includes("html.ui-v7 #qlist") && d.prop === "font-weight" && ["500", "650", "750"].includes(d.value);
+  const bad = ALL.filter(d => d.sel !== "@font-face" && !listMock(d) && (d.prop === "font-weight" && !["400", "600", "var(--w-em)", "var(--w-body)", "var(--w-body, 400)", "inherit", "normal"].includes(d.value)) || (d.prop === "font" && w(d.value) && !["400", "600"].includes(w(d.value))));
+  assert.deepEqual(bad.map(fmt), [], "two weights site-wide (STYLE.md §2.2), only the C4a v7 list mock has 750/650/500");
 });
 test("§2.2 no italic outside math and Cluck's reply emphasis", () => {
   // @font-face registers a real face, it styles no text; Cluck's *x* is the one UI exception (Tony, Dec 7 V2)

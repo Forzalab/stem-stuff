@@ -10,6 +10,7 @@
 //   §nav-state    nav state: bank, mock, night
 //   §queue        one queue per bank
 //   §list-marks   done marks in the list
+//   §list-ui      ui-v7 list: group tabs, entry move (flag off skips it)
 //   §go           Prev/Next press
 //   §mock         night-before mock
 //   §ios-back     iOS Back
@@ -375,10 +376,11 @@ export function clip(s, n = MAX) {
   const cut = s.slice(0, n - 1), sp = cut.lastIndexOf(" ");
   return (sp > n / 2 ? cut.slice(0, sp) : cut).replace(/[\s,.;:(—-]+$/, "") + "…";
 }
-export function titleOf(p) {
+/* the whole title as plain text, unclipped: a list row shows all of it (phone wraps it, wide ellipsizes in CSS) */
+export function fullTitle(p) {
   if (!p) return "";
   const shown = cardTitle(p.title, p.code);                                                    // titles.mjs: no slug, no author code (X3 Q4) in a title
-  if (shown) return clip(plain(shown));   // a slug title (titles.mjs) falls through to the first paragraph; $math$ reads as plain text
+  if (shown) return plain(shown);   // a slug title (titles.mjs) falls through to the first paragraph; $math$ reads as plain text
   const b = (p.body || []).find(x => x && x.type === "text" && x.md);
   if (!b) return "";
   const para = [];
@@ -387,7 +389,22 @@ export function titleOf(p) {
     if (!line.trim()) { if (para.length) break; continue; }
     para.push(line.trim());
   }
-  return sentences(plain(para.join(" ")));
+  return plain(para.join(" "));
+}
+/* a row's spoken result, from the real try count (a proof has 3 tries, a 2-choice MC 1): "1 wrong, 2 tries left."
+   a multi-part row has per-part tries, so an open one says wrong count + tries left; only done "out" says no tries left. */
+export function triesSay(rec, max, multi = false) {
+  if (rec.done === "correct") return " Correct.";
+  if (rec.done === "out") return " No tries left.";
+  if (multi) return ` ${rec.x} wrong, tries left.`;
+  const left = max - rec.x;
+  return left < 1 ? " No tries left." : ` ${rec.x} wrong, ${left} ${left === 1 ? "try" : "tries"} left.`;
+}
+export function titleOf(p) {
+  if (!p) return "";
+  const shown = cardTitle(p.title, p.code);                                                    // titles.mjs: no slug, no author code (X3 Q4) in a title
+  if (shown) return clip(plain(shown));   // a slug title (titles.mjs) falls through to the first paragraph; $math$ reads as plain text
+  return sentences(fullTitle(p));
 }
 /* too long: end at the last full sentence that fits, else cut at a word */
 function sentences(s, n = MAX) {
@@ -433,6 +450,19 @@ function init() {
   const off = () => bank() || window.stemOffline;                    // the live list: get(c), codes()
   const rd = () => window.stemRedo || null;                          // a Redeem showing's own grading namespace (app.js)
   let codes = [], cur = null;
+  const v7 = root.classList.contains("ui-v7");
+  const entryEl = $("#entry"), entryHome = entryEl ? { parent: entryEl.parentNode, next: entryEl.nextSibling } : null;
+  let qlhead = null, qGroups = null, qmeasure = null;
+  let topN = 0, curIdx = -1, curG = -1, activeG = 0, groupSize = 0, groupKey = "";
+  if (v7) {                                                         // shared DOM contract (ui-v7 only; flag off creates nothing)
+    qlhead = document.createElement("div"); qlhead.className = "qlhead";
+    qlhead.innerHTML = `<div class="qgrps" id="qGroups" role="tablist" aria-label="Question groups" hidden></div>`;
+    panel.insertBefore(qlhead, modes);
+    qGroups = qlhead.querySelector("#qGroups");
+    qmeasure = document.createElement("span"); qmeasure.className = "qmeasure"; qmeasure.setAttribute("aria-hidden", "true");
+    qmeasure.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;left:-9999px;top:0;";
+    panel.appendChild(qmeasure);
+  }
   const fold = new Map(), seenCur = new Set();                     // the tree list: root / kind key -> open (a root starts closed, a kind open)
   function mark(c) {                                                 // this browser's record first, else the bank's server mark
     const s = window.stemOffline, rec = s && s.doneGet ? s.doneGet(c) : null, b = bank();
@@ -560,6 +590,7 @@ function init() {
   /* families met (todo 103 MUST 1, shuffle.mjs familiesMet): the HUD popover's count; a bank without families hands in of 0 = no row */
   const fams = () => { const o = off(), R = window.Rewards; if (R && R.families) R.families(o ? familiesMet(pool().map(c => ({ code: c, ...o.get(c) })), Q().seen) : null); };
   function update(code) {
+    const wasCur = cur;
     cur = code;
     fams();
     const o = off(), cs = all();
@@ -584,8 +615,8 @@ function init() {
     /* one row = its number + one label, the whole title (owner, Oct 6). Twin families (SCHEMA.md "Twins", shuffle.mjs listTree) are a tree:
        the root keeps today's row (its number + title) behind a chevron that opens its SEEN twins (a / b / c, the mark at the right);
        a bank without twins is today's flat list, row for row */
-    const row = (c, n, lead, mk = marks(mark(c)), extra = "") => {
-      const t = titleOf(o.get(c)) || c;
+    const row = (c, n, lead, mk = marks(mark(c), o.get(c)), extra = "") => {
+      const t = fullTitle(o.get(c)) || c;                            // the whole title in the row: phone wraps it, wide ellipsizes it in CSS
       return `<a href="#${esc(c)}" title="${esc(t)}" aria-label="${lead === n ? n : n + lead}. ${esc(t)}.${mk.say}"${mk.gone ? ' class="gone"' : ""}${c === cur ? ' aria-current="true"' : ""}${extra}>` +
         `<span class="qn${lead === n ? "" : " qa"}" aria-hidden="true">${lead}</span><span class="qt" aria-hidden="true">${esc(t)}</span>${mk.html}</a>`;
     };
@@ -600,44 +631,189 @@ function init() {
       const on = !!fold.get(e.c);
       const latest = e.fam.all.filter(c => { const r = mark(c); return r && (r.x || r.done !== "open"); })                    // the root mark = the latest attempt's result (tries rules: mark())
         .sort((a, b) => ((st.seen[a] || {}).last ?? -1) - ((st.seen[b] || {}).last ?? -1)).pop();
-      const rm = latest ? { ...marks(mark(latest)), gone: false } : { html: "", gone: false, say: "" };          // a family is never crossed out: it still has members to try
+      const rm = latest ? { ...marks(mark(latest), o.get(latest)), gone: false } : { html: "", gone: false, say: "" };          // a family is never crossed out: it still has members to try
       const leaf = g => `<li>${row(g.c, n, g.letter, undefined, ` data-n="${n}"`)}</li>`;
       const kids = e.fam.kinds
         ? e.fam.kinds.map(g => { const key = e.c + "|" + g.topic, open = fold.get(key) !== false;
-            return `<li class="qkind${open ? " open" : ""}"><div class="qkn">${chev(key, open, g.topic)}<span class="qkt">${esc(g.topic)}</span></div><ul class="qkids"${open ? "" : " hidden"}>${g.kids.map(leaf).join("")}</ul></li>`; }).join("")
+            return `<li class="qkind${open ? " open" : ""}"><div class="qkn"><span class="qkt">${esc(g.topic)}</span>${chev(key, open, g.topic)}</div><ul class="qkids"${open ? "" : " hidden"}>${g.kids.map(leaf).join("")}</ul></li>`; }).join("")
         : e.fam.kids.map(leaf).join("");
-      return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${chev(e.c, on, "Attempts of question " + n)}${row(e.c, n, n, rm)}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
+      return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${row(e.c, n, n, rm)}${chev(e.c, on, "Attempts of question " + n)}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
     }).join("");
+    if (v7) {
+      topN = list.children.length;
+      list.style.setProperty("--qn-w", topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem");
+      entrySync();
+      if (panel.hidden) clearGroups();
+      else { layoutGroups(); if (wasCur !== code && curG >= 0) activeG = curG; }
+      applyGroups();                                                  // visibility after every render (groups after open/resize)
+      updateFade();
+    }
   }
 
 // == §list-marks ==
   /* done marks (docs/design/DONE.md, variant A): one X per wrong try, a tick for correct, at the row's right edge.
      Crossed out + greyed only when it can't be answered any more (correct, or out of tries); still a link. */
   const ico = (id, cls) => `<svg class="ico ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
-  function marks(rec) {
-    if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${ico("i-back", "mk-back")}${ico("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
+  const maxTriesOf = p => p ? (p.tries ?? (p.type === "proof" ? 3 : p.type === "mc" && !p.grid && (p.choices || []).length === 2 ? 1 : 2)) : 2;
+  function marks(rec, p) {
+    const multi = p?.type === "multi";
+    const oneLeft = v7 && rec && rec.done === "open" && !multi && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
+    const left = oneLeft ? `<span class="mk-left" aria-hidden="true">1 left</span>` : "";
+    if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${ico("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
     if (!rec || (!rec.x && rec.done === "open")) return { html: "", gone: false, say: "" };
-    const html = `<span class="mk" aria-hidden="true">${ico("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? ico("i-ok", "mk-ok") : ""}</span>`;
-    const say = rec.done === "correct" ? " Correct." : rec.done === "out" ? " No tries left." : " 1 wrong, 1 try left.";
+    const html = `<span class="mk" aria-hidden="true">${left}${ico("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? ico("i-ok", "mk-ok") : ""}</span>`;
+    const say = triesSay(rec, maxTriesOf(p), multi);
     return { html, gone: rec.done !== "open", say };
   }
 
-  const rows = () => [...list.querySelectorAll("a")].filter(a => !a.closest("ul[hidden]"));   // a folded family's rows are out of the arrow walk
+// == §list-ui ==
+  /* ui-v7 only: group tabs (wide desktop), entry move (wide, open). Every helper returns at once when the flag is off. */
+  const LIST_SIZES = [30, 50, 100, 150, 200, 250, 500];
+  const wideList = () => v7 && root.classList.contains("ui-v7") && !root.classList.contains("dock-bottom") && !root.classList.contains("start");
+  function entrySync() {                                             // #entry into .qlhead before #qGroups on wide+open, else back to its .dock place
+    if (!v7 || !entryEl || !entryHome || !entryHome.parent) return;
+    if (wideList() && !panel.hidden) {
+      if (entryEl.parentNode !== qlhead || entryEl.nextSibling !== qGroups) qlhead.insertBefore(entryEl, qGroups);
+    } else if (entryEl.parentNode === qlhead) {
+      entryHome.parent.insertBefore(entryEl, entryHome.next && entryHome.next.parentNode === entryHome.parent ? entryHome.next : null);
+    }
+  }
+  function findCurIdx() {
+    const items = list.children;
+    for (let i = 0; i < items.length; i++) if (items[i].querySelector('a[aria-current]')) return i;
+    return -1;
+  }
+  function updateTabs() {
+    if (!qGroups) return;
+    const bs = qGroups.children;
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i], on = i === activeG, here = i === curG;
+      b.classList.toggle("on", on);
+      b.classList.toggle("here", here);
+      b.classList.toggle("cur", here);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+    }
+  }
+  function measureFont() {                                           // copy the real .qgrp computed font onto the hidden .qmeasure span
+    if (!qmeasure || !qGroups) return;
+    const probe = document.createElement("button");
+    probe.type = "button"; probe.className = "qgrp"; probe.tabIndex = -1; probe.textContent = "1"; probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;pointer-events:none;white-space:nowrap;";
+    qGroups.appendChild(probe);
+    const cs = getComputedStyle(probe), st = qmeasure.style;
+    st.fontFamily = cs.fontFamily; st.fontSize = cs.fontSize; st.fontWeight = cs.fontWeight;
+    st.fontStyle = cs.fontStyle; st.fontStretch = cs.fontStretch; st.fontVariant = cs.fontVariant;
+    st.letterSpacing = cs.letterSpacing; st.wordSpacing = cs.wordSpacing;
+    probe.remove();
+  }
+  function clearGroups() {
+    groupSize = 0; curG = -1; qGroups.hidden = true; groupKey = "";
+    if (qGroups.firstChild) qGroups.innerHTML = "";
+  }
+  function layoutGroups(follow = false) {                             // wide only: first candidate size that fits the well beside #entry
+    if (!v7 || !qGroups) return;
+    const px = v => parseFloat(v) || 0;
+    if (panel.hidden || !wideList() || topN <= 30) { clearGroups(); return; }
+    const ae = document.activeElement, fi = ae && ae.classList && ae.classList.contains("qgrp") ? +ae.dataset.g : -1;
+    qGroups.hidden = true;                                           // measure the header without stale tabs
+    const hcs = getComputedStyle(qlhead), hr = qlhead.getBoundingClientRect();
+    const inner = hr.width - px(hcs.paddingLeft) - px(hcs.paddingRight) - px(hcs.borderLeftWidth) - px(hcs.borderRightWidth);
+    const ew = entryEl && entryEl.parentNode === qlhead ? entryEl.getBoundingClientRect().width : 0;
+    const gap = hcs.columnGap && hcs.columnGap !== "normal" ? px(hcs.columnGap) : 0;
+    const well = inner - ew - gap;
+    const rem = px(getComputedStyle(root).fontSize) || 16;
+    measureFont();
+    const cache = new Map();
+    let chosen = 0, labels = null;
+    if (well > 0) {
+      for (const size of LIST_SIZES) {
+        const gcount = Math.ceil(topN / size), ls = [];
+        let maxW = 0;
+        for (let g = 0; g < gcount; g++) {
+          const s = g * size + 1, e = Math.min(topN, s + size - 1);
+          const lab = s === e ? String(s) : `${s}\u2013${e}`;
+          ls.push(lab);
+          let w = cache.get(lab);
+          if (w === undefined) { qmeasure.textContent = lab; w = qmeasure.getBoundingClientRect().width; cache.set(lab, w); }
+          if (w > maxW) maxW = w;
+        }
+        const fit = gcount * (maxW + rem) + (gcount - 1) * 0.25 * rem;
+        if (fit <= well - 0.5 * rem + 0.01) { chosen = size; labels = ls; break; }
+      }
+    }
+    curIdx = findCurIdx();
+    if (!chosen) { clearGroups(); return; }
+    groupSize = chosen;
+    curG = curIdx >= 0 ? Math.floor(curIdx / chosen) : -1;
+    if (follow && curG >= 0) activeG = curG;
+    activeG = Math.max(0, Math.min(labels.length - 1, activeG));
+    const key = topN + "|" + chosen;
+    if (key !== groupKey || qGroups.children.length !== labels.length) {   // rebuild only when size/N changes
+      qGroups.innerHTML = labels.map((lab, i) => `<button type="button" class="qgrp" role="tab" data-g="${i}" aria-selected="false" tabindex="-1">${lab}</button>`).join("");
+      groupKey = key;
+    }
+    qGroups.hidden = false;
+    updateTabs();
+    if (fi >= 0 && qGroups.children[fi]) qGroups.children[fi].focus({ preventScroll: true });
+  }
+  function applyGroups() {                                           // group filter only (no groups = all rows); clear any nested row hiding
+    if (!v7) return;
+    const items = list.children;
+    if (groupSize > 0) {
+      const gc = Math.ceil(topN / groupSize) || 1;
+      activeG = Math.max(0, Math.min(gc - 1, activeG));
+    }
+    for (let k = 0; k < items.length; k++) {
+      const li = items[k], kids = li.querySelector(".qkids");
+      if (kids) for (const n of kids.querySelectorAll("li")) n.hidden = false;
+      li.hidden = groupSize > 0 ? Math.floor(k / groupSize) !== activeG : false;
+    }
+    updateTabs();
+    updateFade();
+  }
+  /* phone open: the bottom fade mask (CSS .fade-b on #qlist) only while rows are hidden below the fold.
+     Wide, closed, keyboard up, content that fits, or scrolled to the end: no fade. */
+  function updateFade() {
+    if (!v7 || !panel) return;
+    const more = v7 && root.classList.contains("dock-bottom") && root.classList.contains("ql-open") && !panel.hidden
+      && !root.classList.contains("kbup")
+      && panel.scrollHeight > panel.clientHeight + 1 && panel.scrollTop + panel.clientHeight < panel.scrollHeight - 1;
+    panel.classList.toggle("fade-b", more);
+  }
+  function moveGroup(to) {
+    const bs = qGroups.children, n = bs.length;
+    if (n <= 0) return;
+    activeG = ((to % n) + n) % n;
+    updateTabs();
+    applyGroups();
+    panel.scrollTop = 0;
+    updateFade();
+    bs[activeG].focus({ preventScroll: true });
+  }
+
+  const rows = () => [...list.querySelectorAll("a")].filter(a => !a.closest(v7 ? "li[hidden], ul[hidden]" : "ul[hidden]"));   // a folded family's rows are out of the arrow walk
   function open() {
     if (!panel.hidden) return;
     panel.hidden = false;
+    if (v7) entrySync();
     btn.setAttribute("aria-expanded", "true");
     showList(true);
-    const a = rows().find(r => r.hasAttribute("aria-current")) || rows()[0];   // the current row, if it is not folded away inside a hidden family
-    if (!a) return;
+    if (v7) { layoutGroups(true); applyGroups(); fit(); }             // measure after the entry moved and the panel is visible, then show the current group
+    const r = rows();
+    const a = r.find(x => x.hasAttribute("aria-current")) || r[0];   // the current row, if it is not folded away inside a hidden family
+    if (!a) { updateFade(); return; }
     panel.scrollTop = Math.max(0, a.offsetTop - (panel.clientHeight - a.offsetHeight) / 2);
     a.focus({ preventScroll: true });
+    updateFade();
   }
   function close(back) {
+    panel.classList.remove("fade-b");
     if (panel.hidden) return;
     panel.hidden = true;
     btn.setAttribute("aria-expanded", "false");
     showList(false);
+    if (v7) { clearGroups(); applyGroups(); entrySync(); updateFade(); }
     if (back) btn.focus();
   }
   /* the code box comes with the list (Tony, Oct 5 clutter pass C2 / C15): html.ql-open shows it (nav.css, app.css);
@@ -648,11 +824,17 @@ function init() {
   }
   /* phones (bar on top, code bar at the bottom): the list starts right under the nav row, over the XP strip, and runs down to the
      code bar's top edge (its pull-tab right under the list, no dead band), inside what the VISUAL viewport shows: the keyboard can
-     come up for the code box and the list stays, shorter, scrolling inside itself. Desktop keeps nav.css (a dropdown under the bar). */
+     come up for the code box and the list stays, shorter, scrolling inside itself. Wide desktop + ui-v7: the panel runs to the
+     bottom of the viewport minus 16px (free height below its top). */
   const vv = window.visualViewport, dock = $(".dock");
   function fit() {
     if (panel.hidden) return;
-    if (!root.classList.contains("dock-bottom") || root.classList.contains("start")) { panel.style.top = panel.style.maxHeight = ""; return; }
+    if (!root.classList.contains("dock-bottom") || root.classList.contains("start")) {
+      panel.style.top = "";
+      panel.style.maxHeight = wideList() ? Math.max(96, Math.floor(innerHeight - panel.getBoundingClientRect().top - 16)) + "px" : "";
+      updateFade();
+      return;
+    }
     const gap = 8, bar = panel.offsetParent ? panel.offsetParent.getBoundingClientRect().top : 0;
     const top = Math.max(nav.getBoundingClientRect().bottom, vv ? vv.offsetTop : 0) + gap;
     let bottom = vv ? vv.offsetTop + vv.height : innerHeight;
@@ -661,10 +843,17 @@ function init() {
     panel.style.top = Math.round(top - bar) + "px";
     panel.style.maxHeight = Math.max(96, Math.floor(bottom - top)) + "px";
     root.style.setProperty("--ql-bottom", Math.round(panel.getBoundingClientRect().bottom) + "px");   // the privacy link sits under the list (index.html, G3)
+    updateFade();
   }
-  const refit = () => requestAnimationFrame(fit);                   // after app.js has moved the code bar onto the keyboard (layoutDock, --kb-bottom)
+  const refit = () => requestAnimationFrame(() => {                  // after app.js has moved the code bar onto the keyboard (layoutDock, --kb-bottom)
+    if (v7) entrySync();
+    fit();
+    if (v7 && !panel.hidden) { layoutGroups(); applyGroups(); fit(); }
+    updateFade();
+  });
   if (vv) for (const ev of ["resize", "scroll"]) vv.addEventListener(ev, refit);
   addEventListener("resize", refit);
+  panel.addEventListener("scroll", updateFade, { passive: true });
   function say(t) { const sr = $("#sr"); if (!sr) return; sr.textContent = ""; setTimeout(() => { sr.textContent = t; }, 30); }
 // == §go ==
   /* a press that cannot move says why (app.js drill:note: a toast under Next); never a silent return (T16) */
@@ -692,6 +881,16 @@ function init() {
 
   btn.addEventListener("click", () => { if (panel.hidden) open(); else close(false); });
   document.getElementById("entry")?.addEventListener("submit", () => close(false));   // a code typed in the list's box: you picked, the list goes
+  if (v7) {
+    qGroups.addEventListener("click", e => {                          // group tab: shows that group, keeps focus, stays open at the top
+      const b = e.target.closest(".qgrp"); if (!b || groupSize <= 0) return;
+      activeG = +b.dataset.g || 0;
+      applyGroups();
+      panel.scrollTop = 0;
+      updateFade();
+      b.focus({ preventScroll: true });
+    });
+  }
   btn.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); open(); } });
   prev.addEventListener("click", () => go(-1));
   mix.addEventListener("click", () => { const st = Q(); st.mix = !st.mix; save(); update(cur); });   // the student switches the order (Tony #3)
@@ -730,6 +929,22 @@ function init() {
     if (e.target.closest("a")) close(true);
   });   // the link itself navigates (#CODE)
   panel.addEventListener("keydown", e => {
+    if (e.target.closest?.("#entry") && (e.key !== "Escape" || e.defaultPrevented)) return;   // the code box owns its keys; a handled Escape stays there
+    if (v7 && e.target.closest?.(".qgrps") && groupSize > 0 && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      const bs = qGroups.children, n = bs.length;                     // tabs: arrows move between groups (wrap); Home/End first/last
+      if (!n) return;
+      const t = e.target.closest?.(".qgrp");
+      const base = t ? Math.max(0, Math.min(n - 1, +t.dataset.g || 0)) : activeG;
+      let to;
+      if (e.key === "ArrowLeft") to = base - 1;
+      else if (e.key === "ArrowRight") to = base + 1;
+      else if (e.key === "Home") to = 0;
+      else to = n - 1;
+      e.preventDefault();
+      moveGroup(to);
+      return;
+    }
+    if (e.key !== "Escape" && e.target.closest?.(".qgrps")) return;   // other keys on tabs do nothing here
     const r = rows(), i = r.indexOf(document.activeElement);
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: r.length - 1 }[e.key];
     if (e.key === "Escape") { e.preventDefault(); close(true); }
