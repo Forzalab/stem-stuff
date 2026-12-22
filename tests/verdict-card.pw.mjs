@@ -41,7 +41,9 @@ mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
-  const text = body.includes("Chat before second try") ? "ZEBRA chat reply one. End mark." : body.includes("Chat after right try") ? "ZEBRA chat reply two. End mark." : body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.";
+  const chatMarks = [["Chat before second try", "ZEBRA chat reply one. End mark."], ["Chat after right try", "ZEBRA chat reply two. End mark."], ["What is this asking?", "ZEBRA starter reply. End mark."]];
+  let chatText = "", chatAt = -1; for (const [m, out] of chatMarks) { const i = body.lastIndexOf(m); if (i > chatAt) { chatAt = i; chatText = out; } }
+  const text = chatText || (body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 9.99") ? "ZEBRA third wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.");
   res.writeHead(200, { "Content-Type": "text/event-stream" }); res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`);
 });
 await new Promise(r => stub.listen(0, "127.0.0.1", r));
@@ -60,7 +62,7 @@ const liveInit = () => {
   window.__cardLayout = () => {
     const ep = document.querySelector("#cluck #clTabEP"); if (!ep) return { dom: [], y: [], cards: 0 };
     const bd = document.querySelector("#cluck .cl-bd:not(.ag-clone)"); if (bd) bd.scrollTop = 0;
-    const clean = s => String(s || "").replace(/\s+/g, " ").trim(), tag = t => /ZEBRA first reply\. End mark\./i.test(t) ? "reply:first" : /ZEBRA second wrong reply\. End mark\./i.test(t) ? "reply:secondWrong" : /ZEBRA second right reply\. End mark\./i.test(t) ? "reply:secondRight" : /Chat before second try/i.test(t) ? "chatQ:before" : /Chat after right try/i.test(t) ? "chatQ:after" : /ZEBRA chat reply one\. End mark\./i.test(t) ? "chatA:before" : /ZEBRA chat reply two\. End mark\./i.test(t) ? "chatA:after" : "";
+    const clean = s => String(s || "").replace(/\s+/g, " ").trim(), tag = t => /ZEBRA first reply\. End mark\./i.test(t) ? "reply:first" : /ZEBRA second wrong reply\. End mark\./i.test(t) ? "reply:secondWrong" : /ZEBRA third wrong reply\. End mark\./i.test(t) ? "reply:thirdWrong" : /ZEBRA second right reply\. End mark\./i.test(t) ? "reply:secondRight" : /What is this asking\?/i.test(t) ? "chatQ:starter" : /ZEBRA starter reply\. End mark\./i.test(t) ? "chatA:starter" : /Chat before second try/i.test(t) ? "chatQ:before" : /Chat after right try/i.test(t) ? "chatQ:after" : /ZEBRA chat reply one\. End mark\./i.test(t) ? "chatA:before" : /ZEBRA chat reply two\. End mark\./i.test(t) ? "chatA:after" : "";
     const raw = [], add = (el, label) => { if (!el || !label || el.closest(".g-copy")) return; const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) raw.push({ el, label, top: +r.top.toFixed(1) }); };
     for (const m of ep.querySelectorAll(":scope > .msg")) add(m, tag(clean(m.querySelector(".wtext")?.textContent)));
     for (const m of ep.querySelectorAll(".cl-thread > .msg")) add(m, tag(clean(m.querySelector(m.classList.contains("me") ? ".md" : ".wtext")?.textContent)));
@@ -149,6 +151,28 @@ async function reloadSaved(page, want, when) {
   let n = 0; const on = r => { if (/\/(explain|chat)(\?|$)/.test(r.url())) n++; }; page.on("request", on); await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_SEQ" && window.__drill?.state?.tries?.length === 2 && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 15000 });
   await cluckOpen(page); await waitLayout(page, want, when + " after reload"); assert.equal(n, 0, `${when}: reload must send no /explain or /chat (sent ${n})`); page.off("request", on);
 }
+async function reloadOrder(page, code, tries, want, when) {
+  let n = 0; const on = r => { if (/\/(explain|chat)(\?|$)/.test(r.url())) n++; }; page.on("request", on); await page.reload();
+  await page.waitForFunction(([c, t]) => !document.getElementById("splash") && window.__drill?.state?.code === c && window.__drill?.state?.tries?.length === t && !!document.querySelector("#ff input, #ff textarea"), [code, tries], { timeout: 15000 });
+  await cluckOpen(page); await waitLayout(page, want, when + " after reload"); assert.equal(n, 0, `${when}: reload must send no /explain or /chat (sent ${n})`); page.off("request", on);
+}
+async function sendChatTimes(page, msg, reply, count) {
+  await page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"), b = document.querySelector("#cluck .cl-ft .ask .send"); return !!t && !t.disabled && !!b && !b.disabled; }, null, { timeout: 8000 });
+  const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill(msg); await ta.press("Enter");
+  await page.waitForFunction(([r, n]) => [...document.querySelectorAll("#cluck .cl-thread .msg:not(.me) .wtext")].filter(e => !e.closest(".g-copy") && (e.textContent || "").includes(r)).length >= n && !document.querySelector("#cluck .wrun, #cluck .wcaret"), [reply, count], { timeout: 15000 });
+}
+async function checkStates(page, w, code, tries, want, when) {
+  await page.evaluate(() => { location.hash = "#PHYS_OTH"; });
+  await page.waitForFunction(() => window.__drill?.state?.code === "PHYS_OTH" && window.__drill?.state?.tries?.length === 0 && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 10000 });
+  await page.evaluate(c => { location.hash = "#" + c; }, code);
+  await page.waitForFunction(([c, n]) => window.__drill?.state?.code === c && window.__drill?.state?.tries?.length === n && !!document.querySelector("#ff input, #ff textarea"), [code, tries], { timeout: 10000 });
+  await cluckOpen(page); await waitLayout(page, want, `${when} other-and-back`);
+  if (w === 390) {
+    if (await page.evaluate(() => !!window.stemCluckOpen?.())) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); }
+    await tapCluck(page); await waitLayout(page, want, `${when} close-open`);
+  }
+}
+
 const W = [360, 390, 768, 1366];
 const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
 const near = (a, b, m) => assert.ok(Math.abs(a - b) <= 1, `${m}: ${a} vs ${b}`);
@@ -411,6 +435,81 @@ try {
       assert.deepEqual(page.errs, [], `${w} ${fl.id} page errors`);
     } finally { await ctx.close(); }
   });
+  const firstOrder = ["reply:thirdWrong", "card:wrong", "chatQ:before", "chatA:before", "card:wrong", "chatQ:before", "chatA:before", "card:last", "chatQ:before", "chatA:before"];
+  for (const w of [390, 1280]) await step(`${w} card on: AC1 wrong > chat x3: card1, chat1, card2, chat2, card3, chat3 live, reload, switch, reopen`, async () => {
+    const { ctx, page } = await seqPage(w, null, "#PHYS_SEQ3");
+    const done = re => page.waitForFunction(r => new RegExp(r).test((window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret"), re, { timeout: 10000 });
+    try {
+      await answerSeq(page, "1.11", 1); await cluckOpen(page); await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='wrong']"), null, { timeout: 8000 }); await done("ZEBRA first reply\\. End mark\\.");
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 1);
+      await skipRetryWait(page); await answerSeq(page, "2.22", 2); await done("ZEBRA second wrong reply\\. End mark\\.");
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 2);
+      await skipRetryWait(page); await answerSeq(page, "9.99", 3); await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='last']"), null, { timeout: 8000 }); await done("ZEBRA third wrong reply\\. End mark\\.");
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 3);
+      await waitLayout(page, firstOrder, `${w} AC1 first live`);
+      await reloadOrder(page, "PHYS_SEQ3", 3, firstOrder, `${w} AC1 first`);
+      await checkStates(page, w, "PHYS_SEQ3", 3, firstOrder, `${w} AC1 first`);
+      assert.deepEqual(page.errs, [], `${w} AC1 first page errors`);
+    } finally { await ctx.close(); }
+  });
+  const thirdOrder = ["reply:secondWrong", "card:wrong", "chatQ:before", "chatA:before", "card:wrong", "chatQ:before", "chatA:before", "reply:secondRight", "card:right", "chatQ:after", "chatA:after"];
+  for (const w of [390, 1280]) await step(`${w} card on: AC1 wrong > chat > wrong > chat > right with Compare > chat: Compare before right, chat after, live, reload, switch, reopen`, async () => {
+    const { ctx, page } = await seqPage(w, null, "#PHYS_SEQ3");
+    const done = re => page.waitForFunction(r => new RegExp(r).test((window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret"), re, { timeout: 10000 });
+    try {
+      await answerSeq(page, "1.11", 1); await cluckOpen(page); await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='wrong']"), null, { timeout: 8000 }); await done("ZEBRA first reply\\. End mark\\.");
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 1);
+      await skipRetryWait(page); await answerSeq(page, "2.22", 2); await done("ZEBRA second wrong reply\\. End mark\\.");
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 2);
+      await skipRetryWait(page); await answerSeq(page, "3.33", 3); await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='right']"), null, { timeout: 8000 });
+      await page.evaluate(() => window.stemCluckAsk.enter());
+      await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .msg.cl-cmp .wtext")].some(e => !e.closest(".g-copy") && /ZEBRA second right reply\. End mark\./.test(e.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
+      await sendChatTimes(page, "Chat after right try", "ZEBRA chat reply two. End mark.", 1);
+      await waitLayout(page, thirdOrder, `${w} AC1 third live`);
+      await reloadOrder(page, "PHYS_SEQ3", 3, thirdOrder, `${w} AC1 third`);
+      await checkStates(page, w, "PHYS_SEQ3", 3, thirdOrder, `${w} AC1 third`);
+      assert.deepEqual(page.errs, [], `${w} AC1 third page errors`);
+    } finally { await ctx.close(); }
+  });
+  const starterOrder = ["reply:first", "card:wrong", "chatQ:starter", "chatA:starter"];
+  for (const w of [390, 1280]) await step(`${w} card on: AC1 starter chip chat before any try then wrong: d02bfc4 order live, reload, switch, reopen`, async () => {
+    const { ctx, page } = await seqPage(w, null, "#PHYS_SEQ");
+    try {
+      await cluckOpen(page); await page.waitForSelector("#cluck .cl-starter", { state: "visible", timeout: 8000 }); await page.click("#cluck .cl-starter");
+      await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .msg.me")].some(e => !e.closest(".g-copy") && /What is this asking\?/.test(e.textContent || "")) && [...document.querySelectorAll("#cluck .cl-thread .msg:not(.me) .wtext")].some(e => !e.closest(".g-copy") && /ZEBRA starter reply\. End mark\./.test(e.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
+      await skipRetryWait(page); await answerSeq(page, "1.11", 1);
+      await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='wrong']") && /ZEBRA first reply\. End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
+      const live = await page.evaluate(() => window.__cardLayout()); console.log(`     ${w} AC1 starter live order ${JSON.stringify(live.dom)}`);
+      assert.equal(live.dom.join("|"), starterOrder.join("|"), `${w} AC1 starter live order`);
+      await waitLayout(page, starterOrder, `${w} AC1 starter live`);
+      await reloadOrder(page, "PHYS_SEQ", 1, starterOrder, `${w} AC1 starter`);
+      await checkStates(page, w, "PHYS_SEQ", 1, starterOrder, `${w} AC1 starter`);
+      assert.deepEqual(page.errs, [], `${w} AC1 starter page errors`);
+    } finally { await ctx.close(); }
+  });
+  await step("390 card on: AC5 /chat and /explain bodies and counts match d02bfc4; reload sends none", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_SEQ");
+    const reqs = [];
+    page.on("request", r => { const u = new URL(r.url()); if (/\/(explain|chat)$/.test(u.pathname)) reqs.push({ path: u.pathname, body: r.postData() }); });
+    try {
+      await answerSeq(page, "1.11", 1); await cluckOpen(page); await page.waitForFunction(() => /ZEBRA first reply\. End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 1);
+      await skipRetryWait(page); await answerSeq(page, "2.22", 2); await page.waitForFunction(() => /ZEBRA second wrong reply\. End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
+      await sendChatTimes(page, "Chat before second try", "ZEBRA chat reply one. End mark.", 2);
+      assert.deepEqual(reqs.map(r => r.path), ["/explain", "/chat", "/explain", "/chat"], "AC5 request paths/counts");
+      assert.deepEqual(reqs.map(r => r.body), [
+        '{"code":"PHYS_SEQ","answer":"1.11","auto":true,"scratch":"","stages":true}',
+        '{"code":"PHYS_SEQ","answer":"1.11","scratch":"","stages":true,"history":[{"role":"assistant","content":"ZEBRA first reply. End mark."},{"role":"user","content":"Chat before second try"}]}',
+        '{"code":"PHYS_SEQ","answer":"2.22","auto":true,"scratch":"","stages":true}',
+        '{"code":"PHYS_SEQ","answer":"2.22","scratch":"","stages":true,"history":[{"role":"assistant","content":"ZEBRA second wrong reply. End mark."},{"role":"user","content":"Chat before second try"},{"role":"assistant","content":"ZEBRA chat reply one. End mark."},{"role":"user","content":"Chat before second try"}]}',
+      ], "AC5 request bodies byte for byte as d02bfc4");
+      const n = reqs.length;
+      await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_SEQ" && window.__drill?.state?.tries?.length === 2 && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 15000 });
+      await cluckOpen(page); await page.waitForFunction(() => window.__live.all("#cluck .cl-thread .msg.me").length === 2 && window.__live.all("#cluck .cl-thread .wtext.wreply").filter(e => /ZEBRA chat reply one\. End mark\./.test(e.textContent || "")).length === 2, null, { timeout: 10000 });
+      assert.equal(reqs.length, n, "AC5 reload makes no /explain or /chat request");
+      assert.deepEqual(page.errs, [], "AC5 page errors");
+    } finally { await ctx.close(); }
+  });
   await step("390 card on: 3 tries: no turn doubles and no card is lost", async () => {
     const { ctx, page } = await seqPage(390, null, "#PHYS_SEQ3"); const ask = async () => { await page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"), b = document.querySelector("#cluck .cl-ft .ask .send"); return !!t && !t.disabled && !!b && !b.disabled; }, null, { timeout: 8000 }); const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Chat before second try"); await ta.press("Enter"); };
     try {
@@ -430,6 +529,38 @@ try {
       await page.evaluate(() => window.__chatRelease()); await page.waitForFunction(() => [...window.__live.all("#cluck .cl-thread .wtext.wreply")].some(e => /ZEBRA chat reply one\. End mark\./.test(e.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
       await waitLayout(page, ["reply:secondWrong", "card:wrong", "chatQ:before", "chatA:before", "card:last"], "390 midstream chat live"); assert.equal(await page.evaluate(() => window.__live.all("#cluck .cl-thread .wtext.wreply").filter(e => /ZEBRA chat reply one\. End mark\./.test(e.textContent || "")).length), 1, "chat reply must be on the page exactly once");
       assert.deepEqual(page.errs, [], "390 midstream chat page errors");
+    } finally { await ctx.close(); }
+  });
+  await step("390 card on: AC4 second try while a chat answer types: types to end, saved once, ask unlocks, turn moves 0 px", async () => {
+    const init = () => { const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response(new ReadableStream({ start(c) { const enc = new TextEncoder(); c.enqueue(enc.encode("ZEBRA chat reply one. ")); window.__chatRelease = () => { c.enqueue(enc.encode("End mark.")); c.close(); }; } }), { status: 200, headers: { "content-type": "text/plain" } })); };
+    const { ctx, page } = await seqPage(390, init);
+    try {
+      await answerSeq(page, "1.11", 1); await cluckOpen(page); await page.waitForFunction(() => /ZEBRA first reply\. End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 10000 });
+      await page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"), b = document.querySelector("#cluck .cl-ft .ask .send"); return !!t && !t.disabled && !!b && !b.disabled; }, null, { timeout: 8000 });
+      const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Chat before second try"); await ta.press("Enter");
+      await page.waitForFunction(() => typeof window.__chatRelease === "function" && window.__live.all("#cluck .cl-thread .msg.me").some(e => /Chat before second try/.test(e.textContent || "")) && !!window.__live.one("#cluck .cl-thread .wcaret"), null, { timeout: 8000 });
+      await skipRetryWait(page); await answerSeq(page, "2.22", 2); await page.waitForFunction(() => /ZEBRA second wrong reply\. End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || "") && !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='last']"), null, { timeout: 10000 });
+      const before = await page.evaluate(() => {
+        const me = window.__live.all("#cluck .cl-thread .msg.me").at(-1), box = window.__live.all("#cluck .cl-thread .msg:not(.me)").at(-1);
+        window.__ac4 = { me, box };
+        return { meTop: +me.getBoundingClientRect().top.toFixed(2), boxTop: +box.getBoundingClientRect().top.toFixed(2) };
+      });
+      await page.evaluate(() => window.__chatRelease());
+      await page.waitForFunction(() => [...window.__live.all("#cluck .cl-thread .wtext.wreply")].some(e => /ZEBRA chat reply one\. End mark\./.test(e.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret") && !document.getElementById("cluck").classList.contains("wbusy") && !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 10000 });
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const after = await page.evaluate(() => {
+        const { me, box } = window.__ac4, rec = JSON.parse(localStorage.getItem("stem-cluck-thread") || "{}").PHYS_SEQ, chat = rec?.chat || [];
+        return { sameMe: me.isConnected && window.__live.all("#cluck .cl-thread .msg.me").at(-1) === me, sameBox: box.isConnected && window.__live.all("#cluck .cl-thread .msg:not(.me)").at(-1) === box,
+          meTop: +me.getBoundingClientRect().top.toFixed(2), boxTop: +box.getBoundingClientRect().top.toFixed(2), text: box.querySelector(".wtext")?.textContent || "",
+          saved: chat.map(t => ({ role: t.role, content: t.content, n: t.n })), busy: document.getElementById("cluck").classList.contains("wbusy"), taOn: !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)") };
+      });
+      await waitLayout(page, ["reply:secondWrong", "card:wrong", "chatQ:before", "chatA:before", "card:last"], "390 AC4 midstream chat live");
+      assert.ok(after.sameMe && after.sameBox && /End mark\.$/.test(after.text.trim()), "AC4 same typing turn reaches End mark: " + JSON.stringify(after));
+      assert.ok(Math.abs(after.meTop - before.meTop) <= 0.5 && Math.abs(after.boxTop - before.boxTop) <= 0.5, "AC4 turn moved at end: " + JSON.stringify({ before, after }));
+      assert.equal(after.saved.length, 2, "AC4 saved once: " + JSON.stringify(after.saved));
+      assert.ok(after.saved.every(t => t.n === 1) && after.saved.filter(t => t.role === "user").length === 1 && after.saved.filter(t => t.role === "assistant").length === 1, "AC4 saved both turns once with n=1: " + JSON.stringify(after.saved));
+      assert.ok(!after.busy && after.taOn, "AC4 ask bar unlocks: " + JSON.stringify(after));
+      assert.deepEqual(page.errs, [], "AC4 page errors");
     } finally { await ctx.close(); }
   });
   await step("390 card on: F3 idle starter reply still typing when the first wrong answer lands releases the pin (0px, no .cl-pin)", async () => {

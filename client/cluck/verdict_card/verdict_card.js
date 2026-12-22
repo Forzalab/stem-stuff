@@ -305,14 +305,29 @@ export function initApp() {
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
   let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0;
-  /* First try's card sits right after the pane's first .msg reply; later tries append after .cl-thread
-     (so reply1 < card1 < reply2 < card2, and cards stay direct children of #clTabEP for mountStream's
-     sticky slots / clHist's fold / clReset's clears). */
+  /* First try's card sits right after the pane's first .msg reply; later cards go after
+     the earlier try groups and before their own try's .cl-thread[data-k] (so a card
+     mounting after the chat paint does not move any turn, and cards stay direct children
+     of #clTabEP for mountStream's sticky slots / clHist's fold / clReset's clears). */
   const addCard = (st, s, i) => {
-    const flow = document.querySelector('#cluck #clTabEP');
-    const first = i === 0 ? flow?.querySelector(':scope > .msg') : null, th0 = i === 0 ? flow?.querySelector(':scope > .cl-thread') : null, tail = i > 0 ? flow?.querySelector(':scope > .cl-thread[data-tail]') : null;
-    const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
-    st.add(s, { zi: ++zi, ...(moved ? { before: th0 } : first ? { after: first } : {}), ...(tail ? { before: tail } : {}) });
+    const flow = document.querySelector('#cluck #clTabEP'), k = i + 1;
+    if (i === 0) {
+      const first = flow?.querySelector(':scope > .msg'), th0 = flow?.querySelector(':scope > .cl-thread');
+      const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
+      st.add(s, { zi: ++zi, ...(moved ? { before: th0 } : first ? { after: first } : {}) });
+      return;
+    }
+    const own = flow?.querySelector(`:scope > .cl-thread[data-k="${k}"]`);
+    if (own) { st.add(s, { zi: ++zi, before: own }); return; }
+    let after = null, n = 0;
+    for (const el of flow ? flow.children : []) {
+      if (el.classList.contains('vc-slot')) { n++; if (n < k) after = el; else break; }
+      else if (el.classList.contains('cl-thread')) {
+        const g = +(el.dataset.k || 1);
+        if (g < k) after = el; else if (g > k) break;
+      }
+    }
+    st.add(s, { zi: ++zi, ...(after ? { after } : {}) });
   };
   const ensure = () => {
     if (stream) return stream;

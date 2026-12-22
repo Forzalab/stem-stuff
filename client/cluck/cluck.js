@@ -126,9 +126,9 @@ function wishNew(ex) {                                                       // 
   const prev = wish && wish.code === S.code && !wish.idle ? wish : null;
   const spent = wish && wish.idle && wish.code === S.code ? wish.chat.filter(t => t.role === "user").length + (wish.spent || 0) - (wish.free || 0) : 0;   // free: the starter chip's one ask is not counted (the server does not count it either)
   if (wish && wish.ctl && !(prev && prev.busy)) wish.ctl.abort();
-  if (wish && wish.idle && cl) { cl.el.querySelectorAll(".cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); }); cl.el.querySelector(".wtext").innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); clPinReset(); }
+  if (wish && wish.idle && cl) { cl.el.querySelectorAll("#clTabEP > .cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); }); cl.el.querySelector(".wtext").innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); clPinReset(); }
   const w = (wish = Object.assign(newWish(), { spent }, ex));
-  if (prev) Object.assign(w, { chat: prev.chat, cmp: prev.cmp, _thCmp: prev._thCmp, _thDone: prev._thDone, busy: !!prev.busy, spent: prev.spent ?? spent, free: prev.free || 0, out: !!prev.out, afterRight: prev.afterRight || 0 });
+  if (prev) Object.assign(w, { chat: prev.chat, cmp: prev.cmp, _thCmp: prev._thCmp, _thDone: prev._thDone, busy: !!prev.busy, spent: prev.spent ?? spent, free: prev.free || 0, out: !!prev.out });
   else clThreadLoad(w);   // TQ-5F5478: this question's saved thread (chat turns + Compare) rides along, so a reload / switch-back shows it again
   return w;
 }
@@ -1536,7 +1536,7 @@ function clReset() {                                                        // a
   cl.y = null;                                                              // a new question: no scroll back to the old one
   clClose(true);
   cl.el.querySelector(".wtext").innerHTML = "";
-  cl.el.querySelectorAll(".cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); });
+  cl.el.querySelectorAll("#clTabEP > .cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); });
   cl.el.querySelector("#clTabEP > .cl-st")?.remove();
   cl.el.querySelectorAll("#clTabEP [hidden]").forEach(e => { e.hidden = false; });
   cl.el.querySelector(".cl-fi").innerHTML = "";
@@ -1662,7 +1662,7 @@ function clLockSync() {
   t.disabled = lk || !wish || !wishTyped(wish); b.disabled = lk || !wish || !wishTyped(wish) || wish.busy;
   window.stemAskGlass.setLocked(f, lk); sendOn(f); clIdleSync();
 }
-addEventListener("drill:answer", () => { clThreadNewCard(); queueMicrotask(clLockSync); });
+addEventListener("drill:answer", () => queueMicrotask(clLockSync));
 addEventListener("drill:problem", () => { if (cl?.open && S?.tries?.length && !(wish && wish.code === S.code && !wish.idle)) { clRestore(); if (wish?.code === S.code) clTab("explain", false); } });
 /* G (Tony, Oct 21): the ask box wraps and grows with its text up to its CSS max-height (min(6 lines, 40vh)), then scrolls inside; no animation */
 function askFit(ta) {
@@ -1721,40 +1721,54 @@ function thPut(code, rec) {
   try { localStorage.setItem(THK, JSON.stringify(Object.fromEntries([...thAll().filter(([k]) => k !== code), [code, rec]].slice(-8)))); } catch { /* blocked or full */ }
 }
 const thMark = s => String(s || "").replace(/ [✓✗]$/, "");
-function clThreadTail(force) {                                               // where a new chat turn goes: the thread, or a second one below the last card when that card is below the thread
-  const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"); if (!base) return null;
-  const last = [...ep.querySelectorAll(":scope > .vc-slot")].at(-1), afterBase = last && (base.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING);
-  const anchor = afterBase ? last : force && document.documentElement.classList.contains("vc-on") ? base : null;
-  if (!anchor) return base;
-  let th = anchor.nextElementSibling; while (th && !th.classList.contains("cl-thread")) th = th.nextElementSibling;
-  if (!th) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); anchor.after(th); }
-  th.dataset.tail = "1"; return th;
+function clThreadBase() { return cl?.el?.querySelector("#clTabEP > .cl-thread"); }
+function clThreadPlace(ep, th, k) {
+  const cards = [...ep.querySelectorAll(":scope > .vc-slot")], card = cards[k - 1];
+  if (card) { card.after(th); return; }
+  const idx = new Map(cards.map((c, i) => [c, i + 1]));
+  let ref = ep.querySelector(":scope > .cl-pin-rs");
+  for (const el of ep.children) {
+    const g = el.classList.contains("cl-thread") ? +(el.dataset.k || 1) : idx.get(el);
+    if (g != null && g > k) { ref = el; break; }
+  }
+  ep.insertBefore(th, ref);
 }
-function clThreadNewCard() {                                              // a new try's card: its chat turns become turns before that card, and the reload count restarts at 0
-  if (wish) { wish.afterRight = 0; clThreadSave(wish); }
-  const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"), tail = ep?.querySelector(":scope > .cl-thread[data-tail]");
-  if (base && tail) { base.append(...tail.children); tail.remove(); }
+function clThreadFor(n) {                                                 // the thread for turns sent after n graded tries: base for 0/1, own thread after card n for 2+
+  const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"); if (!base) return null;
+  const want = Number.isInteger(n) ? n : 0;
+  if (want < 2) return base;
+  const dom = ep.querySelectorAll(":scope > .vc-slot").length;
+  const avail = document.documentElement.classList.contains("vc-on") ? Math.max(dom, S && S.code && Array.isArray(S.tries) ? S.tries.length : 0) : dom;
+  const k = Math.min(want, avail);
+  if (k < 2) return base;
+  let th = [...ep.querySelectorAll(":scope > .cl-thread[data-k]")].find(t => t.dataset.k === String(k));
+  if (!th) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); th.dataset.k = String(k); clThreadPlace(ep, th, k); }
+  return th;
 }
 function clThreadSave(w) {
   if (!w || !w.code) return;
-  const rec = { chat: w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out, after: w.afterRight || 0, t: Date.now() };   // TQ-12C8AE: spent rides along too, so "N left" is the pre-reload count
+  const rec = { chat: w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out, t: Date.now() };   // TQ-12C8AE: spent rides along too, so "N left" is the pre-reload count
   if (w.cmp?.el?.isConnected) { const st = w.cmp.st, text = w.cmp.text || ckGet(w.cmp.key); if (text) rec.cmp = { key: w.cmp.key, text, tr: st ? { v: st.dataset.v, label: thMark(st.dataset.t), full: thMark(st.dataset.full || st.dataset.t) } : null }; }
   thPut(w.code, rec);
 }
 function clThreadLoad(w) {
   if (!w || w.chat?.length) return;   // a live thread is never overwritten by the saved one (TQ-12C8AE's idle re-entry included)
   const r = thGet(w.code); if (!r) return;
-  w.chat = r.chat.filter(t => t && (t.role === "user" || t.role === "assistant") && typeof t.content === "string" && t.content.trim());
-  w.spent = r.spent || 0; w.free = r.free || 0; w.out = !!r.out; w.afterRight = r.after || 0; w._thCmp = r.cmp || null;
+  const turns = r.chat.filter(t => t && (t.role === "user" || t.role === "assistant") && typeof t.content === "string" && t.content.trim()).map(t => ({ ...t }));
+  if (turns.some(t => !Number.isInteger(t.n))) {                            // old records: turns before the cut = base; last `after` user turns + replies = newest try at load (base if <= 1)
+    const a = Math.max(0, r.after || 0), k = S && S.code === w.code ? (S.tries?.length || 0) : 0;
+    let cut = turns.length;
+    if (a) { let seen = 0; for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === "user" && ++seen === a) { cut = i; break; } }
+    turns.forEach((t, i) => { if (!Number.isInteger(t.n)) t.n = i < cut ? 0 : k; });
+  }
+  w.chat = turns;
+  w.spent = r.spent || 0; w.free = r.free || 0; w.out = !!r.out; w._thCmp = r.cmp || null;
 }
 function clThreadPaint(w) {
   w._thDone = true;
   if (!cl || (!w.chat.length && !w._thCmp)) return;
-  const th = cl.el.querySelector(".cl-thread");
-  let cut = w.chat.length, tail = null;
-  for (let n = 0, i = cut - 1, a = Math.max(0, w.afterRight || 0); i >= 0 && n < a; i--) if (w.chat[i].role === "user" && ++n === a) cut = i;
-  w.chat.forEach((t, i) => {
-    const host = i < cut ? th : (tail = tail || clThreadTail(true));
+  w.chat.forEach(t => {
+    const host = clThreadFor(t.n) || clThreadBase(); if (!host) return;
     if (t.role === "user") { const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = t.content; host.append(me); }
     else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); host.append(box); }
   });
@@ -1763,7 +1777,8 @@ function clThreadPaint(w) {
     const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
     const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
     const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re);
-    if (st) th.append(st); th.append(box);
+    const th = clThreadFor((S?.tries?.length || 0) - 1) || clThreadBase();
+    if (th) { if (st) th.append(st); th.append(box); }
     w.cmp = { key: c.key, el: box, st };
   }
 }
@@ -1800,7 +1815,7 @@ async function clCompare(w) {
   const t = S.tries.at(-1) || {}, key = ckKey(w.code, t), top = el => clScrollTopAt(el);   // top: the message's top at the reading edge
   if (!w._thDone) clThreadPaint(w);
   if (w.cmp && w.cmp.key === key && w.cmp.el.isConnected) { top(w.cmp.st || w.cmp.el); return; }
-  const th = cl.el.querySelector(".cl-thread");
+  const th = clThreadFor((S?.tries?.length || 0) - 1) || clThreadBase();
   const tr = clTry(t), st = tr && clStatus(tr);
   const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;
@@ -1837,13 +1852,12 @@ async function clCompare(w) {
 async function clSend(msg, o = {}) {                                      // o.starter: the bank's starter chip (POST /chat {starter:true}: its one ask is free); o.from: the v7 send morph's first box (ask-glass.js flip)
   const w = wish, t = askTry();
   if (!w || w.busy || !wishTyped(w)) return;
-  const th = clThreadTail();
+  const tryN = Math.max(0, S?.tries?.length || 0), th = clThreadFor(tryN) || clThreadBase(); if (!th) return;
   const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = msg;
   const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;
   th.append(me, box);
-  const after = !!S?.tries?.length;
-  w.chat.push({ role: "user", content: msg }); if (after) w.afterRight = (w.afterRight || 0) + 1; w.busy = true; if (o.starter) w.free = 1; clAsk();
+  w.chat.push({ role: "user", content: msg, n: tryN }); w.busy = true; if (o.starter) w.free = 1; clAsk();
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
   const scrollReply = () => {
@@ -1890,7 +1904,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   pinP.then(goType, goType);
   /* TQ-5F5478: a reload can land any time after the first chunk paints (the reply is already on screen while the stream is still closing). pagehide saves the partial turn synchronously (localStorage survives the reload), and marks the send as leaving so the navigation-aborted fetch below is not reported as a failed reply */
   let leaving = false;
-  const savePartial = () => { if (!err && text.trim() && w.chat.at(-1)?.role === "user") { w.chat.push({ role: "assistant", content: slotsResolve(text) }); clThreadSave(w); } };
+  const savePartial = () => { if (!err && text.trim() && w.chat.at(-1)?.role === "user") { const n = w.chat.at(-1).n; w.chat.push({ role: "assistant", content: slotsResolve(text), n }); clThreadSave(w); } };
   const onHide = () => { leaving = true; savePartial(); };
   addEventListener("pagehide", onHide);
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
@@ -1898,7 +1912,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)
     r = await fetch("chat", { method: "POST", headers: { "content-type": "application/json", traceparent: tp }, credentials: "same-origin", signal: w.ctl.signal,
-      body: JSON.stringify({ code: w.code, answer: t.c ?? t.a ?? "", part: t.part, scratch: scratchTail(), stages: true, history: [{ role: "assistant", content: w.text }, ...w.chat], ...(o.starter ? { starter: true } : {}), ...wishRound(w.code) }) });
+      body: JSON.stringify({ code: w.code, answer: t.c ?? t.a ?? "", part: t.part, scratch: scratchTail(), stages: true, history: [{ role: "assistant", content: w.text }, ...w.chat.map(({ role, content }) => ({ role, content }))], ...(o.starter ? { starter: true } : {}), ...wishRound(w.code) }) });
     fr.h(r);
     if (r.status === 429) err = ((await r.json().catch(() => ({}))).error === "limit") ? "limit" : "hourly";
     else if (!r.ok || !r.body) fail({ r });
@@ -1923,7 +1937,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   window.stemT?.("cluck_reply", { kind: "ask", ...ckTel(), item: w.code, ok: !err, error: err, chars: text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: false, text });   // telemetry
   const live = () => wish && wish.code === w.code && wish.chat === w.chat;
   if (wish !== w && !live()) { removeEventListener("pagehide", onHide); stg.stop(); goType(); flag?.abort(); return; }
-  if (!err) { const last = w.chat.at(-1); if (last?.role === "assistant") last.content = slotsResolve(text); else w.chat.push({ role: "assistant", content: slotsResolve(text) }); clThreadSave(w); }   // TQ-5F5478: the reply text is complete now: push + save the finished turn BEFORE the typing animation settles below. A reload with the reply already on screen used to lose the whole turn (only the await-typed save at the end kept it)
+  if (!err) { const last = w.chat.at(-1); if (last?.role === "assistant") last.content = slotsResolve(text); else w.chat.push({ role: "assistant", content: slotsResolve(text), n: last?.n ?? tryN }); clThreadSave(w); }   // TQ-5F5478: the reply text is complete now: push + save the finished turn BEFORE the typing animation settles below. A reload with the reply already on screen used to lose the whole turn (only the await-typed save at the end kept it)
   if (err) { ty.off = true; goType(); } else { ty.done = true; await typed; if (flag) re.style.minHeight = ""; if (wish !== w && !live()) { removeEventListener("pagehide", onHide); stg.stop(); return; } }
   stg.finish(!err);                                                         // after the typing ends: the line stays until the reply is whole
   w.busy = false; if (wish !== w && live()) wish.busy = false;
