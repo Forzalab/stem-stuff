@@ -240,6 +240,20 @@ test("labels trim, cap at 80, empty titles are empty strings", () => {
   assert.equal(parseDiagram("timeline\n  2020 : A\n").title, "");
 });
 
+test("labels cut whole characters, unicode stays valid UTF-8", () => {
+  const lone = (s) => Array.from(s).some((c) => c.codePointAt(0) >= 0xd800 && c.codePointAt(0) <= 0xdfff);
+  const cases = [["emoji", "😀".repeat(41), "😀".repeat(41)], ["family", "👨‍👩‍👧‍👦".repeat(10), "👨‍👩‍👧‍👦".repeat(10)],
+    ["flag", "🇺🇸".repeat(10), "🇺🇸".repeat(10)], ["combining", "e\u0301".repeat(41), null], ["rtl", "مرحبا بالعالم שלום", "مرحبا بالعالم שלום"]];
+  for (const [name, label, exact] of cases) {
+    const got = parseDiagram(`flowchart TD\n  A["${label}"]\n`);
+    assert.equal(got.ok, true, name);
+    const out = got.nodes[0].label;
+    assert.equal(lone(out), false, `${name}: lone surrogate`);
+    assert.equal(Buffer.from(out, "utf8").toString("utf8"), out, `${name}: utf8`);
+    if (exact !== null) assert.equal(out, exact, name);
+  }
+});
+
 test("limits and edges at the boundary", () => {
   const six = "flowchart TD\n  A-->B\n  B-->C\n  C-->D\n  D-->E\n  E-->F\n";
   assert.equal(parseDiagram(six).nodes.length, 6);
@@ -318,6 +332,23 @@ test("AC4 real local HTTP handler status matrix", async () => {
   r = await httpCall("POST", { source: BAD.click }, "1");
   assert.deepEqual([r.status, r.json.code], [422, "unsafe"]);
   assert.deepEqual(Object.keys(r.json).sort(), ["code", "message", "ok"]);
+});
+
+test("POST /api/mermaid requires application/json Content-Type", async () => {
+  const old = process.env.FIG_DIAGRAM;
+  process.env.FIG_DIAGRAM = "1";
+  try {
+    const body = JSON.stringify({ source: "flowchart TD\n  A-->B\n" });
+    const check = async (headers, status) => {
+      const r = await fetch(base, { method: "POST", headers, body }); const json = await r.json();
+      assert.equal(r.status, status, JSON.stringify(headers));
+      if (status === 415) assert.equal(json.ok, false);
+    };
+    for (const [ct, status] of [[null, 415], ["text/plain", 415], ["application/json-patch+json", 415],
+      ["application/json; charset=utf-8", 200], ["APPLICATION/JSON; Charset=UTF-8", 200]]) {
+      await check(ct === null ? {} : { "content-type": ct }, status);
+    }
+  } finally { if (old === undefined) delete process.env.FIG_DIAGRAM; else process.env.FIG_DIAGRAM = old; }
 });
 
 test("FIG_DIAGRAM accepts diagram_on's flag words (1/on/true/yes any case)", async () => {

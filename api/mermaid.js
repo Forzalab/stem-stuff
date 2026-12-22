@@ -28,6 +28,12 @@ function send(res, status, body) {
   res.end(data);
 }
 
+function isJson(req) {
+  const h = req.headers['content-type'];
+  const raw = Array.isArray(h) ? h[0] : h;
+  return typeof raw === 'string' && raw.split(';', 1)[0].trim().toLowerCase() === 'application/json';
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers['content-length']);
@@ -62,6 +68,10 @@ module.exports = async function handler(req, res) {
     }
     if (req.method !== 'POST') {
       send(res, 405, fail('method_not_allowed', 'Use POST.'));
+      return;
+    }
+    if (!isJson(req)) {
+      send(res, 415, fail('unsupported_media_type', 'Use Content-Type: application/json.'));
       return;
     }
     const raw = await readBody(req);

@@ -1,5 +1,5 @@
 """diagram.py + views_gate Diagram (TQ-STFIG): AC2 samples, AC3 leaks/hidden comment, AC4 clean fast failures, AC5 server-only data; cache/budget/caps/HTTP."""
-import http.server, json, os, sys, tempfile, threading, time, unittest
+import copy, http.server, json, os, re, sys, tempfile, threading, time, unittest
 from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,18 +24,91 @@ def diagram_el(prog):
     return next(e for e in views_gate._elements(oui.parse(prog, views_gate.catalog(), "View")["root"], []) if e["typeName"] == "Diagram")
 class Gate(unittest.TestCase):
     def test_ac2_one_good_sample_per_kind(self):
+        def renamed(raw):
+            d, ids = copy.deepcopy(raw), {}
+            for key in ("nodes", "actors"):
+                for row in d.get(key, []):
+                    ids[row["id"]] = f"n{len(ids)}"; row["id"] = ids[row["id"]]
+            for row in d.get("edges", []) + d.get("messages", []):
+                for key in ("from", "to"): row[key] = ids[row[key]]
+            return d
         for kind, (src, alt) in SAMPLES.items():
             with self.subTest(kind=kind), mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}), \
                     mock.patch.object(views_gate.diagram, "parse", wraps=diagram.parse) as p:
                 prog, log = views_gate.gate(reply(src, alt), CTX)
                 el = diagram_el(prog)
                 self.assertEqual((log, p.call_count, src in prog), (["ok"], 1, False), kind)
-                self.assertEqual((el["props"]["source"], el["props"]["alt"], el["props"]["data"]), ("", alt, diagram.parse(src)))
+                raw = diagram.parse(src)
+                want = renamed(raw) if kind in ("flowchart", "state", "sequence") else raw
+                self.assertEqual((el["props"]["source"], el["props"]["alt"], el["props"]["data"]), ("", alt, want))
                 self.assertEqual((el["props"]["data"]["kind"], el["props"]["data"]["ok"]), (kind, True))
+    def test_ids_are_server_made(self):
+        ctx = livefig.context("T1", "A diagram.", "", [12.5])
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for src, alt in [("flowchart TD\n 12.5[start] --> B[End]\n", "Start to End."), ('stateDiagram-v2\n  state "Start" as 12.5\n', "One state.")]:
+                prog, log = views_gate.gate(reply(src, alt), ctx); self.assertEqual(log, ["ok"])
+                data = diagram_el(prog)["props"]["data"]; dump = json.dumps(data)
+                self.assertEqual(data["nodes"][0]["id"], "n0"); self.assertNotIn("12.5", dump)
+                if data.get("edges"):
+                    self.assertEqual(([n["id"] for n in data["nodes"]], data["edges"][0]["from"], data["edges"][0]["to"]), (["n0", "n1"], "n0", "n1")); self.assertNotIn('"B"', dump)
+    def test_emphasis_resolves_to_our_ids_or_checked_labels(self):
+        seq_src, seq_alt = SAMPLES["sequence"]; pie_src, pie_alt = SAMPLES["pie"]
+        line_src, line_alt = SAMPLES["timeline"]; mind_src, mind_alt = SAMPLES["mindmap"]
+        cases = [
+            (FLOW_SRC, FLOW_ALT, ["A"], ["n0"]), (FLOW_SRC, FLOW_ALT, ["End"], ["n1"]),
+            ("flowchart TD\n  A[One] --> B[A]\n", "Two nodes.", ["A"], ["n0"]),
+            ("flowchart TD\n  A[Same] --> B[Same]\n", "Two same.", ["Same"], None),
+            (FLOW_SRC, FLOW_ALT, ["term", "other"], None),
+            (seq_src, seq_alt, ["A"], ["n0"]), (seq_src, seq_alt, ["Alice"], ["n0"]), (seq_src, seq_alt, ["Hello"], None),
+            (pie_src, pie_alt, ["Cats", "Dogs"], ["Cats", "Dogs"]), (pie_src, pie_alt, ["Pets"], None),
+            (line_src, line_alt, ["First"], ["First"]), (line_src, line_alt, ["Alpha"], None), (line_src, line_alt, ["History"], None),
+            ("timeline\n  Same : A\n  Same : B\n", "Same periods.", ["Same"], None),
+            (mind_src, mind_alt, ["Branch A", "Root"], ["Branch A", "Root"]),
+            ("mindmap\n  root((Root))\n    Same\n    Same\n", "Same nodes.", ["Same"], None),
+        ]
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for src, alt, items, want in cases:
+                prog, log = views_gate.gate(reply(src, alt, ", " + json.dumps(items)), CTX)
+                self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], want), (src, items))
+    def test_ac1_ac4_unicode_cuts_and_lone_surrogate_drop(self):
+        cases = [("emoji", "😀" * 41), ("family", "👨‍👩‍👧‍👦" * 10), ("flag", "🇺🇸" * 10), ("combining", "e\u0301" * 41), ("rtl", "مرحبا بالعالم שלום")]
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for name, label in cases:
+                prog, log = views_gate.gate(reply(f'flowchart TD\n  A["{label}"] --> B[End]\n', "Label test."), CTX)
+                self.assertEqual(log, ["ok"], name); prog.encode("utf-8")
+                out = diagram_el(prog)["props"]["data"]["nodes"][0]["label"]
+                if name == "emoji": self.assertEqual(out, label)
+                self.assertNotIn("\ufffd", out)
+            bad = "bad\ud800text"
+            parsed = {"ok": True, "v": 1, "kind": "flowchart", "dir": "TB", "nodes": [{"id": "A", "label": bad, "shape": "rect"}], "edges": []}
+            with mock.patch.object(views_gate.diagram, "parse", return_value=parsed):
+                prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT), CTX)
+            bad_alt = 'root = View([d, cap])\nd = Diagram(' + json.dumps(FLOW_SRC) + ', ' + json.dumps(bad, ensure_ascii=False) + ')\n' + CAP
+            prog2, log2 = views_gate.gate(bad_alt, CTX)
+            for p, lg in ((prog, log), (prog2, log2)):
+                self.assertEqual(p, CAPROOT); self.assertTrue(any("diagram:unicode" in x for x in lg), lg)
+    def test_ac2_walk_all_strings_fixed_or_checked_and_planted_unknown_red(self):
+        fixed = set("flowchart state sequence pie timeline mindmap TB BT LR RL rect round diamond circle stadium other solid dotted thick start end plain".split())
+        id_re = re.compile(r"^n\d+$")
+        def walk(x, checked):
+            if isinstance(x, str): return [] if x in checked or x in fixed or id_re.match(x) else [x]
+            if isinstance(x, dict): return [s for v in x.values() for s in walk(v, checked)]
+            return [s for v in x for s in walk(v, checked)] if isinstance(x, list) else []
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for kind, (src, alt) in SAMPLES.items():
+                prog, log = views_gate.gate(reply(src, alt), CTX); self.assertEqual(log, ["ok"], kind)
+                data = diagram_el(prog)["props"]["data"]; checked = {t for _, t in views_gate._diagram_texts(data)}
+                self.assertEqual(walk(data, checked), [], kind)
+                if kind == "flowchart":
+                    planted = copy.deepcopy(data); planted["nodes"][0]["shape"] = "zigzag"; self.assertEqual(walk(planted, checked), ["zigzag"], "planted unknown")
+            bad = {"ok": True, "v": 1, "kind": "flowchart", "dir": "TB", "nodes": [{"id": "A", "label": "Start", "shape": "zigzag"}], "edges": [], "evil": "UNCHECKED"}
+            with mock.patch.object(views_gate.diagram, "parse", return_value=bad):
+                prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT), CTX)
+            self.assertEqual(log, ["ok"]); self.assertNotIn("UNCHECKED", prog); self.assertNotIn("zigzag", prog)
     def test_emphasis_kept_and_leaks_drop_statement_only(self):
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
-            prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT, ', ["term", "other"]'), CTX)
-            self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], ["term", "other"]))
+            prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT, ', ["A", "End"]'), CTX)
+            self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], ["n0", "n1"]))
             cases = [(FLOW_SRC, FLOW_ALT, ', ["5 m"]'), ("flowchart TD\n  A[5 m] --> B[End]\n", "Start.", ""),
                      ("flowchart TD\n  A[Start] -->|5 m| B[End]\n", "Start.", ""), ('pie title Pets\n  "Cats" : 5\n  "Dogs" : 2\n', "Pets.", ""),
                      (FLOW_SRC, "The answer is 5 m.", ""), ("flowchart TD\n  A[$t.a5] --> B[End]\n", "Start.", "")]
