@@ -1207,7 +1207,7 @@ function keyMovedHint() {
   try { if (localStorage.getItem(KEY_MOVED)) return; } catch (e) { return; }
   const code = S && S.code; keyMovedQ = Date.now() + 15000;
   T.show({ row: true, text: KEY_MOVED_TEXT, sub: KEY_MOVED_SUB, bar: false, ms: 6000, until: Date.now() + 15000, clear: "#q, .nx",
-    at: () => S && S.code === code ? $("#q") : null,
+    at: () => S && S.code === code && $("#q > .choices")?.dataset.key === "below" ? $("#q") : null,   // C1: beside / tile keys are not at the bottom right
     onend: () => keyRing(false),
     onshow: () => { keyMovedQ = 0; keyRing(true); try { localStorage.setItem(KEY_MOVED, "1"); } catch (e) { /* private window: shows again next visit */ } } });
 }
@@ -1241,6 +1241,7 @@ function renderQuestion() {
     wireMC(q);
     if (all(p)) syncTicks();                                               // nothing ticked can already be checked (prove mode: not yet)
     fitChoices();
+    window.stemBento?.now?.();
     placeKey();
     keyMovedHint();
   } else if (p.type === "multi") {

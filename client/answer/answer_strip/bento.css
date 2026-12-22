@@ -253,6 +253,7 @@ html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .opt.opt {
   padding-right: calc(4rem + .5rem + 1rem);
   transition: margin-right .2s ease-out, padding-right .2s ease-out, background-color .2s ease-out, color .2s ease-out;
 }
+html.ui-v7 #q .choices.key-still .ch > .opt.opt { transition: none !important; }   /* only while bento.js lays the tiles out: the split animates on a pick, never on load */
 html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt {
   margin-right: 4.5rem; padding-right: 1rem;
 }

@@ -249,6 +249,7 @@
   }
   function flowLayout(g, chs, R) {
     if (mo) mo.disconnect();
+    g.classList.add("key-still");   // a layout is no pick: the tiles take their C1 padding at once, so their height is final before a toast measures it
     clear(g);
     var txt = g.dataset.cs !== "math";   // MCX-1 / MCX-4: choice_style text (the default; pick-all too) = the equal-tile text grid (textCols), no letter-clear (the letter has its own grid column)
     var tc = txt ? textCols(chs, R) : 0, C = txt ? 1 : flowCols(chs, R);
@@ -281,6 +282,7 @@
     chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) mathFit(o, MZ_MIN); });
     if (!txt) clearLetter(g);
     keyNotify();
+    void g.offsetWidth; g.classList.remove("key-still");
   }
   /* tile i of n in c columns on the 2c-track grid: a short last row of k tiles starts at track c - k, so it is CENTRED (1 orphan in 2 columns = the middle, 2 in 3 columns = the middle two) */
   function gridStart(i, n, c) { var row = Math.floor(i / c), k = Math.min(c, n - row * c); return (c - k) + 2 * (i - row * c) + 1 + " / span 2"; }
@@ -340,7 +342,7 @@
   }
   function soon() { if (!queued) { queued = true; requestAnimationFrame(apply); } }
   function late() { var g = D.querySelector("#q .choices"); if (g && g.dataset.fill) { clearTimeout(lateT); lateT = setTimeout(soon, 140); } else soon(); }   // resize: debounce the fill re-layout
-  window.stemBento = { layout: Cost.layout, phone: phone, colsFor: colsFor, guard: guard };
+  window.stemBento = { layout: Cost.layout, phone: phone, colsFor: colsFor, guard: guard, now: apply };   // now: app.js renderQuestion lays a new question out before anything measures it (the start toast took a place that the final tiles then covered)
 
   var q = D.getElementById("q");
   if (!q) return;
