@@ -47,7 +47,7 @@
   },
   "slot": {"ref": "$t.<id>", "id": "^[a-z][a-z0-9_]{0,31}$", "roles": ["button", "label", "heading", "body", "chip"], "wordClasses": ["verb_phrase", "noun_phrase", "adj", "sentence"],
            "desc": "Slot convention (views plan Oct 20): any student-facing string may be the whole literal \"$t.<id>\"; views.js fills it from the view's t map (render option t: {id: text}), and an id with no text paints as an outlined empty box (data-slot=<id>) for measure_slots. Caps apply to the filled text, not the ref. components.<C>.words names every prop that carries student-facing text, with its UI role (shadcn naming) and expected word class; not_words lists the string props that carry data (marks, ids, TeX, coordinates), never words.",
-           "not_words": ["Math.tex", "Step.tex", "Step.lit", "Step.hide", "Step.nodes", "Step.edges", "Step.tags", "Step.labels", "Step.front", "Predict.answer", "Doodle.kind", "ITable.kind", "Graph.nodes", "Graph.edges", "Graph.cols", "Graph.marks", "Graph.layer", "Graph.tone", "Geometry.pts", "Geometry.marks"]},
+           "not_words": ["Math.tex", "Step.tex", "Step.lit", "Step.hide", "Step.nodes", "Step.edges", "Step.tags", "Step.labels", "Step.front", "Predict.answer", "Doodle.kind", "ITable.kind", "Graph.nodes", "Graph.edges", "Graph.cols", "Graph.marks", "Graph.layer", "Graph.tone", "Geometry.pts", "Geometry.marks", "Diagram.source"]},
   "components": {
     "View": {"layer": "L0", "kind": "layout", "ships": "P1.1", "desc": "The root: its children are painted in order, each into a slot reserved when the root arrives",
       "props": {"children": {"type": "array", "items": {"x-any": true}, "maxItems": 6}}, "required": ["children"]},
@@ -112,6 +112,8 @@
     "Doodle": {"layer": "L1", "kind": "layout", "ships": "P1.1", "desc": "A small drawing when nothing else fits (visual first)",
       "words": {"text": {"role": "body", "wordClass": "sentence"}},
       "props": {"kind": {"type": "string", "x-enum": "doodles"}, "text": {"type": "string", "maxLength": 80}}, "required": ["kind"]},
+    "Diagram": {"layer": "L1", "kind": "layout", "ships": "P1.1", "desc": "A Mermaid diagram (flowchart, state, sequence, pie, timeline or mindmap) parsed as data", "words": {"alt": {"role": "body", "wordClass": "sentence"}, "emphasis": {"role": "label", "wordClass": "noun_phrase"}}, "prompt_hidden": ["data"],
+      "props": {"source": {"type": "string", "maxLength": 1600}, "alt": {"type": "string", "minLength": 1, "maxLength": 160}, "emphasis": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 6, "x-semantic": "figure"}, "data": {"type": "object"}}, "required": ["source", "alt"]},
     "Compare": {"layer": "L1", "kind": "layout", "ships": "planned", "desc": "Two side by side, stepped together",
       "props": {"children": {"type": "array", "items": {"x-any": true}, "minItems": 2, "maxItems": 2}}, "required": ["children"]},
     "Slider": {"layer": "L1", "kind": "interaction", "ships": "planned", "desc": "Binds a $state variable",

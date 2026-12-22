@@ -632,6 +632,19 @@ register("Geometry", (p, c) => {
   if (svg._findings.length) throw Object.assign(new Error(`figure findings: ${svg._findings.join(" ")}`), { code: "fig-finding", findings: svg._findings });
   return c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.alt || "figure", "data-fig-findings": "" }, svg);
 });
+/** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
+export const diagram = {};
+register("Diagram", (p, c) => {
+  const alt = p.alt || "", data = p.data && typeof p.data === "object" && !Array.isArray(p.data) ? p.data : null;
+  const host = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": alt || "figure" });
+  let ok = false;
+  try {
+    const out = data && typeof data.kind === "string" && diagram[data.kind] ? diagram[data.kind](data, host) : null;
+    if (out && typeof out === "object" && typeof out.tagName === "string") { host.append(out); ok = true; } else ok = !!out;
+  } catch { ok = false; }
+  if (!ok) host.replaceChildren(c.h("figcaption", { class: "vw-cap" }, alt));
+  return host;
+});
 
 // == §l1 ==
 // ─── L1 ───

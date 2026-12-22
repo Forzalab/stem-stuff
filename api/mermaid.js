@@ -55,7 +55,8 @@ function readBody(req) {
 
 module.exports = async function handler(req, res) {
   try {
-    if (process.env.FIG_DIAGRAM !== '1') {
+    const flag = String(process.env.FIG_DIAGRAM || "").trim().toLowerCase();
+    if (!["1", "on", "true", "yes"].includes(flag)) {
       send(res, 503, fail('disabled', 'Diagram parsing is disabled.'));
       return;
     }

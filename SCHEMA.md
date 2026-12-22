@@ -386,6 +386,7 @@ Marks (the only state words): `cur`, `done`, `front`, `rec`, `idle`, `tree`, `se
 | Reveal | L1 | interaction | P1.1 | `Reveal(lock: string≤80, body?: Component[]≤4)` |  |
 | Answer | L1 | layout | P1.1 | `Answer(value: string≤40, text?: string≤140)` |  |
 | Doodle | L1 | layout | P1.1 | `Doodle(kind: "duck" | "heart" | "star" | "spark", text?: string≤80)` |  |
+| Diagram | L1 | layout | P1.1 | `Diagram(source: string≤1600, alt: string≤160, emphasis?: string≤64[]≤6, data?: object)` |  |
 | Compare | L1 | layout | planned | `Compare(children: Component[]≤2)` |  |
 | Slider | L1 | interaction | planned | `Slider(value: any, min: number, max: number, step?: number, label?: string≤40)` |  |
 | Choice | L1 | interaction | planned | `Choice(q: string≤140, options: string≤60[]≤3)` |  |

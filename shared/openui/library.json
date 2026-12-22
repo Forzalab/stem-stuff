@@ -58,6 +58,9 @@
                   "$ref": "#/$defs/Doodle"
                 },
                 {
+                  "$ref": "#/$defs/Diagram"
+                },
+                {
                   "$ref": "#/$defs/Graph"
                 },
                 {
@@ -475,6 +478,9 @@
                   "$ref": "#/$defs/Doodle"
                 },
                 {
+                  "$ref": "#/$defs/Diagram"
+                },
+                {
                   "$ref": "#/$defs/Graph"
                 },
                 {
@@ -526,6 +532,37 @@
         },
         "required": [
           "kind"
+        ]
+      },
+      "Diagram": {
+        "description": "A Mermaid diagram (flowchart, state, sequence, pie, timeline or mindmap) parsed as data",
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 1600
+          },
+          "alt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "emphasis": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 6,
+            "x-semantic": "figure"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "source",
+          "alt"
         ]
       },
       "Graph": {
@@ -649,6 +686,9 @@
                 },
                 {
                   "$ref": "#/$defs/Doodle"
+                },
+                {
+                  "$ref": "#/$defs/Diagram"
                 },
                 {
                   "$ref": "#/$defs/Graph"
@@ -1128,6 +1168,9 @@
                   "$ref": "#/$defs/Doodle"
                 },
                 {
+                  "$ref": "#/$defs/Diagram"
+                },
+                {
                   "$ref": "#/$defs/Graph"
                 },
                 {
@@ -1189,6 +1232,42 @@
         },
         "required": [
           "kind"
+        ]
+      }
+    },
+    "Diagram": {
+      "signature": "Diagram(source: string, alt: string, emphasis?: string[], data?: object)",
+      "description": "A Mermaid diagram (flowchart, state, sequence, pie, timeline or mindmap) parsed as data",
+      "layer": "L1",
+      "kind": "layout",
+      "props": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 1600
+          },
+          "alt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "emphasis": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 6,
+            "x-semantic": "figure"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "source",
+          "alt"
         ]
       }
     },
@@ -1295,6 +1374,7 @@
         "Reveal",
         "Answer",
         "Doodle",
+        "Diagram",
         "Geometry"
       ]
     },

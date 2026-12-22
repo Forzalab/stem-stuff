@@ -16,7 +16,7 @@ sys.path.insert(0, paths.tool("client_generators"))
 import gen_views as gv  # noqa: E402
 
 REG = gv.load()
-P11 = ["View", "Head", "Text", "Legend", "Table", "Callout", "Steps", "Step", "Hints", "Predict", "Reveal", "Answer", "Doodle", "Graph", "Geometry", "Tug", "Flip"]
+P11 = ["View", "Head", "Text", "Legend", "Table", "Callout", "Steps", "Step", "Hints", "Predict", "Reveal", "Answer", "Doodle", "Diagram", "Graph", "Geometry", "Tug", "Flip"]
 
 
 def outputs(reg=REG):

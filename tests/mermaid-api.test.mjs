@@ -320,6 +320,11 @@ test("AC4 real local HTTP handler status matrix", async () => {
   assert.deepEqual(Object.keys(r.json).sort(), ["code", "message", "ok"]);
 });
 
+test("FIG_DIAGRAM accepts diagram_on's flag words (1/on/true/yes any case)", async () => {
+  for (const f of ["1", "on", "ON", "true", "True", "yes", " YES "]) assert.equal((await httpCall("POST", { source: "flowchart TD\n A-->B\n" }, f)).status, 200, f);
+  for (const f of ["", "0", "off", "false", "no", "2"]) assert.equal((await httpCall("POST", { source: "flowchart TD\n A-->B\n" }, f)).status, 503, f);
+});
+
 test("safety exact: honest diagrams return HTTP 200", async () => {
   const sources = [
     'flowchart TD\n  A["v<c"] --> B["a<b, c>d"]\n  C["x < y"]\n',

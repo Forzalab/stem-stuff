@@ -2,7 +2,7 @@
 // Predict never holds the answer (F5) / Doodle fallback (VISUAL-FIRST). DOM = tests/views-dom.mjs (no jsdom here).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { render, stream, mountView, register, registered, splitStatements, figDiagramOn } from "../client/cluck/openui_views/views.js";
+import { render, stream, mountView, register, registered, splitStatements, figDiagramOn, diagram } from "../client/cluck/openui_views/views.js";
 import { readFileSync } from "node:fs";
 import { LIB, MARKS, DOODLES } from "../client/cluck/openui_views/views-lib.js";
 import { P10, P11, P2, DROPPED, chunk } from "../client/labs/views_demo/views-demo-src.js";
@@ -453,4 +453,26 @@ test("prompt shape examples (smoke): every registry geo_prompt example and the p
     assert.deepEqual(v.errors, [], x.idea);
   }
   assert.deepEqual(render(gp.program, mount()).errors, []);
+});
+
+test("Diagram: figure slot role img alt label, figcaption.vw-cap fallback, mutable diagram[kind](data, host) hook", () => {
+  const DATA = { ok: true, v: 1, kind: "flowchart", dir: "TB", nodes: [], edges: [] };
+  const prog = (data, alt = "Flow chart alt") => `root = View([d])\nd = Diagram("", ${JSON.stringify(alt)}, null, ${JSON.stringify(data)})`;
+  const checkFallback = (src, name) => {
+    const m = mount(), v = render(src, m), fig = one(m, "vw-fig"), cap = one(fig, "vw-cap");
+    assert.deepEqual(v.errors, [], name);
+    assert.deepEqual([fig.getAttribute("role"), fig.getAttribute("aria-label"), cap.tagName, cap.textContent], ["img", "Flow chart alt", "FIGCAPTION", "Flow chart alt"], name);
+  };
+  checkFallback(prog(DATA), "missing hook"); checkFallback('root = View([d])\nd = Diagram("", "Flow chart alt")', "no data"); checkFallback(prog({}), "empty data");
+  try {
+    for (const [name, hook] of [["false hook", () => false], ["throwing hook", () => { throw new Error("boom"); }]]) {
+      diagram.flowchart = hook; checkFallback(prog(DATA), name);
+    }
+    let seen = null;
+    diagram.flowchart = (data, host) => { seen = data; const s = host.ownerDocument.createElement("span"); s.textContent = "drawn"; host.append(s); return true; };
+    let m = mount(), v = render(prog(DATA), m);
+    assert.deepEqual([v.errors, seen.kind, one(m, "vw-fig").textContent, byClass(m, "vw-cap").length], [[], "flowchart", "drawn", 0]);
+    diagram.flowchart = (data, host) => { const s = host.ownerDocument.createElement("span"); s.textContent = "node"; return s; };
+    m = mount(); render(prog(DATA), m); assert.equal(one(m, "vw-fig").textContent, "node");
+  } finally { delete diagram.flowchart; }
 });
