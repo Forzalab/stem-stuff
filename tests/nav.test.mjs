@@ -49,3 +49,10 @@ test("a row says the real tries left: a proof has 3, the default is 2", () => {
   assert.equal(triesSay({ x: 2, done: "out" }, 2), " No tries left.");
   assert.equal(triesSay({ x: 1, done: "correct" }, 2), " Correct.");
 });
+test("a multi-part row with an open part says wrong tries, tries left (never No tries left); really out still says it", () => {
+  assert.equal(triesSay({ x: 1, done: "open" }, 2, true), " 1 wrong, tries left.");
+  assert.equal(triesSay({ x: 2, done: "open" }, 2, true), " 2 wrong, tries left.");
+  assert.equal(triesSay({ x: 2, done: "out" }, 2, true), " No tries left.");
+  assert.equal(triesSay({ x: 1, done: "correct" }, 2, true), " Correct.");
+  assert.equal(triesSay({ x: 1, done: "open" }, 2), " 1 wrong, 1 try left.", "single-part wording changed");
+});

@@ -391,11 +391,14 @@ export function fullTitle(p) {
   }
   return plain(para.join(" "));
 }
-/* a row's spoken result, from the real try count (a proof has 3 tries, a 2-choice MC 1): "1 wrong, 2 tries left." */
-export function triesSay(rec, max) {
+/* a row's spoken result, from the real try count (a proof has 3 tries, a 2-choice MC 1): "1 wrong, 2 tries left."
+   a multi-part row has per-part tries, so an open one says wrong count + tries left; only done "out" says no tries left. */
+export function triesSay(rec, max, multi = false) {
   if (rec.done === "correct") return " Correct.";
+  if (rec.done === "out") return " No tries left.";
+  if (multi) return ` ${rec.x} wrong, tries left.`;
   const left = max - rec.x;
-  return rec.done === "out" || left < 1 ? " No tries left." : ` ${rec.x} wrong, ${left} ${left === 1 ? "try" : "tries"} left.`;
+  return left < 1 ? " No tries left." : ` ${rec.x} wrong, ${left} ${left === 1 ? "try" : "tries"} left.`;
 }
 export function titleOf(p) {
   if (!p) return "";
@@ -653,12 +656,13 @@ function init() {
   const ico = (id, cls) => `<svg class="ico ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
   const maxTriesOf = p => p ? (p.tries ?? (p.type === "proof" ? 3 : p.type === "mc" && !p.grid && (p.choices || []).length === 2 ? 1 : 2)) : 2;
   function marks(rec, p) {
-    const oneLeft = v7 && rec && rec.done === "open" && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
+    const multi = p?.type === "multi";
+    const oneLeft = v7 && rec && rec.done === "open" && !multi && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
     const left = oneLeft ? `<span class="mk-left" aria-hidden="true">1 left</span>` : "";
     if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${ico("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
     if (!rec || (!rec.x && rec.done === "open")) return { html: "", gone: false, say: "" };
     const html = `<span class="mk" aria-hidden="true">${left}${ico("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? ico("i-ok", "mk-ok") : ""}</span>`;
-    const say = triesSay(rec, maxTriesOf(p));
+    const say = triesSay(rec, maxTriesOf(p), multi);
     return { html, gone: rec.done !== "open", say };
   }
 
@@ -925,6 +929,7 @@ function init() {
     if (e.target.closest("a")) close(true);
   });   // the link itself navigates (#CODE)
   panel.addEventListener("keydown", e => {
+    if (e.target.closest?.("#entry") && (e.key !== "Escape" || e.defaultPrevented)) return;   // the code box owns its keys; a handled Escape stays there
     if (v7 && e.target.closest?.(".qgrps") && groupSize > 0 && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
       const bs = qGroups.children, n = bs.length;                     // tabs: arrows move between groups (wrap); Home/End first/last
       if (!n) return;

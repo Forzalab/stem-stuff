@@ -63,6 +63,13 @@ const twin = (code, extra = {}) => ({ code, type: "num", answer: "2", title: "Tw
 writeFileSync(join(BANKS, "BANK_C4T.json"), JSON.stringify({ v: 20261022, problems: [
   twin("CALC1_T01"), twin("CALC1_T01A", { twin: "a", parent_template: "CALC1_T01", twin_topic: "Variants" }),
   twin("CALC1_T01B", { twin: "b", parent_template: "CALC1_T01", twin_topic: "Signs" }), twin("CALC1_T02")] }));
+const multiProblem = (code, title) => ({ code, type: "multi", title, body: [{ type: "text", md: "Answer both parts." }],
+  parts: [{ type: "num", answer: "2" }, { type: "num", answer: "2" }] });
+writeFileSync(join(BANKS, "BANK_C4U.json"), JSON.stringify({ v: 20261022, problems: [
+  multiProblem("CALC1_U001", "Multi one miss"), multiProblem("CALC1_U002", "Multi two wrong open"),
+  multiProblem("CALC1_U003", "Multi out units"), multiProblem("CALC1_U004", "Multi out bare"),
+  multiProblem("CALC1_U005", "Multi none wrong"),
+] }));
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)],
   { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
@@ -103,6 +110,17 @@ const DONE_RECS = {
   "s:CALC1_A003": rec(0, "correct"),    // done, tick, dim, no line-through
   "s:CALC1_A004": rec(2, "out"),        // out of tries, 2 X, dim, no line-through
   "s:CALC1_A006": rec(1, "correct"),    // correct with a miss: no "1 left"
+};
+const multiRec = (units, done) => {
+  const x = units.reduce((a, u) => a + u.x, 0);
+  return { v: 2, units, x, done, tries: [], hints: [] };
+};
+const MULTI_RECS = {
+  "s:CALC1_U001": multiRec([{ x: 1, done: "open", hint: null, gen: 99 }, { x: 0, done: "open", hint: null, gen: 99 }], "open"),
+  "s:CALC1_U002": { x: 2, done: "open" },                        // bare server mark: no units/tries
+  "s:CALC1_U003": multiRec([{ x: 2, done: "out", hint: null, gen: 99 }, { x: 2, done: "out", hint: null, gen: 99 }], "out"),
+  "s:CALC1_U004": { x: 4, done: "out" },                         // bare server mark, really out
+  "s:CALC1_U005": multiRec([{ x: 0, done: "open", hint: null, gen: 99 }, { x: 0, done: "open", hint: null, gen: 99 }], "open"),
 };
 async function seedDone(page, recs) {
   await page.evaluate(recs => new Promise((res, rej) => {
@@ -764,6 +782,102 @@ try {
     } finally { await ctx.close(); }
   });
 
+  await step("1280x800 ?ui=v7: code box keys stay in the box; suggestions and Escape keep their order; arrows never jump to rows", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    const box = () => page.evaluate(() => {
+      const c = document.querySelector("#code"), a = document.activeElement;
+      return { id: a?.id || "", tag: a?.tagName || "", row: !!(a && a.closest && a.closest("#qlist a")),
+        listOpen: !document.querySelector("#qlist").hidden, sugOpen: !document.querySelector("#codeSug").hidden,
+        sel: [c.selectionStart, c.selectionEnd], ad: c.getAttribute("aria-activedescendant") };
+    });
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C4A");
+      await anyOpened(page, /^CALC1_A/);
+      await openList(page);
+      await page.fill("#code", "abcd efgh");
+      await page.evaluate(() => { const c = document.querySelector("#code"); c.focus(); c.setSelectionRange(4, 4); });
+      let s = await box();
+      assert.equal(s.id, "code", "setup: code box not focused");
+      await page.keyboard.press("ArrowLeft"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 3, 3, true], `ArrowLeft: ${JSON.stringify(s)}`);
+      await page.keyboard.press("ArrowRight"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 4, 4, true], `ArrowRight: ${JSON.stringify(s)}`);
+      await page.keyboard.press("Home"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 0, 0, true], `Home: ${JSON.stringify(s)}`);
+      await page.keyboard.press("End"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 9, 9, true], `End: ${JSON.stringify(s)}`);
+      assert.equal(s.sugOpen, false, "setup: unexpected suggestions for plain text");
+      await page.keyboard.press("ArrowDown"); s = await box();
+      assert.equal(s.id, "code", `ArrowDown (no suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.equal(s.row, false, "ArrowDown (no suggestions) focused a row");
+      await page.keyboard.press("ArrowUp"); s = await box();
+      assert.equal(s.id, "code", `ArrowUp (no suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.equal(s.row, false, "ArrowUp (no suggestions) focused a row");
+      assert.equal(s.listOpen, true, "Arrow keys closed the list");
+      await page.fill("#code", "CALC1_A0");
+      await page.waitForFunction(() => !document.querySelector("#codeSug").hidden, null, { timeout: 4000 });
+      await page.keyboard.press("ArrowDown"); s = await box();
+      assert.equal(s.id, "code", `ArrowDown (suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.ok(s.ad && s.ad.startsWith("sug"), `ArrowDown (suggestions) did not mark an option: ${JSON.stringify(s)}`);
+      assert.equal(s.listOpen, true, "ArrowDown (suggestions) closed the list");
+      await page.keyboard.press("ArrowUp"); s = await box();
+      assert.equal(s.id, "code", `ArrowUp (suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.equal(s.listOpen, true, "ArrowUp (suggestions) closed the list");
+      assert.equal(s.sugOpen, true, "setup: suggestions not open before Escape");
+      await page.keyboard.press("Escape"); s = await box();
+      assert.equal(s.sugOpen, false, "first Escape did not close suggestions");
+      assert.equal(s.listOpen, true, "first Escape closed the list");
+      assert.equal(s.id, "code", `first Escape moved focus: ${JSON.stringify(s)}`);
+      await page.keyboard.press("Escape"); s = await box();
+      assert.equal(s.listOpen, false, "second Escape did not close the list");
+      assert.equal(s.id, "qlistBtn", `second Escape focus ${s.id} != qlistBtn`);
+      await openList(page);
+      await page.fill("#code", "zzzz no match");
+      await page.waitForFunction(() => document.querySelector("#codeSug").hidden, null, { timeout: 4000 });
+      await page.keyboard.press("Escape"); s = await box();
+      assert.equal(s.listOpen, false, "Escape without suggestions did not close the list");
+      assert.equal(s.id, "qlistBtn", `Escape without suggestions focus ${s.id} != qlistBtn`);
+    } finally { await ctx.close(); }
+  });
+
+  await step("multi-part rows: open rows say N wrong, tries left (units + bare server marks), never 1 left; really out still says No tries left", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C4U");
+      await anyOpened(page, /^CALC1_U/);
+      await seedDone(page, MULTI_RECS);
+      await page.reload(); await anyOpened(page, /^CALC1_U/);
+      await gotoBank(page, "BANK_C4U", "CALC1_U", 5);
+      await openList(page);
+      const s = await inspect(page);
+      assert.equal(s.nLi, 5, "multi bank row count changed");
+      for (const [code, re, nX] of [["CALC1_U001", /\. 1 wrong, tries left\.$/, 1], ["CALC1_U002", /\. 2 wrong, tries left\.$/, 2]]) {
+        const r = rowOf(s, code);
+        assert.ok(r, `multi row ${code} missing`);
+        assert.equal(r.gone, false, `${code}: open multi row is crossed out/dim`);
+        assert.equal(r.nX, nX, `${code}: X count ${r.nX} != ${nX}`);
+        assert.equal(r.mkLeft, null, `${code}: open multi row shows "1 left" badge (${JSON.stringify(r.mkLeft)})`);
+        assert.ok(!/1 left|No tries left/i.test(r.mk?.text || ""), `${code}: visible mark text says tries: ${JSON.stringify(r.mk?.text)}`);
+        assert.match(r.label, re, `${code}: spoken label ${JSON.stringify(r.label)}`);
+      }
+      const fresh = rowOf(s, "CALC1_U005");
+      assert.ok(fresh && !fresh.gone && fresh.nX === 0 && fresh.mkLeft === null, `CALC1_U005 (x=0) changed: ${JSON.stringify(fresh)}`);
+      assert.equal(fresh.label, "5. Multi none wrong.", "CALC1_U005 (x=0) label not as today");
+      for (const [code, units] of [["CALC1_U003", true], ["CALC1_U004", false]]) {
+        const r = rowOf(s, code);
+        assert.ok(r, `multi out row ${code} missing`);
+        assert.equal(r.gone, true, `${code}: truly out multi row not .gone (${units ? "units" : "bare server"} shape)`);
+        assert.equal(r.mkLeft, null, `${code}: truly out row shows a 1 left badge`);
+        assert.equal(r.nX, 4, `${code}: truly out row should show 4 X`);
+        assert.match(r.label, /\. No tries left\.$/, `${code}: truly out spoken label ${JSON.stringify(r.label)}`);
+      }
+      const visible = await page.$$eval("#qlist ol a", as => as.map(a => ({ href: a.getAttribute("href"), text: a.textContent })));
+      for (const v of visible) assert.ok(!/1 left|No tries left/i.test(v.text), `${v.href}: visible row text claims tries: ${JSON.stringify(v.text)}`);
+    } finally { await ctx.close(); }
+  });
+
   await step("1100/1280/1440 x N=7,30,31,142,300,500,1000: fit rule, tabs one line uncut, 3 cols, aligned, no borders, 142@1280 5 groups no scroll", async () => {
     for (const [w, h] of [[1100, 800], [1280, 800], [1440, 900]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
@@ -1087,6 +1201,33 @@ try {
       assert.equal(f.qnw, "", "flag off set --qn-w"); assert.equal(f.entryParent, "dock", "flag off moved #entry"); assert.equal(f.nLi, 40, "flag off row count");
       assert.notEqual(f.curBg, FILL, "flag off got the v7 current fill");
     } finally { await ctx.close(); }
+  });
+
+  if (SHOTS) await step("933-after shots: open list with a multi-part row at 390 and 1280", async () => {
+    for (const [w, h, name] of [[390, 844, "933-after-390.png"], [1280, 800, "933-after-1280.png"]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w === 390 ? { hasTouch: true, isMobile: true } : {}) });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(BASE + "/?ui=v7#BANK_C4U");
+        await anyOpened(page, /^CALC1_U/);
+        await seedDone(page, MULTI_RECS);
+        await page.reload(); await anyOpened(page, /^CALC1_U/);
+        await gotoBank(page, "BANK_C4U", "CALC1_U", 5);
+        await page.evaluate(() => { location.hash = "#CALC1_U001"; });
+        await opened(page, "CALC1_U001");
+        await page.click("#qlistBtn");
+        await listOpen(page); await raf(page);
+        const s = await inspect(page);
+        const r = rowOf(s, "CALC1_U001");
+        assert.ok(r && r.vis, `933 shot ${name}: multi row not visible`);
+        assert.equal(r.mkLeft, null, `933 shot ${name}: multi row shows 1 left`);
+        await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+        await raf(page);
+        const path = join(SHOTS, name);
+        await page.screenshot({ path });
+        assert.ok(existsSync(path) && statSync(path).size > 2000, `933 shot ${name} missing/empty`);
+      } finally { await ctx.close(); }
+    }
   });
 
   if (SHOTS) await step("shots by mouse click (no focus ring): 390x844 142 top (fade), twins, long title whole, 142 scrolled to end (no fade)", async () => {
