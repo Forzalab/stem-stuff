@@ -70,6 +70,16 @@ class Gate(unittest.TestCase):
             for src, alt, items, want in cases:
                 prog, log = views_gate.gate(reply(src, alt, ", " + json.dumps(items)), CTX)
                 self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], want), (src, items))
+    def test_raw_emphasis_is_never_answer_checked(self):
+        six = "flowchart TD\n  s0[a]\n  s1[b]\n  s2[c]\n  s3[d]\n  s4[e]\n  s5[f]\n"
+        ans125 = livefig.context("T1", "A diagram.", "", [12.5])
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for src, alt, emph, ctx, want in [(six, "Six nodes.", ["s5"], CTX, ["n5"]),
+                                              (FLOW_SRC, FLOW_ALT, ["12.5"], ans125, None),
+                                              ("flowchart TD\n  12.5[Start] --> B[End]\n", "One node.", ["12.5"], ans125, ["n0"])]:
+                prog, log = views_gate.gate(reply(src, alt, ", " + json.dumps(emph)), ctx)
+                self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], want), (src, emph))
+                self.assertNotIn("s5", prog); self.assertNotIn("12.5", prog)
     def test_ac1_ac4_unicode_cuts_and_lone_surrogate_drop(self):
         cases = [("emoji", "😀" * 41), ("family", "👨‍👩‍👧‍👦" * 10), ("flag", "🇺🇸" * 10), ("combining", "e\u0301" * 41), ("rtl", "مرحبا بالعالم שלום")]
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
@@ -109,7 +119,10 @@ class Gate(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
             prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT, ', ["A", "End"]'), CTX)
             self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], ["n0", "n1"]))
-            cases = [(FLOW_SRC, FLOW_ALT, ', ["5 m"]'), ("flowchart TD\n  A[5 m] --> B[End]\n", "Start.", ""),
+            prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT, ', ["5 m"]'), CTX)
+            self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], None))
+            self.assertNotIn("5 m", prog)
+            cases = [("flowchart TD\n  A[5 m] --> B[End]\n", "Start.", ""),
                      ("flowchart TD\n  A[Start] -->|5 m| B[End]\n", "Start.", ""), ('pie title Pets\n  "Cats" : 5\n  "Dogs" : 2\n', "Pets.", ""),
                      (FLOW_SRC, "The answer is 5 m.", ""), ("flowchart TD\n  A[$t.a5] --> B[End]\n", "Start.", "")]
             for src, alt, extra in cases:
