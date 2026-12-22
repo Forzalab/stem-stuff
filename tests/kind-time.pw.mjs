@@ -142,6 +142,7 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 FIX.locked.timeline = { name: "Timeline", kind: "timeline", source: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", emphasis: ["1850"], words: ["1824", "Carnot", "1843", "Joule", "heat is work", "1850", "Clausius", "first law"] };
 FIX.locked.mindmap = { name: "Mind map", kind: "mindmap", source: "mindmap\n  root((First law))\n    Heat\n      Q in\n      Q out\n    Work\n      W by gas\n      W on gas\n", alt: "First law anatomy", emphasis: ["First law"] };
 FIX.samples.push({ name: "mindmap long labels", kind: "mindmap", source: "mindmap\n  First law of thermodynamics\n    Heat transfer and temperature\n      Energy added to the system\n      Energy removed from the system\n    Work done by the gas\n      Expansion work\n      Compression work\n", alt: "Long labels in a child map.", emphasis: [] });
+FIX.samples.push({ name: "timeline course words", kind: "timeline", source: "timeline\n  1824 : Thermodynamics\n  1843 : equilibrium constant\n  1850 : stoichiometry", alt: "Course words on a timeline.", emphasis: [] }, { name: "mindmap course words", kind: "mindmap", source: "mindmap\n  Thermodynamics\n    Equilibrium constant\n      Stoichiometry\n      Entropy change\n    Reaction rate\n      Activation energy\n", alt: "Course words in a mind map.", emphasis: [] });
 function measureFigure() {
   const fig = document.querySelector(".vw-fig"), svg = fig?.querySelector("svg"); if (!svg) return { missing: "fallback", alt: fig?.getAttribute("aria-label"), cap: fig?.querySelector("figcaption")?.textContent };
   const cs = el => getComputedStyle(el), vb = svg.viewBox.baseVal, shapeEls = [...svg.querySelectorAll("rect,circle,path")];
@@ -160,6 +161,52 @@ function measureFigure() {
   }
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect();
   return { texts, shapes, textOverlaps, wordsOutside, badContrast, shortFont, viewBox: [vb.width, vb.height], svgWidth: sr.width, figWidth: fr.width, scrollW: fig.scrollWidth, clientW: fig.clientWidth, docW: document.documentElement.scrollWidth, winW: innerWidth, alt: fig.getAttribute("aria-label"), role: fig.getAttribute("role"), title: fig.querySelector(".kf-title")?.textContent || "", titleInSvg: !!svg.querySelector(".kf-title") };
+}
+function auditFigure({ words, pieRing }) {
+  const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), vb = svg.viewBox.baseVal;
+  const texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { el, text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height }; });
+  const shapes = [...svg.querySelectorAll("rect,circle,path")].map(el => { const b = el.getBBox(); return { el, tag: el.tagName.toLowerCase(), x: b.x, y: b.y, w: b.width, h: b.height, d: el.getAttribute("d") || "" }; });
+  const tokens = texts.flatMap(t => String(t.text).trim().split(/\s+/).filter(Boolean));
+  const broken = [];
+  for (const w of words) {
+    if (!w.w || tokens.includes(w.w)) continue;
+    const probe = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    probe.setAttribute("font-family", w.mono ? "Geist Mono" : "Space Grotesk"); probe.setAttribute("font-size", String(w.fs)); probe.textContent = w.w; svg.appendChild(probe);
+    let ww = 0; try { ww = probe.getBBox().width; } catch { /* ignore */ } probe.remove();
+    if (ww > 400) continue;
+    broken.push(w.w);
+  }
+  const near = (a, b, gap = 4) => !(a.x + a.w + gap <= b.x || b.x + b.w + gap <= a.x || a.y + a.h + gap <= b.y || b.y + b.h + gap <= a.y);
+  const collisions = [], holeBad = [], edgeBad = [];
+  const boxes = shapes.filter(s => s.tag === "rect"), circles = shapes.filter(s => s.tag === "circle"), rings = pieRing ? shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)) : [];
+  for (let i = 0; i < texts.length; i++) {
+    const t = texts[i];
+    if (t.x < 4 || t.y < 4 || t.x + t.w > vb.width - 4 || t.y + t.h > vb.height - 4) edgeBad.push(t.text);
+    for (let j = i + 1; j < texts.length; j++) if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]);
+    const holeCx = boxes.some(b => Math.abs(b.w - 16) < 0.1 && Math.abs(b.x - 24) < 0.1) ? 210 : 136;
+    if (pieRing && Math.hypot(t.x + t.w / 2 - holeCx, t.y + t.h / 2 - 124) < 72) {
+      for (const [cx, cy] of [[t.x, t.y], [t.x + t.w, t.y], [t.x, t.y + t.h], [t.x + t.w, t.y + t.h]]) if (Math.hypot(cx - holeCx, cy - 124) > 66) holeBad.push(t.text);
+      continue;
+    }
+    let own = null;
+    for (const b of boxes) if (t.x + t.w / 2 >= b.x && t.x + t.w / 2 <= b.x + b.w && t.y + t.h / 2 >= b.y && t.y + t.h / 2 <= b.y + b.h) { own = b; break; }
+    if (own) {
+      if (t.x < own.x - 0.01 || t.y < own.y - 0.01 || t.x + t.w > own.x + own.w + 0.01 || t.y + t.h > own.y + own.h + 0.01) collisions.push([t.text, "outside-own-box", "box"]);
+      for (const b of boxes) if (b !== own && near(t, b, 4)) collisions.push([t.text, "box", "box"]);
+    } else for (const b of boxes) if (near(t, b, 4)) collisions.push([t.text, "box", "box"]);
+    for (const c of circles) if (near(t, c, 4)) collisions.push([t.text, "circle", "station"]);
+    for (const r of rings) if (near(t, r, 4)) collisions.push([t.text, "ring", "ring"]);
+  }
+  let minY = Infinity, maxY = -Infinity;
+  for (const s of shapes) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y + s.h); }
+  for (const t of texts) { minY = Math.min(minY, t.y); maxY = Math.max(maxY, t.y + t.h); }
+  return { broken, collisions, holeBad, edgeBad, emptyTop: minY, emptyBottom: vb.height - maxY };
+}
+function specWords(kind, parsed) {
+  const out = [], add = (text, fs, mono = false) => String(text).split(/\s+/).filter(Boolean).forEach(w => out.push({ w, fs, mono }));
+  if (kind === "timeline") parsed.periods.forEach(p => { add(p.label, 25, true); p.events.forEach((e, i) => add(e, i === 0 ? 17 : 16)); });
+  else (function walk(n, d) { add(n.label, d === 0 ? 20 : 16); for (const c of n.children || []) walk(c, d + 1); })(parsed.root, 0);
+  return out;
 }
 const clean = (m, why) => { assert.deepEqual([m.textOverlaps, m.wordsOutside, m.badContrast, m.shortFont], [[], [], [], []], `${why} geometry/contrast`); assert.ok(m.svgWidth <= m.figWidth + .6 && m.scrollW <= m.clientW + 1 && m.docW <= m.winW + 1, `${why} width`); assert.ok(m.viewBox[1] <= 2000.01, `${why} height ${m.viewBox[1]}`); };
 try {
@@ -187,13 +234,15 @@ try {
       const leafT = m.texts.filter(t => t.fs === 16 && ["Q in", "Q out", "W by gas", "W on gas", "Heat", "Work"].includes(t.text)).sort((a, b) => a.ay - b.ay || a.ax - b.ax); assert.deepEqual(leafT.map(t => t.text), ["Q in", "Q out", "Heat", "Work", "W by gas", "W on gas"]); assert.deepEqual([m.texts.find(t => t.text === "Q in").ax, m.texts.find(t => t.text === "Q in").anchor, m.texts.find(t => t.text === "Q out").ax, m.texts.find(t => t.text === "Q out").anchor], [87, "end", 333, "start"]);
       const root = m.texts.find(t => t.text === "First law"); assert.deepEqual([root.fs, root.weight, root.ax, root.ay, root.fill, root.spacing], [20, "700", 210, 131, "rgb(18, 14, 11)", "-0.014em"]); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 1); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-mind-${width}.png`) });
     });
-    await step(`${width}: AC4 long samples (11)`, async () => {
+    await step(`${width}: AC4 long samples (${FIX.samples.length})`, async () => {
       for (let j = 0; j < FIX.samples.length; j++) {
         const spec = FIX.samples[j], why = `${spec.name}@${width}`; await render(progs[2 + j]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt, why); assert.equal(m.role, "img", why); assert.ok(m.texts.length > 0, why); clean(m, why);
         const sc = await page.evaluate(async () => { const ls = [...document.querySelectorAll(".vw-fig svg text")]; document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = ls.map(t => t.getBoundingClientRect().width); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = ls.map(t => t.getBoundingClientRect().width); return { a, b }; });
         const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); const ratio = sc.b.reduce((x, y) => x + y, 0) / sc.a.reduce((x, y) => x + y, 0); assert.ok(sc.a.length > 0 && sc.a.every(w => w > 0) && ratio >= 1.9, `${why} growth ${ratio.toFixed(3)}`); assert.deepEqual([m32.textOverlaps, m32.wordsOutside, m32.badContrast, m32.shortFont], [[], [], [], []], `${why} at 32px`);
         const parsed = parseDiagram(spec.source), joined = m.texts.map(t => t.text).join("").replace(/\s+/g, ""); assert.equal(parsed.ok, true, why);
-        if (spec.kind === "timeline") { const paths = m.shapes.filter(s => s.tag === "path"), circ = m.shapes.filter(s => s.tag === "circle"); assert.equal(paths.filter(p => p.sw === 4).length, 1, `${why} rail`); assert.equal(paths.filter(p => p.sw === 1).length, 21, `${why} ticks`); assert.equal(circ.length, parsed.periods.length * 3, `${why} stations`); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0, `${why} no amber`); for (const p of parsed.periods) { assert.ok(joined.includes(p.label.replace(/\s+/g, "")), `${why} period ${p.label}`); for (const ev of p.events) for (const w of ev.split(/\s+/)) assert.ok(joined.includes(w), `${why} word ${w}`); } if (spec.long) assert.ok(m.texts.some(t => spec.long.split(/\s+/).filter(w => w.length > 3).some(w => t.text.includes(w)))); }
+        const a = await page.evaluate(auditFigure, { words: specWords(spec.kind, parsed), pieRing: false });
+        assert.deepEqual(a.broken, [], `${why} broken words`); assert.deepEqual(a.collisions, [], `${why} collisions`); assert.deepEqual(a.edgeBad, [], `${why} edge (4 free)`); assert.ok(a.emptyTop <= 40 && a.emptyBottom <= 40, `${why} empty space top ${a.emptyTop} bottom ${a.emptyBottom}`);
+        if (spec.kind === "timeline") { const paths = m.shapes.filter(s => s.tag === "path"), circ = m.shapes.filter(s => s.tag === "circle"); const rails = paths.filter(p => p.sw === 4).length, ticks = paths.filter(p => p.sw === 1).length, rowsY = new Set(circ.filter(c => c.r === 4).map(c => c.cy)); assert.equal(rails, rowsY.size, `${why} one ruler per row`); assert.equal(ticks, rails * 21, `${why} 21 ticks per ruler`); assert.equal(circ.length, parsed.periods.length * 3, `${why} stations`); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0, `${why} no amber`); for (const p of parsed.periods) { assert.ok(joined.includes(p.label.replace(/\s+/g, "")), `${why} period ${p.label}`); for (const ev of p.events) for (const w of ev.split(/\s+/)) assert.ok(joined.includes(w), `${why} word ${w}`); } if (spec.long) assert.ok(m.texts.some(t => spec.long.split(/\s+/).filter(w => w.length > 3).some(w => t.text.includes(w)))); }
         else { const labels = []; (function flat(n) { labels.push(n.label); for (const c of n.children || []) flat(c); })(parsed.root); for (const label of labels) for (const w of label.split(/\s+/)) assert.ok(joined.includes(w), `${why} word ${w}`); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0, `${why} no amber`); assert.ok(m.shapes.some(s => s.tag === "rect" && +s.rx >= 16), `${why} pills`); if (labels.length >= 2) assert.ok(m.shapes.some(s => s.tag === "circle" && s.r === 5), `${why} leaf dot`); }
       }
       assert.deepEqual(errs, []);
@@ -201,6 +250,7 @@ try {
     if (width === 390) await step("AC4 7 periods long names draw", async () => {
       const periods = Array.from({ length: 7 }, (_, i) => ({ label: String(1800 + i * 20), events: ["Steam engine improvement", "Thermodynamics milestone " + (i + 1)] })); await render(programOf("Seven periods.", { ok: true, v: 1, kind: "timeline", title: "", periods })); const m = await page.evaluate(measureFigure); clean(m, "7 periods");
       const circ = m.shapes.filter(s => s.tag === "circle"), rails = m.shapes.filter(s => s.tag === "path" && s.sw === 4), ticks = m.shapes.filter(s => s.tag === "path" && s.sw === 1), joined = m.texts.map(t => t.text).join("").replace(/\s+/g, ""); assert.equal(circ.length, 21); assert.ok(m.viewBox[1] > 248); assert.ok(rails.length >= 2 && ticks.length % 21 === 0); for (const p of periods) { assert.ok(joined.includes(p.label)); for (const w of "Thermodynamics milestone".split(" ")) assert.ok(joined.includes(w)); }
+      const a = await page.evaluate(auditFigure, { words: specWords("timeline", { periods }), pieRing: false }); assert.deepEqual(a.broken, [], "7 periods broken"); assert.deepEqual(a.collisions, [], "7 periods collisions"); assert.deepEqual(a.edgeBad, [], "7 periods edge"); assert.ok(a.emptyTop <= 40 && a.emptyBottom <= 40, `7 periods empty ${a.emptyTop}/${a.emptyBottom}`);
     });
     await step(`${width}: title outside svg only with data.title`, async () => {
       const data = { ok: true, v: 1, kind: "timeline", title: "Thermo milestones", periods: [{ label: "1824", events: ["Carnot"] }] }; await render(programOf("Who wrote the first law down?", data)); const r = await page.evaluate(() => { const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), t = fig.querySelector(".kf-title"), cs = t && getComputedStyle(t); return { title: t?.textContent, inSvg: !!svg.querySelector(".kf-title"), before: t && svg ? !!(t.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING) : false, fs: cs?.fontSize, color: cs?.color, display: cs?.display, figText: fig.textContent, svgText: svg.textContent }; });
