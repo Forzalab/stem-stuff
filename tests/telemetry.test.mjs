@@ -258,6 +258,16 @@ test("jev_item: no family name anywhere in the beacon", async () => {
   assert.ok(!JSON.stringify(b).includes("negation"));
 });
 
+test("jev_item: cls c1 / c2 / c3 / \"-\" arrive unchanged (TQ-4A80E2)", async () => {
+  for (const cls of ["c1", "c2", "c3", "-"]) {
+    const r = await beaconOf();
+    r.win.stemT("jev_item", { sid: "s1", i: 1, code: "A", lines: ["+0.0  q_open  A mc"], cls });
+    const ev = (await r.flush()).find(e => e.event === "jev_item");
+    assert.ok(ev, "jev_item sent for cls=" + cls);
+    assert.equal(ev.properties.cls, cls, "cls passes through unchanged");
+  }
+});
+
 test("owner tag: stem-me 1 / test → me on every event; none or 0 → no me key; ?me= sets it by hand", async () => {
   for (const [store, search, me, kept] of [[{ "stem-me": "test" }, "", "test", "test"], [{ "stem-me": "1" }, "", "1", "1"], [{}, "", undefined, undefined],
     [{ "stem-me": "0" }, "", undefined, "0"], [{}, "?me=test", "test", "test"], [{ "stem-me": "1" }, "?me=0", undefined, "0"], [{}, "?me=junk", undefined, undefined]]) {

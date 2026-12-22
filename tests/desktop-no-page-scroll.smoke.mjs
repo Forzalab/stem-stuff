@@ -51,13 +51,14 @@ for (const [w, h] of [[1280, 600], [1920, 700]])
     assert.ok(z.sh <= z.ih + 1, `the document is taller than the window: scrollHeight ${z.sh} > innerHeight ${z.ih}`);
     assert.equal(z.y, 0, "window.scrollY moved: " + z.y);
   });
-await step("1280x600: the question column scrolls itself (scrollTop > 0 after a wheel over it)", async () => {
-  const p = await open(1280, 600), b = await p.locator("#freeze").boundingBox();
-  await p.mouse.move(b.x + b.width / 2, Math.min(b.y + 200, 500)); await p.mouse.wheel(0, 500); await p.waitForTimeout(300);
-  const top = await p.evaluate(() => Math.max(...[...document.querySelectorAll("#freeze, #freezeIn, #q, #stage, main, #problem")].map(e => e.scrollTop)));
-  await p.context().close();
-  assert.ok(top > 0, "no question-column scroller moved (the page scrolls instead?)");
-});
+for (const [w, h] of [[1280, 600], [1920, 700]])
+  await step(`${w}x${h}: the question column scrolls itself (scrollTop > 0 after a wheel over it)`, async () => {
+    const p = await open(w, h), b = await p.locator("#freeze").boundingBox();
+    await p.mouse.move(b.x + b.width / 2, Math.min(b.y + 200, h - 100)); await p.mouse.wheel(0, 500); await p.waitForTimeout(300);
+    const top = await p.evaluate(() => Math.max(...[...document.querySelectorAll("#freeze, #freezeIn, #q, #stage, main, #problem")].map(e => e.scrollTop)));
+    await p.context().close();
+    assert.ok(top > 0, "no question-column scroller moved (the page scrolls instead?)");
+  });
 await browser.close(); srv.kill();
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("all ok");
