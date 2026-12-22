@@ -890,7 +890,7 @@ function init() {
     }
     close(false);
     use(e);
-    const h = location.hash.slice(1), back = e.c === cur && h !== cur && codes.includes(h);   // back to the question still on screen while the next one loads: app.js drops that load
+    const h = location.hash.slice(1), back = e.c === cur && h !== cur;   // same question on screen while the hash names anything else: app.js drops that load
     if (e.c === cur && !back) {                                      // already on screen: a one-question list, the same code, a new showing (commit() already made it)
       update(cur); note("This is the only question here.");
       return;

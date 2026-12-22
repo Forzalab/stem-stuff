@@ -24,11 +24,13 @@ mkdirSync(BANKS);
 const LETTERS = "NPQRSTUVWXYZ";                              // one distinct family per question
 const ITEMS = LETTERS.split("").map((L, i) => ({
   code: `CALC1_${L}01`, type: "num", answer: String(i + 2), title: `Item ${i + 1}: add one`,
-  body: [{ type: "text", md: `Fast ${i + 1}: 1 + ${i + 1}` }]
+  body: [{ type: "text", md: `Fast ${i + 1}: 1 + ${i + 1}` }], ...(i === 0 ? { wish: true } : {})
 }));
 const CODES = ITEMS.map(p => p.code);
+const EXTRA = { code: "CALC1_ZX1", type: "num", answer: "7", title: "Extra: add", body: [{ type: "text", md: "Extra: 3 + 4" }] };
 const SALT = "fastnext-salt";
 writeFileSync(join(BANKS, "BANK_FN12.json"), JSON.stringify({ v: 20261022, problems: ITEMS }));
+writeFileSync(join(BANKS, "BANK_FNX.json"), JSON.stringify({ v: 20261022, problems: [EXTRA] }));
 
 /* the expected ten Next slots: same replay as nav.js (qNew -> qShow opener -> qPick/qShow per press) */
 const { qNew, qShow, qPick, family, familyOf, twinGate } = await import("../client/pure_logic_modules/shuffle.mjs");
@@ -75,9 +77,32 @@ const snap = page => page.evaluate(() => {
     olSets: window.__olSets ?? null, olMut: window.__olMut ?? null, hidden: document.querySelector("#qlist").hidden,
     curRow: document.querySelector("#qlist a[aria-current]")?.getAttribute("href") || null };
 });
+const slow = (page, ms = 300) => page.evaluate(ms => {
+  const real = window.structuredClone; window.__slow = { started: 0, done: 0 };
+  window.structuredClone = v => { window.__slow.started++; return new Promise(r => setTimeout(() => { window.__slow.done++; r(real(v)); }, ms)); };
+}, ms);
+const burst = (page, sel, n) => page.evaluate(([s, k]) => { for (let i = 0; i < k; i++) document.querySelector(s).click(); }, [sel, n]);
+const slowAt = page => page.evaluate(() => window.__slow.started);
+const slowLanded = async (page, before, code, timeout = 5000) => {
+  await page.waitForFunction(([b, c]) => window.__slow?.started > b && window.__slow.done === window.__slow.started
+    && location.hash === "#" + c && document.querySelector("#pcode")?.textContent === c, [before, code], { timeout });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+};
+const clean = page => page.evaluate(() => ({ msg: document.querySelector("#entryMsg")?.textContent || "", retry: !document.querySelector("#retryLoad")?.hidden }));
+const cleanOk = async (page, label) => {
+  const c = await clean(page);
+  assert.equal(c.msg, "", `${label}: entry text stayed ${JSON.stringify(c.msg)}`);
+  assert.equal(c.retry, false, `${label}: retry button stayed`);
+};
+const keyOk = async (page, code) => {
+  const p = code === EXTRA.code ? EXTRA : ITEMS.find(x => x.code === code);
+  await page.fill("#ans", p.answer); await page.press("#ans", "Enter");
+  await page.waitForSelector('#ff .vk[data-v="i-ok"]', { timeout: 4000 });
+};
 async function newPage(browser, flag) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
   await ctx.addInitScript(s => { try {
+    window.__nf = window.fetch.bind(window);
     localStorage.setItem("stem-q-BANK_FN12", JSON.stringify({ v: 1, salt: s, pos: 0, seen: {}, hist: [], at: -1 }));
     localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
     localStorage.setItem("stem-voice", "off");
@@ -170,6 +195,166 @@ try {
       }));
       assert.deepEqual(open.cur, ["#" + EXPECTED[5]], "opened list current row is stale after sequential Next");
       assert.equal(open.li, 12, "opened list row count");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7 weak: broken hash during a held load lands on the target with the right hash and no error text", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await hold(page); await page.click("#qnext");
+      await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 4000 });
+      await page.evaluate(() => { location.hash = "#%"; });
+      await unhold(page);
+      await opened(page, EXPECTED[0], 4000);
+      assert.equal(await page.evaluate(() => location.hash), "#" + EXPECTED[0]);
+      assert.equal(await page.$eval("#entryMsg", e => e.textContent), "");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7 weak: back to the open question after a 404 clears the error text", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await page.evaluate(() => { location.hash = "#CALC1_ZZZ"; });
+      await page.waitForFunction(() => /not found/i.test(document.querySelector("#entryMsg")?.textContent || ""), null, { timeout: 4000 });
+      await page.evaluate(c => { location.hash = "#" + c; }, CODES[0]);
+      const ok = await page.waitForFunction(c => location.hash === "#" + c && document.querySelector("#entryMsg")?.textContent === "", CODES[0], { timeout: 1500 }).then(() => true, () => false);
+      const bad = await page.evaluate(() => ({ hash: location.hash, msg: document.querySelector("#entryMsg")?.textContent || "", retry: !document.querySelector("#retryLoad")?.hidden }));
+      assert.ok(ok, "error text/retry stayed after returning: " + JSON.stringify(bad));
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7: 4 Next then tapping a seen list row adds one queue entry at the tail; next Next is a new question", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      const shown = [CODES[0]];
+      for (let i = 0; i < 4; i++) { await page.click("#qnext"); await opened(page, EXPECTED[i]); shown.push(EXPECTED[i]); }
+      const tapped = EXPECTED[1], before = await snap(page);
+      await page.click("#qlistBtn");
+      await page.waitForFunction(() => !document.querySelector("#qlist").hidden, null, { timeout: 4000 });
+      await page.click(`#qlist a[href="#${tapped}"]`);
+      await opened(page, tapped);
+      assert.equal(await page.evaluate(() => location.hash), "#" + tapped);
+      const s = await snap(page);
+      assert.equal(s.hist.length, before.hist.length + 1, "list row tap must add exactly one queue entry: " + JSON.stringify(s.hist));
+      assert.equal(s.at, s.hist.length - 1, "new queue entry must be at the tail: " + JSON.stringify(s));
+      assert.equal(s.hist.at(-1), tapped, "tail entry must be the tapped question");
+      await page.click("#qnext");
+      await page.waitForFunction(c => { const now = document.querySelector("#pcode")?.textContent || ""; return now && now !== c && location.hash === "#" + now; }, tapped, { timeout: 5000 });
+      const n = await snap(page);
+      assert.ok(!shown.includes(n.code), "Next after the list row tap returned an old question: " + n.code + " seen=" + shown.join(","));
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7 AC2 slow (300 ms): 10 fast Next, final 10th, no wrong paint, scratch+Cluck drafts come back on Prev", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await page.evaluate(c => localStorage.setItem("stem-welcome-done-" + c, "1"), CODES[0]);
+      await page.evaluate(() => { const ta = document.querySelector("#scratch"); ta.value = "draft on q1"; ta.dispatchEvent(new Event("input", { bubbles: true })); });
+      await page.click("#cluckBtn");
+      await page.waitForSelector("#cluck .ask textarea:not(:disabled)", { timeout: 5000 });
+      await page.fill("#cluck .ask textarea", "ask draft on q1");
+      await slow(page, 300);
+      await page.evaluate(() => { window.__pcodeSeen = []; new MutationObserver(() => window.__pcodeSeen.push(document.querySelector("#pcode").textContent)).observe(document.querySelector("#pcode"), { childList: true, characterData: true, subtree: true }); });
+      const t0 = Date.now();
+      const b0 = await slowAt(page);
+      await burst(page, "#qnext", 10);
+      await slowLanded(page, b0, EXPECTED[9]);
+      const dt = Date.now() - t0, s = await snap(page), seen = await page.evaluate(() => window.__pcodeSeen);
+      console.log(`      slow10: ${dt} ms final=${s.code} expected=${EXPECTED[9]} seen=${JSON.stringify(seen)}`);
+      assert.deepEqual(s.hist.slice(1), EXPECTED, "history after slow 10 Next");
+      assert.equal(s.code, EXPECTED[9]); assert.equal(s.hash, "#" + EXPECTED[9]); assert.equal(s.at, s.hist.length - 1);
+      assert.ok(seen.length >= 1 && seen.every(c => c === EXPECTED[9]), "wrong/old code painted during slow 10 Next: " + JSON.stringify(seen));
+      await cleanOk(page, "slow10");
+      const b1 = await slowAt(page);
+      await burst(page, "#qprev", 10);
+      await slowLanded(page, b1, CODES[0]);
+      assert.equal(await page.inputValue("#scratch"), "draft on q1", "scratchpad draft lost on return");
+      await page.click("#cluckBtn");
+      await page.waitForSelector("#cluck .ask textarea:not(:disabled)", { timeout: 5000 });
+      assert.equal(await page.inputValue("#cluck .ask textarea"), "ask draft on q1", "Cluck ask draft lost on return");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7 AC2 short run, no bank in memory, real slow server: late direct load never overwrites the latest hash", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); } catch { /* blocked */ } });
+    const page = await ctx.newPage(), errors = []; page.on("pageerror", e => errors.push(String(e)));
+    const route = async r => { await new Promise(res => setTimeout(res, 350)); await r.continue(); };
+    try {
+      await page.route("**/p/*.json", route);
+      await page.goto(BASE + "/?ui=v7#CALC1_N01");
+      await opened(page, "CALC1_N01", 5000);
+      assert.equal(await page.evaluate(() => window.stemBank.code), null, "a bank should not be in memory");
+      const qy = page.waitForRequest(r => r.url().endsWith("/p/CALC1_Y01.json"));
+      const ry = page.waitForResponse(r => r.url().endsWith("/p/CALC1_Y01.json"));
+      const rt = page.waitForResponse(r => r.url().endsWith("/p/CALC1_T01.json"));
+      await page.evaluate(() => { location.hash = "#CALC1_Y01"; }); await qy;
+      await page.evaluate(() => { location.hash = "#CALC1_T01"; });
+      await Promise.all([ry, rt]);
+      await opened(page, "CALC1_T01", 4000);
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+      assert.equal(await page.$eval("#pcode", e => e.textContent), "CALC1_T01");
+      assert.equal(await page.evaluate(() => location.hash), "#CALC1_T01");
+      await cleanOk(page, "no-bank slow");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7 AC3 slow: 5 fast Next then 3 fast Prev = 2nd after start, one queue slot each, clean, key works", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await slow(page, 300);
+      const b0 = await slowAt(page);
+      await burst(page, "#qnext", 5);
+      await page.waitForFunction(b => window.__slow.started > b, b0, { timeout: 1500 });
+      const b1 = await slowAt(page);
+      await burst(page, "#qprev", 3);
+      await slowLanded(page, b1, EXPECTED[1]);
+      const end = EXPECTED[1], s = await snap(page);
+      assert.equal(s.code, end); assert.equal(s.hash, "#" + end);
+      assert.deepEqual(s.hist, [CODES[0], ...EXPECTED.slice(0, 5)], "queue history after 5 Next");
+      assert.equal(s.at, 2, "queue slot after 3 Prev");
+      await cleanOk(page, "5 Next 3 Prev");
+      await keyOk(page, end);
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  for (const [kind, bad, setup] of [["broken #%", "#%", false], ["missing 404", "#CALC1_ZZZ", true]]) await step(`390x844 v7 slow AC3: Next, ${kind} hash in the middle, Prev = first question, #first, clean, key works`, async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await slow(page, 300);
+      const b0 = await slowAt(page);
+      await page.click("#qnext");
+      await page.waitForFunction(b => window.__slow.started > b, b0, { timeout: 1500 });
+      const b1 = await slowAt(page);
+      await page.evaluate(h => { location.hash = h; }, bad);
+      if (setup) await page.waitForFunction(() => /not found/i.test(document.querySelector("#entryMsg")?.textContent || ""), null, { timeout: 4000 });
+      await page.evaluate(() => document.querySelector("#qprev").click());
+      const ok = await page.waitForFunction(([b, c]) => window.__slow.done === window.__slow.started && window.__slow.started >= b
+        && location.hash === "#" + c && document.querySelector("#pcode")?.textContent === c, [b1, CODES[0]], { timeout: 4000 }).then(() => true, () => false);
+      const badState = await page.evaluate(() => ({ code: document.querySelector("#pcode")?.textContent || "", hash: location.hash, msg: document.querySelector("#entryMsg")?.textContent || "", retry: !document.querySelector("#retryLoad")?.hidden }));
+      assert.ok(ok, "after " + kind + " + Prev: " + JSON.stringify(badState));
+      await cleanOk(page, kind + " Prev");
+      await keyOk(page, CODES[0]);
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  for (const way of ["next", "prev", "retry"]) await step(`390x844 v7 AC3: one question load 500s once then works; ${way} ends on the right page, hash, clean, key`, async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await page.evaluate(() => { window.fetch = window.__nf; });
+      if (way === "prev") { await page.click("#qnext"); await opened(page, EXPECTED[0]); }
+      let hits = 0;
+      await page.route("**/p/CALC1_ZX1.json", r => (++hits === 1 ? r.fulfill({ status: 500, contentType: "text/plain", body: "no" }) : r.continue()));
+      await page.evaluate(() => { location.hash = "#CALC1_ZX1"; });
+      await page.waitForFunction(() => /Failed to load/.test(document.querySelector("#entryMsg")?.textContent || "") && !document.querySelector("#retryLoad")?.hidden, null, { timeout: 4000 });
+      if (way === "next") { await page.$eval("#qnext", b => b.click()); await opened(page, EXPECTED[0]); }
+      else if (way === "prev") { await page.$eval("#qprev", b => b.click()); await opened(page, CODES[0]); }
+      else { await page.click("#retryLoad"); await opened(page, EXTRA.code); }
+      const want = way === "next" ? EXPECTED[0] : way === "prev" ? CODES[0] : EXTRA.code;
+      assert.equal(await page.$eval("#pcode", e => e.textContent), want, way + ": wrong question");
+      assert.equal(await page.evaluate(() => location.hash), "#" + want, way + ": wrong hash");
+      await cleanOk(page, "500 once " + way);
+      await keyOk(page, want);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
