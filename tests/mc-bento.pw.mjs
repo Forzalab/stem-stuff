@@ -82,7 +82,7 @@ await step("flag on: idle / hover / picked have no border, no outline, no lit to
   const A = "#q .opt[data-id='a']", B = "#q .opt[data-id='b']";
   const idle = await look(p, A);
   assert.equal(idle.bw, "0px 0px 0px 0px", "idle border: " + idle.bw);
-  assert.ok(/0px 6px 16px -4px/.test(idle.shadow) && !/inset/.test(idle.shadow), "ICK4-FLOAT: resting tile = the bar's drop shadow, no lit top: " + idle.shadow);
+  assert.equal(idle.shadow, "none", "KEYFIX (mock MOCK-KEY-LIVE, Dec 21): a resting single-choice tile is flat, no drop shadow, no lit top: " + idle.shadow);
   assert.equal(idle.bg, rgb("#0d142a"), "idle = navy-800");
   await p.hover(A); await bgIs(p, A, rgb("#141d36"));
   const hov = await look(p, A);
@@ -283,7 +283,7 @@ await step("E-TEST-55: wrong tile ink stays the verdict colour after another opt
   assert.equal(m.a.color, rgb("#ffc4c9"), "E-TEST-55: judged-wrong tile keeps --wrong-on ink after later pick c: " + JSON.stringify(m.a));
   assert.equal(m.a.badge, rgb("#ffc4c9"), "E-TEST-55: judged-wrong tile letter keeps --wrong-on: " + JSON.stringify(m.a));
   assert.equal(m.d.color, rgb("#7a8aae"), "E-TEST-55 must-not: unselected non-wrong tile d still dims to --mc-dim: " + JSON.stringify(m.d));
-  assert.equal(m.d.badge, rgb("#7a8aae"), "E-TEST-55 must-not: unselected non-wrong letter d still dims: " + JSON.stringify(m.d));
+  assert.equal(m.d.badge, rgb("#64729a"), "E-TEST-55 must-not: unselected non-wrong letter d stays the quiet letter colour (KEYFIX, as in the mock): " + JSON.stringify(m.d));
   await c.close();
 });
 await step("answers with \\text{N·m} render with no red KaTeX error text", async () => {

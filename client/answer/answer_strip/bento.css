@@ -189,6 +189,13 @@ html.ui-v7 .choices.bento.flow:not(.all):not([data-cs="math"]) { --mc-pr: calc(v
 html.ui-v7 .choices.bento.flow[data-cols="1"]:not([data-cs="math"]) { --mc-padl: var(--mc-pl); }
 /* MCX-4 corners (Tony Nov 28): text tiles are 16 (1rem), not the 25px card family: on short tiles 25px corners opened the column gutter to ~13px against the 8.8 row gap (measured at 1440) */
 html.ui-v7 #q .choices.bento.flow .ch > .opt { border-radius: 1rem; }
+/* KEYFIX (Dec 22): single-choice flow tiles match the mock's plain round 1rem; pick-all (.all) keeps its squircle. */
+@supports (corner-shape: superellipse(2)) {
+  html.ui-v7 #q .choices.bento.flow:not(.all) .ch > .opt { corner-shape: round; }
+}
+/* KEYFIX colours (Dec 22): single-choice flow letters match the mock: picked #7ab8ff, idle/other tiles keep --mc-letter (#64729a); other words stay --mc-dim. */
+html.ui-v7 .choices.bento.flow:not(.all) .ch > .opt.opt[aria-checked="true"] .badge.badge { color: #7ab8ff; }
+html.ui-v7 .q:not(.closed) .choices.bento.flow:not(.all):has(.opt[aria-checked="true"]) .ch:not(:has(.opt[aria-checked="true"])) > .opt:not(.wrong) .badge.badge { color: var(--mc-letter); }
 /* MCX-4 pick-all (Tony Nov 28): the same equal-tile text look as single choice (bank field choice_style, default text): [letter | words], the tick box in the right column, centred on the tile.
    The letter is the pick-all `.lt`, static in grid column 1; the square `.badge` (check / verdict slot) is the right column. */
 html.ui-v7 .choices.bento.flow.all:not([data-cs="math"]) .ch > .opt.opt .lt {

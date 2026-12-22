@@ -345,6 +345,15 @@ html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="tile"] > .
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="beside"] .ch > .chk.key-slot > :is(#mcGo, .nx) {
   min-height: 4.5rem;
 }
+/* KEYFIX (Dec 22): the single-choice flow key corners match the mock: beside / tile keys plain round 1rem;
+   the below key keeps the mock's 1.5625rem radius (25px even when --r-k is 1) and is plain round too; pick-all keeps its squircle. */
+@supports (corner-shape: superellipse(2)) {
+  html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > :is(#mcGo, .nx) { corner-shape: round; }
+}
+html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) > .chk.key-slot > :is(#mcGo, .nx) { border-radius: 1.5625rem; }
+/* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px + --mc-dim when the tile key waits (mock stroke-width 2 / --dim) in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
+html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go path { stroke-width: 2; }
+html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow:not(.all)[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { color: var(--mc-dim); }
 /* beside: letting go fades the key out in place inside the old tile for 200ms (app.js .key-leaving), then returns it below */
 html.ui-v7 #freezeIn #q .choices.bento.flow .ch > .chk.key-slot.key-leaving { opacity: 0; pointer-events: none; }
 /* beside: on pick the key face is immediately --chip; only the arrow fades in (.16s ease-out, .06s delay) */

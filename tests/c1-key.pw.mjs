@@ -180,6 +180,20 @@ const docRects = page => page.evaluate(() => [...document.querySelectorAll("#q .
   return [p("ch", c), p("txt", c.querySelector(".txt"))];
 }));
 const closeEnough = (a, b, tol) => Math.abs(a - b) <= tol;
+/* KEYFIX (Tony Dec 22: "must match mock to the pixel", MOCK-KEY-LIVE.html): letters, resting tiles, arrow line and corners, as drawn. picked = the picked id or null */
+const drawn = page => page.evaluate(() => {
+  const css = (e, k) => getComputedStyle(e)[k], q = document.querySelector("#q"), key = q.querySelector("#mcGo"), opts = [...q.querySelectorAll(".ch > .opt")];
+  const cs = e => CSS.supports("corner-shape: superellipse(2)") ? css(e, "cornerTopLeftShape") || css(e, "cornerShape") : "superellipse(1)";   // no corner-shape in the browser = a plain round corner
+  return { letters: Object.fromEntries(opts.map(o => [o.dataset.id, css(o.querySelector(".badge"), "color")])),
+    shadows: [...new Set([...opts, key].map(e => css(e, "boxShadow")))], line: [...new Set([...key.querySelectorAll(".ib1-go path")].map(e => css(e, "strokeWidth")))],
+    corners: [...new Set([...opts, key].map(cs))].map(c => c === "round" ? "superellipse(1)" : c) };
+});
+async function assertMockLook(page, where, picked) {
+  const ids = Object.keys((await drawn(page)).letters);
+  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "rgb(122, 184, 255)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"] };
+  let got; for (const end = Date.now() + 3000; ;) { got = await drawn(page); if (JSON.stringify(got) === JSON.stringify(want) || Date.now() > end) break; await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); }   // the colours fade for .2s
+  assert.deepEqual(got, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
+}
 /* a pick must not move any tile or text box in document space; the picked .opt grows/shrinks only its right part */
 async function assertZeroMove(page, id) {
   await page.locator(`#q .opt[data-id="${id}"]`).scrollIntoViewIfNeeded();
@@ -253,6 +267,7 @@ try {
       assert.equal(idle.opt.border, "0px 0px 0px 0px"); assert.equal(idle.opt.tap, "rgba(0, 0, 0, 0)");
       assert.equal(idle.m.border + " " + idle.m.borderR + " " + idle.m.borderB + " " + idle.m.borderL, "0px 0px 0px 0px", "key border 0");
       assert.equal(idle.m.tap, "rgba(0, 0, 0, 0)", "key tap highlight transparent");
+      await assertMockLook(page, `${w} PSY4_AA2 idle`, null);
       await assertZeroMove(page, "a");
       const s = await state(page), zz = s.root;
       assert.equal(s.host, "a"); assert.equal(s.hostCls, "ch key-host"); assert.ok(s.hostKeyInside && s.chk.parent === ".ch:a" && s.chk.pos === "absolute", "key moved into picked host: " + JSON.stringify(s.chk));
@@ -276,6 +291,7 @@ try {
       assert.equal(s.m.anim, "g-next-fade", "key face keeps existing g-next-fade: " + s.m.anim);
       const trm = ["background-color", "color", "margin-right", "padding-right"].map(p => { const k = s.opt.transProp.split(",").findIndex(x => x.trim() === p); return [p, k >= 0 ? s.opt.transDur.split(",")[k].trim() : null, k >= 0 ? s.opt.transTiming.split(",")[k].trim() : null]; });
       assert.ok(trm.every(([, d, t]) => d === "0.2s" && t === "ease-out"), "computed .2s ease-out on [margin/padding/background/color]: " + JSON.stringify(trm));
+      await assertMockLook(page, `${w} PSY4_AA2 picked`, "a");
       assert.deepEqual(page.errs, []);
       await ctx.close();
     }
@@ -297,6 +313,7 @@ try {
       assert.ok(s0.arrow && closeEnough(s0.arrow.op, .45, .02), `${w} ${code}: arrow .45 before pick (${s0.arrow?.op})`);
       assert.ok(closeEnough(m.rad, z0, .5), `${w} ${code}: key radius 1rem`);
       assert.equal(s0.opt.border, "0px 0px 0px 0px"); assert.equal(m.border, "0px");
+      await assertMockLook(page, `${w} ${code} idle`, null);
       const last = s0.chs[s0.chs.length - 1];
       assert.ok(closeEnough(last.ch.t, m.r.t, 1.5) && closeEnough(last.ch.b, m.r.b, 1.5), `${w} ${code}: key shares the last row's top/bottom with the last tile`);
       const rowTops = [...new Set(s0.chs.map(c => Math.round(c.ch.t)))].sort((a, b) => a - b), lastRowTop = rowTops[rowTops.length - 1];

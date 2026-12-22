@@ -1,6 +1,6 @@
 // CARD-GAPS smoke (Tony Dec 1, #802): PROXIMITY GROUPING of the answer card's elements. Gaps between RELATED elements stay equal (+-0.5px): the
-// column gutter == the row gap between tiles (every row incl. the full-width last tile), and the card -> answers gap C == the answers -> feedback gap D.
-// Gaps between DISTANT groups are larger than gaps inside a group: C and D > row gap. Checked on MC (text), pick-all and MC (math), in three
+// column gutter == the row gap between tiles (every row incl. the full-width last tile), and the card -> answers gap C == the answers -> feedback gap D
+// while the key sits below; with the key beside the pick or as a tile, D is .75rem and C stays 1.5rem. Gaps between DISTANT groups are larger than gaps inside a group: C and D > row gap. Checked on MC (text), pick-all and MC (math), in three
 // states (open, wrong, right) at 390 / 1440 / 1920. Prints every adjacent-pair gap (px).   node tests/card-gaps.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
