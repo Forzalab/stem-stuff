@@ -261,7 +261,7 @@
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }
   /* the row toast (html.ui-v7 only, DUCK-V8-TOAST / TOAST-GAP): o.row + o.duck (a mood: start, landmark, twist, cram, miss, late, legend) = the duck
-     in an 80 px box on the left, the words start at box right + 32, the title (1 line), an optional dim subtitle (o.sub), 5 capsules, a bare close.
+     in an 80 px box on the left, the words start 12 px after it (toast.css ONE SLOT), the title (a long one wraps), an optional dim subtitle (o.sub), 5 capsules, a bare close.
      Flag off, or no o.row: the plain markup, untouched. */
   var PLAIN_B = '<p class="stoast-t" aria-hidden="true"></p><span class="stoast-bar" aria-hidden="true"><i></i></span><span class="sr-only" role="status"></span>';
   var ROW_B = '<p class="stoast-t" aria-hidden="true"></p><p class="stoast-s"></p><span class="stoast-bar" aria-hidden="true">' +
@@ -275,7 +275,7 @@
       el.dataset.kind = o.kind || 'plain';
       return;
     }
-    if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="64" height="64">'; el.insertBefore(duck, el.firstChild); }
+    if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="80" height="80">'; el.insertBefore(duck, el.firstChild); }
     duck.querySelector('img').src = 'client/rewards/icons/duck8-' + (o.duck || 'start') + '.webp';
     if (!b.querySelector('.stoast-s')) b.innerHTML = ROW_B;
     el.dataset.kind = o.kind === 'curfew' ? 'curfew' : 'row';

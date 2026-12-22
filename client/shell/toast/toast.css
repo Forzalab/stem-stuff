@@ -60,19 +60,17 @@
 html.ui-v7 .stoast { border-width: 0; border-radius: 16px; background: var(--float); box-shadow: var(--shadow-3); }
 
 /* ---------- the row toast (html.ui-v7 + o.row, toast.js rowPut; DUCK-V8-TOAST, TOAST-GAP, tray9 direction C2). Flag off: no rule here applies.
-   Card = the duck's 80 px box on the left, the words start at box right + 32 (column-gap), text block then 16 to the bar, 5 capsules, a bare
-   close in the top-right corner (its 44 hit box sits in the 40 px right padding, so no word runs under it). Fit-content height, no border. */
+   ONE SLOT (Tony, Dec 21 2026: "unify them"): every row toast, one line or more, navy or the legendary brown, has the same 80 px duck box, 12 px from
+   the card's left, and the words 12 px after it, so the ducks and the words line up from toast to toast. duck_art.py draws every duck at one size and
+   place in that box. A bare close in the top-right corner (its 44 hit box sits in the 40 px right padding, so no word runs under it). No border. */
 html.ui-v7 .stoast.stoast-v7 {
-  grid-template-columns: 80px minmax(0, 1fr); column-gap: 32px; row-gap: 0; align-items: center;
-  padding: 24px 40px 24px 24px; border: 0; border-radius: var(--r-sticker, 16px); background: var(--float); box-shadow: var(--shadow-3);
+  --td: 5rem; grid-template-columns: var(--td) minmax(0, 1fr); column-gap: .75rem; row-gap: 0; align-items: center;
+  padding: .5rem 2.5rem .5rem .75rem; border: 0; border-radius: var(--r-sticker, 16px); background: var(--float); box-shadow: var(--shadow-3);
   font: var(--w-body, 400) var(--fs-0)/var(--lh-0) var(--font, system-ui, sans-serif); color: var(--ink);
 }
 html.ui-v7 .stoast.stoast-v7.on { animation: stoast-in .2s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) backwards; }
 html.ui-v7 .stoast.stoast-v7.out { animation: stoast-out .2s var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)) forwards; } /* soft exit: 200ms --ease-sheet, enter parity (was .15s) */
 @media (prefers-reduced-motion: reduce) { html.ui-v7 .stoast.stoast-v7.out { animation: stoast-fade-out .2s linear forwards; } } /* reduced: fade only, same timing (beats the v7 slide-out above) */
-/* ONE SLOT (Tony, Dec 21 2026: "unify them"): every row toast, one line or more, navy or the legendary brown, has the same 80 px duck box at the same
-   left inset, the same gap, so the ducks and the words line up from toast to toast. duck_art.py draws every duck at one size and place in that box. */
-html.ui-v7 .stoast.stoast-v7 { --td: 5rem; grid-template-columns: var(--td) minmax(0, 1fr); column-gap: .75rem; padding: .5rem 2.5rem .5rem .75rem; }
 html.ui-v7 .stoast-v7 .stoast-duck { display: block; width: var(--td); height: var(--td); outline: 0; }
 html.ui-v7 .stoast-v7 .stoast-duck img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; outline: 0; }
 html.ui-v7 .stoast-v7 .stoast-b { display: block; min-width: 0; padding: .25rem 0; }

@@ -1,5 +1,5 @@
-// Smoke: the row reward toast under html.ui-v7 (DUCK-V8-TOAST, TOAST-GAP, tray9 C2). Every beat at 390 + 1366: the duck sits in a square box (TOAST-DYN: 44 + gap 12 for 1 line,
-// 64 + gap 16 for 2-3 lines), the words start at box right + gap (+-1), the duck is the beat's mood webp, the title is one line at 390, the close never sits on a word.
+// Smoke: the row reward toast under html.ui-v7 (DUCK-V8-TOAST, TOAST-GAP, tray9 C2). Every beat at 390 + 1366: the duck sits in the one shared slot
+// (80 px square, 12 px from the card's left), the words start 12 px after it (+-1), the duck is the beat's mood webp, the title is one line at 390, the close never sits on a word.
 // Flag off: the plain toast, unchanged. Own serve.py with a fixture bank:  node tests/toast-gap.pw.mjs [port] [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
