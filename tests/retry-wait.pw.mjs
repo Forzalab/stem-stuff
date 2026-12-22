@@ -1,15 +1,37 @@
 // The second try costs 10 s (Tony Nov 5; sugar, 2-try items): after the first wrong verdict the submit IS a CCW clock-sweep progress bar,
 // disabled for 10 s (typed Check, choose-all Check); a single MC's live, un-picked options each drain 100% -> 0% (no ring). One neutral subtle tone, no blue (Tony Nov 5). Diet: no wait. Reload mid-wait: keeps the deadline (sessionStorage stem-wait). Reduced motion: no sweep.
 // /check is answered by the test (route); page.clock moves Date / timers (CSS animations run in real time).
-//   STEM_TODAY=2026-10-23 python3 serve.py 8813 &   then   STEM_TODAY=2026-10-23 node tests/retry-wait.pw.mjs http://localhost:8813
+//   node tests/retry-wait.pw.mjs                 (own serve.py on a free port, STEM_TODAY=2026-10-23)
+//   node tests/retry-wait.pw.mjs <base-url>      (run-all shared server)
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { jump } from "./lib/clock.mjs";
+import { freePort, serverUp } from "./lib/boot.mjs";
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_modules/playwright"); }
-const BASE = process.argv[2] || "http://localhost:8813";
+/* no URL arg (the proof command): own serve.py on a free port; a URL arg (run-all shared server) is used as is */
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PORT = process.argv[2] ? 0 : await freePort();
+const BASE = process.argv[2] || `http://127.0.0.1:${PORT}`;
+let srv = null, stub = null;
+if (PORT) {
+  stub = createServer(async (req, res) => {   // fake reply for the Cluck prefetch: never call a real model
+    let body = ""; for await (const c of req) body += c;
+    if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise(r => stub.listen(0, "127.0.0.1", r));
+  srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_TODAY: "2026-10-23", OPENROUTER_API_KEY: "sk-test", OPENROUTER_BASE: `http://127.0.0.1:${stub.address().port}`, CLAUDE_API: "" }, stdio: "ignore" });
+  process.on("exit", () => { srv.kill(); stub.close(); });
+  await serverUp(BASE);
+}
 let failures = 0;
 async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); }
@@ -18,8 +40,8 @@ async function step(name, fn) {
 const WRONG = { verdict: "wrong", triesLeft: 1 }, WRONG0 = { verdict: "wrong", triesLeft: 0 }, RIGHT = { verdict: "correct", triesLeft: 1 };
 const graded = (page, n) => page.waitForFunction(k => window.__drill.state.tries.length >= k, n, { timeout: 5000 });
 
-async function mk(b, { diet = false, reduced = false, v7 = false } = {}) {
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: reduced ? "reduce" : "no-preference" });
+async function mk(b, { diet = false, reduced = false, v7 = false, w = 390, h = 844 } = {}) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, reducedMotion: reduced ? "reduce" : "no-preference" });
   if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage();
   if (v7) { page.__errs = []; page.on("pageerror", e => page.__errs.push("pageerror: " + e.message)); page.on("console", m => { if (m.type() === "error") page.__errs.push("console: " + m.text()); }); }
@@ -425,6 +447,110 @@ await step("(m) ui-v7 reduced motion: static wait cues (full bar / full drain), 
   await noErrs(page); await page.context().close();
 });
 
+/* (n)-(o) RETRY-WAIT 938: the merged C1 key + wait bar measured at 3 s and 7 s (animations seeked, no sleep) at 390 and 1280.
+   typed + pick-all = the 3 px bar on the key (width grows); text + number choice = the live tile drain (share drains).
+   Contrast: bar vs key face; tile drained/rest (report only if < 3:1). AC4 reduced motion: what SEES at 3 s vs 7 s. */
+const WAIT_FAM = [["typed", "CALC1_T6B"], ["text choice", "PSY4_AA2"], ["pick-all", "CSCI26_A7K"], ["number choice", "CALC1_X2P"]];
+async function waitFirstWrong(page, fam, code) {
+  page.q = [WRONG, RIGHT]; page.sc = code;
+  await open(page, code, "?ui=v7");
+  if (fam === "typed") { await page.fill("#ans", "1"); await page.click("#ansGo"); }
+  else { await (await page.$$("#q .opt"))[0].click(); await page.click("#mcGo"); }
+  await graded(page, 1);
+  await page.waitForFunction(() => !!document.querySelector("#q .choices.waiting") || !!document.querySelector("#ansGo.waiting") || !!document.querySelector("#mcGo.waiting"), null, { timeout: 5000 });
+}
+const waitSecondTry = async (page, fam) => {
+  if (fam === "typed") { await page.fill("#ans", "2"); await page.click("#ansGo"); }
+  else { await (await page.$$("#q .opt:not(:disabled)"))[0].click(); await page.click("#mcGo"); }
+  await graded(page, 2); assert.equal(page.checks, 2, "second try is graded");
+};
+const cueInfo = (page, bar) => page.evaluate(bar => {
+  const key = document.querySelector("#ansGo:not([hidden])") || document.querySelector("#mcGo");
+  const opt = document.querySelector("#q .opt[data-w]:not(:disabled)");
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1; const cx = cv.getContext("2d", { willReadFrequently: true });
+  const rgba = css => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = css; cx.fillRect(0, 0, 1, 1); return [...cx.getImageData(0, 0, 1, 1).data]; };
+  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+  const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  const a = bar ? document.getAnimations().find(x => x.animationName === "vd-wait" && x.effect?.target === key) : opt.getAnimations().find(x => x.animationName === "drain");
+  if (a) { a.pause(); a.currentTime = 3000; }
+  const read = () => {
+    if (bar) {
+      const ps = getComputedStyle(key, "::before"), kr = key.getBoundingClientRect(), m = /matrix\(([-\d.]+)/.exec(ps.transform);
+      const l = kr.left + parseFloat(ps.left), r = kr.right - parseFloat(ps.right), b = kr.bottom - parseFloat(ps.bottom), t = b - parseFloat(ps.height);
+      return { sx: m ? parseFloat(m[1]) : null, h: ps.height, content: ps.content, disp: ps.display, bg: ps.backgroundColor, keyBg: getComputedStyle(key).backgroundColor, bar: [l, t, r - l, b - t], key: [kr.left, kr.top, kr.width, kr.height] };
+    }
+    const cs = getComputedStyle(opt), gm = /\)\s+([\d.]+)%/.exec(cs.backgroundImage), or = opt.getBoundingClientRect();
+    return { stop: gm ? parseFloat(gm[1]) : -1, bgi: cs.backgroundImage, optBg: cs.backgroundColor, op: cs.opacity, rect: [or.left, or.top, or.width, or.height] };
+  };
+  const r3 = read(); if (a) a.currentTime = 7000; const r7 = read();
+  let hit, contrast;
+  if (bar) {
+    const kr = key.getBoundingClientRect(), ps = getComputedStyle(key, "::before");
+    const x = (kr.left + parseFloat(ps.left) + kr.right - parseFloat(ps.right)) / 2, y = kr.bottom - parseFloat(ps.bottom) - parseFloat(ps.height) / 2;
+    const el = document.elementFromPoint(x, y);
+    hit = { ok: !!el && (el === key || key.contains(el) || el.contains(key)), tag: el ? el.id || el.tagName : null };
+    contrast = cr(rgba(r3.bg), rgba(r3.keyBg));
+  } else {
+    const or = opt.getBoundingClientRect(), el = document.elementFromPoint(or.left + or.width / 2, or.top + or.height / 2), kr = key.getBoundingClientRect();
+    hit = { ok: !!el && (el === opt || opt.contains(el)), tag: el ? el.tagName : null, keyOver: !(or.right <= kr.left || or.left >= kr.right || or.bottom <= kr.top || or.top >= kr.bottom) };
+    const cs = getComputedStyle(opt), bg = rgba(r3.optBg), alpha = parseFloat(cs.opacity), bi = cs.backgroundImage;
+    let e = opt.parentElement, pageBg = [255, 255, 255];
+    while (e) { const bc = getComputedStyle(e).backgroundColor; if (bc && !/rgba\(0, 0, 0, 0\)|transparent/.test(bc)) { pageBg = rgba(bc); break; } e = e.parentElement; }
+    const cm = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/.exec(bi), rm = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/.exec(bi);
+    const fill = cm ? { c: [+cm[1] * 255, +cm[2] * 255, +cm[3] * 255], a: cm[4] == null ? 1 : +cm[4] } : rm ? { c: [+rm[1], +rm[2], +rm[3]], a: rm[4] == null ? 1 : +rm[4] } : null;
+    const mix = (f, g, t) => f.map((v, i) => v * t + g[i] * (1 - t));
+    if (fill) contrast = cr(mix(bg, pageBg, alpha), mix(mix(fill.c, bg, fill.a), pageBg, alpha));
+  }
+  return { r3, r7, hit, contrast };
+}, bar);
+
+await step("(n) 938 AC2/AC3: wait cue at 3 s and 7 s, 390+1280 ?ui=v7 (typed/pick-all bar on key, text/number tile drain); contrast; clears + second try graded", async () => {
+  for (const [fam, code] of WAIT_FAM) for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const page = await mk(b, { v7: true, w, h }); await waitFirstWrong(page, fam, code);
+    const bar = fam === "typed" || fam === "pick-all", sel = bar ? (fam === "typed" ? "#ansGo" : "#q #mcGo") : "#q .opt[data-w]:not(:disabled)", an = bar ? "vd-wait" : "drain";
+    await page.waitForFunction(([sel, an]) => { const t = document.querySelector(sel); if (!t) return false; const a = t.getAnimations().find(x => x.animationName === an) || document.getAnimations().find(x => x.animationName === an && x.effect?.target === t); if (!a || a.currentTime == null) return false; if (!window.__grow || window.__grow.a !== a) { window.__grow = { a, t0: Number(a.currentTime) }; return false; } return Number(a.currentTime) > window.__grow.t0; }, [sel, an], { timeout: 5000 });
+    const m = await cueInfo(page, bar);
+    if (bar) {
+      assert.ok(m.r3.disp !== "none" && m.r3.content === '""' && m.r3.h === "3px", `${fam} @${w}: 3px bar visible: ${JSON.stringify(m.r3)}`);
+      assert.ok(Math.abs(m.r3.sx - .3) < .03 && Math.abs(m.r7.sx - .7) < .03, `${fam} @${w}: scaleX .3 -> .7: ${m.r3.sx}/${m.r7.sx}`);
+      const w3 = m.r3.bar[2] * m.r3.sx, w7 = m.r7.bar[2] * m.r7.sx;
+      assert.ok(m.r3.bar[0] >= m.r3.key[0] && m.r3.bar[0] + m.r3.bar[2] <= m.r3.key[0] + m.r3.key[2] + .5 && m.r3.bar[1] >= m.r3.key[1] && m.r3.bar[1] + m.r3.bar[3] <= m.r3.key[1] + m.r3.key[3] + .5, `${fam} @${w}: bar rect inside key`);
+      assert.ok(w7 > w3 + 1, `${fam} @${w}: bar width grows ${w3.toFixed(1)} -> ${w7.toFixed(1)}px`);
+      assert.ok(m.hit.ok, `${fam} @${w}: bar on key, no overlay: ${JSON.stringify(m.hit)}`);
+      console.log(`      ${fam} @${w}: bar ${w3.toFixed(1)}px@3s -> ${w7.toFixed(1)}px@7s; hit ${m.hit.tag}; key/bar contrast ${m.contrast.toFixed(2)}:1${m.contrast < 3 ? " (<3:1 report)" : ""}`);
+    } else {
+      assert.ok(Math.abs(m.r3.stop - 70) < 2 && Math.abs(m.r7.stop - 30) < 2, `${fam} @${w}: drain 70 -> 30: ${m.r3.stop}/${m.r7.stop}`);
+      assert.match(m.r3.bgi, /linear-gradient/, "drain gradient");
+      assert.ok(m.hit.ok && !m.hit.keyOver, `${fam} @${w}: live tile visible, key clear: ${JSON.stringify(m.hit)}`);
+      console.log(`      ${fam} @${w}: drained ${(100 - m.r3.stop).toFixed(0)}%@3s -> ${(100 - m.r7.stop).toFixed(0)}%@7s; hit ${m.hit.tag}; tile fill/rest contrast ${m.contrast.toFixed(2)}:1${m.contrast < 3 ? " (<3:1 report)" : ""}`);
+    }
+    await ff(page, 10100);
+    await page.waitForFunction(() => !document.querySelector("#q .waiting") && !document.querySelector("#q [data-w]"), null, { timeout: 3000 });
+    const after = await page.evaluate(() => { const key = document.querySelector("#ansGo:not([hidden])") || document.querySelector("#mcGo"), ps = getComputedStyle(key, "::before"), opt = document.querySelector("#q .opt:not(:disabled)"); return { bar: ps.content, anims: document.getAnimations().filter(a => ["vd-wait", "drain"].includes(a.animationName)).length, bgi: opt ? getComputedStyle(opt).backgroundImage : "none", aria: key.getAttribute("aria-disabled") }; });
+    assert.ok(after.bar === "none" && after.anims === 0 && after.bgi === "none" && after.aria === null, `${fam} @${w}: nothing stays after wait: ${JSON.stringify(after)}`);
+    await waitSecondTry(page, fam); await noErrs(page); await page.context().close();
+  }
+});
+
+await step("(o) 938 AC4 report: reduced motion 390+1280 — what SEES at 3 s and 7 s (same visual? accessible text?)", async () => {
+  for (const [fam, code] of WAIT_FAM) for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const page = await mk(b, { v7: true, reduced: true, w, h }); await waitFirstWrong(page, fam, code);
+    const bar = fam === "typed" || fam === "pick-all";
+    const read = () => page.evaluate(bar => {
+      const key = document.querySelector("#ansGo:not([hidden])") || document.querySelector("#mcGo"), live = document.querySelector("#waitLive")?.textContent || "", label = key.getAttribute("aria-label") || "";
+      if (bar) { const ps = getComputedStyle(key, "::before"), m = /matrix\(([-\d.]+)/.exec(ps.transform); return { seen: [ps.content, ps.display, ps.height, m && +m[1]].join("|"), anim: ps.animationName, live, label }; }
+      const o = document.querySelector("#q .opt[data-w]:not(:disabled)"), cs = getComputedStyle(o), g = /\)\s+([\d.]+)%/.exec(cs.backgroundImage);
+      return { seen: [g && g[1], cs.opacity, cs.backgroundImage.includes("linear-gradient")].join("|"), anim: cs.animationName, live, label };
+    }, bar);
+    await jump(page, "runFor", 3000); const v3 = await read();
+    await jump(page, "runFor", 4000); const v7 = await read();
+    assert.equal(v3.anim, "none", `${fam} @${w}: no animation under reduced motion`); assert.equal(v7.seen, v3.seen, `${fam} @${w}: reduced-motion visual same at 3 s and 7 s`);
+    console.log(`      reduced ${fam} @${w}: 3s == 7s "${v3.seen}"; live "${v3.live}" -> "${v7.live}"; label "${v3.label}" -> "${v7.label}"`);
+    await page.context().close();
+  }
+});
+
 await b.close();
+if (srv) srv.kill();
 console.log(failures ? `${failures} failed` : "all ok");
 process.exit(failures ? 1 : 0);
