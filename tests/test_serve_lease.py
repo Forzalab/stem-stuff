@@ -283,4 +283,32 @@ class Lease(unittest.TestCase):
                 self.assertTrue(self.up(port))
                 self.assertEqual(p.wait(timeout=5), 0, self.read(err))
                 self.assertIn("lease expired", self.read(err)); self.assertEqual(self._warns(err, port), [])
+    def _fail_env(self, lease, flag):
+        site = os.path.join(self.tmp, "sitecustomize.py")
+        with open(site, "w") as f:
+            f.write("import os\n_o=os.replace\n"
+                    "def replace(s,d):\n"
+                    " if d==os.environ.get('LEASE_FAIL') and os.path.exists(os.environ.get('LEASE_FAIL_ON')): raise OSError(28,'disk full')\n"
+                    " return _o(s,d)\nos.replace=replace\n")
+        return dict(PYTHONPATH=self.tmp + os.pathsep + os.environ.get("PYTHONPATH", ""),
+                    LEASE_FAIL=lease, LEASE_FAIL_ON=flag)
+    def test_write_failure_touch_once_warns_and_stops(self):
+        lease, flag = self.lease_path(), os.path.join(self.tmp, "fail")
+        p, err = self.spawn([self.port], dict(self._fail_env(lease, flag), SERVE_LEASE_TEST_SEC=0.8, SERVE_LEASE_POLL=0.02,
+                                                SERVE_LEASE_WARN_SEC=99, SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.2))
+        self.assertTrue(self.up()); open(flag, "w").close(); time.sleep(0.1); os.utime(lease, None); touched = time.time()
+        self.assertTrue(wait_for(lambda: p.poll() is not None, 2.2), self.read(err))
+        elapsed = time.time() - touched; self.assertGreater(elapsed, 0.5); self.assertLess(elapsed, 1.15)
+        self.assertEqual(p.returncode, 0); self.assertEqual(len(self._warns(err)), 1)
+        failed = [l for l in self.read(err).splitlines() if "lease write failed" in l]
+        self.assertEqual(len(failed), 1); self.assertIn(lease, failed[0]); self.assertNotIn("Traceback", self.read(err))
+        self.assertNotIn(os.path.expanduser("~"), failed[0].replace(lease, ""))
+    def test_write_failure_removed_lease_still_stops(self):
+        lease, flag = self.lease_path(), os.path.join(self.tmp, "fail")
+        p, err = self.spawn([self.port], dict(self._fail_env(lease, flag), SERVE_LEASE_TEST_SEC=0.8, SERVE_LEASE_POLL=0.02,
+                                                SERVE_LEASE_WARN_SEC=99, SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.2))
+        self.assertTrue(self.up()); open(flag, "w").close(); os.unlink(lease); removed = time.time()
+        self.assertTrue(wait_for(lambda: p.poll() is not None, 2.2), self.read(err))
+        elapsed = time.time() - removed; self.assertGreater(elapsed, 0.5); self.assertLess(elapsed, 1.15)
+        self.assertEqual(p.returncode, 0); self.assertEqual(len(self._warns(err)), 1)
 if __name__ == "__main__": unittest.main()

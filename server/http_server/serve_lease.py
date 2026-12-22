@@ -100,6 +100,8 @@ def _write_lease(path, expires):
         _atomic_write(path, f"expires={expires:.6f}\n")
         return os.stat(path).st_mtime_ns
     except OSError: return None
+def _warn_lease_write(port, lease_path):
+    sys.stderr.write(f"serve.py :{port} lease write failed: {lease_path}\n"); sys.stderr.flush()
 def _unlink(*paths):
     for p in paths:
         try: os.unlink(p)
@@ -133,7 +135,11 @@ def _monitor(pid, lease_path, expires, mtime_ns, lease, poll, port, warn):
             try: mt = os.stat(lease_path).st_mtime_ns
             except OSError: mt = None
             if mt != mtime_ns:
-                expires = time.time() + lease; mtime_ns = _write_lease(lease_path, expires); warned = False
+                expires = time.time() + lease; warned = False
+                written = _write_lease(lease_path, expires)
+                if written is None:
+                    mtime_ns = mt; _warn_lease_write(port, lease_path)
+                else: mtime_ns = written
             now = time.time()
             if now > expires: _term(pid); return _wait_dead(pid, 10), True
             if warn > 0 and not warned and expires - now <= warn:
@@ -192,6 +198,7 @@ def supervise():
     try:
         while True:
             expires = time.time() + lease; mtime_ns = _write_lease(lease_path, expires)
+            if mtime_ns is None: _warn_lease_write(port, lease_path)
             sys.stderr.write(f"serve.py :{port} expires {time.strftime('%H:%M', time.localtime(expires))} "
                              f"({label}). Renew: touch {lease_path}\n")
             sys.stderr.flush(); sys.stdout.flush()
