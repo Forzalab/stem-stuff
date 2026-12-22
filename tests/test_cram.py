@@ -154,13 +154,13 @@ class Cram(unittest.TestCase):
 
     def test_in_the_claude_system_blocks_and_not_the_old_ones(self):
         v4 = dict(code="PHYS_MC4", bank="B", fig=None, turns=[], arm="claude")
-        with mock.patch.object(serve, "cram_on", return_value=True):
-            sysb = serve._v4_claude_system(v4)
+        with mock.patch.object(serve, "cram_on", return_value=True), mock.patch.object(serve, "CLAUDE_MODEL", "claude-opus-5-6"):
+            sysb = serve._v4_claude_system(v4)             # Sonnet 5.6 adds its zero-thinking line after these: tests/test_cluck_style.py
         self.assertIn("CRAM DAY GUIDE", sysb[-2]["text"])
         self.assertIn("One reply holds all the steps", sysb[-1]["text"], "the permanent style card (v7) is last")
         self.assertNotIn("cache_control", sysb[-2], "the guide is an uncached tail block")
         self.assertNotIn("CRAM DAY", sysb[0]["text"])
-        with mock.patch.object(serve, "cram_on", return_value=False):
+        with mock.patch.object(serve, "cram_on", return_value=False), mock.patch.object(serve, "CLAUDE_MODEL", "claude-opus-5-6"):
             off = serve._v4_claude_system(v4)
             self.assertEqual(len(off), 3, "letter, bank line, style card: no cram block")
             self.assertNotIn("CRAM DAY", "".join(b["text"] for b in off))
