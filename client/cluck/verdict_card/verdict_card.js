@@ -267,9 +267,14 @@ export function initApp() {
   let stream = null, pending = [], zi = 0;
   const ensure = () => {
     if (stream) return stream;
-    const scroller = document.querySelector('#cluck .cl-bd'), thread = document.querySelector('#cluck .cl-thread');
-    if (!scroller || !thread) return null;
-    stream = mountStream(scroller, { container: thread });
+    // Mount in the reply message itself (the Cluck panel's chat flow), not .cl-thread:
+    // .cl-thread is what Cluck's idle->wish/new-question reset clears (it would delete the card)
+    // and its 24px top margin/gap is only for chat turns. The .msg keeps the card after the reply
+    // and survives the wish reset; on the phone sheet the CSS keeps the body pinned during a drag.
+    const scroller = document.querySelector('#cluck .cl-bd');
+    const flow = document.querySelector('#cluck #clTabEP > .msg');
+    if (!scroller || !flow) return null;
+    stream = mountStream(scroller, { container: flow });
     pending.splice(0).forEach(s => stream.add(s, { zi: ++zi }));
     return stream;
   };

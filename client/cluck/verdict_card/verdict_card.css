@@ -194,3 +194,8 @@
 @keyframes vc-el3 { 0%, 66% { opacity: 0; } 67%, 100% { opacity: 1; } }
 @keyframes vc-sweep { from { background-position: 120% 0; } to { background-position: -20% 0; } }
 @keyframes vc-rise { from { opacity: 0; transform: translateY(.25rem); } }
+
+/* Real Cluck phone sheet: when a card adds flow height, let the body's leading spacer (--cl-bt)
+   shrink instead of overflowing the peek body; keeps reply lines pinned between rest and drag
+   (no rest/drag layout swap, TQ-D955D6). Scoped to #cluck.cl-live with a verdict card present. */
+html:not(.side) #cluck.cl-live .cl-bd:has(.vc-slot)::before { flex-shrink: 1; }
