@@ -145,13 +145,19 @@ try {
       const m0 = await scrollAt(page, 0);
       if (m0.y !== 0) problems.push(`${tag}: scroll 0 landed at ${m0.y}`);
       if (m0.hits.length) problems.push(`${tag} scroll 0 (footer ${m0.ftPos}): footer covers ${m0.hits.join(", ")}`);
-      const m500 = await scrollAt(page, 500);
-      if (m500.hits.length) problems.push(`${tag} scroll 500 (actual ${m500.y}, footer ${m500.ftPos}): footer covers ${m500.hits.join(", ")}`);
-      if (!(m500.max > 0)) problems.push(`${tag}: lesson page does not scroll (${m500.max})`);
-      const mmax = await scrollAt(page, m500.max);
-      if (mmax.y < m500.max - 1) problems.push(`${tag}: did not reach max scroll ${m500.max} (at ${mmax.y})`);
-      if (mmax.hits.length) problems.push(`${tag} max scroll ${mmax.y} (footer ${mmax.ftPos}): footer covers ${mmax.hits.join(", ")}`);
-      if (!(mmax.ft.t >= -0.5 && mmax.ft.b <= h + 0.5)) problems.push(`${tag} max scroll: footer not fully in viewport ${JSON.stringify(mmax.ft)} of ${h}`);
+      if (w === 360 && h === 740) {
+        // #939: 360x740 fits every step whole (the dedicated step below walks all 8), so the lesson page must not scroll here
+        if (!(m0.ft.t >= -0.5 && m0.ft.b <= h + 0.5)) problems.push(`${tag} scroll 0: footer not fully in viewport ${JSON.stringify(m0.ft)} of ${h}`);
+        if (!(m0.max <= 0.5)) problems.push(`${tag}: page scrolls ${m0.max.toFixed(1)}px at step 1 (must fit whole, no scroll)`);
+      } else {
+        const m500 = await scrollAt(page, 500);
+        if (m500.hits.length) problems.push(`${tag} scroll 500 (actual ${m500.y}, footer ${m500.ftPos}): footer covers ${m500.hits.join(", ")}`);
+        if (!(m500.max > 0)) problems.push(`${tag}: lesson page does not scroll (${m500.max})`);
+        const mmax = await scrollAt(page, m500.max);
+        if (mmax.y < m500.max - 1) problems.push(`${tag}: did not reach max scroll ${m500.max} (at ${mmax.y})`);
+        if (mmax.hits.length) problems.push(`${tag} max scroll ${mmax.y} (footer ${mmax.ftPos}): footer covers ${mmax.hits.join(", ")}`);
+        if (!(mmax.ft.t >= -0.5 && mmax.ft.b <= h + 0.5)) problems.push(`${tag} max scroll: footer not fully in viewport ${JSON.stringify(mmax.ft)} of ${h}`);
+      }
       if (await noH(page) !== true) problems.push(`${tag}: sideways scroll`);
       await page.evaluate(() => document.querySelector(".cc-lcd").scrollIntoView({ block: "center" }));
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -162,6 +168,74 @@ try {
       await ctx.close();
     }
     assert.deepEqual(problems, [], "\n" + problems.join("\n"));
+  });
+  await step("panel 360x740 (#939): all 8 steps fit whole with no page scroll (header, lesson, LCD, Back/Next); top gap tightened; tap targets >=44px; font sizes not shrunk", async () => {
+    const BASE_FONT = { ".cc": 17, ".cc-t": 20, ".cc-count": 15, ".cc-say": 17, ".cc-lcd": 16, ".cc-tag": 13, ".cc-sub": 15, ".cc-ft .cc-btn": 17 };
+    const MAX_TOP = 24;   // px from viewport top to the header row (was ~28-37 on base with main + panel top padding)
+    const measure = page => page.evaluate(() => {
+      const rect = e => { const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right, w: b.width, h: b.height }; };
+      const cc = document.querySelector(".cc"), hd = cc.querySelector(".cc-hd"), ft = cc.querySelector(".cc-ft"), lcd = cc.querySelector(".cc-lcd");
+      const fonts = {};
+      for (const sel of [".cc", ".cc-t", ".cc-count", ".cc-say", ".cc-lcd", ".cc-tag", ".cc-sub", ".cc-ft .cc-btn"]) {
+        const e = document.querySelector(sel); if (e) fonts[sel] = parseFloat(getComputedStyle(e).fontSize);
+      }
+      return {
+        vw: innerWidth, vh: innerHeight, scrollH: document.documentElement.scrollHeight, scrollW: document.documentElement.scrollWidth, scrollY: window.scrollY,
+        count: cc.querySelector(".cc-count")?.textContent || "",
+        cc: rect(cc), hd: rect(hd), ft: rect(ft), lcd: lcd ? rect(lcd) : null,
+        kids: [...cc.children].map(e => ({ cls: e.className || e.tagName.toLowerCase(), ...rect(e) })),
+        btns: [...ft.querySelectorAll("button")].map(b => ({ text: b.textContent, ...rect(b) })),
+        targets: [...cc.querySelectorAll("button")].filter(b => b.offsetParent !== null).map(b => ({ text: b.textContent, ...rect(b) })),
+        fonts,
+      };
+    });
+    const check = (tag, m, i, n) => {
+      const p = [];
+      if (!(m.cc.t >= -0.5)) p.push(`${tag}: panel top ${m.cc.t.toFixed(1)} < 0`);
+      if (!(m.cc.b <= m.vh + 0.5)) p.push(`${tag}: panel bottom ${m.cc.b.toFixed(1)} > ${m.vh} (cut ${(m.cc.b - m.vh).toFixed(1)}px)`);
+      if (!(m.scrollH <= m.vh + 1)) p.push(`${tag}: page scrollHeight ${m.scrollH} > ${m.vh} (scroll ${m.scrollH - m.vh}px)`);
+      if (!(m.scrollW <= m.vw + 1)) p.push(`${tag}: sideways scroll width ${m.scrollW} > ${m.vw}`);
+      if (!(m.hd.t <= MAX_TOP)) p.push(`${tag}: top gap ${m.hd.t.toFixed(1)}px > ${MAX_TOP}px`);
+      for (const k of m.kids) if (!(k.t >= -0.5 && k.b <= m.vh + 0.5)) p.push(`${tag}: .${k.cls} [${k.t.toFixed(1)}..${k.b.toFixed(1)}] outside viewport 0..${m.vh}`);
+      const want = i < n - 1 ? ["Back", "Next"] : ["Back", "Finish"];
+      const labels = m.btns.map(b => b.text);
+      if (labels.join("|") !== want.join("|")) p.push(`${tag}: footer buttons ${JSON.stringify(labels)} != ${JSON.stringify(want)}`);
+      for (const b of m.btns) {
+        if (!(b.t >= -0.5 && b.b <= m.vh + 0.5)) p.push(`${tag}: ${b.text} [${b.t.toFixed(1)}..${b.b.toFixed(1)}] outside viewport 0..${m.vh} (cut ${(b.b - m.vh).toFixed(1)}px)`);
+        if (!(b.w >= 44 && b.h >= 44)) p.push(`${tag}: tap target ${b.text} ${b.w.toFixed(1)}x${b.h.toFixed(1)} < 44px`);
+      }
+      for (const t of m.targets) if (!(t.w >= 44 && t.h >= 44)) p.push(`${tag}: tap target ${t.text} ${t.w.toFixed(1)}x${t.h.toFixed(1)} < 44px`);
+      for (const [sel, min] of Object.entries(BASE_FONT)) if (m.fonts[sel] != null && m.fonts[sel] < min - 0.01) p.push(`${tag}: font ${sel} ${m.fonts[sel]}px < base ${min}px`);
+      return p;
+    };
+    const { ctx, page, errs } = await fresh({}, undefined, { reducedMotion: "reduce", viewport: { width: 360, height: 740 } });
+    await page.goto(BASE + "/calc.html?model=ti36xpro&routine=R1");
+    await page.waitForSelector(".cc-say"); await page.waitForSelector(".cc-count"); await page.waitForSelector(".cc-ft");
+    const n = +/of (\d+)/.exec(await page.textContent(".cc-count"))[1];
+    assert.equal(n, 8, "TI-36X Pro routine 1 has 8 steps");
+    const atZero = async () => {
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      return measure(page);
+    };
+    const waitStep = k => page.waitForFunction(k => document.querySelector(".cc-count")?.textContent.startsWith(`Step ${k} of `), k);
+    const problems = [];
+    for (let i = 0; i < n; i++) {
+      const m = await atZero();
+      if (!m.count.startsWith(`Step ${i + 1} of ${n}`)) problems.push(`step ${i + 1}: count reads "${m.count}"`);
+      problems.push(...check(`step ${i + 1}`, m, i, n));
+      if (i < n - 1) { await page.click(".cc-ft .cc-go"); await waitStep(i + 2); }
+    }
+    await page.click(".cc-ft .cc-btn:not(.cc-go)");
+    for (let i = n - 2; i >= 0; i--) {
+      await waitStep(i + 1);
+      const m = await atZero();
+      problems.push(...check(`back to step ${i + 1}`, m, i, n));
+      if (i > 0) await page.click(".cc-ft .cc-btn:not(.cc-go)");
+    }
+    assert.deepEqual(errs, []);
+    assert.deepEqual(problems, [], "\n" + problems.slice(0, 80).join("\n"));
+    await ctx.close();
   });
   await step("panel: a model Calc Coach does not have says check your manual", async () => {
     const { ctx, page } = await fresh();
