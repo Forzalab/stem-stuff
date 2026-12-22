@@ -55,6 +55,10 @@ main:has(> .cc) { padding-block: 0; }
 .cc-pad { display: block; width: 100%; height: auto; }
 /* short phones (360x740): cap the keypad so the tallest routine step (step 7, 4-line screen + note) fits whole with Back/Next and no page scroll (#939) */
 @media (max-width: 30rem) and (max-height: 47.5rem) { .cc-pad { max-height: 20rem; } }
+/* laptops (measured free height = window minus tallest step, worst of page/overlay): cap the SVG keypad; the 17.1rem floor keeps its key labels >=11px on screen, so 1280x600 scrolls without overlap */
+@media (min-width: 44rem) { .cc-pad { max-height: max(17.1rem, calc(100dvh - 25.9rem)); } }
+@media (min-width: 44rem) and (min-height: 56rem) { .cc-pad { max-height: max(17.1rem, calc(100dvh - 26.2rem)); } }
+@media (min-width: 100rem) and (min-height: 56rem) { .cc-pad { max-height: max(17.1rem, calc(100dvh - 27.2rem)); } }
 .cc-key .cc-kr { fill: var(--cc-key); stroke: var(--cc-line); stroke-width: 1; }
 .cc-key:is(.cc-k-fn, .cc-k-solver, .cc-k-op) .cc-kr { fill: var(--cc-key-fn); } .cc-key.cc-k-second .cc-kr { fill: var(--cc-key-sh); }
 .cc-kl { fill: var(--cc-ink); font: 600 17px var(--font); } .cc-2 { fill: var(--cc-muted); font: 600 10px var(--font); }
