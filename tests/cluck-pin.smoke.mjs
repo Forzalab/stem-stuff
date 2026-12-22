@@ -31,7 +31,7 @@ let pw;
 try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8880", BASE = `http://127.0.0.1:${PORT}`;
+const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8913", BASE = `http://127.0.0.1:${PORT}`;
 const MUTANT = process.env.MUTANT || "";
 if (MUTANT && MUTANT !== "scroll" && MUTANT !== "space") { console.error(`MUTANT must be "scroll" or "space" (got ${JSON.stringify(MUTANT)})`); process.exit(2); }
 const tmp = mkdtempSync(join(tmpdir(), "cpin-")), banks = join(tmp, "banks");
