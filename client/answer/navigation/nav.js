@@ -610,7 +610,7 @@ function init() {
     }
     const sig = sig0(codes);
     if (!panel.hidden) renderList(st, o, wasCur);
-    else if (sig !== listSig) renderList(st, o, wasCur);             // bank / upload / row-set change: keep the closed DOM fresh (tests read rows); a plain Next only marks dirty
+    else if (sig !== listSig || marks(mark(cur), o.get(cur)).html) renderList(st, o, wasCur);   // the rows changed, or this question carries a mark (just answered, or shown again): rebuild; a plain Next to a fresh one only marks dirty
     else { listDirty = true; markCur(); }
   }
   function markCur() {                                               // closed-list current-row patch: no innerHTML rebuild
