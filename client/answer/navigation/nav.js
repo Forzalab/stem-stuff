@@ -886,18 +886,15 @@ function init() {
     }
     close(false);
     use(e);
-    const h = location.hash.slice(1);
-    if (e.c === cur && h !== cur && codes.includes(h)) {             // back to the question still on screen while the next one loads: app.js drops that load
-      location.hash = e.c; update(cur); say(titleOf(off().get(e.c)) || e.c);
-      return;
-    }
-    if (e.c === cur) {                                               // already on screen: a one-question list, the same code, a new showing (commit() already made it)
+    const h = location.hash.slice(1), back = e.c === cur && h !== cur && codes.includes(h);   // back to the question still on screen while the next one loads: app.js drops that load
+    if (e.c === cur && !back) {                                      // already on screen: a one-question list, the same code, a new showing (commit() already made it)
       update(cur); note("This is the only question here.");
       return;
     }
     if (location.hash === "#" + e.c) dispatchEvent(new HashChangeEvent("hashchange"));   // the hash is already there (that load failed or never ran): no event would come, so ask again
     else location.hash = e.c;                                        // app.js: hashchange -> load(c)
-    prev.disabled = hop(st, -1) < 0;                                 // the slot is taken on the press, so Prev works at once, not only after the load
+    if (back) update(cur);
+    else prev.disabled = hop(st, -1) < 0;                            // the slot is taken on the press, so Prev works at once, not only after the load
     say(titleOf(off().get(e.c)) || e.c);
   }
 
