@@ -459,6 +459,7 @@ jobs:
       - id: usage
         if: always() && steps.gate.outputs.run == 'true' && (steps.scour.outcome == 'success' || steps.scour.outcome == 'failure')
         continue-on-error: true
+        timeout-minutes: 2
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
@@ -466,11 +467,12 @@ jobs:
           # run the base branch tip's copy, like gate; absent = skip with a notice
           GATE_SHA="$(git rev-parse --verify -q "origin/$BASE_REF^{commit}" || echo "$BASE_SHA")"
           if ! git show "$GATE_SHA:tools/operations/usage-warn.mjs" > "$RUNNER_TEMP/gate/usage-warn.mjs" 2>/dev/null; then echo "::notice::usage warning is not on the base ref yet: skipped"; exit 0; fi
-          USAGE_WARN_CACHES_JSON="$(gh api "repos/$REPO/actions/caches?key=usage-warn-&sort=created_at&direction=desc&per_page=100" --jq '{actions_caches: [.actions_caches[] | {key, created_at}]}' || echo unreadable)"
+          USAGE_WARN_CACHES_JSON="$(timeout 10 gh api "repos/$REPO/actions/caches?key=usage-warn-&sort=created_at&direction=desc&per_page=100" --jq '{actions_caches: [.actions_caches[] | {key, created_at}]}' || echo unreadable)"
           export USAGE_WARN_CACHES_JSON
           USAGE_WARN_CACHE_DIR="$RUNNER_TEMP/usage-warn-cache" node "$RUNNER_TEMP/gate/usage-warn.mjs" || true
       - if: always() && steps.usage.outputs.key != ''
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/usage-warn-cache

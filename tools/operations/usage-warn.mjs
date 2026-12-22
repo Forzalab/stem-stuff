@@ -12,7 +12,7 @@ export const FIVE_HOURS_MS = ROLLING_MS;    // remember a mark or speed fact for
 export const USAGE_TIMEOUT_MS = 10000;      // hard 10 s timeout on GET /usage
 export const SPEED_AFTER_ELAPSED = 0.2;     // ignore the first 20% of the week: a fresh window makes no noise
 export const SPEED_FROM_USED = 25;          // from 25% used on: tiny usage cannot be "too fast"
-export const SPEED_OVER = 1;                // used share / elapsed share over 1 = used up before reset
+export const SPEED_OVER = 1.1;              // whole-number page: 72% on day 5/7 is ordinary; 1.1 speaks ~15 h before reset
 const BASE_URL = "https://opencode.ai/inference/go/v1";
 const KEY_RE = /^usage-warn-r(\d+)-w(\d+)-f([01])-(\d+)-(\d+)$/;
 

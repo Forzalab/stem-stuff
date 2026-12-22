@@ -47,7 +47,7 @@ test("AC3 one line joins all facts; key carries new marks and fast flag, never b
   assert.equal(r.key.startsWith("blast-scour-v2-"), false);
 });
 
-test("AC4 speed: weekly only, 20% elapsed / 25% used / rate > 1, invalid reset is quiet but marks work", () => {
+test("AC4 speed: weekly only, 20% elapsed / 25% used / rate > 1.1, invalid reset is quiet but marks work", () => {
   const at = (pct, elapsed) => PAGE({ percent: 40 }, { percent: pct, resetsAt: new Date(NOW + (1 - elapsed) * WEEK_MS).toISOString() });
   assert.match(go(at(25, 0.2)).msg, /at this speed the week is used up before it resets/);
   assert.equal(go(at(24.9, 0.2)).msg, null);
@@ -55,6 +55,12 @@ test("AC4 speed: weekly only, 20% elapsed / 25% used / rate > 1, invalid reset i
   assert.doesNotMatch(go(at(90, 0.199)).msg, /at this speed/);
   assert.match(go(at(90, 0.2)).msg, /at this speed/);
   assert.doesNotMatch(go(PAGE({ percent: 100 }, { percent: 40 })).msg, /at this speed/);
+  for (const [day, pct] of [[2, 29], [3, 43], [4, 58], [5, 72], [5, 78], [6, 86]]) {
+    assert.doesNotMatch(go(at(pct, day / 7)).msg || "", /at this speed/, `day ${day}/${pct} is silent at 1.1`);
+  }
+  for (const [day, pct] of [[2, 40], [5, 84]]) {
+    assert.match(go(at(pct, day / 7)).msg, /at this speed/, `day ${day}/${pct} speaks at 1.1`);
+  }
   for (const resetsAt of [undefined, "nope", new Date(NOW - 1000).toISOString(), new Date(NOW + WEEK_MS + 1000).toISOString()]) {
     const r = go(PAGE({ percent: 40 }, { percent: 90, resetsAt }));
     assert.match(r.msg, /week is past the 90% mark/);
@@ -153,7 +159,11 @@ test("cache save output: key output, marker file and one small file; base-tip CI
   assert.ok(warn.includes('git show "$GATE_SHA:tools/operations/usage-warn.mjs"'));
   assert.match(warn, /usage warning is not on the base ref yet: skipped.*exit 0/);
   assert.match(warn, /repos\/\$REPO\/actions\/caches\?key=usage-warn-&sort=created_at&direction=desc&per_page=100/);
+  assert.match(warn, /USAGE_WARN_CACHES_JSON="\$\(timeout 10 gh api "repos\/\$REPO\/actions\/caches/);
   assert.match(warn, /USAGE_WARN_CACHES_JSON=.*\|\| echo unreadable/);
+  assert.equal((warn.match(/timeout-minutes: 2/g) || []).length, 1, "usage step has timeout-minutes: 2");
+  assert.match(save, /timeout-minutes: 2/);
+  assert.equal((save.match(/timeout-minutes: 2/g) || []).length, 1, "save step has timeout-minutes: 2");
   assert.match(warn, /export USAGE_WARN_CACHES_JSON/);
   assert.match(warn, /USAGE_WARN_CACHE_DIR=.*usage-warn-cache/);
   assert.match(warn, /node "\$RUNNER_TEMP\/gate\/usage-warn\.mjs"/);
