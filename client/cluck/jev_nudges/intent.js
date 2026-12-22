@@ -30,7 +30,7 @@
     J2 toast outcomes: a shown toast arms a SEEN_TOAST_MS (1500) seen clock ("jev  nudge seen"); nudgeEnd(kind) logs exactly one of tap (Cluck opened while up), dismiss (toast X), away (other input after seen), unseen (other input before seen), none (expired); only dismiss doubles the gap and joins the ND list.
     J11 decision log v2: every roll/fire writes one "dec  a=.. via=.. p=.. roll=.. elig=.." line; at item end (done()) one "out  a=.. seen=.. end=.. pick120=.. right=.." per fired action; take() adds n_dec/n_seen/n_pick120 per shipped item.
     J15 session state: snap() (clocks as seconds-ago) / o.restore carry items/nds/firsts/helps/gaps/seen/fams/recs across a reload (the page wiring stores it in sessionStorage stem-jev-s, < 30 min).
-   JB (batch 3b): student buckets c1/c2/c3 (bucket(), CLASSES; BARNUM=1 kill switch -> 0 = old pools only) pick the toast line pool for a cluck_say and ride the dec line + take() as cls; shadow rush dec (JB5, log-only; near skipped, see REPORT.md); first-item invite `first` (J7, replaces Q's first-item branch); a gated bank (no `wish` on its bank entry, JB6) gets no help-inviting toast.
+   JB (batch 3b): student buckets c1/c2/c3 (bucket(), CLASSES; BARNUM=1 kill switch -> 0 = old pools only) pick the toast line pool for a cluck_say and ride the dec line + take() as cls; shadow rush + near decs (JB5, log-only); first-item invite `first` (J7, replaces Q's first-item branch); a gated bank (no `wish` on its bank entry, JB6) gets no help-inviting toast.
    Spot gate (SLIP_TIE): a wrong /check reply may carry `spot` (points at a place in the formula) beside `hint`; app.js record() asks
    stemJev.spot() once → spotOk (pure, the `spot` seat, SPOT consts) + one "jev  spot=ok|hold ..." line. Off = no stemJev = the plain hint.
    J6 "seen", moments earned / trap_beaten (copy/seen-lines.js): on a correct pick, tree(state) → candidates {moment, fam, why}
@@ -85,6 +85,9 @@
      c3 lock-then-leave. BARNUM is the kill switch: 1 = bucket pools + the first invite live, 0 = old pools only (o.barnum overrides per session). */
   var CLASSES = { MIN_ANSWERED: 2, FAST_S: 30, RATE: 0.6, SLOW_S: 30, SLOW_PICKS: 3, SLOW_PICK_S: 60, LEAVE_S: 60 };
   var BARNUM = 1, FIRST_S = 45, FIRST_QUIET_S = 5;
+  /* JB5 near (shadow, log-only): a wrong pick is "near" when it is the right idea with a small slip (error family sign / unit / rounding)
+     OR the second wrong try in a row, ONLY while a try is left (tries_left > 0). No line shows. */
+  var NEAR_FAMS = { sign: 1, unit: 1, units: 1, rounding: 1 };
   /* JEV-OUT (Tony Dec 9): the output stage. Default TRUE (on in prod); ?jevtoast=0 stores stem-jev-toast=0 in localStorage
      (like ?jev=0 -> stem-jev) and the old say seat runs instead; ?jevtoast=1 clears it. Parsed in the on/off section below. */
   var JEV_TOAST = true;
@@ -370,6 +373,7 @@
         if (p.verdict === "wrong") {
           q.bad = true; q.errAt = t; q.wrong++; if (p.error) q.errs.push(String(p.error));
           if (q.wrong === 1) q.ferrAt = t; else if (q.wrong === 2 && (t - q.ferrAt) < 8000) decLog("none", "rush", 0, null, "-");   // JB5 shadow rush: log-only, fires nothing
+          if (typeof p.tries_left === "number" && p.tries_left > 0 && (NEAR_FAMS[String(p.error || "").toLowerCase()] || q.wrong === 2)) log("dec", "a=none via=near p=0 roll=- elig=- cls=" + (curCls() || "-"));   // JB5 shadow near: same dec shape as rush, log-only, fires nothing
           tlog(tree({ verdict: "wrong", wrong: q.wrong, fam: p.error ? String(p.error) : "", fams: Object.keys(fams) }));
         }
         else { q.solved = true; leaveRec = null; if (!q.bad && !q.help && sec(t) < FLOW_S) q.ok = true; }   // JB1: answering again ends a c3 leave
