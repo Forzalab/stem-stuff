@@ -261,7 +261,7 @@ html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot {
   position: absolute; right: 0; top: 0; bottom: 0; width: 4rem; min-width: 4rem; max-width: 4rem;
   margin: 0; padding: 0; align-items: stretch; justify-content: stretch; transition: opacity .2s ease-out;
 }
-html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot { display: none; }   /* idle: after .choices, hidden until W2 moves it into a .ch */
+html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot:not(.cue) { display: none; }   /* idle: after .choices, hidden until W2 moves it into a .ch; a restored .cue slot holds Next */
 
 /* B: TILE. Math with 2+ tiles per row: .choices wraps as a flex row (bento.js sets --mc-w on the tiles), .ch keeps --mc-w,
    the key is the last 4rem flex item (full row height; idle face + arrow: verdict-v7.css §key-c1). */

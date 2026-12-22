@@ -6,6 +6,7 @@
 //   below  = pick-all and narrow text 2-col: unchanged 60px key in the .chk row after .choices.
 // Checks group heights at 390 (PSY4_AA2 280, CTC_TAQ 328 two-line, CALC1_C1X 424 three-line), exact geometry/colours/radius/motion, 0px text/tile move on
 // pick, check spinner + Next in the same slot, wrong retry re-arm, deselect reverse, reduced motion / borders / tap highlight, and (SHOTS=<dir>) frames.
+// Also /state restore with empty local tries (beside finished/correct and out-of-tries): Next visible; unanswered beside still hidden.
 // Own serve.py + throwaway bank; fixtures use the real choice texts (PSY4_AA2 / PSY4_CXC from BANK_PSY4, PHYS_5W9 / P4X_TBK math values, CTC_TAQ text).
 //   node tests/c1-key.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -117,10 +118,14 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 
 const init = () => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off"); localStorage.setItem("stem-ui", "v7");
   for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } };
-async function open(code, w, h, { reduced = false } = {}) {
+async function open(code, w, h, { reduced = false, state = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", hasTouch: w < 500, isMobile: w < 500, ...(reduced ? { reducedMotion: "reduce" } : { reducedMotion: "no-preference" }) });
   await ctx.addInitScript(init);
   const page = await ctx.newPage();
+  if (state) await page.route("**/state/**", route => {
+    const u = new URL(route.request().url());
+    return u.pathname.endsWith("/" + code) ? route.fulfill({ contentType: "application/json", body: JSON.stringify(state) }) : route.continue();
+  });
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   await page.goto(`${BASE}/?ui=v7#BANK_C1K`);
   await page.waitForFunction(() => /^[A-Z0-9_]+$/.test(document.querySelector("#pcode")?.textContent || "") && !!document.querySelector("#q .choices"), null, { timeout: 10000 });
@@ -365,6 +370,33 @@ try {
       assert.ok(closeEnough(nx.r.w, 3.75 * z, .6) && closeEnough(nx.r.h, 3.75 * z, .6), `${w} pick-all Next 3.75rem: ${JSON.stringify(nx)}`);
       assert.deepEqual(page.errs, []);
       await ctx.close();
+    }
+  });
+
+  await step("restored /state with empty local tries: beside finished/correct and out-of-tries show Next; unanswered beside stays hidden (390+1280)", async () => {
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const idle = await open("PSY4_AA2", w, h), si = await state(idle.page);
+      console.log(`      ${w} unanswered: slot.display=${si.chk.disp} slot.w=${si.chk.r.w}`);
+      assert.equal(si.key, "beside");
+      assert.ok(si.chk.disp === "none" && si.chk.r.w === 0, `${w}: unanswered beside still no lone key below choices: ${JSON.stringify(si.chk)}`);
+      await idle.ctx.close();
+
+      for (const [label, rec, solved] of [["finished correct", { wrong: 0, done: true, gen: 0 }, true], ["out of tries", { wrong: 2, done: false, gen: 0 }, false]]) {
+        const { ctx, page } = await open("PSY4_AA2", w, h, { state: rec });
+        await page.waitForFunction(({ solved }) => { const q = document.querySelector("#q"), s = window.__drill?.state; return !!s && s.finished && s.tries.length === 0 && !!q?.classList.contains("closed") && q.classList.contains("solved") === solved && !!q.querySelector(".chk.key-slot.cue .nx"); }, { solved }, { timeout: 8000 });
+        const k = await page.evaluate(() => { const chk = document.querySelector("#q .chk.key-slot"), nx = chk?.querySelector(".nx"), mc = chk?.querySelector("#mcGo"), r = nx?.getBoundingClientRect(), cs = getComputedStyle(chk); return { disp: cs.display, afterChoices: chk?.previousElementSibling === document.querySelector("#q .choices"), parent: chk?.parentElement?.id, cls: chk?.className, mcHidden: !!mc && mc.hidden, nx: nx ? { w: r.width, h: r.height, disp: getComputedStyle(nx).display, disabled: nx.disabled, cls: nx.className } : null }; });
+        console.log(`      ${w} ${label}: slot.display=${k.disp} slot.cls=${k.cls} nx=${JSON.stringify(k.nx)}`);
+        assert.ok(k.afterChoices && k.parent === "q" && /\bcue\b/.test(k.cls), `${w} ${label}: restored beside slot is after .choices and carries .cue: ${JSON.stringify(k)}`);
+        assert.notEqual(k.disp, "none", `${w} ${label}: .chk.key-slot must be visible (display ${k.disp}), not hidden by the beside idle rule`);
+        assert.ok(k.mcHidden && k.nx && k.nx.disp !== "none" && k.nx.w > 0 && k.nx.h > 0 && !k.nx.disabled, `${w} ${label}: Next is the one visible live key: ${JSON.stringify(k)}`);
+        const before = await page.evaluate(() => ({ code: document.querySelector("#pcode")?.textContent || "", hash: location.hash }));
+        await page.click("#q .nx");
+        await page.waitForFunction(b => (document.querySelector("#pcode")?.textContent || "") !== b.code && (location.hash || "") !== b.hash, before, { timeout: 5000 });
+        const after = await page.evaluate(() => ({ code: document.querySelector("#pcode")?.textContent || "" }));
+        assert.match(after.code, /^(PSY4_|PHYS_|P4X_|CTC_|CALC1_)/, `${w} ${label}: Next moved to another bank item: ${JSON.stringify({ before, after })}`);
+        assert.deepEqual(page.errs, []);
+        await ctx.close();
+      }
     }
   });
 
