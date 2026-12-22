@@ -67,7 +67,7 @@ cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wis
 - qcard.css:§ick5-tr -[styles]-> the Ask Cluck button
 
 ## Tests
-- Reply pin (A1 cluck-pin): on send the question glides to the top once and a spare-room block after the reply keeps the bottom stop, so nothing the student reads moves while typing or at reply end; the end-of-reply scrollReply() jump is gone. Smoke: tests/cluck-pin.smoke.mjs (counts move episodes).
+- Reply pin (A1 cluck-pin): on phone v7 send slides the sheet full by transform, pins the question 0.4em under the header, holds the bottom stop with spare room, uses the mock pill/count + 14/16px thread gaps and drops the caret (stages line stays); desktop/flag-off keep old. Smoke: tests/cluck-pin.smoke.mjs.
 - Closest PW: tests/cluck-v2.pw.mjs, tests/cluck-btn.pw.mjs, tests/cluck-drag.pw.mjs, tests/stages.pw.mjs, tests/lockhelp.pw.mjs, tests/minicluck.pw.mjs, tests/brainrot.pw.mjs.
 - Smokes: reply-cache-state, cluck-noclose, ask-glass, ask-align, chat-stages, sheet-lag, ff-drag (desktop drag pauses glass on every engine, TQ-8F3DAF, TQ-1C1EB2).
 - Closest unit: tests/sheet.test.mjs, tests/intent.test.mjs, tests/stages.test.mjs, tests/pops.test.mjs, tests/seen.test.mjs, tests/nudge.test.mjs.

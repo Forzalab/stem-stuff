@@ -52,7 +52,7 @@ const SCENARIOS = [
   { name: "LSL", replies: [SHORT, LONG, SHORT] },
   { name: "SSL", replies: [SHORT, SHORT, LONG] },
 ];
-const VP = { width: 412, height: 839 };
+const VP = { width: 390, height: 844 };
 const norm = s => String(s || "").replace(/\s+/g, " ").trim();
 const normExp = SCENARIOS.map(s => s.replies.map(norm));
 
@@ -88,11 +88,22 @@ const SCROLL_PAST_FN = () => {
     }
   }
   const br = bd.getBoundingClientRect(), padB = parseFloat(getComputedStyle(bd).paddingBottom) || 0;
+  const padT = parseFloat(getComputedStyle(bd).paddingTop) || 0;
+  const bar = document.querySelector("#cluck .cl-bar"), barB = bar ? bar.getBoundingClientRect().bottom : br.top + padT;
   const readingBottom = br.bottom - padB;
   const scrollHidden = bd.scrollHeight - bd.scrollTop - bd.clientHeight;
   const textBelow = Math.max(0, (lastBottom == null ? readingBottom : lastBottom) - readingBottom);   // hidden reply text below the reading box; excludes the .cl-pin-rs spare room
   const raw = scrollHidden - textBelow;
-  return { rem, pastRem: +(Math.max(0, raw) / rem).toFixed(3), raw: +raw.toFixed(2), hidden: +textBelow.toFixed(2), scrollHidden: +scrollHidden.toFixed(2), below: bd.classList.contains("below"), lastBottom: lastBottom == null ? null : +lastBottom.toFixed(2), readingBottom: +readingBottom.toFixed(2), scrollTop: +bd.scrollTop.toFixed(2), scrollHeight: bd.scrollHeight, clientHeight: bd.clientHeight };
+  let visibleLines = 0, lh = 24;
+  if (last) {
+    const w = last.querySelector(".wtext.wreply") || last.querySelector(".wtext");
+    if (w) {
+      lh = parseFloat(getComputedStyle(w).lineHeight) || lh; const tops = [], walk = document.createTreeWalker(w, NodeFilter.SHOW_TEXT);
+      for (let t; (t = walk.nextNode());) { if (!t.textContent.trim() || !t.parentElement.checkVisibility()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const q of rg.getClientRects()) if (q.width > 1 && q.height > 1) { const mid = (q.top + q.bottom) / 2; if (mid >= barB - 0.5 && mid <= readingBottom + 0.5) tops.push(q.top); } }
+      tops.sort((a, b) => a - b); let prev = -1e9; for (const t of tops) if (t - prev > 3) { visibleLines++; prev = t; }
+    }
+  }
+  return { rem, pastRem: +(Math.max(0, raw) / rem).toFixed(3), raw: +raw.toFixed(2), hidden: +textBelow.toFixed(2), scrollHidden: +scrollHidden.toFixed(2), below: bd.classList.contains("below"), lastBottom: lastBottom == null ? null : +lastBottom.toFixed(2), readingBottom: +readingBottom.toFixed(2), scrollTop: +bd.scrollTop.toFixed(2), scrollHeight: bd.scrollHeight, clientHeight: bd.clientHeight, visibleLines, lh };
 };
 const measureNow = page => page.evaluate(SCROLL_PAST_FN);
 const BAR_STATE_FN = () => {
@@ -104,7 +115,9 @@ const BAR_STATE_FN = () => {
   const ask = R(cl.querySelector(".cl-fi .ask") || cl.querySelector(".cl-ft .ask"));
   const ver = R(cl.querySelector(".cl-ft > .cl-verify"));
   const more = cl.querySelector(".cl-ft .cl-more"), mr = R(more);
-  const disc = mr ? { l: mr.l + 8, r: mr.r - 8, t: mr.t + 8, b: mr.b - 8 } : null;
+  const disc = mr ? { l: mr.l, r: mr.r, t: mr.t + 4, b: mr.b - 4 } : null;   // phone v7 pill visual (::before inset 4px 0); touch box = mr (44px)
+  const moreText = more ? (more.querySelector(".cl-more-n")?.textContent || "") : "";
+  const moreH = mr ? +(mr.b - mr.t).toFixed(2) : 0;
   const fb = parseFloat(cs.getPropertyValue("--fb")) || 0, fz = parseFloat(cs.getPropertyValue("--fz")) || 0;
   const ft = parseFloat(cs.getPropertyValue("--ft")) || 0, bt = parseFloat(cs.getPropertyValue("--cl-bt")) || 0;
   const br = bd.getBoundingClientRect();
@@ -126,7 +139,7 @@ const BAR_STATE_FN = () => {
   const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
   const clip = (q, bottom) => { const b = Math.min(q.b, bottom); return b - q.t > 0.5 ? { l: q.l, r: q.r, t: q.t, b, text: q.text } : null; };
   const hits = (box, bottom) => box ? lines.map(q => clip(q, bottom)).filter(Boolean).filter(q => area(q, box) > 0.5).map(q => q.text) : [];
-  return { fb, fz, ft, bt, topY: +topY.toFixed(2), topEnd: +topEnd.toFixed(2), q, qFaded, visBottom: +visBottom.toFixed(2), solidY: +solidY.toFixed(2), ask, ver, disc,
+  return { fb, fz, ft, bt, topY: +topY.toFixed(2), topEnd: +topEnd.toFixed(2), q, qFaded, visBottom: +visBottom.toFixed(2), solidY: +solidY.toFixed(2), ask, ver, disc, more: mr, moreText, moreH,
     hitsAsk: hits(ask, visBottom), hitsVer: hits(ver, visBottom), hitsDisc: hits(disc, visBottom),
     below: bd.classList.contains("below"), moreOp: more ? getComputedStyle(more).opacity : null, moreVis: more ? getComputedStyle(more).visibility : null };
 };
@@ -158,8 +171,8 @@ async function runScenario(sc, expNorm) {
       setInterval(() => {
         const ep = document.getElementById("clTabEP");
         if (!ep) return;
-        const r = ep.querySelector(".cl-thread .wtext.wreply .wcaret");
-        if (!r) return;                                              // only while a reply is typing (caret present)
+        const r = ep.querySelector(".cl-thread .wtext.wreply");
+        if (!r || !r.textContent.trim() || !ep.querySelector(".cl-thread .stg-tx.stg-run")) return;   // first word while the thinking line still runs (the old caret window)
         const bd = ep.parentElement && ep.parentElement.classList.contains("cl-bd") ? ep.parentElement : document.querySelector("#cluck > .cl-bd");
         if (!bd) return;
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -256,12 +269,15 @@ async function runScenario(sc, expNorm) {
           barB: bar ? r2(bar.getBoundingClientRect().bottom) : null,
           state: cl.dataset.state || "",
           busy: cl.classList.contains("wbusy"),
-          caret: !!ep.querySelector(".cl-thread .wcaret"),
+          sheetTop: r2(cl.getBoundingClientRect().top), flat: cl.classList.contains("cl-flat"),
+          caret: !!ep.querySelector(".cl-thread .wcaret"), sheetCaret: !!cl.querySelector(".wcaret"),
           wrun: !!ep.querySelector(".wrun"),
           stgRun: !!ep.querySelector(".stg-tx.stg-run"),
           stgTx: !!ep.querySelector(".stg-tx"),
           sendDis: !!(cl.querySelector(".cl-ft .send") && cl.querySelector(".cl-ft .send").disabled),
           qs: qs.map(m => { const r = m.getBoundingClientRect(); return [r2(r.top), r2(r.bottom)]; }),
+          meR: (() => { const q = qs.at(-1); if (!q) return null; const r = q.getBoundingClientRect(), s = getComputedStyle(q); return { r: [r2(r.left), r2(r.top), r2(r.width), r2(r.height)], hid: s.visibility === "hidden" || +s.opacity === 0 }; })(),
+          flyR: (() => { const f = document.querySelector("body > .ag-fly"); if (!f) return null; const r = f.getBoundingClientRect(); return [r2(r.left), r2(r.top), r2(r.width), r2(r.height)]; })(),
           reps,
           lastLineBottom: lastLineBottom == null ? null : r2(lastLineBottom),
           lines,
@@ -294,6 +310,7 @@ async function runScenario(sc, expNorm) {
       }, { i, expNorm: norm(exp) }, { timeout: 60000 });
       // painted frames after reply end: capture any end jump and leave a stillness gap before the next send
       await page.evaluate(() => new Promise(r => { let n = 0; const f = () => { if (++n >= 14) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }));
+      await page.waitForFunction(() => !document.querySelector("body > .ag-fly"), null, { timeout: 3000 }).catch(() => {});
       if (MUTANT === "space") {
         await page.evaluate(() => {
           const w = document.querySelector("#clTabEP .cl-thread > .msg:not(.me):last-child .wtext.wreply");
@@ -328,6 +345,17 @@ async function runScenario(sc, expNorm) {
     await page.waitForFunction(() => document.getElementById("clTabEP").parentElement.classList.contains("below"), null, { timeout: 4000 }).catch(() => {});
     post.afterLate = await measureNow(page);
     post.afterLate.bar = await measureBar(page);
+    post.pill = null;
+    if (post.afterLate.below) {
+      await page.evaluate(() => { const bd = document.getElementById("clTabEP").parentElement; const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; bd.scrollTop = Math.max(0, bd.scrollTop - 2 * rem); }); await twoFrames(page);
+      const bigBar = await measureBar(page), bigNow = await measureNow(page), before = bigBar.moreText, lh = bigNow.lh || 24, step = Math.max(12, Math.round((bigNow.hidden || 0) * 0.4));
+      await page.evaluate(d => { const bd = document.getElementById("clTabEP").parentElement; bd.scrollTop += d; }, step); await twoFrames(page);
+      const midBar = await measureBar(page), midNow = await measureNow(page);
+      await page.evaluate(() => { const m = document.querySelector("#cluck .cl-more"); if (m) m.click(); });
+      await page.waitForFunction(() => { const bd = document.getElementById("clTabEP").parentElement; return !bd.classList.contains("below") && bd.scrollHeight - bd.scrollTop - bd.clientHeight <= 8; }, null, { timeout: 4000 }).catch(() => {}); await twoFrames(page);
+      const endBar = await measureBar(page), endNow = await measureNow(page);
+      post.pill = { before, after: midBar.moreText, hiddenBefore: bigNow.hidden, lh, moreH: bigBar.moreH, midHidden: midNow.hidden, endBelow: endBar.below, endHidden: endNow.hidden, endOp: endBar.moreOp, endMore: endBar.more, endText: endBar.moreText };
+    }
     await page.evaluate(() => { const bd = document.getElementById("clTabEP").parentElement; bd.scrollTop = bd.scrollHeight; });
     await page.waitForFunction(() => { const bd = document.getElementById("clTabEP").parentElement; return !bd.classList.contains("below") && bd.scrollHeight - bd.scrollTop - bd.clientHeight <= 8; }, null, { timeout: 4000 }).catch(() => {});
     await twoFrames(page);
@@ -451,10 +479,25 @@ function analyze(frames, sc) {
     const past = Math.max(0, (f.bd.sh - f.bd.st - f.bd.ch) - Math.max(0, f.lastLineBottom - readingBottom)) / (f.rem || 16);
     if (past > typingScrollPastMax) { typingScrollPastMax = past; typingScrollPastAt = f.t; }
   }
+  const slides = [];
+  for (let i = 0; i < 3; i++) { const win = sendWin(i); let n = 0, prev = win && win[0] > 0 ? (frames[win[0] - 1].state || "") : ""; if (win) for (let idx = win[0]; idx < win[1]; idx++) { const st = frames[idx].state || ""; if (st === "moving" && prev !== "moving") n++; prev = st; } slides.push(n); }
+  const fullStates = doneIdx.map(di => { const f = di >= 0 ? frames[di] : null; return { state: f?.state || "", top: f?.sheetTop, flat: !!f?.flat }; });
+  const flights = [];
+  for (let i = 0; i < 3; i++) {
+    const win = sendWin(i); let seen = 0, lastI = -1; if (win) for (let idx = win[0]; idx < win[1]; idx++) if (frames[idx].flyR) { seen++; lastI = idx; }
+    let land = 0, jump = 0, hid = true;
+    if (lastI >= 0) {
+      const lf = frames[lastI], me = lf.meR?.r, fly = lf.flyR; hid = !!lf.meR?.hid; if (me && fly) land = Math.max(...me.map((v, k) => Math.abs(v - fly[k])));
+      let ni = -1; for (let idx = lastI + 1; idx < (win ? win[1] : frames.length); idx++) if (!frames[idx].flyR) { ni = idx; break; }
+      if (ni >= 0 && me && frames[ni].meR?.r) jump = Math.max(...me.map((v, k) => Math.abs(v - frames[ni].meR.r[k])));
+    }
+    flights.push({ seen, land: +land.toFixed(2), jump: +jump.toFixed(2), hid, ok: seen > 0 && land <= 1.1 && jump <= 1.1 });
+  }
+  const caretFrames = frames.filter(f => f.caret || f.sheetCaret).length, typingFrames = frames.filter(f => { const r = f.reps && f.reps[f.reps.length - 1]; return r && !r.full && r.n > 0; }), typingNoThink = typingFrames.filter(f => !f.stgTx).length;
   return {
     qIdx, doneIdx, firstWordIdx, typingAt, changes: changes.length, movedTypingFrames, movedTypingMaxRem,
     glides, episodesBySend, pinGapEm, pinFrameIdx, firstWordDeltaMs, endJumpFrames, endJumpMaxRem, endJumpSend, endJumpEvents, reversals,
-    typingScrollPastMax: +typingScrollPastMax.toFixed(3), typingScrollPastAt,
+    typingScrollPastMax: +typingScrollPastMax.toFixed(3), typingScrollPastAt, slides, fullStates, flights, caretFrames, typingFrames: typingFrames.length, typingNoThink,
   };
 }
 
@@ -492,6 +535,22 @@ function checkScenario(sc, data) {
     const vals = [["typing", A.typingScrollPastMax], ...post.afterReply.map((x, i) => [`afterReply[${i + 1}]`, x.pastRem]), ["afterScrollUp", post.afterScrollUp.pastRem], ["afterLate12rem", post.afterLate.pastRem]];
     const bad = vals.filter(([, v]) => !(typeof v === "number" && v <= 0.35));
     assert.ok(bad.length === 0, `scroll past last line > 0.35rem: ${bad.map(([k, v]) => `${k}=${typeof v === "number" ? v.toFixed(3) : v}rem`).join(", ")}`);
+  }]);
+  steps.push([`${tag} AC1: full stop after send (top 0, not flat), slide count 1 then 0 when already full, pin 0.4em, long reply >= 12 visible lines`, async () => {
+    const badFull = A.fullStates.map((s, i) => ({ send: i + 1, ...s })).filter(s => s.state !== "full" || !(Math.abs(s.top) <= 0.75) || s.flat), longIdx = sc.replies.findIndex(r => r === LONG), longPost = longIdx >= 0 ? post.afterReply[longIdx] : null;
+    console.log(`     ${tag} AC1 full=${JSON.stringify(A.fullStates)} slides=[${A.slides.join(", ")}] longVisibleLines=${longPost ? longPost.visibleLines : "n/a"} lh=${longPost ? longPost.lh : "n/a"}`);
+    assert.deepEqual(badFull, [], `not at full stop after send: ${JSON.stringify(badFull)}`); assert.deepEqual(A.slides, [1, 0, 0], `sheet slides per send [${A.slides.join(", ")}]`); assert.ok(longPost && longPost.visibleLines >= 12, `long reply visible lines ${longPost ? longPost.visibleLines : 0} (want >= 12 at 390x844)`);
+  }]);
+  steps.push([`${tag} AC4: 0 carets in the sheet/thread while a reply types; thinking line on`, async () => {
+    console.log(`     ${tag} AC4 caretFrames=${A.caretFrames} typingFrames=${A.typingFrames} typingNoThink=${A.typingNoThink}`); assert.equal(A.caretFrames, 0, `caret rendered ${A.caretFrames} frame(s) on phone v7`); assert.ok(A.typingFrames > 0, "no typing frames recorded"); assert.equal(A.typingNoThink, 0, `thinking line missing on ${A.typingNoThink} typing frame(s)`);
+  }]);
+  steps.push([`${tag} bubble: send-morph clone lands on the real bubble within 1px with no second jump`, async () => {
+    const bad = A.flights.map((f, i) => ({ send: i + 1, ...f })).filter(f => !f.ok || !f.hid); console.log(`     ${tag} bubble flights=${JSON.stringify(A.flights)}`); assert.deepEqual(bad, [], `send morph landing/jump off: ${JSON.stringify(bad)}`);
+  }]);
+  if (post.pill) steps.push([`${tag} AC5: pill count, >=44px touch, count down on scroll, tap ends at the end with last line clear`, async () => {
+    const lh = post.pill.lh || 24, want = n => n + (n > 1 ? " lines" : " line"), num = t => { const m = /^(\d+)/.exec(t || ""); return m ? +m[1] : 0; }, n0 = Math.max(1, Math.round(post.pill.hiddenBefore / lh));
+    console.log(`     ${tag} AC5 pill=${JSON.stringify(post.pill)} hiddenBefore=${post.pill.hiddenBefore} lh=${lh} want="${want(n0)}" moreH=${post.pill.moreH}`);
+    assert.equal(post.pill.before, want(n0), `pill count "${post.pill.before}"`); assert.ok(post.pill.moreH >= 44, `pill touch height ${post.pill.moreH}px`); assert.ok(num(post.pill.after) < num(post.pill.before), `count did not go down: "${post.pill.before}" -> "${post.pill.after}"`); assert.equal(post.pill.endBelow, false, "pill still below at the end"); assert.ok(post.pill.endHidden <= 8, `last line hidden at end: ${post.pill.endHidden}px`); assert.ok(post.pill.endMore && Math.abs(post.pill.endMore.b - (post.pill.endMore.t + 44)) <= 1, `pill touch height after end`);
   }]);
   steps.push([`${tag} chevron: .cl-bd.below true when hidden text below, false when none`, async () => {
     console.log(`     ${tag} chevron: late hidden=${post.afterLate.hidden}px below=${post.afterLate.below} (want below===(hidden>8)) | bottom hidden=${post.afterBottom.hidden}px below=${post.afterBottom.below}`);
@@ -646,6 +705,94 @@ await step("flag pins a slow short reply", async () => {
   assert.deepEqual(errs, [], "no page errors: " + errs.join("; "));
 });
 
+
+/* ---- AC3: drag down while typing stays put; next send opens full again ---- */
+await step("AC3: drag down while typing stays at the half stop for the rest of the reply; next send slides full again", async () => {
+  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
+  const rep1 = Array.from({ length: 140 }, (_, i) => "word" + (i + 1)).join(" ");
+  await ctx.addInitScript(({ code, rep }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } window.__dragReplies = [rep, "Short done."]; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), body = window.__dragReplies.shift() || "Done."; return Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode(body)); c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE, rep: rep1 });
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  try {
+    await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && document.documentElement.classList.contains("ui-v7") && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && document.getElementById("cluck").dataset.state === "peek", null, { timeout: 8000 });
+    await page.waitForFunction(() => { const cl = document.getElementById("cluck"), ta = cl.querySelector(".cl-ft .ask textarea"), b = cl.querySelector(".cl-ft .ask .send"); return cl.classList.contains("cl-live") && !cl.classList.contains("cl-flat") && !!ta && !ta.disabled && !!b; }, null, { timeout: 8000 });
+    const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why does the sign flip?"); await ta.press("Enter");
+    await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 5000 });
+    await page.waitForFunction(() => { const w = document.querySelector("#clTabEP .cl-thread .wtext.wreply"); return w && w.textContent.trim().length > 0 && document.getElementById("cluck").classList.contains("wbusy"); }, null, { timeout: 6000 });
+    const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")) || 0);
+    const b = await page.locator("#cluck .cl-bar").boundingBox(), x = Math.round(b.x + Math.min(40, b.width * 0.1)), y = Math.round(b.y + b.height * 0.7), cdp = await page.context().newCDPSession(page), touch = (type, ty) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: ty, id: 1 }] });
+    await touch("touchStart", y); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    for (const frac of [0.35, 0.7, 1]) { await touch("touchMove", Math.min(VP.height - 4, y + Math.round(half * frac))); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
+    await page.evaluate(() => { window.__lm = performance.now(); }); await page.waitForFunction(() => performance.now() - window.__lm > 90); await touch("touchEnd");
+    await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "peek" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
+    const st = await page.evaluate(() => ({ top: +document.getElementById("cluck").getBoundingClientRect().top.toFixed(2), peek: +parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")).toFixed(2), len: (document.querySelector("#clTabEP .cl-thread .wtext.wreply")?.textContent || "").trim().length }));
+    await page.waitForFunction(n => (document.querySelector("#clTabEP .cl-thread .wtext.wreply")?.textContent || "").trim().length > n, st.len, { timeout: 5000 });
+    const mid = await page.evaluate(() => ({ state: document.getElementById("cluck").dataset.state, top: +document.getElementById("cluck").getBoundingClientRect().top.toFixed(2), qgap: (() => { const q = [...document.querySelectorAll("#clTabEP .cl-thread .msg.me")].at(-1), bar = document.querySelector("#cluck .cl-bar"); return q && bar ? +((q.getBoundingClientRect().top - bar.getBoundingClientRect().bottom) / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)).toFixed(2) : null; })() }));
+    assert.equal(mid.state, "peek", "still at the half stop while the same reply types: " + JSON.stringify(mid)); assert.ok(Math.abs(mid.top - st.peek) <= 1, `sheet moved after drag-down: ${st.top} -> ${mid.top} (peek ${st.peek})`); assert.ok(mid.qgap != null && Math.abs(mid.qgap - 0.4) <= 0.12, `question pinned at the half stop: ${mid.qgap}em`);
+    await page.waitForFunction(() => { const cl = document.getElementById("cluck"), t = cl.querySelector(".cl-ft .ask textarea"), b = cl.querySelector(".cl-ft .ask .send"); return t && !t.disabled && b && !b.disabled && !cl.classList.contains("wbusy") && cl.dataset.state === "peek"; }, null, { timeout: 12000 });
+    await ta.fill("Second send opens full?"); await ta.press("Enter"); await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "full" && Math.abs(el.getBoundingClientRect().top) <= 0.75; }, null, { timeout: 5000 });
+    assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
+  } finally { await ctx.close().catch(() => {}); }
+});
+/* ---- AC4: first wish on phone v7 (normal + reduced motion): 0 carets, thinking line only ---- */
+for (const reduced of [false, true]) await step(`AC4 first wish (${reduced ? "reduced motion" : "normal"}): 0 carets, thinking line on`, async () => {
+  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: reduced ? "reduce" : "no-preference" });
+  await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } const f0 = window.fetch, reply = "POOF! A wish is a wish. The spring keeps the rest as stored energy. Done."; window.fetch = (u, o) => { if (!/(^|\/)explain$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(); return Promise.resolve(new Response(new ReadableStream({ start(c) { setTimeout(() => { try { c.enqueue(enc.encode(reply)); c.close(); } catch { /* */ } }, 200); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE });
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  try {
+    await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && document.documentElement.classList.contains("ui-v7") && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.click('#q .opt[data-id="b"]'); await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 }); await page.click("#mcGo");
+    await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 }); await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .wtext"), null, { timeout: 6000 });
+    await page.evaluate(() => { window.__fw = { caret: 0, typing: 0, think: 0, bad: [], done: false }; const tick = () => { const cl = document.getElementById("cluck"); if (cl) { const x = cl.querySelector(".wtext"), words = (x?.textContent || "").trim(); if (cl.querySelector(".wcaret")) window.__fw.caret++; if (words && x.classList.contains("wrun")) { window.__fw.typing++; if (cl.querySelector(".stg .stg-tx")) window.__fw.think++; else window.__fw.bad.push("no think"); } if (/Done\./.test(words) && !x.classList.contains("wrun")) window.__fw.done = true; } if (!window.__fw.done) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    await page.waitForFunction(() => window.__fw?.done, null, { timeout: 12000 });
+    const r = await page.evaluate(() => ({ ...window.__fw, finalCaret: document.querySelectorAll("#cluck .wcaret").length, stg: document.querySelector("#cluck .stg .stg-tx")?.textContent || "" }));
+    console.log(`     AC4 first ${reduced ? "reduce" : "normal"}: caret=${r.caret} typing=${r.typing} think=${r.think} finalCaret=${r.finalCaret} stg="${r.stg}"`);
+    assert.equal(r.caret, 0, "caret frames in first wish: " + r.caret); assert.equal(r.finalCaret, 0, "caret elements after first wish: " + r.finalCaret); assert.equal(r.bad.length, 0, "thinking line missing while words type: " + r.bad.join("; ")); assert.ok(reduced || (r.typing > 0 && r.think === r.typing), `thinking line while words type: ${r.think}/${r.typing}`); assert.ok(r.stg.length > 0, "thinking line missing at the end"); assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
+  } finally { await ctx.close().catch(() => {}); }
+});
+/* ---- flying bubble proof: lands within 1px, no second jump, at 390x844 and 360x740, keyboard open and closed ---- */
+for (const [vp, kb] of [[{ width: 390, height: 844 }, false], [{ width: 390, height: 844 }, true], [{ width: 360, height: 740 }, false], [{ width: 360, height: 740 }, true]]) await step(`bubble proof ${vp.width}x${vp.height} keyboard ${kb ? "open" : "closed"}: lands within 1px, no second jump, sheet full`, async () => {
+  const h0 = kb ? vp.height - 320 : vp.height, ctx = await browser.newContext({ viewport: { width: vp.width, height: h0 }, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch, body = "Yes: negative. Endk."; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(); return Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode(body)); c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE });
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  try {
+    await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && document.documentElement.classList.contains("ui-v7") && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && document.getElementById("cluck").dataset.state === "peek", null, { timeout: 8000 });
+    await page.waitForFunction(() => { const cl = document.getElementById("cluck"), ta = cl.querySelector(".cl-ft .ask textarea"), b = cl.querySelector(".cl-ft .ask .send"); return cl.classList.contains("cl-live") && !cl.classList.contains("cl-flat") && !!ta && !ta.disabled && !!b; }, null, { timeout: 8000 });
+    const recP = page.evaluate(`new Promise(res => { const R = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }; const fr = []; let seen = false, gone = 0; const tick = () => { const cl = document.getElementById("cluck"), fly = document.querySelector("body > .ag-fly"), me = [...document.querySelectorAll("#clTabEP .cl-thread > .msg.me")].at(-1); const cs = me && getComputedStyle(me); fr.push({ fly: R(fly), me: R(me), hid: !!cs && (cs.visibility === "hidden" || +cs.opacity === 0), st: cl?.dataset.state || "", top: cl ? +cl.getBoundingClientRect().top.toFixed(2) : null }); if (fly) { seen = true; gone = 0; } else if (seen) gone++; if ((seen && gone >= 4) || fr.length > 600) res(fr); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })`);
+    const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is work negative?"); await page.waitForFunction(() => { const b = document.querySelector("#cluck .cl-ft .ask .send"); return b && !b.disabled; }, null, { timeout: 4000 }); await ta.press("Enter"); if (kb) await page.setViewportSize({ width: vp.width, height: vp.height });
+    const fr = await recP, i1 = fr.length - 1 - [...fr].reverse().findIndex(f => f.fly), last = fr[i1], nextIdx = fr.findIndex((f, i) => i > i1 && !f.fly);
+    assert.ok(i1 >= 0, "no send-morph clone seen"); const land = Math.max(...last.me.map((v, k) => Math.abs(last.fly[k] - v))), next = fr[nextIdx], jump = next ? Math.max(...last.me.map((v, k) => Math.abs(v - next.me[k]))) : 99;
+    console.log(`     bubble ${vp.width}x${vp.height} kb=${kb ? "open" : "closed"}: frames=${fr.length} land=${land.toFixed(2)} jump=${jump.toFixed(2)} hid=${last.hid} end=${JSON.stringify({ state: fr[fr.length - 1].st, top: fr[fr.length - 1].top })}`);
+    assert.ok(land <= 1.05, `clone landed ${land.toFixed(2)}px from the bubble`); assert.ok(jump <= 1.05, `bubble jumped ${jump.toFixed(2)}px after the clone left`); assert.equal(last.hid, true, "real bubble visible during the flight"); assert.equal(fr[fr.length - 1].st, "full", "sheet not full at the end"); assert.ok(Math.abs(fr[fr.length - 1].top) <= 0.75, "sheet top not 0 at the end: " + fr[fr.length - 1].top); assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
+  } finally { await ctx.close().catch(() => {}); }
+});
+/* ---- F1: one movement: no reply word while .ag-fly is visible (fast + slow reply); fly never overlaps thinking line or reply ---- */
+for (const slow of [false, true]) await step(`F1 ${slow ? "slow" : "fast"} reply: 0 frames with .ag-fly + reply text; 0 fly overlaps thinking/reply; words wait for land + full sheet`, async () => {
+  const ctx = await browser.newContext({ viewport: VP, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(({ code, slow }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), body = "The direction sets the sign of the work. Counterclockwise means work goes in.", a = body.slice(0, 34), b = body.slice(34); return Promise.resolve(new Response(new ReadableStream({ start(c) { if (!slow) { c.enqueue(enc.encode(body)); c.close(); } else { setTimeout(() => c.enqueue(enc.encode(a)), 180); setTimeout(() => { c.enqueue(enc.encode(b)); c.close(); }, 340); } } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE, slow });
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  try {
+    await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && document.documentElement.classList.contains("ui-v7") && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && document.getElementById("cluck").dataset.state === "peek", null, { timeout: 8000 });
+    await page.waitForFunction(() => { const cl = document.getElementById("cluck"), ta = cl.querySelector(".cl-ft .ask textarea"), b = cl.querySelector(".cl-ft .ask .send"); return cl.classList.contains("cl-live") && !cl.classList.contains("cl-flat") && !!ta && !ta.disabled && !!b; }, null, { timeout: 8000 });
+    await page.evaluate(() => { window.__f1 = { t0: null, fr: [] }; const R = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }; const ov = (a, b) => !!a && !!b && Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
+      const tick = () => { const ep = document.getElementById("clTabEP"), cl = document.getElementById("cluck"), fly = document.querySelector("body > .ag-fly"), fs = fly && getComputedStyle(fly), flyVis = !!fly && fs.display !== "none" && fs.visibility !== "hidden" && +fs.opacity > 0, flyR = flyVis ? R(fly) : null;
+        const th = ep?.querySelector(".cl-thread"), rep = th ? [...th.querySelectorAll(".msg:not(.me) .wtext.wreply")].at(-1) : null, txt = (rep?.textContent || "").trim(), stg = ep?.querySelector(".stg-tx"), stgR = stg ? R(stg) : null;
+        let repR = null; if (rep && txt) { const rg = document.createRange(); rg.selectNodeContents(rep); const qs = [...rg.getClientRects()].filter(q => q.width > 1 && q.height > 1); if (qs.length) repR = { l: Math.min(...qs.map(q => q.left)), t: Math.min(...qs.map(q => q.top)), r: Math.max(...qs.map(q => q.right)), b: Math.max(...qs.map(q => q.bottom)) }; }
+        if (window.__f1.t0 != null) window.__f1.fr.push({ t: performance.now() - window.__f1.t0, fly: !!fly, flyVis, n: txt.length, think: !!stgR, ov: flyVis && ((ov(flyR, stgR)) || (ov(flyR, repR))), state: cl.dataset.state, top: cl.getBoundingClientRect().top });
+        requestAnimationFrame(tick); }; document.querySelector("#cluck .ask").addEventListener("submit", () => { window.__f1.t0 = performance.now(); }, true); requestAnimationFrame(tick); });
+    const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is the work negative?"); await ta.press("Enter");
+    await page.waitForFunction(() => { const fr = window.__f1.fr, seen = fr.some(f => f.fly); return seen && fr.slice(-4).every(f => !f.fly) && fr.some(f => f.n > 0) && fr.at(-1).state === "full"; }, null, { timeout: 12000 });
+    await twoFrames(page);
+    const fr = { fr: await page.evaluate(() => window.__f1.fr), errs: page.errs };
+    const f = fr.fr, flyI = f.findIndex(x => x.fly), lastFly = f.length - 1 - [...f].reverse().findIndex(x => x.fly), landI = f.findIndex((x, i) => i > lastFly && !x.fly), firstWordI = f.findIndex(x => x.n > 0), fullI = f.findIndex(x => x.state === "full" && Math.abs(x.top) <= 0.75);
+    const withFlyReply = f.filter(x => x.flyVis && x.n > 0).length, overlaps = f.filter(x => x.ov).length, thinkFirst = !!(f[0] && f[0].think);
+    const ms = { landed: f[landI]?.t, firstWord: f[firstWordI]?.t, full: f[fullI]?.t };
+    console.log(`     F1 ${slow ? "slow" : "fast"}: frames=${f.length} flyFrames=${f.filter(x => x.fly).length} withFly+reply=${withFlyReply} overlaps=${overlaps} thinkFirst=${thinkFirst} ms=${JSON.stringify(ms)}`);
+    assert.ok(flyI >= 0 && landI > lastFly, "no flight seen"); assert.equal(withFlyReply, 0, `frames with visible .ag-fly AND reply text: ${withFlyReply}`); assert.equal(overlaps, 0, `frames where .ag-fly overlaps thinking line/reply: ${overlaps}`); assert.ok(thinkFirst, "thinking line not shown on first send frame"); assert.ok(ms.firstWord != null && ms.firstWord + 0.01 >= ms.landed, `first word ${ms.firstWord} before land ${ms.landed}`); assert.ok(ms.firstWord != null && ms.firstWord + 0.01 >= ms.full, `first word ${ms.firstWord} before full sheet ${ms.full}`); assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
+  } finally { await ctx.close().catch(() => {}); }
+});
 await browser.close().catch(() => {});
 kill();
 console.log(failures ? `${failures} FAIL` : "all ok");
