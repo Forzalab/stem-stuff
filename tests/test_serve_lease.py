@@ -202,4 +202,85 @@ class Lease(unittest.TestCase):
                 stop.set(); t.join(timeout=5)
         self.assertFalse(bad, f"bad dialog read after notify loop: {bad[0] if bad else ''}")
         self.assertEqual(os.listdir(self.dir), ["x.dialog"])
+    def _warns(self, err, port=None):
+        return [l for l in self.read(err).splitlines() if l.startswith(f"serve.py :{port or self.port} stops at ")]
+    def test_warning_before_expiry_while_http_ok(self):
+        p, err = self.spawn([self.port], dict(SERVE_LEASE_TEST_SEC=2.4, SERVE_LEASE_WARN_SEC=0.3, SERVE_LEASE_POLL=0.02,
+                                              SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.2))
+        self.assertTrue(self.up()); lease = self.lease_path()
+        line = wait_for(lambda: next(iter(self._warns(err)), None), 3)
+        self.assertTrue(line, self.read(err))
+        self.assertEqual(http_status(self.port), 200)
+        self.assertNotIn("lease expired", self.read(err))
+        self.assertTrue(line.startswith(f"serve.py :{self.port} stops at "))
+        self.assertTrue(line.endswith(f" (in 1 min). Keep it: touch {lease}. Not needed: do nothing."))
+        self.assertRegex(line[len(f"serve.py :{self.port} stops at "):].split(" (in ")[0], r"^\d\d:\d\d$")
+        left = self.lease_expires() - time.time()
+        self.assertLessEqual(left, 0.38); self.assertGreater(left, 0)
+    def test_touch_after_warning_new_period_warns_again_once(self):
+        p, err = self.spawn([self.port], dict(SERVE_LEASE_TEST_SEC=2.0, SERVE_LEASE_WARN_SEC=99, SERVE_LEASE_POLL=0.02,
+                                              SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.2))
+        self.assertTrue(self.up()); lease = self.lease_path()
+        self.assertTrue(wait_for(lambda: len(self._warns(err)) == 1, 3), self.read(err))
+        old = self.lease_expires()
+        self.assertLessEqual(old - time.time(), 0.6)
+        time.sleep(0.1); self.assertEqual(len(self._warns(err)), 1)
+        os.utime(lease, None)
+        self.assertTrue(wait_for(lambda: self.lease_expires() > old + 0.5, 2))
+        time.sleep(max(0, old - time.time() + 0.12))
+        self.assertGreater(time.time(), old); self.assertEqual(http_status(self.port), 200)
+        self.assertTrue(wait_for(lambda: len(self._warns(err)) == 2, 3), self.read(err))
+        self.assertEqual(len(self._warns(err)), 2)
+        time.sleep(0.1); self.assertEqual(len(self._warns(err)), 2)
+    def test_notify_cmd_gets_warning_text_as_one_argument(self):
+        rec, out = os.path.join(self.tmp, "rec.py"), os.path.join(self.tmp, "args")
+        with open(rec, "w") as f: f.write("import sys\nif 'stops at' in sys.argv[-1]: open(sys.argv[1], 'w').write('\\n'.join(sys.argv[2:]))\n")
+        cmd = f'{sys.executable} {rec} {out} "two words" a;b'
+        p, err = self.spawn([self.port], dict(SERVE_LEASE_TEST_SEC=2.0, SERVE_LEASE_WARN_SEC=0.4, SERVE_LEASE_POLL=0.02,
+                                              SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.2, SERVE_LEASE_NOTIFY_CMD=cmd))
+        self.assertTrue(self.up())
+        line = wait_for(lambda: next(iter(self._warns(err)), None), 3)
+        self.assertTrue(line, self.read(err))
+        self.assertIn(" (in 1 min). Keep it: touch ", line)
+        self.assertTrue(wait_for(lambda: self.read(out).split("\n") == ["two words", "a;b", line], 2), repr(self.read(out)))
+    def test_notify_cmd_missing_failing_hanging_keep_lease_cycle(self):
+        missing = os.path.join(self.tmp, "no-such-cmd")
+        failing = f"{sys.executable} -c 'import sys; sys.exit(7)'"
+        for name, cmd in (("missing", missing), ("failing", failing)):
+            with self.subTest(name):
+                port = free_port()
+                p, err = self.spawn([port], dict(SERVE_LEASE_TEST_SEC=0.6, SERVE_LEASE_POLL=0.02, SERVE_LEASE_CRASH_SEC=0.05,
+                                                SERVE_LEASE_DIALOG_SEC=0.05, SERVE_LEASE_NOTIFY_CMD=cmd))
+                self.assertTrue(self.up(port))
+                self.assertEqual(p.wait(timeout=5), 0, self.read(err))
+                text = self.read(err)
+                self.assertTrue(self._warns(err, port), text); self.assertIn("lease expired", text)
+        hang, mark = os.path.join(self.tmp, "hang.py"), os.path.join(self.tmp, "mark")
+        with open(hang, "w") as f:
+            f.write("import sys, time\nif 'stops at' in sys.argv[-1]:\n    open(sys.argv[1], 'w').write('x')\n    time.sleep(30)\n")
+        port = free_port()
+        p, err = self.spawn([port], dict(SERVE_LEASE_TEST_SEC=0.6, SERVE_LEASE_POLL=0.02, SERVE_LEASE_CRASH_SEC=0.05,
+                                        SERVE_LEASE_DIALOG_SEC=0.05, SERVE_LEASE_NOTIFY_CMD=f"{sys.executable} {hang} {mark}"))
+        self.assertTrue(self.up(port))
+        self.assertTrue(wait_for(lambda: os.path.exists(mark), 2), self.read(err))
+        self.assertEqual(http_status(port), 200); t0 = time.time()
+        self.assertTrue(wait_for(lambda: "lease expired" in self.read(err), 8), self.read(err))
+        elapsed = time.time() - t0; self.assertGreater(elapsed, 3.5); self.assertLess(elapsed, 7.5)
+        self.assertEqual(p.wait(timeout=5), 0, self.read(err))
+    def test_warn_sec_default_and_disable(self):
+        for val in ("", "not-a-number"):
+            with self.subTest(val=val):
+                port = free_port()
+                p, err = self.spawn([port], dict(SERVE_LEASE_TEST_SEC=0.8, SERVE_LEASE_WARN_SEC=val, SERVE_LEASE_POLL=0.02,
+                                                 SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.05))
+                self.assertTrue(self.up(port))
+                self.assertTrue(wait_for(lambda: self._warns(err, port), 2), self.read(err))
+        for val in ("0", "-5"):
+            with self.subTest(val=val):
+                port = free_port()
+                p, err = self.spawn([port], dict(SERVE_LEASE_TEST_SEC=0.5, SERVE_LEASE_WARN_SEC=val, SERVE_LEASE_POLL=0.02,
+                                                 SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.05))
+                self.assertTrue(self.up(port))
+                self.assertEqual(p.wait(timeout=5), 0, self.read(err))
+                self.assertIn("lease expired", self.read(err)); self.assertEqual(self._warns(err, port), [])
 if __name__ == "__main__": unittest.main()
