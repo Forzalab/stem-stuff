@@ -175,6 +175,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - if: inputs.mutant   # bench only: seed the fault this run must catch
         env: { MUTANT: "${{ inputs.mutant }}" }
         run: git apply "tests/bench/mutants/$MUTANT.patch"
@@ -184,6 +185,15 @@ jobs:
         with: { node-version: "22", cache: npm, cache-dependency-path: tests/package-lock.json }
       - run: tools/operations/ci-install.sh --no-browser   # requirements.txt pins + npm ci; no .pw spec runs in this job
       - run: tests/run-all.sh --quick
+      - name: rails (side-artifacts)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          base="${BASE_SHA:-origin/main}"
+          if [ -z "${BASE_SHA:-}" ] || ! git rev-parse --verify "${BASE_SHA}^{commit}" >/dev/null 2>&1; then base="origin/main"; fi
+          echo "rails side-artifacts (base $base)"
+          node tests/rails/side-artifacts.mjs --base "$base"
       - run: node --test tests/invariants.slow.mjs   # ~50 s whole-repo invariant loops (tests/INVARIANTS.md); kept out of npm test so --fast/--quick stay fast
       - run: node tools/operations/sleep-ratchet.mjs   # AC2.5: no spec may gain a waitForTimeout( above tests/sleep-baseline.json
   block:   # one runner: LANES run-all.sh processes side by side, each with its own lane of specs, server and port
@@ -351,6 +361,7 @@ jobs:
       SCOUR_EFFORT: "max"               # Tony Dec 17 03:33: NEVER high, ALWAYS max. Known: max can return an empty reply when reasoning uses the whole output cap (#879 job 154213245291); fix the cap, never the effort
       SCOUR_HEAVY: "off"                # Tony Dec 17: deepseek flash only (no GLM/Sonnet); keep off
       SCOUR_CHUNK_CHARS: "8000"         # Tony Dec 19 22:22 PST: 15000 still hit the ~600 s 504 on #905/#907; was 15000 (21:31), default 30000; so each max-effort call ends under OpenCode's ~600 s gateway (HTTP 504 on #905-#907, TQ-518FAC)
+      SCOUR_CACHE_DIR: ${{ runner.temp }}/scour-cache
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }   # the PR head itself (not the merge ref): .blast/ and the delta since the last scoured sha live there
@@ -375,6 +386,14 @@ jobs:
           FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --codemap-gate
       - if: steps.gate.outputs.run == 'true'
         run: npm install -g @anthropic-ai/claude-code@2.1.337 --no-audit --no-fund   # oauth pool: installed only for the scour job, pinned
+      - id: scour-cache
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scour-cache
+          key: blast-scour-v1-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            blast-scour-v1-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
       - id: scour
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true   # the artifact + the instructions below must still happen; the last step turns this into red
@@ -386,6 +405,11 @@ jobs:
         run: |
           set -o pipefail
           LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt
+      - if: always() && steps.gate.outputs.run == 'true' && steps.scour-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/scour-cache
+          key: blast-scour-v1-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
       - if: always() && steps.scour.outputs.items_changed == 'true'
         uses: actions/upload-artifact@v7
         with:
