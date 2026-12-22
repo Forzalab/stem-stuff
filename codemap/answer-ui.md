@@ -33,6 +33,7 @@ Non-goals: no grading or answer state ([drill](drill.md) app.js); no Cluck logic
 
 ## Entry points
 - strip.js: MutationObserver on the answer DOM. bento.js: `drill:problem` + MutationObserver. qcard.js: `drill:problem` / `drill:bank` + MutationObservers.
+- The 10 s wait after a miss: app.js startWait sets `.waiting`; the key shows the 3px red bar (app.css `.btn-go.waiting::before`), the MC tiles drain by `background-image`, so ui-v7 tile rules set `background-color` only, never the `background` shorthand (retry-wait smoke).
 - Key look: verdict-v7.css §key; key logic: app.js keyVerdict / keyReset / keyBusy ([files/app.js.md](files/app.js.md)).
 
 ## Edges out

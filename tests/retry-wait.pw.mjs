@@ -18,10 +18,11 @@ async function step(name, fn) {
 const WRONG = { verdict: "wrong", triesLeft: 1 }, WRONG0 = { verdict: "wrong", triesLeft: 0 }, RIGHT = { verdict: "correct", triesLeft: 1 };
 const graded = (page, n) => page.waitForFunction(k => window.__drill.state.tries.length >= k, n, { timeout: 5000 });
 
-async function mk(b, { diet = false, reduced = false } = {}) {
+async function mk(b, { diet = false, reduced = false, v7 = false } = {}) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: reduced ? "reduce" : "no-preference" });
   if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage();
+  if (v7) { page.__errs = []; page.on("pageerror", e => page.__errs.push("pageerror: " + e.message)); page.on("console", m => { if (m.type() === "error") page.__errs.push("console: " + m.text()); }); }
   await page.clock.install({ time: new Date("2026-10-23T12:00:00Z") });
   page.checks = 0; page.q = [];
   // the server saw the first wrong too, but only once a check was answered (a state with a wrong at open would start the wait before the first click)
@@ -55,9 +56,19 @@ const drain = (page, sel) => page.$eval(sel, e => { const m = /\)\s+([\d.]+)%/.e
 /* does the painted layer use the --action blue (#5aa9ff = rgb(90, 169, 255))? */
 const blue = (page, sel, pseudo) => page.$eval(sel, (e, ps) => /90,\s*169,\s*255/.test(getComputedStyle(e, ps || null).backgroundImage), pseudo);
 
-async function typedFirstWrong(page, code = "CALC1_T6B") {
+/* the wait bar (::before) computed cue: display / content / height / colour / border / animation + scaleX (first matrix term) */
+const waitBar = (page, sel) => page.$eval(sel, e => {
+  const cs = getComputedStyle(e, "::before"), m = /matrix\(([-\d.]+)/.exec(cs.transform);
+  return { display: cs.display, content: cs.content, height: cs.height, bg: cs.backgroundColor, bgImage: cs.backgroundImage,
+    anim: cs.animationName, dur: cs.animationDuration, transform: cs.transform, sx: m ? parseFloat(m[1]) : null,
+    bw: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" ") };
+});
+const noErrs = page => assert.deepEqual(page.__errs || [], [], "no page / console errors");
+const tokenColor = (page, prop) => page.evaluate(p => { const s = document.createElement("span"); s.style.color = `var(${p})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; }, prop);
+
+async function typedFirstWrong(page, code = "CALC1_T6B", q = "") {
   page.q = [WRONG, RIGHT]; page.sc = code;
-  await open(page, code);
+  await open(page, code, q);
   await page.fill("#ans", "1"); await page.click("#ansGo"); await graded(page, 1);
 }
 
@@ -277,6 +288,141 @@ await step("(h) curfew duck toast: silent wait, then blocked attempt pops duck +
   await page.click("#mcGo"); await graded(page, 2);
   assert.equal(page.checks, 2, "the choice click works after the wait");
   await page.context().close();
+});
+
+/* (i)-(m) ui-v7 wait cues (B6 TQ-9D3A03): under html.ui-v7 the existing wait bar (.btn-go.waiting::before, verdict-v7.css) must be
+   visible again for typed / multi / pick-all, and the single-MC option drain (app.css) must not be reset by bento.css; reduced
+   motion keeps a static cue (full bar / full drain, no animation). Flag off (a)-(h) above is unchanged. */
+await step("(i) ui-v7 typed: wait bar shows and fills over the 10 s wait, countdown ends, no errors", async () => {
+  const page = await mk(b, { v7: true }); await typedFirstWrong(page, "CALC1_T6B", "?ui=v7");
+  assert.equal(await page.$eval("html", e => e.classList.contains("ui-v7")), true, "ui-v7 on");
+  assert.equal(await dis(page, "#ansGo"), "true"); assert.match(await label(page, "#ansGo"), /^Check \(wait \d+ s\)$/);
+  const b0 = await waitBar(page, "#ansGo");
+  assert.notEqual(b0.display, "none", "wait bar ::before is shown under ui-v7");
+  assert.equal(b0.content, '""'); assert.equal(b0.height, "3px");
+  assert.equal(b0.bw, "0px 0px 0px 0px", "no border on the wait bar");
+  assert.equal(b0.bg, await tokenColor(page, "--wrong"), "wait bar uses the existing --wrong token");
+  assert.equal(b0.anim, "vd-wait"); assert.equal(b0.dur, "10s");
+  await page.waitForFunction(sel => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(document.querySelector(sel), "::before").transform); return m && +m[1] > 0.005 && +m[1] < 1; }, "#ansGo", { timeout: 5000 });
+  const s0 = (await waitBar(page, "#ansGo")).sx; assert.ok(s0 > 0 && s0 < 1, "bar fills left to right: " + s0);
+  await page.waitForFunction(([sel, prev]) => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(document.querySelector(sel), "::before").transform); return m && +m[1] > prev; }, ["#ansGo", s0], { timeout: 5000 });
+  await jump(page, "runFor", 5100);
+  assert.match(await label(page, "#ansGo"), /^Check \(wait [1-5] s\)$/, "countdown ticks down mid-wait");
+  await ff(page, 5100);
+  assert.equal(await dis(page, "#ansGo"), null, "enabled at 10 s");
+  assert.equal(await page.$eval("#ansGo", e => e.classList.contains("waiting")), false, "wait cleared at 10 s");
+  await page.fill("#ans", "2"); await page.click("#ansGo"); await graded(page, 2); assert.equal(page.checks, 2);
+  await noErrs(page); await page.context().close();
+});
+
+await step("(j) ui-v7 pick-all: #mcGo wait bar shows and fills over the 10 s wait", async () => {
+  const page = await mk(b, { v7: true }); page.q = [WRONG, RIGHT];
+  await open(page, "CSCI26_A7K", "?ui=v7");
+  const o = await page.$$("#q .opt"); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
+  assert.equal(await dis(page, "#mcGo"), "true"); assert.match(await label(page, "#mcGo"), /^Check \(wait \d+ s\)$/);
+  const b0 = await waitBar(page, "#mcGo");
+  assert.notEqual(b0.display, "none", "wait bar ::before is shown under ui-v7");
+  assert.equal(b0.content, '""'); assert.equal(b0.height, "3px");
+  assert.equal(b0.bw, "0px 0px 0px 0px", "no border on the wait bar");
+  assert.equal(b0.bg, await tokenColor(page, "--wrong"), "wait bar uses the existing --wrong token");
+  assert.equal(b0.anim, "vd-wait"); assert.equal(b0.dur, "10s");
+  await page.waitForFunction(sel => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(document.querySelector(sel), "::before").transform); return m && +m[1] > 0.005 && +m[1] < 1; }, "#mcGo", { timeout: 5000 });
+  const s0 = (await waitBar(page, "#mcGo")).sx; assert.ok(s0 > 0 && s0 < 1, "bar fills left to right: " + s0);
+  await page.waitForFunction(([sel, prev]) => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(document.querySelector(sel), "::before").transform); return m && +m[1] > prev; }, ["#mcGo", s0], { timeout: 5000 });
+  await jump(page, "runFor", 5100);
+  assert.match(await label(page, "#mcGo"), /^Check \(wait [1-5] s\)$/, "countdown ticks down mid-wait");
+  await ff(page, 5100);
+  assert.equal(await dis(page, "#mcGo"), null, "enabled at 10 s");
+  assert.equal(await page.$eval("#mcGo", e => e.classList.contains("waiting")), false, "wait cleared at 10 s");
+  const live = await page.$$("#q .opt:not(:disabled)"); await live[0].click();   // tick change re-arms the key
+  await page.click("#mcGo"); await graded(page, 2); assert.equal(page.checks, 2);
+  await noErrs(page); await page.context().close();
+});
+
+await step("(k) ui-v7 single MC: live options drain (gradient + drain animation) over the 10 s wait, no border", async () => {
+  const page = await mk(b, { v7: true }); page.q = [WRONG, RIGHT];
+  await open(page, "CALC1_X2P", "?ui=v7");
+  const live = () => page.$$("#q .opt:not(:disabled)");
+  let o = await live(); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
+  assert.equal(await page.$eval("#q .choices", e => e.classList.contains("waiting")), true, "choices waiting");
+  await noAutoToast(page);
+  const opt0 = await page.$eval("#q .opt:not(:disabled)", e => { const cs = getComputedStyle(e); return { bgImage: cs.backgroundImage, anim: cs.animationName, dur: cs.animationDuration, bw: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" ") }; });
+  assert.match(opt0.bgImage, /linear-gradient/, "drain gradient survives bento.css");
+  assert.equal(opt0.anim, "drain"); assert.equal(opt0.dur, "10s");
+  assert.equal(opt0.bw, "0px 0px 0px 0px", "no border on the draining tile");
+  assert.equal(await blue(page, "#q .opt:not(:disabled)"), false, "drain is neutral, no --action blue");
+  await page.waitForFunction(sel => { const e = document.querySelector(sel); if (!e) return false; const m = /\)\s+([\d.]+)%/.exec(getComputedStyle(e).backgroundImage); const v = m ? parseFloat(m[1]) : -1; return v > 0 && v < 100; }, "#q .opt:not(:disabled)", { timeout: 5000 });
+  const d0 = await drain(page, "#q .opt:not(:disabled)"); assert.ok(d0 > 0 && d0 < 100, "drain is falling: " + d0);
+  assert.equal(await page.$eval("#q .opt:disabled", e => getComputedStyle(e).backgroundImage), "none", "the struck wrong pick shows no drain");
+  await page.waitForFunction(([sel, prev]) => { const e = document.querySelector(sel); if (!e) return false; const m = /\)\s+([\d.]+)%/.exec(getComputedStyle(e).backgroundImage); return !!m && parseFloat(m[1]) < prev; }, ["#q .opt:not(:disabled)", d0], { timeout: 5000 });
+  const d1 = await drain(page, "#q .opt:not(:disabled)"); assert.ok(d1 < d0, `drain advances: ${d0} -> ${d1}`);
+  assert.equal(await page.$eval("#q .opt:not(:disabled)", e => e.getAttribute("aria-disabled")), "true");
+  await jump(page, "runFor", 5100);
+  o = await live(); await o[0].click({ force: true });
+  await page.waitForSelector(CURFEW + ".on", { state: "visible", timeout: 5000 });
+  const cs = await curfewState(page), m = curfewTxt(cs.text); assert.ok(m, "curfew shows live seconds: " + cs.text);
+  assert.ok(+m[1] > 0 && +m[1] <= 5, "seconds left mid-wait: " + m[1]);
+  assert.equal(await page.locator("#q .opt[aria-checked=true]").count(), 0, "a tap at 5 s selects nothing");
+  assert.equal(page.checks, 1, "no /check during the wait");
+  await ff(page, 5100);
+  await page.waitForSelector(CURFEW, { state: "hidden", timeout: 5000 });
+  assert.equal(await page.$eval("#q .opt:not(:disabled)", e => getComputedStyle(e).backgroundImage), "none", "drain gone at 10 s");
+  assert.equal(await page.$eval("#q .opt:not(:disabled)", e => e.getAttribute("aria-disabled")), null);
+  o = await live(); await o[0].click(); await page.click("#mcGo"); await graded(page, 2); assert.equal(page.checks, 2);
+  await noErrs(page); await page.context().close();
+});
+
+await step("(l) ui-v7 multi-part key: .waiting shows the wait bar (multi has no app 10 s wait; CSS state)", async () => {
+  const page = await mk(b, { v7: true });
+  await open(page, "CSCI26_M5V", "?ui=v7");
+  const sel = "#q .mparts .part[data-i='0'] .send";
+  assert.equal(await page.locator(sel).count(), 1, "multi key exists");
+  await page.$eval(sel, e => e.classList.add("waiting"));
+  const b0 = await waitBar(page, sel);
+  assert.notEqual(b0.display, "none", "multi wait bar ::before shown under ui-v7");
+  assert.equal(b0.content, '""'); assert.equal(b0.height, "3px");
+  assert.equal(b0.bw, "0px 0px 0px 0px", "no border on the wait bar");
+  assert.equal(b0.bg, await tokenColor(page, "--wrong"), "wait bar uses the existing --wrong token");
+  assert.equal(b0.anim, "vd-wait"); assert.equal(b0.dur, "10s");
+  await page.waitForFunction(s => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(document.querySelector(s), "::before").transform); return m && +m[1] > 0.005 && +m[1] < 1; }, sel, { timeout: 5000 });
+  const s0 = (await waitBar(page, sel)).sx; assert.ok(s0 > 0 && s0 < 1, "bar fills left to right: " + s0);
+  await page.waitForFunction(([s, prev]) => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(document.querySelector(s), "::before").transform); return m && +m[1] > prev; }, [sel, s0], { timeout: 5000 });
+  await noErrs(page); await page.context().close();
+});
+
+await step("(m) ui-v7 reduced motion: static wait cues (full bar / full drain), animation none, unlock at 10 s", async () => {
+  let page = await mk(b, { reduced: true, v7: true }); await typedFirstWrong(page, "CALC1_T6B", "?ui=v7");
+  let b0 = await waitBar(page, "#ansGo");
+  assert.notEqual(b0.display, "none", "static bar visible"); assert.equal(b0.anim, "none"); assert.equal(b0.sx, 1, "static full bar");
+  assert.equal(b0.height, "3px"); assert.equal(b0.bw, "0px 0px 0px 0px"); assert.equal(b0.bg, await tokenColor(page, "--wrong"));
+  assert.match(await page.textContent("#waitLive"), /10 s/);
+  await jump(page, "runFor", 5100); assert.match(await page.textContent("#waitLive"), /5 s/);
+  await ff(page, 5100); assert.equal(await dis(page, "#ansGo"), null); assert.equal(await page.textContent("#waitLive"), "Ready");
+  await noErrs(page); await page.context().close();
+
+  page = await mk(b, { reduced: true, v7: true }); page.q = [WRONG, RIGHT];
+  await open(page, "CSCI26_A7K", "?ui=v7"); let o = await page.$$("#q .opt"); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
+  b0 = await waitBar(page, "#mcGo");
+  assert.notEqual(b0.display, "none", "pick-all static bar visible"); assert.equal(b0.anim, "none"); assert.equal(b0.sx, 1, "static full bar");
+  assert.equal(b0.height, "3px"); assert.equal(b0.bw, "0px 0px 0px 0px");
+  await noErrs(page); await page.context().close();
+
+  page = await mk(b, { reduced: true, v7: true }); page.q = [WRONG, RIGHT];
+  await open(page, "CALC1_X2P", "?ui=v7"); o = await page.$$("#q .opt:not(:disabled)"); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
+  const mc = await page.$eval("#q .opt:not(:disabled)", e => { const cs = getComputedStyle(e); return { bgImage: cs.backgroundImage, anim: cs.animationName, bw: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" ") }; });
+  assert.match(mc.bgImage, /linear-gradient/, "reduced-motion static drain is visible");
+  assert.equal(mc.anim, "none", "no drain animation under reduced motion");
+  assert.equal(mc.bw, "0px 0px 0px 0px");
+  const pct = /\)\s+([\d.]+)%/.exec(mc.bgImage); assert.ok(pct && parseFloat(pct[1]) > 0, "static drain fill at full cue: " + mc.bgImage);
+  await noErrs(page); await page.context().close();
+
+  page = await mk(b, { reduced: true, v7: true });
+  await open(page, "CSCI26_M5V", "?ui=v7"); const sel = "#q .mparts .part[data-i='0'] .send";
+  await page.$eval(sel, e => e.classList.add("waiting"));
+  b0 = await waitBar(page, sel);
+  assert.notEqual(b0.display, "none", "multi static bar visible"); assert.equal(b0.anim, "none"); assert.equal(b0.sx, 1, "static full bar");
+  assert.equal(b0.height, "3px"); assert.equal(b0.bw, "0px 0px 0px 0px");
+  await noErrs(page); await page.context().close();
 });
 
 await b.close();
