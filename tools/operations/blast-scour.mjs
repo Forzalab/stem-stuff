@@ -393,7 +393,7 @@ export const summarizeBanks = (diff) => diff.split(/^(?=diff --git )/m).map(b =>
 const shownBlock = (b) => (BANK_FILE.test(b) ? summarizeBankDiff(b) : b);
 
 // File -> fingerprint of its diff in this PR, without line numbers.
-const causeHashes = (diff) => { const m = new Map(); for (const u of unitsOf(diff)) { const fp = u.body || u.rawHash || ""; for (const f of unitPaths(u)) m.set(f, (m.get(f) || "") + fp); } return (f) => (m.has(f) ? hash8(m.get(f)) : ""); };
+const causeHashes = (diff) => { const m = new Map(); for (const u of unitsOf(diff, 8000, shownBlock)) { const fp = u.body || u.rawHash || ""; for (const f of unitPaths(u)) m.set(f, (m.get(f) || "") + fp); } return (f) => (m.has(f) ? hash8(m.get(f)) : ""); };
 
 /* == §codemap == CODEMAP pages for the first turn, need extraction (pure) == */
 
@@ -758,7 +758,7 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
 // removed + model, effort and prompt. Not in the key: head sha, file list, codemap, known items. So a rebase, a marks commit, a docs commit or
 // another unit's timeout never pays for it again. { items } = read; { fails: n } = n calls with it were paid for and gave nothing.
 const MAX_FAILS = 2;
-export const unitKey = ({ unit, users = [], model = "", effort = "" }) => { const h = unit.head || "", rf = /^rename from (.*)$/m.exec(h), rt = /^rename to (.*)$/m.exec(h), mem = /^(deleted file|new file) .*$/m.exec(h)?.[0] || (rf ? `rename ${unit.oldFile || rf[1]} -> ${unit.newFile || (rt ? rt[1] : unit.file || "")}` : ""), key = [2, sha1(SYSTEM), model, effort, unit.file, mem, unit.body, users]; if (!unit.body && unit.rawHash && (BANK_FILE.test(h) || /^(?:Binary files .* differ|GIT binary patch)$/m.test(h) || /^(?:old|new) mode /m.test(h))) key.push(unit.rawHash); return sha1(JSON.stringify(key)); };
+export const unitKey = ({ unit, users = [], model = "", effort = "" }) => { const h = unit.head || "", rf = /^rename from (.*)$/m.exec(h), rt = /^rename to (.*)$/m.exec(h), mem = /^(deleted file|new file) .*$/m.exec(h)?.[0] || (rf ? `rename ${unit.oldFile || rf[1]} -> ${unit.newFile || (rt ? rt[1] : unit.file || "")}` : ""), om = /^old mode .*$/m.exec(h)?.[0], nm = /^new mode .*$/m.exec(h)?.[0], key = [2, sha1(SYSTEM), model, effort, unit.file, mem, unit.body, users]; if (!unit.body && unit.rawHash && (BANK_FILE.test(h) || /^(?:Binary files .* differ|GIT binary patch)$/m.test(h) || /^(?:old|new) mode /m.test(h))) key.push(unit.rawHash); if (unit.body && om && nm) key.push(om, nm); return sha1(JSON.stringify(key)); };
 const validStoreItems = (items) => Array.isArray(items) && items.every(x => x && typeof x === "object" && !Array.isArray(x) && typeof x.file === "string" && typeof x.anchor === "string" && !!x.anchor.trim() && KINDS.includes(x.kind) && typeof x.cause === "string" && Array.isArray(x.hits) && x.hits.length > 0 && x.hits.every(h => h && typeof h === "object" && Number.isInteger(h.line) && typeof h.snippet === "string" && typeof h.why === "string"));
 
 function unitStore(dir, log) {

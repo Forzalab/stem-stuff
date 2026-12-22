@@ -808,3 +808,22 @@ test("AC5 body units keep today's key bytes on five fixtures", () => {
   const fx = [["client/a.js", ["const a = 1;"]], ["client/b.js", ["export const b = () => 2;", "console.log(b());"]], ["tools/c.mjs", ["export function c(x) { return x + 1; }"]], ["server/d.py", ["def d(x):", "    return x * 2"]], ["tests/e.mjs", ["import test from 'node:test';", "test('e', () => {});"]]].map(([f, l]) => newFileDiff(f, l));
   assert.deepEqual(fx.map(d => keyFor(d, unitsOf(d)[0].file).key), ["55f30ad4ac625b6ca7b19f887849588a64331f77", "035c7cc037f8bef6fbce40ef6bcb5a7727a3fa60", "9aa776f04568951c98daf89575f91f48083f0b8b", "e9c24141d2aeb0045128cc222ad29c61d50ec92e", "aae92e43eb942970d5750f0e3bfd21d215b075a4"]);
 });
+test("mode change with body: head mode lines key the unit; mode-looking text in the body does not", () => {
+  const plain = `diff --git a/client/mode.js b/client/mode.js\nindex 1111111..2222222 100644\n--- a/client/mode.js\n+++ b/client/mode.js\n@@ -1 +1 @@\n-export const m = 1;\n+export const m = 2;\n`;
+  const withMode = `diff --git a/client/mode.js b/client/mode.js\nold mode 100644\nnew mode 100755\nindex 1111111..2222222 100644\n--- a/client/mode.js\n+++ b/client/mode.js\n@@ -1 +1 @@\n-export const m = 1;\n+export const m = 2;\n`;
+  const inText = `diff --git a/client/mode.js b/client/mode.js\nindex 1111111..2222222 100644\n--- a/client/mode.js\n+++ b/client/mode.js\n@@ -1 +1,3 @@\n-export const m = 1;\n+export const m = 2;\n+old mode 100644\n+new mode 100755\n`;
+  assert.notEqual(keyFor(plain, "client/mode.js").key, keyFor(withMode, "client/mode.js").key, "mode change plus body = another key");
+  assert.equal(keyFor(inText, "client/mode.js").key, "ffd6e62764ebb048695502af935407575af50f5c", "mode text in body adds nothing to the key form");
+});
+test("shownBlock at scour(): the bank API prompt is the summary with no raw bank line", async () => {
+  const diff = `diff --git a/server/data/problems.json b/server/data/problems.json\nindex 1111111..2222222 100644\n--- a/server/data/problems.json\n+++ b/server/data/problems.json\n@@ -1 +1 @@\n-    "hint": "RAW_BANK_SECRET_1",\n+    "hint": "RAW_BANK_SECRET_2",\n`, seen = [];
+  const r = await scour({ ...baseCtx(diff, ["server/data/problems.json"], () => ""), api: async m => { seen.push(JSON.stringify(m)); return JSON.stringify({ need_files: [], items: [] }); } });
+  assert.equal(r.ok, true); assert.equal(seen.length, 1); assert.match(seen[0], /\[bank summary:/); assert.equal(seen[0].includes("RAW_BANK_SECRET"), false);
+});
+test("rawHash in causeHashes: a stored false-positive bank mark opens when only the hidden answer changes", async () => {
+  const item = { file: "tests/use.js", anchor: "cause", kind: "assert", cause: "c", cause_file: "server/data/problems.json", hits: [{ line: 1, snippet: "assert(f1)", why: "w" }] };
+  const run = (diff, existingText, items) => scour({ ...baseCtx(diff, ["tests/use.js"], () => "assert(f1)\n", { existingText }), api: async () => JSON.stringify({ need_files: [], items }) });
+  const r1 = await run(bd("server/data/problems.json", 2), "", [item]), marked = r1.text.replace('"status":"open","reason":""', '"status":"false-positive","reason":"ok"');
+  assert.match(marked, /"cause_hash":"[0-9a-f]{12}"/);
+  assert.equal((await run(bd("server/data/problems.json", 3), marked, [])).items.find(i => i.anchor === "cause").status, "open");
+});
