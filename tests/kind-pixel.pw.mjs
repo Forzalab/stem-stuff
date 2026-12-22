@@ -1,0 +1,102 @@
+// KIND-PIXEL: mock ref-<Kind>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
+// kind-*.js), 21rem wide, root 16/32 px, 2x, rules from fix-2026-12-22/check/pixel.mjs (>3 flat / >40 edge wrong, 0 allowed).
+// RED until part 3. NOT in run-all.sh/CI now: job KFIXC turns it on. Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts.
+// Usage: node tests/kind-pixel.pw.mjs [--self | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash]
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { freePort } from "./lib/boot.mjs";
+process.env.PW_TRACE = "0";
+const { launchBrowser } = await import("./pw-browser.mjs");
+const require = createRequire(import.meta.url);
+let pw; try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), FIX = path.join(ROOT, "tests/fixtures/kind-mock");
+const V = { k: "#120e0b", panel: "#1e1813", w: "#f3ece3", m: "#cfc6ba", d: "#9f9386", g: "#8a7d70", f: "#33291f", acc: "#ffa63e", ink: "#16110d" };
+const VARS = Object.entries(V).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).join(";");
+const { CASES, gatePrograms } = await import("./fixtures/kind-mock/cases.mjs");
+const FAULTS = {
+  line2to3: ["Mindmap", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence", s => s.replaceAll('rx="14"', 'rx="9"')],
+  dot2: ["Timeline", s => s.replace('<circle cx="62"', '<circle cx="64"')], othergrey: ["Timeline", s => s.replace('fill="var(--m)"', 'fill="var(--d)"')],
+  text25to24: ["Timeline", s => s.replaceAll('font-size="25"', 'font-size="24"')], otherdash: ["Sequence", s => s.replaceAll('stroke-dasharray="10 8"', 'stroke-dasharray="2 9"')],
+};
+const argv = process.argv.slice(2), SELF = argv.includes("--self"), FI = argv.indexOf("--fault"), FAULT = FI >= 0 ? argv[FI + 1] : null;
+if (FAULT && !FAULTS[FAULT]) { console.error("unknown fault:", FAULT, "use", Object.keys(FAULTS).join(" | ")); process.exit(2); }
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/client/answer/drill_core/app.css"><link rel="stylesheet" href="/client/cluck/openui_views/views.css">
+<style>html,body{margin:0;padding:0}#mount{width:100%}</style></head><body class="ai-skin ai-box"><div class="vw" id="mount"></div><script type="module">
+import { render } from "/client/cluck/openui_views/views.js"; window.__ready = true;
+window.__render = p => { const m = document.getElementById("mount"); m.replaceChildren(); return render(p, m, {}).errors.map(e => String(e.message || e)); };</script></body></html>`;
+const MIME = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html" };
+const refText = K => fs.readFileSync(path.join(FIX, `ref-${K}.svg`), "utf8");
+const faulted = (K, id) => { const f = FAULTS[id]; if (!f || f[0] !== K) return refText(K); const out = f[1](refText(K)); if (out === refText(K)) throw new Error(`fault ${id} did not change ref-${K}.svg`); return out; };
+let srv, BASE;
+async function startServer() {
+  let port; do { port = await freePort(); } while (port < 8900); BASE = `http://127.0.0.1:${port}`;
+  const hdr = { "cache-control": "no-store", "access-control-allow-origin": "*" };
+  srv = createServer((q, s) => {
+    const u = decodeURIComponent(q.url.split("?")[0]);
+    if (u === "/__kind_pixel__.html") { s.writeHead(200, { ...hdr, "content-type": "text/html" }); return s.end(PAGE); }
+    const f = path.resolve(ROOT, "." + u);
+    if (!f.startsWith(ROOT + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { s.writeHead(404); return s.end(); }
+    s.writeHead(200, { ...hdr, "content-type": MIME[path.extname(f)] || "application/octet-stream" }); s.end(fs.readFileSync(f));
+  });
+  await new Promise((ok, no) => { srv.once("error", no); srv.listen(port, "127.0.0.1", ok); });
+}
+async function buildSvgs(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), page = await ctx.newPage(), errs = []; page.on("pageerror", e => errs.push(String(e.message || e)));
+  await page.goto(BASE + "/__kind_pixel__.html", { waitUntil: "load" }); await page.waitForFunction(() => window.__ready === true, null, { timeout: 10000 });
+  const progs = gatePrograms(), out = {};
+  for (let i = 0; i < CASES.length; i++) {
+    const c = CASES[i], bad = await page.evaluate(p => window.__render(p), progs[i]); if (bad.length) throw new Error(`${c.K}: render error ${bad.join("; ")}`);
+    await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
+    out[c.K] = await page.evaluate(() => document.querySelector(".vw-fig svg").outerHTML);
+    if (errs.length) throw new Error(`${c.K}: page error ${errs.join(" | ")}`);
+  }
+  await ctx.close(); return out;
+}
+const cssLink = href => `<link rel="stylesheet" href="${BASE}${href}">`, BUILD_CSS = ["/client/answer/drill_core/app.css", "/client/cluck/openui_views/views.css", "/client/vendor/fonts/atkinson.css", "/client/vendor/fonts/v6-diagram.css"];
+async function makePage(browser, head) {
+  const page = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2 });
+  await page.setContent(`${head}<div id="stage"></div>`, { waitUntil: "load" }); return page;
+}
+const sandbox = browser => browser.newPage({ viewport: { width: 10, height: 10 } });
+async function shot(page, html, r, mock) {
+  await page.evaluate(async ({ html, r, mock }) => {
+    document.documentElement.style.fontSize = r + "px";
+    document.getElementById("stage").innerHTML = mock ? html : `<div class="vw"><div class="vw-fig" style="--fig-w:420;width:21rem">${html}</div></div>`;
+    await Promise.all([...document.fonts].map(f => f.load().catch(() => {}))); await document.fonts.ready;
+    await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  }, { html, r, mock });
+  const q = await (await page.$("svg")).boundingBox(); if (!q || !q.width || !q.height) throw new Error("svg has no box");
+  const png = (await page.screenshot({ clip: { x: 0, y: 0, width: Math.ceil(q.width), height: Math.ceil(q.height) }, captureBeyondViewport: true })).toString("base64");
+  return { png, w: q.width, h: q.height };
+}
+async function diffPng(page, A, B) {
+  return page.evaluate(async ({ a, b }) => {
+    const L = async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); return i; };
+    const x = await L(a), y = await L(b), W = Math.max(x.width, y.width), H = Math.max(x.height, y.height);
+    const G = i => { const c = new OffscreenCanvas(W, H).getContext("2d"); c.fillStyle = "#f0f"; c.fillRect(0, 0, W, H); c.drawImage(i, 0, 0); return c.getImageData(0, 0, W, H).data; };
+    const P = G(x), Q = G(y); let n = 0;
+    const edge = (S, X, Y, c) => { let lo = 255, hi = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = X + i, v = Y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = S[(v * W + u) * 4 + c]; if (z < lo) lo = z; if (z > hi) hi = z; } return hi - lo > 40; };
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) for (let c = 0; c < 3; c++) { const d = Math.abs(P[(Y * W + X) * 4 + c] - Q[(Y * W + X) * 4 + c]); if (d > 3 && (d > 40 || !edge(P, X, Y, c))) { n++; break; } }
+    return n;
+  }, { a: A.png, b: B.png });
+}
+await startServer(); const browser = await launchBrowser(pw, { args: ["--no-sandbox"] }); let failures = 0;
+try {
+  const build = SELF || FAULT ? null : await buildSvgs(browser), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);
+  const mockAtk = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/client/vendor/fonts/atkinson.css")}`);
+  const buildPage = SELF || FAULT ? null : await makePage(browser, `<style>body{margin:0;background:${V.panel}}</style>${BUILD_CSS.map(cssLink).join("")}`), diffPage = await sandbox(browser);
+  for (const c of CASES) {
+    const mockPage = c.K === "Flowchart" || c.K === "State" ? mockAtk : mockV6;
+    for (const r of [16, 32]) {
+      const AHtml = FAULT ? faulted(c.K, FAULT) : refText(c.K), A = await shot(mockPage, AHtml, r, true);
+      const B = SELF || FAULT ? await shot(mockPage, FAULT ? refText(c.K) : AHtml, r, true) : await shot(buildPage, build[c.K], r, false);
+      const n = await diffPng(diffPage, A, B), size = Math.abs(A.w - B.w) < .6 && Math.abs(A.h - B.h) < .6, ok = !n && size; if (!ok) failures++;
+      process.stdout.write(`${ok ? "PASS" : "FAIL"} ${c.K} root ${r}px: ${n} wrong pixels, size mock ${A.w.toFixed(1)}x${A.h.toFixed(1)} ${SELF || FAULT ? "mock" : "build"} ${B.w.toFixed(1)}x${B.h.toFixed(1)}\n`);
+    }
+  }
+} finally { await browser.close(); srv?.close(); }
+process.exit(failures ? 1 : 0);

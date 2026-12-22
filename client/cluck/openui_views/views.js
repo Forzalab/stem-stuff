@@ -38,6 +38,7 @@ import { qmark } from "../../pure_logic_modules/texfix.mjs";
 import { createParser, mergeStatements } from "../../vendor/openui-lang.mjs";
 import { LIB, toSchema, MARKS, DOODLES } from "./views-lib.js";
 import { place, resolveAngles, checkAngleLabels, autoHues, AUTO_HUES } from "../figures/figcheck.js";
+import { drawIn } from "../figures/drawin.js";
 
 const SCHEMA = toSchema(LIB);
 const REG = new Map();
@@ -647,11 +648,29 @@ register("Geometry", (p, c) => {
 /** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
 export const diagram = {};
 const KIND_IMPORT = { flowchart: () => import("./kind-flow.js"), state: () => import("./kind-state.js"), sequence: () => import("./kind-seq.js"), pie: () => import("./kind-pie.js"), timeline: () => import("./kind-time.js"), mindmap: () => import("./kind-mind.js") };
+const V6_CSS = new URL("../../vendor/fonts/v6-diagram.css", import.meta.url).href, V6_FONTS = new WeakMap();
+function loadV6Fonts(doc) {
+  if (!doc || !doc.fonts || !doc.head || typeof doc.createElement !== "function") return Promise.resolve();
+  let p = V6_FONTS.get(doc); if (p) return p;
+  p = new Promise(resolve => {
+    let done = false, timer;
+    const fin = () => { if (done) return; done = true; if (timer) clearTimeout(timer); resolve(); };
+    timer = setTimeout(fin, 300);
+    try {
+      const link = doc.createElement("link"); link.rel = "stylesheet"; link.href = V6_CSS; link.setAttribute("data-v6-fonts", "");
+      link.addEventListener("load", () => { try { Promise.all([doc.fonts.load("530 1rem 'Space Grotesk'"), doc.fonts.load("450 1rem 'Geist Mono'")]).then(fin, fin); } catch { fin(); } });
+      link.addEventListener("error", fin);
+      doc.head.append(link);
+    } catch { fin(); }
+  });
+  V6_FONTS.set(doc, p); return p;
+}
 const DIAGRAM_RUNS = new WeakMap();
 const thenable = v => !!v && (typeof v === "object" || typeof v === "function") && typeof v.then === "function";
 register("Diagram", (p, c) => {
   const alt = p.alt || "", data = p.data && typeof p.data === "object" && !Array.isArray(p.data) ? p.data : null;
   const host = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": alt || "figure" });
+  host.__kfDiagram = true; host.__kfFonts = loadV6Fonts(c.doc);
   const fallback = () => c.h("figcaption", { class: "vw-cap" }, alt);
   const hook = data && typeof data.kind === "string" ? diagram[data.kind] : null;
   const lazy = !hook && data && typeof data.kind === "string" ? KIND_IMPORT[data.kind] : null;
@@ -666,6 +685,7 @@ register("Diagram", (p, c) => {
       if (out && typeof out === "object" && typeof out.tagName === "string") {
         host.replaceChildren(out);
         if (Number.isFinite(out._figW)) setFigW(host, out._figW);
+        if (host.__kfFresh) drawIn(host, { fresh: true });
       } else if (out && host.childNodes.length > 1) host.removeChild(altNode);
     }, () => {});
     return host;
