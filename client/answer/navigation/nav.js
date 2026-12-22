@@ -391,6 +391,12 @@ export function fullTitle(p) {
   }
   return plain(para.join(" "));
 }
+/* a row's spoken result, from the real try count (a proof has 3 tries, a 2-choice MC 1): "1 wrong, 2 tries left." */
+export function triesSay(rec, max) {
+  if (rec.done === "correct") return " Correct.";
+  const left = max - rec.x;
+  return rec.done === "out" || left < 1 ? " No tries left." : ` ${rec.x} wrong, ${left} ${left === 1 ? "try" : "tries"} left.`;
+}
 export function titleOf(p) {
   if (!p) return "";
   const shown = cardTitle(p.title, p.code);                                                    // titles.mjs: no slug, no author code (X3 Q4) in a title
@@ -652,7 +658,7 @@ function init() {
     if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${ico("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
     if (!rec || (!rec.x && rec.done === "open")) return { html: "", gone: false, say: "" };
     const html = `<span class="mk" aria-hidden="true">${left}${ico("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? ico("i-ok", "mk-ok") : ""}</span>`;
-    const say = rec.done === "correct" ? " Correct." : rec.done === "out" ? " No tries left." : " 1 wrong, 1 try left.";
+    const say = triesSay(rec, maxTriesOf(p));
     return { html, gone: rec.done !== "open", say };
   }
 

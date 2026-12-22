@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { titleOf, fullTitle, texText, clip } from "../client/answer/navigation/nav.js";
+import { titleOf, fullTitle, texText, clip, triesSay } from "../client/answer/navigation/nav.js";
 
 const bank = JSON.parse(readFileSync(new URL("../server/data/problems.json", import.meta.url), "utf8"));
 
@@ -41,4 +41,11 @@ test("TeX to text", () => {
 });
 test("no body text: empty title (the list shows the code)", () => {
   assert.equal(titleOf({ body: [{ type: "graph", alt: "a plot" }] }), "");
+});
+test("a row says the real tries left: a proof has 3, the default is 2", () => {
+  assert.equal(triesSay({ x: 1, done: "open" }, 2), " 1 wrong, 1 try left.");
+  assert.equal(triesSay({ x: 1, done: "open" }, 3), " 1 wrong, 2 tries left.");
+  assert.equal(triesSay({ x: 2, done: "open" }, 3), " 2 wrong, 1 try left.");
+  assert.equal(triesSay({ x: 2, done: "out" }, 2), " No tries left.");
+  assert.equal(triesSay({ x: 1, done: "correct" }, 2), " Correct.");
 });
