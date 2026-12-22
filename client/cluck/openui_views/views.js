@@ -646,15 +646,44 @@ register("Geometry", (p, c) => {
 });
 /** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
 export const diagram = {};
+const KIND_IMPORT = { flowchart: () => import("./kind-flow.js"), state: () => import("./kind-state.js") };
+const DIAGRAM_RUNS = new WeakMap();
+const thenable = v => !!v && (typeof v === "object" || typeof v === "function") && typeof v.then === "function";
 register("Diagram", (p, c) => {
   const alt = p.alt || "", data = p.data && typeof p.data === "object" && !Array.isArray(p.data) ? p.data : null;
   const host = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": alt || "figure" });
-  let ok = false;
-  try {
-    const out = data && typeof data.kind === "string" && diagram[data.kind] ? diagram[data.kind](data, host) : null;
-    if (out && typeof out === "object" && typeof out.tagName === "string") { host.append(out); ok = true; } else ok = !!out;
-  } catch { ok = false; }
-  if (!ok) host.replaceChildren(c.h("figcaption", { class: "vw-cap" }, alt));
+  const fallback = () => c.h("figcaption", { class: "vw-cap" }, alt);
+  const hook = data && typeof data.kind === "string" ? diagram[data.kind] : null;
+  const lazy = !hook && data && typeof data.kind === "string" ? KIND_IMPORT[data.kind] : null;
+  const asyncPath = start => {
+    const run = {}, altNode = fallback();
+    DIAGRAM_RUNS.set(host, run);
+    host.replaceChildren(altNode);
+    const live = () => DIAGRAM_RUNS.get(host) === run && host.isConnected !== false && altNode.parentNode === host;
+    let promise; try { promise = start(live); } catch { return host; }
+    Promise.resolve(promise).then(out => {
+      if (!live()) return;
+      if (out && typeof out === "object" && typeof out.tagName === "string") {
+        host.replaceChildren(out);
+        if (Number.isFinite(out._figW)) setFigW(host, out._figW);
+      } else if (out && host.childNodes.length > 1) host.removeChild(altNode);
+    }, () => {});
+    return host;
+  };
+  if (hook) {
+    let out = null;
+    try { out = hook(data, host, p.emphasis); } catch { out = null; }
+    if (thenable(out)) return asyncPath(() => out);
+    if (out && typeof out === "object" && typeof out.tagName === "string") { host.append(out); if (Number.isFinite(out._figW)) setFigW(host, out._figW); return host; }
+    if (!out) host.replaceChildren(fallback());
+    return host;
+  }
+  if (lazy) return asyncPath(live => lazy().then(mod => {
+    if (!live()) return null;
+    const draw = mod && (mod.default || mod.draw);
+    return typeof draw === "function" ? draw(data, host, p.emphasis) : null;
+  }));
+  host.replaceChildren(fallback());
   return host;
 });
 

@@ -194,3 +194,16 @@
 }
 @keyframes vw-fade { from { opacity: 0; } to { opacity: 1; } }
 
+/* Mermaid Diagram kinds (flowchart / state): tokens only; type sizes and weights are SVG attributes. */
+.vw-fig .kf-svg { overflow: visible; }
+.vw-fig .kf-shape.plain { fill: var(--field); }
+.vw-fig .kf-shape.given { fill: var(--muted); }
+.vw-fig .kf-shape.lit { fill: var(--help); }
+.vw-fig .kf-shape.kf-mark-o { fill: var(--muted); }
+.vw-fig .kf-shape.kf-mark-i { fill: var(--field); }
+.vw-fig .kf-text { fill: var(--ink); font-family: var(--font); }
+.vw-fig .kf-text.on-light { fill: var(--help-ink); }
+.vw-fig .kf-edge { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig .kf-head { fill: var(--muted); }
+.vw-fig .kf-head.open { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; }
+
