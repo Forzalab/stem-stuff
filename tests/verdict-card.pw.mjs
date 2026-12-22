@@ -181,6 +181,45 @@ try {
       assert.ok(g.dShown && g.nx.l - g.ff.r > 4, "the old tray and the gap before Next: " + JSON.stringify({ d: g.d, ff: g.ff, nx: g.nx }));
     } finally { await page.context().close(); }
   });
+  await step("390 card on: an earlier wrong try folds in Cluck's thread but its verdict card stays visible", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
+    await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    try {
+      await page.goto(`${BASE}/?ui=v7#PHYS_FP2`);   // no vc=0: this spec really tests the card
+      await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
+      const f = page.locator("#ff :is(input, textarea)").first();
+      await skipRetryWait(page); await f.fill("1.636"); await f.press("Enter");
+      await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
+      await page.waitForSelector("#cluckBtn", { state: "visible", timeout: 5000 });
+      await page.click("#cluckBtn");   // the sheet is built on first open; the pending card mounts here
+      await page.waitForSelector('#cluck .vc-card[data-vc-state="wrong"]', { state: "attached", timeout: 8000 });
+      await page.waitForFunction(() => window.stemCluckOpen() && /ball also spins/i.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
+      await skipRetryWait(page); await f.fill("1.38"); await f.press("Enter");
+      await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 8000 });
+      await page.waitForSelector('#cluck .vc-card[data-vc-state="right"]', { state: "attached", timeout: 8000 });
+      await page.click("#cluck .cl-x");   // phone close; reopening enters Compare and clHist folds the earlier wrong turn
+      await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 });
+      await page.click("#cluckBtn");
+      await page.waitForFunction(() => {
+        const th = document.querySelector("#cluck .cl-thread"), fold = document.querySelector("#cluck #clTabEP > .cl-st button");
+        return window.stemCluckOpen() && th && /ball also spins/i.test(th.textContent || "") && fold && fold.getAttribute("aria-expanded") === "false";
+      }, null, { timeout: 10000 });
+      const r = await page.evaluate(() => {
+        const box = document.querySelector("#cluck #clTabEP > .msg");
+        const cards = [...document.querySelectorAll("#cluck .vc-card")].filter(c => !c.closest(".g-copy")).map(c => {
+          const rects = c.getClientRects().length > 0, cs = getComputedStyle(c);
+          return { state: c.dataset.vcState, visible: rects && cs.visibility !== "hidden" && !c.closest("[hidden]") };
+        });
+        return { foldedMsgHidden: !!box?.hidden, cards };
+      });
+      assert.equal(r.foldedMsgHidden, true, "the earlier wrong message is folded hidden: " + JSON.stringify(r));
+      assert.ok(r.cards.filter(c => c.visible).length >= 2 && r.cards.some(c => c.visible && c.state === "wrong") && r.cards.some(c => c.visible && c.state === "right"),
+        "the verdict cards stay visible when the wrong turn folds: " + JSON.stringify(r.cards));
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
 } finally {
   await browser.close(); srv.kill(); stub.close();
 }

@@ -1,6 +1,6 @@
 /* verdict_card.js: Cluck verdict card (locked spec 2026-12-20; mock panel-v22.html = geometry truth).
    App-wide UI primitive, on by default; ?vc=0 / localStorage stem-verdict-card=0 turns it off.
-   No edit to verdict-v7.css; tests/verdict-card.pw.mjs opens with ?vc=0 (it measures the question strip); ducks = the mock's drawn mallard (new set TQ-2FB1C9 is LATER).
+   No edit to verdict-v7.css; tests/verdict-card.pw.mjs opens its strip geometry pages with ?vc=0 and has one card-on fold step; ducks = the mock's drawn mallard (new set TQ-2FB1C9 is LATER).
    All script-set lengths are measured or multiplied by rootFontSize / 16; CSS is rem only. */
 const P = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
 const I = {
@@ -247,17 +247,18 @@ export function flagOn() {
   } catch { return false; }
 }
 
-/* best-effort app state from the drill state on drill:answer; unknown error family = Check your answer */
-function stateFromDrill() {
-  const S = window.__drill && window.__drill.state;
-  if (!S || !S.prob || !S.tries || !S.tries.length) return null;
-  const prob = S.prob, last = S.tries.at(-1);
+/* best-effort app state from one graded try; unknown error family = Check your answer */
+function maxTriesOf(p) {
+  return p.tries ?? (p.type === 'proof' ? 3 : p.type === 'mc' && !p.grid && (p.choices || []).filter(c => !c.hidden).length === 2 ? 1 : 2);
+}
+function stateFromTry(S, last, triesLeft) {
+  const prob = S.prob;
   if (!last) return null;
   if (last.v === 'correct') {
     return { id: 'right', k: 'right', h: esc(last.a), unit: esc(prob.unit || ''), one: 'You got it <b>right</b>', eye: 'happy' };
   }
   if (last.v === 'wrong' || last.v === 'locked') {
-    if (S.triesLeft === 0) return { id: 'last', k: 'out', h: esc(last.a), unit: esc(prob.unit || ''), one: 'No <b>tries</b> left', eye: 'flat' };
+    if (triesLeft === 0) return { id: 'last', k: 'out', h: esc(last.a), unit: esc(prob.unit || ''), one: 'No <b>tries</b> left', eye: 'flat' };
     if (prob.type === 'mc') {
       const choice = (prob.choices || []).find(c => c.id === last.c);
       const idx = (prob.choices || []).findIndex(c => c.id === last.c);
@@ -277,6 +278,17 @@ function stateFromDrill() {
   }
   return null;
 }
+function statesFromDrill() {
+  const S = window.__drill && window.__drill.state;
+  if (!S || !S.prob || !Array.isArray(S.tries) || !S.tries.length) return [];
+  const max = maxTriesOf(S.prob), last = S.tries.length - 1;
+  let wrong = 0;
+  return S.tries.map((t, i) => {
+    if (S.prob.type !== 'multi' && (t.v === 'wrong' || t.v === 'locked')) wrong++;
+    const left = i === last ? S.triesLeft : S.prob.type === 'multi' ? max : Math.max(0, max - wrong);
+    return stateFromTry(S, t, left);
+  });
+}
 
 let appStarted = false;
 export function initApp() {
@@ -292,27 +304,39 @@ export function initApp() {
     const b = e.target && e.target.closest && e.target.closest('#cluckBtn.cb-inbox');
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
-  let stream = null, pending = [], zi = 0;
+  let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0;
   const ensure = () => {
     if (stream) return stream;
-    // Mount in the reply message itself (the Cluck panel's chat flow), not .cl-thread:
-    // .cl-thread is what Cluck's idle->wish/new-question reset clears (it would delete the card)
-    // and its 24px top margin/gap is only for chat turns. The .msg keeps the card after the reply
-    // and survives the wish reset; on the phone sheet the CSS keeps the body pinned during a drag.
+    // Mount in the reply pane #clTabEP, not .cl-thread (what Cluck's idle->wish/new-question reset
+    // clears) and not its first .msg (clHist folds an older .msg into history when a later Compare
+    // reply lands in .cl-thread, hiding the cards with it). Direct children of the pane are outside
+    // clHist's fold and clReset's clears; drill:problem sync clears them for a new question.
     const scroller = document.querySelector('#cluck .cl-bd');
-    const flow = document.querySelector('#cluck #clTabEP > .msg');
+    const flow = document.querySelector('#cluck #clTabEP');
     if (!scroller || !flow) return null;
     stream = mountStream(scroller, { container: flow });
     pending.splice(0).forEach(s => stream.add(s, { zi: ++zi }));
     return stream;
   };
-  new MutationObserver(() => ensure()).observe(document.body, { childList: true, subtree: true });
-  addEventListener('drill:answer', () => {
-    const s = stateFromDrill(); if (!s) return;
+  /* One card per graded try: add live cards on drill:answer; after a reload / question restore
+     (drill:problem runs after the saved tries are painted) re-add them so the restored Cluck
+     thread shows the card(s) again instead of an empty pane. */
+  const syncCards = () => {
+    const S = window.__drill && window.__drill.state;
+    if (!S || !S.prob) return;
+    if (S.code !== syncedCode) { syncedCode = S.code; syncedN = 0; pending = []; if (stream) stream.clear(); }
+    const tries = Array.isArray(S.tries) ? S.tries : [];
+    if (tries.length < syncedN) { syncedN = 0; pending = []; if (stream) stream.clear(); }
+    if (tries.length === syncedN) return;
+    const fresh = statesFromDrill().slice(syncedN);
+    syncedN = tries.length;
     const st = ensure();
-    if (st) st.add(s, { zi: ++zi }); else pending.push(s);
-  });
-  addEventListener('drill:problem', () => { pending = []; if (stream) stream.clear(); });
+    fresh.forEach(s => { if (!s) return; if (st) st.add(s, { zi: ++zi }); else pending.push(s); });
+  };
+  new MutationObserver(() => ensure()).observe(document.body, { childList: true, subtree: true });
+  addEventListener('drill:answer', () => syncCards());
+  addEventListener('drill:problem', () => { pending = []; syncedN = 0; if (stream) stream.clear(); syncCards(); });
   ensure();
+  syncCards();
 }
 initApp();

@@ -118,7 +118,7 @@
 .vc-slot { container-type: inline-size; }
 /* one step above the thread's --s5 turn gap: --s6 (2rem) between the reply text and the first
    card, and between two stacked cards; the card itself is untouched */
-.cl .msg > .vc-slot { margin-top: var(--s6); }
+.cl #clTabEP > .vc-slot, .cl .msg > .vc-slot { margin-top: var(--s6); }
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
 .vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); opacity: var(--o); }
 .vc-stack > .vc-slot:has(> .vc-card.vc-lift) { z-index: 99; }
