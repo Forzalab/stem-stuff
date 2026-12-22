@@ -138,6 +138,7 @@ try {
       const { ctx, page, errors } = await newPage(browser, "?ui=v7");
       try {
         await hold(page); await page.click("#qnext");
+        if (how !== "Prev") { await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 4000 }); await page.evaluate(() => { location.hash = "#%"; }); }   // a broken link in between must not wedge the load
         await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 4000 });
         await back(page, CODES[0]);
         await page.waitForFunction(c => location.hash === "#" + c && window.stemQueue.state().at === 0, CODES[0], { timeout: 4000 });

@@ -990,8 +990,8 @@ function init() {
     update(c);
     if (wantMock && front()) { wantMock = false; setTimeout(startMock); } });   // ?mock=1 or the night: once the first question has opened, so app.js's first load never overwrites the mock's hash
   addEventListener("drill:stay", e => {                              // app.js dropped a load: the open question stays, so the queue stands on it again
-    const c = e.detail && e.detail.code, st = Q(), h = st.hist[st.at], b = hop(st, -1);
-    if (c && all().includes(c) && !(h && h.c === c) && b >= 0 && st.hist[b].c === c) { pending = null; st.at = b; save(); use(st.hist[b]); }
+    const c = e.detail && e.detail.code, st = Q(), h = st.hist[st.at], b = st.hist.slice(0, Math.max(0, st.at)).map(x => x.c).lastIndexOf(c);   // several fast Next presses = several slots back
+    if (c && !(h && h.c === c) && b >= 0) { pending = null; st.at = b; save(); use(st.hist[b]); }
     if (c) update(c);
   });
   addEventListener("drill:marks", () => { if (!nav.hidden) update(cur); });   // offline.js: a mark changed (the list ticks)

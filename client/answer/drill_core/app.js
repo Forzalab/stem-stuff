@@ -819,7 +819,7 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
-let loadSeq = 0, loadingCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
+let loadSeq = 0, loadingCode = null, loadGone = false;   // latest load wins: rapid Next presses must not let an older await render over the last press
 /* one problem source: the open bank already holds every question (the same public view the server sends), so it answers at
    once; p/CODE.json still goes out in the background (the server's resume pointer for this browser). Else the network
    (offline.js answers it for an uploaded file). docs/design/NAV.md */
@@ -844,9 +844,9 @@ const deadCode = code => {
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
   const seq = ++loadSeq, h0 = location.hash;
-  loadingCode = code;
+  loadingCode = code; loadGone = false;
   /* stale: a newer load took over, or the hash already names another question and its hashchange (fromHash) is about to run */
-  const stale = () => { const n = seq === loadSeq && location.hash !== h0 && hashCode(); return seq !== loadSeq || !!(n && n.prefix !== "BANK" && n.code !== code); };
+  const stale = () => { if (seq !== loadSeq) return true; const n = location.hash !== h0 && hashCode(); return (loadGone = !!(n && n.prefix !== "BANK" && n.code !== code)); };
   let prob;
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
@@ -2641,14 +2641,14 @@ function feedback(r, typed) {
 }
 
 /* the hash routing (moved here from the boot section by split-app.mjs MOVE_TO_APP) */
-const hashCode = () => location.hash.length > 1 ? normalizeLink(decodeURIComponent(location.hash.slice(1))) : null;
+const hashCode = () => { try { return location.hash.length > 1 ? normalizeLink(decodeURIComponent(location.hash.slice(1))) : null; } catch { return null; } };   // a broken %-code is no code
 const fromHash = () => {
   const n = hashCode();
   if (!n) { if (location.hash.length > 1) note(`Quack, can't open ${location.hash.slice(1, 40)}.`); return; }   // a #code that is no code (T16: said, not silent)
   if (n.prefix !== "BANK" && S && S.code === n.code && window.stemMock?.again?.(n.code)) return load(n.code);   // the mock starting on the open X3 Q1 (nav.js, W103b): its fresh round
   if (n.prefix === "BANK") { if (!bank || bank.code !== n.code) return openBank(n.code); }
   else if (!S || S.code !== n.code) {
-    if (loadingCode === n.code) return;                            // already loading this target (burst hashchange): coalesce
+    if (loadingCode === n.code && !loadGone) return;                            // already loading this target (burst hashchange): coalesce
     return load(n.code);
   } else if (loadingCode ? loadingCode !== n.code : !retryLoad.hidden) {   // back on the open question before the next one arrived (or after it failed): drop that load and its message
     loadSeq++; loadingCode = null; entryMsg(""); retryLoad.hidden = true;
