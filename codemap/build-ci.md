@@ -111,6 +111,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - blast-scour.mjs `makeLadder` must default `fetchFn` to `nodeFetch`: the ladder passes it into every rung, so a global-`fetch` default brings back undici's 300 s cut ("fetch failed after 300.7s", TQ-97B77D).
 - blast-scour CI sets `SCOUR_CHUNK_CHARS=8000` + job `timeout-minutes: 180` (tests.yml, Tony Dec 19 22:22): one max-effort DeepSeek call must end under OpenCode's ~600 s gateway, else HTTP 504 (TQ-518FAC). Effort stays max (Tony Dec 17).
 - blast-scour pays by content: put only what changes the answer in `unitKey` -> head sha, file list, codemap or known items in it make every push pay for the whole PR again. A blast-scour skipped on a pull_request is red in ci-all-verdict.sh; `blast-scour STOPPED` and the raw `blast-scour: STOPPED, ...` line are verdicts in ci-retry.mjs (no rerun).
+- blast-scour unit keys: bank summaries, binary and mode-only units have an empty body; `unitsOf()` hashes the normalized raw block (no `@@` numbers, binary blob id only), while body units keep the old key bytes except head `old mode` + `new mode` lines, which enter the key; pure rename/empty new/deleted keep theirs.
 - blast-scour saved entry `blast-scour-v2-<pr>-<run>-<attempt>-c<cents>` -> its name is the spend counter `spentToday` reads; rename both together. `scoured_sha` is information only.
 - Deploy shows the old page -> sw.js shell is cache-first -> check the VERSION stamp (build_public.py) and the update bar.
 
