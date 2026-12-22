@@ -171,8 +171,6 @@ html.start .rw-hud { display: none; }
   cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; font-family: var(--rw-font);
 }
 .fx-ov img, .fx-layer img { -webkit-user-drag: none; }
-.fx-gold { filter: var(--duckgold) drop-shadow(0 3px 0 rgb(90 40 0 / .55)); }
-.fx-toast-legend .fx-toast-i { filter: var(--duckgold) drop-shadow(.5px 0 0 var(--help-deep)) drop-shadow(-.5px 0 0 var(--help-deep)) drop-shadow(0 .5px 0 var(--help-deep)) drop-shadow(0 -.5px 0 var(--help-deep)); }   /* TOAST-R4: duck outline 0.5px (= --duck-line), 4 hairline offsets */
 .fx-ring { position: absolute; border: 3px solid var(--reward); box-shadow: 0 2px 0 var(--help-deep); }
 .fx-flash { display: none; }
 .fx-sp { position: absolute; width: 8px; height: 8px; margin: -4px; background: var(--c); border-radius: 50%; }

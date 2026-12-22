@@ -86,6 +86,7 @@ test("drop roll on every correct: p by kind, any try, the 1 s dwell, pity after 
   assert.equal(one("C", {}, [0, 0, 0.70]).drop, "rare");
   assert.equal(one("C", {}, [0, 0, 0.94]).drop, "rare");
   const l = one("C", {}, [0, 0, 0.95, 0]); assert.equal(l.drop, "legend"); assert.ok(l.xp >= 62); assert.ok(R.LEGEND.includes(l.line));
+  assert.ok(R.LEGEND.every((s, i) => s.includes(R.LEGEND_KEYS[i])), "each legendary line holds its own key words");
 });
 
 test("a wrong try: +1 for trying, no roll, no toast, no burst; the streak waits", () => {

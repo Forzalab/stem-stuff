@@ -199,12 +199,13 @@ function rewardTick(res, mine) {
 const rwSeen = el => { const r = el && rwHud && !rwHud.hidden ? el.getBoundingClientRect() : null; return !!r && r.width > 0 && r.bottom > 0 && r.top < innerHeight; };
 /* REWARD-ROW-TOAST (todo 176, Tony Nov 17): on ui-v7 the old orange drop banner (rewards/fx.js toast -> .fx-toast-host, fixed under the
    top edge) drew over the top bar on a phone. It now rides the normal row toast (shell/toast/toast.js) like a stage toast: no `dock`,
-   because the justified phone bento fills to the foot and the row toast floats over its bottom tiles (toast.js PHONE-TOAST-FLOAT).
+   because the justified phone bento fills to the foot and the row toast floats clear of its tiles (toast.js floatAt).
    Off ui-v7, or with no stemToast, the old banner is unchanged. */
 function rwBanner(text, sub, tier) {
   const fx = FXL();
   if (document.documentElement.classList.contains("ui-v7") && window.stemToast)
-    window.stemToast.show({ text, sub: sub || undefined, row: true, duck: "landmark", at: () => $("#q"), until: Date.now() + 15000 });
+    window.stemToast.show({ text, sub: sub || undefined, row: true, duck: tier === "legend" ? "legend" : "landmark", cls: tier === "legend" ? "legend" : "",
+      bold: tier === "legend" ? (RW()?.LEGEND_KEYS || []).find(k => text.includes(k)) : undefined, at: () => $("#q"), until: Date.now() + 15000 });
   else if (fx.toast) fx.toast(text, sub, tier);
 }
 async function rewardShow(mine, res) {
