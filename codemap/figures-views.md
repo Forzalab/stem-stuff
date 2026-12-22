@@ -28,8 +28,21 @@ Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py 
 | `client/cluck/openui_views/views.js` | OpenUI Lang renderer in the browser: register / render / stream / mountView, class Session (per-statement paint + error boundary), drawGraph, drawGeometry, components View Head Text Table Graph Geometry Diagram Callout Answer Steps Hints Predict Reveal Doodle; mutable `diagram` hook map. Has a CODEMAP header. | a Cluck reply view renders wrong; add or change a view component |
 | `client/cluck/openui_views/views-lib.js` | Component list of the stem view library (from shared/openui/library.json). | add a view component |
 | `client/cluck/openui_views/views.css` | Styles of the views. | view look |
-| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. `Steps` takes an optional anchor figure plus optional per-step `Step.fig` figures (Graph/Geometry/Doodle; 0/1/several figures allowed, behind `FIG_DIAGRAM` default off). `Diagram` holds a Mermaid source parsed to JSON data, alt and emphasis (FIG_DIAGRAM gate; page hook `diagram[kind](data, host)`). | view components |
+| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. `Steps` takes an optional anchor figure plus optional per-step `Step.fig` figures (Graph/Geometry/Doodle; 0/1/several figures allowed, behind `FIG_DIAGRAM` default off). `Diagram` holds an empty source, checked alt, resolved emphasis and parsed JSON data (FIG_DIAGRAM gate; page hook `diagram[kind](data, host)`; ids are server-made `n0, n1...`). | view components |
 | `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages are in `archive/try/`. | views demo |
+
+### Diagram outgoing data shape (`FIG_DIAGRAM=1`)
+
+Ids are `n0, n1, ...` in first-use order (state `[*]` start/end included); model ids never leave. `emphasis` resolves to those ids for id-bearing kinds (or the unique checked label for pie/timeline/mindmap), else `null`. A flowchart branch reads `data.nodes[].id`, `data.edges[].from/to` and `emphasis`.
+
+```json
+flowchart: {"ok":true,"v":1,"kind":"flowchart","dir":"TB","nodes":[{"id":"n0","label":"Start","shape":"rect"},{"id":"n1","label":"End","shape":"rect"}],"edges":[{"from":"n0","to":"n1","label":"","style":"solid","arrow":true}]}
+state: {"ok":true,"v":1,"kind":"state","nodes":[{"id":"n0","label":"","type":"start"},{"id":"n1","label":"Idle","type":"plain"},{"id":"n2","label":"","type":"end"}],"edges":[{"from":"n0","to":"n1","label":""},{"from":"n1","to":"n2","label":""}]}
+sequence: {"ok":true,"v":1,"kind":"sequence","actors":[{"id":"n0","label":"Alice"},{"id":"n1","label":"Bob"}],"messages":[{"from":"n0","to":"n1","text":"Hi","type":"solid"}]}
+pie: {"ok":true,"v":1,"kind":"pie","title":"Pets","slices":[{"label":"Dogs","value":3},{"label":"Cats","value":2}]}
+timeline: {"ok":true,"v":1,"kind":"timeline","title":"History","periods":[{"label":"2020","events":["Alpha"]}]}
+mindmap: {"ok":true,"v":1,"kind":"mindmap","root":{"label":"Root","children":[{"label":"Branch","children":[]}]}}
+```
 
 graph.js sections (`grep -n '== §name ==' client/cluck/figures/graph.js`): §json-prep (numify, fnOf, prepMark, norm) · §marks (the S table: surface, incline, poly, seg, arc, circle, dim, rope; LAYER) · §scene-model (surfacesOf, inclines, forces) · §layout (mount, drawMarks, axisMinOf: label overlap / clip) · §axis-cross (crossesOf, crossPlan) · §figcheck (figModel, figFindings) · §degrade (degrade, figReport, niceStep, ticks) · §cartesian (cartesian, bars) · §circuit (circuitLayout, place, gateBody, pinStop, circuit) · §network (networkLayout, network) · §entry (prep, render).
 

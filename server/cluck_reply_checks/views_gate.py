@@ -30,6 +30,9 @@ FIG_KINDS = {"Graph", "Geometry", "Doodle", "Diagram"}   # figure elements a rep
 FIGS_CAP = 6                                  # figure instances per reply under FIG_DIAGRAM (A8 plan §6 / wiki 13)
 OPENUI_FENCE_MAX = 64 * 1024                  # under FIG_DIAGRAM: an openui fence may hold 6 diagrams near the source cap
 DIAGRAM_JSON_MAX = 8000
+DIAGRAM_KINDS = {"flowchart", "state", "sequence", "pie", "timeline", "mindmap"}; DIAGRAM_DIRS = {"TB", "BT", "LR", "RL"}
+DIAGRAM_SHAPES = {"rect", "round", "diamond", "circle", "stadium", "other"}; DIAGRAM_STYLES = {"solid", "dotted", "thick"}
+DIAGRAM_STATE_TYPES = {"start", "end", "plain"}; DIAGRAM_MSG_TYPES = {"solid", "dotted"}
 _c = {}
 
 
@@ -179,11 +182,101 @@ def _diagram_texts(d):
         while st:
             n = st.pop(); out.append(("label", n.get("label", ""))); st.extend(n.get("children") or [])
     return out
+def _bad_unicode(x):
+    if isinstance(x, str): return any(0xD800 <= ord(c) <= 0xDFFF for c in x)
+    if isinstance(x, dict): return any(_bad_unicode(k) or _bad_unicode(v) for k, v in x.items())
+    return any(_bad_unicode(v) for v in x) if isinstance(x, (list, tuple)) else False
+def _diagram_clean(res, emphasis):
+    """Copy parsed data with ids n0, n1... and resolved emphasis to our ids/checked labels; None on a bad shape."""
+    if not isinstance(res, dict) or res.get("ok") is not True or res.get("v") != 1 or res.get("kind") not in DIAGRAM_KINDS:
+        return None, None
+    k, ids, elig = res["kind"], {}, []
+    def sid(raw):
+        if not isinstance(raw, str): return None
+        if raw not in ids: ids[raw] = f"n{len(ids)}"
+        return ids[raw]
+    def pick(v, allowed, default): return v if isinstance(v, str) and v in allowed else default
+    def label(v): return v if isinstance(v, str) else None
+    def rows(raw, make):
+        if not isinstance(raw, list): return None
+        out = [make(x) for x in raw if isinstance(x, dict)]
+        return out if len(out) == len(raw) and all(x is not None for x in out) else None
+    if k in ("flowchart", "state"):
+        def node(n):
+            nid, text = sid(n.get("id")), label(n.get("label"))
+            if nid is None or text is None: return None
+            elig.append((n.get("id"), text, nid))
+            if k == "flowchart": return {"id": nid, "label": text, "shape": pick(n.get("shape"), DIAGRAM_SHAPES, "other")}
+            return {"id": nid, "label": text, "type": pick(n.get("type"), DIAGRAM_STATE_TYPES, "plain")}
+        def edge(e):
+            fr, to, text = sid(e.get("from")), sid(e.get("to")), label(e.get("label"))
+            if fr is None or to is None or text is None: return None
+            if k == "state": return {"from": fr, "to": to, "label": text}
+            arrow = e.get("arrow")
+            return {"from": fr, "to": to, "label": text, "style": pick(e.get("style"), DIAGRAM_STYLES, "solid"),
+                    "arrow": arrow if isinstance(arrow, bool) else True}
+        nodes, edges = rows(res.get("nodes"), node), rows(res.get("edges"), edge)
+        if nodes is None or edges is None: return None, None
+        data = ({"ok": True, "v": 1, "kind": k, "dir": pick(res.get("dir"), DIAGRAM_DIRS, "TB"), "nodes": nodes, "edges": edges}
+                if k == "flowchart" else {"ok": True, "v": 1, "kind": k, "nodes": nodes, "edges": edges})
+    elif k == "sequence":
+        def actor(a):
+            aid, text = sid(a.get("id")), label(a.get("label"))
+            if aid is None or text is None: return None
+            elig.append((a.get("id"), text, aid))
+            return {"id": aid, "label": text}
+        def msg(m):
+            fr, to, text = sid(m.get("from")), sid(m.get("to")), label(m.get("text"))
+            if fr is None or to is None or text is None: return None
+            return {"from": fr, "to": to, "text": text, "type": pick(m.get("type"), DIAGRAM_MSG_TYPES, "solid")}
+        actors, msgs = rows(res.get("actors"), actor), rows(res.get("messages"), msg)
+        if actors is None or msgs is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "actors": actors, "messages": msgs}
+    elif k == "pie":
+        title, raw = label(res.get("title")), res.get("slices")
+        if title is None or not isinstance(raw, list): return None, None
+        def slice_(s):
+            text, val = label(s.get("label")), s.get("value")
+            if text is None or isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val): return None
+            elig.append((None, text, text))
+            return {"label": text, "value": val}
+        slices = rows(raw, slice_)
+        if slices is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "title": title, "slices": slices}
+    elif k == "timeline":
+        title, raw = label(res.get("title")), res.get("periods")
+        if title is None or not isinstance(raw, list): return None, None
+        def period(p):
+            text, evs = label(p.get("label")), p.get("events")
+            if text is None or not isinstance(evs, list) or not all(isinstance(e, str) for e in evs): return None
+            elig.append((None, text, text))
+            return {"label": text, "events": evs}
+        periods = rows(raw, period)
+        if periods is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "title": title, "periods": periods}
+    else:
+        def node(n):
+            text, kids = label(n.get("label")), n.get("children")
+            if text is None or not isinstance(kids, list): return None
+            elig.append((None, text, text))
+            children = rows(kids, node)
+            return None if children is None else {"label": text, "children": children}
+        root = rows([res.get("root")], node)
+        if root is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "root": root[0]}
+    raw_em = emphasis if isinstance(emphasis, list) else [emphasis] if isinstance(emphasis, str) else []
+    out = []
+    for tok in raw_em:
+        if not isinstance(tok, str): continue
+        hits = [x for x in elig if x[0] is not None and x[0] == tok] or [x for x in elig if x[1] == tok]
+        if len(hits) == 1: out.append(hits[0][2])
+    return data, out or None
 def _diagram_el(el, ctx, diag):
     """(why, (data, data_json)) for one Diagram statement: lengths, cached parse, data cap, leaks."""
     props = el.get("props") or {}; src, alt = props.get("source"), props.get("alt")
     if props.get("data") is not None: return "diagram:data", None
     if not isinstance(src, str) or not isinstance(alt, str) or not (1 <= len(alt) <= 160): return "diagram:alt", None
+    if _bad_unicode(alt): return "diagram:unicode", None
     if len(src) > 1600: return "too-long:Diagram.source", None
     diag = diag if diag is not None else {"cache": {}, "n": 0}; cache = diag.setdefault("cache", {})
     if src in cache: res = cache[src]
@@ -193,17 +286,27 @@ def _diagram_el(el, ctx, diag):
         if not (isinstance(res, dict) and res.get("ok") is False and res.get("code") == "internal"): cache[src] = res
     if not isinstance(res, dict) or res.get("ok") is not True:
         return f"diagram:{res.get('code') if isinstance(res, dict) and isinstance(res.get('code'), str) else 'internal'}", None
-    data_json = json.dumps(res, ensure_ascii=False, separators=(",", ":"))
+    clean, emph = _diagram_clean(res, props.get("emphasis"))
+    if clean is None: return "diagram:shape", None
+    if _bad_unicode(clean) or _bad_unicode(emph): return "diagram:unicode", None
+    data_json = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
     if len(data_json) > DIAGRAM_JSON_MAX: return "diagram:size", None
     key_ref = re.compile(registry()["key_ref"])
-    for k, t in _diagram_texts(res):
+    raw_em = props.get("emphasis")
+    for t in (raw_em if isinstance(raw_em, list) else [raw_em]):
+        if isinstance(t, str):
+            if key_ref.match(t.strip()): return "stage:Diagram.emphasis", None
+            why = _leak(t, ctx, "Diagram.emphasis")
+            if why: return why, None
+    for k, t in _diagram_texts(clean):
         t = str(t)
         if key_ref.match(t.strip()): return f"stage:Diagram.{k}", None
         why = _leak(t, ctx, f"Diagram.{k}", slots=False)      # slots in parsed labels are plain text
         if why: return why, None
-    return None, (res, data_json)
+    props["emphasis"] = emph
+    return None, (clean, data_json)
 def _diagram_stmt(sid, props, data_json):
-    """The outgoing statement: empty source, alt, emphasis kept, parsed JSON in data (comments never leave)."""
+    """The outgoing statement: empty source, alt, resolved emphasis (never model words), parsed JSON in data (comments never leave)."""
     e = json.dumps(props.get("emphasis"), ensure_ascii=False, separators=(",", ":")) if props.get("emphasis") is not None else "null"
     return f'{sid} = Diagram("", {json.dumps(props.get("alt") or "", ensure_ascii=False)}, {e}, {data_json})'
 

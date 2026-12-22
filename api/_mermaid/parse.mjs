@@ -71,7 +71,8 @@ const PARSERS = {
 function cleanLabel(value, fallback = '') {
   let s = value == null || value === '' ? fallback : String(value);
   s = s.replace(/\s+/g, ' ').trim();
-  if (s.length > MAX_LABEL) s = `${s.slice(0, MAX_LABEL - 1)}…`;
+  const chars = Array.from(s);
+  if (chars.length > MAX_LABEL) s = `${chars.slice(0, MAX_LABEL - 1).join('')}…`;
   return s;
 }
 
