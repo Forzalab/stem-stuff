@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -321,6 +321,85 @@ test("full findings log: --check prints a long finding in full between BEGIN/END
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("chunk cache: same sha+prompt replays verified chunks without calling api; model/prompt change misses", async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-cache-"));
+  const blocker = path.join(os.tmpdir(), `blast-scour-block-${process.pid}-${Date.now()}`);
+  try {
+    const HEAD = "a".repeat(40);
+    const diff = "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n";
+    const files = { "client/x.js": "// head\nconst inner = r - 4;\n" };
+    const item = { file: "client/x.js", anchor: "inner", kind: "layout-math", cause: "--r 16->20", cause_file: "client/a.css", hits: [{ line: 2, snippet: "const inner = r - 4;", why: "assumes old radius" }] };
+    const base = { pr: "5", headSha: HEAD, baseSha: "b".repeat(40), now: Date.parse("2026-12-21T00:00:00Z"), model: "m1", existingText: "", blastJson: null, deltaFiles: null, diff, fileList: ["client/x.js"], readFile: (p) => files[p] || "", labels: [], sameCode: () => false, cacheDir, sleep: async () => {} };
+    let calls = 0;
+    const logs = [];
+    const api = async () => { calls++; return { text: JSON.stringify({ need_files: [], items: calls === 1 ? [item] : [] }), rung: "opencode-dsf", secs: 0.1 }; };
+    const counts = [];
+    for (let i = 0; i < 3; i++) { const r = await scour({ ...base, api, log: (s) => logs.push(s) }); counts.push(r.items.filter(x => x.source === "llm").length); }
+    assert.deepEqual(counts, [1, 1, 1], "all 3 runs replay the cached chunk item");
+    assert.equal(calls, 1, "api called once for 3 runs on the same sha/prompt");
+    assert.equal(fs.readdirSync(cacheDir).filter(f => f.endsWith(".json")).length, 1, "one deterministic chunk cache file");
+    assert.ok(logs.filter(l => /chunk cache hit/.test(l)).length >= 2, "cache hit logged");
+    const rModel = await scour({ ...base, model: "m2", api, log: (s) => logs.push(s) });
+    assert.equal(calls, 2, "model change misses the cache");
+    assert.equal(rModel.items.filter(x => x.source === "llm").length, 0);
+    const rPrompt = await scour({ ...base, model: "m2", fileList: ["client/x.js", "client/y.js"], api, log: (s) => logs.push(s) });
+    assert.equal(calls, 3, "prompt change misses the cache");
+    assert.equal(rPrompt.items.filter(x => x.source === "llm").length, 0);
+    for (const f of fs.readdirSync(cacheDir)) if (f.endsWith(".json")) fs.writeFileSync(path.join(cacheDir, f), "not json");
+    const rCorrupt = await scour({ ...base, api, log: (s) => logs.push(s) });
+    assert.equal(calls, 4, "unreadable cache falls back to the API");
+    assert.equal(rCorrupt.ok, true);
+    fs.writeFileSync(blocker, "x");
+    let wcalls = 0; const wlogs = [];
+    const rWrite = await scour({ ...base, cacheDir: blocker, api: async () => { wcalls++; return { text: ANSWER, rung: "opencode-dsf", secs: 0.1 }; }, log: (s) => wlogs.push(s) });
+    assert.equal(rWrite.ok, true, "cache write failure never fails the run");
+    assert.equal(wcalls, 1);
+    assert.ok(wlogs.some(l => /chunk cache write failed/.test(l)), wlogs.join("\n"));
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+    fs.rmSync(blocker, { force: true });
+  }
+});
+
+test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/old, next run re-scours all chunks", async () => {
+  const HEAD = "a".repeat(40), OLD = "d".repeat(40);
+  const diff = "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n" + "diff --git a/client/b.css b/client/b.css\n@@ -1 +1 @@\n-c\n+d\n";
+  const files = { "client/x.js": "// head\nconst inner = r - 4;\n" };
+  const item = { file: "client/x.js", anchor: "inner", kind: "layout-math", cause: "--r 16->20", cause_file: "client/a.css", hits: [{ line: 2, snippet: "const inner = r - 4;", why: "assumes old radius" }] };
+  const base = { pr: "6", headSha: HEAD, baseSha: "c".repeat(40), now: Date.parse("2026-12-21T00:00:00Z"), model: "m", existingText: "", blastJson: null, deltaFiles: null, diff, fileList: ["client/x.js"], readFile: (p) => files[p] || "", labels: [], sameCode: () => false, chunkChars: 80, sleep: async () => {} };
+  const chunkOf = (m) => (/diff --git a\/(\S+)/.exec(m[1].content) || [])[1];
+  let calls = [];
+  const apiFail = async (m) => { calls.push(chunkOf(m)); if (calls.length === 1) return { text: JSON.stringify({ need_files: [], items: [item] }), rung: "opencode-dsf", secs: 0.1 }; throw new Error("HTTP 503"); };
+  const r1 = await scour({ ...base, api: apiFail });
+  assert.equal(r1.ok, false);
+  assert.equal(r1.unavailable.startsWith(UNAVAILABLE), true);
+  assert.equal(r1.items.filter(i => i.source === "llm").length, 1, "finished chunk item is kept");
+  const p1 = parseJsonl(r1.text);
+  assert.equal(p1.items.length, 1, "text carries the finished chunk item");
+  assert.equal(p1.items[0].status, "open");
+  assert.equal(p1.meta.scoured_sha, "", "no ex.meta: scoured_sha stays empty (not head) so the next run does not skip unread chunks");
+  assert.deepEqual(r1.chunkFail, { failed: 2, total: 2, finished: 1, items: 1 });
+  assert.deepEqual(calls, ["client/a.css", "client/b.css", "client/b.css"], "chunk 1 once, chunk 2 retried once then failed");
+  const oldText = JSON.stringify({ meta: "blast-scour", scoured_sha: OLD, base_sha: "c", ts: "t", model: "m", pr: "6" }) + "\n";
+  calls = [];
+  const rOld = await scour({ ...base, existingText: oldText, api: apiFail });
+  assert.equal(parseJsonl(rOld.text).meta.scoured_sha, OLD, "existing scoured_sha kept on failure");
+  const ov = JSON.stringify({ override: "scour-unavailable", head_sha: HEAD, ts: new Date(base.now - 60000).toISOString(), by: "orc" }) + "\n";
+  calls = [];
+  const rOv = await scour({ ...base, existingText: ov, labels: ["scour-ok-tony"], api: apiFail });
+  assert.equal(rOv.ok, true);
+  assert.equal(parseJsonl(rOv.text).meta.scoured_sha, "", "override accepted with no ex.meta: scoured_sha empty");
+  assert.equal(rOv.items.filter(i => i.source === "llm").length, 1, "override-accepted path merges partial raw");
+  calls = [];
+  const apiOk = async (m) => { calls.push(chunkOf(m)); return { text: JSON.stringify({ need_files: [], items: calls.length === 1 ? [item] : [] }), rung: "opencode-dsf", secs: 0.1 }; };
+  const r2 = await scour({ ...base, existingText: r1.text, api: apiOk });
+  assert.equal(r2.ok, true);
+  assert.deepEqual(calls, ["client/a.css", "client/b.css"], "both chunks scoured again");
+  assert.equal(r2.items.filter(i => i.source === "llm").length, 1);
+  assert.equal(parseJsonl(r2.text).meta.scoured_sha, HEAD, "successful run records head sha");
+  assert.equal(r2.itemsChanged, false, "same item already in existingText: no new item");
 });
 
 test("the script's own --self-test still passes", () => {
