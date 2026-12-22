@@ -81,7 +81,7 @@ const ONE_LINE = 29;
 const SH = (p, name) => p.screenshot({ path: join(SHOTS, name) });
 
 for (const w of [390, 1366]) {
-  await step(`${w}: start beat (0 done): duck8-start, dyn box, words at box right + gap, title one line`, async () => {
+  await step(`${w}: start beat (0 done): duck8-start, the 80 px slot, words at box right + gap, title one line`, async () => {
     const { ctx, p, errs } = await fresh(w, true);
     await shown(p);
     const g = await geo(p);
@@ -134,7 +134,7 @@ for (const w of [390, 1366]) {
     await ctx.close();
   });
 }
-await step("360x640: the landmark row toast (grown: title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title one line", async () => {
+await step("360x640: the landmark row toast (title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title one line", async () => {
   const { ctx, p } = await fresh(360, true, 640);
   await shown(p);
   await p.evaluate(() => window.Rewards.config({ goal: 4 }));
