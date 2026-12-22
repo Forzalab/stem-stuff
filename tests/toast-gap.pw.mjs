@@ -29,7 +29,7 @@ writeFileSync(join(BANKS, "BANK_TG01.json"), JSON.stringify({ v: 20261022, probl
 const GAS = "One mole of an ideal gas doubles its volume at a constant temperature of 300 K. The piston moves slowly, so the gas stays in balance the whole time. How much work is done on the gas?";
 const kj = ["-1.73 kJ", "+1.73 kJ", "0 kJ", "-3.46 kJ"], says = ["The gas does work on the piston and its energy stays the same", "The piston does work on the gas and its energy goes up", "No work is done because the temperature never changes", "The gas loses energy because it takes up more space"];
 const LENS = { short: ["How much work is done on the gas?", kj], medium: [GAS, kj], long: [GAS + "\n\n" + GAS, kj], answers: [GAS, says], verylong: [[GAS, GAS, GAS].join("\n\n"), says], typed: [GAS] };
-const CLEAR = Object.entries(LENS).map(([name, [md, c]], i) => { const code = `CALC1_F0${i}`, bank = `BANK_TF0${i}`, q = c ? { ...real(code, i + 1), choices: ch(...c) } : { code, type: "num", answer: "42" };
+const CLEAR = Object.entries(LENS).map(([name, [md, c]], i) => { const code = `CALC1_F0${i}`, bank = `BANK_TF0${i}`, q = c ? { ...real(code, i + 1), choices: ch(...c) } : { ...real(code, i + 1), type: "num", answer: "42", choices: undefined, correct: undefined, wrong: undefined, shuffle: undefined };
   writeFileSync(join(BANKS, bank + ".json"), JSON.stringify({ v: 20261022, problems: [{ ...q, body: [{ type: "text", md }] }] })); return [name, bank, code]; });
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
@@ -140,20 +140,22 @@ for (const w of [390, 1366]) {
     await ctx.close();
   });
 }
-await step("360x640: the landmark row toast (title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title one line", async () => {
+await step("360x640: the landmark row toast (title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title on one line (two beside the submit key)", async () => {
   const { ctx, p } = await fresh(360, true, 640);
   await shown(p);
   await p.evaluate(() => window.Rewards.config({ goal: 4 }));
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
   await p.evaluate(() => { const R = window.Rewards; R.mastery({ type: "miss", tpl: "Q1", b: false }); R.mastery({ type: "repair_done", tpl: "Q1" }); R.mastery({ type: "twin_a", tpl: "Q1", ok: true }); });
+  await p.waitForTimeout(600);
+  if (!await p.$(".stoast.on")) await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));   // CLEAR-FLOAT: no free spot at the top, so it waits for this scroll
   await shown(p);
   const g = await geo(p);
   assert.ok(g && g.row && g.src.endsWith("duck8-landmark.webp"), "360: landmark row toast is on");
   assert.equal(g.text, "1 question done.", "360: landmark title");
   geom(g, "360 landmark");
   assert.ok(g.words.right <= g.card.right - 40 + 1, "360: no word under the close");
-  assert.ok(g.titleH <= ONE_LINE, `360: title is one line, got ${g.titleH}px`);
+  assert.ok(g.titleH <= (g.card.width < 300 ? 2 : 1) * ONE_LINE, `360: title is one line, two beside the submit key, got ${g.titleH}px`);
   const ov = await p.evaluate(() => {
     const t = document.querySelector(".stoast.on"), s = document.querySelector(".qlead");
     if (!t || !s) return null;
@@ -166,18 +168,35 @@ await step("360x640: the landmark row toast (title + subtitle) docks clear of th
   await ctx.close();
 });
 /* CLEAR-FLOAT (Tony's 80 px duck slot made the start toast 24 px taller): with no room under the question it floats, never on the submit key or an answer */
-for (const [w, h] of [[390, 844], [390, 664], [360, 640]]) await step(`${w}x${h}: the start toast covers no submit key and no answer, at 5 question lengths + a typed answer`, async () => {
+for (const [w, h] of [[390, 844], [390, 664], [360, 640]]) await step(`${w}x${h}: the start toast covers no submit key, no answer and no question text, at 5 question lengths + a typed answer`, async () => {
   const { ctx, p } = await fresh(w, true, h), bad = [];
   for (const [name, bank, code] of CLEAR) {
     await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
     await p.waitForFunction(c => document.querySelector("#pcode")?.textContent.includes(c), code, { timeout: 8000 });
-    await shown(p);
-    const r = await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), keys = [...document.querySelectorAll("#q .opt, #q .send, #q input")].filter(e => e.getBoundingClientRect().width > 1);
+    const on = () => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length; }, null, { timeout: 2500 }).then(() => true, () => false);
+    if (!await on()) {   // no free spot at the top of a long question: it waits, and shows once the key is on screen
+      await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      assert.ok(await on(), `${name}: the start toast shows once the submit key is on screen`);
+    }
+    const r = await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), keys = [...document.querySelectorAll("#q .opt, #q .send, #q input, #q textarea, .qlead")].filter(e => e.getBoundingClientRect().width > 1);
       return { n: keys.length, top: a.top, h: a.height, on: keys.filter(e => { const b = e.getBoundingClientRect(); return b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom; }).map(e => e.id || e.className) }; });
     assert.ok(r.n >= 2, `${name}: the answers are there`);
     if (r.on.length) bad.push(`${name}: over ${r.on} (top ${r.top}, ${r.h} high)`);
   }
   assert.deepEqual(bad, []);
+  await ctx.close();
+});
+await step("390x664: the toast goes by the submit key's real place: the key moves onto it (beside a picked tile, say) and the toast steps off it", async () => {
+  const { ctx, p } = await fresh(390, true, 664), [, bank, code] = CLEAR.find(c => c[0] === "medium");
+  await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
+  await p.waitForFunction(c => document.querySelector("#pcode")?.textContent.includes(c), code, { timeout: 8000 });
+  await shown(p);
+  const over = () => p.evaluate(() => { const t = document.querySelector(".stoast.on"), k = document.querySelector("#q .send").getBoundingClientRect(); if (!t) return false; const a = t.getBoundingClientRect(); return k.right > a.left && k.left < a.right && k.bottom > a.top && k.top < a.bottom; });
+  assert.equal(await over(), false, "clear before the move");
+  await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), k = document.querySelector("#q .send"), b = k.getBoundingClientRect(); k.style.translate = `${a.left + 60 - b.left}px ${a.top + 10 - b.top}px`; });
+  assert.equal(await over(), true, "the move puts the key under the toast");
+  await p.waitForTimeout(700);
+  assert.equal(await over(), false, "the toast left the key");
   await ctx.close();
 });
 await step("390: a float row toast keeps a 40 px scroll and yields to 60 px (the 48 px rule), same as a clear-box tap", async () => {
