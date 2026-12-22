@@ -123,8 +123,25 @@ export function mountStream(scroller, opts = {}) {
   ensureGlobal();
   const container = opts.container || scroller;
   container.classList.add('vc-stack');
-  let ST = null, RAF = 0, zi = opts.z || 0;
+  let ST = null, RAF = 0, zi = opts.z || 0, viewMO = null;
   const slotList = () => [...container.querySelectorAll(':scope > .vc-slot')];
+  /* Class names the CSS uses instead of :has(.vc-slot) / :has(.wview): no per-page :has selector
+     work when there is no card (keeps the Ask Cluck / sheet smokes off a style-invalidation cost).
+     Put them on the outer .cl, not .cl-bd: ask-glass watches .cl-bd attributes as a content change
+     (dirty), while .cl class changes are only its cheap state check. */
+  const root = scroller.closest('.cl') || scroller;
+  const syncView = () => root.classList.toggle('vc-wview', !!scroller.querySelector('.wview'));
+  const syncSlots = () => {
+    const has = slotList().length > 0;
+    root.classList.toggle('vc-slots', has);
+    if (has) {
+      syncView();
+      if (!viewMO) { viewMO = new MutationObserver(syncView); viewMO.observe(scroller, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); }   // observe() returns undefined: keep the observer itself so it is made once and can disconnect
+    } else {
+      root.classList.remove('vc-wview');
+      viewMO?.disconnect(); viewMO = null;
+    }
+  };
   const resetWrap = w => {
     const c = w.firstElementChild;
     if (c) {
@@ -200,11 +217,13 @@ export function mountStream(scroller, opts = {}) {
     slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
     slot.append(createCard(state));
     container.append(slot);
+    syncSlots();
     refresh();
     return slot;
   }
   function clear() {
     slotList().forEach(s => s.remove());
+    syncSlots();
     ST = null;
   }
   const onScroll = () => {
@@ -265,6 +284,14 @@ export function initApp() {
   appStarted = true;
   if (!flagOn()) return;
   document.documentElement.classList.add('vc-on');   // card on: CSS hides Cluck's plain try status line (.cl-st)
+  /* In-box Ask Cluck tap: cluckbtn.js blurs, then opens two rAFs later; shell.js closes the proof
+     split in a 0 ms focusout timer and cluckbtn's sync is a following rAF. If the timer misses the
+     first frame, act() opens while the button is still .cb-inbox. Re-sync in the next task (our
+     timer queues after the focusout/mutation ones because this runs on the click bubble phase). */
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('#cluckBtn.cb-inbox');
+    if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
+  });
   let stream = null, pending = [], zi = 0;
   const ensure = () => {
     if (stream) return stream;

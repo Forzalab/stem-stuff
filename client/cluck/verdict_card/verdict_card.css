@@ -202,13 +202,16 @@
    shrink instead of overflowing the peek body; keeps reply lines pinned between rest and drag
    (no rest/drag layout swap, TQ-D955D6). A rendered .wview (Steps and other OpenUI views) keeps
    the spacer: shrinking it bottom-anchors the view and puts its footer under the header
-   (shotqa stepper 390). Scoped to #cluck.cl-live with a verdict card present. */
-html:not(.side) #cluck.cl-live .cl-bd:has(.vc-slot):not(:has(.wview))::before { flex-shrink: 1; }
+   (shotqa stepper 390). verdict_card.js sets .vc-slots / .vc-wview on Cluck's .cl from the card
+   stream instead of using :has(), so pages without a card do no :has() matching at all. */
+html:not(.side) #cluck.cl-live.vc-slots .cl-bd::before { flex-shrink: 1; }
+html:not(.side) #cluck.cl-live.vc-slots.vc-wview .cl-bd::before { flex-shrink: 0; }
 
 /* Rewards FX (rewards/fx.js settle) waits for every finite running document animation outside
-   .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause card motion while an answer's reward
-   is busy (html.fx-busy) so a verdict card never delays the bells or the coin-pill shine. */
-html.fx-busy .vc-root, html.fx-busy .vc-root * { animation-play-state: paused !important; }
+   .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause only the card's finite animations while
+   an answer's reward is busy (html.fx-busy); the looping duck/eye/caret animations have infinite
+   end time, so fx.js never waited on them and they must keep running. */
+html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-parts .vc-x, .vc-k-right .vc-dk-all) { animation-play-state: paused !important; }
 
 /* Verdict card on: the card carries the try verdict, so hide Cluck's plain try status line (.cl-st)
    with its rules; folded history lines (button.cl-st-b) stay as their reply toggle. thMark/history
