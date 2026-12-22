@@ -590,11 +590,11 @@ html.ui-v7 .p .md .tbl-tex .katex { font-size: 1em; }
 .opt:hover:not(:disabled) { border-color: var(--muted); }
 /* NO-BORDER 1 (ui-v7 only): an unchosen row has no 1px edge; rest = a bg step (--float on the --card page), hover = one step more. The chosen row keeps its
    edge (selected state); pending (dashed) and the missed-right reveal keep theirs. Verdict rows (right / wrong) take a tint fill, the glyph says it. */
-html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal) { border-width: 0; background: var(--sheet); }   /* NAVY-MIN: options rest on the one surface (navy-800), depth is the lit top + shadow below */
-html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal):hover:not(:disabled) { background: var(--float); }   /* hover = navy-700, a tiny lift */
+html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal) { border-width: 0; background-color: var(--sheet); }   /* NAVY-MIN: options rest on the one surface (navy-800), depth is the lit top + shadow below; colour only so the waiting drain's background-image survives (TQ-9D3A03) */
+html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal):hover:not(:disabled) { background-color: var(--float); }   /* hover = navy-700, a tiny lift */
 /* S3: a single MC's choice during the wait is inert: dim + not-allowed, and no hover / press look (the tap only pulses the curfew) */
 .choices.waiting .opt[data-w]:not(:disabled):hover { border-color: var(--line); }
-html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled):hover { background: var(--sheet); }
+html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled):hover { background-color: var(--sheet); }   /* colour only: keeps the waiting drain's background-image (TQ-9D3A03) */
 .choices.waiting .opt[data-w]:not(:disabled):active { transform: none; }
 html.ui-v7 .opt.right:not(.reveal):not([aria-checked="true"]) { background: var(--correct-fill); }
 html.ui-v7 .opt.wrong:not(.reveal):not([aria-checked="true"]) { background: var(--wrong-fill); }
