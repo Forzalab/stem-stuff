@@ -147,6 +147,12 @@ class Verdict(unittest.TestCase):
         self.assertEqual(verdict(WEBKIT="skipped")[0], 1)
         self.assertEqual(verdict(WEBKIT="skipped", EVENT="push")[0], 0)
 
+    def test_blast_scour_that_never_started_is_red_on_a_pr(self):
+        self.assertEqual(verdict(BLAST_SCOUR="success")[0], 0)
+        self.assertEqual(verdict(BLAST_SCOUR="skipped")[0], 1)
+        self.assertEqual(verdict(BLAST_SCOUR="cancelled")[0], 1)
+        self.assertEqual(verdict(BLAST_SCOUR="skipped", LIVE_OK="skipped", WEBKIT="skipped", EVENT="push")[0], 0)
+
     def test_figure_relative_is_blocking(self):
         for value in ("failure", "cancelled", "skipped", "missing"):
             env = {} if value == "missing" else {"FIGURE_RELATIVE": value}
