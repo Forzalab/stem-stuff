@@ -75,6 +75,17 @@ const STATUSES = ["open", "remedied", "false-positive", "ask-user"];
 // TQ-E9D792: the error always names the fallback.
 export const UNAVAILABLE = "scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag";
 
+const KEY_ENVS = ["OPENCODE_API_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
+export function scrubError(e, fallback = "unknown error", extra = []) {
+  const raw = typeof e === "string" ? e : (e && e.message != null ? String(e.message) : (e == null ? "" : String(e)));
+  const keys = [...KEY_ENVS.map(k => process.env[k]), ...(Array.isArray(extra) ? extra : [extra])]
+    .filter(k => typeof k === "string" && k).sort((a, b) => b.length - a.length);
+  let s = raw;
+  for (const k of keys) s = s.split(k).join("***");
+  s = s.replace(/\bBearer\s+\S{8,}/gi, "Bearer ***").replace(/(?<![A-Za-z0-9_-])sk-[A-Za-z0-9._~+/=-]+/g, "sk-***");
+  return s.trim() ? s : fallback;
+}
+
 /* == §ids == ids, JSONL, scope (pure) == */
 
 export const itemId = (file, anchor, kind) => crypto.createHash("sha1").update(`${file}|${anchor}|${kind}`).digest("hex");
@@ -270,16 +281,40 @@ export function overrideOk({ overrides, labels, headSha, now, sameCode = () => f
 /* == §units == diff -> small units with a content key, packed into calls (pure) == */
 
 const UNIT = 2000;
+const GIT_ESC = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, "\\": 92, "\"": 34 }, badHead = line => { throw new Error("unreadable diff header: " + line); }, quoteEnd = (s, line) => { if (s[0] !== "\"") badHead(line); for (let i = 1; i < s.length; i++) { if (s[i] === "\\") i++; else if (s[i] === "\"") return i + 1; } badHead(line); };
+function unquoteGitPath(tok, line) {
+  if (!tok.startsWith("\"")) return tok;
+  if (tok.length < 2 || !tok.endsWith("\"")) badHead(line);
+  const b = [], hi = Object.prototype.hasOwnProperty;
+  for (let i = 1; i < tok.length - 1; i++) {
+    if (tok[i] !== "\\") { b.push(...Buffer.from(tok[i], "utf8")); continue; }
+    const n = tok[++i];
+    if (/[0-7]/.test(n || "")) { const o = n + tok[++i] + tok[++i]; if (!/^[0-7]{3}$/.test(o) || parseInt(o, 8) > 255) badHead(line); b.push(parseInt(o, 8)); }
+    else if (hi.call(GIT_ESC, n)) b.push(GIT_ESC[n]); else badHead(line);
+  }
+  return Buffer.from(b).toString("utf8");
+}
+function diffPaths(head) {
+  const line = head.split("\n")[0], rf = /^rename from (.*)$/m.exec(head), rt = /^rename to (.*)$/m.exec(head); if (!line.startsWith("diff --git ")) badHead(line);
+  if (rf || rt) { if (!rf || !rt) badHead(line); return { oldPath: unquoteGitPath(rf[1], line), newPath: unquoteGitPath(rt[1], line) }; }
+  const after = line.slice(11); let toks;
+  if (after.startsWith("\"")) { const e = quoteEnd(after, line); if (after[e] !== " ") badHead(line); const rest = after.slice(e + 1); if (!rest.startsWith("\"") || quoteEnd(rest, line) !== rest.length) badHead(line); toks = [after.slice(0, e), rest]; }
+  else { const sp = [...after.matchAll(/ b\//g)].map(m => [after.slice(0, m.index), after.slice(m.index + 1)]).filter(([l, r]) => l.startsWith("a/") && r.startsWith("b/") && l.slice(2) === r.slice(2)); if (sp.length !== 1) badHead(line); toks = sp[0]; }
+  const strip = (tok, pre) => { const p = unquoteGitPath(tok, line); if (!p.startsWith(pre) || p.length === 2) badHead(line); return p.slice(2); };
+  return { oldPath: strip(toks[0], "a/"), newPath: strip(toks[1], "b/") };
+}
+const unitPaths = u => [...new Set([u && u.file, u && u.oldFile, u && u.newFile].filter(Boolean))];
+export function storeItemsForUnit(unit, pack, items) { const mine = new Set(unitPaths(unit)), any = new Set((pack || []).flatMap(unitPaths)); return (items || []).filter(it => it && (!it.cause_file || mine.has(it.cause_file) || !any.has(it.cause_file))); }
 // One unit = one hunk. A hunk over UNIT chars (a new file) is split at lines picked by their own text, so an edit near the top does not move the
-// later cuts; nothing is ever dropped. -> [{ file, head, at, body }], body = the text without the @@ line.
+// later cuts; nothing is ever dropped. -> [{ file, oldFile, newFile, head, at, body }], body = the text without the @@ line.
 export function unitsOf(diff, max = 8000) {
   const out = [];
   for (const f of diff.split(/^(?=diff --git )/m).filter(Boolean)) {
-    const [head, ...hunks] = f.split(/^(?=@@ )/m), file = (/^diff --git a\/(.+?) b\//.exec(head) || [])[1] || "";
+    const [head, ...hunks] = f.split(/^(?=@@ )/m), { oldPath, newPath } = diffPaths(head), file = !isCodeFile(newPath) && isCodeFile(oldPath) ? oldPath : newPath;
     const parts = hunks.length ? hunks : [""];
     for (const h of parts) {
       const nl = h.indexOf("\n") + 1, at = h.slice(0, nl); let cur = "";
-      const push = () => { out.push({ file, head, at, body: cur }); cur = ""; };
+      const push = () => { out.push({ file, oldFile: oldPath, newFile: newPath, head, at, body: cur }); cur = ""; };
       for (let l of h.slice(nl).split(/(?<=\n)/)) {
         while (l.length > max) { if (cur) push(); cur = l.slice(0, max); push(); l = l[0] + l.slice(max); }
         if (cur && cur.length + l.length > max) push();
@@ -319,7 +354,7 @@ const WORD = /[A-Za-z_$][\w$-]{3,}|\d+(?:\.\d+)?(?:px|rem|em|ms|vh|vw)\b/g;
 export function goneWords({ head, body, file }, headText) {
   const has = new Set((headText || "").match(WORD) || []), out = new Set();
   for (const l of body.split("\n")) if (l[0] === "-") for (const w of l.slice(1).match(WORD) || []) if (!has.has(w)) out.add(w);
-  if (/^(deleted file|rename from) /m.test(head)) out.add(file.split("/").pop());
+  const from = /^rename from (.*)$/m.exec(head); if (from) out.add(unquoteGitPath(from[1], head.split("\n")[0]).split("/").pop()); else if (/^deleted file /m.test(head)) out.add(file.split("/").pop());
   return [...out];
 }
 
@@ -575,37 +610,37 @@ export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = no
     body: JSON.stringify({ model, messages, temperature: 0, max_tokens: mt, ...(opencode ? { reasoning_effort: effort, stream: true, stream_options: { include_usage: true } } : {}), response_format: { type: "json_object" } }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  let res = await post(maxTokens), body = await res.text();
+  const req = async (mt) => { try { const r = await post(mt); return { r, b: await r.text() }; } catch (e) { throw new Error(scrubError(e, "HTTP request failed", key)); } }; let { r: res, b: body } = await req(maxTokens);
   const cap = res.ok ? 0 : maxTokensCap(res.status, body, maxTokens);
   if (cap) {
     log(`scour: ${model} refused max_tokens=${maxTokens} (HTTP ${res.status}); retrying once with max_tokens=${cap} (the cap the error names)`);
-    res = await post(cap); body = await res.text();
+    ({ r: res, b: body } = await req(cap));
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`.split(key).join("***"));
-  let p; try { p = parseChatStream(body); } catch (e) { throw new Error(String(e && e.message || e).split(key).join("***")); }
+  if (!res.ok) throw new Error(scrubError(`HTTP ${res.status} ${body.slice(0, 200)}`, "HTTP error", key));
+  let p; try { p = parseChatStream(body); } catch (e) { throw new Error(scrubError(e, "API reply is not JSON", key)); }
   const j = { choices: [{ message: { content: p.content }, finish_reason: p.finish }], usage: p.usage };
   let rf = "";
   try {
     rf = path.join(os.tmpdir(), `blast-scour-reasoning-${Date.now()}-${process.pid}-${++reasoningSeq}.txt`);
-    fs.writeFileSync(rf, p.reasoning.split(key).join("***"), { mode: 0o600 });
-  } catch (e) { rf = `(write failed: ${String(e.message || e).split(key).join("***").slice(0, 80)})`; }
+    fs.writeFileSync(rf, scrubError(p.reasoning, "", key), { mode: 0o600 });
+  } catch (e) { rf = `(write failed: ${scrubError(e, "", key).slice(0, 80)})`; }
   log(`scour: ${model} stream${p.sse ? "" : " sse=false"} reasoning_chars=${p.reasoning.length} content_chars=${p.content.length} reasoning_file=${rf}`);
   log(`scour: ${usageLine(p.usage)}`); onUsage(p.usage);
   const c = j.choices[0].message.content;
-  if (typeof c !== "string" || !c.trim()) throw new Error(`API reply has no message content (${emptyReplyWhy(j)})`.split(key).join("***"));
+  if (typeof c !== "string" || !c.trim()) throw new Error(scrubError(`API reply has no message content (${emptyReplyWhy(j)})`, "empty API reply", key));
   return c;
 }
 
 // Claude Messages API (raw node:https: this script has no dependencies). effort medium; no sampling params (400 on this model).
 export async function callAnthropic(messages, { key, model = HEAVY_MODEL, fetchFn = nodeFetch, timeoutMs = 300000 }) {
-  const res = await fetchFn(ANTHROPIC_URL, {
+  const res = await Promise.resolve().then(() => fetchFn(ANTHROPIC_URL, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, max_tokens: 16000, system: messages.filter(m => m.role === "system").map(m => m.content).join("\n\n"), messages: messages.filter(m => m.role !== "system").map(m => ({ role: m.role, content: m.content })), output_config: { effort: "medium" } }),
     signal: AbortSignal.timeout(timeoutMs),
-  });
-  const body = await res.text();
-  if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`.split(key).join("***"));
+  })).catch((e) => { throw new Error(scrubError(e, "HTTP request failed", key)); });
+  const body = await Promise.resolve().then(() => res.text()).catch((e) => { throw new Error(scrubError(e, "HTTP request failed", key)); });
+  if (!res.ok) throw new Error(scrubError(`HTTP ${res.status} ${body.slice(0, 200)}`, "HTTP error", key));
   let j; try { j = JSON.parse(body); } catch { throw new Error("API reply is not JSON"); }
   if (j.stop_reason === "refusal") throw new Error("model refused");
   const t = (j.content || []).filter(b => b && b.type === "text").map(b => b.text).join("");
@@ -622,8 +657,8 @@ export function callClaudeOauth(messages, { token, model = HEAVY_MODEL, spawnFn 
   const cliEnv = { ...process.env, [OAUTH_ENV]: token };
   delete cliEnv.ANTHROPIC_API_KEY;   // the CI step has both secrets: force the subscription, not the API key
   const r = spawnFn("claude", args, { input: prompt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 1 << 26, env: cliEnv });
-  if (r.error) throw new Error(`claude -p failed: ${r.error.message}`);
-  if (r.status !== 0) throw new Error(`claude -p exited ${r.status}: ${String(r.stderr || "").trim().split(token).join("***").slice(0, 200)}`);
+  if (r.error) throw new Error(`claude -p failed: ${scrubError(r.error, "unknown error", token)}`);
+  if (r.status !== 0) throw new Error(`claude -p exited ${r.status}: ${scrubError(String(r.stderr || "").trim(), "", token).slice(0, 200)}`);
   const text = String(r.stdout || "").trim();
   if (!text) throw new Error("claude -p reply has no text");
   return text;
@@ -663,7 +698,7 @@ export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = c
         log(`scour: rung sonnet via ${name}`);
         return text;
       } catch (e) {
-        const reason = String(e && e.message || e).split(key).join("***").slice(0, 200);
+        const reason = scrubError(e, "unknown error", key).slice(0, 200);
         errs.push(`${name}: ${reason}`);
         if (i === 0 && !/(^|\D)(401|403|429)(\D|$)/.test(reason)) throw new Error(`${name}: ${reason}`);
         if (i === 0) { log(`scour: sonnet ${name} failed (${reason}), trying ${other}`); continue; }
@@ -701,11 +736,11 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
         return { text, rung: r.name, secs: (clock() - t0) / 1000 };
       } catch (e) {
         slowNow();
-        const msg = String(e.message || e).split(key).join("***").slice(0, 200);
+        const msg = scrubError(e, "unknown error", key).slice(0, 200);
         log(`scour: rung ${r.name} failed after ${((clock() - t0) / 1000).toFixed(1)}s: ${msg}`); errs.push(`${r.name}: ${msg}`);
       }
     }
-    const err = new Error("every rung failed: " + errs.join("; ")); err.allFailed = true; throw err;
+    const err = new Error(scrubError("every rung failed: " + errs.join("; "), "every rung failed")); err.allFailed = true; throw err;
   };
 }
 
@@ -715,22 +750,23 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
 // removed + model, effort and prompt. Not in the key: head sha, file list, codemap, known items. So a rebase, a marks commit, a docs commit or
 // another unit's timeout never pays for it again. { items } = read; { fails: n } = n calls with it were paid for and gave nothing.
 const MAX_FAILS = 2;
-export const unitKey = ({ unit, users = [], model = "", effort = "" }) => sha1(JSON.stringify([2, sha1(SYSTEM), model, effort, unit.file, /^(deleted file|new file|rename from) .*$/m.exec(unit.head)?.[0] || "", unit.body, users]));
+export const unitKey = ({ unit, users = [], model = "", effort = "" }) => { const rf = /^rename from (.*)$/m.exec(unit.head), rt = /^rename to (.*)$/m.exec(unit.head), mem = /^(deleted file|new file) .*$/m.exec(unit.head)?.[0] || (rf ? `rename ${unit.oldFile || rf[1]} -> ${unit.newFile || (rt ? rt[1] : unit.file || "")}` : ""); return sha1(JSON.stringify([2, sha1(SYSTEM), model, effort, unit.file, mem, unit.body, users])); };
+const validStoreItems = (items) => Array.isArray(items) && items.every(x => x && typeof x === "object" && !Array.isArray(x) && typeof x.file === "string" && typeof x.anchor === "string" && !!x.anchor.trim() && KINDS.includes(x.kind) && typeof x.cause === "string" && Array.isArray(x.hits) && x.hits.every(h => h && typeof h === "object" && Number.isInteger(h.line) && typeof h.snippet === "string" && typeof h.why === "string"));
 
 function unitStore(dir, log) {
   const f = (key) => path.join(dir, `${key}.json`);
   return {
     read(key) {
       if (!dir) return {};
-      let raw; try { raw = fs.readFileSync(f(key), "utf8"); } catch (e) { if (e.code !== "ENOENT") log(`scour: unit store read failed (${String(e.message || e).slice(0, 120)}), calling the model`); return {}; }
-      try { const o = JSON.parse(raw); if (o.key !== key || !(Array.isArray(o.items) || o.fails > 0)) throw new Error("bad entry shape"); return o; }
-      catch (e) { log(`scour: unit store entry unreadable (${String(e.message || e).slice(0, 120)}), calling the model`); return {}; }
+      let raw; try { raw = fs.readFileSync(f(key), "utf8"); } catch (e) { if (e.code !== "ENOENT") log(`scour: unit store read failed (${scrubError(e).slice(0, 120)}), calling the model`); return {}; }
+      try { const o = JSON.parse(raw); if (!o || typeof o !== "object" || Array.isArray(o) || o.key !== key || !(validStoreItems(o.items) || (o.items === undefined && o.fails > 0))) throw new Error("bad entry shape"); return o; }
+      catch (e) { log(`scour: unit store entry unreadable (${scrubError(e).slice(0, 120)}), calling the model`); return {}; }
     },
     write(key, o) {
       if (!dir) return;
       const tmp = `${f(key)}.tmp-${process.pid}`;
       try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify({ key, ...o })); fs.renameSync(tmp, f(key)); }
-      catch (e) { log(`scour: unit store write failed (${String(e.message || e).slice(0, 120)}); continuing without it`); }
+      catch (e) { log(`scour: unit store write failed (${scrubError(e).slice(0, 120)}); continuing without it`); }
     },
   };
 }
@@ -801,22 +837,21 @@ export async function scour(ctx) {
       if (packs.length > chunkCap) { stopped = true; throw new Error(`diff needs ${packs.length} pieces, over the ${chunkCap}-piece limit (SCOUR_MAX_CHUNKS)`); }
       const known = existing.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, pack] of packs.entries()) {
-        const files = [...new Set(pack.map(u => u.file))], t0 = clock();
+        const files = [...new Set(pack.flatMap(unitPaths))], t0 = clock();
         try {
           const r = await scourChunk({ chunk: packText(pack), users: [...new Set(pack.flatMap(u => u.users))], fileList: ctx.fileList, known, diffFiles: files, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log,
             codemap: codemapPages({ files, fileList: ctx.fileList, readFile: ctx.readFile }) });
           log(`scour: chunk ${n + 1}/${packs.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
           raw.push(...r.items); finishedChunks++;
-          for (const u of pack) store.write(u.key, { items: r.items.filter(i => !i.cause_file || i.cause_file === u.file) });
+          for (const u of pack) store.write(u.key, { items: storeItemsForUnit(u, pack, r.items) });
         } catch (e) {
-          failedChunk ||= n + 1; unavailable ||= `piece ${n + 1}/${packs.length} failed: ${String(e.message || e)}`;
-          if (e.stop) { unavailable = String(e.message); stopped = true; break; }
-          log(`scour: chunk ${n + 1}/${packs.length} FAILED: ${String(e.message || e)}`);
+          const msg = scrubError(e); failedChunk ||= n + 1; unavailable ||= `piece ${n + 1}/${packs.length} failed: ${msg}`;
+          if (e && e.stop) { unavailable = msg; stopped = true; break; } log(`scour: chunk ${n + 1}/${packs.length} FAILED: ${msg}`);
           // paid = it answered badly or ran long. A refused call (429, 503) costs nothing and says nothing about the content.
-          if (e.replied || clock() - t0 > 30000) for (const u of pack) store.write(u.key, { fails: u.fails + 1 });
+          if ((e && e.replied) || clock() - t0 > 30000) for (const u of pack) store.write(u.key, { fails: u.fails + 1 });
         }
       }
-    } catch (e) { unavailable = String(e.message || e); }
+    } catch (e) { unavailable = scrubError(e); }
     if (dead.length && !unavailable) { stopped = true; unavailable = `${dead.length} piece(s) failed ${MAX_FAILS} paid calls and are not sent again until they change, split the change in ${[...new Set(dead.map(u => u.file))].join(", ")}`; }
   } else log("scour: no unread code: LLM pass skipped");
   let override = null;
@@ -1139,4 +1174,4 @@ async function selfTest() {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error("blast-scour: " + (e && e.stack || e)); process.exit(1); });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error("blast-scour: " + scrubError(e && e.stack || e)); process.exit(1); });

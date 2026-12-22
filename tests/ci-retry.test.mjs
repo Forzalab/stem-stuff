@@ -122,3 +122,8 @@ test("retry: a machine failure still reruns, also next to a verdict", () => {
 test("retry: the echoed step source is not a verdict", () => {
   assert.equal(isVerdict(`${T}\u001b[36;1mrun: echo "blast-scour: BLOCKED, 1 problem"\u001b[0m\n`), false);
 });
+
+test("AC5 retry: raw blast-scour: STOPPED line is a verdict; scour unavailable stays a machine failure", () => {
+  const rawStop = { name: "blast-scour", log: `${T}blast-scour: STOPPED, diff needs 31 pieces, over the 30-piece limit (SCOUR_MAX_CHUNKS). Do not review it elsewhere: the box seats spend the same plan\n` }, rawDown = { name: "blast-scour", log: `${T}blast-scour: scour unavailable: fallback = manual box-seat\n` };
+  assert.deepEqual([isVerdict(rawStop.log), machineFailures([rawStop, ALL]).length, again(rawStop, ALL), isVerdict(rawDown.log), machineFailures([rawDown, ALL]).length, again(rawDown, ALL)], [true, 0, false, false, 1, true]);
+});

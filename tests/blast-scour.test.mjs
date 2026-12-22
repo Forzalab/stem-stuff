@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs, scrubError } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -621,4 +621,81 @@ test("CI wiring: the paid read waits for every other job, and a label re-run can
 test("the script's own --self-test still passes", () => {
   const r = spawnSync(process.execPath, [path.join(HERE, "../tools/operations/blast-scour.mjs"), "--self-test"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
+});
+
+const RENAME_DIFF = (o, n) => `diff --git a/${o} b/${n}\nsimilarity index 80%\nrename from ${o}\nrename to ${n}\n@@ -1,2 +1,3 @@\n keep\n-old\n+new code line\n keep2\n`, baseCtx = (diff, fileList, readFile, extra = {}) => ({ pr: "1", headSha: "a".repeat(40), baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null, diff, fileList, readFile, labels: [], sameCode: () => false, sleep: async () => {}, ...extra });
+test("AC1 units: rename uses new path, falls back to old for code->docs; spaces and quoted paths work or fail red", () => {
+  const rn = (o, n) => `diff --git a/${o} b/${n}\nrename from ${o}\nrename to ${n}\n@@ -1 +1 @@\n-a\n+b\n`;
+  assert.deepEqual([unitsOf(rn("docs/old.md", "client/new.js"))[0].file, unitsOf(rn("client/old.js", "docs/new.md"))[0].file, unitsOf(rn("client/old.js", "client/new.js"))[0].file], ["client/new.js", "client/old.js", "client/new.js"]);
+  assert.deepEqual([unitsOf("diff --git a/client/deleted.js b/client/deleted.js\ndeleted file mode 100644\n--- a/client/deleted.js\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n")[0].file, unitsOf(newFileDiff("client/added.js", ["x"]))[0].file], ["client/deleted.js", "client/added.js"]);
+  assert.equal(unitsOf("diff --git a/docs/old note.md b/client/new note.js\nrename from docs/old note.md\nrename to client/new note.js\n@@ -1 +1 @@\n-a\n+b\n")[0].file, "client/new note.js");
+  const qo = 'diff --git "a/client/wei\'rd-\\303\\251.js" "b/docs/notes.md"\nrename from "client/wei\'rd-\\303\\251.js"\nrename to "docs/notes.md"\n@@ -1 +1 @@\n-a\n+b\n', qn = 'diff --git "a/docs/old.md" "b/client/wei\'rd-\\303\\251.js"\nrename from "docs/old.md"\nrename to "client/wei\'rd-\\303\\251.js"\n@@ -1 +1 @@\n-a\n+b\n';
+  assert.deepEqual([unitsOf(qo)[0].file, unitsOf(qn)[0].file], ["client/wei'rd-é.js", "client/wei'rd-é.js"]);
+  assert.throws(() => unitsOf('diff --git "a/docs/old.md b/client/new.js\n@@ -1 +1 @@\n-a\n+b\n'), /unreadable diff header: diff --git "a\/docs\/old\.md b\/client\/new\.js/);
+});
+test("AC2 empty stop or error text stays red with a fallback text", async () => {
+  const diff = newFileDiff("client/empty.js", ["export const EMPTY = 1;"]), base = baseCtx(diff, ["client/empty.js"], () => "export const EMPTY = 1;\n");
+  const stop = await scour({ ...base, api: async () => { throw Object.assign(new Error(""), { stop: true, allFailed: true }); } });
+  assert.deepEqual([stop.ok, stop.stopped, /^STOPPED, .+/.test(stop.unavailable)], [false, true, true], "empty stop is red with fallback");
+  const normal = await scour({ ...base, api: async () => { throw new Error(""); } });
+  assert.deepEqual([normal.ok, /failed: unknown error/.test(normal.unavailable)], [false, true], "empty normal error is red with fallback");
+});
+test("AC3 broken unit-store entries (null, string, item without hits) are unread and re-sent, never crash", async () => {
+  for (const [label, make] of [["null", k => JSON.stringify({ key: k, items: [null] })], ["string", k => JSON.stringify({ key: k, items: ["x"] })], ["no hits", k => JSON.stringify({ key: k, items: [{ file: "client/store.js", anchor: "x", kind: "assert", cause: "c" }] })]]) {
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-store-"));
+    try {
+      const diff = newFileDiff("client/store.js", ["export const STORE = 1;"]), base = baseCtx(diff, ["client/store.js"], () => "export const STORE = 1;\n", { cacheDir }); let calls = 0; const api = async () => { calls++; return { text: ANSWER, rung: "fake", secs: 0.1 }; };
+      assert.equal((await scour({ ...base, api })).ok, true, label + " first run ok");
+      const f = path.join(cacheDir, fs.readdirSync(cacheDir).find(x => x.endsWith(".json"))); fs.writeFileSync(f, make(JSON.parse(fs.readFileSync(f, "utf8")).key)); calls = 0;
+      const second = await scour({ ...base, api }); assert.deepEqual([second.ok, calls], [true, 1], label + " counts as not read and is sent again");
+    } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+  }
+});
+test("AC4 error text with env key or Bearer/sk token is scrubbed in unavailable, logs and direct API calls", async () => {
+  const stamp = String(process.pid) + String(Date.now()), envKey = ["env", "key", stamp].join("-"), bearerKey = ["sk", "fake", stamp].join("-"), old = process.env.OPENCODE_API_KEY; process.env.OPENCODE_API_KEY = envKey;
+  try {
+    const diff = newFileDiff("client/leak.js", ["export const LEAK = 1;"]), logs = [];
+    const r = await scour({ ...baseCtx(diff, ["client/leak.js"], () => "export const LEAK = 1;\n"), log: s => logs.push(s), api: async () => { throw new Error(`boom ${envKey} Authorization: Bearer ${bearerKey}`); } });
+    const all = r.unavailable + "\n" + logs.join("\n"); assert.deepEqual([r.ok, all.includes(envKey), all.includes(bearerKey)], [false, false, false], "scour unavailable and logs are scrubbed");
+    const msg = async fn => { try { await fn(); return ""; } catch (e) { return String(e && e.message || e); } };
+    const oc = await msg(() => callOpenCode([], { key: bearerKey, model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => { throw new Error(`echo Bearer ${bearerKey}`); } }));
+    const an = await msg(() => callAnthropic([{ role: "user", content: "x" }], { key: bearerKey, fetchFn: async () => { throw new Error(`echo ${bearerKey}`); } }));
+    const text = await msg(() => callOpenCode([], { key: bearerKey, model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => { throw new Error(`echo ${bearerKey}`); } }) }));
+    assert.equal([oc, an, text].some(s => s.includes(bearerKey)), false, "direct API fetch/text errors are scrubbed");
+  } finally { if (old === undefined) delete process.env.OPENCODE_API_KEY; else process.env.OPENCODE_API_KEY = old; }
+});
+test("moved-file findings persist between run 1 and run 2 (docs->code, code->docs, code->code; old or new cause_file)", async () => {
+  for (const { label, oldP, newP, causeFile } of [{ label: "docs -> code", oldP: "docs/old.md", newP: "client/new.js", causeFile: "docs/old.md" }, { label: "code -> docs", oldP: "client/old.js", newP: "docs/new.md", causeFile: "docs/new.md" }, { label: "code -> code", oldP: "client/old.js", newP: "client/new.js", causeFile: "client/old.js" }]) {
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-move-"));
+    try {
+      const diff = RENAME_DIFF(oldP, newP), files = { "tests/use.js": "assert(f1)\n", [newP]: "new code line\n" };
+      const base = baseCtx(diff, ["tests/use.js", newP], p => files[p] || "", { cacheDir }), item = { file: "tests/use.js", anchor: "moved-cause", kind: "assert", cause: "moved file", cause_file: causeFile, hits: [{ line: 1, snippet: "assert(f1)", why: "depends on moved code" }] };
+      let calls1 = 0, calls2 = 0;
+      const r1 = await scour({ ...base, api: async () => { calls1++; return { text: JSON.stringify({ need_files: [], items: [item] }), rung: "fake", secs: 0.1 }; } });
+      const f1 = r1.items.find(i => i.anchor === item.anchor); assert.deepEqual([r1.ok, calls1, f1 && f1.cause_files], [true, 1, [causeFile]], label + " run 1 sends and keeps old/new cause_file");
+      const r2 = await scour({ ...base, api: async () => { calls2++; return { text: ANSWER, rung: "fake", secs: 0.1 }; } });
+      const f2 = r2.items.find(i => i.anchor === item.anchor); assert.deepEqual([r2.ok, calls2, f2 && f2.cause_files], [true, 0, [causeFile]], label + " run 2 replays the finding from the store");
+    } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+  }
+});
+test("pack store: an item whose cause_file fits no unit of the pack is saved with every unit", async () => {
+  const mod = await import("../tools/operations/blast-scour.mjs"); assert.equal(typeof mod.storeItemsForUnit, "function", "store helper exists");
+  const pack = [{ file: "client/a.js", oldFile: "client/old-a.js", newFile: "client/a.js" }, { file: "client/b.js", oldFile: "client/b.js", newFile: "client/new-b.js" }], items = [{ anchor: "hits-a", cause_file: "client/a.js" }, { anchor: "hits-old-a", cause_file: "client/old-a.js" }, { anchor: "hits-new-b", cause_file: "client/new-b.js" }, { anchor: "orphan", cause_file: "client/no-unit.js" }, { anchor: "no-cause" }];
+  assert.deepEqual([mod.storeItemsForUnit(pack[0], pack, items).map(i => i.anchor), mod.storeItemsForUnit(pack[1], pack, items).map(i => i.anchor)], [["hits-a", "hits-old-a", "orphan", "no-cause"], ["hits-new-b", "orphan", "no-cause"]]);
+});
+
+test("scrubError: sk- only at a token start; Bearer needs a token of 8+ chars", () => {
+  for (const text of ["tests/task-list.mjs", "disk-full", "risk-score", "tests/task-list.mjs disk-full risk-score"]) {
+    assert.equal(scrubError(text), text, "normal words stay: " + text);
+  }
+  const madeUpKey = ["sk", "made", String(process.pid), "0123456789"].join("-");
+  for (const pre of [" ", "=", ":", '"', "/"]) {
+    const got = scrubError(pre + madeUpKey);
+    assert.equal(got, pre + "sk-***", `key after ${JSON.stringify(pre)} is cut`);
+  }
+  for (const text of ["the bearer of this", "Bearer short", "Bearer 1234567"]) {
+    assert.equal(scrubError(text), text, "non-auth or short token stays: " + text);
+  }
+  assert.equal(scrubError("Authorization: Bearer abcdefgh1234"), "Authorization: Bearer ***");
+  assert.equal(scrubError("Bearer exactly8"), "Bearer ***");
 });
