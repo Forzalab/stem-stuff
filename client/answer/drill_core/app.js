@@ -819,6 +819,7 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
+let loadSeq = 0, loadingCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
 /* one problem source: the open bank already holds every question (the same public view the server sends), so it answers at
    once; p/CODE.json still goes out in the background (the server's resume pointer for this browser). Else the network
    (offline.js answers it for an uploaded file). docs/design/NAV.md */
@@ -842,23 +843,31 @@ const deadCode = code => {
 };
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
+  const seq = ++loadSeq;
+  loadingCode = code;
   let prob;
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
   try {
     try { prob = await getProblem(code); } finally { if (f) modeFlip = false; }
+    if (seq !== loadSeq) return;                                          // a newer load took over while this one awaited
     if (window.stemOffline && window.stemOffline.has(code)) {             // an upload: the server's mode rules, applied here
-      if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); return; }
+      if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); loadingCode = null; return; }
       prob = modeView(prob, modeOf());
     }
   }
   catch (e) {
+    if (seq !== loadSeq) return;                                          // stale failure: the last press owns the page
+    loadingCode = null;
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
   }
+  if (seq !== loadSeq) return;
   const wl = welcomeDue(prob) ? await welcomeLadder(code) : null;         // the welcome Q1: its ladder (none: the item as a normal question)
+  if (seq !== loadSeq) return;
+  loadingCode = null;
   entryMsg("");
   putCode(""); codeIn.placeholder = code;   // the open problem's code is the placeholder
   remembered(code);
@@ -2636,7 +2645,10 @@ const fromHash = () => {
   if (!n) { if (location.hash.length > 1) note(`Quack, can't open ${location.hash.slice(1, 40)}.`); return; }   // a #code that is no code (T16: said, not silent)
   if (n.prefix !== "BANK" && S && S.code === n.code && window.stemMock?.again?.(n.code)) return load(n.code);   // the mock starting on the open X3 Q1 (nav.js, W103b): its fresh round
   if (n.prefix === "BANK") { if (!bank || bank.code !== n.code) return openBank(n.code); }
-  else if (!S || S.code !== n.code) return load(n.code);
+  else if (!S || S.code !== n.code) {
+    if (loadingCode === n.code) return;                            // already loading this target (burst hashchange): coalesce
+    return load(n.code);
+  }
 };
 
 export { $, S, bank, check, cueRight, dock, drawFigures, esc, fitChoices, frReq, fromHash, hashCode, hideToast, icon, incHTML, inflight, isProof, mainEl, maxTries, md, mockHold, noteAt, obToast, off, oneBox, openBank, opts, painting, partEls, proofTyping, rboxSync, renderMath, reqInc, retryLoad, root, rpUnmount, say, select, snackChg, src, toast, waitReduced, xInc };
