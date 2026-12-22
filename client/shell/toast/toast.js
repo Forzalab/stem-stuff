@@ -19,7 +19,8 @@
    A float toast yields at once (the X's close): a pointerdown in a `clear` box, or a page scroll over 48 px since it showed. */
 (function (g) {
   'use strict';
-  var d = g.document, el = null, q = [], cur = null, timer = 0, left = 0, since = 0, raf = 0, wait = 0, nEl = null;
+  var d = g.document, el = null, q = [], cur = null, timer = 0, left = 0, since = 0, raf = 0, wait = 0, nEl = null, keyMo = null;
+  var parked = null, restoreHold = 0;   // a sticky note preempted by another toast returns once when the line is empty
   var X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var reduced = function () { try { return g.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   var busy = function () { return d.documentElement.classList.contains('fx-busy') || !!d.querySelector('.fx-ov'); };
@@ -280,11 +281,22 @@
     }, 200);
   }
   function next() {
-    if (cur || !q.length) return;
-    if (busy()) { clearTimeout(wait); wait = setTimeout(next, 250); return; }  // after the FX: the toast is the last word
+    if (cur) return;
+    var fromPark = false;
+    if (!q.length) {
+      if (!parked || restoreHold) return;
+      q.push(parked); parked = null; fromPark = true;
+    }
     var o = q[0];
+    if (busy()) {
+      if (fromPark) parked = q.shift();
+      clearTimeout(wait); wait = setTimeout(next, 250); return;  // after the FX: the toast is the last word
+    }
     if (o.until && (o.kind === 'curfew' ? Date.now() >= o.until : Date.now() > o.until)) { q.shift(); next(); return; }   // stale (the start line after the student moved on; a curfew never shows at 0 s)
-    if (yields() || !anchor(o)) { clearTimeout(wait); wait = setTimeout(next, 250); return; }
+    if (yields() || !anchor(o)) {
+      if (fromPark) parked = q.shift();
+      clearTimeout(wait); wait = setTimeout(next, 250); return;
+    }
     var v = o.kind === 'curfew' ? curfewLeft(o) : (o.num ? o.num[1] : '');
     if (o.kind === 'curfew' && v <= 0) { q.shift(); next(); return; }   // the wait has ended: never show "0s"
     cur = o; mount();
@@ -294,13 +306,28 @@
     xPut(o);
     actionPut(o);
     render(el.querySelector('.stoast-t'), o, v);
-    if (!place()) { if (o.quiet) q.push(q.shift()); cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
+    if (!place()) { if (fromPark) parked = q.shift(); else if (o.quiet) q.push(q.shift()); cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
     q.shift();
     el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(v);
     if (o.kind === 'curfew') { delete el.dataset.cbar; curfewBar(); } else count(o);
     el.classList.toggle('stoast-fin', o.kind !== 'curfew' && (o.to || 0) >= 1);
     place();
     void el.offsetWidth; el.classList.add('on'); openAt = Date.now();
+    /* ROW5: a late repaint can insert Next / Check / Send in #q under a showing toast. Re-place before the next paint;
+       if it cannot move off a live control, hide at once (no painted frame on a key). Only while the toast is on. */
+    if (keyMo) { keyMo.disconnect(); keyMo = null; }
+    var keyHost = d.getElementById('q');
+    if (keyHost && g.MutationObserver) {
+      keyMo = new g.MutationObserver(function () {
+        if (cur !== o) { if (keyMo) keyMo.disconnect(); keyMo = null; return; }
+        if (!el || !el.classList.contains('on') || el.classList.contains('out')) return;
+        if (o.kind === 'curfew') { curfewFit(); return; }
+        if (place()) return;
+        var kr = el.getBoundingClientRect();
+        if (hits(kr.left, kr.top, kr.width, kr.height).length) hide(true);
+      });
+      keyMo.observe(keyHost, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    }
     var follow = setInterval(function () {                               // the question may still be laying out under it
       if (cur !== o) { clearInterval(follow); if (mo) mo.disconnect(); return; }
       if (o.kind === 'curfew') { curfewFit(); return; }                  // S2: never auto-hides while the wait runs
@@ -313,7 +340,7 @@
       if (o.clear) d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
       var sug = d.getElementById('codeSug'); if (sug) mo.observe(sug, { childList: true, subtree: true, characterData: true, attributes: true }); // the list opening under the toast re-places it off the list before the tap can land on the toast
     }
-    if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(2500, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives max(2500ms, 150ms/character) (was max(150,...), too fast to read) of its words (title + sub); the drain bar reads the same --life
+    if (o.kind !== 'curfew') { if (o.sticky) left = 0; else arm(o.row && el.classList.contains('stoast-v7') ? Math.max(2500, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000)); }   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives max(2500ms, 150ms/character) (was max(150,...), too fast to read) of its words (title + sub); the drain bar reads the same --life
     else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }
@@ -364,7 +391,25 @@
   }
   /* o.cls (calc toast, ui-v7): adds a scoped class stoast-c-<cls> (reset each toast) so a feature can style its own toast without editing toast.css. */
   function clsPut(o) { el.className = el.className.replace(/\s*stoast-c-\S+/g, '') + (o.cls ? ' stoast-c-' + o.cls : ''); }
-  function done() { if (!el) return; fltOff(); failAt = 0; el.classList.remove('on', 'out', 'stoast-pulse'); cur = null; actionPut({}); next(); } // failAt reset: the next toast gets its own 250 ms no-place window
+  function done() { if (!el) return; fltOff(); failAt = 0; if (keyMo) { keyMo.disconnect(); keyMo = null; } el.classList.remove('on', 'out', 'stoast-pulse'); cur = null; actionPut({}); next(); } // failAt reset: the next toast gets its own 250 ms no-place window
+  /* a sticky toast (the offline note) steps aside at once; it waits parked and next() brings it back once when the line empties (close/drop cancels). */
+  function preempt(keep) {
+    if (!cur || !cur.sticky) return;
+    clearTimeout(timer); clearTimeout(wait); left = 0;
+    fltOff(); failAt = 0;
+    if (keyMo) { keyMo.disconnect(); keyMo = null; }
+    if (keep !== false) parked = cur;
+    cur = null;
+    actionPut({});
+    if (el) el.classList.remove('on', 'out', 'stoast-pulse');
+  }
+  /* drop(tag): remove one queued item, a parked sticky note, or the one on screen (the offline note when the server is back) */
+  function drop(tag) {
+    if (!tag) return;
+    for (var i = q.length - 1; i >= 0; i--) if (q[i].tag === tag) q.splice(i, 1);
+    if (parked && parked.tag === tag) parked = null;
+    if (cur && cur.tag === tag) { clearTimeout(wait); hide(true, 'dropped'); }
+  }
   function hide(quiet, why) {
     clearTimeout(timer); left = 0;
     fltOff();
@@ -373,7 +418,13 @@
     if (quiet || busy() || !el.classList.contains('on')) { done(); return; } // reduced motion still plays (toast.css fade-only .out, animationend -> done); quiet (one-blink/no-room) and busy (FX moving) stay instant
     el.classList.add('out');
   }
-  function show(o) { if (!o || !o.text) return; q.push(o); next(); }
+  function show(o) {
+    if (!o || !o.text) return;
+    if (o.sticky) parked = null;                                       // a new sticky note replaces a parked one
+    q.push(o);
+    if (cur && cur.sticky && cur !== o && el && !el.classList.contains('out')) preempt(!o.sticky);
+    next();
+  }
 
   d.addEventListener('keydown', function (e) {
     // only from inside the toast (its close button): a passive status line never eats the Escape that closes Cluck's sheet or an overlay
@@ -539,7 +590,8 @@
       return;
     }
     q.length = 0; clearTimeout(timer); left = 0;
-    if (el && cur) done();   // the duck toast replaces any other snack
+    if (cur && cur.sticky && el && !el.classList.contains('out')) preempt(true);
+    else if (el && cur) { restoreHold++; done(); restoreHold--; }   // the duck toast replaces any other snack (a parked sticky returns when it ends)
     show({ text: o.text, at: o.at, clear: o.clear, kind: 'curfew', until: o.until, t0: o.t0, row: o.row, duck: o.duck });
   }
   function curfewTick(w) {
@@ -569,7 +621,7 @@
 
   /* hide(): the one on screen goes now (the next queued one follows); clear(): it and the queue.
      note / noteAt / noteHide / notePlace: the notes (above); config({ foot }): the px the page's foot keeps (app.js: the dock) */
-  g.stemToast = { show: show, hide: function () { clearTimeout(timer); left = 0; if (el && cur) done(); }, clear: function () { q.length = 0; clearTimeout(timer); left = 0; if (el && cur) done(); }, place: place, desk: desk,
+  g.stemToast = { show: show, hide: function () { clearTimeout(timer); left = 0; if (el && cur) done(); }, clear: function () { q.length = 0; parked = null; clearTimeout(timer); left = 0; if (el && cur) done(); }, place: place, desk: desk,
     note: note, noteAt: noteAt, noteHide: noteHide, notePlace: noteFollow, config: function (c) { if (c && typeof c.foot === 'function') footRoom = c.foot; },
-    curfew: curfew, curfewTick: curfewTick, curfewHide: curfewHide, pulse: pulse };
+    curfew: curfew, curfewTick: curfewTick, curfewHide: curfewHide, pulse: pulse, drop: drop };
 })(window);

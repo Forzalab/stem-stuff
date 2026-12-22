@@ -38,13 +38,14 @@ let failures = 0;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 700)); } }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* a page on the fixture bank; ui = true turns the row on (localStorage stem-ui, read by fx.js before first paint) */
-async function fresh(w, ui, hh) {
+async function fresh(w, ui, hh, before) {
   const h = 800, mobile = w < 600;
   const ctx = await browser.newContext({ viewport: { width: w, height: mobile ? (hh || 844) : h }, serviceWorkers: "block", isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 });
   await ctx.addInitScript((ui) => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
     if (ui) localStorage.setItem("stem-ui", "v7"); else localStorage.removeItem("stem-ui"); } catch { /* blocked */ } }, ui);
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+  if (before) await before(p);
   await p.goto(BASE + "/");
   for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await p.isVisible("#code")) break; if (await p.isVisible(s)) await p.click(s); }
   await p.fill("#code", "BANK_TG01"); await p.press("#code", "Enter");
@@ -357,6 +358,162 @@ await step("TQ-A8FDD3: a phone float toast never covers Cluck reply text (shared
   assert.ok(!ov || ov.hits.length === 0, "phone float toast must never cover Cluck reply text: " + JSON.stringify(ov));
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
+});
+await step("ROW5: a late /state answer repaints and shows Next; no frame has the start toast on Next, the first frame hits Next and a real touch tap hits Next", async () => {
+  async function run(tap) {
+    let tapAt = null;
+    const { ctx, p, errs } = await fresh(390, true, undefined, async pg => {
+      await pg.exposeBinding("__r5next", async (_s, c) => { if (tapAt) await tapAt(c); });
+      await pg.route("**/state/**", async r => { await new Promise(ok => setTimeout(ok, 2000)); await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ wrong: 0, done: true, gen: 1 }) }); });
+    });
+    if (tap) {
+      const cdp = await ctx.newCDPSession(p);
+      tapAt = async () => {
+        const c = await p.evaluate(() => new Promise(ok => {   // Next's settled rect (after the repaint layout), then a real touch
+          let prev = null, n = 0;
+          const tick = () => { const e = document.querySelector("#q .nx"); if (!e) return ok(null); const r = e.getBoundingClientRect();
+            if (prev && Math.abs(r.top - prev.top) < .5 && Math.abs(r.left - prev.left) < .5 && ++n >= 2) return ok({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            if (!prev || Math.abs(r.top - prev.top) >= .5) n = 0; prev = { top: r.top, left: r.left }; requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+        }));
+        if (!c) return;
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: c.x, y: c.y, id: 1 }] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+    }
+    await p.waitForFunction(() => !!document.querySelector(".stoast.on"), null, { timeout: 8000 });
+    await p.evaluate(tap => {
+      window.__r5 = { frames: [], taps: [], tNext: null, firstHit: null };
+      if (tap) document.addEventListener("pointerdown", e => { const t = e.target; window.__r5.taps.push({ pointerType: e.pointerType || "", inNext: !!(t.closest && t.closest("#q .nx")), toastX: !!(t.closest && t.closest(".stoast-x")) }); }, true);
+      const watch = new MutationObserver(() => {
+        const n = document.querySelector("#q .nx"); if (!n || window.__r5.sent) return;
+        window.__r5.sent = true; window.__r5.tNext = window.__r5.tNext ?? performance.now();
+        const r = n.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        window.__r5.firstHit = e && (e.closest("#q .nx") ? "next" : e.closest(".stoast") ? "toast" : e.tagName);
+        window.__r5next({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      });
+      const q = document.getElementById("q"); if (q) watch.observe(q, { childList: true, subtree: true, attributes: true });
+      const rec = () => {
+        const t = document.querySelector(".stoast.on"), n = document.querySelector("#q .nx"), now = performance.now();
+        if (n && window.__r5.tNext == null) window.__r5.tNext = now;
+        if (window.__r5.tNext != null) {
+          const tr = t && t.getBoundingClientRect(), nr = n && n.getBoundingClientRect();
+          const ox = tr && nr ? Math.max(0, Math.min(tr.right, nr.right) - Math.max(tr.left, nr.left)) : 0;
+          const oy = tr && nr ? Math.max(0, Math.min(tr.bottom, nr.bottom) - Math.max(tr.top, nr.top)) : 0;
+          window.__r5.frames.push({ dt: Math.round(now - window.__r5.tNext), area: Math.round(ox * oy) });
+          if (now - window.__r5.tNext > 500) { window.__r5.done = true; return; }
+        }
+        requestAnimationFrame(rec);
+      };
+      requestAnimationFrame(rec);
+    }, tap);
+    await p.waitForFunction(() => window.__r5 && window.__r5.done, null, { timeout: 8000 });
+    const out = await p.evaluate(() => ({ frames: window.__r5.frames, taps: window.__r5.taps, firstHit: window.__r5.firstHit, next: window.__r5.tNext != null }));
+    assert.deepEqual(errs, [], "no page errors");
+    await ctx.close();
+    return out;
+  }
+  const m = await run(false);
+  assert.ok(m.next && m.frames.length >= 5, "Next showed and frames were sampled: " + JSON.stringify(m.frames.slice(0, 3)));
+  const hit = m.frames.filter(f => f.area > 0);
+  assert.equal(hit.length, 0, "no frame has the toast over Next: " + JSON.stringify(hit.slice(0, 4)) + " frames " + JSON.stringify(m.frames.slice(0, 4)));
+  assert.equal(m.firstHit, "next", "first frame: the point at Next is Next");
+  const t = await run(true);
+  assert.equal(t.firstHit, "next", "tap run first frame: the point at Next is Next");
+  assert.ok(t.taps.length >= 1, "the touch tap landed: " + JSON.stringify(t.taps));
+  assert.equal(t.taps[0].inNext, true, "touch tap hits Next: " + JSON.stringify(t.taps[0]));
+  assert.equal(t.taps[0].toastX, false, "the tap does not hit the toast close: " + JSON.stringify(t.taps[0]));
+});
+await step("sticky note: a new toast preempts it, curfew clears the queue and shows, sticky returns once when the line empties, drop kills it, close keeps it gone", async () => {
+  const { ctx, p, errs } = await fresh(390, true);
+  const frame2 = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const noToast = () => p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  const text = () => p.evaluate(() => { const t = document.querySelector(".stoast.on:not(.out)"); return t ? t.querySelector(".stoast-t")?.textContent : null; });
+  const waitText = t => p.waitForFunction(t => { const e = document.querySelector(".stoast.on:not(.out)"); return !!e && e.querySelector(".stoast-t")?.textContent === t; }, t, { timeout: 3000 });
+  const sticky = () => p.evaluate(() => window.stemToast.show({ text: "Sticky probe", tag: "offline", sticky: true, quiet: true, bar: false, clear: "#q", at: () => document.querySelector("#q") }));
+  const curfew = () => p.evaluate(() => {
+    const until = Date.now() + 10000, t0 = Date.now();
+    window.stemToast.curfew({ text: "Retry after {#}s, quack.", at: () => document.querySelector("#q"), clear: "#fb", until, t0, row: true, duck: "late" });
+    const t = document.querySelector(".stoast.on"); return t ? { kind: t.dataset.kind, text: t.querySelector(".stoast-t")?.textContent } : null;
+  });
+  await shown(p); await p.evaluate(() => window.stemToast.clear()); await noToast();
+  await sticky(); await waitText("Sticky probe");
+  const swapped = await p.evaluate(() => {
+    window.stemToast.show({ text: "After sticky", at: () => document.querySelector("#q"), ms: 60000, bar: false });
+    return document.querySelector(".stoast.on .stoast-t")?.textContent;
+  });
+  assert.equal(swapped, "After sticky", "another toast takes the sticky note's place at once");
+  await p.evaluate(() => window.stemToast.hide()); await waitText("Sticky probe");
+  const cur0 = await curfew();
+  assert.ok(cur0 && cur0.kind === "curfew", "curfew shows while the sticky note itself is on: " + JSON.stringify(cur0));
+  await p.evaluate(() => window.stemToast.curfewHide()); await waitText("Sticky probe");
+  const queued = await p.evaluate(() => {
+    const b = { at: () => document.querySelector("#q"), ms: 60000, bar: false };
+    window.stemToast.show(Object.assign({ text: "Normal one" }, b));
+    window.stemToast.show(Object.assign({ text: "Normal two", onshow: () => { window.__seenTwo = true; } }, b));
+    window.__seenTwo = false;
+    return document.querySelector(".stoast.on .stoast-t")?.textContent;
+  });
+  assert.equal(queued, "Normal one", "the first normal toast preempts the sticky note at once");
+  const cur = await curfew();
+  assert.ok(cur && cur.kind === "curfew", "curfew shows while the sticky note is on: " + JSON.stringify(cur));
+  assert.match(cur.text || "", /^Retry after \d+s, quack\.$/, "curfew wording: " + JSON.stringify(cur));
+  await p.evaluate(() => window.stemToast.curfewHide()); await waitText("Sticky probe");
+  assert.equal(await p.evaluate(() => !!window.__seenTwo), false, "curfew clears the queued toast as today");
+  const parked = await p.evaluate(() => {
+    window.stemToast.show({ text: "Between", at: () => document.querySelector("#q"), ms: 60000, bar: false });
+    return document.querySelector(".stoast.on .stoast-t")?.textContent;
+  });
+  assert.equal(parked, "Between", "normal toast preempts before drop test");
+  await p.evaluate(() => { window.stemToast.drop("offline"); window.stemToast.hide(); }); await frame2();
+  assert.equal(await text(), null, "drop while parked cancels the restore");
+  await sticky(); await waitText("Sticky probe");
+  await p.click(".stoast.on .stoast-x"); await noToast();
+  await p.evaluate(() => window.stemToast.show({ text: "After close", at: () => document.querySelector("#q"), ms: 60000, bar: false }));
+  await waitText("After close"); await p.evaluate(() => window.stemToast.hide()); await frame2();
+  assert.equal(await text(), null, "student-closed sticky note does not come back");
+  assert.deepEqual(errs, [], "no page errors"); await ctx.close();
+});
+await step("ROW5 observer: one #q change calls place() at most twice; the observer disconnects when the toast ends", async () => {
+  const { ctx, p, errs } = await fresh(390, true, undefined, async pg => {
+    await pg.addInitScript(() => {
+      const P = window.__moProbe = { list: [], qRect: 0 }, Orig = window.MutationObserver, find = o => P.list.find(x => x.obs === o);
+      window.__rowObs = () => P.list.filter(x => x.connected && x.target === "#q" && x.opts && x.opts.subtree && x.opts.attributes && Array.isArray(x.opts.attributeFilter) && x.opts.attributeFilter.includes("hidden"));
+      window.MutationObserver = class extends Orig {
+        constructor(cb) {
+          let rec;
+          super(function (recs, obs) { const r = rec || find(obs); if (!r) return cb.call(this, recs, obs); r.calls++; const before = P.qRect, out = cb.call(this, recs, obs); r.rects += P.qRect - before; return out; });
+          rec = { obs: this, target: "", opts: null, calls: 0, rects: 0, connected: false }; P.list.push(rec);
+        }
+        observe(target, opts) { const r = find(this); if (r) { r.target = "#" + (target.id || target.nodeName); r.opts = opts; r.connected = true; } return super.observe(target, opts); }
+        disconnect() { const r = find(this); if (r) r.connected = false; return super.disconnect(); }
+      };
+      const rect = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function () { if (this && this.id === "q") P.qRect++; return rect.apply(this, arguments); };
+    });
+  });
+  const noToast = () => p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await shown(p); await p.evaluate(() => window.stemToast.clear()); await noToast();
+  await p.evaluate(() => window.stemToast.show({ text: "Row5 probe", at: () => document.querySelector("#q"), ms: 60000, bar: false }));
+  await p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return !!t && t.querySelector(".stoast-t")?.textContent === "Row5 probe" && !t.classList.contains("out"); }, null, { timeout: 3000 });
+  const probe = await p.evaluate(async () => {
+    const P = window.__moProbe, rows = window.__rowObs(), row = rows[rows.length - 1];
+    if (!row) return { rows: 0 };
+    const beforeCalls = row.calls, beforeRects = row.rects, x = document.createElement("span"); x.hidden = true;
+    document.getElementById("q").appendChild(x);
+    await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const snap = { rows: rows.length, calls: row.calls - beforeCalls, rects: row.rects - beforeRects, idx: P.list.indexOf(row) };
+    x.remove(); return snap;
+  });
+  assert.equal(probe.rows, 1, "one ROW5 observer watches #q: " + JSON.stringify(probe));
+  assert.ok(probe.calls >= 1 && probe.calls <= 2, "ROW5 callbacks after one #q change: " + JSON.stringify(probe));
+  assert.ok(probe.rects >= 1 && probe.rects <= 2, "place() calls (#q.getBoundingClientRect) after one #q change: " + JSON.stringify(probe));
+  console.log("     ROW5 observer measured:", JSON.stringify(probe));
+  await p.evaluate(() => window.stemToast.hide()); await noToast();
+  const gone = await p.evaluate(idx => ({ connected: window.__moProbe.list[idx]?.connected, active: window.__rowObs().length }), probe.idx);
+  assert.equal(gone.connected, false, "the ROW5 observer is disconnected when the toast ends: " + JSON.stringify(gone));
+  assert.equal(gone.active, 0, "no ROW5 observer is left watching #q: " + JSON.stringify(gone));
+  assert.deepEqual(errs, [], "no page errors"); await ctx.close();
 });
 if (process.env.TILT_SHOT !== "0") {
   await step("390 + 1366 shot: the start, miss and landmark cards, plus one tilted corner-duck card (demo fixture only)", async () => {

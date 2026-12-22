@@ -213,18 +213,55 @@
     return pick(code);
   }
 
+  /* TQ-DD5C69: one calm note when an api call fails (network TypeError, or 502/503/504), cleared by the next API_PATH answer.
+     Not p/<CODE>.json (its disk picker stays as it is), not static files, not abort/timeout/4xx/other hosts. No polling. Sticky: toast.js preempts/restores it; drop(tag) clears on recovery. */
+  const API_PATH = /^\/(?:check|narrate|diagnose(?:\/explain)?|health|calc|mini|explain|chat|log\/incident|acct\/(?:new|login|keep)|state\/[A-Z][A-Z0-9]*_[A-Z0-9]+|repair\/[A-Z][A-Z0-9]*_[A-Z0-9]+(?:\/check)?|b\/(?:BANK_[A-Z0-9]+|last)\.json)$/;
+  const DOWN = new Set([502, 503, 504]);
+  const NOTE = "Site offline. Your scratchpad stays on this device.";
+  let outage = false, leaving = false;
+  addEventListener("pagehide", () => { leaving = true; });
+  addEventListener("pageshow", e => { if (e.persisted) leaving = false; });
+  function offlineNote() {
+    const T = window.stemToast;
+    if (!T || typeof T.show !== "function") return;
+    T.show({ text: NOTE, tag: "offline", sticky: true, quiet: true, bar: false, clear: "#q", at: () => document.getElementById("q") });
+  }
+  function back() {
+    if (!outage) return;
+    outage = false;
+    try { window.stemToast?.drop?.("offline"); } catch (e) { /* the toast is optional */ }
+  }
+  function watch(p, api, init, input) {
+    if (!api) return p;                                  // only our api calls can show or clear the outage note
+    return p.then(r => {
+      try { if (DOWN.has(r.status)) { if (!outage) { outage = true; offlineNote(); } } else back(); } catch (e) { /* never break a fetch */ }
+      return r;
+    }, e => {
+      try {
+        const sig = (init && init.signal) || (input && input.signal);
+        const aborted = !!e && (e.name === "AbortError" || (sig && sig.aborted));
+        if (!leaving && !aborted && e instanceof TypeError && !outage) { outage = true; offlineNote(); }
+      } catch (x) { /* never break a fetch */ }
+      throw e;
+    });
+  }
+
   window.fetch = function (input, init) {
-    let m = null;
+    let m = null, url = null;
     try {
-      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
+      url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
       if ((!init || !init.method || init.method === "GET") && (url.origin === location.origin || FILE)) m = url.pathname.match(PATH);
     } catch (e) { /* not a URL we care about */ }
-    if (!m) return nativeFetch(input, init);
+    if (!m) {
+      const req = nativeFetch(input, init), same = !FILE && !!url && url.origin === location.origin;
+      return same ? watch(req, API_PATH.test(url.pathname), init, input) : req;
+    }
     const code = m[1];
     const answer = p => new Response(JSON.stringify(p), { status: 200, headers: { "Content-Type": "application/json" } });
     if (local.has(code)) return Promise.resolve(answer(local.get(code)));
     if (FILE) return pick(code).then(answer);
-    return nativeFetch(input, init).then(
+    const req = nativeFetch(input, init);
+    return req.then(
       r => r.status >= 500 ? pick(code).then(answer) : r,
       e => e && e.name === "AbortError" ? Promise.reject(e) : pick(code).then(answer));   // a timeout is not "offline"
   };
