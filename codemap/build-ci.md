@@ -105,7 +105,8 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 
 ## Traps
 - auto.tsv edits vanish -> tests/handmaps/auto.tsv is regenerated on every `--affected` and gitignored -> edit hand.tsv.
-- A blast-scour.mjs fix does not apply to its own PR -> CI runs the base ref's copy -> expect the effect after merge.
+- A blast-scour.mjs fix does not apply to its own PR -> CI runs the base branch tip's copy (origin/$BASE_REF, fallback base.sha) -> after the merge every open PR has it on its next run.
+- retry.yml reruns machine failures only -> a gate verdict (blast-scour findings, codemap-gate red, live-ok label) is no machine failure (`ci-retry.mjs` machineFailures / isVerdict); a new gate's red line goes in VERDICT there.
 - blast-scour.mjs `makeLadder` must default `fetchFn` to `nodeFetch`: the ladder passes it into every rung, so a global-`fetch` default brings back undici's 300 s cut ("fetch failed after 300.7s", TQ-97B77D).
 - blast-scour CI sets `SCOUR_CHUNK_CHARS=8000` + job `timeout-minutes: 180` (tests.yml, Tony Dec 19 22:22): one max-effort DeepSeek call must end under OpenCode's ~600 s gateway, else HTTP 504 (TQ-518FAC). Effort stays max (Tony Dec 17).
 - blast-scour chunk cache key = sha1(prompt messages JSON + chunk/model/effort/chunkChars/head) -> any prompt/fileList/codemap/known/model/effort change misses; a failed later chunk keeps finished-chunk items and leaves `scoured_sha` empty/old (never head) so the next run re-scours the unread chunks.

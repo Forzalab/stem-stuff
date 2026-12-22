@@ -8,7 +8,7 @@
 // No network, no GitHub: every function is pure.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attemptOf, attemptColor, shouldRetry } from "../tools/operations/ci-retry.mjs";
+import { attemptOf, attemptColor, shouldRetry, machineFailures, isVerdict } from "../tools/operations/ci-retry.mjs";
 import { pickGreen } from "../tools/operations/ci-gate.mjs";
 
 // --- attemptOf: read the attempt number, never assume 1 -----------------------------
@@ -99,4 +99,25 @@ test("shouldRetry: a failure run with 0 failed jobs (workflow-file error) is not
   assert.equal(shouldRetry({ conclusion: "failure", run_attempt: 1 }, "", 1), true);
   assert.equal(shouldRetry({ conclusion: "startup_failure", run_attempt: 1 }, "", 0), false);
   assert.equal(shouldRetry({ conclusion: "cancelled", run_attempt: 1 }, "", 2), false);
+});
+
+// --- a gate that finished and said no is not a machine failure (#925: findings were rerun, 7 chunks read twice) ---
+const T = "2026-12-22T06:10:03.2694732Z ";
+const RED = { conclusion: "failure", run_attempt: 1 };
+const FOUND = { name: "blast-scour", log: `${T}blast-scour: BLOCKED, 6 problem(s). Mark each item\n${T}##[error]Process completed with exit code 1.\n` };
+const LABEL = { name: "live-ok", log: `${T}##[error]live-ok: PR is labelled visual and has no live-ok-tony label.\n` };
+const MAP = { name: "blast-scour", log: `${T}codemap-gate: RED: 4 code file(s)\n` };
+const ALL = { name: "all", log: `${T}blast-scour=failure\n` };
+const DOWN = { name: "blast-scour", log: `${FOUND.log}${T}##[error]scour unavailable (see the scour step)\n` };
+const DIED = { name: "webkit", log: `${T}npm ERR! network\n` };
+const again = (...jobs) => shouldRetry(RED, jobs.map(j => j.log).join("\n"), machineFailures(jobs).length);
+
+test("retry: review findings, a codemap red and a missing label are verdicts: no rerun", () => {
+  for (const jobs of [[FOUND, ALL], [LABEL, ALL], [MAP, ALL], [FOUND, LABEL, ALL]]) assert.equal(again(...jobs), false, jobs.map(j => j.name).join("+"));
+});
+test("retry: a machine failure still reruns, also next to a verdict", () => {
+  for (const jobs of [[DOWN, ALL], [DIED, ALL], [FOUND, DIED, ALL], [ALL], [{ name: "blast-scour", log: "" }, ALL]]) assert.equal(again(...jobs), true, jobs.map(j => j.name).join("+"));
+});
+test("retry: the echoed step source is not a verdict", () => {
+  assert.equal(isVerdict(`${T}\u001b[36;1mrun: echo "blast-scour: BLOCKED, 1 problem"\u001b[0m\n`), false);
 });
