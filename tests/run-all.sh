@@ -257,7 +257,7 @@ weight() {
     send-morph) echo 10 ;;   # BUG-SEND-MORPH-SNAP: the iMessage send morph flies the whole bubble (hidden while flying, lands +-1px), own serve.py + a stubbed chat; local ~8 s (estimate until CI timing)
     desk-notes-off) echo 14 ;;   # W97 desktop notes box kept: diet shows, sugar hides (static html.sugar), phone keeps it, own server, local run ~14 s (estimate until CI timing)
     units) echo 12 ;;   # W132 answer units: value green + unit in ink, copy = value only, 3 screens, own server (estimate until CI timing)
-    code-entry) echo 15 ;;   # A5 TQ-1AC52D: invalid bank code on a 393px phone, own server; one step (estimate until CI timing)
+    code-entry) echo 25 ;;   # A5 TQ-1AC52D + TQ-EBB899: code error on a 393px phone, list/Paste spacing on phone + iPad, own server; three steps (estimate until CI timing)
     twist) echo 22 ;;   # W133 Twist chip + one-time toast + popover, 3 screens + blocked storage, own server; local run ~20 s (estimate until CI timing)
     layers) echo 2 ;;   # W157 local run: layers.test.mjs ~0.1 s + layers.pw.mjs ~1.6 s (rounded up)
     shotqa) echo 30 ;;   # W340 §0 the shot gate: 5 vet cards + every stepper step at 1440x900 + 390x844, own server, local run ~28 s (estimate until CI timing)

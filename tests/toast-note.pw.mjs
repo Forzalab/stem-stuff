@@ -40,12 +40,13 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const PHONE = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 /* seen = the onboarding notes already met (a returning device); fresh = a new device (stem-ob "1": the onboarding notes are due) */
 const DIET = [{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }];   // the phone pad is diet's (Tony, Oct 14)
-async function open(w, h, { code = "BANK_TNX", seen = true, diet = false, extra = {} } = {}) {
+async function open(w, h, { code = "BANK_TNX", seen = true, diet = false, ui = false, extra = {} } = {}) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w < 600 || h < 600 ? PHONE : {}), ...extra });
   if (diet) await c.addCookies(DIET);
-  await c.addInitScript(seen => { try { localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
+  await c.addInitScript(({ seen, ui }) => { try { localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     if (seen) { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); }
-    else localStorage.setItem("stem-ob", "1"); } catch { /* */ } }, seen);
+    else localStorage.setItem("stem-ob", "1");
+    if (ui) localStorage.setItem("stem-ui", "v7"); } catch { /* */ } }, { seen, ui });
   const p = await c.newPage();
   const errors = []; p.on("pageerror", e => errors.push(String(e)));
   await p.goto(`${BASE}/#${code}`);
@@ -81,6 +82,29 @@ const stageUp = p => p.waitForFunction(() => { const t = document.querySelector(
   ? { text: t.querySelector(".stoast-t").textContent, r: t.getBoundingClientRect().toJSON(), vh: innerHeight, vw: innerWidth } : false; }, null, { timeout: 9000 }).then(h => h.jsonValue());
 
 try {
+  await step("TOAST-R2: ui-v7 #toast uses the shared v7 surface (16px radius, no border, --float, --shadow-3) and a 12px close", async () => {
+    const { c, p, errors } = await open(1440, 900, { seen: true, ui: true });
+    await go(p, "CALC1_TN1");
+    const ok = await p.evaluate(() => {
+      const a = document.querySelector("#q .opt") || document.querySelector("#q");
+      return window.stemToast.note({ text: "Points always go up and never let you down.", at: a, x: 80, loose: true, ms: 60000 });
+    });
+    assert.equal(ok, true, "TOAST-R2 note placed");
+    await p.waitForFunction(() => document.querySelector("#toast.on"), null, { timeout: 2000 });
+    const st = await p.evaluate(() => {
+      const t = document.querySelector("#toast"), cs = getComputedStyle(t), x = t.querySelector(".toast-x");
+      const probe = (prop, val) => { const d = document.createElement("div"); d.style[prop] = val; document.body.append(d); const got = getComputedStyle(d)[prop]; d.remove(); return got; };
+      return { border: cs.borderTopWidth, radius: cs.borderTopLeftRadius, bg: cs.backgroundColor, shadow: cs.boxShadow,
+        wantBg: probe("backgroundColor", "var(--float)"), wantShadow: probe("boxShadow", "var(--shadow-3)"), xr: x ? getComputedStyle(x).borderTopLeftRadius : null };
+    });
+    assert.equal(st.border, "0px", "TOAST-R2 v7 note border 0: " + JSON.stringify(st));
+    assert.equal(st.radius, "16px", "TOAST-R2 v7 note radius 16px: " + JSON.stringify(st));
+    assert.equal(st.bg, st.wantBg, "TOAST-R2 v7 note --float fill: " + JSON.stringify(st));
+    assert.equal(st.shadow, st.wantShadow, "TOAST-R2 v7 note --shadow-3: " + JSON.stringify(st));
+    assert.equal(st.xr, "12px", "TOAST-R2 close radius 12px: " + JSON.stringify(st));
+    assert.deepEqual(errors, []);
+    await c.close();
+  });
   /* img3 (Tony Oct 28, desktop prod 85a7da0): the start line sat 12px under the answer box, mid-column on the Key formulas card (1440, 1366)
      or never showed at all (1280x720: no room under the box). Desktop (the side layout) = bottom-left of the question column, on the
      viewport's foot; a phone keeps it under the question (the eye is there; its foot is the dock and the Scratchpad button). */

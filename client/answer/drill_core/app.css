@@ -194,9 +194,9 @@ html.dock-bottom:not(.start):not(.side) .top { position: sticky; top: 0; }   /* 
 .entry { position: relative; display: flex; align-items: center; gap: var(--s2); }
 /* code box (docs/design/STYLE.md "Code box"): the bar's language. As tall as the buttons beside it (--btn, tops and bottoms line up),
    the buttons' --sheet surface, 2px --edge, 8px; its text is the bar's label text (--t-sm bold, like the list button).
-   Paste / Go sit flush inside the border as icon buttons (--btn minus the border, 6px: "inside a control"). */
+   Paste / Go sit inside the border as icon buttons (--btn minus the border, 6px: "inside a control"), 8px clear of the field (TQ-EBB899). */
 .code-box {
-  flex: 1 1 auto; min-width: 0; height: var(--btn); display: flex; align-items: center;
+  flex: 1 1 auto; min-width: 0; height: var(--btn); display: flex; align-items: center; gap: var(--s2);
   background: var(--sheet); border: var(--bw) solid var(--edge); border-radius: 8px; padding-left: var(--s3);
   transition: background-color .18s ease-out, border-color .18s ease-out, box-shadow .18s ease-out;
 }
@@ -1201,10 +1201,11 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 }
 .pop.out { pointer-events: none; }                                                  /* a closing popover takes no taps */
 /* POPOVER-V7 (Tony Nov 19: "change this box to style match with the rest of site.. ideally floating too"; ui-v7 only). No rim: a solid --float
-   block one navy step above the card, the tile radius, floating on --lift-drop (via --shadow-soft: style.test's shadow allowlist). A doc popover is
+   block one navy step above the card, the shared v7 surface radius --r-surface (16, same as the toast), floating on --shadow-3 (TOAST-R3; DL §9
+   float = --shadow-3, 'popover, toast: two-part shadow'). A doc popover is
    Swiss type: the header keeps the Key formulas box's size and centring; symbol | meaning | unit share ONE grid with the unit column right-aligned;
    "Use it" / "Example" are small tracked uppercase captions on their own line; the example is set in the math face. Flag off = the block above. */
-html.ui-v7 .pop { border: 0; border-radius: calc(var(--r-tile)); background: var(--float); box-shadow: var(--shadow-soft); }
+html.ui-v7 .pop { border: 0; border-radius: 16px; background: var(--float); box-shadow: var(--shadow-3); }   /* 16px = --r-surface (STYLE.md §2.5: rules write the radius) */
 html.ui-v7 .pop[data-variant="doc"] .pop-h { --kf-l: 0px; --kf-r: 0px; font-size: calc(var(--t-md) * var(--kf-k, 1)); }
 html.ui-v7 .pop[data-variant="doc"] .pop-h.kf-sx { text-align: start; mask-image: linear-gradient(90deg, transparent, #000 var(--kf-l), #000 calc(100% - var(--kf-r)), transparent); }   /* KEYF-V7: the 70% floor is keyfFit's; past it the header scrolls under a 24px edge fade */
 html.ui-v7 .pop[data-variant="doc"] .fd-sym { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: var(--s3); row-gap: var(--s1); align-items: baseline; }
@@ -1856,6 +1857,9 @@ html.ui-v7 .cl-starter { font-size: var(--fs--1); }
 #toast .toast-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #toast .toast-x:hover { color: var(--ink); }
 #toast .toast-x:focus-visible { outline-offset: -3px; }   /* the global :focus-visible ring, drawn inside the 44px box */
+/* TOAST-R2 (ui-v7): the note uses the shared v7 toast surface: no border, --float, --shadow-3, radius --r-surface (16) and a 12 px close */
+html.ui-v7 #toast { border: 0; border-radius: 16px; background: var(--float); box-shadow: var(--shadow-3); }   /* 16px = --r-surface */
+html.ui-v7 #toast .toast-x { border-radius: 12px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes toast-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #toast.on { animation: toast-fade .2s linear backwards; } }

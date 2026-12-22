@@ -1,4 +1,5 @@
 // Code entry (A5). TQ-1AC52D (UIUX A-10): invalid bank code on a phone keeps the field/error fully on screen.
+// TQ-EBB899 (UIUX A-9): question list rows and code/Paste keep 8px breathing room on phone and iPad.
 // Own serve.py with a fixture bank: node tests/code-entry.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -58,6 +59,27 @@ try {
     assert.deepEqual(errs, []);
     await ctx.close();
   });
+  for (const [w, h, phone, tag] of [[393, 659, true, "phone 393x659"], [768, 1024, false, "iPad 768x1024"]]) {
+    await step(`TQ-EBB899: question list rows and code/Paste keep 8px breathing room on ${tag} (ui-v7)`, async () => {
+      const { ctx, p, errs } = await open(w, h, phone);
+      await p.click("#qlistBtn");
+      await p.waitForFunction(() => !document.querySelector("#qlist").hidden && document.querySelector("#code")?.getClientRects().length, null, { timeout: 4000 });
+      await p.waitForTimeout(400);
+      const m = await p.evaluate(() => {
+        const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };
+        const links = [...document.querySelectorAll("#qlist a")].map(a => { const b = a.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left }; });
+        links.sort((a, b) => a.top - b.top || a.left - b.left);
+        const gaps = links.slice(1).map((l, i) => +(l.top - links[i].bottom).toFixed(2));
+        const code = r("#code"), paste = r("#codePaste");
+        return { links: links.length, gaps, gapPaste: code && paste ? +(paste.left - code.right).toFixed(2) : null, code, paste };
+      });
+      assert.ok(m.links >= 3, "list rows rendered: " + JSON.stringify(m));
+      assert.ok(m.gaps.every(g => g >= 7.5), "list row gaps are 8px: " + JSON.stringify(m));
+      assert.ok(m.gapPaste !== null && m.gapPaste >= 7.5, "code field and Paste are 8px apart: " + JSON.stringify(m));
+      assert.deepEqual(errs, []);
+      await ctx.close();
+    });
+  }
 } finally {
   await browser.close();
   srv.kill();

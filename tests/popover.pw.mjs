@@ -76,6 +76,21 @@ try {
     assert.equal(await page.$eval(".pop:not(.is-static)", p => getComputedStyle(p).animationName), "none");
     await page.keyboard.press("Escape");
   });
+  await step("ui-v7: popover uses --r-surface 16, no border and --shadow-3 (TOAST-R3)", async () => {
+    await page.evaluate(() => document.documentElement.classList.add("ui-v7"));
+    await page.click("#tDoc");
+    await page.waitForSelector(".pop:not(.is-static)");
+    const st = await page.evaluate(() => {
+      const p = document.querySelector(".pop:not(.is-static)"), cs = getComputedStyle(p), probe = document.createElement("div");
+      probe.style.boxShadow = "var(--shadow-3)"; document.body.append(probe); const want = getComputedStyle(probe).boxShadow; probe.remove();
+      return { border: cs.borderTopWidth, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, want };
+    });
+    assert.equal(st.border, "0px", "v7 popover has no border: " + JSON.stringify(st));
+    assert.equal(st.radius, "16px", "v7 popover radius is --r-surface 16: " + JSON.stringify(st));
+    assert.equal(st.shadow, st.want, "v7 popover shadow is --shadow-3: " + JSON.stringify(st));
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => document.documentElement.classList.remove("ui-v7"));
+  });
   await step("no page errors", async () => assert.deepEqual(errs, []));
 } finally { await browser.close(); }
 console.log(failures ? `${failures} failed` : "all ok");

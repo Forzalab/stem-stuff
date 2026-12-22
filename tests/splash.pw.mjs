@@ -54,6 +54,8 @@ await step("visible on first paint, before app.css arrives", async () => {
   const sk = await page.evaluate(() => { const e = [...document.querySelectorAll("#splash .sk")].find(x => getComputedStyle(x).display !== "none"); return e && { n: e.children.length, b: e.dataset.b, role: e.getAttribute("role"), busy: e.getAttribute("aria-busy"), h: e.getBoundingClientRect().height }; });
   assert.ok(sk && sk.n > 8, "no skeleton blocks: " + JSON.stringify(sk));
   assert.equal(sk.b, "phone"); assert.equal(sk.role, "status"); assert.equal(sk.busy, "true"); assert.ok(sk.h >= 800, "skeleton not full height: " + sk.h);
+  const low = await page.evaluate(() => [...document.querySelectorAll("#splash .sk[data-b='phone'] .auto-skeleton__block")].filter(e => parseFloat(e.style.top) > 650).length);
+  assert.equal(low, 0, "phone splash skeleton must not include the toast notification blocks at the foot (TQ-07302F/TQ-94D36E): " + low);
   await page.waitForFunction(() => performance.getEntriesByName("first-paint").length > 0, null, { timeout: 5000 });
   await gone(page, 8000);
   const t = await page.evaluate(() => ({ paint: performance.getEntriesByName("first-paint")[0].startTime, css: performance.getEntriesByType("resource").find(r => /app\.css/.test(r.name)).responseEnd }));

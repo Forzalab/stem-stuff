@@ -59,7 +59,7 @@ for (const [key, w, h, rot] of BUCKETS) {
       bd.style.position = "relative"; if (!rot) bd.style.minHeight = "563px"; bd.appendChild(c);
     }
     /* noise: fixed overlays, probes, screen-reader text, the faint ghost numeral, figure labels, the live-region dots */
-    A("#qlDim,#toast,#ver,#privacy,#padFab,#sr,.mc-probe,.cl-dim,.pad-fab,.sash,.qghostbox,.sr-only,.fig svg,.cl-dot,.fig .lbl,.rot .world .duo.dupe,.rot .ctl", "skip");
+    A("#qlDim,#toast,.stoast,#ver,#privacy,#padFab,#sr,.mc-probe,.cl-dim,.pad-fab,.sash,.qghostbox,.sr-only,.fig svg,.cl-dot,.fig .lbl,.rot .world .duo.dupe,.rot .ctl", "skip");   // .stoast: the one toast component's row/note layer is transient and must never be measured into the splash (TQ-07302F/94D36E)
     A(".fig", "descend"); A(".rot .vid", "block");
     for (const e of document.body.children) { const r = e.getBoundingClientRect(); if (r.x < -500 || (e.tagName === "DIV" && r.width === 0)) e.setAttribute("data-auto-skeleton", "skip"); }
     /* cards are blocks first (one fill, no sweep); then each is re-measured with descend and its inner bars merged in */
