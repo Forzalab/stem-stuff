@@ -66,7 +66,7 @@ async function flow(vp) {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = [];
   page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_CHIST");
+  await page.goto(BASE + "/?vc=0#BANK_CHIST");   // the fold of an old wrong turn is the card-off flow; card on, it never folds (verdict-card.pw.mjs)
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await pick(page, "c");                                                  // wrong: 2.40 J
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
@@ -116,7 +116,7 @@ async function openAt(vp, code) {
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
-  await page.goto(BASE + "/#BANK_CHIST");
+  await page.goto(BASE + "/?vc=0#BANK_CHIST");   // the fold of an old wrong turn is the card-off flow; card on, it never folds (verdict-card.pw.mjs)
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await page.evaluate(c => { location.hash = "#" + c; }, code);
   await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !!document.querySelector("#q .opt"), code, { timeout: 8000 });

@@ -59,7 +59,7 @@ async function open(w, flag, hash = "") {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(`${BASE}/?ui=${flag}${hash}`);
+  await page.goto(`${BASE}/?ui=${flag}&vc=0${hash}`);   // vc=0: this spec measures the question strip's verdict, not the Cluck verdict card (on by default since #923), so the card stays off and settled() never waits on its animations
   await page.evaluate(() => document.fonts && document.fonts.ready);
   return page;
 }
@@ -180,6 +180,60 @@ try {
       assert.ok(g.lines.length === 1 && !g.lines[0].inDrawer && g.lines[0].shown, JSON.stringify(g.lines));
       assert.ok(g.dShown && g.nx.l - g.ff.r > 4, "the old tray and the gap before Next: " + JSON.stringify({ d: g.d, ff: g.ff, nx: g.nx }));
     } finally { await page.context().close(); }
+  });
+  await step("390 card on: an earlier wrong try does not fold (no typed/chose divider anywhere), its Cluck text and both verdict cards stay; same after a reload", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("vc-fold-init")) { sessionStorage.setItem("vc-fold-init", "1"); localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } } catch { /* blocked */ } });
+    await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    // what the panel shows: no try divider (no .cl-st with a button or with any height/text), the first reply message not hidden, both cards visible
+    const look = () => page.evaluate(() => {
+      const sts = [...document.querySelectorAll("#cluck #clTabEP .cl-st")].filter(e => !e.closest(".g-copy")).map(e => ({ btn: !!e.querySelector("button"), h: e.getBoundingClientRect().height, txt: (e.innerText || "").trim() }));
+      const box = document.querySelector("#cluck #clTabEP > .msg");
+      const cards = [...document.querySelectorAll("#cluck .vc-card")].filter(c => !c.closest(".g-copy")).map(c => {
+        const rects = c.getClientRects().length > 0, cs = getComputedStyle(c);
+        return { state: c.dataset.vcState, visible: rects && cs.visibility !== "hidden" && !c.closest("[hidden]") };
+      });
+      const hiddenMsgs = [...document.querySelectorAll("#cluck #clTabEP .msg, #cluck .cl-thread > *")].filter(e => !e.closest(".g-copy") && e.hidden).length;
+      return { sts, firstMsgHidden: !!box?.hidden, hiddenMsgs, cards, text: document.querySelector("#cluck .cl-bd:not(.ag-clone)")?.innerText || "" };
+    });
+    const check = (r, when) => {
+      assert.ok(r.sts.every(s => !s.btn && s.h < 1 && !s.txt), `${when}: no typed/chose divider or fold button in the panel: ` + JSON.stringify(r.sts));
+      assert.ok(!/\b(typed|chose)\b/i.test(r.text), `${when}: no typed/chose words anywhere in the panel: ` + JSON.stringify(r.text.slice(0, 300)));
+      assert.equal(r.firstMsgHidden, false, `${when}: the earlier wrong turn's Cluck text stays (no fold): ` + JSON.stringify(r));
+      assert.equal(r.hiddenMsgs, 0, `${when}: nothing in the thread is folded away: ` + JSON.stringify(r));
+      assert.ok(r.cards.filter(c => c.visible).length >= 2 && r.cards.some(c => c.visible && c.state === "wrong") && r.cards.some(c => c.visible && c.state === "right"),
+        `${when}: both verdict cards stay visible: ` + JSON.stringify(r.cards));
+    };
+    try {
+      await page.goto(`${BASE}/?ui=v7#PHYS_FP2`);   // no vc=0: this spec really tests the card
+      await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
+      const f = page.locator("#ff :is(input, textarea)").first();
+      await skipRetryWait(page); await f.fill("1.636"); await f.press("Enter");
+      await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
+      await page.waitForSelector("#cluckBtn", { state: "visible", timeout: 5000 });
+      await page.click("#cluckBtn");   // the sheet is built on first open; the pending card mounts here
+      await page.waitForSelector('#cluck .vc-card[data-vc-state="wrong"]', { state: "attached", timeout: 8000 });
+      await page.waitForFunction(() => window.stemCluckOpen() && /ball also spins/i.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
+      await skipRetryWait(page); await f.fill("1.38"); await f.press("Enter");
+      await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 8000 });
+      await page.waitForSelector('#cluck .vc-card[data-vc-state="right"]', { state: "attached", timeout: 8000 });
+      await page.click("#cluck .cl-x");   // phone close; reopening enters Compare, the later turn after the wrong one (where clHist used to fold it)
+      await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 });
+      await page.click("#cluckBtn");
+      await page.waitForFunction(() => {
+        const th = document.querySelector("#cluck .cl-thread");
+        return window.stemCluckOpen() && th && /ball also spins/i.test(th.textContent || "") && !document.querySelector("#cluck .wrun");
+      }, null, { timeout: 10000 });
+      check(await look(), "two turns");
+      await page.reload();   // restored thread: the saved tries paint again, cards re-added, still no divider
+      await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 10000 });
+      await page.waitForSelector("#cluckBtn", { state: "visible", timeout: 5000 });
+      if (!(await page.evaluate(() => window.stemCluckOpen()))) await page.click("#cluckBtn");
+      await page.waitForFunction(() => window.stemCluckOpen() && document.querySelectorAll('#cluck .vc-card[data-vc-state]').length >= 2 && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
+      check(await look(), "after a reload");
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
   });
 } finally {
   await browser.close(); srv.kill(); stub.close();
