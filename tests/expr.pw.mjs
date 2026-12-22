@@ -47,7 +47,7 @@ const fake = createServer((req, res) => {
   req.on("end", () => {
     fakeCalls++;
     const j = JSON.parse(b || "{}");
-    const ok = j.output_config?.format?.type === "json_schema" && j.model === "claude-sonnet-5-5";
+    const ok = j.output_config?.format?.type === "json_schema" && j.model === "claude-sonnet-5-6";
     res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
     res.end(JSON.stringify(ok ? { content: [{ type: "text", text: JSON.stringify(L3) }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 200 } } : { error: "bad request shape" }));
   });

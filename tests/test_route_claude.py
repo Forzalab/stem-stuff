@@ -31,6 +31,7 @@ class Route(unittest.TestCase):
     def setUp(self):
         self.urls, self.bodies, self.timeouts = [], [], []
         self.claude_fails = False
+        self.claude_stop = "end_turn"
         env = {"CLAUDE_API": "sk-ant-test", "OPENROUTER_API_KEY": "sk-or-test"}
         self.ps = [mock.patch.dict(os.environ, env), mock.patch.object(serve, "KV", (None, None)), mock.patch.object(serve.urllib.request, "urlopen", self.fake)]
         for k in ("CLUCK_ARM", "CLUCK_NOTE_PROVIDER"):
@@ -54,7 +55,7 @@ class Route(unittest.TestCase):
             if self.claude_fails:
                 raise urllib.error.HTTPError(req.full_url, 529, "overloaded", {}, io.BytesIO(b'{"type":"error","error":{"type":"overloaded_error"}}'))
             return Resp(json.dumps({"content": [{"type": "text", "text": json.dumps(NOTE)}], "usage": {"input_tokens": 100, "output_tokens": 40},
-                                    "stop_reason": "end_turn"}).encode())
+                                    "stop_reason": self.claude_stop}).encode())
         return Resp(json.dumps({"choices": [{"message": {"content": json.dumps(NOTE)}}]}).encode())
 
     def test_arm_defaults_to_claude(self):
@@ -95,6 +96,14 @@ class Route(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CLAUDE_API": ""}):
             serve.note(self.p, "a", None, "sk-or-test")
         self.assertTrue(all("openrouter" in u for u in self.urls), self.urls)
+
+    def test_claude_json_stop_reasons_fall_to_openrouter_not_parse(self):
+        for stop in ("schema_enforcement_failed", "max_tokens", "refusal"):
+            self.urls.clear(); self.bodies.clear(); self.claude_stop = stop
+            n = serve.note(self.p, "a", None, "sk-or-test")
+            self.assertIsNotNone(n, stop)
+            self.assertIn("anthropic.com", self.urls[0], stop)
+            self.assertTrue(any("openrouter" in u for u in self.urls), self.urls)
 
 
 if __name__ == "__main__":

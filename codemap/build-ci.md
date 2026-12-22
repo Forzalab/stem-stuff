@@ -38,7 +38,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 | `tools/repo_checks/` | Repo checks (move_inventory, codemap, mutants). | checks, refactor |
 | `tools/repo_checks/client_paths.py` | Static path checker: dangling import/src/href/url in client files. | dangling path, checks |
 | `tools/client_generators/` | Write app files (gen_views.py, duck_art.py = the mallard set (toast webp + duck_color.svg), rw_icons.py, split-app.mjs, gen_figure_docs.mjs, jargon.py). | generate, views |
-| `tools/benchmarks/` | Bench + replay scripts, jev-model.mjs. | bench, perf |
+| `tools/benchmarks/` | Bench + replay scripts, jev-model.mjs. `bench_claude.py` defaults sonnet-5-5, sonnet-5-6, opus-5-5, opus-5-6; adds `--runs N`, total seconds, max_tokens stops, leak column; `bench_figs.py` OPUS and `bench_views.py` CLAUDE_MODEL use 5.6 (Haiku 5.5 stays). | bench, perf |
 | `tools/audits/` | UI screenshots + measures (button_audit, dogfood, splash_shots, bento galleries + smokes). | audit, UI |
 | `tests/` | All tests; run with tests/run-all.sh (--quick for the fast tier). | test or fixture |
 | `tests/figure-relative.probe.mjs` | RELATIVE-SIZE CI gate (rows TQ-453EB3/TQ-4DC3F3): figure sources of the views renderer (views.js figure code, views.css) have 0 px / 0 bare pixel constants; Playwright local-build fixture sets root font 200% and asserts diagram label growth >= 1.9 at 1280 + 390. Existing Geometry/Graph/Doodle allow-listed in tests/fixtures/figure-relative.allowlist.json with TODO TQ-453EB3; a new failing figure is red. | figure sizing rule, the `figure-relative` CI job, or the allow-list |
