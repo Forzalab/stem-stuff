@@ -30,6 +30,7 @@
     "Torque? More like tort-ure. Heh.", "Spring locked and loaded.", "Centripetal? I hardly know her!",
     "Egg-cellent work, Cluck approves!"];
   var LEGEND = ["Gravity's never gonna lift you up— quack.", "Duck yeah! You nailed that question.", "Cluck sheds one proud tear."];
+  var LEGEND_KEYS = ["lift you up", "nailed", "proud tear."];   // each line's key words, bright and bold on the legendary card (Tony, Dec 21 2026)
   var MISS = "Close call, let's retry next turn!";   // Tony #36
   var key = null, s = null, ui = null, lastLine = -1, shownLvl = null, raf = 0, shownWon = null, started = {}, fam = null;
 
@@ -328,5 +329,5 @@
   function config(o) { for (var k in o || {}) cfg[k] = o[k]; return cfg; }
 
   g.Rewards = { use: use, gap: gap, on: on, state: state, answer: answer, skipSnack: skipSnack, origLevel: origLevel, origSeen: origSeen,
-    origSolved: origSolved, mastery: mastery, families: families, stage: stage, landmark: landmark, conquered: conquered, mountHUD: mountHUD, render: render, config: config, LINES: LINES, LEGEND: LEGEND, PRAISE: PRAISE, praise: praise };
+    origSolved: origSolved, mastery: mastery, families: families, stage: stage, landmark: landmark, conquered: conquered, mountHUD: mountHUD, render: render, config: config, LINES: LINES, LEGEND: LEGEND, LEGEND_KEYS: LEGEND_KEYS, PRAISE: PRAISE, praise: praise };
 })(typeof window !== 'undefined' ? window : globalThis);

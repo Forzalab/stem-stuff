@@ -84,6 +84,7 @@ html.ui-v7 .stoast-v7 .stoast-h { font-weight: 600; }
    the gold duck in the shared slot, on Cluck's warm sheet (#221c16 = --ai-tint, app.css). The colours are the verdict card's role tokens. */
 html.ui-v7 .stoast.stoast-v7.stoast-c-legend { background: #221c16; color: #f3ece3; }
 html.ui-v7 .stoast-c-legend .stoast-t { font: 400 .9375rem/1.25rem var(--font, system-ui, sans-serif); color: #a99c8e; }
+html.ui-v7 .stoast-c-legend .stoast-k { font-weight: 700; color: #f3ece3; }   /* the line's key words (rewards/engine.js LEGEND_KEYS) */
 html.ui-v7 .stoast-c-legend .stoast-s { margin-top: .25rem; font: 700 2.5rem/2.75rem "Schibsted Grotesk", system-ui, sans-serif; letter-spacing: -.01em; color: #f3ece3; }
 html.ui-v7 .stoast-c-legend .stoast-u { font: 400 1.25rem/1 var(--font, system-ui, sans-serif); letter-spacing: 0; color: #a99c8e; }
 html.ui-v7 .stoast-c-legend .stoast-x { color: #a99c8e; }

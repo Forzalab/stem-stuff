@@ -188,7 +188,8 @@
   /* the toast's life = this timer (hover/focus holds it: hold() / go()); no countdown bar is drawn (ICK PR-A) */
   function arm(ms) {
     clearTimeout(timer); left = ms; since = Date.now(); timer = setTimeout(expire, ms); }
-  /* the words into `t` with the number v: "Bold line\nsecond line" = a bold head, a break, the rest (BUG-COACHBOLD: count()'s put() used to rewrite it flat) */
+  /* the words into `t` with the number v: "Bold line\nsecond line" = a bold head, a break, the rest (BUG-COACHBOLD: count()'s put() used to rewrite it flat);
+     o.bold = key words of the line, wrapped in b.stoast-k (the legendary card) */
   function render(t, o, v) {
     t.textContent = '';
     var text = String(o.text), parts = text.split('{#}'), head;
@@ -196,6 +197,8 @@
     if (hd && hd.indexOf('{#}') < 0) { head = d.createElement('b'); head.className = 'stoast-h'; head.textContent = hd; t.append(head, d.createElement('br')); parts = text.slice(at + 1).split('{#}'); }
     parts.forEach(function (s, k) {
       if (k) { var b = d.createElement('span'); b.className = 'stoast-n'; b.textContent = v; t.appendChild(b); }
+      var i = o.bold ? s.indexOf(o.bold) : -1;
+      if (i >= 0) { var key = d.createElement('b'); key.className = 'stoast-k'; key.textContent = o.bold; t.append(s.slice(0, i), key); s = s.slice(i + o.bold.length); }
       t.appendChild(d.createTextNode(s));
     });
   }
