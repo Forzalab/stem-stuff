@@ -305,16 +305,23 @@ function diffPaths(head) {
 }
 const unitPaths = u => [...new Set([u && u.file, u && u.oldFile, u && u.newFile].filter(Boolean))];
 export function storeItemsForUnit(unit, pack, items) { const mine = new Set(unitPaths(unit)), any = new Set((pack || []).flatMap(unitPaths)); return (items || []).filter(it => it && (!it.cause_file || mine.has(it.cause_file) || !any.has(it.cause_file))); }
+const rawHashOf = (block) => {
+  const binary = /^(?:Binary files .* differ|GIT binary patch)$/m.test(block), idx = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: .*)?$/m.exec(block);
+  const blob = binary && idx ? (/^0+$/.test(idx[2]) ? idx[1] : idx[2]) : null;
+  return sha1(block.split("\n").flatMap(l => /^index /.test(l) ? (blob ? [`index ${blob}`] : []) : /^@@ -\S+ \+\S+ @@/.test(l) ? [l.replace(/^@@ -\S+ \+\S+ @@/, "@@")] : [l]).join("\n"));
+};
 // One unit = one hunk. A hunk over UNIT chars (a new file) is split at lines picked by their own text, so an edit near the top does not move the
 // later cuts; nothing is ever dropped. -> [{ file, oldFile, newFile, head, at, body }], body = the text without the @@ line.
-export function unitsOf(diff, max = 8000) {
+export function unitsOf(diff, max = 8000, show = (b) => b) {
+  if (typeof max === "function") { show = max; max = 8000; }
   const out = [];
-  for (const f of diff.split(/^(?=diff --git )/m).filter(Boolean)) {
-    const [head, ...hunks] = f.split(/^(?=@@ )/m), { oldPath, newPath } = diffPaths(head), file = !isCodeFile(newPath) && isCodeFile(oldPath) ? oldPath : newPath;
-    const parts = hunks.length ? hunks : [""];
+  for (const raw of diff.split(/^(?=diff --git )/m).filter(Boolean)) {
+    const f = (show || ((b) => b))(raw) ?? raw;
+    const [head, ...hunks] = f.split(/^(?=@@ )/m), { oldPath, newPath } = diffPaths(raw.split(/^(?=@@ )/m)[0]), file = !isCodeFile(newPath) && isCodeFile(oldPath) ? oldPath : newPath;
+    const rawHash = hunks.length ? "" : rawHashOf(raw), parts = hunks.length ? hunks : [""];
     for (const h of parts) {
       const nl = h.indexOf("\n") + 1, at = h.slice(0, nl); let cur = "";
-      const push = () => { out.push({ file, oldFile: oldPath, newFile: newPath, head, at, body: cur }); cur = ""; };
+      const push = () => { out.push({ file, oldFile: oldPath, newFile: newPath, head, at, body: cur, ...(rawHash ? { rawHash } : {}) }); cur = ""; };
       for (let l of h.slice(nl).split(/(?<=\n)/)) {
         while (l.length > max) { if (cur) push(); cur = l.slice(0, max); push(); l = l[0] + l.slice(max); }
         if (cur && cur.length + l.length > max) push();
@@ -383,9 +390,10 @@ export function summarizeBankDiff(block) {
   return `diff --git a/${name} b/${name}\n[bank summary: raw hunks omitted, +${plus}/-${minus} lines]\nadded (${added.length}): ${listed(added)}\nremoved (${removed.length}): ${listed(removed)}\nchanged (${changed.length}): ${listed(changed)}\nfield names touched: ${[...fields].join(", ")}\n`;
 }
 export const summarizeBanks = (diff) => diff.split(/^(?=diff --git )/m).map(b => (BANK_FILE.test(b) ? summarizeBankDiff(b) : b)).join("");
+const shownBlock = (b) => (BANK_FILE.test(b) ? summarizeBankDiff(b) : b);
 
 // File -> fingerprint of its diff in this PR, without line numbers.
-const causeHashes = (diff) => { const m = new Map(); for (const u of unitsOf(diff)) m.set(u.file, (m.get(u.file) || "") + u.body); return (f) => (m.has(f) ? hash8(m.get(f)) : ""); };
+const causeHashes = (diff) => { const m = new Map(); for (const u of unitsOf(diff)) { const fp = u.body || u.rawHash || ""; for (const f of unitPaths(u)) m.set(f, (m.get(f) || "") + fp); } return (f) => (m.has(f) ? hash8(m.get(f)) : ""); };
 
 /* == §codemap == CODEMAP pages for the first turn, need extraction (pure) == */
 
@@ -750,7 +758,7 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
 // removed + model, effort and prompt. Not in the key: head sha, file list, codemap, known items. So a rebase, a marks commit, a docs commit or
 // another unit's timeout never pays for it again. { items } = read; { fails: n } = n calls with it were paid for and gave nothing.
 const MAX_FAILS = 2;
-export const unitKey = ({ unit, users = [], model = "", effort = "" }) => { const rf = /^rename from (.*)$/m.exec(unit.head), rt = /^rename to (.*)$/m.exec(unit.head), mem = /^(deleted file|new file) .*$/m.exec(unit.head)?.[0] || (rf ? `rename ${unit.oldFile || rf[1]} -> ${unit.newFile || (rt ? rt[1] : unit.file || "")}` : ""); return sha1(JSON.stringify([2, sha1(SYSTEM), model, effort, unit.file, mem, unit.body, users])); };
+export const unitKey = ({ unit, users = [], model = "", effort = "" }) => { const h = unit.head || "", rf = /^rename from (.*)$/m.exec(h), rt = /^rename to (.*)$/m.exec(h), mem = /^(deleted file|new file) .*$/m.exec(h)?.[0] || (rf ? `rename ${unit.oldFile || rf[1]} -> ${unit.newFile || (rt ? rt[1] : unit.file || "")}` : ""), key = [2, sha1(SYSTEM), model, effort, unit.file, mem, unit.body, users]; if (!unit.body && unit.rawHash && (BANK_FILE.test(h) || /^(?:Binary files .* differ|GIT binary patch)$/m.test(h) || /^(?:old|new) mode /m.test(h))) key.push(unit.rawHash); return sha1(JSON.stringify(key)); };
 const validStoreItems = (items) => Array.isArray(items) && items.every(x => x && typeof x === "object" && !Array.isArray(x) && typeof x.file === "string" && typeof x.anchor === "string" && !!x.anchor.trim() && KINDS.includes(x.kind) && typeof x.cause === "string" && Array.isArray(x.hits) && x.hits.length > 0 && x.hits.every(h => h && typeof h === "object" && Number.isInteger(h.line) && typeof h.snippet === "string" && typeof h.why === "string"));
 
 function unitStore(dir, log) {
@@ -815,7 +823,7 @@ export async function scour(ctx) {
   const existing = [...ex.items, ...verifyItems(parseJsonl(ctx.openText).items.filter(i => i.source === "llm" && i.status === "open" && !onFile.has(i.id)), ctx.readFile).kept];
   const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
   let raw = [], unavailable = "", stopped = false, failedChunk = 0, finishedChunks = 0, packs = [];
-  const units = unitsOf(summarizeBanks(ctx.diff), max), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
+  const units = unitsOf(ctx.diff, max, shownBlock), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
   for (const u of units) u.gone = goneWords(u, ctx.readFile(u.newFile || u.file));
   const lines = ctx.grep ? ctx.grep([...new Set(units.flatMap(u => u.gone))]) : [], byWord = new Map();
   for (const l of lines) for (const w of new Set([...(l.text.match(WORD) || []), ...(l.text.match(/[\w.-]+/g) || [])])) { if (!byWord.has(w)) byWord.set(w, []); byWord.get(w).push(l); }

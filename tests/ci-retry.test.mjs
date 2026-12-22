@@ -8,6 +8,7 @@
 // No network, no GitHub: every function is pure.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { attemptOf, attemptColor, shouldRetry, machineFailures, isVerdict } from "../tools/operations/ci-retry.mjs";
 import { pickGreen } from "../tools/operations/ci-gate.mjs";
 
@@ -108,8 +109,8 @@ const FOUND = { name: "blast-scour", log: `${T}blast-scour: BLOCKED, 6 problem(s
 const LABEL = { name: "live-ok", log: `${T}##[error]live-ok: PR is labelled visual and has no live-ok-tony label.\n` };
 const MAP = { name: "blast-scour", log: `${T}codemap-gate: RED: 4 code file(s)\n` };
 const ALL = { name: "all", log: `${T}blast-scour=failure\n` };
-const STOP = { name: "blast-scour", log: `${T}##[error]blast-scour STOPPED (see the scour step). A rerun spends the same plan\n` };
-const DOWN = { name: "blast-scour", log: `${FOUND.log}${T}##[error]scour unavailable (see the scour step)\n` };
+const STOP = { name: "blast-scour", log: `${T}##[error]blast-scour STOPPED (see the scour step). A rerun or a box-seat scour spends the same plan, so do neither\n` };
+const DOWN = { name: "blast-scour", log: `${FOUND.log}${T}##[error]scour unavailable (see the scour step; fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)\n` };
 const DIED = { name: "webkit", log: `${T}npm ERR! network\n` };
 const again = (...jobs) => shouldRetry(RED, jobs.map(j => j.log).join("\n"), machineFailures(jobs).length);
 
@@ -132,4 +133,8 @@ test("retry: raw blast-scour: scour unavailable is unfinished; ::error::blast-sc
   const rawDown = `${T}blast-scour: scour unavailable: fallback = manual\n`, rawStop = `${T}blast-scour: STOPPED, diff needs 31 pieces\n`, low = `${T}::error::blast-scour: STOPPED, x\n`, downJob = { name: "blast-scour", log: rawDown }, stopJob = { name: "blast-scour", log: rawStop + rawDown }, lowJob = { name: "blast-scour", log: low };
   assert.deepEqual([isVerdict(rawDown), isVerdict(rawStop + rawDown), isVerdict(rawStop), isVerdict(low), isVerdict(low + rawDown)], [false, false, true, true, false]);
   assert.deepEqual([machineFailures([downJob, ALL]).length, again(stopJob, ALL), again(lowJob, ALL)], [1, true, false]);
+});
+test("AC6 ci-all-verdict blast-scour failure gives the STOPPED no-rerun/no-box-seat advice", () => {
+  const sh = fs.readFileSync(new URL("../tools/operations/ci-all-verdict.sh", import.meta.url), "utf8");
+  assert.match(sh, /STOPPED: A rerun or a box-seat scour spends the same plan, so do neither/);
 });

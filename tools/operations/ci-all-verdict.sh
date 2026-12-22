@@ -59,7 +59,7 @@ esac
 case "${BLAST_SCOUR-success}" in
   success) ;;
   skipped) [ "${EVENT:-}" != pull_request ] || fail "blast-scour skipped on a pull_request: it starts only when every other job is green" ;;
-  *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)" ;;
+  *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag; STOPPED: A rerun or a box-seat scour spends the same plan, so do neither)" ;;
 esac
 
 # FIGURE-RELATIVE gate (tests/figure-relative.probe.mjs): success on every pipe/event; no skipped path.

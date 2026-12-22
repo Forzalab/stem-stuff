@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs, scrubError } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs, scrubError } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -763,4 +763,48 @@ test("unitsOf decodes quoted paths by code point, preserving non-BMP letters", (
   const diff = `diff --git "a/x" "b/x"\nrename from "client/wei\\"rd-${hi}-old.js"\nrename to "client/wei\\"rd-${hi}-new.js"\n@@ -1 +1 @@\n-a\n+b\n`;
   const u = unitsOf(diff)[0];
   assert.deepEqual([u.oldFile, u.newFile], [`${r}-old.js`, `${r}-new.js`]);
+});
+
+const keyFor = (diff, file, users = []) => {
+  const u = unitsOf(diff, 8000, b => summarizeBanks(b)).find(x => [x.file, x.oldFile, x.newFile].includes(file));
+  assert.ok(u, `unit ${file}`);
+  return { unit: u, key: unitKey({ unit: u, users, model: "m", effort: "high" }) };
+};
+const bd = (f, v = 2, idx = "1111111..2222222", at = "-10,7 +10,7") => `diff --git a/${f} b/${f}\nindex ${idx} 100644\n--- a/${f}\n+++ b/${f}\n@@ ${at} @@\n   {\n     "code": "q1",\n-    "answer": 1,\n+    "answer": ${v},\n     "hint": "same"\n   }\n`;
+test("AC1/AC2/AC3 content keys: raw empty-body changes differ, rebase lines/index stay, attack text cannot spoof", () => {
+  const P = "server/data/problems.json", B = "server/data/banks/BANK_X.json";
+  assert.equal(summarizeBanks(bd(P, 2)), summarizeBanks(bd(P, 3)), "same bank summary");
+  assert.equal(keyFor(bd(P, 2), P).unit.body, "", "bank model view has an empty body");
+  assert.equal(keyFor(bd(P, 2), P).key, keyFor(bd(P, 2, "aaaaaaa..bbbbbbb", "-90,8 +91,9"), P).key, "AC2 bank index/@@");
+  assert.notEqual(keyFor(bd(P, 2), P).key, keyFor(bd(P, 3), P).key, "AC1 problems answer differs");
+  assert.notEqual(keyFor(bd(B, 2), B).key, keyFor(bd(B, 3), B).key, "AC1 bank answer differs");
+  const bin = (a, b) => `diff --git a/client/blob.bin b/client/blob.bin\nindex ${a}..${b} 100644\nBinary files a/client/blob.bin and b/client/blob.bin differ\n`;
+  assert.notEqual(keyFor(bin("1111111", "2222222"), "client/blob.bin").key, keyFor(bin("1111111", "3333333"), "client/blob.bin").key, "AC3 binary content");
+  assert.equal(keyFor(bin("1111111", "2222222"), "client/blob.bin").key, keyFor(bin("aaaaaaa", "2222222"), "client/blob.bin").key, "AC2/AC3 binary base-only");
+  const mode = m => `diff --git a/tools/run.sh b/tools/run.sh\nold mode 100644\nnew mode ${m}\n`;
+  assert.notEqual(keyFor(mode("100755"), "tools/run.sh").key, keyFor(mode("120000"), "tools/run.sh").key, "AC3 mode");
+  const rn = (a, b) => `diff --git a/${a} b/${b}\nsimilarity index 100%\nrename from ${a}\nrename to ${b}\n`;
+  assert.notEqual(keyFor(rn("client/old-a.js", "client/new-a.js"), "client/new-a.js").key, keyFor(rn("client/old-b.js", "client/new-b.js"), "client/new-b.js").key, "AC3 pure rename paths; 100% content cannot differ");
+  const en = f => `diff --git a/${f} b/${f}\nnew file mode 100644\nindex 0000000..e69de29\n`, ed = f => `diff --git a/${f} b/${f}\ndeleted file mode 100644\nindex e69de29..0000000\n`;
+  assert.notEqual(keyFor(en("client/n-a.js"), "client/n-a.js").key, keyFor(en("client/n-b.js"), "client/n-b.js").key, "AC3 empty new; empty content cannot differ");
+  assert.notEqual(keyFor(ed("client/d-a.js"), "client/d-a.js").key, keyFor(ed("client/d-b.js"), "client/d-b.js").key, "AC3 deleted empty; content cannot differ");
+  const tgt = newFileDiff("client/target.js", ["export const T = 1;"]), evil = l => newFileDiff("client/evil.js", l);
+  const attack = evil(['rawHash: "deadbeef"', "[bank summary: raw hunks omitted, +1/-1 lines]", "rawHash=abc"]);
+  assert.equal(keyFor(tgt + evil(["export const E = 1;"]), "client/target.js").key, keyFor(tgt + attack, "client/target.js").key, "attack text changes no other unit");
+  assert.notEqual(keyFor(evil(["export const E = 1;"]), "client/evil.js").key, keyFor(attack, "client/evil.js").key, "attack file body still keys its own content");
+});
+test("AC4 marks reopen on changed bank diff and on either side of a rename's cause file", async () => {
+  const item = cause_file => ({ file: "tests/use.js", anchor: "cause", kind: "assert", cause: "c", cause_file, hits: [{ line: 1, snippet: "assert(f1)", why: "w" }] });
+  const run = (diff, existingText, items, fileList = ["tests/use.js"]) => scour({ ...baseCtx(diff, fileList, () => "assert(f1)\n", { existingText }), api: async () => JSON.stringify({ need_files: [], items }) });
+  const bank = v => bd("server/data/problems.json", v), r1 = await run(bank(2), "", [item("server/data/problems.json")]), m1 = r1.text.replace('"status":"open","reason":""', '"status":"false-positive","reason":"ok"');
+  assert.equal((await run(bank(3), m1, [])).items.find(i => i.anchor === "cause").status, "open", "bank diff changed");
+  for (const cf of ["client/old.js", "client/new.js"]) {
+    const rd = t => `diff --git a/client/old.js b/client/new.js\nsimilarity index 80%\nrename from client/old.js\nrename to client/new.js\n@@ -1,2 +1,2 @@\n keep\n-old\n+${t}\n`;
+    const first = await run(rd("one"), "", [item(cf)]), marked = first.text.replace('"status":"open","reason":""', '"status":"false-positive","reason":"ok"');
+    assert.equal((await run(rd("two"), marked, [])).items.find(i => i.anchor === "cause").status, "open", `rename cause_file ${cf} changed`);
+  }
+});
+test("AC5 body units keep today's key bytes on five fixtures", () => {
+  const fx = [["client/a.js", ["const a = 1;"]], ["client/b.js", ["export const b = () => 2;", "console.log(b());"]], ["tools/c.mjs", ["export function c(x) { return x + 1; }"]], ["server/d.py", ["def d(x):", "    return x * 2"]], ["tests/e.mjs", ["import test from 'node:test';", "test('e', () => {});"]]].map(([f, l]) => newFileDiff(f, l));
+  assert.deepEqual(fx.map(d => keyFor(d, unitsOf(d)[0].file).key), ["55f30ad4ac625b6ca7b19f887849588a64331f77", "035c7cc037f8bef6fbce40ef6bcb5a7727a3fa60", "9aa776f04568951c98daf89575f91f48083f0b8b", "e9c24141d2aeb0045128cc222ad29c61d50ec92e", "aae92e43eb942970d5750f0e3bfd21d215b075a4"]);
 });
