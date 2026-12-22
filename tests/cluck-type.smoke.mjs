@@ -57,7 +57,6 @@ async function openChat({ hz = 0, reducedMotion = "no-preference" } = {}) {
       window.cancelAnimationFrame = i => { const t = timers.get(i); if (t) { clearTimeout(t); timers.delete(i); } };
     }
   }, { code: CODE, hz });
-  await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   await page.goto(`${BASE}/?ui=v7#BANK_TYPE`);
   await page.waitForFunction(() => !document.getElementById("splash") && document.documentElement.classList.contains("ui-v7") && !!(window.stemBank && window.stemBank.code), null, { timeout: 15000 });
