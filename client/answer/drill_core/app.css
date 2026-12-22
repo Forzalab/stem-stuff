@@ -1013,7 +1013,8 @@ html.ui-v7 .rot:not(.docked):not(.stashed) .duo { grid-template-columns: repeat(
 html.ui-v7 .rot:not(.docked):not(.stashed) .ctl { position: static; grid-column: 1 / -1; grid-row: 1; justify-self: end; opacity: 1; pointer-events: auto; transition: none; gap: var(--s2); }
 html.ui-v7 .rot .ctl button { width: 44px; height: 44px; border-radius: 12px; background: var(--float); box-shadow: var(--shadow-3); }
 html.ui-v7 .rot:not(.docked) .vid { width: 84px; height: 148px; aspect-ratio: auto; border-radius: 16px; background: var(--sheet); }
-html.ui-v7 .rot:not(.docked) .vid:not(.short) iframe { left: -164.92%; width: 429.83%; }   /* a landscape video is centre-cropped to the 9:16 frame (a Short fills), as docked always was */
+html.ui-v7 .rot:not(.docked) .vid:not(.short) iframe { left: -164.92%; width: 429.83%; }   /* a landscape video is centre-cropped to the 9:16 frame (a Short has its own crop below), as docked always was */
+html.ui-v7 .rot:not(.docked) .vid.short iframe { left: -62.5%; top: -62.5%; width: 225%; height: 225%; }   /* Short action rail hugs the player's right: fixed 48px + 4px spare over the 84px corner tile = 52.5px */
 /* phone stash: a 44x96 tab jutting from the screen edge; its background is a clipped slice of the playing first video (the live iframe, shown through the tab, never moved:
    a poster would be a still from ytimg, the iframe moving would reload it). The button above it carries the scrim + glyph and takes the tap. */
 html.ui-v7 .rot.stashed:not(.docked) .duo { position: absolute; left: 0; top: 0; width: 44px; height: 96px; opacity: 1; display: block; overflow: hidden; border-radius: 0 12px 12px 0; pointer-events: none; }
@@ -1047,9 +1048,9 @@ html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, mi
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
 html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
-/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 170% of the tile's height, centred — top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
+/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video at 170% of the tile's height, centred; a Short gets its own crop (212% docked, 225% floating) because YouTube keeps its action rail 48px from the player's right edge, so smaller tiles need more crop to keep it 4px outside. Top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
 html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -218.64%; top: -35%; width: 537.28%; height: 170%; }
-html.ui-v7 .rot.docked .vid.short iframe { left: -35%; top: -35%; width: 170%; height: 170%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: -56%; top: -56%; width: 212%; height: 212%; }
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 html.ui-v7 .rot.docked .rot-hd { margin-bottom: var(--s3); }
 html.ui-v7 .rot.docked.stashed .rot-hd { margin-bottom: 0; }

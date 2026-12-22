@@ -51,7 +51,7 @@ addEventListener("message", e => {
 const YT = "https://www.youtube-nocookie.com";
 const v = (id, short = 0) => [id, `Video ${id}`, short];
 const catOf = (cats, id) => cats.findIndex(([, vs]) => vs.some(x => x[0] === id));
-const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1")]]);
+const cats = "abcdefgh".split("").map((x, i) => [x.toUpperCase(), [v(x.repeat(10) + "1", i % 2)]]);
 
 /* one desktop page on the sugar question; cats = the fixture CATS, deadCats = category indexes whose FIRST requested video is served as
    a 404 stub that reports onError. -> { c, page, playing, seen } */
@@ -101,6 +101,24 @@ const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
     spin: !!v.querySelector('[class*="spin" i], [class*="loader" i], [class*="throbber" i], [role="progressbar"]') };
 }));
 const rects = page => page.$$eval("#rot.docked .duo .vid", es => es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }));
+const visiblePlaying = page => page.evaluate(() => {
+  const hits = [];
+  for (const v of document.querySelectorAll("#rot .vid")) {
+    const tr = v.getBoundingClientRect(), w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const n = w.currentNode, text = (n.nodeValue || "").trim(), el = n.parentElement;
+      if (!el || !/^playing$/i.test(text)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) continue;
+      if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      const r = rg.getBoundingClientRect();
+      if (!r.width || !r.height || r.right <= tr.left || r.left >= tr.right || r.bottom <= tr.top || r.top >= tr.bottom) continue;
+      hits.push({ tile: v.className, tag: el.tagName, cls: String(el.className), text });
+    }
+  }
+  return hits;
+});
 const play = page => page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-play" }), "https://www.youtube-nocookie.com"); } catch { /* 404 frame */ } }));
 const until = async (get, what, tries = 80) => { for (let i = 0; i < tries; i++) { if (get()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("never came: " + what); };
 const luminance = c => { const m = (c || "").match(/\d+(?:\.\d+)?/g); return m && m.length >= 3 ? (0.2126 * +m[0] + 0.7152 * +m[1] + 0.0722 * +m[2]) / 255 : null; };
@@ -125,6 +143,16 @@ try {
     const vs = await rects(page);
     const hit = (x, y) => vs.filter(v => x >= v.x - 4.5 && x <= v.r + 4.5 && y >= v.y - 4.5 && y <= v.b + 4.5).length;
     for (let y = duo.y + 2; y < duo.b; y += 4) for (let x = duo.x + 2; x < duo.r; x += 4) assert.ok(hit(x, y) >= 1, `a hole in the bento at ${Math.round(x)},${Math.round(y)}`);
+    const shorts = await page.$$eval("#rot.docked .duo .vid.short", vs => vs.map(v => {
+      const tr = v.getBoundingClientRect(), fr = v.querySelector("iframe").getBoundingClientRect();
+      return { tw: tr.width, left: tr.left - fr.left, right: fr.right - tr.right };
+    }));
+    assert.ok(shorts.length >= 1, "the fixture has Short tiles");
+    for (const [i, s] of shorts.entries()) {
+      const want = 0.56 * s.tw;   // measured: docked Short player is 212% of its tile, centred -> 56% past each side
+      assert.ok(s.left >= want - 0.5, `Short ${i} iframe passes the tile's left edge by ${s.left.toFixed(2)}px; need at least ${want.toFixed(2)}px`);
+      assert.ok(s.right >= want - 0.5, `Short ${i} iframe passes the tile's right edge by ${s.right.toFixed(2)}px; need at least ${want.toFixed(2)}px`);
+    }
     await c.close();
   });
 
@@ -138,6 +166,7 @@ try {
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "still exactly the 8 players: the wrap adds no copies (option 1)");
     assert.equal(await page.$$eval("#rot .vid .now", es => es.length), 0, "background videos carry no Playing chip (TQ-A44A24)");
+    assert.deepEqual(await visiblePlaying(page), [], "no visible Playing text is seen in any tile, whatever its class name");
     const st = await tiles(page);
     for (const [i, t] of st.entries()) {
       assert.equal(t.state, "video", `tile ${i} is video`);
