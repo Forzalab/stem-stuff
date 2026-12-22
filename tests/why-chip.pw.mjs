@@ -105,7 +105,7 @@ await step("multi (the Oct 28 path): finished, 'See Cluck\'s steps' asks /explai
   await page.click("#cluck .wtext").catch(() => {});                    // a tap skips the typing
   assert.equal(await page.locator("#cluck .cl-why").count(), 0, "the reply explains a miss, so no 'why does this work' chip");
   await page.fill("#cluck textarea", "Why does this work?"); await page.click("#cluck .send");   // the follow-up goes through the ask field
-  await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread")].filter(t => /splits the work/.test(t.textContent)).length === 1, null, { timeout: 6000 });   // after 3 tries the chat has its own thread under card 3 (#923); shown once
+  await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(t => /splits the work/.test(t.textContent)).length === 1, null, { timeout: 6000 });   // after 3 tries the chat has its own thread under card 3 (#923); shown once
   const c = page.sent.chat.at(-1);
   assert.deepEqual([c.answer, c.part, c.history.at(-1).content], ["5", 0, "Why does this work?"], "the chat turn carries the part");
   assert.deepEqual([c.answer, c.part], [page.sent.explain.at(-1).answer, page.sent.explain.at(-1).part], "/explain and /chat name the same part");
