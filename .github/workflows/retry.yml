@@ -3,6 +3,7 @@
 # (tools/operations/ci-retry.mjs attemptColor, imported by tools/operations/ci-gate.mjs pickGreen). Never retry a run twice.
 # W4: test failures are retried inside the job (tests/run-all.sh run(), FLAKY <spec>); this reruns INFRA failures only (runner died,
 # npm ci / browser install failed): a failed job whose log holds a `FAIL <spec>` line is NOT rerun.
+# A gate that finished and said no (blast-scour findings, codemap-gate, live-ok label) is NOT rerun either (#925): machineFailures.
 # The decision is the pure, tested shouldRetry; this workflow only wires the GitHub events to it.
 name: retry
 on:
@@ -33,17 +34,19 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          : >failed.log; FAILED_JOBS=0   # the logs of the failed jobs: a `FAIL <spec>` line in them = a test failure (retried in-job already)
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .id'); do
-            FAILED_JOBS=$((FAILED_JOBS + 1))
-            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" >>failed.log || true
-          done
-          FAILED_JOBS="$FAILED_JOBS" CONCLUSION="$CONCLUSION" RUN_ATTEMPT="$RUN_ATTEMPT" node --input-type=module -e '
-            import { shouldRetry, attemptColor } from "./tools/operations/ci-retry.mjs";
+          mkdir -p logs; : >jobs.tsv   # one log per failed job: a `FAIL <spec>` line = a test failure (retried in-job already), a gate verdict (findings, label, codemap) = no rerun
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | [.id, .name] | @tsv' >jobs.tsv
+          while IFS=$'\t' read -r id _; do
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" >"logs/$id" || true
+          done <jobs.tsv
+          CONCLUSION="$CONCLUSION" RUN_ATTEMPT="$RUN_ATTEMPT" node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { shouldRetry, attemptColor, machineFailures } from "./tools/operations/ci-retry.mjs";
             const run = { conclusion: process.env.CONCLUSION, run_attempt: Number(process.env.RUN_ATTEMPT) };
-            const log = (await import("node:fs")).readFileSync("failed.log", "utf8");
-            console.error(`retry: attempt ${process.env.RUN_ATTEMPT} ${process.env.CONCLUSION} -> ${attemptColor(run)}; failedJobs=${process.env.FAILED_JOBS}; shouldRetry=${shouldRetry(run, log, Number(process.env.FAILED_JOBS))}`);
-            process.stdout.write(shouldRetry(run, log, Number(process.env.FAILED_JOBS)) ? "true" : "false");
+            const jobs = readFileSync("jobs.tsv", "utf8").split("\n").filter(Boolean).map(l => { const [id, name] = l.split("\t"); return { name, log: readFileSync(`logs/${id}`, "utf8") }; });
+            const broken = machineFailures(jobs), yes = shouldRetry(run, jobs.map(j => j.log).join("\n"), broken.length);
+            console.error(`retry: attempt ${process.env.RUN_ATTEMPT} ${process.env.CONCLUSION} -> ${attemptColor(run)}; failed=${jobs.map(j => j.name)}; machine=${broken.map(j => j.name)}; shouldRetry=${yes}`);
+            process.stdout.write(yes ? "true" : "false");
           ' > retry.txt
           echo "retry=$(cat retry.txt)" >> "$GITHUB_OUTPUT"
       - if: steps.d.outputs.retry == 'true'

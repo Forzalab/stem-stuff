@@ -30,6 +30,7 @@
     "Torque? More like tort-ure. Heh.", "Spring locked and loaded.", "Centripetal? I hardly know her!",
     "Egg-cellent work, Cluck approves!"];
   var LEGEND = ["Gravity's never gonna lift you up— quack.", "Duck yeah! You nailed that question.", "Cluck sheds one proud tear."];
+  var LEGEND_KEYS = ["lift you up", "nailed", "proud tear."];   // each line's key words, bright and bold on the legendary card (Tony, Dec 21 2026)
   var MISS = "Close call, let's retry next turn!";   // Tony #36
   var key = null, s = null, ui = null, lastLine = -1, shownLvl = null, raf = 0, shownWon = null, started = {}, fam = null;
 
@@ -104,7 +105,7 @@
       shownWon = won;
       if (!won && !started[key] && T) {                                       // the start line: now-ish or never
         started[key] = 1;
-        var s0 = { text: stage(0, goal), from: 0, to: 0, at: at, clear: cfg.toastClear, until: Date.now() + 15000 };
+        var s0 = { text: stage(0, goal), from: 0, to: 0, at: at, clear: cfg.toastClear, quiet: true, until: Date.now() + 15000 };
         if (v7()) { var r0 = stageRow(0, goal); s0.text = r0[0]; s0.sub = r0[1]; s0.row = true; s0.duck = 'start'; s0.segs = 5; }
         T.show(s0);
       }
@@ -113,7 +114,7 @@
     var p0 = shownWon; shownWon = won;
     if (!T || won <= p0) return;
     for (var k = landmark(p0, goal) + 1, b = landmark(won, goal); k <= b; k++) {
-      var n = k === b ? won : Math.ceil(k * goal / 4), line = stage(n, goal), o = { text: line, at: at, clear: cfg.toastClear, until: Date.now() + 60000,   // no room under the question for a minute: the popover still has it
+      var n = k === b ? won : Math.ceil(k * goal / 4), line = stage(n, goal), o = { text: line, at: at, clear: cfg.toastClear, quiet: true, until: Date.now() + 60000,   // quiet: no free spot = it waits, never over the question; none for a minute: the popover still has it
         from: k === landmark(p0, goal) + 1 ? p0 / goal : (k - 1) / 4, to: k === b ? Math.min(1, won / goal) : k / 4 };
       if (/^\d+ /.test(line)) { o.text = line.replace(/^\d+/, '{#}'); o.num = [p0, n]; }                  // the count goes up
       else if (/^Only \d+ /.test(line)) { o.text = line.replace(/^Only \d+/, 'Only {#}'); o.num = [goal - p0, goal - n]; }   // the rest goes down
@@ -328,5 +329,5 @@
   function config(o) { for (var k in o || {}) cfg[k] = o[k]; return cfg; }
 
   g.Rewards = { use: use, gap: gap, on: on, state: state, answer: answer, skipSnack: skipSnack, origLevel: origLevel, origSeen: origSeen,
-    origSolved: origSolved, mastery: mastery, families: families, stage: stage, landmark: landmark, conquered: conquered, mountHUD: mountHUD, render: render, config: config, LINES: LINES, LEGEND: LEGEND, PRAISE: PRAISE, praise: praise };
+    origSolved: origSolved, mastery: mastery, families: families, stage: stage, landmark: landmark, conquered: conquered, mountHUD: mountHUD, render: render, config: config, LINES: LINES, LEGEND: LEGEND, LEGEND_KEYS: LEGEND_KEYS, PRAISE: PRAISE, praise: praise };
 })(typeof window !== 'undefined' ? window : globalThis);

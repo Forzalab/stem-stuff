@@ -91,7 +91,7 @@
   /* desktop = the side layout (question column left, Explain + Notes right) on a screen tall enough for a foot; a landscape phone
      (844x390) is side too but has no foot to spare, so it stays a phone here */
   var desk = function () { var vv = g.visualViewport; return d.documentElement.classList.contains('side') && (vv ? vv.height : innerHeight) >= 500; };
-  /* PHONE-TOAST-FLOAT: a float toast is the one that may lie over the answer tiles, so it yields on the student's own gesture:
+  /* PHONE-TOAST-FLOAT: a float toast is the one that may lie over the question (never on a live control: floatAt), so it yields on the student's own gesture:
      a pointerdown in one of its `clear` boxes (capture only: the tap still reaches the tile) or a page scroll over 48 px since it showed (48, not 8: a small finger jiggle on a phone must not close it; the first 600 ms absorb the app's own verdict scroll).
      The listeners live only while that toast is up (fltSync from place(), fltOff from hide()/done()): no leak across toasts. */
   var fltOn = false, fltY = 0, fltAt = 0;
@@ -128,16 +128,20 @@
     var b = a.getBoundingClientRect(), cs = getComputedStyle(d.documentElement);
     var gut = parseFloat(cs.getPropertyValue('--gut')) || 16, vw = d.documentElement.clientWidth;
     var w = Math.round(Math.min(400, b.width, vw - 2 * gut));
+    var was = el.classList.contains('on') && el.dataset.side === 'float' ? { y: parseFloat(el.style.top), w: parseFloat(el.style.width) } : null;
     el.style.width = w + 'px';
     var h = el.offsetHeight, bar = d.querySelector('.top'), barB = 0;
     if (bar && getComputedStyle(bar).position === 'sticky') barB = bar.getBoundingClientRect().bottom;
     var vv = g.visualViewport, foot = vv ? vv.offsetTop + vv.height : innerHeight, bottom = foot - 12;
     var x = Math.round(Math.min(Math.max(gut, b.left), vw - gut - w));
-    var sides = cur.kind === 'curfew' ? ['under', 'foot', 'lift'] : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats over the bottom tile row   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it   // the curfew (REVEAL-TRAY): under the hint card, else the foot; every side obeys `clear` + the live controls (no float exception); S2 keeps it queued/hidden while the wait runs, never dismissed
+    var sides = cur.kind === 'curfew' ? ['under', 'foot', 'lift'] : cur.dock ? ['foot', 'lift'] : desk() ? ['foot', 'under'] : cur.row && d.documentElement.classList.contains('ui-v7') ? ['under', 'float'] : ['under'];   // PHONE-TOAST-FLOAT (Tony, Nov 15): the phone's justified bento fills to the foot, no room under #q: the row toast floats, off the tiles and the submit key (floatAt)   // dock (calc toast, ui-v7): the viewport's foot on a phone too, never under the anchor (it would lie on the question); no room there = it waits and `until` drops it   // the curfew (REVEAL-TRAY): under the hint card, else the foot; every side obeys `clear` + the live controls (no float exception); S2 keeps it queued/hidden while the wait runs, never dismissed
     for (var i = 0; i < sides.length; i++) {
       var y = Math.round(sides[i] === 'foot' ? foot - gut - h : sides[i] === 'lift' ? foot - gut - 48 - h : b.bottom + 12);   // lift: above the corner links (privacy, 44px) at the foot
-      if (sides[i] === 'float') y = Math.round(foot - 12 - h);          // fixed over the answer tiles (z 50, its X works), under the top bar; no live-control rule: it is the one exception
-      if (y < barB + 8 || (sides[i] !== 'float' && (y + h > bottom || covers(x, y, w, h))) || (sides[i] === 'float' && sugHit(x, y, w, h))) continue; // float skips covers() but never the open suggestion list
+      if (sides[i] === 'float') {
+        var f = floatAt(x, w, foot, barB + 8, was);
+        if (!f) continue;
+        y = f.y; el.style.width = f.w + 'px';
+      } else if (y < barB + 8 || y + h > bottom || covers(x, y, w, h)) continue;
       el.style.left = x + 'px'; el.style.top = y + 'px';               // whole px: the words stay on the pixel grid
       el.dataset.side = sides[i];
       fltSync();                                                       // PHONE-TOAST-FLOAT: only the float listens for its yield
@@ -145,10 +149,34 @@
     }
     return false;
   }
-  /* onClear(): the toast's own rect lies on one of its `clear` boxes (the float side is the one exception, as in place()).
+  /* CLEAR-FLOAT: where a float goes -> { y, w }, or null = no free place. Never on a live control (the submit key, an answer). In order:
+     the spot it has now, while that is free (no jitter); the viewport's foot; the foot beside the submit key, narrower; last, up over the
+     question, 12 px above the highest control in the way. A `quiet` toast (the start line, a landmark) skips the last one: it waits for a scroll. */
+  function floatAt(x, w, foot, top, was) {
+    var qr = cur.quiet && d.getElementById('problem') && d.getElementById('problem').getBoundingClientRect();   // quiet: off the question's own card too
+    var free = function (y, w, h) { return y >= top && !sugHit(x, y, w, h) && !hits(x, y, w, h).length && !(qr && qr.bottom > y && qr.top < y + h); };
+    var size = function (w) { el.style.width = w + 'px'; return el.offsetHeight; };
+    var h, y, k = d.querySelector('#q .send'), kr = k && k.getBoundingClientRect();
+    if (was) { h = size(was.w); if (was.y + h <= foot && free(was.y, was.w, h)) return was; }
+    h = size(w); y = Math.round(foot - 12 - h);
+    if (free(y, w, h)) return { y: y, w: w };
+    if (kr && kr.width && kr.left - 12 - x >= 240) {
+      var kw = Math.floor(kr.left - 12 - x), kh = size(kw), ky = Math.round(foot - 12 - kh);
+      if (kr.top < foot && free(ky, kw, kh)) return { y: ky, w: kw };
+      size(w);
+    }
+    while (!cur.quiet && y >= top) {
+      if (free(y, w, h)) return { y: y, w: w };
+      var up = hits(x, y, w, h).map(function (r) { return r.top; });
+      if (sugHit(x, y, w, h)) up.push(d.getElementById('codeSug').getBoundingClientRect().top);
+      y = Math.floor(Math.min.apply(null, up)) - 12 - h;
+    }
+    return null;
+  }
+  /* onClear(): the toast's own rect lies on one of its `clear` boxes (the float side is the one exception: floatAt keeps it off live controls only).
      A toast is never drawn on a clear box, so this bypasses the debounce below. */
   function onClear() {
-    if (!cur || !el || el.dataset.side === 'float') return false; // float: lying over the tiles is its exception (the observer below still re-places it off the suggestion list)
+    if (!cur || !el || el.dataset.side === 'float') return false; // float: it may lie on a clear box (the observer below still re-places it off the suggestion list)
     var r = el.getBoundingClientRect();
     if (sugHit(r.left, r.top, r.width, r.height)) return true;    // on the open suggestion list: at once, for every toast
     if (!cur.clear || (cur.dock && desk())) return false;
@@ -188,7 +216,8 @@
   /* the toast's life = this timer (hover/focus holds it: hold() / go()); no countdown bar is drawn (ICK PR-A) */
   function arm(ms) {
     clearTimeout(timer); left = ms; since = Date.now(); timer = setTimeout(expire, ms); }
-  /* the words into `t` with the number v: "Bold line\nsecond line" = a bold head, a break, the rest (BUG-COACHBOLD: count()'s put() used to rewrite it flat) */
+  /* the words into `t` with the number v: "Bold line\nsecond line" = a bold head, a break, the rest (BUG-COACHBOLD: count()'s put() used to rewrite it flat);
+     o.bold = key words of the line, wrapped in b.stoast-k (the legendary card) */
   function render(t, o, v) {
     t.textContent = '';
     var text = String(o.text), parts = text.split('{#}'), head;
@@ -196,6 +225,8 @@
     if (hd && hd.indexOf('{#}') < 0) { head = d.createElement('b'); head.className = 'stoast-h'; head.textContent = hd; t.append(head, d.createElement('br')); parts = text.slice(at + 1).split('{#}'); }
     parts.forEach(function (s, k) {
       if (k) { var b = d.createElement('span'); b.className = 'stoast-n'; b.textContent = v; t.appendChild(b); }
+      var i = o.bold ? s.indexOf(o.bold) : -1;
+      if (i >= 0) { var key = d.createElement('b'); key.className = 'stoast-k'; key.textContent = o.bold; t.append(s.slice(0, i), key); s = s.slice(i + o.bold.length); }
       t.appendChild(d.createTextNode(s));
     });
   }
@@ -205,7 +236,7 @@
     var put = function (v) { render(t, o, v); };   // the same renderer as next(): a stale tween never flattens the bold head
     i.style.transition = 'none'; setP(o.from || 0); void i.offsetWidth; i.style.transition = '';
     el.dataset.done = '0';
-    var fin = function () { put(n[1]); fit(); setP(o.to || 0); el.dataset.done = '1'; };
+    var fin = function () { put(n[1]); setP(o.to || 0); el.dataset.done = '1'; };
     if (reduced()) { fin(); return; }
     put(n[0]);
     cancelAnimationFrame(raf);
@@ -237,8 +268,7 @@
     xPut(o);
     actionPut(o);
     render(el.querySelector('.stoast-t'), o, v);
-    fit();
-    if (!place()) { cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
+    if (!place()) { if (o.quiet) q.push(q.shift()); cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
     q.shift();
     el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(v);
     if (o.kind === 'curfew') { delete el.dataset.cbar; curfewBar(); } else count(o);
@@ -261,8 +291,8 @@
     else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }
-  /* the row toast (html.ui-v7 only, DUCK-V8-TOAST / TOAST-GAP): o.row + o.duck (a mood: start, landmark, twist, cram, miss, late) = the duck
-     in an 80 px box on the left, the words start at box right + 32, the title (1 line), an optional dim subtitle (o.sub), 5 capsules, a bare close.
+  /* the row toast (html.ui-v7 only, DUCK-V8-TOAST / TOAST-GAP): o.row + o.duck (a mood: start, landmark, twist, cram, miss, late, legend) = the duck
+     in an 80 px box on the left, the words start 12 px after it (toast.css ONE SLOT), the title (a long one wraps), an optional dim subtitle (o.sub), 5 capsules, a bare close.
      Flag off, or no o.row: the plain markup, untouched. */
   var PLAIN_B = '<p class="stoast-t" aria-hidden="true"></p><span class="stoast-bar" aria-hidden="true"><i></i></span><span class="sr-only" role="status"></span>';
   var ROW_B = '<p class="stoast-t" aria-hidden="true"></p><p class="stoast-s"></p><span class="stoast-bar" aria-hidden="true">' +
@@ -276,11 +306,14 @@
       el.dataset.kind = o.kind || 'plain';
       return;
     }
-    if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="64" height="64">'; el.insertBefore(duck, el.firstChild); }
+    if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="80" height="80">'; el.insertBefore(duck, el.firstChild); }
     duck.querySelector('img').src = 'client/rewards/icons/duck8-' + (o.duck || 'start') + '.webp';
     if (!b.querySelector('.stoast-s')) b.innerHTML = ROW_B;
     el.dataset.kind = o.kind === 'curfew' ? 'curfew' : 'row';
     var sub = el.querySelector('.stoast-s'); sub.textContent = o.sub || ''; sub.hidden = !o.sub;
+    /* the legendary drop's card (cls 'legend', toast.css .stoast-c-legend): "+50 XP" = a big number and a quiet unit; the text stays the same */
+    var xp = o.cls === 'legend' && /^(\+\d+ )(XP)$/.exec(o.sub || '');
+    if (xp) { sub.textContent = xp[1]; var u = d.createElement('span'); u.className = 'stoast-u'; u.textContent = xp[2]; sub.appendChild(u); }
   }
   /* the curfew's bar (S1/S6): .stoast-bar reads the one S.wait (until / t0); app.js calls curfewTick on each waitPaint (1 s), so reduced motion steps and there is no second timer. */
   function curfewBar() {
@@ -292,13 +325,6 @@
     i.style.transition = reduced() ? 'none' : '';
     setP(v);
     el.dataset.done = '1';
-  }
-  /* TOAST-DYN: one line of words (title + sub together <= 28 px tall) = the small duck row; else the roomy one. Measured once per show / landing, no loop. */
-  function fit() {
-    if (!el || !el.classList.contains('stoast-v7')) { if (el) el.classList.remove('stoast-1l'); return; }
-    var t = el.querySelector('.stoast-t'), s = el.querySelector('.stoast-s');
-    var z = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;   // ZOOM-C: the line heights are rem, so the one-line height scales
-    el.classList.toggle('stoast-1l', t.offsetHeight + (s.hidden ? 0 : s.offsetHeight) <= Math.ceil(28 * z));
   }
   /* the short toast's parts (W133): no bar, and at most one action button under the words */
   function actionPut(o) {

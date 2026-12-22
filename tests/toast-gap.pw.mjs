@@ -1,5 +1,5 @@
-// Smoke: the row reward toast under html.ui-v7 (DUCK-V8-TOAST, TOAST-GAP, tray9 C2). Every beat at 390 + 1366: the duck sits in a square box (TOAST-DYN: 44 + gap 12 for 1 line,
-// 64 + gap 16 for 2-3 lines), the words start at box right + gap (+-1), the duck is the beat's mood webp, the title is one line at 390, the close never sits on a word.
+// Smoke: the row reward toast under html.ui-v7 (DUCK-V8-TOAST, TOAST-GAP, tray9 C2). Every beat at 390 + 1366: the duck sits in the one shared slot
+// (80 px square, 12 px from the card's left), the words start 12 px after it (+-1), the duck is the beat's mood webp, the title is one line at 390, the close never sits on a word.
 // Flag off: the plain toast, unchanged. Own serve.py with a fixture bank:  node tests/toast-gap.pw.mjs [port] [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -25,6 +25,12 @@ const real = (code, n) => ({ code, type: "mc", shuffle: false, body: [{ type: "t
   saccharine: { title: `Practice Exam 2, Question ${n}`, key: "Use: a\nAnswer: a", slip: { b: "b slip" } } });
 mkdirSync(BANKS, { recursive: true }); mkdirSync(SHOTS, { recursive: true });
 writeFileSync(join(BANKS, "BANK_TG01.json"), JSON.stringify({ v: 20261022, problems: [real("CALC1_R01", 1), real("CALC1_R02", 2), real("CALC1_R03", 3), real("CALC1_R04", 4)] }));
+/* CLEAR-FLOAT: six question lengths + a typed answer, one bank each */
+const GAS = "One mole of an ideal gas doubles its volume at a constant temperature of 300 K. The piston moves slowly, so the gas stays in balance the whole time. How much work is done on the gas?";
+const kj = ["-1.73 kJ", "+1.73 kJ", "0 kJ", "-3.46 kJ"], says = ["The gas does work on the piston and its energy stays the same", "The piston does work on the gas and its energy goes up", "No work is done because the temperature never changes", "The gas loses energy because it takes up more space"];
+const LENS = { short: ["How much work is done on the gas?", kj], medium: [GAS, kj], long: [GAS + "\n\n" + GAS, kj], answers: [GAS, says], verylong: [[GAS, GAS, GAS].join("\n\n"), says], longest: [Array(7).fill(GAS).join("\n\n"), kj], typed: [GAS] };
+const CLEAR = Object.entries(LENS).map(([name, [md, c]], i) => { const code = `CALC1_F0${i}`, bank = `BANK_TF0${i}`, q = c ? { ...real(code, i + 1), choices: ch(...c) } : { ...real(code, i + 1), type: "num", answer: "42", choices: undefined, correct: undefined, wrong: undefined, shuffle: undefined };
+  writeFileSync(join(BANKS, bank + ".json"), JSON.stringify({ v: 20261022, problems: [{ ...q, body: [{ type: "text", md }] }] })); return [name, bank, code]; });
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 
@@ -51,7 +57,7 @@ const geo = p => p.evaluate(() => {
   const r = s => { const e = t.querySelector(s); return e ? e.getBoundingClientRect().toJSON() : null; };
   const img = t.querySelector(".stoast-duck img");
   return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, card: t.getBoundingClientRect().toJSON(), box: r(".stoast-duck"), words: r(".stoast-b"), title: r(".stoast-t"), x: r(".stoast-x"), src: img ? img.getAttribute("src") : null,
-    titleH: t.querySelector(".stoast-t").getBoundingClientRect().height, row: t.classList.contains("stoast-v7"), one: t.classList.contains("stoast-1l"), text: t.querySelector(".stoast-t").textContent };
+    titleH: t.querySelector(".stoast-t").getBoundingClientRect().height, row: t.classList.contains("stoast-v7"), text: t.querySelector(".stoast-t").textContent };
 });
 const shown = p => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length && t.dataset.done === "1"; }, null, { timeout: 9000 });
 /* one beat: show it through the one toast API (the same call the engine makes), wait for it to land, check the geometry */
@@ -68,10 +74,11 @@ async function beat(p, o, w, mood, opts = {}) {
   if (w < 600) assert.ok(g.titleH <= ONE_LINE, `${w} ${mood}: title is one line at 390, got ${g.titleH}px`);
   return g;
 }
-/* TOAST-DYN rule (approved design change, replaces the fixed 80 box / gap 32): box square, 44 + gap 12 for 1 line, 64 + gap 16 for 2-3 lines */
+/* ONE SLOT (Tony, Dec 21 2026, replaces TOAST-DYN's 44 / 64 boxes): every row toast has the same square 80 box, 12 from the card's left, words 12 after it */
 function geom(g, tag) {
-  const one = g.one, want = (one ? 44 : 64) * g.z, gap = (one ? 12 : 16) * g.z;   // ZOOM-C (Tony Nov 28): the row toast's box and gap are rem
-  assert.ok(Math.abs(g.box.width - g.box.height) < 0.5 && Math.abs(g.box.width - want) < 0.5, `${tag}: duck box ${want.toFixed(1)} square (${one ? "1 line" : "multi"}), got ${g.box.width}x${g.box.height}`);
+  const want = 80 * g.z, gap = 12 * g.z;   // ZOOM-C (Tony Nov 28): the row toast's box and gap are rem
+  assert.ok(Math.abs(g.box.width - g.box.height) < 0.5 && Math.abs(g.box.width - want) < 0.5, `${tag}: duck box ${want.toFixed(1)} square, got ${g.box.width}x${g.box.height}`);
+  assert.ok(Math.abs(g.box.left - g.card.left - 12 * g.z) <= 1, `${tag}: duck box 12 from the card's left, got ${g.box.left - g.card.left}`);
   assert.ok(Math.abs(g.words.left - (g.box.right + gap)) <= 1, `${tag}: words start at box right + ${gap} (box ${g.box.right}, words ${g.words.left})`);
   assert.ok(g.x.width >= 44 * g.z - .5 && g.x.height >= 44 * g.z - .5, `${tag}: close hit area >= 44`);
 }
@@ -80,13 +87,13 @@ const ONE_LINE = 29;
 const SH = (p, name) => p.screenshot({ path: join(SHOTS, name) });
 
 for (const w of [390, 1366]) {
-  await step(`${w}: start beat (0 done): duck8-start, dyn box, words at box right + gap, title one line`, async () => {
+  await step(`${w}: start beat (0 done): duck8-start, the 80 px slot, words at box right + gap, title one line`, async () => {
     const { ctx, p, errs } = await fresh(w, true);
     await shown(p);
     const g = await geo(p);
     assert.ok(g && g.row && g.src.endsWith("duck8-start.webp"), "start row");
     assert.equal(g.text, "Ready when you are", "start line");
-    geom(g, "start"); assert.ok(g.one, "start is 1 line");
+    geom(g, "start");
     if (w < 600) assert.ok(g.titleH <= ONE_LINE, "start title one line at 390");
     await SH(p, `toast-start-${w}.png`);
     assert.deepEqual(errs, [], "no page errors");
@@ -103,7 +110,7 @@ for (const w of [390, 1366]) {
     const g = await geo(p);
     assert.ok(g.src.endsWith("duck8-landmark.webp"), "landmark duck");
     assert.equal(g.text, "1 question done.", "title");
-    geom(g, "landmark"); assert.ok(!g.one, "title + subtitle = multi");
+    geom(g, "landmark");
     if (w < 600) assert.ok(g.titleH <= ONE_LINE, "landmark title one line");
     await SH(p, `toast-landmark-${w}.png`);
     await ctx.close();
@@ -133,20 +140,21 @@ for (const w of [390, 1366]) {
     await ctx.close();
   });
 }
-await step("360x640: the landmark row toast (grown: title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title one line", async () => {
+await step("360x640: the landmark row toast (title + subtitle) docks clear of the question body: no overlap, words at box right + gap, close off the words, title on one line (two beside the submit key)", async () => {
   const { ctx, p } = await fresh(360, true, 640);
   await shown(p);
   await p.evaluate(() => window.Rewards.config({ goal: 4 }));
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
   await p.evaluate(() => { const R = window.Rewards; R.mastery({ type: "miss", tpl: "Q1", b: false }); R.mastery({ type: "repair_done", tpl: "Q1" }); R.mastery({ type: "twin_a", tpl: "Q1", ok: true }); });
+  if (!await p.waitForFunction(() => document.querySelector(".stoast.on"), null, { timeout: 1500 }).then(() => true, () => false)) await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));   // CLEAR-FLOAT: no free spot at the top, so it waits for this scroll
   await shown(p);
   const g = await geo(p);
   assert.ok(g && g.row && g.src.endsWith("duck8-landmark.webp"), "360: landmark row toast is on");
   assert.equal(g.text, "1 question done.", "360: landmark title");
-  geom(g, "360 landmark"); assert.ok(!g.one, "360: landmark is the grown multi-line toast (the tallest the fixture reaches)");
+  geom(g, "360 landmark");
   assert.ok(g.words.right <= g.card.right - 40 + 1, "360: no word under the close");
-  assert.ok(g.titleH <= ONE_LINE, `360: title is one line, got ${g.titleH}px`);
+  assert.ok(g.titleH <= (g.card.width < 300 ? 2 : 1) * ONE_LINE, `360: title is one line, two beside the submit key, got ${g.titleH}px`);
   const ov = await p.evaluate(() => {
     const t = document.querySelector(".stoast.on"), s = document.querySelector(".qlead");
     if (!t || !s) return null;
@@ -156,6 +164,38 @@ await step("360x640: the landmark row toast (grown: title + subtitle) docks clea
   assert.ok(ov, "360: question body (.qlead) found");
   assert.ok(ov.side === "float" || ov.side === "foot", `360: toast docks at the viewport foot, got side ${ov.side}`);
   assert.ok(!ov.ox || !ov.oy, `360: toast overlaps the question body by ${ov.ox.toFixed(1)}x${ov.oy.toFixed(1)}px (stem bottom ${ov.stemBottom}, toast top ${ov.toastTop}, side ${ov.side})`);
+  await ctx.close();
+});
+/* CLEAR-FLOAT (Tony's 80 px duck slot made the start toast 24 px taller): with no room under the question it floats at the foot, never on the submit key, an answer or the question; no such spot = it waits for a scroll (o.quiet) */
+for (const [w, h] of [[390, 844], [390, 664], [360, 640]]) await step(`${w}x${h}: the start toast covers no submit key, no answer and no question text, at 6 question lengths + a typed answer`, async () => {
+  const { ctx, p } = await fresh(w, true, h), bad = [];
+  for (const [name, bank, code] of CLEAR) {
+    await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
+    await p.waitForFunction(c => document.querySelector("#pcode")?.textContent.includes(c), code, { timeout: 8000 });
+    const on = () => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length; }, null, { timeout: 2500 }).then(() => true, () => false);
+    if (!await on()) {   // no free spot at the top of a long question: it waits, and shows once the key is on screen
+      await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      assert.ok(await on(), `${name}: the start toast shows once the submit key is on screen`);
+    }
+    const r = await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), keys = [...document.querySelectorAll("#q .opt, #q .send, #q input, #q textarea, #problem")].filter(e => e.getBoundingClientRect().width > 1);
+      return { n: keys.length, top: a.top, h: a.height, on: keys.filter(e => { const b = e.getBoundingClientRect(); return b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom; }).map(e => e.id || e.className) }; });
+    assert.ok(r.n >= 2, `${name}: the answers are there`);
+    if (r.on.length) bad.push(`${name}: over ${r.on} (top ${r.top}, ${r.h} high)`);
+  }
+  assert.deepEqual(bad, []);
+  await ctx.close();
+});
+await step("390x664: the toast goes by the submit key's real place: the key moves onto it (beside a picked tile, say) and the toast steps off it", async () => {
+  const { ctx, p } = await fresh(390, true, 664), [, bank, code] = CLEAR.find(c => c[0] === "medium");
+  await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
+  await p.waitForFunction(c => document.querySelector("#pcode")?.textContent.includes(c), code, { timeout: 8000 });
+  await shown(p);
+  const OVER = () => { const t = document.querySelector(".stoast.on"), k = document.querySelector("#q .send").getBoundingClientRect(); if (!t) return false; const a = t.getBoundingClientRect(); return k.right > a.left && k.left < a.right && k.bottom > a.top && k.top < a.bottom; };
+  const over = () => p.evaluate(OVER);
+  assert.equal(await over(), false, "clear before the move");
+  await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), k = document.querySelector("#q .send"), b = k.getBoundingClientRect(); k.style.translate = `${a.left + 60 - b.left}px ${a.top + 10 - b.top}px`; });
+  assert.equal(await over(), true, "the move puts the key under the toast");
+  assert.ok(await p.waitForFunction(`!(${OVER})()`, null, { timeout: 1000 }).then(() => true, () => false), "the toast left the key");
   await ctx.close();
 });
 await step("390: a float row toast keeps a 40 px scroll and yields to 60 px (the 48 px rule), same as a clear-box tap", async () => {
