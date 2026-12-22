@@ -1306,6 +1306,8 @@ html:not(.side) .cl.cl-live .cl-bd > * { flex: none; }
 html:not(.side) .cl.cl-live .cl-bd::before { content: ""; flex: 1 0 var(--cl-bt, 0px); }
 html:not(.side) .cl.cl-live.cl-idle .cl-bd::before { flex-grow: 0; }   /* idle: the greeting + starters begin under the header; the rest spacer stays its reserved height */
 html:not(.side) .cl.cl-live .cl-bd:has(.stg-tx.stg-run)::before { flex-grow: 0; }   /* G1: only while the wait status line is running does the reply grow DOWN from its fixed top y; after it finishes the normal bottom pin returns */
+html:not(.side) .cl.cl-live.cl-pin .cl-bd::before { flex-grow: 0; }   /* cluck-pin (Q4): a pinned chat turn grows down from the pinned question; the trailing .cl-pin-rs spare block holds the bottom stop */
+.cl-pin-rs { flex: none; height: 0; pointer-events: none; }   /* cluck-pin spare-room block, last child of #clTabEP (R4); height set in rem by cluck.js */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }

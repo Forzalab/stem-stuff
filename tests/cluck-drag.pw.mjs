@@ -539,6 +539,12 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   await openIdleSheet(page);
   const lines = ["POOF! A wish is a wish.", ...Array.from({ length: 9 }, (_, i) => `Line ${i + 1}: the normal force and gravity act on the car.`), "Line 10: newest reply line."];
   await sendStagedChat(page, lines);
+  /* cluck-pin: after a send the thread is pinned at the question; reply lines below the reading box are hidden under the
+     fade with the chevron (R3/R7). Bug 3's guarantee is checked at the bottom stop: scrolling to the end leaves every
+     reply line above the ask bar and disclaimer (padding-bottom), 0px overlap. */
+  const toBottom = () => page.evaluate(() => { const ep = document.getElementById("clTabEP"); const bd = ep.parentElement; bd.scrollTop = bd.scrollHeight; });
+  await toBottom();
+  await painted(page);
   const peek = await footerOverlap(page);
   assert.ok(peek.count >= 8, "reply lines are measured: " + JSON.stringify(peek));
   assert.equal(peek.askArea, 0, "0px reply text overlaps the ask bar at peek: " + JSON.stringify(peek.hits));
@@ -546,6 +552,8 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   await page.click("#cluck .cl-grab");
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
   await animSettled(page, "#cluck");
+  await toBottom();
+  await painted(page);
   const full = await footerOverlap(page);
   assert.equal(full.askArea, 0, "0px reply text overlaps the ask bar at full: " + JSON.stringify(full.hits));
   assert.equal(full.verArea, 0, "0px reply text overlaps the footer disclaimer at full: " + JSON.stringify(full.hits));

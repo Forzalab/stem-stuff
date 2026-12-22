@@ -649,7 +649,7 @@ function clEl() {
   el.id = "cluck"; el.className = "cl ai-skin ai-box"; el.hidden = true; el.setAttribute("aria-label", "Explain");
   /* .cl-bd is the sheet's scroll region: tabindex=0 gives keyboard users a focus stop to scroll it; on desktop it is also the Tab stop before the ask field when there is no steps fold. */
   el.innerHTML = `<button type="button" class="cl-grab" aria-label="Expand Cluck to full screen"><i></i></button><div class="cl-bar"><span class="cl-avw" role="img" aria-label="Cluck, online"><span class="cl-av">${icon("i-duck")}</span><i class="cl-dot"></i></span><span class="cl-title">Cluck</span><span class="tag">TUTOR</span></div>
-    <div class="cl-bd" tabindex="0"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div></div>
+    <div class="cl-bd" tabindex="0"><p class="cl-note" hidden></p><div class="cl-pane" id="clTabEP"><div class="msg">${clWho(false)}<div class="wtext" aria-live="off"></div></div><div class="cl-starters" role="group" aria-label="Ask Cluck" hidden></div><div class="cl-thread" aria-live="polite"></div><div class="cl-pin-rs" aria-hidden="true"></div></div>
       <button type="button" class="cl-fold" id="clFold" aria-expanded="false" aria-controls="clTabSP"><span class="cl-fold-t">See reference solution</span><span class="cl-fold-n"></span>${icon("i-down")}</button>
       <div class="cl-pane" id="clTabSP"></div></div>
     <div class="cl-ft"><button type="button" class="cl-more" aria-label="Scroll down">${icon("i-down")}</button><div class="cl-fi"></div><p class="cl-verify">verify b4 use lol</p></div>`;   // .cl-fi: the ask field / done row (clAsk); .cl-verify: static disclaimer under the ask bar (G2)
@@ -677,6 +677,7 @@ function clEl() {
   clDrag(el);
   const bd = el.querySelector(".cl-bd"), ro = new ResizeObserver(clMore);   // the scroll-down hint follows the scroll, the sheet's size and the text as it types in
   bd.addEventListener("scroll", clMore, { passive: true }); ro.observe(bd); [...bd.children].forEach(c => ro.observe(c));
+  clPinInit();
   el.querySelector(".cl-more").addEventListener("click", () => {
     window.stemT?.("cluck_more", { act: "tap" });   // Jev (on device: telemetry.js never sends it)
     const to = clScrollTarget();
@@ -758,6 +759,7 @@ function clDrag(el) {
     inset = n;
     bd.style.setProperty("--cl-bt", n + "px");
     bd.scrollTop = st;
+    clPinSyncExpect(bd);
   };
   const flatRest = () => {   // glass back one paint after rest (main's default): cl-flat is only for motion
     cancelAnimationFrame(flatFrame);
@@ -827,6 +829,7 @@ function clDrag(el) {
     appearance(pos);
     state();
     flatRest();
+    clPinFit();
   };
   const settle = to => {
     if (to >= (fitDirty ? liveVh() : vh)) { clClose(); return; }
@@ -1022,10 +1025,226 @@ function clDrag(el) {
     }
   });
 }
+/* == §pin == (TQ-BAE54D / TQ-071EE1 / TQ-27280F): phone chat send pins the question under the header and holds the
+   reading place while the reply types (R1-R11). One trailing spare block in #clTabEP; the leading ::before rest spacer
+   stops growing while .cl-pin is on (Q4). Desktop keeps the send scrollReply, no pin (Q5). */
+const CL_PIN_SKIP = false;                                                  // skip-short-turns flag: default OFF (Q2); ?clpin=1 turns it on
+const CL_PIN_EM = 0.4, CL_PIN_SKIP_EM = 13, CL_PIN_SKIP_WAIT_MS = 300;
+const clPinSkipOn = () => CL_PIN_SKIP || (() => { try { return new URLSearchParams(location.search).get("clpin") === "1"; } catch { return false; } })();
+const clPinRem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+function clPinState() {
+  if (!cl) return null;
+  if (!cl.pin) cl.pin = { q: null, active: false, free: false, gliding: false, expect: 0, glideId: 0, resolve: null, spare: 0, raf: 0, init: false };
+  return cl.pin;
+}
+function clPinSpareEl() { return cl?.el?.querySelector("#clTabEP > .cl-pin-rs") || null; }
+function clPinTargets() {
+  const bd = cl.el.querySelector(".cl-bd"), bar = cl.el.querySelector(".cl-bar");
+  if (!bd || !bar) return null;
+  const r = bd.getBoundingClientRect(), br = bar.getBoundingClientRect();
+  const padB = parseFloat(getComputedStyle(bd).paddingBottom) || 0;
+  return { bd, readingTop: br.bottom, readingBottom: r.bottom - padB };
+}
+function clPinLast() {
+  const th = cl?.el?.querySelector("#clTabEP .cl-thread");
+  if (!th) return null;
+  for (let e = th.lastElementChild; e; e = e.previousElementSibling) {
+    if (e.hidden) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) return e;
+  }
+  return null;
+}
+function clPinSetSpare(px) {
+  const s = clPinState(), rs = clPinSpareEl(); if (!s || !rs) return;
+  const h = Math.max(0, px || 0);
+  s.spare = h;
+  rs.style.height = (h / clPinRem()).toFixed(4) + "rem";
+}
+function clPinSyncExpect(bd) { const s = clPinState(); if (s && bd) s.expect = bd.scrollTop; }
+function clPinTrim() {
+  const s = cl?.pin; if (!s?.active) return;
+  const t = clPinTargets(), last = clPinLast(); if (!t || !last) return;
+  const h = Math.max(0, t.readingBottom - last.getBoundingClientRect().bottom);
+  if (h < s.spare - 0.5) clPinSetSpare(h);
+}
+function clPinFit() {
+  const s = cl?.pin; if (!s?.active || !cl?.open) return;
+  if (cl.el.dataset.state === "dragging" || cl.el.dataset.state === "moving") return;
+  const q = s.q; if (!q || !q.isConnected) return;
+  const t = clPinTargets(); if (!t) return;
+  if (s.free) { clPinTrim(); return; }
+  if (s.gliding) return;
+  const { bd, readingTop, readingBottom } = t;
+  const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
+  const qTop = q.getBoundingClientRect().top;
+  const S = Math.max(0, bd.scrollTop + (qTop - targetTop));
+  const last = clPinLast();
+  if (last) {
+    const lastBottomAtS = last.getBoundingClientRect().bottom - (S - bd.scrollTop);
+    clPinSetSpare(Math.max(0, readingBottom - lastBottomAtS));
+  }
+  if (Math.abs(S - bd.scrollTop) > 0.5) bd.scrollTop = S;
+  s.expect = bd.scrollTop;
+}
+function clPinOnScroll() {
+  const s = cl?.pin; if (!s?.active) return;
+  if (cl.el.dataset.state === "dragging" || cl.el.dataset.state === "moving") return;
+  const bd = cl.el.querySelector(".cl-bd"); if (!bd) return;
+  if (s.free) { clPinTrim(); return; }
+  if (s.gliding) return;
+  if (Math.abs(bd.scrollTop - s.expect) > 1.5) { s.free = true; clPinTrim(); }
+}
+function clPinStopGlide() {
+  const s = cl?.pin; if (!s) return;
+  s.glideId++;
+  s.gliding = false;
+  if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
+  const r = s.resolve; s.resolve = null; if (r) r();
+}
+function clPinUser() {
+  const s = cl?.pin; if (!s?.active || s.free) return;
+  s.free = true;
+  if (s.gliding) clPinStopGlide();
+}
+function clPinReset() {
+  if (!cl) return;
+  const s = cl.pin;
+  if (s) {
+    s.glideId++; s.gliding = false; s.active = false; s.free = false; s.q = null; s.expect = 0;
+    if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
+    const r = s.resolve; s.resolve = null; if (r) r();
+  }
+  cl.el?.classList.remove("cl-pin");
+  const rs = clPinSpareEl(); if (rs) rs.style.height = "0rem";
+  if (s) s.spare = 0;
+}
+/* the send glide: one rAF scrollTop animation (220-460 ms, no native smooth-scroll dependency; reduced motion = jump).
+   Resolves when the glide stops (or the user takes over / the pin is reset), so the words can start after it (R2). */
+function clPinStart(q) {
+  if (!cl || bridge.sideMQ.matches) return Promise.resolve();
+  const s = clPinState(), t = clPinTargets(); if (!s || !t) return Promise.resolve();
+  const { bd, readingTop, readingBottom } = t;
+  if (s.gliding) clPinStopGlide();
+  s.glideId++;
+  s.q = q; s.active = true; s.free = false; s.gliding = false;
+  cl.el.classList.add("cl-pin");
+  const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
+  const qTop = q.getBoundingClientRect().top, S0 = bd.scrollTop;
+  const S = Math.max(0, S0 + (qTop - targetTop));
+  const last = clPinLast();
+  if (last) {
+    const lastBottomAtS = last.getBoundingClientRect().bottom - (S - S0);
+    clPinSetSpare(Math.max(0, readingBottom - lastBottomAtS));
+  }
+  s.expect = S;
+  if (bridge.reduceMQ.matches || Math.abs(S - S0) < 0.5) {
+    bd.scrollTop = S; s.expect = bd.scrollTop;
+    return Promise.resolve();
+  }
+  const go = ++s.glideId, dur = Math.min(460, Math.max(220, Math.abs(S - S0) * 0.55));
+  s.gliding = true;
+  return new Promise(res => {
+    s.resolve = res;
+    let t0 = 0;
+    const step = now => {
+      if (go !== s.glideId) { res(); return; }
+      if (!t0) t0 = now;                                                    // rAF timestamp can precede the send task's now: start at the first frame, never negative
+      const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
+      bd.scrollTop = S0 + (S - S0) * e;
+      if (p >= 1) {
+        bd.scrollTop = S;
+        s.gliding = false; s.expect = bd.scrollTop; s.resolve = null; s.raf = 0;
+        res(); clPinFit();
+        return;
+      }
+      s.raf = requestAnimationFrame(step);
+    };
+    s.raf = requestAnimationFrame(step);
+  });
+}
+/* a small nudge scroll (the skip flag's "smallest nudge that shows the new lines"); reduced motion = jump */
+function clPinNudgeTo(S, dur = 180) {
+  const s = clPinState(), bd = cl?.el?.querySelector(".cl-bd"); if (!s || !bd) return Promise.resolve();
+  const S0 = bd.scrollTop;
+  if (bridge.reduceMQ.matches || Math.abs(S - S0) < 0.5) { bd.scrollTop = S; s.expect = bd.scrollTop; return Promise.resolve(); }
+  const go = ++s.glideId; s.gliding = true;
+  return new Promise(res => {
+    s.resolve = res; let t0 = 0;
+    const step = now => {
+      if (go !== s.glideId) { res(); return; }
+      if (!t0) t0 = now;
+      const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
+      bd.scrollTop = S0 + (S - S0) * e;
+      if (p >= 1) { bd.scrollTop = S; s.gliding = false; s.expect = bd.scrollTop; s.resolve = null; s.raf = 0; res(); return; }
+      s.raf = requestAnimationFrame(step);
+    };
+    s.raf = requestAnimationFrame(step);
+  });
+}
+/* FLAG (default OFF; ?clpin=1): skip the pin iff the reply is complete within 300 ms after its FIRST TEXT and
+   question + thinking line + reply is under 13em (root rem). Else pin first, words after the glide. Returns the
+   controller clSend feeds (firstText/end) and the gate promise its words wait on. */
+function clPinFlagSend(me, box, re, ty) {
+  const s = clPinState();
+  let firstAt = 0, ended = false, ok = false, done = false, timer = 0, resolveGate;
+  const gate = new Promise(r => { resolveGate = r; });
+  const finish = async () => {
+    if (done) return; done = true; clearTimeout(timer);
+    const t = clPinTargets(); if (!t) { resolveGate(); return; }
+    const rem = clPinRem();
+    let skip = false, replyH = 0;
+    if (ok && firstAt && ended && ty.text && ty.text.trim()) {
+      const w0 = re.innerHTML;
+      re.innerHTML = wishHTML(ty.text, true);
+      const fullH = box.getBoundingClientRect().bottom - me.getBoundingClientRect().top;
+      replyH = re.offsetHeight;
+      re.innerHTML = w0;
+      skip = fullH < CL_PIN_SKIP_EM * rem;
+    }
+    if (skip) {
+      if (s.active && s.q !== me) { s.active = false; s.free = true; }     // a previous pin stops controlling; no clamp
+      re.style.minHeight = (replyH / rem).toFixed(4) + "rem";              // reserve the reply height: typing adds no movement
+      const t2 = clPinTargets();
+      if (t2) {
+        const over = box.getBoundingClientRect().bottom - t2.readingBottom;
+        if (over > 0.5) await clPinNudgeTo(t2.bd.scrollTop + over, 180);
+      }
+      resolveGate();
+    } else {
+      await clPinStart(me);
+      resolveGate();
+    }
+  };
+  const kick = () => {
+    if (done) return;
+    if (ended) { finish(); return; }
+    if (firstAt && !timer) timer = setTimeout(finish, CL_PIN_SKIP_WAIT_MS);
+  };
+  return {
+    gate,
+    firstText() { if (!firstAt) firstAt = performance.now(); kick(); },
+    end(isOk) { ended = true; ok = !!isOk; kick(); },
+    abort() { clearTimeout(timer); if (!done) { done = true; resolveGate(); } },
+  };
+}
+function clPinInit() {
+  const s = clPinState(); if (!s || s.init) return; s.init = true;
+  const bd = cl.el.querySelector(".cl-bd"), th = cl.el.querySelector("#clTabEP .cl-thread");
+  s.ro = new ResizeObserver(() => clPinFit());
+  if (th) s.ro.observe(th);
+  s.ro.observe(bd);
+  bd.addEventListener("scroll", clPinOnScroll, { passive: true });
+  for (const ev of ["touchstart", "pointerdown", "wheel"]) bd.addEventListener(ev, clPinUser, { passive: true });
+  const fit = () => { clPinFit(); requestAnimationFrame(clPinFit); };
+  addEventListener("resize", fit);
+  visualViewport?.addEventListener("resize", fit);
+}
 function clScrollTarget() {
   return cl?.el.querySelector(".cl-bd");
 }
 function clScrollTopAt(el) {                                                // the message's top at the reading edge
+  clPinReset();                                                             // an explicit landing (reopen/restore/Compare) ends the pin (R10)
   const bd = cl.el.querySelector(".cl-bd");
   bd.scrollTop += el.getBoundingClientRect().top - bd.getBoundingClientRect().top - 8;
 }
@@ -1044,6 +1263,7 @@ function clOpen(tab, from, auto) {                                        // aut
   window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
   clEl(); if (!cl.open) cl.y = scrollY;
   cl.sheetReset();
+  clPinReset();
   cl.perm = clPerm();
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
   if (wish && wish.idle) clThreadLoad(wish);                               // TQ-12C8AE: a starter-chip turn from before the reload is still the thread (clThreadPaint draws it in clTab)
@@ -1095,6 +1315,7 @@ function clClose(force) {                                                  // fo
      screen until it ends. Reduced motion and programmatic (force) closes stay instant. */
   const dimOut = !force && !bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.dim && parseFloat(getComputedStyle(cl.dim).opacity) > 0.001;
   cl.open = false; cl.wantAsk = false; cl.sheetReset?.();
+  clPinReset();
   if (dimOut) {   // before the next style flush: the fade runs from the dim's current value to 0
     cl.dim.style.setProperty("--da", "0");
     document.documentElement.classList.add("cl-closing");
@@ -1249,7 +1470,7 @@ function clMore(late) {
   bd.classList.toggle("above", cl.open && bd.scrollTop > 8);              // UIP7: text under the header fades too
   const on = cl.open && !cl.el.querySelector(".cl-ft").hidden && bd.scrollHeight - bd.scrollTop - bd.clientHeight > 8;
   if (on === bd.classList.contains("below")) { clearTimeout(cl.moreT); cl.moreT = 0; return; }
-  if (on && late !== true) { cl.moreT ||= setTimeout(() => { cl.moreT = 0; clMore(true); }, 150); return; }   // it shows once the sheet has settled (side by side the column re-fits ~70ms after it opens): no flash; it hides at once
+  if (on && late !== true && !cl.pin?.active) { cl.moreT ||= setTimeout(() => { cl.moreT = 0; clMore(true); }, 150); return; }   // it shows once the sheet has settled (side by side the column re-fits ~70ms after it opens): no flash; it hides at once. A pinned chat turn shows it immediately (R7: hidden text below = chevron, 0 late frames)
   bd.classList.toggle("below", on);
   if (wish && wish.idle) return;                                           // V2: the opener + starters are not a reply: Jev hears nothing for them
   const k = `${wish?.code}#${cl.el.querySelectorAll(".cl-thread .wreply").length}`, m = cl.more;
@@ -1510,9 +1731,9 @@ async function clSend(msg, o = {}) {                                      // o.s
     if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom;
     else if (r.top < top) sc.scrollTop += r.top - top;
   };
-  scrollReply();
-  /* SLICE M: the thinking row paints hidden inside a holder during the flight so the pinned body already
-     reserves its height; landing promotes it to the reply box's direct .stg child (no early .stg in the box). */
+  /* Q1: the thinking row is visible at send (no hidden holder during the v7 morph flight); both the question and the
+     thinking line are in the DOM before the first paint of the send frame. The wrapper only keeps the SLICE M structure
+     (no direct :scope > .stg in the box until the flight lands, send-morph check c). */
   const form = cl.el.querySelector(".ask");
   let landed = !o.from, stg, stgHold = null, stgEl = null;
   const stgHost = () => {
@@ -1520,9 +1741,10 @@ async function clSend(msg, o = {}) {                                      // o.s
     if (stgEl) return stgEl;
     stgEl = document.createElement("div"); stgEl.className = "stg"; stgEl.setAttribute("aria-live", "off");
     if (landed) re.before(stgEl);
-    else { stgHold = document.createElement("div"); stgHold.className = "stg-hold"; stgHold.style.visibility = "hidden"; stgHold.setAttribute("aria-hidden", "true"); stgHold.append(stgEl); re.before(stgHold); }
+    else { stgHold = document.createElement("div"); stgHold.className = "stg-hold"; stgHold.append(stgEl); re.before(stgHold); }
     return stgEl;
   };
+  const sp = { buf: "" }; stg = Stages.make({ host: stgHost });
   if (o.from) {
     form?.classList.add("sending");
     let flight; try { flight = window.stemAskGlass?.flip(o.from, me.lastChild); } catch (e) { flight = null; }
@@ -1530,17 +1752,27 @@ async function clSend(msg, o = {}) {                                      // o.s
       landed = true; form?.classList.remove("sending"); if (stgHold) { const h = stgEl; stgHold.remove(); stgHold = null; if (h.innerHTML) re.before(h); else stgEl = null; } stg?.paint();
     });
   }
+  const phone = !bridge.sideMQ.matches;
+  const skipMode = phone && clPinSkipOn();                                  // FLAG (default OFF): skip-short-turns decision before the first word
+  if (!phone) scrollReply();                                                // Q5: desktop keeps the send scrollReply, no pin
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
-  const ty = { text: "", pos: 0, shown: 0, done: false }, typed = wishType(re, ty);   // the reply is typed word by word as it comes, not drawn per chunk
+  const ty = { text: "", pos: 0, shown: 0, done: false };
+  const flag = skipMode ? clPinFlagSend(me, box, re, ty) : null;
+  const pinP = flag ? flag.gate : (phone ? clPinStart(me) : Promise.resolve());
+  let tyStarted = false, tyGo = null, tyCap = 0;
+  const tyGate = new Promise(res => { tyGo = res; });
+  const goType = () => { if (tyStarted) return; tyStarted = true; clearTimeout(tyCap); tyGo(); };
+  if (!skipMode) tyCap = setTimeout(goType, 560);                           // R2 cap: first word at most 0.6 s after the send (pin path)
+  const typed = tyGate.then(() => wishType(re, ty));                        // the reply is typed word by word as it comes, not drawn per chunk
+  pinP.then(goType, goType);
   /* TQ-5F5478: a reload can land any time after the first chunk paints (the reply is already on screen while the stream is still closing). pagehide saves the partial turn synchronously (localStorage survives the reload), and marks the send as leaving so the navigation-aborted fetch below is not reported as a failed reply */
   let leaving = false;
   const savePartial = () => { if (!err && text.trim() && w.chat.at(-1)?.role === "user") { w.chat.push({ role: "assistant", content: slotsResolve(text) }); clThreadSave(w); } };
   const onHide = () => { leaving = true; savePartial(); };
   addEventListener("pagehide", onHide);
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
-  const sp = { buf: "" }; stg = Stages.make({ host: stgHost }); if (o.from) stgHost();   // SLICE M: hidden holder created at send; the row becomes a direct .stg child at landing
-  let sErr = null;
+  let sErr = null, flagFirst = false;
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)
     r = await fetch("chat", { method: "POST", headers: { "content-type": "application/json", traceparent: tp }, credentials: "same-origin", signal: w.ctl.signal,
@@ -1558,16 +1790,18 @@ async function clSend(msg, o = {}) {                                      // o.s
         for (const e of c.events) e.error ? (sErr = e) : stg.event(e);     // {"error": "S-XXXXX"}: the server's in-band failure (status 200 already)
         text += c.text;
         ty.text = text;
+        if (flag && !flagFirst && text.trim()) { flagFirst = true; flag.firstText(); }
       }
       fr.e(bytes);
       if (sErr) fail({ why: sErr.why, server: sErr.error, status: sErr.why === "budget_cap" ? 503 : 502, phase: text ? "stream" : "headers", bytes });
       else if (!text.trim()) fail({ why: "empty", phase: "stream", bytes, status: r.status });
     }
-  } catch (e) { fr.x(e); if (w.ctl.signal.aborted || leaving) { removeEventListener("pagehide", onHide); stg.stop(); return; } fail(r ? { e, phase: "stream", bytes, status: r.status } : { e }); }
+  } catch (e) { fr.x(e); if (w.ctl.signal.aborted || leaving) { removeEventListener("pagehide", onHide); stg.stop(); goType(); flag?.abort(); return; } fail(r ? { e, phase: "stream", bytes, status: r.status } : { e }); }
+  if (flag) flag.end(!err && !!text.trim());
   window.stemT?.("cluck_reply", { kind: "ask", ...ckTel(), item: w.code, ok: !err, error: err, chars: text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: false, text });   // telemetry
-  if (wish !== w) { removeEventListener("pagehide", onHide); stg.stop(); return; }
+  if (wish !== w) { removeEventListener("pagehide", onHide); stg.stop(); goType(); flag?.abort(); return; }
   if (!err) { const last = w.chat.at(-1); if (last?.role === "assistant") last.content = slotsResolve(text); else w.chat.push({ role: "assistant", content: slotsResolve(text) }); clThreadSave(w); }   // TQ-5F5478: the reply text is complete now: push + save the finished turn BEFORE the typing animation settles below. A reload with the reply already on screen used to lose the whole turn (only the await-typed save at the end kept it)
-  if (err) ty.off = true; else { ty.done = true; await typed; if (wish !== w) { removeEventListener("pagehide", onHide); stg.stop(); return; } }
+  if (err) { ty.off = true; goType(); } else { ty.done = true; await typed; if (flag) re.style.minHeight = ""; if (wish !== w) { removeEventListener("pagehide", onHide); stg.stop(); return; } }
   stg.finish(!err);                                                         // after the typing ends: the line stays until the reply is whole
   w.busy = false;
   if (err) {
@@ -1578,7 +1812,6 @@ async function clSend(msg, o = {}) {                                      // o.s
   clThreadSave(w);   // TQ-5F5478: the finished turn (or the limit) is saved before the field redraws; a failed turn was already popped above
   removeEventListener("pagehide", onHide);
   clAsk();
-  scrollReply();
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 
