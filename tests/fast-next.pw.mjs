@@ -130,20 +130,26 @@ try {
       } finally { await ctx.close(); }
     });
   }
-  await step("390x844 v7: Next then Prev in one tick, before the next question has loaded = still the first question, and the late load never lands", async () => {
-    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
-    try {
-      await page.evaluate(() => { document.querySelector("#qnext").click(); document.querySelector("#qprev").click(); });
-      await page.waitForFunction(c => location.hash === "#" + c, CODES[0], { timeout: 4000 });
-      await page.waitForLoadState("networkidle");
-      const s = await snap(page);
-      assert.equal(s.code, CODES[0], `the page left the first question: ${JSON.stringify(s)}`);
-      assert.equal(s.hash, "#" + CODES[0]); assert.equal(s.at, 0, "the queue stands on the first question");
-      await page.click("#qnext"); await opened(page, EXPECTED[0]);          // and Next still goes on, to the same question
-      assert.equal((await snap(page)).hist.length, 2, "no slot lost or doubled");
-      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
-    } finally { await ctx.close(); }
-  });
+  /* a load that is really under way: app.js copies the item with structuredClone, so a held copy holds the load */
+  const hold = page => page.evaluate(() => { const real = window.structuredClone; window.__held = []; window.structuredClone = v => new Promise(r => window.__held.push(() => r(real(v)))); window.__unhold = () => { window.structuredClone = real; window.__held.forEach(f => f()); }; });
+  const unhold = page => page.evaluate(async () => { window.__unhold(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+  for (const [how, back] of [["Prev", page => page.click("#qprev")], ["browser Back or a list row (the hash alone)", (page, c) => page.evaluate(c => { location.hash = c; }, c)]])
+    await step(`390x844 v7: Next, then ${how} while the next question still loads = the first question stays, the late load never lands, the queue stands on it`, async () => {
+      const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+      try {
+        await hold(page); await page.click("#qnext");
+        await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 4000 });
+        await back(page, CODES[0]);
+        await page.waitForFunction(c => location.hash === "#" + c && window.stemQueue.state().at === 0, CODES[0], { timeout: 4000 });
+        await unhold(page);
+        const s = await snap(page);
+        assert.equal(s.code, CODES[0], `the page left the first question: ${JSON.stringify(s)}`);
+        assert.equal(s.hash, "#" + CODES[0]); assert.equal(s.at, 0, "the queue stands on the first question");
+        await page.click("#qnext"); await opened(page, EXPECTED[0]);        // and Next still goes on, to the same question
+        assert.equal((await snap(page)).hist.length, 2, "no slot lost or doubled");
+        assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+      } finally { await ctx.close(); }
+    });
   await step("390x844 v7: 6 sequential Next presses at 390 keep closed list innerHTML at 0 rebuilds and open fresh", async () => {
     const { ctx, page, errors } = await newPage(browser, "?ui=v7");
     try {

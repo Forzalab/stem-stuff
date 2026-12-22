@@ -2648,7 +2648,10 @@ const fromHash = () => {
   else if (!S || S.code !== n.code) {
     if (loadingCode === n.code) return;                            // already loading this target (burst hashchange): coalesce
     return load(n.code);
-  } else if (loadingCode && loadingCode !== n.code) { loadSeq++; loadingCode = null; }   // back on the open question before the next one arrived: drop that load
+  } else if (loadingCode ? loadingCode !== n.code : !retryLoad.hidden) {   // back on the open question before the next one arrived (or after it failed): drop that load and its message
+    loadSeq++; loadingCode = null; entryMsg(""); retryLoad.hidden = true;
+    dispatchEvent(new CustomEvent("drill:stay", { detail: { code: n.code } }));   // nav.js: the queue steps back too (browser Back, a list row)
+  }
 };
 
 export { $, S, bank, check, cueRight, dock, drawFigures, esc, fitChoices, frReq, fromHash, hashCode, hideToast, icon, incHTML, inflight, isProof, mainEl, maxTries, md, mockHold, noteAt, obToast, off, oneBox, openBank, opts, painting, partEls, proofTyping, rboxSync, renderMath, reqInc, retryLoad, root, rpUnmount, say, select, snackChg, src, toast, waitReduced, xInc };

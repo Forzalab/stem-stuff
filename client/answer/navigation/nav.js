@@ -894,7 +894,7 @@ function init() {
     if (location.hash === "#" + e.c) dispatchEvent(new HashChangeEvent("hashchange"));   // the hash is already there (that load failed or never ran): no event would come, so ask again
     else location.hash = e.c;                                        // app.js: hashchange -> load(c)
     if (back) update(cur);
-    else prev.disabled = hop(st, -1) < 0;                            // the slot is taken on the press, so Prev works at once, not only after the load
+    else if (hop(st, -1) >= 0) prev.disabled = false;                // the slot is taken on the press, so Prev works at once, not only after the load
     say(titleOf(off().get(e.c)) || e.c);
   }
 
@@ -989,6 +989,11 @@ function init() {
     if (!MOCK_NIGHTS_ON && !wantMock && off() && front()) endNightMock();   // nights off: a night mock left running ends here (normal tries from this question)
     update(c);
     if (wantMock && front()) { wantMock = false; setTimeout(startMock); } });   // ?mock=1 or the night: once the first question has opened, so app.js's first load never overwrites the mock's hash
+  addEventListener("drill:stay", e => {                              // app.js dropped a load: the open question stays, so the queue stands on it again
+    const c = e.detail && e.detail.code, st = Q(), h = st.hist[st.at], b = hop(st, -1);
+    if (c && all().includes(c) && !(h && h.c === c) && b >= 0 && st.hist[b].c === c) { pending = null; st.at = b; save(); use(st.hist[b]); }
+    if (c) update(c);
+  });
   addEventListener("drill:marks", () => { if (!nav.hidden) update(cur); });   // offline.js: a mark changed (the list ticks)
   addEventListener("drill:bank", () => update(cur));                         // a bank opened or left (app.js)
   const s = window.__drill && window.__drill.state;                   // a problem loaded before this module ran
