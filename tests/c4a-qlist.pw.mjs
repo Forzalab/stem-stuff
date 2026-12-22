@@ -167,6 +167,7 @@ const inspect = page => page.evaluate(() => {
     qlOverflowY: qlCs.overflowY, qlScroll: [ql.scrollHeight, ql.clientHeight], qlScrollTop: ql.scrollTop,
     qlMask: qlCs.maskImage, qlWebkitMask: qlCs.webkitMaskImage, olMask: olCs.maskImage, olWebkitMask: olCs.webkitMaskImage,
     fadeB: ql.classList.contains("fade-b"), qlClass: ql.className,
+    scrim: getComputedStyle(document.querySelector(".ql-dim")).backgroundColor,
     barTiles: [...document.querySelectorAll("#qnav > *")].filter(e => e.getClientRects().length && getComputedStyle(e).opacity !== "0").map(e => e.id || e.className),
     dock: R(dockEl), dockBg: dockCs ? dockCs.backgroundColor : null, dockShadow: dockCs ? dockCs.boxShadow : null,
     qlhead: R(qlhead), qheadCls: qlhead?.className || "", qheadDisplay: qlhead ? qhCs.display : null, qheadBorder: bw(qlhead), qheadShadow: qlhead ? qhCs.boxShadow : null,
@@ -294,6 +295,7 @@ function assertPhonePanel(s, label) {
   assert.ok(near(s.qlRadii[2], 1.5, fs) && near(s.qlRadii[3], 1.5, fs), `${label}: #qlist bottom radius ${JSON.stringify(s.qlRadii)} != 1.5rem (${1.5 * fs}px)`);
   assert.ok(s.qlBorder.every(w => w === "0px"), `${label}: #qlist has a border ${JSON.stringify(s.qlBorder)}`);
   /* the top bar's tiles never peek out behind the panel's corners */
+  assert.equal(s.scrim, "rgba(0, 0, 0, 0.55)", `${label}: the page behind the list is dimmed dark (--ql-dim), never the list ink`);
   assert.deepEqual(s.barTiles, [], `${label}: bar tiles still painted under the open list`);
   /* no black bar behind the panel */
   assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.dockBg || ""), `${label}: #dock has a fill ${s.dockBg}`);

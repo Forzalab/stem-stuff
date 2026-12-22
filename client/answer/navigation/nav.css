@@ -186,7 +186,7 @@ html.ql-open .top > .rw-hud::after { pointer-events: auto; }
    Every rule below is under html.ui-v7: flag off keeps the old cascade untouched.
    No borders / hairlines: state by fill, focus rings stay (2px --focus outline). No position on any row: open() reads
    a.offsetTop relative to #qlist. .qlhead, not .qhead: that is the question card's headline (qcard.js). */
-html.ui-v7 { --ql-dim: #8492b6; --ql-tab: #28324f; }
+html.ui-v7 { --ql-ink-dim: #8492b6; --ql-tab: #28324f; }
 
 /* wide panel: --card, radius 1.5rem, no padding/border, shadow-3 only; as wide as the gut-to-gut dropdown (no 54rem cap) */
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist {
@@ -212,7 +212,7 @@ html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry {
 }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload {
   width: 3rem; height: 3rem; padding: 0; border: 0; border-radius: calc(1rem);
-  background: transparent; box-shadow: none; color: var(--ql-dim);
+  background: transparent; box-shadow: none; color: var(--ql-ink-dim);
 }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload:hover { background: transparent; color: var(--ink); }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload .ico { width: 1.5rem; height: 1.5rem; }
@@ -234,7 +234,7 @@ html.ui-v7 #qlist.qlist .qgrps[hidden] { display: none; }
 html.ui-v7 #qlist.qlist .qgrp {
   appearance: none; -webkit-appearance: none;
   flex: 1 1 0; min-width: 0; height: 2.5rem; padding: 0; margin: 0; border: 0;
-  border-radius: calc(.75rem); background: transparent; color: var(--ql-dim);
+  border-radius: calc(.75rem); background: transparent; color: var(--ql-ink-dim);
   font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1;
   white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; transition: background-color .18s ease-out, color .18s ease-out;
@@ -291,10 +291,10 @@ html.ui-v7 #qlist.qlist .mk {
   display: inline-flex; align-items: center; gap: 2px; align-self: center;
   margin-left: 0; padding-left: var(--s2); grid-column: auto;
 }
-html.ui-v7 #qlist.qlist .mk .ico { color: var(--ql-dim); }
+html.ui-v7 #qlist.qlist .mk .ico { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist .mk .mk-x { color: var(--wrong); }
 html.ui-v7 #qlist.qlist .mk .mk-ok { color: var(--correct); }
-html.ui-v7 #qlist.qlist .mk-back { color: var(--ql-dim); }
+html.ui-v7 #qlist.qlist .mk-back { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist .mk-left {
   color: var(--ink); font-size: var(--t-xs); font-weight: 600; line-height: 1; white-space: nowrap; margin-right: var(--s1);
 }
@@ -302,7 +302,7 @@ html.ui-v7 #qlist.qlist .mk-left {
 /* done rows: dim ink, no strike */
 html.ui-v7 #qlist.qlist a.gone .qt,
 html.ui-v7 #qlist.qlist a.gone .qn,
-html.ui-v7 #qlist.qlist a.gone .qa { color: var(--ql-dim); }
+html.ui-v7 #qlist.qlist a.gone .qa { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist a.gone .qt { text-decoration: none; }
 
 /* current row: bright ink, title 650, number 1.56rem with margin-block -.25rem (fixed line box, 0px layout move) */
@@ -332,7 +332,7 @@ html.ui-v7 #qlist.qlist ol.qtree .qrow > a {
 }
 html.ui-v7 #qlist.qlist .qchev {
   flex: none; width: var(--qt-chev); height: 2rem; padding: 0; border: 0; border-radius: 0;
-  align-self: center; background: none; color: var(--ql-dim);
+  align-self: center; background: none; color: var(--ql-ink-dim);
   display: grid; place-items: center; cursor: pointer;
 }
 html.ui-v7 #qlist.qlist .qchev:hover { color: var(--ink); }
@@ -342,7 +342,7 @@ html.ui-v7 #qlist.qlist .qkn {
 }
 html.ui-v7 #qlist.qlist .qkn .qkt {
   flex: 1 1 auto; padding: var(--s3) var(--s3) var(--s3) var(--qt-chev);
-  text-align: left; color: var(--ql-dim); font-weight: 600;
+  text-align: left; color: var(--ql-ink-dim); font-weight: 600;
 }
 
 /* phone open panel: header (entry) + list = ONE --card panel, radius 1.5rem, no border/hairline, shadow-3; the list hangs off
@@ -364,7 +364,7 @@ html.ui-v7.dock-bottom.ql-open #entry.entry > #upload {
   position: static; transform: none; left: auto; top: auto;
   flex: 0 0 3rem; width: 3rem; height: 3rem; margin: 0; padding: 0; border: 0;
   border-radius: calc(1rem); background: transparent; box-shadow: none;
-  color: var(--ql-dim); z-index: auto;
+  color: var(--ql-ink-dim); z-index: auto;
 }
 html.ui-v7.dock-bottom.ql-open #entry.entry > #upload .ico { width: 1.5rem; height: 1.5rem; }
 html.ui-v7.dock-bottom.ql-open #entry.entry > #upload:hover { background: transparent; color: var(--ink); }
