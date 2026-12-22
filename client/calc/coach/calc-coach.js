@@ -65,7 +65,8 @@
     var pre = (M.preflight_deg || []).concat(M[key]);
     return pre.map(function (s) { return UNV.test(s.source_loc || '') ? { hidden: true } : s; });
   }
-  var plain = function (t) { return String(t).replace(/^UNVERIFIED \(inferred\):\s*/, ''); };
+  /* our own source marks stay in calc-steps.json; the student reads the plain text plus "Your screen may look slightly different." (screen_verified: false) */
+  var plain = function (t) { return String(t).replace(/^UNVERIFIED \(inferred\):\s*/, '').replace(/\s*\((?:inferred|expected|UNVERIFIED)\)/g, '').replace(/\s+expected$/, ''); };
   function load() {
     if (DATA) return Promise.resolve(DATA);
     if (loading) return loading;
@@ -206,7 +207,7 @@
         s.screen.forEach(function (l) { lcd.append(h('div', 'cc-ln', plain(l))); }); root.append(lcd);
         if (s.screen_verified === false) root.append(h('p', 'cc-tag', 'Your screen may look slightly different.'));
         if (/composed/.test(s.source_loc || '')) root.append(h('p', 'cc-tag', "Built from the guide's keys."));
-        if (s.note) root.append(h('p', 'cc-sub', s.note));
+        if (s.note) root.append(h('p', 'cc-sub', plain(s.note)));
       }
       var f = h('div', 'cc-ft');
       f.append(btn('Back', 'cc-btn', function () { if (st.i === 0) st.view = 'routine'; else st.i--; draw(); }), btn(st.i === n - 1 ? 'Finish' : 'Next', 'cc-btn cc-go', function () { st.i++; draw(); }));

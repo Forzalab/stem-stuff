@@ -169,6 +169,22 @@ try {
     }
     assert.deepEqual(problems, [], "\n" + problems.join("\n"));
   });
+  await step("keypad: every lit key has the same orange fill and a dark readable label, operators and enter too; unlit keys are not orange (dark and light)", async () => {
+    const { ctx, page } = await fresh({}, undefined, { reducedMotion: "reduce" });
+    await page.goto(BASE + "/calc.html?model=ti36xpro&routine=R1"); await page.waitForSelector(".cc-pad .cc-ring");
+    for (const theme of ["dark", "light"]) {
+      const r = await page.evaluate(theme => {
+        document.querySelector(".cc").dataset.theme = theme;
+        const look = k => ({ fill: getComputedStyle(k.querySelector(".cc-kr")).fill, ink: getComputedStyle(k.querySelector(".cc-kl")).fill });
+        return [...document.querySelectorAll(".cc-pad .cc-key")].map(k => { const was = k.classList.contains("on"); k.classList.remove("on"); const off = look(k); k.classList.add("on"); const on = look(k); k.classList.toggle("on", was); return { id: k.querySelector(".cc-kl").textContent, cls: k.getAttribute("class"), off, on }; });
+      }, theme);
+      assert.ok(r.length > 30); assert.ok(r.filter(k => /cc-k-op/.test(k.cls)).length >= 4, "the four operators are there");
+      const want = r.find(k => /cc-k-num/.test(k.cls)).on;
+      assert.deepEqual(r.filter(k => k.on.fill !== want.fill || k.on.ink !== want.ink).map(k => `${theme} ${k.id} ${JSON.stringify(k.on)}`), [], "a lit key with another look than " + JSON.stringify(want));
+      assert.deepEqual(r.filter(k => k.off.fill === want.fill || k.off.fill === k.off.ink).map(k => `${theme} ${k.id} ${JSON.stringify(k.off)}`), [], "an unlit key that looks lit or hides its label");
+    }
+    await ctx.close();
+  });
   await step("panel 360x740 (#939): all 8 steps fit whole with no page scroll (header, lesson, LCD, Back/Next); top gap tightened; tap targets >=44px; font sizes not shrunk", async () => {
     const BASE_FONT = { ".cc": 17, ".cc-t": 20, ".cc-count": 15, ".cc-say": 17, ".cc-lcd": 16, ".cc-tag": 13, ".cc-sub": 15, ".cc-ft .cc-btn": 17 };
     const MAX_TOP = 24;   // px from viewport top to the header row (was ~28-37 on base with main + panel top padding)
