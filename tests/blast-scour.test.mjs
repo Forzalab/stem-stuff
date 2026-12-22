@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, packUnits, addFillers, sentUnits, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -27,6 +27,12 @@ function rig(handlers, takes = {}) {
   return { clock, calls, fetchFn };
 }
 const KEYS = { OPENCODE_API_KEY: "k1", ANTHROPIC_API_KEY: "k3" };
+const newFileDiff = (name, lines) => `diff --git a/${name} b/${name}\nnew file mode 100644\n--- /dev/null\n+++ b/${name}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => "+" + l + "\n").join("")}`;
+const longFileLines = () => Array.from({ length: 250 }, (_, i) => {
+  const tag = `const v${String(i).padStart(3, "0")} = "`;
+  return tag + "x".repeat(79 - tag.length - 2) + "\";";
+});
+const chunkOfPrompt = (p) => p.slice(p.indexOf("Diff chunk:\n") + "Diff chunk:\n".length);
 
 test("ladder: opencode flash answers first, with the session header and a log-able rung", async () => {
   const r = rig({ "opencode.ai": okChat(ANSWER) });
@@ -125,12 +131,57 @@ test("units: nothing is dropped, an edit at the top of a new file moves no later
   const packs = packUnits([...a, ...unitsOf(file("client/c.js", ["1"]), 8000)], 8000);
   assert.ok(packs.every(p => packText(p).length <= 8200), String(packs.map(p => packText(p).length)));
   assert.equal(packs.flat().length, a.length + 1, "every unit is in a pack");
-  const sent = sentUnits(a, 8000);
-  assert.ok(sent.length < a.length && sent.map(u => u.body).join("").length >= 8000, "a new file is sent up to the cap");
-  assert.equal(sentUnits(unitsOf(file("client/a.js", L).replace("new file mode 100644\n", ""), 8000), 8000).length, a.length, "an edited file is sent whole");
+  assert.deepEqual(packUnits(a, 8000).flat(), a, "a new file beyond 8000 sends every unit");
+  const edited = unitsOf(file("client/a.js", L).replace("new file mode 100644\n", ""), 8000);
+  assert.deepEqual(packUnits(edited, 8000).flat(), edited, "an edited file is sent whole");
+  assert.equal(a.some(u => u.head.includes("new file mode")) && edited.every(u => !u.head.includes("new file mode")), true, "new-file and edited-file units differ");
   const u1 = { file: "a", head: "", at: "", body: "x".repeat(50) }, md = { file: "n.md", head: "", at: "", body: "y".repeat(40) };
   assert.deepEqual(addFillers([[u1]], [md, md], 100).map(p => p.length), [2], "docs fill the room left, never a call of their own");
   assert.equal(packUnits([{ file: "a", head: "", at: "", body: "1" }, { file: "b", head: "", at: "", body: "2", fails: 1 }, { file: "c", head: "", at: "", body: "3" }], 99).length, 3, "a unit that failed goes alone");
+});
+
+test("a 20,000-char new file: every line is in a prompt, each piece fits, and a giant line loses no text", async () => {
+  const L = longFileLines(), prompts = [];
+  const run = async (lines) => {
+    prompts.length = 0;
+    const r = await scour({ pr: "8", headSha: "a".repeat(40), baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null,
+      diff: newFileDiff("client/new.js", lines), fileList: [], readFile: () => "", labels: [], sameCode: () => false, chunkChars: 8000, sleep: async () => {},
+      api: async (m) => { prompts.push(m[m.length - 1].content); return ANSWER; } });
+    return { r, chunks: prompts.map(chunkOfPrompt) };
+  };
+  const { r, chunks } = await run(L);
+  assert.equal(r.ok, true);
+  assert.ok(chunks.every(c => c.length <= 8000), "no prompt chunk over the piece size: " + chunks.map(c => c.length));
+  assert.ok(L.every(l => prompts.join("\n").includes("+" + l)), "every line of the new file is in at least one prompt");
+  assert.ok(prompts.length >= 3, `20,000 chars need at least 3 pieces of 8,000, got ${prompts.length}`);
+  const g = await run(["Q".repeat(20000)]);
+  assert.equal(g.r.ok, true);
+  assert.equal(g.chunks.join("").split("Q").length - 1, 20000, "no text of a line longer than a piece is lost");
+});
+
+test("a failed piece of a 20,000-char new file is red with its reason; the next run pays only for that piece", async () => {
+  const L = longFileLines(); L[10] = "const EARLY_OK = 1;".padEnd(79); L[120] = "const FAIL_PIECE_REASON = 1;".padEnd(79); L[240] = "const LATE_OK = 1;".padEnd(79);
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-ac3-"));
+  try {
+    const base = { pr: "8", headSha: "a".repeat(40), baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null, diff: newFileDiff("client/new.js", L),
+      fileList: [], readFile: () => "", labels: [], sameCode: () => false, chunkChars: 8000, cacheDir, sleep: async () => {} };
+    const api1 = async (m) => {
+      const c = chunkOfPrompt(m[m.length - 1].content);
+      if (c.includes("FAIL_PIECE_REASON")) throw new Error("PIECE_FAIL_REASON");
+      return ANSWER;
+    };
+    const r1 = await scour({ ...base, api: api1 });
+    assert.equal(r1.ok, false, "a failed piece makes the run not ok");
+    assert.equal(r1.unavailable.startsWith(UNAVAILABLE), true, "the fallback text stays first");
+    assert.match(r1.unavailable, /piece \d+\/\d+ failed: PIECE_FAIL_REASON/, "r.unavailable names the failed piece and the error");
+    const second = [];
+    const api2 = async (m) => { second.push(chunkOfPrompt(m[m.length - 1].content)); return ANSWER; };
+    const r2 = await scour({ ...base, api: api2 });
+    assert.equal(r2.ok, true, "the next run finishes");
+    assert.equal(second.length, 1, "the next run pays only for the failed piece");
+    assert.ok(second[0].includes("FAIL_PIECE_REASON"), "the retried piece is the failed one");
+    assert.equal(second[0].includes("EARLY_OK") || second[0].includes("LATE_OK"), false, "finished pieces are replayed from the store");
+  } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
 });
 
 test("goneWords: names, sizes and file names a diff takes away, not what the file still has", () => {
@@ -387,6 +438,35 @@ test("budget: spend is read from the saved entry names; every cap stops, an unre
   const usage = { prompt_tokens: 1e6, prompt_cache_hit_tokens: 5e5, completion_tokens: 1e6 };
   assert.equal(callCost({ usage, at: now }).toFixed(4), "0.6765"); assert.equal(callCost({ usage, at: Date.parse("2026-12-22T07:00:00Z") }).toFixed(3), "1.353", "peak hours count double");
   assert.ok(callCost({ secs: 600, at: now }) > 0.04, "a call that timed out is counted");
+});
+
+test("run caps: repo-day $5 and week 90% stop scour red before paying, keeping the cap text", async () => {
+  const base = { pr: "8", headSha: "a".repeat(40), baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null,
+    diff: "diff --git a/client/a.js b/client/a.js\n@@ -1 +1 @@\n-a\n+b\n", fileList: [], readFile: () => "", labels: [], sameCode: () => false, sleep: async () => {} };
+  for (const c of [
+    { label: "repo day", spent: { pr: 0, repo: CAP_REPO }, weekPct: null, text: /all PRs spent \$5\.00 in 24 h \(cap \$5\.00\)/ },
+    { label: "week 90%", spent: { pr: 0, repo: 0 }, weekPct: 90, text: /the plan's week is 90% used \(stop at 90%\)/ },
+  ]) {
+    let asked = 0, paid = 0;
+    const api = async () => { asked++; const why = fuse({ spent: c.spent, run: 0, weekPct: c.weekPct }); if (why) throw Object.assign(new Error(`usage limit: ${why}`), { stop: true, allFailed: true }); paid++; return ANSWER; };
+    const r = await scour({ ...base, api });
+    assert.deepEqual([r.ok, r.stopped, paid, asked], [false, true, 0, 1], `${c.label}: red stop before paying`);
+    assert.match(r.unavailable, c.text, `${c.label}: the cap text is passed on`);
+  }
+});
+
+test("more than 30 pieces stops red with the pieces needed and the 30-piece limit", async () => {
+  const diff = Array.from({ length: 35 }, (_, i) => `diff --git a/client/p${i}.js b/client/p${i}.js\n@@ -1 +1 @@\n-a\n+${"x".repeat(80)}\n`).join("");
+  const needed = packUnits(unitsOf(diff, 100), 100).length;
+  let paid = 0;
+  const r = await scour({ pr: "8", headSha: "a".repeat(40), baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null, diff, fileList: [],
+    readFile: () => "", labels: [], sameCode: () => false, chunkChars: 100, sleep: async () => {}, api: async () => { paid++; return ANSWER; } });
+  assert.ok(needed > 30, `fixture needs more than 30 pieces: ${needed}`);
+  assert.equal(r.ok, false);
+  assert.equal(r.stopped, true);
+  assert.equal(paid, 0);
+  assert.match(r.unavailable, new RegExp(`${needed} pieces`));
+  assert.match(r.unavailable, /30-piece limit/);
 });
 
 test("CI gate step: takes the scripts from the base branch tip, not the PR's old base sha, so a PR opened before a gate change gets the chunk cache too (#925)", () => {

@@ -21,7 +21,7 @@
           401/403/429 or a missing secret; then it fails like any other rung. A rung without its key is skipped with a log line.
           First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
    env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_MAX_TOKENS (OpenCode output budget, default MAX_TOKENS below; a 4xx that names a lower max_tokens cap is retried once at that cap), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
-          SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
+          SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = red STOPPED naming the pieces needed and the limit),
           SCOUR_CACHE_DIR (default <os.tmpdir()>/blast-scour-cache): what was read (one file per unit, by content), items-pr-<N>.jsonl = the last
           run's items, spent = cents of this run. SCOUR_PUSHED_AT + SCOUR_QUIET_MIN (default 0): wait before a later review of the same PR.
           SCOUR_CACHES_JSON (CI only): the Actions caches list, for the 24 h spend; the caps are CAP_* below.
@@ -37,7 +37,7 @@
    OVERRIDE (option A, Tony Nov 28): no TOTP in CI. Tony types his OTP in chat, a brain hook verifies it, the orc adds the label
    `scour-ok-tony`. The scour-unavailable path passes only if that label is present AND the override line's head_sha is this PR's
    head (or a commit whose code tree differs only under .blast/) AND its ts is at most 30 min before the run.
-   Directive 23: a gate script, not a regression test; its only test is --self-test. */
+   Directive 23: a gate script, not a regression test; its tests are --self-test and tests/blast-scour.test.mjs. */
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -307,12 +307,6 @@ export function packUnits(units, max) {
 export function addFillers(packs, fillers, max) {
   for (const u of fillers) { const p = packs.find(x => !x[0].fails && packText([...x, u]).length <= max); if (p) p.push(u); }
   return packs;
-}
-// A new file is sent up to `max` chars: nothing can depend yet on code that did not exist (1 of 77 fixed findings came from a new file, 37% of the
-// text did, Dec 2026). A later unit of it that uses a removed name is still caught, through the unit that removed the name.
-export function sentUnits(units, max) {
-  const seen = new Map();
-  return units.filter(u => { if (!/^new file /m.test(u.head)) return true; const n = seen.get(u.file) || 0; seen.set(u.file, n + u.body.length); return n < max; });
 }
 export function packText(pack) {
   let t = "";
@@ -785,7 +779,7 @@ export async function scour(ctx) {
   const existing = [...ex.items, ...verifyItems(parseJsonl(ctx.openText).items.filter(i => i.source === "llm" && i.status === "open" && !onFile.has(i.id)), ctx.readFile).kept];
   const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
   let raw = [], unavailable = "", stopped = false, failedChunk = 0, finishedChunks = 0, packs = [];
-  const allUnits = unitsOf(summarizeBanks(ctx.diff), max), units = sentUnits(allUnits, max), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
+  const units = unitsOf(summarizeBanks(ctx.diff), max), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
   for (const u of units) u.gone = goneWords(u, ctx.readFile(u.file));
   const lines = ctx.grep ? ctx.grep([...new Set(units.flatMap(u => u.gone))]) : [], byWord = new Map();
   for (const l of lines) for (const w of new Set([...(l.text.match(WORD) || []), ...(l.text.match(/[\w.-]+/g) || [])])) { if (!byWord.has(w)) byWord.set(w, []); byWord.get(w).push(l); }
@@ -796,14 +790,15 @@ export async function scour(ctx) {
     if (e.items) raw.push(...verifyItems(e.items, ctx.readFile).kept);
   }
   const todo = units.filter(u => !u.read), dead = todo.filter(u => u.fails >= MAX_FAILS && isCodeFile(u.file));
-  if (units.length) log(`scour: ${units.length} unit(s), ${units.length - todo.length} already read${allUnits.length > units.length ? `; ${allUnits.length - units.length} more not sent (new files past their first ${max} chars)` : ""}`);
+  if (units.length) log(`scour: ${units.length} unit(s), ${units.length - todo.length} already read`);
   if (todo.some(u => isCodeFile(u.file))) {   // docs and workflow units alone never start a review
     const md = (u) => /\.md$/i.test(u.file), live = todo.filter(u => u.fails < MAX_FAILS);
     packs = addFillers(packUnits(live.filter(u => !md(u)), max), live.filter(md), max);
     if (!packs.some(p => p.some(u => isCodeFile(u.file)))) packs = [];
     try {
       if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY)");
-      if (packs.length > (ctx.maxChunks || 30)) throw new Error(`diff is ${packs.length} chunks, cap ${ctx.maxChunks || 30}`);
+      const chunkCap = ctx.maxChunks || 30;
+      if (packs.length > chunkCap) { stopped = true; throw new Error(`diff needs ${packs.length} pieces, over the ${chunkCap}-piece limit (SCOUR_MAX_CHUNKS)`); }
       const known = existing.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, pack] of packs.entries()) {
         const files = [...new Set(pack.map(u => u.file))], t0 = clock();
@@ -814,7 +809,7 @@ export async function scour(ctx) {
           raw.push(...r.items); finishedChunks++;
           for (const u of pack) store.write(u.key, { items: r.items.filter(i => !i.cause_file || i.cause_file === u.file) });
         } catch (e) {
-          failedChunk ||= n + 1; unavailable ||= String(e.message || e);
+          failedChunk ||= n + 1; unavailable ||= `piece ${n + 1}/${packs.length} failed: ${String(e.message || e)}`;
           if (e.stop) { unavailable = String(e.message); stopped = true; break; }
           log(`scour: chunk ${n + 1}/${packs.length} FAILED: ${String(e.message || e)}`);
           // paid = it answered badly or ran long. A refused call (429, 503) costs nothing and says nothing about the content.
@@ -840,7 +835,7 @@ export async function scour(ctx) {
   if (unavailable && !override.ok) {
     const chunkFail = { failed: failedChunk, total: packs.length, finished: finishedChunks, items: raw.length };
     // a stop is no outage: it must not send the same diff to a box seat, which spends the same plan
-    return { ok: false, stopped, unavailable: stopped ? `STOPPED, ${unavailable}. Do not review it elsewhere: the box seats spend the same plan` : `${UNAVAILABLE} (${override.why})`, items: m.items, text, notes: m.notes, itemsChanged, chunkFail };
+    return { ok: false, stopped, unavailable: stopped ? `STOPPED, ${unavailable}. Do not review it elsewhere: the box seats spend the same plan` : `${UNAVAILABLE} (${override.why}): ${unavailable}`, items: m.items, text, notes: m.notes, itemsChanged, chunkFail };
   }
   return { ok: true, unavailable: "", items: m.items, text, notes: m.notes, itemsChanged };
 }
