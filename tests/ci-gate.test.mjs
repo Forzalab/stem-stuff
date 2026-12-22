@@ -228,7 +228,7 @@ test("CLI: a docs-only diff since the last green sha ships", () => {
 
 // --- flaky jail + yellow rule (Nov 15), AC3.1-3.14 -----------------------------------
 // Unit names are the ones run-all.sh prints (`flow`, `desk-layout@3`), never `flow.pw.mjs`.
-import { readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { yellowCleared, yellowVerdict, expiredJail, expiryOf, jailViolations, parseFailedSpecs, JAIL_MAX } from "../tools/operations/ci-gate.mjs";
@@ -372,6 +372,7 @@ test("AC3.14 parseFailedSpecs: exactly the failed unit names from a timestamped 
 
 // --- CI-LOOSEN 21 (AC9.1-9.5): the box flake-hunt job is never a required job ----------------
 // SOURCE of every box fact below: .github/workflows/box.yml `flake-hunt:` (CI-ARCH PR 3 moved it out of tests.yml);
+// its job goes red when its tests fail (no job-level continue-on-error), and stays non-gating because it is not in `all.needs`;
 // `/all:` (the one required check) stays in tests.yml.
 // Text-only parse, like tests/test_ci_all_job.py: no YAML dep, and a job block ends at the next job-level key/comment.
 const TESTS = fileURLToPath(new URL("../.github/workflows/tests.yml", import.meta.url));
@@ -388,10 +389,28 @@ function jobBlock(name, file = TESTS) {
   return body.join("\n");
 }
 
-test("AC9.1 flake-hunt: self-hosted box, continue-on-error, <= 20 min, hunt step present", () => {
+test("workflows: no workflow- or job-level env uses the runner context (GitHub rejects the whole file)", () => {
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  const bad = [];
+  for (const f of readdirSync(dir).filter((n) => /\.ya?ml$/.test(n))) {
+    let envAt = -1;
+    readFileSync(join(dir, f), "utf8").split("\n").forEach((l, i) => {
+      if (!l.trim()) return;
+      const pad = l.length - l.trimStart().length;
+      if (envAt >= 0 && pad <= envAt) envAt = -1;
+      if (/^( {4})?env:/.test(l)) envAt = pad;
+      if (envAt >= 0 && /\$\{\{[^}]*\brunner\./.test(l)) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("AC9.1 flake-hunt: self-hosted box, no job-level continue-on-error, <= 20 min, hunt step present", () => {
   const j = jobBlock("flake-hunt", BOX);
   assert.match(j, /^ {4}runs-on: \[self-hosted, titodori\]/m, "runs-on [self-hosted, titodori]");
-  assert.match(j, /^ {4}continue-on-error: true$/m, "the box job may fail without failing the run");
+  assert.doesNotMatch(j, /^ {4}continue-on-error:/m, "job-level continue-on-error must be gone: a failed hunt fails the job (steps exit non-zero)");
+  const q = jobBlock("quiet-lane", BOX);
+  assert.doesNotMatch(q, /^ {4}continue-on-error:/m, "quiet-lane must not swallow failures with job-level continue-on-error either");
   const t = /^ {4}timeout-minutes: (\d+)$/m.exec(j);
   assert.ok(t, "timeout-minutes must be set");
   assert.ok(Number(t[1]) <= 20, `timeout-minutes ${t[1]} must be <= 20`);

@@ -9,7 +9,7 @@
    usage: node tools/operations/blast-scour.mjs [--pr <N>] [--repo <dir>] [--base <ref>] [--head <ref>] [--dry]
           (no flag)     scour: seed + LLM over the delta since the last scoured sha, merge into .blast/pr-<N>.jsonl, write it,
                         print the table. Exit 1 when the API is down ("scour unavailable: fallback = manual box-seat r1/r2/r3
-                        DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing.
+                        DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing (no chunk cache either).
           --check       read .blast/pr-<N>.jsonl, print the table, exit 1 on any open / ask-user item or a remedied /
                         false-positive item with an empty reason. No network.
           --scope       env FILES (newline list), AUTHOR, HEAD_REF: print `run=true|false` + `reason=...` (the job's skip rule).
@@ -22,6 +22,7 @@
           First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
    env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_MAX_TOKENS (OpenCode output budget, default MAX_TOKENS below; a 4xx that names a lower max_tokens cap is retried once at that cap), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
           SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
+          SCOUR_CACHE_DIR (chunk cache dir; default <os.tmpdir()>/blast-scour-cache; verified chunks replay on the same prompt/model/effort/chunk/head),
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
    Item (one JSONL line): { id: sha1(file|anchor|kind), file, anchor, kind: token|literal|js-read|layout-math|assert, cause,
@@ -616,7 +617,51 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
 
 // One diff chunk -> verified items. api(messages) -> text | { text, rung, secs }. Up to 2 rounds (round 1 may ask for files). Each api call retries once.
 // A reply that is not JSON or has the wrong shape is logged (first 300 chars, TQ-CDF662) and takes that same one retry; no extra loop.
-export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", log = () => {}, sleep = (ms) => new Promise(r => setTimeout(r, ms)) }) {
+// Chunk cache (TQ-7A760C): with cacheDir set, a verified chunk result is stored under sha1(prompt sent + chunk/model/effort/chars/head)
+// and replayed on a hit without calling api. Deterministic filename so a later CI attempt finds the same chunks.
+export function chunkCacheKey({ messages, chunk = "", diffFiles = [], model = "", effort = "", chunkChars = 0, headSha = "" }) {
+  const h = (x) => sha1(typeof x === "string" ? x : JSON.stringify(x));
+  return sha1(JSON.stringify({ v: 1, prompt: h(JSON.stringify(messages)), chunk: h(chunk), diffFiles: h(diffFiles), model, effort, chunkChars, headSha }));
+}
+
+function chunkCache({ cacheDir, key, log }) {
+  const file = path.join(cacheDir, `${key}.json`);
+  return {
+    read() {
+      let raw;
+      try { raw = fs.readFileSync(file, "utf8"); }
+      catch (e) { if (e && e.code !== "ENOENT") log(`scour: chunk cache read failed (${String(e.message || e).slice(0, 120)}), calling the model`); return null; }
+      try {
+        const o = JSON.parse(raw);
+        if (!o || o.version !== 1 || o.key !== key || !Array.isArray(o.items) || !Array.isArray(o.dropped) || typeof o.rung !== "string" || typeof o.secs !== "number") throw new Error("bad cache entry shape");
+        return { items: o.items, dropped: o.dropped, rung: o.rung, secs: o.secs };
+      } catch (e) { log(`scour: chunk cache unreadable (${String(e.message || e).slice(0, 120)}), calling the model`); return null; }
+    },
+    write(result) {
+      const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      try {
+        fs.mkdirSync(cacheDir, { recursive: true });
+        fs.writeFileSync(tmp, JSON.stringify({ version: 1, key, items: result.items, dropped: result.dropped, rung: result.rung, secs: result.secs }));
+        fs.renameSync(tmp, file);
+      } catch (e) {
+        try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+        log(`scour: chunk cache write failed (${String(e.message || e).slice(0, 120)}); continuing without it`);
+      }
+    },
+  };
+}
+
+export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", log = () => {}, sleep = (ms) => new Promise(r => setTimeout(r, ms)), cacheDir = "", model = "", effort = "", chunkChars = 0, headSha = "" }) {
+  const first = buildMessages({ chunk, fileList, known, codemap });
+  const key = cacheDir ? chunkCacheKey({ messages: first, chunk, diffFiles, model, effort, chunkChars, headSha }) : "";
+  const cache = cacheDir ? chunkCache({ cacheDir, key, log }) : null;
+  if (cache) {
+    const hit = cache.read();
+    if (hit) {
+      log(`scour: chunk cache hit ${key.slice(0, 12)} rung=${hit.rung} items=${hit.items.length}`);
+      return hit;
+    }
+  }
   const used = []; let secs = 0;
   const ask = async (messages) => {
     let last;
@@ -631,7 +676,7 @@ export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, 
     }
     throw last;
   };
-  let r = await ask(buildMessages({ chunk, fileList, known, codemap }));
+  let r = await ask(first);
   const items = [...r.items], dropped = [...r.dropped];
   if (r.need.length) {
     const files = {}; for (const n of r.need) { try { const x = extractNeed(readFile(n.file) || "", n); files[x.label] = numbered(x.text, 60000, x.start); } catch { /* unreadable: skip */ } }
@@ -639,7 +684,9 @@ export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, 
     items.push(...r.items); dropped.push(...r.dropped);
   }
   const v = verifyItems(items, readFile);
-  return { items: v.kept, dropped: [...dropped, ...v.dropped], rung: [...new Set(used)].join("+") || "api", secs };
+  const out = { items: v.kept, dropped: [...dropped, ...v.dropped], rung: [...new Set(used)].join("+") || "api", secs };
+  if (cache) cache.write(out);
+  return out;
 }
 
 export function llmItems(raw, sha) {
@@ -656,35 +703,50 @@ export async function scour(ctx) {
   const ex = parseJsonl(ctx.existingText);
   const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
   const diffFiles = ctx.deltaFiles || [];
-  let raw = [], unavailable = "";
+  let raw = [], unavailable = "", chunksTotal = 0, failedChunk = 0, finishedChunks = 0;
   const codeFiles = (ctx.deltaFiles || []).filter(isCodeFile);
   const needLlm = ctx.deltaFiles === null ? !!ctx.diff.trim() : codeFiles.length > 0;
   if (needLlm) {
     try {
       if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY)");
       const chunks = chunkDiff(summarizeBanks(ctx.diff), ctx.chunkChars || 30000);
+      chunksTotal = chunks.length;
       if (chunks.length > (ctx.maxChunks || 30)) throw new Error(`diff is ${chunks.length} chunks, cap ${ctx.maxChunks || 30}`);
       const known = ex.items.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, chunk] of chunks.entries()) {
         const cfiles = [...chunk.matchAll(/^diff --git a\/(\S+) b\//gm)].map(m => m[1]);
-        const r = await scourChunk({ chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log, codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }) });
-        log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
-        raw.push(...r.items);
+        try {
+          const r = await scourChunk({
+            chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log,
+            codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }),
+            cacheDir: ctx.cacheDir || "", model: ctx.model || "", effort: ctx.effort || process.env.SCOUR_EFFORT || EFFORT,
+            chunkChars: ctx.chunkChars || 30000, headSha: ctx.headSha || "",
+          });
+          log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
+          raw.push(...r.items);
+          finishedChunks = n + 1;
+        } catch (e) { failedChunk = n + 1; throw e; }
       }
     } catch (e) { unavailable = String(e.message || e); }
   } else log("scour: the delta touches no code: LLM pass skipped");
+  let override = null;
   if (unavailable) {
-    const o = overrideOk({ overrides: ex.overrides, labels: ctx.labels || [], headSha: ctx.headSha, now: ctx.now, sameCode: ctx.sameCode });
+    override = overrideOk({ overrides: ex.overrides, labels: ctx.labels || [], headSha: ctx.headSha, now: ctx.now, sameCode: ctx.sameCode });
     log(`scour: API failed (${unavailable})`);
-    if (!o.ok) return { ok: false, unavailable: `${UNAVAILABLE} (${o.why})`, items: ex.items, text: ctx.existingText || "", notes: [], itemsChanged: false };
-    log(`scour: override accepted: ${o.why}. The LLM pass is SKIPPED for this head.`);
+    if (override.ok) log(`scour: override accepted: ${override.why}. The LLM pass is SKIPPED for this head.`);
   }
+  // Always merge seeds + existing JSONL + the raw items of finished chunks: a later chunk failure keeps what already passed verification.
   const m = mergeItems({ existing: ex.items, seeds, llm: llmItems(raw, ctx.headSha), deltaFiles: ctx.deltaFiles, sha: ctx.headSha });
-  // when the LLM pass did not run (override), keep the old scoured_sha so the next run re-scours that delta
-  const meta = { meta: "blast-scour", scoured_sha: unavailable && ex.meta ? ex.meta.scoured_sha : ctx.headSha, base_sha: ctx.baseSha, ts: new Date(ctx.now).toISOString(), model: ctx.model, pr: ctx.pr };
+  // when the LLM pass did not finish (unavailable), keep the old scoured_sha (or "" with no meta) so the next run re-scours the unread chunks
+  const meta = { meta: "blast-scour", scoured_sha: unavailable ? (ex.meta?.scoured_sha || "") : ctx.headSha, base_sha: ctx.baseSha, ts: new Date(ctx.now).toISOString(), model: ctx.model, pr: ctx.pr };
   const text = toJsonl({ meta, items: m.items, overrides: ex.overrides });
   const strip = (t) => parseJsonl(t).items.map(i => JSON.stringify(i)).sort().join("\n");
-  return { ok: true, unavailable: "", items: m.items, text, notes: m.notes, itemsChanged: strip(text) !== strip(ctx.existingText || "") };
+  const itemsChanged = strip(text) !== strip(ctx.existingText || "");
+  if (unavailable && !override.ok) {
+    const chunkFail = { failed: failedChunk, total: chunksTotal, finished: finishedChunks, items: raw.length };
+    return { ok: false, unavailable: `${UNAVAILABLE} (${override.why})`, items: m.items, text, notes: m.notes, itemsChanged, chunkFail };
+  }
+  return { ok: true, unavailable: "", items: m.items, text, notes: m.notes, itemsChanged };
 }
 
 /* == §git == the real IO == */
@@ -768,9 +830,19 @@ async function main(argv) {
     pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, blastJson: g.blastJson,
     deltaFiles: g.deltaFiles, diff: g.diff, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
     chunkChars: +process.env.SCOUR_CHUNK_CHARS || 30000, maxChunks: +process.env.SCOUR_MAX_CHUNKS || 30,
+    cacheDir: has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"),
     api: (m) => ladder(m), log: (s) => console.error(s),
   });
-  if (!r.ok) { console.error(`blast-scour: ${r.unavailable}`); return 1; }
+  if (!r.ok) {
+    const cf = r.chunkFail;
+    if (cf) console.error(`scour: chunk ${cf.failed}/${cf.total} FAILED (${r.unavailable}); keeping ${cf.items} item(s) from ${cf.finished} finished chunk(s)`);
+    console.error(`blast-scour: ${r.unavailable}`);
+    for (const n of r.notes) console.error(`blast-scour: ${n}`);
+    if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
+    printTable(r.items);
+    return 1;
+  }
   for (const n of r.notes) console.error(`blast-scour: ${n}`);
   if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
