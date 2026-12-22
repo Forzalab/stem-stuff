@@ -69,8 +69,8 @@ html.ui-v7 #q .ff.bad, html.ui-v7 #q .ff.ok, html.ui-v7 #q .ff.rbox.ok { box-sha
 html.ui-v7 #q .ff .vk { pointer-events: auto; cursor: default; background: none; box-shadow: none; border-radius: 0; width: 24px; height: 24px; top: 50%; right: 14px; transform: translateY(-50%); }   /* centred vertically, the same box and inset for the tick and the cross */
 html.ui-v7 #q .ff .vk:hover, html.ui-v7 #q .ff .vk:focus-visible { background: none; outline: 0; }
 html.ui-v7 #q .ff.bad .btn-go, html.ui-v7 #q .ff.rbox.ok .btn-go { background: none; box-shadow: none; }
-/* the retry-wait bar (app.css .btn-go.waiting::before, red 3px): the base rule above reshapes it into the 3px bottom bar inside the key
-   for typed #ansGo and multi-part .send under ui-v7 (TQ-9D3A03: the old display:none here hid it; the wait itself is unchanged) */
+/* the retry-wait bar: the vd-wait rule near the top of this file draws it, 3px along the bottom inside the key, for the typed #ansGo and pick-all #mcGo
+   (app.js startWait; a multi-part question has no 10 s wait). TQ-9D3A03: the old display:none here hid it. */
 /* round 4: the reveal pill's mark (.ff.rbox .vk, app.css: position static, a flex item) sat 12px high: its translate ran with no absolute box. Absolute under ui-v7 in both
    states, so the mark centres on the row (and the pill) like the cross; the row keeps 48px of room on the right for it. */
 html.ui-v7 #q .ff.rbox { padding-right: 48px; }

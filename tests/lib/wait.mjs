@@ -2,8 +2,8 @@
    Every helper has an explicit timeout and throws with what it waited for. */
 
 /* settled: no finite animation runs (in the page, or under `sel`) and two painted frames have passed.
-   Infinite animations (spinners, pulses) never end, so they never block. The 10 s second-try countdown (vd-wait on the key, drain on the
-   choice tiles) is a clock, not a move: nothing shifts while it runs, so it does not block either (retry-wait.pw checks it). */
+   Infinite animations (spinners, pulses) never end, so they never block. The 10 s second-try countdown (ui-v7: vd-wait on the key, drain on the
+   choice tiles; the old look's sweep on the key still blocks) is a clock, not a move: nothing shifts while it runs, so it does not block either (retry-wait.pw checks it). */
 export async function settled(page, sel = null, { timeout = 5000 } = {}) {
   await page.waitForFunction(s => {
     const els = s ? [...document.querySelectorAll(s)] : null;
