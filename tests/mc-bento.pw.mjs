@@ -29,6 +29,7 @@ writeFileSync(join(BANKS, "BANK_MB1.json"), JSON.stringify({ v: 20261022, proble
     wrong: ["b", "d", "e"].map(c => ({ choice: c, error: "misread", hint: "QUACK. Not " + c })) },   // pick-all: bento too
   mc("CALC1_MB02", ch("It grows without bound as x increases to infinity, then levels off", "It stays constant on the whole interval", "It decreases and then levels off after a long time", "It oscillates forever around zero", "None of these statements is true")),   // sentences: list fallback
   mc("CALC1_MB04", ch("$1.11\\ \\text{N·m}$", "$-4.47\\ \\text{N·m}$", "$8.07\\ \\text{N·m}$", "$4.47\\ \\text{N·m}$", "$-5.37\\ \\text{N·m}$"), "b", "math"),   // real torque answers: \text{N·m} used to print a red \cdotp
+  { code: "CALC1_MB05", type: "num", answer: "5", unit: "m/s^2", body: [{ type: "text", md: "Compute $5 \\times 1$." }], saccharine: sac(1) },   // AC6: the typed number box
 ] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
@@ -64,7 +65,7 @@ async function open(flag, code, w = 390, h = 844, rootPx) {
   await p.waitForFunction(h => document.querySelector("#pcode")?.textContent === h, code, { timeout: 8000 });
   await p.waitForSelector("#qnav:not([hidden])", { timeout: 10000 });
   await p.evaluate(() => (document.fonts && document.fonts.ready) || true);   // text is only measure-honest once the fonts are in (bento re-keys on fonts.ready)
-  await p.waitForFunction(() => !document.documentElement.classList.contains("ui-v7") || !!document.querySelector("#q .choices")?.dataset.bento, null, { timeout: 5000 });
+  await p.waitForFunction(() => !document.documentElement.classList.contains("ui-v7") || !!document.querySelector("#q .choices")?.dataset.bento || !!document.querySelector("#q > .ff#ff"), null, { timeout: 5000 });
   await settled(p);
   return [c, p];
 }
@@ -135,6 +136,62 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   assert.ok(lcr(rl, r.bg) >= 4.5, "MCX-3: the letter on the green-900 fill keeps >= 4.5:1: " + rl + " on " + r.bg);
   await shot(p, "on-390-right");
   await c.close();
+});
+await step("AC2/box: shown right tile fill >=3:1 and ink >=4.5:1; number box text >=4.5:1 and focus ring >=3:1", async () => {
+  const MIX = `const rgba = css => { const cv = document.createElement("canvas"); cv.width = cv.height = 1; const cx = cv.getContext("2d", { willReadFrequently: true });
+    cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = String(css); cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 }; };
+    const mix = (f, b, a) => ({ r: f.r * a + b.r * (1 - a), g: f.g * a + b.g * (1 - a), b: f.b * a + b.b * (1 - a), a: 1 });
+    const L = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); };
+    const ratio = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    const behind = el => { let e = el.parentElement; while (e) { const c = rgba(getComputedStyle(e).backgroundColor), op = parseFloat(getComputedStyle(e).opacity); if (c.a * op === 1) return c; e = e.parentElement; } return rgba("#ffffff"); };`;
+  for (const [W, H] of [[390, 844], [1280, 800]]) {
+    /* AC2: the shown right tile after the last wrong try (sugar reveal) */
+    const [c, p] = await open("on", "CALC1_MB01", W, H);
+    await p.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ verdict: "wrong", triesLeft: 0, correct: "b" }) }));
+    await p.click("#q .opt[data-id='a']");
+    await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
+    await p.click("#q #mcGo");
+    await p.waitForSelector("#q .opt.right.reveal", { timeout: 5000 });
+    await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await p.waitForFunction(() => { const e = document.querySelector("#q .opt.right.reveal"); return !!e && e.getAnimations().every(a => a.playState !== "running"); }, null, { timeout: 3000 });
+    const rv = await p.evaluate(`(() => { ${MIX}
+      const el = document.querySelector("#q .opt.right.reveal"), cs = getComputedStyle(el), bg = behind(el);
+      const op = parseFloat(cs.opacity), fr = rgba(cs.backgroundColor), fill = mix({ ...fr, a: fr.a * op }, bg, Math.min(1, fr.a * op));
+      const tx = rgba(getComputedStyle(el).color), tc = rgba(getComputedStyle(el.querySelector(".vg")).color);
+      const text = mix({ ...tx, a: tx.a * op }, fill, tx.a * op), tick = mix({ ...tc, a: tc.a * op }, fill, tc.a * op);
+      return { bg: cs.backgroundColor, behind: "rgb(" + bg.r + ", " + bg.g + ", " + bg.b + ")", fill: ratio(fill, bg), text: ratio(text, fill), tick: ratio(tick, fill), border: cs.borderTopWidth, shadow: cs.boxShadow };
+    })()`);
+    console.log(`      AC2 right reveal @${W}: fill/behind ${rv.fill.toFixed(2)}:1 (${rv.bg} on ${rv.behind}), text/fill ${rv.text.toFixed(2)}:1, tick/fill ${rv.tick.toFixed(2)}:1`);
+    assert.ok(rv.fill >= 3, `AC2 right reveal fill vs behind >=3:1 @${W}: ${rv.fill.toFixed(2)}:1 (${rv.bg} on ${rv.behind})`);
+    assert.ok(rv.text >= 4.5, `AC2 right reveal text vs fill >=4.5:1 @${W}: ${rv.text.toFixed(2)}:1`);
+    assert.ok(rv.tick >= 4.5, `AC2 right reveal tick vs fill >=4.5:1 @${W}: ${rv.tick.toFixed(2)}:1`);
+    assert.equal(rv.border, "0px", `AC2 reveal stays state by fill, no border @${W}: ${rv.border}`);
+    await c.close();
+    /* AC3: number box measurements (no repo box change; the two-picture handoff is .ev/box-variants.png) */
+    const [ct, pt] = await open("on", "CALC1_MB05", W, H);
+    await pt.mouse.move(0, 0);
+    const readBox = () => pt.evaluate(`(() => { ${MIX}
+      const f = document.querySelector("#q > .ff#ff"), cs = getComputedStyle(f), ins = f.querySelector("input.ans"), ics = getComputedStyle(ins), bg = behind(f);
+      const op = parseFloat(cs.opacity), fr = rgba(cs.backgroundColor), fill = mix({ ...fr, a: fr.a * op }, bg, Math.min(1, fr.a * op));
+      const tc = rgba(ics.color), text = mix({ ...tc, a: tc.a * op }, fill, tc.a * op);
+      const rm = /((?:color\\([^)]*\\)|rgba?\\([^)]*\\))) 0px 0px 0px 2px/.exec(cs.boxShadow); let ring = null;
+      if (rm) { const rc = rgba(rm[1]); ring = ratio(mix({ ...rc, a: rc.a * op }, bg, Math.min(1, rc.a * op)), bg); }
+      return { fillBg: cs.backgroundColor, behind: "rgb(" + bg.r + ", " + bg.g + ", " + bg.b + ")", fill: ratio(fill, bg), text: ratio(text, fill),
+        border: cs.borderTopWidth + " " + cs.borderTopStyle, outline: cs.outlineStyle + " " + cs.outlineWidth, shadow: cs.boxShadow, ring, transform: cs.transform };
+    })()`);
+    const rest = await readBox();
+    await pt.locator("#ans").focus();
+    await pt.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await pt.waitForFunction(() => { const f = document.querySelector("#q > .ff#ff"), c = getComputedStyle(f); return document.activeElement?.id === "ans" && /0px 0px 0px 2px/.test(c.boxShadow) && f.getAnimations().every(a => a.playState !== "running"); }, null, { timeout: 3000 });
+    const focus = await readBox();
+    console.log(`      AC3 number box @${W}: rest fill/page ${rest.fill.toFixed(2)}:1 (${rest.fillBg} on ${rest.behind}), text/fill ${rest.text.toFixed(2)}:1, border ${rest.border}; focus fill/page ${focus.fill.toFixed(2)}:1, ring/page ${focus.ring?.toFixed(2)}:1, outline ${focus.outline}`);
+    assert.ok(rest.text >= 4.5 && focus.text >= 4.5, `number box text >=4.5:1 @${W}: rest ${rest.text.toFixed(2)}, focus ${focus.text.toFixed(2)}`);
+    assert.equal(rest.border, "0px none", `number box rest stays borderless @${W}: ${rest.border}`);
+    assert.ok(/inset/.test(rest.shadow), `number box rest keeps its inset well @${W}: ${rest.shadow}`);
+    assert.equal(focus.border, "0px none", `number box focus stays borderless @${W}: ${focus.border}`);
+    assert.ok(focus.ring >= 3, `number box focus ring vs page >=3:1 @${W}: ${focus.ring?.toFixed(2)}`);
+    await ct.close();
+  }
 });
 await step("flag off: no mosaic, today's 1px --line edge, no change", async () => {
   const [c, p] = await open("off", "CALC1_MB01");
