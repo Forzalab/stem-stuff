@@ -105,6 +105,9 @@ const clean = (m, why, widthCheck = true) => {
   assert.ok(m.viewBox[1] <= 640.01 && m.svgHeight <= 32 * m.rootPx + 0.5, `${why} height vb=${m.viewBox[1]} px=${m.svgHeight}`);
 };
 const norm = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+const rgbOf = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ""); if (!m) return null; const a = m[1].split(/[,\s/]+/).filter(Boolean).map(Number); return { r: a[0], g: a[1], b: a[2] }; };
+const lumOf = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+const contrastOf = (a, b) => { const A = rgbOf(a), B = rgbOf(b); return A && B ? (Math.max(lumOf(A), lumOf(B)) + 0.05) / (Math.min(lumOf(A), lumOf(B)) + 0.05) : 0; };
 
 const port = await (async () => { let p; do { p = await freePort(); } while (p < 8900); return p; })(), BASE = `http://127.0.0.1:${port}`;
 const server = spawn("python3", [join(ROOT, "server/http_server/serve.py"), String(port)], { env: { ...process.env, STEM_TODAY: "2026-10-23", FIG_DIAGRAM: "1" }, stdio: "ignore" });
@@ -134,17 +137,18 @@ try {
       const svg = document.querySelector(".vw-fig svg"), shapes = [...svg.querySelectorAll(".kf-shape[data-slice]")], labs = [...svg.querySelectorAll("text[data-slice]")];
       return { tags: shapes.map(s => s.tagName.toLowerCase()), d: shapes.map(s => s.getAttribute("d") || ""), r: shapes.map(s => s.tagName.toLowerCase() === "circle" ? +s.getAttribute("r") : +((/A([-\d.]+) ([-\d.]+)/.exec(s.getAttribute("d")) || [])[1] || 0)),
         labels: [...new Set(labs.map(t => t.getAttribute("data-slice")))].sort((a, b) => +a - +b).map(i => ({ i: +i, place: labs.find(t => t.getAttribute("data-slice") === String(i)).getAttribute("data-place"), name: labs.filter(t => t.getAttribute("data-slice") === String(i) && t.getAttribute("data-label") === "name").sort((a, b) => a.getBBox().y - b.getBBox().y).map(t => t.textContent).join(" "), value: labs.filter(t => t.getAttribute("data-slice") === String(i) && t.getAttribute("data-label") === "value").map(t => t.textContent).join("") })),
-        title: svg.querySelector('text[data-role="title"]')?.textContent || "", seps: svg.querySelectorAll(".kp-sep").length, leads: [...svg.querySelectorAll(".kp-lead")].map(p => +p.getAttribute("data-slice")), allTexts: [...svg.querySelectorAll("text")].map(t => t.textContent), fonts: [...svg.querySelectorAll("text")].map(t => +t.getAttribute("font-size")) };
+        title: svg.querySelector('text[data-role="title"]')?.textContent || "", seps: svg.querySelectorAll(".kp-sep").length, gaps: [...svg.querySelectorAll("mask .kp-gap")].map(l => +l.getAttribute("stroke-width")), masks: shapes.map(s => s.getAttribute("mask") || ""), classes: shapes.map(s => s.getAttribute("class") || ""), leads: [...svg.querySelectorAll(".kp-lead")].map(p => +p.getAttribute("data-slice")), allTexts: [...svg.querySelectorAll("text")].map(t => t.textContent), fonts: [...svg.querySelectorAll("text")].map(t => +t.getAttribute("font-size")) };
     });
     async function assertPieGeometry(spec, m, d) {
       const parsed = parseDiagram(spec.source), want = parsed.slices; assert.equal(d.tags.length, want.length, "slice count"); assert.ok(d.d.length === want.length || d.tags[0] === "circle", "slice shapes");
       d.labels.forEach((l, i) => { assert.equal(l.name, want[i].label, `slice ${i} name`); assert.equal(l.value, String(want[i].value), `slice ${i} raw value`); assert.ok(l.place === "in" || l.place === "out", "place"); });
-      assert.equal(d.seps, want.length > 1 ? want.length : 0, "separators"); assert.ok(d.allTexts.every(t => !t.includes("%")), "no percent shown"); assert.ok(d.fonts.every(f => f >= 20), "font floor");
+      assert.equal(d.seps, 0, "no separator lines"); assert.ok(d.classes.every(c => /\bgiven\b|\blit\b/.test(c)), "grey/amber fills only"); assert.ok(d.allTexts.every(t => !t.includes("%")), "no percent shown"); assert.ok(d.fonts.every(f => f >= 20), "font floor");
       const xs = m.shapes.map(s => [s.x, s.x + s.w]), ys = m.shapes.map(s => [s.y, s.y + s.h]), minX = Math.min(...xs.flat(2)), maxX = Math.max(...xs.flat(2)), minY = Math.min(...ys.flat(2)), maxY = Math.max(...ys.flat(2));
       assert.ok(Math.abs((maxX - minX) - (maxY - minY)) < 0.6, `round pie bbox ${maxX - minX}x${maxY - minY}`);
       if (want.length === 1) {
-        assert.ok(d.tags[0] === "circle" || (d.d[0].match(/A/g) || []).length >= 2, "single slice round"); return;
+        assert.equal(d.gaps.length, 0, "single slice no gap"); assert.equal(d.masks[0], "", "single slice no mask"); assert.ok(d.tags[0] === "circle" || (d.d[0].match(/A/g) || []).length >= 2, "single slice round"); return;
       }
+      assert.equal(d.gaps.length, want.length, "ground gap per boundary"); assert.ok(d.gaps.every(w => w >= 2 && w <= 3), `gap widths ${d.gaps}`); assert.ok(d.masks.every(r => r.startsWith("url(#")), "masked slices");
       const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, total = want.reduce((s, x) => s + x.value, 0), spans = [], starts = [], R = (maxX - minX) / 2;
       for (let i = 0; i < want.length; i++) {
         const mm = /^M([-\d.]+) ([-\d.]+) L([-\d.]+) ([-\d.]+) A([-\d.]+) ([-\d.]+) 0 ([01]) 1 ([-\d.]+) ([-\d.]+) Z$/.exec(d.d[i]);
@@ -203,6 +207,42 @@ try {
   await page.route(BASE + "/__kind_test__.html", r => r.fulfill({ contentType: "text/html", body: PAGE }));
   await page.goto(BASE + "/__kind_test__.html"); await page.waitForFunction(() => window.__ready === true, null, { timeout: 10000 }); await page.evaluate(() => document.fonts.ready);
   const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+  await step("pie: grey fills >=3:1 vs ground (card + .ai-box), grey-grey gap seen", async () => {
+    await page.evaluate(p => window.__render(p), progs[1]); await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
+    const probe = () => page.evaluate(async () => {
+      const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), cs = el => getComputedStyle(el), shapes = [...svg.querySelectorAll(".kf-shape[data-slice]")];
+      let ground = "rgba(0, 0, 0, 0)"; for (let n = fig; n; n = n.parentElement) { const raw = cs(n).backgroundColor; if (raw && raw !== "rgba(0, 0, 0, 0)") { ground = raw; break; } }
+      const fills = shapes.map(s => cs(s).fill), classes = shapes.map(s => s.getAttribute("class") || ""), gaps = [...svg.querySelectorAll("mask .kp-gap")].map(l => +l.getAttribute("stroke-width"));
+      const grey = shapes.findIndex((s, i) => i > 0 && /\bgiven\b/.test(classes[i]) && /\bgiven\b/.test(classes[i - 1]));
+      let gapOk = false, sidesOk = false, gapPx = null, sidePx = null, groundPx = null;
+      if (grey > 0) {
+        const mm = /^M([-\d.]+) ([-\d.]+) L([-\d.]+) ([-\d.]+) A([-\d.]+)/.exec(shapes[grey].getAttribute("d") || "");
+        if (mm) {
+          const cx = +mm[1], cy = +mm[2], R = +mm[5], a = Math.atan2(+mm[4] - cy, +mm[3] - cx);
+          const clone = svg.cloneNode(true), orig = [svg, ...svg.querySelectorAll("*")], copy = [clone, ...clone.querySelectorAll("*")];
+          for (let i = 0; i < orig.length; i++) { const st = cs(orig[i]); for (const k of ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline"]) { const v = st[k]; if (v) copy[i].setAttribute(k, v); } }
+          clone.setAttribute("xmlns", "http://www.w3.org/2000/svg"); clone.setAttribute("width", svg.viewBox.baseVal.width); clone.setAttribute("height", svg.viewBox.baseVal.height);
+          const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(clone)); await img.decode();
+          const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+          const ctx = cv.getContext("2d"); ctx.fillStyle = ground; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
+          const px = (x, y) => Array.from(ctx.getImageData(Math.max(0, Math.min(W - 1, Math.round(x))), Math.max(0, Math.min(H - 1, Math.round(y))), 1, 1).data);
+          const r = R * 0.55, fx = cx + Math.cos(a) * r, fy = cy + Math.sin(a) * r, dx = -Math.sin(a) * r * 0.09, dy = Math.cos(a) * r * 0.09;
+          gapPx = px(fx, fy); sidePx = px(fx + dx, fy + dy); groundPx = px(0, 0);
+          const near = (p, q) => Math.abs(p[0] - q[0]) <= 10 && Math.abs(p[1] - q[1]) <= 10 && Math.abs(p[2] - q[2]) <= 10;
+          gapOk = near(gapPx, groundPx); sidesOk = !near(sidePx, groundPx) && near(sidePx, px(fx - dx, fy - dy));
+        }
+      }
+      return { ground, groundPx, fills, classes, gaps, seps: svg.querySelectorAll(".kp-sep").length, grey, gapOk, sidesOk, gapPx, sidePx };
+    });
+    for (const mode of ["ai-box", "card"]) {
+      await page.evaluate(on => document.body.classList.toggle("ai-box", on), mode === "ai-box"); await frames();
+      const r = await probe(), n = r.fills.length;
+      assert.ok(n > 1 && r.seps === 0 && r.gaps.length === n && r.gaps.every(w => w >= 2 && w <= 3), `${mode} gaps ${JSON.stringify(r.gaps)}`);
+      for (const f of r.fills) assert.ok(contrastOf(f, r.ground) >= 3, `${mode} fill ${f} vs ground ${r.ground} = ${contrastOf(f, r.ground)}`);
+      assert.ok(r.grey > 0 && r.gapOk && r.sidesOk, `${mode} grey-grey gap ${JSON.stringify({ g: r.gapPx, s: r.sidePx, b: r.groundPx, ground: r.ground })}`);
+    }
+    await page.evaluate(() => document.body.classList.add("ai-box")); assert.deepEqual(errs, []);
+  });
   await step("AC5: aria-label alt, text-only labels: <img src=x onerror=1> is text (seq + pie)", async () => {
     const label = "<img src=x onerror=1>";
     const seq = { ok: true, v: 1, kind: "sequence", actors: [{ id: "n0", label }, { id: "n1", label: "Bob" }], messages: [{ from: "n0", to: "n1", text: label, type: "solid" }] };

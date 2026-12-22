@@ -1,7 +1,8 @@
-// kind-pie.js — round pie drawing: slices in text order, label = name + raw gate-passed value (never a computed percent).
+// kind-pie.js — round pie drawing: slices in text order, grey (given) fills parted by a ground gap, one amber lit slice.
 // 20 units = 1rem, canvas 420 wide (21rem), max 640 tall (32rem). Amber only a single uniquely named slice; null = alt fallback.
 import { E, TXT, textW, wrapLabel } from "./kind-layout.js";
-const W = 420, MAXH = 640, M = 26, TOP = 20, FS = 20, MLH = 29, TLH = 36, TFS = 25, RADII = [132, 124, 116, 108, 100, 92, 80, 68, 56, 44, 32];
+const W = 420, MAXH = 640, M = 26, TOP = 20, FS = 20, MLH = 29, TLH = 36, TFS = 25, GAPW = 2.5, RADII = [132, 124, 116, 108, 100, 92, 80, 68, 56, 44, 32];
+let gapSeq = 0;
 const norm = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function distSeg(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1, t = clamp(((px - ax) * dx + (py - ay) * dy) / L2, 0, 1); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
@@ -65,14 +66,21 @@ export default function drawPie(data, host, emphasis) {
   const { R, boxes, cy, H } = best, cx = W / 2, doc = host.ownerDocument;
   const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true", focusable: "false", class: "kf-svg" });
   titleLines.forEach((line, i) => svg.appendChild(TXT(doc, { class: "kf-text", "data-role": "title", x: cx, y: TOP + 21 + i * TLH, "font-size": TFS, "font-weight": 700, "text-anchor": "middle", "dominant-baseline": "central" }, line)));
-  const tones = boxes.map((b, i) => i === litIdx ? "lit" : i % 2 === 0 ? "plain" : "given");
+  const tones = boxes.map((b, i) => i === litIdx ? "lit" : "given");
+  let maskId = null;
+  if (slices.length > 1) {
+    maskId = `kp-gap-${++gapSeq}`;
+    const defs = E(doc, "defs"), mask = E(doc, "mask", { id: maskId, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
+    mask.appendChild(E(doc, "rect", { x: 0, y: 0, width: W, height: H, fill: "#fff" }));
+    angles.forEach(g => mask.appendChild(E(doc, "line", { class: "kp-gap", x1: cx, y1: cy, x2: (cx + Math.cos(g.a0) * R).toFixed(2), y2: (cy + Math.sin(g.a0) * R).toFixed(2), stroke: "#000", "stroke-width": GAPW })));
+    defs.appendChild(mask); svg.appendChild(defs);
+  }
   boxes.forEach((b, i) => {
     const g = angles[i], tone = tones[i];
     if (slices.length === 1) { svg.appendChild(E(doc, "circle", { class: `kf-shape kp-slice ${tone}`, "data-slice": i, cx, cy, r: R })); return; }
     const x0 = cx + Math.cos(g.a0) * R, y0 = cy + Math.sin(g.a0) * R, x1 = cx + Math.cos(g.a1) * R, y1 = cy + Math.sin(g.a1) * R, large = g.span > Math.PI ? 1 : 0;
-    svg.appendChild(E(doc, "path", { class: `kf-shape kp-slice ${tone}`, "data-slice": i, d: `M${cx} ${cy} L${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z` }));
+    svg.appendChild(E(doc, "path", { class: `kf-shape kp-slice ${tone}`, "data-slice": i, mask: `url(#${maskId})`, d: `M${cx} ${cy} L${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z` }));
   });
-  if (slices.length > 1) angles.forEach((g, i) => svg.appendChild(E(doc, "path", { class: "kf-edge kp-sep", "data-k": i, d: `M${cx} ${cy} L${(cx + Math.cos(g.a0) * R).toFixed(2)} ${(cy + Math.sin(g.a0) * R).toFixed(2)}`, "stroke-width": 2 })));
   let sideIdx = { left: 0, right: 0 };
   boxes.forEach((b, i) => {
     if (b.place !== "in") {
@@ -81,7 +89,7 @@ export default function drawPie(data, host, emphasis) {
       svg.appendChild(E(doc, "path", { class: "kf-edge kp-lead", "data-slice": i, d: `M${ax.toFixed(2)} ${ay.toFixed(2)} L${bend.toFixed(2)} ${ay.toFixed(2)} L${bend.toFixed(2)} ${edgeY.toFixed(2)} L${edgeX.toFixed(2)} ${edgeY.toFixed(2)}`, "stroke-width": 2 }));
     }
     const tone = tones[i], inPlace = b.place === "in", bx = b.box.x + cx, by = b.box.y + cy;
-    b.texts.forEach((line, j) => svg.appendChild(TXT(doc, { class: "kf-text" + (inPlace && tone !== "plain" ? " on-light" : ""), "data-slice": i, "data-label": j < b.nameLines.length ? "name" : "value", "data-place": inPlace ? "in" : "out", x: bx + b.w / 2, y: by + 17 + j * MLH, "font-size": FS, "font-weight": i === litIdx ? 700 : 530, "text-anchor": "middle", "dominant-baseline": "central" }, line)));
+    b.texts.forEach((line, j) => svg.appendChild(TXT(doc, { class: "kf-text" + (inPlace ? " on-light" : ""), "data-slice": i, "data-label": j < b.nameLines.length ? "name" : "value", "data-place": inPlace ? "in" : "out", x: bx + b.w / 2, y: by + 17 + j * MLH, "font-size": FS, "font-weight": i === litIdx ? 700 : 530, "text-anchor": "middle", "dominant-baseline": "central" }, line)));
   });
   svg._figW = W; return svg;
 }
