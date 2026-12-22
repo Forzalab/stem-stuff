@@ -67,6 +67,7 @@ cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wis
 - qcard.css:§ick5-tr -[styles]-> the Ask Cluck button
 
 ## Tests
+- Reply typing (A2): wishType/wishFrame type at WISH_CPS = 120 chars/s on a time cursor that is independent of the refresh rate (TQ-6033A8); under ?ui=v7 wishFade puts one soft --w-fade (4em) gradient over the newest plain words while typing, formulas/figures/tables whole, none under reduced motion (TQ-29B85E). Smoke: tests/cluck-type.smoke.mjs.
 - Closest PW: tests/cluck-v2.pw.mjs, tests/cluck-btn.pw.mjs, tests/cluck-drag.pw.mjs, tests/stages.pw.mjs, tests/lockhelp.pw.mjs, tests/minicluck.pw.mjs, tests/brainrot.pw.mjs.
 - Smokes: reply-cache-state, cluck-noclose, ask-glass, ask-align, chat-stages, sheet-lag, ff-drag (desktop drag pauses glass on every engine, TQ-8F3DAF, TQ-1C1EB2).
 - Closest unit: tests/sheet.test.mjs, tests/intent.test.mjs, tests/stages.test.mjs, tests/pops.test.mjs, tests/seen.test.mjs, tests/nudge.test.mjs.

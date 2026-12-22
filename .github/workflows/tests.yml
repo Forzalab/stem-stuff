@@ -345,10 +345,13 @@ jobs:
           FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')"
           LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" FILES="$FILES" bash "$RUNNER_TEMP/ci-live-ok.sh"
   blast-scour:   # BLAST-SCOUR gate (brain projects/calc/topics/blast-scour-gate-spec.md): token-scan + LLM scour of what a PR's diff can break; status store = .blast/pr-<N>.jsonl committed by the PR's Claude. pull_request only; skips (green) on dependabot and on a diff with no code
-    if: github.event_name == 'pull_request'
+    # COST (Tony Dec 22): the paid read starts only when every other job is green (live-ok waits on a hand-set label, so it is left out) and, on a
+    # PR that was reviewed before, the head has been quiet for SCOUR_QUIET_MIN; a new push cancels this run. The spending caps live in blast-scour.mjs. Skipped here = `all` is red (ci-all-verdict.sh), never green.
+    needs: [decide, plan, unit, block, webkit, figure-relative]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180  # Tony Dec 19 22:22 PST: x3 for 8000-char chunks ("i dont mind long"). Was 60 (Tony Dec 17 14:14 PST: raised from 30 for the 300k output budget (#884). Under the old 32k cap (Dec 11-17, 36 jobs): longest job 22.7 min, mean reviewer call 61 s, max 20 calls per job; per-call limit is SCOUR_RUNG_TIMEOUT_MS
-    permissions: { pull-requests: read, contents: read }   # NEVER writes: the job cannot push to the PR branch
+    permissions: { pull-requests: read, contents: read, actions: read }   # actions: read = the push time, the other workflows and the spend counter below. NEVER writes: the job cannot push to the PR branch
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -360,6 +363,7 @@ jobs:
       BASE_REF: ${{ github.event.pull_request.base.ref }}
       SCOUR_RUNG_TIMEOUT_MS: "1800000"  # Tony Dec 17 14:14 PST: 30 min per reviewer call (was 15 min, sized for the 32k cap; #884 allows 300k output)
       SCOUR_EFFORT: "max"               # Tony Dec 17 03:33: NEVER high, ALWAYS max. Known: max can return an empty reply when reasoning uses the whole output cap (#879 job 154213245291); fix the cap, never the effort
+      SCOUR_QUIET_MIN: "15"             # Tony Dec 22: minutes without a new push before a PR's 2nd and later reviews, counted from the push (CI runs inside it)
       SCOUR_HEAVY: "off"                # Tony Dec 17: deepseek flash only (no GLM/Sonnet); keep off
       SCOUR_CHUNK_CHARS: "8000"         # Tony Dec 19 22:22 PST: 15000 still hit the ~600 s 504 on #905/#907; was 15000 (21:31), default 30000; so each max-effort call ends under OpenCode's ~600 s gateway (HTTP 504 on #905-#907, TQ-518FAC)
     steps:
@@ -393,9 +397,21 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/scour-cache
-          key: blast-scour-v1-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
-          restore-keys: |
-            blast-scour-v1-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
+          key: blast-scour-v2-${{ github.event.pull_request.number }}-
+          restore-keys: blast-scour-v2-${{ github.event.pull_request.number }}-   # the PR's newest entry; what is still valid in it is decided by content (unitKey)
+      - id: pushed   # the other workflows (secret-scan) are not in `needs`: all must be finished and good. Push time = the first run of this head, so a label event never restarts the countdown
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            RUNS="$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")" || { sleep 20; continue; }
+            STATE="$(jq -r '[.workflow_runs[] | select(.name != "tests")] | group_by(.name) | map(max_by(.id))
+              | if any(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) then "red" elif all(.status == "completed") then "green" else "wait" end' <<<"$RUNS")"
+            [ "$STATE" = wait ] || break
+            sleep 20
+          done
+          [ "${STATE:-}" = green ] || { echo "::error::blast-scour STOPPED before it started: another check on this head is ${STATE:-unreadable}, not green"; exit 1; }
+          echo "at=$(jq -r '[.workflow_runs[].created_at] | min' <<<"$RUNS")" >> "$GITHUB_OUTPUT"
       - id: scour
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true   # the artifact + the instructions below must still happen; the last step turns this into red
@@ -404,15 +420,22 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          SCOUR_PUSHED_AT: ${{ steps.pushed.outputs.at }}
           SCOUR_CACHE_DIR: ${{ runner.temp }}/scour-cache   # step env: a job-level env has no `runner` context and voids the whole workflow
         run: |
           set -o pipefail
+          # the 24 h spend of every PR is in the names of the saved entries (spentToday); an unreadable list is no zero
+          SCOUR_CACHES_JSON="$(gh api "repos/$REPO/actions/caches?key=blast-scour-v2-&sort=created_at&direction=desc&per_page=100" --jq '{actions_caches: [.actions_caches[] | {key, created_at}]}' || echo unreadable)"
+          export SCOUR_CACHES_JSON
           LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt
-      - if: always() && steps.scour.outcome != '' && steps.scour.outcome != 'skipped' && steps.scour-cache.outputs.cache-hit != 'true'   # also after a red scour: the finished chunks are what the rerun needs
+      - id: spent
+        if: always() && steps.scour.outcome != '' && steps.scour.outcome != 'skipped'
+        run: echo "cents=$(cat "$RUNNER_TEMP/scour-cache/spent" 2>/dev/null || echo 0)" >> "$GITHUB_OUTPUT"
+      - if: always() && steps.scour.outcome != '' && steps.scour.outcome != 'skipped'   # also after a red or cancelled scour: what was read stays read, what was spent stays counted
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/scour-cache
-          key: blast-scour-v1-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          key: blast-scour-v2-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-c${{ steps.spent.outputs.cents }}
       - if: always() && steps.scour.outputs.items_changed == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -429,7 +452,9 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always() && steps.gate.outputs.run == 'true'
         run: node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --pr "$PR" --check
-      - if: always() && steps.scour.outcome == 'failure'
+      - if: always() && steps.scour.outcome == 'failure' && steps.scour.outputs.stopped == 'true'
+        run: echo "::error::blast-scour STOPPED (see the scour step). A rerun or a box-seat scour spends the same plan, so do neither"; exit 1
+      - if: always() && steps.scour.outcome == 'failure' && steps.scour.outputs.stopped != 'true'
         run: echo "::error::scour unavailable (see the scour step; fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)"; exit 1
   figure-relative:   # RELATIVE-SIZE GATE (Tony Dec 21 07:04/07:05 PST; rows TQ-453EB3/TQ-4DC3F3): 0 px / 0 bare pixel constants in the views renderer figure sources + 200% root-font diagram-label growth >= 1.9 on a local build; existing Geometry/Graph/Doodle allow-listed with TODO TQ-453EB3
     runs-on: ubuntu-24.04
