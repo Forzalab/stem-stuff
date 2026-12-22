@@ -196,6 +196,10 @@
 @keyframes vw-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* Mermaid Diagram kinds (flowchart / state / sequence / pie / timeline / mindmap): locked figure tokens; type sizes and weights are SVG attributes. */
+.vw-fig:has(> svg[data-kind]) { background: var(--fig2-panel); padding-bottom: .05rem; }
+.vw:has(> .vw-fig > svg[data-kind]) { margin-top: 0; }
+/* v6 mock title: spur-cluck-v6.html caption template line 117 + .caption span CSS line 32 (it is data.title, never the kind name). */
+.vw-fig.kf-v6 > .kf-title { display: block; font-size: 1rem; color: var(--fig2-m); margin-top: .35rem; margin-bottom: 1.2rem; padding-left: .3rem; }
 .vw-fig .kf-svg { overflow: visible; }
 .vw-fig .kf-shape.plain { fill: var(--fig2-f); }
 .vw-fig .kf-shape.given { fill: var(--fig2-m); }

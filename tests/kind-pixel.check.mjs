@@ -1,7 +1,7 @@
 // KIND-PIXEL: mock ref-<Kind>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
 // kind-*.js), 21rem wide, root 16/32 px, 2x, rules from fix-2026-12-22/check/pixel.mjs (>3 flat / >40 edge wrong, 0 allowed).
 // RED until part 3. NOT in run-all.sh/CI now: job KFIXC turns it on. Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts.
-// Usage: node tests/kind-pixel.pw.mjs [--self | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash]
+// Usage: node tests/kind-pixel.check.mjs [--kinds Sequence,Pie,Timeline,Mindmap] [--self | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash]
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -23,6 +23,16 @@ const FAULTS = {
 };
 const argv = process.argv.slice(2), SELF = argv.includes("--self"), FI = argv.indexOf("--fault"), FAULT = FI >= 0 ? argv[FI + 1] : null;
 if (FAULT && !FAULTS[FAULT]) { console.error("unknown fault:", FAULT, "use", Object.keys(FAULTS).join(" | ")); process.exit(2); }
+const KI = argv.indexOf("--kinds");
+let KINDS = null;
+if (KI >= 0) {
+  const raw = argv[KI + 1];
+  if (raw == null || !raw.trim() || raw.startsWith("--")) { console.error("empty --kinds, use: " + CASES.map(c => c.K).join(",")); process.exit(2); }
+  const names = raw.split(",").map(s => s.trim());
+  if (names.some(n => !n) || names.some(n => !CASES.some(c => c.K === n))) { console.error("unknown kind in --kinds, use: " + CASES.map(c => c.K).join(",")); process.exit(2); }
+  KINDS = new Set(names);
+}
+const RUN = KINDS ? CASES.filter(c => KINDS.has(c.K)) : CASES;
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/client/answer/drill_core/app.css"><link rel="stylesheet" href="/client/cluck/openui_views/views.css">
 <style>html,body{margin:0;padding:0}#mount{width:100%}</style></head><body class="ai-skin ai-box"><div class="vw" id="mount"></div><script type="module">
@@ -44,12 +54,12 @@ async function startServer() {
   });
   await new Promise((ok, no) => { srv.once("error", no); srv.listen(port, "127.0.0.1", ok); });
 }
-async function buildSvgs(browser) {
+async function buildSvgs(browser, cases, progs) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), page = await ctx.newPage(), errs = []; page.on("pageerror", e => errs.push(String(e.message || e)));
   await page.goto(BASE + "/__kind_pixel__.html", { waitUntil: "load" }); await page.waitForFunction(() => window.__ready === true, null, { timeout: 10000 });
-  const progs = gatePrograms(), out = {};
-  for (let i = 0; i < CASES.length; i++) {
-    const c = CASES[i], bad = await page.evaluate(p => window.__render(p), progs[i]); if (bad.length) throw new Error(`${c.K}: render error ${bad.join("; ")}`);
+  const out = {};
+  for (let i = 0; i < cases.length; i++) {
+    const c = cases[i], bad = await page.evaluate(p => window.__render(p), progs[i]); if (bad.length) throw new Error(`${c.K}: render error ${bad.join("; ")}`);
     await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
     out[c.K] = await page.evaluate(() => document.querySelector(".vw-fig svg").outerHTML);
     if (errs.length) throw new Error(`${c.K}: page error ${errs.join(" | ")}`);
@@ -86,10 +96,10 @@ async function diffPng(page, A, B) {
 }
 await startServer(); const browser = await launchBrowser(pw, { args: ["--no-sandbox"] }); let failures = 0;
 try {
-  const build = SELF || FAULT ? null : await buildSvgs(browser), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);
+  const ALLPROGS = gatePrograms(), progs = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), build = SELF || FAULT ? null : await buildSvgs(browser, RUN, progs), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);
   const mockAtk = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/client/vendor/fonts/atkinson.css")}`);
   const buildPage = SELF || FAULT ? null : await makePage(browser, `<style>body{margin:0;background:${V.panel}}</style>${BUILD_CSS.map(cssLink).join("")}`), diffPage = await sandbox(browser);
-  for (const c of CASES) {
+  for (const c of RUN) {
     const mockPage = c.K === "Flowchart" || c.K === "State" ? mockAtk : mockV6;
     for (const r of [16, 32]) {
       const AHtml = FAULT ? faulted(c.K, FAULT) : refText(c.K), A = await shot(mockPage, AHtml, r, true);

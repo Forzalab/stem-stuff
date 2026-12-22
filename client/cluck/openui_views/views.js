@@ -648,6 +648,47 @@ register("Geometry", (p, c) => {
 /** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
 export const diagram = {};
 const KIND_IMPORT = { flowchart: () => import("./kind-flow.js"), state: () => import("./kind-state.js"), sequence: () => import("./kind-seq.js"), pie: () => import("./kind-pie.js"), timeline: () => import("./kind-time.js"), mindmap: () => import("./kind-mind.js") };
+const V6_KINDS = new Set(["sequence", "pie", "timeline", "mindmap"]);
+// v6 mock helpers (spur-cluck-v6.html helpers block lines 42-50; postprocess floor 16 + letter-spacing line 460)
+export const V6C = { W: "var(--fig2-w)", M: "var(--fig2-m)", D: "var(--fig2-d)", F: "var(--fig2-f)", A: "var(--fig2-acc)", P: "var(--fig2-panel)" };
+const v6NS = "http://www.w3.org/2000/svg";
+const v6E = (doc, tag, attrs = {}) => { const el = doc.createElementNS(v6NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, String(v)); return el; };
+const v6TXT = (doc, attrs, s) => { const el = v6E(doc, "text", attrs); el.textContent = String(s); return el; };
+export const v6Min = z => (z < 16 ? 16 : z);
+export const v6Fill = c => (c === V6C.W ? V6C.A : c);
+export function v6Text(doc, x, y, value, z = 20, fill = V6C.W, anchor = "middle", mono = false, weight = null) {
+  const sz = v6Min(z), fw = weight == null ? (mono ? 450 : 530) : weight;
+  return v6TXT(doc, { x, y, "font-family": mono ? "Geist Mono" : "Space Grotesk", "font-size": sz, "font-weight": fw, "letter-spacing": mono || sz < 20 ? "0em" : "-0.014em", fill, "text-anchor": anchor }, value);
+}
+export function v6Bold(doc, x, y, value, z = 20, fill = V6C.W, anchor = "middle", mono = false) {
+  const g = v6E(doc, "g", { "font-weight": 700 }); g.appendChild(v6Text(doc, x, y, value, z, fill, anchor, mono, 700)); return g;
+}
+export function v6Path(doc, d, stroke = V6C.W, width = 2, dash = "") {
+  return v6E(doc, "path", { d, stroke: stroke === V6C.W && width >= 4 ? V6C.A : stroke, "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": dash || "none", fill: "none" });
+}
+export const v6Line = (doc, x, y, X, Y, stroke = V6C.W, width = 2, dash = "") => v6Path(doc, "M" + x + " " + y + "L" + X + " " + Y, stroke, width, dash);
+export const v6Dot = (doc, x, y, r, fill = V6C.W) => v6E(doc, "circle", { cx: x, cy: y, r, fill: v6Fill(fill) });
+export const v6Box = (doc, x, y, w, h, rx = 14, fill = V6C.D) => v6E(doc, "rect", { x, y, width: w, height: h, rx, fill: v6Fill(fill) });
+const v6TW = (s, fs) => { let u = 0; for (const ch of String(s)) u += ch === " " ? .30 : "ilI1.,:;'|!".includes(ch) ? .34 : "mwMWΔΩ".includes(ch) ? .88 : ch >= "A" && ch <= "Z" ? .68 : ch >= "0" && ch <= "9" ? .62 : .58; return u * fs * 1.06; };
+const v6MW = (s, fs, mono) => mono ? [...String(s)].length * fs * 0.62 : v6TW(s, fs);
+export function v6Wrap(s, fs, maxW, mono = false) {
+  const str = String(s ?? "").trim(); if (!str) return [];
+  const words = str.split(/\s+/), lines = []; let cur = "";
+  for (const w of words) {
+    if (!w) continue;
+    if (v6MW(w, fs, mono) > maxW) {
+      if (cur) { lines.push(cur); cur = ""; }
+      let chunk = "";
+      for (const ch of w) { if (chunk && v6MW(chunk + ch, fs, mono) > maxW) { lines.push(chunk); chunk = ch; } else chunk += ch; }
+      if (chunk) cur = chunk;
+    } else {
+      const cand = cur ? cur + " " + w : w;
+      if (cur && v6MW(cand, fs, mono) > maxW) { lines.push(cur); cur = w; } else cur = cand;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [str];
+}
 const V6_CSS = new URL("../../vendor/fonts/v6-diagram.css", import.meta.url).href, V6_FONTS = new WeakMap();
 function loadV6Fonts(doc) {
   if (!doc || !doc.fonts || !doc.head || typeof doc.createElement !== "function") return Promise.resolve();
@@ -669,7 +710,13 @@ const DIAGRAM_RUNS = new WeakMap();
 const thenable = v => !!v && (typeof v === "object" || typeof v === "function") && typeof v.then === "function";
 register("Diagram", (p, c) => {
   const alt = p.alt || "", data = p.data && typeof p.data === "object" && !Array.isArray(p.data) ? p.data : null;
-  const host = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": alt || "figure" });
+  const v6 = !!(data && V6_KINDS.has(data.kind));
+  const titleOf = () => {
+    if (!v6) return null;
+    const t = typeof data.title === "string" ? data.title.trim() : "";
+    return t ? c.h("div", { class: "kf-title" }, t) : null;
+  };
+  const host = c.h("div", { class: "vw-fig vw-geo" + (v6 ? " kf-v6" : ""), role: "img", "aria-label": alt || "figure" });
   host.__kfDiagram = true; host.__kfFonts = loadV6Fonts(c.doc);
   const fallback = () => c.h("figcaption", { class: "vw-cap" }, alt);
   const hook = data && typeof data.kind === "string" ? diagram[data.kind] : null;
@@ -683,7 +730,7 @@ register("Diagram", (p, c) => {
     Promise.resolve(promise).then(out => {
       if (!live()) return;
       if (out && typeof out === "object" && typeof out.tagName === "string") {
-        host.replaceChildren(out);
+        const title = titleOf(); if (title) host.replaceChildren(title, out); else host.replaceChildren(out);
         if (Number.isFinite(out._figW)) setFigW(host, out._figW);
         if (host.__kfFresh) drawIn(host, { fresh: true });
       } else if (out && host.childNodes.length > 1) host.removeChild(altNode);
@@ -694,7 +741,7 @@ register("Diagram", (p, c) => {
     let out = null;
     try { out = hook(data, host, p.emphasis); } catch { out = null; }
     if (thenable(out)) return asyncPath(() => out);
-    if (out && typeof out === "object" && typeof out.tagName === "string") { host.append(out); if (Number.isFinite(out._figW)) setFigW(host, out._figW); return host; }
+    if (out && typeof out === "object" && typeof out.tagName === "string") { const title = titleOf(); if (title) host.append(title, out); else host.append(out); if (Number.isFinite(out._figW)) setFigW(host, out._figW); return host; }
     if (!out) host.replaceChildren(fallback());
     return host;
   }
