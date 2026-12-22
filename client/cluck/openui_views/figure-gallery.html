@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
-<style>:root { color-scheme: dark; }</style>
+<style>:root{color-scheme:dark}</style>
+<style>body.fig2 { padding: 0; }</style>
 <title>Figure style gallery</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../../answer/drill_core/app.css">
 <link rel="stylesheet" href="figstyle.css">
 <script type="module" src="figure-gallery.js"></script>
 </head>
-<body>
+<body class="fig2">
 <main class="fig2" id="gallery">
   <header class="fig2-gallery-head">
     <h1 class="fig2-gallery-title">Figure style gallery</h1>
@@ -29,13 +30,13 @@
       "vbW": 420,
       "vbH": 248,
       "elements": [
-        { "type": "node", "x": 12, "y": 20, "w": 104, "h": 48, "label": "Request", "role": "tone=ink layer=1" },
-        { "type": "node", "x": 140, "y": 20, "w": 112, "h": 48, "label": "Validate", "role": "tone=c2 layer=2" },
+        { "type": "node", "x": 12, "y": 20, "w": 88, "h": 48, "label": "Request", "role": "tone=ink layer=1" },
+        { "type": "node", "x": 152, "y": 20, "w": 112, "h": 48, "label": "Validate", "role": "tone=c2 layer=2" },
         { "type": "diamond", "cx": 208, "cy": 128, "w": 112, "h": 72, "label": "Valid?", "role": "tone=c2 layer=2" },
         { "type": "node", "x": 8, "y": 104, "w": 108, "h": 48, "label": "Cache hit", "role": "tone=muted layer=3" },
         { "type": "node", "x": 300, "y": 104, "w": 108, "h": 48, "label": "Unlocked", "role": "tone=c1 layer=1" },
-        { "type": "edge", "x1": 116, "y1": 44, "x2": 140, "y2": 44, "kind": "connector", "arrow": true, "label": "send", "lx": 128, "ly": 10, "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 196, "y1": 68, "x2": 208, "y2": 92, "kind": "connector", "arrow": true, "label": "ok?", "lx": 222, "ly": 78, "anchor": "start", "role": "tone=ink layer=1" },
+        { "type": "edge", "x1": 100, "y1": 44, "x2": 152, "y2": 44, "kind": "connector", "arrow": true, "label": "send", "lx": 126, "ly": 30, "role": "tone=ink layer=1" },
+        { "type": "edge", "x1": 208, "y1": 68, "x2": 208, "y2": 92, "kind": "connector", "arrow": true, "label": "ok?", "lx": 222, "ly": 78, "anchor": "start", "role": "tone=ink layer=1" },
         { "type": "edge", "x1": 264, "y1": 128, "x2": 300, "y2": 128, "kind": "lit", "arrow": true, "label": "yes", "lx": 282, "ly": 114, "role": "tone=ink layer=1" },
         { "type": "edge", "x1": 152, "y1": 128, "x2": 116, "y2": 128, "kind": "connector", "arrow": true, "label": "no", "lx": 134, "ly": 114, "role": "tone=muted layer=3" },
         { "type": "label", "x": 12, "y": 226, "text": "flow: one amber outcome, neutral siblings", "size": "tick", "anchor": "start", "role": "tone=muted layer=3" }
