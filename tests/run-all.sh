@@ -189,7 +189,7 @@ weight() {
     retry-wait) echo 49 ;;   # local estimate: 49.0 s, STEM_TODAY=2026-10-23, shared server (not CI-measured)
     tab-countdown) echo 20 ;;   # local estimate, shares the retry-wait clock setup (not CI-measured)
     cluck-drag) echo 20 ;;   # local estimate (not CI-measured)
-    smokes) echo 1266 ;; smokes@1) echo 460 ;; smokes@2) echo 330 ;; smokes@3) echo 300 ;; smokes@4) echo 180 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the pinned split, estimates
+    smokes) echo 1266 ;; smokes@1) echo 142 ;; smokes@2) echo 170 ;; smokes@3) echo 188 ;; smokes@4) echo 189 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = medians of 4 CI runs of the 35-smoke split with cluck-pin (#925: a65994a, 11209ef, 94fc47c, ddc82fc)
     calc) echo 18 ;;   # Calc Coach smoke (calc-coach.js), own server + fixture bank, 390 only
     calc-pick) echo 8 ;;   # the calculator model picker smoke (calc-pick.js), own server, 390 only; local ~6 s
     welcome-first) echo 8 ;;   # the once-per-user welcome redirect (welcome-first.js), own server; local ~5 s
