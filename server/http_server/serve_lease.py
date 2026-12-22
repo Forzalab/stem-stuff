@@ -3,7 +3,7 @@ PORT/BANK, then supervise() first; it forks once: the parent supervises (lock, l
 never returns; the child returns and runs serve.py unchanged. SERVE_LEASE=0 skips it; importers never call it. Test env
 overrides: SERVE_LEASE_TEST_SEC, SERVE_LEASE_POLL, SERVE_LEASE_DIALOG_SEC, SERVE_LEASE_CRASH_SEC, SERVE_LEASE_DIR.
 """
-import atexit, fcntl, os, re, shutil, signal, subprocess, sys, time
+import atexit, fcntl, os, re, shutil, signal, stat, subprocess, sys, threading, time, uuid
 DEFAULT_LEASE, MIN_LEASE, MAX_LEASE, MAX_RESTARTS = 7200, 1800, 8 * 3600, 3
 _lease_sec = None
 def strip_args(argv):
@@ -62,11 +62,33 @@ def notify(text, dialog=None, dialog_text=None, stderr=True):
     if dialog:
         body = dialog_text or text
         try:
-            with open(dialog, "w") as f: f.write(body + ("" if body.endswith("\n") else "\n"))
+            _atomic_write(dialog, body + ("" if body.endswith("\n") else "\n"))
+        except OSError: pass
+def _atomic_write(path, text):
+    """Write via a unique temp file in the same dir, then os.replace; never leaves a temp file on error.
+    Existing mode is kept (new files get open's 0o666 & ~umask); default encoding/newline translation as before."""
+    tmp = os.path.join(os.path.dirname(path) or ".",
+                       f".{os.path.basename(path)}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    try:
+        try: mode = stat.S_IMODE(os.stat(path).st_mode)
+        except OSError: mode = None
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+        try:
+            with os.fdopen(fd, "w") as f:
+                fd = None
+                f.write(text)
+        finally:
+            if fd is not None:
+                try: os.close(fd)
+                except OSError: pass
+        if mode is not None: os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    finally:
+        try: os.unlink(tmp)
         except OSError: pass
 def _write_lease(path, expires):
     try:
-        with open(path, "w") as f: f.write(f"expires={expires:.6f}\n")
+        _atomic_write(path, f"expires={expires:.6f}\n")
         return os.stat(path).st_mtime_ns
     except OSError: return None
 def _unlink(*paths):

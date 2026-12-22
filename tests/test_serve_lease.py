@@ -1,5 +1,5 @@
 """Lease supervisor smoke tests: real local serve.py subprocesses with tiny SERVE_LEASE_* overrides."""
-import os, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, urllib.request
+import os, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest, unittest.mock, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVE, SCRATCH = os.path.join(ROOT, "server", "http_server", "serve.py"), os.environ.get("OC_SCRATCH_DIR") or os.path.join(ROOT, ".scratch")
 def free_port():
@@ -126,6 +126,11 @@ class Lease(unittest.TestCase):
         self.assertEqual(q.returncode, 1); self.assertIn(f"serve.py: port {self.port} already supervised by pid {p.pid}", text)
         self.assertEqual(text.strip().splitlines()[-1], f"serve.py: port {self.port} is already in use")
         self.assertEqual((self.read(self.lease_path()), os.stat(self.lease_path()).st_mtime_ns), (before, mtime)); self.assertTrue(self.up())
+    def _lease_mod(self):
+        p = os.path.join(ROOT, "server", "http_server")
+        if p not in sys.path: sys.path.insert(0, p)
+        import serve_lease
+        return serve_lease
     def test_lease_flag_range_placement_and_label(self):
         for bad in ("10m", "9h", "2.5h", "wat"):
             r = subprocess.run([sys.executable, SERVE, str(self.port), "--lease", bad], cwd=ROOT, env=self.env(), capture_output=True, text=True, timeout=10)
@@ -136,4 +141,65 @@ class Lease(unittest.TestCase):
                 line = wait_for(lambda: next((l for l in self.read(err).splitlines() if l.startswith("serve.py :")), None), 2)
                 self.assertIn(f" ({label}). Renew: touch ", line); self.assertAlmostEqual(self.lease_expires(port) - time.time(), secs, delta=30)
                 self.kill_own(p.pid, signal.SIGTERM); p.wait(timeout=5); self.assertFalse(os.path.exists(self.lease_path(port)))
+    def test_write_lease_atomic_under_concurrent_reader(self):
+        mod = self._lease_mod(); path = os.path.join(self.dir, "lease")
+        self.assertIsNotNone(mod._write_lease(path, 7200.0))
+        bad, stop = [], threading.Event()
+        def reader():
+            while not stop.is_set():
+                try:
+                    with open(path) as f: text = f.read()
+                except OSError as e:
+                    bad.append(f"read failed: {e!r}"); return
+                lines = text.splitlines()
+                if len(lines) != 1 or not lines[0].startswith("expires="):
+                    bad.append(f"empty/partial read: {text!r}"); return
+                try: float(lines[0].split("=", 1)[1])
+                except ValueError:
+                    bad.append(f"bad expires value: {text!r}"); return
+        t = threading.Thread(target=reader); t.start(); writes = 0
+        try:
+            end = time.time() + 0.2
+            while time.time() < end and not bad:
+                self.assertIsNotNone(mod._write_lease(path, 7200.0 + writes)); writes += 1
+        finally:
+            stop.set(); t.join(timeout=5)
+        self.assertFalse(bad, f"bad lease read after {writes} writes: {bad[0] if bad else ''}")
+        self.assertEqual(os.listdir(self.dir), ["lease"])
+        self.assertEqual(mod._write_lease(path, 7200.0), os.stat(path).st_mtime_ns)
+    def test_write_lease_mtime_mode_and_temp_cleanup_on_failure(self):
+        mod = self._lease_mod(); path = os.path.join(self.dir, "lease")
+        mt = mod._write_lease(path, 123.5)
+        self.assertIsInstance(mt, int); self.assertEqual(mt, os.stat(path).st_mtime_ns)
+        self.assertEqual(os.listdir(self.dir), ["lease"])
+        os.chmod(path, 0o640)
+        self.assertIsNotNone(mod._write_lease(path, 456.5))
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+        self.assertEqual(self.read(path), "expires=456.500000\n")
+        with unittest.mock.patch.object(mod.os, "replace", side_effect=OSError("injected replace failure")):
+            self.assertIsNone(mod._write_lease(path, 789.5))
+        self.assertEqual(self.read(path), "expires=456.500000\n")
+        self.assertEqual(os.listdir(self.dir), ["lease"])
+    def test_notify_dialog_atomic_under_concurrent_reader(self):
+        mod = self._lease_mod(); path = os.path.join(self.dir, "x.dialog")
+        with unittest.mock.patch.object(mod.shutil, "which", return_value=None):
+            mod.notify("serve.py :1 lease expired", dialog=path, stderr=False)
+            bad, stop = [], threading.Event()
+            def reader():
+                while not stop.is_set():
+                    try:
+                        with open(path) as f: text = f.read()
+                    except OSError as e:
+                        bad.append(f"read failed: {e!r}"); return
+                    if text != "serve.py :1 lease expired\n":
+                        bad.append(f"empty/partial dialog: {text!r}"); return
+            t = threading.Thread(target=reader); t.start()
+            try:
+                end = time.time() + 0.2
+                while time.time() < end and not bad:
+                    mod.notify("serve.py :1 lease expired", dialog=path, stderr=False)
+            finally:
+                stop.set(); t.join(timeout=5)
+        self.assertFalse(bad, f"bad dialog read after notify loop: {bad[0] if bad else ''}")
+        self.assertEqual(os.listdir(self.dir), ["x.dialog"])
 if __name__ == "__main__": unittest.main()
