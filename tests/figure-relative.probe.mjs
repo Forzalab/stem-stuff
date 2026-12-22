@@ -15,7 +15,7 @@
 // Usage: node tests/figure-relative.probe.mjs
 // The probe starts its own `python3 server/http_server/serve.py <free port>` and kills it in finally.
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -31,8 +31,11 @@ const FIGURE_SOURCES = [
   "client/cluck/openui_views/views.css",
   "client/cluck/openui_views/figstyle.js",
   "client/cluck/openui_views/figstyle.css",
+  "client/cluck/openui_views/figure-gallery.html",
+  "client/cluck/openui_views/figure-gallery.js",
+  ...readdirSync(join(ROOT, "client/cluck/openui_views")).filter((f) => /^kind-.*\.js$/.test(f)).sort().map((f) => `client/cluck/openui_views/${f}`),
 ];
-const RADII = new Set(["2px", "3px", "4px", "6px", "8px", "10px", "12px", "16px"]);
+const RADII = new Set((JSON.parse(readFileSync(ALLOWLIST, "utf8")).textExceptions || []).flatMap((x) => x.prop === "border-radius" ? (x.values || [x.value]) : []));
 const LENGTH_PROPS = new Set([
   "width", "min-width", "max-width", "height", "min-height", "max-height",
   "font-size", "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
@@ -43,6 +46,10 @@ const LENGTH_PROPS = new Set([
 ]);
 
 const rd = (p) => readFileSync(join(ROOT, p), "utf8");
+const FIX_PX = "fix: use rem (20 viewBox units = 1rem), never px";
+const FIX_BARE = "fix: use rem/em/% or SVG viewBox units, never a bare pixel number";
+const lineAt = (src, i) => src.slice(0, i).split("\n").length;
+const lineText = (src, i) => { const s = src.lastIndexOf("\n", Math.max(0, i - 1)) + 1, e = src.indexOf("\n", i); return src.slice(s, e < 0 ? src.length : e).trim().replace(/\s+/g, " ").slice(0, 180); };
 
 /** Strip JS comments, preserving strings/templates. */
 function stripJsComments(src) {
@@ -58,11 +65,11 @@ function stripJsComments(src) {
     } else if (c === '"' || c === "'" || c === "`") {
       q = c; out += c; i++;
     } else if (c === "/" && n === "/") {
-      while (i < src.length && src[i] !== "\n") i++;
+      while (i < src.length && src[i] !== "\n") { out += " "; i++; }
     } else if (c === "/" && n === "*") {
-      i += 2;
-      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
-      i += 2;
+      out += "  "; i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) { out += src[i] === "\n" ? "\n" : " "; i++; }
+      if (i < src.length) { out += "  "; i += 2; }
     } else {
       out += c; i++;
     }
@@ -73,32 +80,33 @@ function stripJsComments(src) {
 /** Parse CSS declarations with their selector (comments already stripped). */
 function cssDecls(src) {
   const out = [], stack = [];
-  let buf = "";
+  let buf = "", bufStart = 0;
   const flush = () => {
-    const d = buf.trim(), k = d.indexOf(":");
-    if (k > 0 && stack.length) out.push({ sel: stack.at(-1), prop: d.slice(0, k).trim().toLowerCase(), value: d.slice(k + 1).trim() });
+    const lead = buf.search(/\S/); if (lead < 0) return;
+    const d = buf.slice(lead), k = d.indexOf(":");
+    if (k > 0 && stack.length) out.push({ sel: stack.at(-1), prop: d.slice(0, k).trim().toLowerCase(), value: d.slice(k + 1).trim(), index: bufStart + lead });
   };
-  for (const ch of src) {
-    if (ch === "{") { stack.push(buf.trim()); buf = ""; }
-    else if (ch === "}") { flush(); stack.pop(); buf = ""; }
-    else if (ch === ";") { flush(); buf = ""; }
-    else buf += ch;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === "{") { stack.push(buf.trim()); buf = ""; bufStart = i + 1; }
+    else if (ch === "}") { flush(); stack.pop(); buf = ""; bufStart = i + 1; }
+    else if (ch === ";") { flush(); buf = ""; bufStart = i + 1; }
+    else { if (!buf) bufStart = i; buf += ch; }
   }
   return out;
 }
 
-function scanFigureSources() {
+function scanFigureSources(textFor = rd) {
   const errors = [];
   for (const file of FIGURE_SOURCES) {
     const base = file.split("/").pop();
     if (file.endsWith(".js")) {
-      const raw = rd(file);
+      const raw = textFor(file);
       const js = stripJsComments(raw);
 
       // 1a. px units in every JS figure source (variable named `px` is not a unit).
-      const jsPx = [...js.matchAll(/(?:\d*\.?\d+px\b|\$\{[^}]+\}px\b|\bpx\s*[)};])/g)].map((m) => m[0]);
-      const jsQuotePx = [...js.matchAll(/["'`]px["'`]/g)].map((m) => m[0]);
-      for (const hit of [...jsPx, ...jsQuotePx]) errors.push(`${base} px literal: ${hit}`);
+      const jsPx = [...js.matchAll(/(?:\d*\.?\d+px\b|\$\{[^}]+\}px\b|\bpx\s*[)};])/g), ...js.matchAll(/["'`]px["'`]/g)];
+      for (const m of jsPx) errors.push(`${file}:${lineAt(js, m.index)} bad="${lineText(js, m.index)}" ${FIX_PX}`);
 
       // 1b. bare pixel constants in the figure drawing code: views.js §figure-marks/§doodle slices, figstyle.js whole library.
       let figCode = js;
@@ -114,24 +122,28 @@ function scanFigureSources() {
       for (const m of figCode.matchAll(/\b(?:style|cssText)\s*[:=]\s*(["'`])([^"'`]*)\1/g)) {
         const css = m[2];
         if (/(?:\d*\.?\d+px\b|\b(?:width|height|font-size|margin|padding|gap)\s*:\s*-?\d*\.?\d+\s*(?:;|$))/.test(css)) {
-          errors.push(`${base} figure inline style pixel constant: ${css.slice(0, 80)}`);
+          errors.push(`${file}:${lineAt(raw, Math.max(0, raw.indexOf(css.slice(0, 32))))} bad="${css.slice(0, 120)}" ${/\d*\.?\d+px\b/.test(css) ? FIX_PX : FIX_BARE}`);
         }
       }
       for (const m of figCode.matchAll(/\b(?:width|height|fontSize|minWidth|maxWidth|minHeight|maxHeight|font-size)\s*:\s*["']?\d*\.?\d+["']?\s*(?:[,;}])/g)) {
-        errors.push(`${base} figure bare pixel constant: ${m[0].trim()}`);
+        errors.push(`${file}:${lineAt(raw, Math.max(0, raw.indexOf(m[0].trim())))} bad="${m[0].trim()}" ${FIX_BARE}`);
       }
     } else if (file.endsWith(".css")) {
       // 1c. px literals and bare pixel constants in every CSS figure source.
-      const src = rd(file).replace(/\/\*[\s\S]*?\*\//g, "");
+      const src = textFor(file).replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
       for (const d of cssDecls(src)) {
         const px = d.value.match(/\d*\.?\d+px\b/g) || [];
         for (const v of px) {
-          if (!(d.prop === "border-radius" && RADII.has(v))) errors.push(`${base} ${d.sel} { ${d.prop}: ${d.value} } px literal ${v}`);
+          if (!(d.prop === "border-radius" && RADII.has(v))) errors.push(`${file}:${lineAt(src, d.index)} bad="${d.prop}: ${d.value}" ${FIX_PX}`);
         }
         if (LENGTH_PROPS.has(d.prop) && /^-?\d*\.?\d+$/.test(d.value) && d.value !== "0") {
-          errors.push(`${base} ${d.sel} { ${d.prop}: ${d.value} } bare pixel constant (unit missing)`);
+          errors.push(`${file}:${lineAt(src, d.index)} bad="${d.prop}: ${d.value}" ${FIX_BARE}`);
         }
       }
+    } else if (file.endsWith(".html")) {
+      const raw = textFor(file), html = raw.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, " "));
+      for (const m of html.matchAll(/\d*\.?\d+px\b/g)) errors.push(`${file}:${lineAt(html, m.index)} bad="${lineText(html, m.index)}" ${FIX_PX}`);
+      for (const m of html.matchAll(/font-size\s*:\s*-?\d*\.?\d+\s*(?:[;"'}]|$)/g)) errors.push(`${file}:${lineAt(html, m.index)} bad="${lineText(html, m.index)}" ${FIX_BARE}`);
     }
   }
   return { errors, sources: FIGURE_SOURCES };
@@ -140,6 +152,7 @@ function scanFigureSources() {
 const GALLERY_PATH = "/client/cluck/openui_views/figure-gallery.html";
 const GALLERY_VIEWPORTS = [[1280, 900], [390, 844]];
 const CONTRAST_MIN = 4.5;
+const SELF = process.argv.includes("--self-test");
 
 function srgbChannel(v) {
   const c = v / 255;
@@ -296,6 +309,14 @@ function collectGalleryPairsInPage() {
   return { pairs, errors };
 }
 
+async function collectGalleryLabelsInPage() {
+  const root = document.documentElement, settle = async () => { await document.fonts.ready; await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))); };
+  const read = () => [...document.querySelectorAll(".fig2-card svg text")].filter((t) => t.textContent.trim() && t.getBoundingClientRect().height > 0).map((t) => { const card = t.closest(".fig2-card"); return { figure: card?.getAttribute("data-figure") || card?.querySelector("svg")?.getAttribute("aria-label") || "figure", text: (t.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60), h: t.getBoundingClientRect().height }; });
+  root.style.fontSize = "16px"; await settle(); const a = read();
+  root.style.fontSize = "32px"; await settle(); const b = read(); root.style.fontSize = "";
+  return a.map((x, i) => { const y = b[i], h100 = +x.h.toFixed(3), h200 = y ? +y.h.toFixed(3) : null; return { figure: x.figure, text: x.text, h100, h200, ratio: y && x.h ? +(y.h / x.h).toFixed(3) : null }; });
+}
+
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="/client/answer/drill_core/app.css">
 <link rel="stylesheet" href="/client/cluck/openui_views/views.css">
@@ -314,9 +335,10 @@ window.__figReady = true;
 </script></body></html>`;
 
 async function main() {
+  const t0 = Date.now();
   const fixture = JSON.parse(readFileSync(FIXTURE, "utf8"));
   const allowDoc = JSON.parse(readFileSync(ALLOWLIST, "utf8"));
-  const allow = new Set(allowDoc.figures || []);
+  const allow = new Map((allowDoc.figures || []).map((x) => [x.name || x, x.reason || ""]));
   const minGrowth = fixture.labelMinGrowth ?? 1.9;
   const todo = allowDoc.TODO || "TQ-453EB3";
   let bad = 0;
@@ -324,12 +346,19 @@ async function main() {
   const ok = (msg) => console.log(`PASS ${msg}`);
   const allowMsg = (msg) => console.log(`ALLOW ${msg}`);
 
-  console.log(`figure-relative: sources=${FIGURE_SOURCES.join(",")} fixture=${fixture.figures.length} figures minGrowth=${minGrowth} allowlist=${[...allow].join(",") || "none"} TODO=${todo}`);
+  console.log(`figure-relative: sources=${FIGURE_SOURCES.join(",")} fixture=${fixture.figures.length} figures minGrowth=${minGrowth} allowlist=${[...allow.keys()].join(",") || "none"} TODO=${todo}`);
 
   // 1) source scan
   const scan = scanFigureSources();
   if (scan.errors.length) for (const e of scan.errors) fail(e);
-  else ok(`source-scan ${FIGURE_SOURCES.length} files: 0 px literals, 0 bare pixel constants`);
+  else ok(`source-scan ${FIGURE_SOURCES.length} files: 0 px literals, 0 bare pixel constants/font sizes`);
+  if (SELF) {
+    const st = fixture.selfTest || {};
+    const pxFile = "client/cluck/openui_views/figstyle.css", pxErrs = scanFigureSources((f) => f === pxFile ? rd(f) + "\n" + st.cssWidthPx : rd(f)).errors;
+    if (pxErrs.some((e) => e.includes("120px"))) ok(`planted px width in css: caught (${pxErrs[0]})`); else fail("planted px width in css: NOT caught");
+    const jsFile = "client/cluck/openui_views/figstyle.js", fsErrs = scanFigureSources((f) => f === jsFile ? rd(f) + "\n" + st.bareFontJs : rd(f)).errors;
+    if (fsErrs.some((e) => e.includes("fontSize"))) ok(`planted bare font size in js: caught (${fsErrs[0]})`); else fail("planted bare font size in js: NOT caught");
+  }
 
   // 2) Playwright local build
   const port = await freePort();
@@ -365,35 +394,34 @@ async function main() {
         const r = await page.evaluate(async (program) => {
           const mount = document.getElementById("mount");
           mount.replaceChildren();
-          document.documentElement.style.fontSize = "";
+          document.documentElement.style.fontSize = "16px";
           const out = window.__renderFigure(program);
-          await document.fonts.ready;
-          await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+          const settle = async () => { await document.fonts.ready; await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))); };
+          await settle();
           const root = mount.querySelector(".vw-slot.on > *") || mount.firstElementChild;
           if (!root) return { ...out, missing: "no figure root" };
           const pick = () => {
             const svgTexts = [...root.querySelectorAll("svg text")].filter((t) => t.textContent.trim() && t.getBoundingClientRect().height > 0);
             const cap = [...root.querySelectorAll("figcaption")].filter((t) => t.getBoundingClientRect().height > 0);
-            const el = svgTexts[0] || cap[0];
-            if (!el) return null;
-            const b = el.getBoundingClientRect();
-            return { text: (el.textContent || "").trim().slice(0, 24), tag: el.tagName.toLowerCase(), h: b.height, box: { x: b.x, y: b.y, w: b.width, h: b.height } };
+            return (svgTexts.length ? svgTexts : cap).map((el) => { const b = el.getBoundingClientRect(); return { text: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60), tag: el.tagName.toLowerCase(), h: b.height }; });
           };
           const a = pick();
-          if (!a) return { ...out, missing: "no diagram label found" };
-          document.documentElement.style.fontSize = "200%";
-          await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-          const b = pick();
-          document.documentElement.style.fontSize = "";
-          if (!b || !a.h) return { ...out, missing: "label vanished at 200%" };
-          return { ...out, label: a.text, tag: a.tag, h100: +a.h.toFixed(3), h200: +b.h.toFixed(3), ratio: +(b.h / a.h).toFixed(3) };
+          if (!a.length) return { ...out, missing: "no diagram label found" };
+          document.documentElement.style.fontSize = "32px"; await settle();
+          const b = pick(); document.documentElement.style.fontSize = "";
+          if (!b.length) return { ...out, missing: "label vanished at 32px" };
+          return { ...out, labels: a.map((x, i) => ({ ...x, h100: +x.h.toFixed(3), h200: b[i] ? +b[i].h.toFixed(3) : null, ratio: b[i] && x.h ? +(b[i].h / x.h).toFixed(3) : null })) };
         }, fig.program);
         const tag = `${fig.name}@w${w}`;
         if (r.errors?.length) { fail(`${tag} render-errors ${JSON.stringify(r.errors)}`); continue; }
         if (r.missing) { fail(`${tag} ${r.missing}`); continue; }
-        if (r.ratio >= minGrowth) ok(`${tag} label="${r.label}" (${r.tag}) h100=${r.h100} h200=${r.h200} growth=${r.ratio} >= ${minGrowth}`);
-        else if (allow.has(fig.name)) allowMsg(`${tag} label="${r.label}" growth=${r.ratio} < ${minGrowth} (existing figure allow-listed TODO ${todo})`);
-        else fail(`${tag} label="${r.label}" growth=${r.ratio} < ${minGrowth} (NEW figure; not in allow-list ${ALLOWLIST.replace(ROOT + "/", "")})`);
+        const low = r.labels.filter((l) => l.ratio == null || l.ratio < minGrowth);
+        if (!low.length) ok(`${tag} ${r.labels.length} labels >= ${minGrowth} (min=${Math.min(...r.labels.map((l) => l.ratio))})`);
+        else for (const lab of low) {
+          const msg = `${tag} label=${JSON.stringify(lab.text)} (${lab.tag}) h100=${lab.h100} h200=${lab.h200} ratio=${lab.ratio ?? "n/a"} < ${minGrowth}`;
+          if (allow.has(fig.name)) allowMsg(`${msg} (existing figure allow-listed TODO ${todo}: ${allow.get(fig.name)})`);
+          else fail(`${msg} (NEW figure; not in allow-list ${ALLOWLIST.replace(ROOT + "/", "")})`);
+        }
       }
       if (errs.length) fail(`w${w} page-errors after figures: ${errs.join(" ; ").slice(0, 200)}`);
       await ctx.close();
@@ -427,6 +455,22 @@ async function main() {
         }
         if (!res.pairs.length) fail(`gallery-contrast w${w} no rendered text/fill pairs found`);
         else if (!badPairs) ok(`gallery-contrast w${w} ${res.pairs.length} text/fill pairs >= ${CONTRAST_MIN} (min=${minRatio.toFixed(2)})`);
+        const glabels = await page.evaluate(collectGalleryLabelsInPage);
+        const glow = glabels.filter((l) => l.ratio == null || l.ratio < minGrowth);
+        for (const lab of glow) {
+          const msg = `gallery-growth w${w} figure=${lab.figure} label=${JSON.stringify(lab.text)} h100=${lab.h100} h200=${lab.h200} ratio=${lab.ratio ?? "n/a"} < ${minGrowth}`;
+          if (allow.has(lab.figure)) allowMsg(`${msg} (existing figure allow-listed TODO ${todo}: ${allow.get(lab.figure)})`);
+          else fail(`${msg} (NEW figure; not in allow-list ${ALLOWLIST.replace(ROOT + "/", "")})`);
+        }
+        if (!glabels.length) fail(`gallery-growth w${w} no svg text labels found`);
+        else if (!glow.length) ok(`gallery-growth w${w} ${glabels.length} labels >= ${minGrowth} (min=${Math.min(...glabels.map((l) => l.ratio))})`);
+        if (SELF && w === 1280) {
+          const styleTag = await page.addStyleTag({ content: fixture.selfTest?.labelGrowthCss || "" });
+          const low = (await page.evaluate(collectGalleryLabelsInPage)).filter((l) => l.ratio == null || l.ratio < minGrowth);
+          if (low.length) ok(`planted label does not grow: caught (figure=${low[0].figure} label=${JSON.stringify(low[0].text)} h100=${low[0].h100} h200=${low[0].h200} ratio=${low[0].ratio ?? "n/a"} < ${minGrowth})`);
+          else fail("planted label does not grow: NOT caught");
+          await styleTag.evaluate((el) => el.remove());
+        }
       } catch (e) {
         fail(`gallery-contrast w${w} crashed: ${e.message || e}`);
       } finally {
@@ -439,8 +483,10 @@ async function main() {
     try { await browser?.close(); } catch { /* */ }
     killSrv();
   }
-  if (bad) { console.log(`FAIL figure-relative bad=${bad}`); process.exit(1); }
-  console.log("PASS figure-relative all checks green");
+  const elapsed = +((Date.now() - t0) / 1000).toFixed(2); if (elapsed >= 60) fail(`runtime ${elapsed}s >= 60s`);
+  if (SELF && !bad) ok("clean copy: green");
+  if (bad) { console.log(`FAIL figure-relative bad=${bad} elapsed=${elapsed}s`); process.exit(1); }
+  console.log(`PASS figure-relative ${SELF ? "self-test" : "all checks"} green elapsed=${elapsed}s (<60s)`);
 }
 
 export { scanFigureSources };

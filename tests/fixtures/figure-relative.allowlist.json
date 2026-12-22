@@ -1,5 +1,6 @@
 {
   "_note": "Explicit allow-list of EXISTING figures that do not yet pass the 200% root-font label growth assertion at both widths; empty after A7 (Geometry/Graph fixed by the rem-derived box + SVG-unit type). A NEW figure that fails is red. TODO row: TQ-453EB3.",
   "TODO": "TQ-453EB3",
-  "figures": []
+  "figures": [],
+  "textExceptions": [{ "prop": "border-radius", "values": ["2px", "3px", "4px", "6px", "8px", "10px", "12px", "16px"], "reason": "views.css control radii follow tests/views-style.test.mjs; they are chrome, not figure measurements" }]
 }

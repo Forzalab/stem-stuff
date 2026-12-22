@@ -15,5 +15,10 @@
       "name": "Doodle",
       "program": "root = View([d])\nd = Doodle(\"duck\", \"A small duck.\")"
     }
-  ]
+  ],
+  "selfTest": {
+    "cssWidthPx": ".x { width: 120px; }",
+    "bareFontJs": "const x = { fontSize: 18 };",
+    "labelGrowthCss": ".fig2 .fig2-fig { width: 420px !important; }"
+  }
 }
