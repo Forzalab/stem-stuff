@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { titleOf, texText, clip } from "../client/answer/navigation/nav.js";
+import { titleOf, fullTitle, texText, clip } from "../client/answer/navigation/nav.js";
 
 const bank = JSON.parse(readFileSync(new URL("../server/data/problems.json", import.meta.url), "utf8"));
 
@@ -23,6 +23,15 @@ test("authored title wins, trimmed and clipped", () => {
   assert.equal(titleOf({ title: "  Spring on an incline ", body: [{ type: "text", md: "x" }] }), "Spring on an incline");
   const long = titleOf({ title: "word ".repeat(30), body: [] });
   assert.ok(long.length <= 60 && long.endsWith("…"), long);
+});
+test("fullTitle keeps the whole title (the list row shows it; phone wraps, wide ellipsizes in CSS)", () => {
+  const long = "A very long question title about simplifying rational expressions with common denominators and factoring quadratics completely";
+  assert.equal(fullTitle({ title: long, body: [] }), long);
+  assert.equal(fullTitle({ title: "  Spring on an incline ", body: [{ type: "text", md: "x" }] }), "Spring on an incline");
+  const by = c => fullTitle({ ...bank.problems.find(p => p.code === c), title: undefined });
+  assert.equal(by("CALC1_X2P"), "Solve for x: x+2=11");
+  assert.equal(fullTitle({ body: [{ type: "graph", alt: "a plot" }] }), "");
+  assert.equal(fullTitle(null), "");
 });
 test("TeX to text", () => {
   assert.equal(texText("\\dfrac{1}{2}mv^2"), "1/2mv²");
