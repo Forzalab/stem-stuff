@@ -175,9 +175,13 @@ class Geom(unittest.TestCase):
             self.assertTrue(set(livefig.GEOM) <= livefig.KINDS[k], k)
 
     def test_bad_geometry_marks_fail_with_their_reason(self):
+        # DGATE1: canon drops a mark that still lacks its required label (e.g. the angle mark in real L1/run1/projectile);
+        # the rest of this fixture stays valid and drawn. Every other bad geometry fixture keeps its original drop code.
+        repaired = {"angle without its label": None}
         for case in FIX["geom"]["invalid"]:
             why = livefig.check(case["fig"], ctx())
-            self.assertEqual(why.split(":")[0] if why else why, case["why"], case["name"])
+            want = repaired.get(case["name"], case["why"])
+            self.assertEqual(why.split(":")[0] if why and want is not None else why, want, case["name"])
 
     def test_the_heat_label_cap_is_gone_with_the_fig_curve(self):
         self.assertFalse(hasattr(livefig, "HEAT_LABELS"), "the stepper replaced the fig curve: no heat-only label cap")
@@ -426,6 +430,299 @@ class Contact(unittest.TestCase):
         sent = json.loads(out.split("```fig\n")[1].split("\n```")[0])
         self.close(sent["marks"], sunk["want"], "sent")
         self.assertEqual(livefig.fix(sent["marks"])[1], [], "what goes out has no finding left")
+
+
+class CanonSamples(unittest.TestCase):
+    """DGATE1 stage 1: one hand-made sample per schema-reject shape in rejects.tsv (FACT 2)."""
+    def net(self, verts, answers=()):
+        return livefig.Ctx("CEQ", set(range(0, 11)), list(answers), kinds=("network",), verts=set(verts))
+
+    def test_edge_display_text_is_repaired_to_ids(self):
+        g = {"type": "graph", "kind": "network", "alt": "A path between two labelled vertices.",
+             "nodes": [{"id": "n1", "label": "Node 1"}, {"id": "n2", "label": "Node 2"}],
+             "edges": [{"from": "Node 1", "to": "Node 2"}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("id", notes)
+        self.assertEqual(g2["edges"], [{"from": "n1", "to": "n2"}])
+        self.assertIsNone(livefig.check(g, self.net({"Node 1", "Node 2"})))
+
+    def test_empty_axis_labels_are_removed(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A line on the axes.",
+             "x": {"min": 0, "max": 2, "label": ""}, "y": {"min": 0, "max": 2, "label": ""},
+             "marks": [{"mark": "fn", "y": "x"}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("text", notes)
+        self.assertNotIn("label", g2["x"])
+        self.assertNotIn("label", g2["y"])
+        self.assertIsNone(livefig.check(g, ctx()))
+
+    def test_bad_node_ids_become_safe_ids_with_labels(self):
+        g = {"type": "graph", "kind": "network", "alt": "Two labelled vertices.",
+             "nodes": [{"id": "Node(1)", "label": "Node(1)"}, {"id": 2, "label": "Node 2"}],
+             "edges": [{"from": "Node(1)", "to": 2}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("id", notes)
+        self.assertEqual([x["id"] for x in g2["nodes"]], ["Node_1", "n2"])
+        self.assertEqual([x["label"] for x in g2["nodes"]], ["Node(1)", "Node 2"])
+        self.assertEqual(g2["edges"], [{"from": "Node_1", "to": "n2"}])
+        self.assertIsNone(livefig.check(g, self.net({"Node(1)", "Node 2"})))
+
+    def test_marks_without_from_take_one_stored_vector_form(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "Two vectors drawn from the origin.",
+             "x": {"min": -1, "max": 3}, "y": {"min": -1, "max": 3},
+             "marks": [{"mark": "seg", "at": [0, 0], "to": [2, 0]},
+                       {"mark": "arrow", "at": [0, 0], "angle": 90, "len": 2}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("vector", notes)
+        self.assertEqual(g2["marks"][0]["from"], [0, 0])
+        self.assertEqual(g2["marks"][0]["to"], [2, 0])
+        self.assertEqual(g2["marks"][1]["from"], [0, 0])
+        self.assertAlmostEqual(g2["marks"][1]["to"][0], 0, places=9)
+        self.assertAlmostEqual(g2["marks"][1]["to"][1], 2, places=9)
+        self.assertIsNone(livefig.check(g, ctx()))
+
+    def test_missing_edges_means_empty_list(self):
+        g = {"type": "graph", "kind": "network", "alt": "Two vertices with no edges.", "nodes": ["A", "B"]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("list", notes)
+        self.assertEqual(g2["edges"], [])
+        self.assertIsNone(livefig.check(g, self.net({"A", "B"})))
+
+    def test_unknown_property_on_mark_is_dropped(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A diagonal segment.",
+             "x": {"min": 0, "max": 2}, "y": {"min": 0, "max": 2},
+             "marks": [{"mark": "seg", "from": [0, 0], "to": [1, 1], "tone": "c2"}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("key", notes)
+        self.assertNotIn("tone", g2["marks"][0])
+        self.assertIsNone(livefig.check(g, ctx()))
+
+    def test_missing_alt_gets_a_generic_description(self):
+        g = {"type": "graph", "kind": "cartesian",
+             "x": {"min": 0, "max": 1}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "point", "at": [0, 0]}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("alt", notes)
+        self.assertIsInstance(g2["alt"], str)
+        self.assertGreaterEqual(len(g2["alt"]), 10)
+        self.assertIsNone(livefig.check(g, ctx()))
+
+    def test_empty_edge_w_is_absent(self):
+        g = {"type": "graph", "kind": "network", "alt": "A weighted edge with no weight.", "nodes": ["A", "B"],
+             "edges": [{"from": "A", "to": "B", "w": ""}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("text", notes)
+        self.assertNotIn("w", g2["edges"][0])
+        self.assertIsNone(livefig.check(g, self.net({"A", "B"})))
+
+    def test_control_character_is_read_back_as_backslash_letter(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A labelled point on the axes.",
+             "x": {"min": 0, "max": 1, "label": "$\theta$"}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "point", "at": [0, 0]}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("control", notes)
+        self.assertEqual(g2["x"]["label"], "$\\theta$")
+        self.assertIsNone(livefig.check(g, ctx()))
+
+
+class CanonReal(unittest.TestCase):
+    """DGATE1 stage 1: the three real r2b replies from FACT 1 (fence bodies copied verbatim from raw-model.txt)."""
+    ASK_PROJ = "A ball is launched at 20 m/s at 60 degrees. Draw the path, mark the max height and the range, and show the velocity components at launch and at the top."
+    ASK_VEC = "Draw a 50 N force at 37 degrees above the +x axis and show its x and y components."
+    L1_RUN1 = '{"type":"graph","kind":"cartesian","alt":"A ball\'s curved path from launch to landing, with the launch velocity split into a flat part and a tall part, and the sideways part kept at the top.","x":{"min":-1,"max":6,"label":"$x$"},"y":{"min":-1,"max":4,"label":"$y$"},"marks":[{"mark":"poly","pts":[[0,0],[1,1.5],[2,2],[3,1.5],[4,0]]},{"mark":"arrow","from":[0,0],"to":[1,1.732],"label":"$v_0 = 20$ m/s"},{"mark":"seg","from":[0,0],"to":[1,0],"dash":true,"label":"$v_x$"},{"mark":"seg","from":[1,0],"to":[1,1.732],"dash":true,"label":"$v_y$"},{"mark":"angle","at":[0,0],"from":[1,0],"to":[1,1.732]},{"mark":"arrow","from":[2,2],"to":[3,2],"label":"$v_x$"},{"mark":"dim","from":[0,0],"to":[4,0],"label":"$R = ?$"},{"mark":"dim","from":[2,0],"to":[2,2],"label":"$h = ?$"}]}'
+    L1_RUN2 = '{"type":"graph","kind":"scene","alt":"A 50 N arrow starting at the origin, 37 degrees above the +x axis, with dashed horizontal and vertical component legs.","marks":[{"mark":"surface","from":[-1,0],"to":[4.5,0]},{"mark":"body","at":[0,0],"shape":"dot","r":0.1},{"mark":"force","at":[0,0],"angle":37,"len":4,"label":"$F = 50$ N"},{"mark":"seg","from":[0,0],"to":[3.194,0],"dash":true,"label":"$F_x$"},{"mark":"seg","from":[3.194,0],"to":[3.194,2.407],"dash":true,"label":"$F_y$","tone":"c2"},{"mark":"right","at":[3.194,0],"from":[0,0],"to":[3.194,2.407]},{"mark":"angle","at":[0,0],"from":[1,0],"to":[3.194,2.407],"label":"$37^\\\\circ$"}]}'
+    L2_RUN4 = '{"type":"graph","kind":"cartesian","alt":"A ball\'s curved path from launch to landing, with the launch velocity split into a sideways part and an up part.","x":{"min":0,"max":5.5,"label":"$x$"},"y":{"min":0,"max":2.6,"label":"$y$"},"marks":[{"mark":"poly","pts":[[0,0],[0.6,1.0],[1.3,1.6],[2.0,1.9],[2.5,2.0],[3.0,1.9],[3.7,1.6],[4.4,1.0],[5,0]],"color":"c1"},{"mark":"arrow","from":[0,0],"to":[0.6,1.04],"label":"$v$ = 20 m/s","color":"c2"},{"mark":"arrow","from":[0,0],"to":[0.7,0],"label":"$v_x$","dash":true},{"mark":"arrow","from":[0,0],"to":[0,1.1],"label":"$v_y$","dash":true},{"mark":"angle","at":[0,0],"from":[5,0],"to":[0.6,1.04],"label":"$60^\\circ$"},{"mark":"point","at":[2.5,2.0],"label":"$h = ?$"},{"mark":"dim","from":[0,0],"to":[5,0],"label":"$R = ?$","side":"r"}]}'
+
+    def ask_ctx(self, ask):
+        return livefig.context("PHYS_DRW1", ask, "", [], subject="physics.mechanics")
+
+    def test_l1_run1_projectile_schema_repaired_then_existing_labels_cap(self):
+        g = json.loads(self.L1_RUN1)
+        g2, notes = livefig.canon(g)
+        self.assertIn("mark", notes)
+        self.assertEqual(len(g2["marks"]), len(g["marks"]) - 1)
+        self.assertEqual(livefig.check(g, self.ask_ctx(self.ASK_PROJ)), "labels")
+
+    def test_l1_run2_vec_components_unknown_tone_dropped_and_shown(self):
+        g = json.loads(self.L1_RUN2)
+        g2, notes = livefig.canon(g)
+        self.assertIn("key", notes)
+        self.assertNotIn("tone", next(m for m in g2["marks"] if m.get("label") == "$F_y$"))
+        self.assertIsNone(livefig.check(g, self.ask_ctx(self.ASK_VEC)))
+        f = livefig.Fence(self.ask_ctx(self.ASK_VEC))
+        out = f.feed("Components:\n" + fence(g) + "\nDone.") + f.end()
+        self.assertEqual(out.count("```fig\n"), 1)
+        sent = json.loads(out.split("```fig\n")[1].split("\n```")[0])
+        self.assertNotIn("tone", next(m for m in sent["marks"] if m.get("label") == "$F_y$"))
+        self.assertIn("canon:key", f.log)
+
+    def test_l2_run4_projectile_one_bad_backslash_is_salvaged_then_labels(self):
+        self.assertIsInstance(livefig.parse(self.L2_RUN4), dict)
+        c = self.ask_ctx(self.ASK_PROJ)
+        self.assertEqual(livefig.check(json.loads(self.L1_RUN1), c), "labels")
+        f = livefig.Fence(c)
+        out = f.feed("Path:\n```fig\n" + self.L2_RUN4 + "\n```\n") + f.end()
+        self.assertNotIn("```fig", out)
+        self.assertIn("canon:escape", f.log)
+        self.assertEqual(f.log[-1], "labels")
+
+
+class CanonHostile(unittest.TestCase):
+    """DGATE1 stage 1: hostile samples stay dropped after canon, with a code."""
+    def net(self, verts, answers):
+        return livefig.Ctx("CEQ", set(range(0, 11)), list(answers), kinds=("network",), verts=set(verts))
+
+    def test_hidden_answer_in_id_becomes_label_and_leaks(self):
+        g = {"type": "graph", "kind": "network", "alt": "A single vertex.", "nodes": [375], "edges": []}
+        g2, notes = livefig.canon(g)
+        self.assertIn("id", notes)
+        self.assertEqual(livefig.check(g, self.net({"375"}, [375.0])), "leak:label=375")
+
+    def test_hidden_answer_in_axis_label_leaks(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A line with a labelled axis.",
+             "x": {"min": 0, "max": 1, "label": "$k = 375$"}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "fn", "y": "x"}]}
+        self.assertEqual(livefig.check(g, ctx()), "leak:label=375")
+
+    def test_hidden_answer_in_unknown_field_is_not_laundered(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A line with a stray field.",
+             "x": {"min": 0, "max": 1}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "fn", "y": "x", "secret": "k = 375"}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("key", notes)
+        self.assertEqual(livefig.check(g, ctx()), "leak:unknown=375")
+
+    def test_hidden_answer_in_vector_start_angle_length_leaks(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "An arrow of the unknown length.",
+             "x": {"min": 0, "max": 400}, "y": {"min": 0, "max": 400},
+             "marks": [{"mark": "arrow", "at": [0, 0], "angle": 0, "len": 375, "label": "$v$"}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("vector", notes)
+        self.assertEqual(livefig.check(g, ctx()), "leak:len=375")
+
+    def test_huge_number_is_dropped(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A point far outside the plot.",
+             "x": {"min": 0, "max": 1}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "point", "at": [1e9, 0]}]}
+        self.assertEqual(livefig.check(g, ctx()), "number")
+
+    def test_two_ids_becoming_equal_are_dropped_not_merged(self):
+        g = {"type": "graph", "kind": "network", "alt": "Two vertices that collide.",
+             "nodes": ["Node 1", "Node-1"], "edges": [{"from": "Node 1", "to": "Node-1"}]}
+        g2, notes = livefig.canon(g)
+        self.assertEqual([x["id"] for x in g2["nodes"]], ["Node_1", "Node_1"])
+        self.assertEqual(livefig.check(g, self.net({"Node 1", "Node-1"}, [])), "network")
+
+    def test_bad_expression_is_dropped(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A dangerous expression on the axes.",
+             "x": {"min": 0, "max": 1}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "fn", "y": "x; 1"}]}
+        self.assertEqual(livefig.check(g, ctx()), "expr")
+
+
+class CanonReview(unittest.TestCase):
+    """DGATE1 review repairs: bad numbers are dropped as number (never exception), guard returns error, control chars only for known TeX."""
+    def test_huge_number_in_dropped_field_is_number_without_exception(self):
+        g = {"type": "graph", "kind": "network", "alt": "Two vertices joined by an edge.",
+             "nodes": ["A", "B"], "edges": [{"from": "A", "to": "B", "x": 10 ** 400}]}
+        c = livefig.Ctx("CEQ", set(range(0, 11)), [], kinds=("network",), verts={"A", "B"})
+        self.assertEqual(livefig.check(g, c), "number")
+        f = livefig.Fence(c)
+        out = f.feed(fence(g)) + f.end()
+        self.assertNotIn("```fig", out)
+        self.assertEqual(f.log[-1], "number")
+        with mock.patch.dict(os.environ, {"CLUCK_CANON": "0"}):
+            self.assertEqual(livefig.check(g, c), "schema")
+
+    def test_nonfinite_scene_number_is_number_before_prepass(self):
+        c = livefig.Ctx("PHYS", set(range(0, 11)), [], kinds=("scene",))
+        for bad in (float("inf"), float("nan")):
+            g = {"type": "graph", "kind": "scene", "alt": "A body with an angle and one bad mark.",
+                 "marks": [{"mark": "body", "at": [0, 0], "shape": "box", "w": 1, "h": 1, "angle": bad}, 7]}
+            self.assertEqual(livefig.check(g, c), "number")
+        raw = '{"type":"graph","kind":"scene","alt":"A body with an infinite angle.","marks":[{"mark":"body","at":[0,0],"shape":"box","w":1,"h":1,"angle":Infinity},7]}'
+        f = livefig.Fence(c)
+        out = f.feed("Body:\n```fig\n" + raw + "\n```\n") + f.end()
+        self.assertNotIn("```fig", out)
+        self.assertEqual(f.log[-1], "number")
+
+    def test_exception_guard_drops_with_error_and_fence_never_raises(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "A point on the axes.",
+             "x": {"min": 0, "max": 1}, "y": {"min": 0, "max": 1},
+             "marks": [{"mark": "point", "at": [0, 0]}]}
+        with mock.patch.object(livefig, "_check_canon", side_effect=RuntimeError("boom")):
+            self.assertEqual(livefig.check(g, ctx()), "error")
+            f = livefig.Fence(ctx())
+            out = f.feed("Hi:\n" + fence(g) + "\nBye.") + f.end()
+        self.assertNotIn("```fig", out)
+        self.assertEqual(f.log[-1], "error")
+
+    def test_control_character_only_becomes_known_tex_command(self):
+        known = [("\t" + "heta", "\\theta"), ("\t" + "au", "\\tau"), ("\t" + "imes", "\\times"),
+                 ("\t" + "ext", "\\text"), ("\t" + "o", "\\to"), ("\n" + "eq", "\\neq"),
+                 ("\n" + "abla", "\\nabla"), ("\n" + "u", "\\nu"), ("\n" + "e", "\\ne"),
+                 ("\x0c" + "rac", "\\frac"), ("\x0c" + "orall", "\\forall"),
+                 ("\x08" + "eta", "\\beta"), ("\x08" + "ar", "\\bar"), ("\x08" + "inom", "\\binom"),
+                 ("\r" + "ho", "\\rho"), ("\r" + "ight", "\\right"), ("\r" + "m", "\\rm")]
+        unchanged = ["a\nb", "a\tb", "a\x01b"]
+        for raw, want in known + [(x, x) for x in unchanged]:
+            got, changed = livefig._ctrl_fix(raw)
+            self.assertEqual(got, want, repr(raw))
+            self.assertEqual(changed, got != raw, repr(raw))
+        g = {"type": "graph", "kind": "cartesian",
+             "alt": "Plain a\nb and a\tb line breaks stay byte-equal.",
+             "x": {"min": 0, "max": 1, "label": "a\nb"},
+             "y": {"min": 0, "max": 1, "label": "a\tb"},
+             "marks": [{"mark": "point", "at": [0, 0], "label": "$" + "\t" + "heta$"}]}
+        g2, notes = livefig.canon(g)
+        self.assertIn("control", notes)
+        self.assertEqual(g2["alt"], g["alt"])
+        self.assertEqual(g2["x"]["label"], "a\nb")
+        self.assertEqual(g2["y"]["label"], "a\tb")
+        self.assertEqual(g2["marks"][0]["label"], "$\\theta$")
+        self.assertIsNone(livefig.check(g, ctx()))
+
+
+class CanonSwitch(unittest.TestCase):
+    def test_one_switch_turns_repair_off_and_restores_old_gate(self):
+        g = {"type": "graph", "kind": "network", "alt": "Two vertices with no edges.", "nodes": ["A", "B"]}
+        c = livefig.Ctx("CEQ", set(range(0, 11)), [], kinds=("network",), verts={"A", "B"})
+        self.assertIsNone(livefig.check(g, c))
+        with mock.patch.dict(os.environ, {"CLUCK_CANON": "0"}):
+            g2, notes = livefig.canon(g)
+            self.assertEqual(notes, [])
+            self.assertEqual(g2, g)
+            self.assertEqual(livefig.check(g, c), "schema")
+            self.assertIsNone(livefig.parse(CanonReal.L2_RUN4))
+        with mock.patch.dict(os.environ, {"CLUCK_CANON": "1"}):
+            self.assertIsNone(livefig.check(g, c))
+            self.assertIsInstance(livefig.parse(CanonReal.L2_RUN4), dict)
+
+
+class CanonFence(unittest.TestCase):
+    def test_repaired_figure_is_shown_and_log_has_kinds_only(self):
+        g = {"type": "graph", "kind": "cartesian", "alt": "An arrow with a start, angle and length.",
+             "x": {"min": 0, "max": 3}, "y": {"min": 0, "max": 3},
+             "marks": [{"mark": "arrow", "at": [0, 0], "angle": 0, "len": 2}]}
+        f = livefig.Fence(ctx())
+        out = f.feed("Vector:\n" + fence(g) + "\nDone.") + f.end()
+        self.assertEqual(out.count("```fig\n"), 1)
+        sent = json.loads(out.split("```fig\n")[1].split("\n```")[0])
+        self.assertEqual(sent["marks"][0]["from"], [0, 0])
+        self.assertAlmostEqual(sent["marks"][0]["to"][0], 2, places=9)
+        self.assertAlmostEqual(sent["marks"][0]["to"][1], 0, places=9)
+        self.assertEqual(f.log, ["canon:vector", "ok"])
+        self.assertNotIn("angle", ",".join(f.log))
+        self.assertNotIn("len", ",".join(f.log))
+
+    def test_valid_fixtures_are_byte_equal_after_canon(self):
+        figs = (FIX["valid"] + [c["fig"] for c in FIX["contact"]["cases"]] + FIX["geom"]["valid"]
+                + [FIX["network"]["valid"]])
+        for g in figs:
+            before = json.dumps(g, ensure_ascii=False, separators=(",", ":"))
+            g2, notes = livefig.canon(g)
+            self.assertEqual(json.dumps(g2, ensure_ascii=False, separators=(",", ":")), before)
+            self.assertEqual(notes, [])
 
 
 class Bundle(unittest.TestCase):

@@ -44,6 +44,11 @@ def on():
     return os.environ.get("CLUCK_LIVE_FIGS", "1").strip().lower() not in ("0", "off", "false", "no")
 
 
+def canon_on():
+    """CLUCK_CANON: default on; 0 / off / false / no turns every canonical repair off (and raw JSON escape salvage)"""
+    return os.environ.get("CLUCK_CANON", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
 # ---------------- the SCHEMA.md graph schema, read at runtime (the one schema; tests/schemas.mjs reads the same block) ----------------
 _schema = {}
 
@@ -129,6 +134,16 @@ def valid(v, s, root):
 def nums(text):
     """every unsigned number written in the text (9.8, 10^{3} -> 10 and 3)"""
     return [float(x) for x in NUM_RE.findall(str(text))]
+
+
+def _number_vals(v):
+    """leaf values as floats; an integer or numeric string that float() cannot convert returns None (bad number)"""
+    if isinstance(v, bool):
+        return []
+    try:
+        return [float(v)] if isinstance(v, (int, float)) else nums(v)
+    except (OverflowError, ValueError, TypeError):
+        return None
 
 
 def _eq(a, b):
@@ -226,8 +241,17 @@ def _sym(label):
     return re.sub(r"[{}\s]", "", re.sub(r"\\[,;: !]", "", s))
 
 
+def _finite(x):
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return False
+    try:
+        return math.isfinite(x)
+    except (OverflowError, ValueError, TypeError):
+        return False
+
+
 def _pt(p):
-    return isinstance(p, list) and len(p) >= 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in p[:2])
+    return isinstance(p, list) and len(p) >= 2 and all(_finite(x) for x in p[:2])
 
 
 def _rot(p, a):
@@ -469,10 +493,8 @@ def fix(marks, text=""):
     return out, sorted(codes)
 
 
-def check(g, ctx, warn=None, text=""):
-    """None when the figure may be shown, else the reason it is dropped (a short code, logged; never shown).
-    warn: a list that gets the scene pre-pass findings (contact / anchor / direction): the figure is not dropped for those, it is
-    shown fixed (fixed(g)); the later rules (dash-force, no-force) read the fixed marks."""
+def _check_canon(g, ctx, warn=None, text=""):
+    """the original safety/gate checks on an already-canonical figure (kept as they were on a532f699)"""
     s = schema()
     if s is None:
         return "no-schema"
@@ -493,6 +515,10 @@ def check(g, ctx, warn=None, text=""):
         return "size"
     if _labels(g) > MAX_LABELS:
         return "labels"
+    for _, v in _walk(g, None, []):
+        vals = _number_vals(v)
+        if vals is None or not all(math.isfinite(x) and abs(x) <= GEOM_MAX for x in vals):
+            return "number"                  # before the scene pre-pass: Infinity/NaN or a huge int can never reach math.cos
     if kind == "scene":
         marks, found = fix(marks, text + " " + str(g.get("alt") or ""))
         if warn is not None:
@@ -516,8 +542,8 @@ def check(g, ctx, warn=None, text=""):
     for k, v in _walk(g, None, []):
         if isinstance(v, bool):
             continue
-        vals = [float(v)] if isinstance(v, (int, float)) else nums(v)
-        if not all(math.isfinite(x) and abs(x) <= GEOM_MAX for x in vals):
+        vals = _number_vals(v)
+        if vals is None or not all(math.isfinite(x) and abs(x) <= GEOM_MAX for x in vals):
             return "number"
         if k in EXPR_KEYS and isinstance(v, str) and not re.fullmatch(r"[0-9a-z+\-*/^().,\s]*", v):
             return "expr"
@@ -533,12 +559,477 @@ def check(g, ctx, warn=None, text=""):
     return None
 
 
+def _leaves(v, out):
+    if isinstance(v, dict):
+        for x in v.values():
+            _leaves(x, out)
+    elif isinstance(v, list):
+        for x in v:
+            _leaves(x, out)
+    else:
+        out.append(v)
+    return out
+
+
+def _dropped_why(dropped, ctx):
+    """canon must not launder a hidden answer or an oversized number in a field it discards: same leak/number rules, safe field names only"""
+    for field, val in dropped:
+        for x in _leaves(val, []):
+            vals = _number_vals(x)
+            if vals is None:
+                return "number"
+            for n in vals:
+                if not math.isfinite(n) or abs(n) > GEOM_MAX:
+                    return "number"
+                if any(_sig3(abs(n), a) for a in ctx.answers):
+                    return f"leak:{field}={n:g}"
+    return None
+
+
+def check(g, ctx, warn=None, text="", out=None, notes=None):
+    """None when the figure may be shown, else the reason it is dropped (a short code, logged; never shown).
+    canon(g) runs BEFORE validation; all safety checks below run on the repaired figure. warn gets scene pre-pass findings
+    (contact / anchor / direction). out (list or dict["g"]): the repaired figure; notes: canon repair kinds only.
+    One guard covers repair + checks: any unexpected exception drops the figure with code "error", never out of Fence._block."""
+    try:
+        s = schema()
+        if s is None:
+            return "no-schema"
+        if not isinstance(g, dict) or g.get("type") != "graph" or g.get("kind") not in KINDS:
+            return "kind"
+        if g["kind"] not in ctx.kinds:
+            return "subject"
+        g2, cnotes, dropped = _canon_full(g, s)
+        if out is not None:
+            if isinstance(out, dict):
+                out["g"] = g2
+            else:
+                out.append(g2)
+        if notes is not None:
+            notes.extend(cnotes)
+        why = _check_canon(g2, ctx, warn, text)
+        if why is None:
+            why = _dropped_why(dropped, ctx)
+        return why
+    except Exception:
+        return "error"
+
+
 def fixed(g, text=""):
     """the figure as it is drawn: a scene with fix() applied (any other kind, or a figure check() has not passed, as it came);
     the figure's own alt counts as text for the friction ramp direction (BUG-FRIC)"""
     if isinstance(g, dict) and g.get("kind") == "scene" and isinstance(g.get("marks"), list):
         return {**g, "marks": fix(g["marks"], text + " " + str(g.get("alt") or ""))[0]}
     return g
+
+
+# ---------------- Stage 1: canonicalise spelling faults before valid() (DGATE1) ----------------
+# canon(g) -> (repaired copy, notes). One coercer per slot TYPE, driven by the schema:
+#   id slot (network nodes/edges/root): any string/number -> a safe sym (<=12 chars), original text becomes the label when no label is set
+#   vector slot (seg/arrow/force): endpoints OR start+angle+length -> one stored form (from/to for seg/arrow, at/angle/len for force)
+#   text slot / empty string in an optional slot: absent; a control char in a string -> backslash + known TeX command (tab + heta -> \theta), else byte-equal
+#   list slot with a natural empty (required array without minItems, e.g. edges): missing -> []
+#   unknown property in a nested schema object: dropped; unknown mark: that mark dropped; missing alt: a safe generic sentence
+# Notes are kind strings only (never model text). The safety checks in check() run after canon on the repaired figure.
+_SYM_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+_CTRL_LETTER = {8: "b", 9: "t", 10: "n", 12: "f", 13: "r"}
+# Control chars may hide a decoded TeX command (tab + heta was \theta): put back backslash + command only when the
+# letters after the control char form a known TeX command; every other control char (e.g. a real line break/tab) stays byte-equal.
+_TEX_CMDS = frozenset("""
+bar beta beth binom bmod bm boldsymbol boxed begin bf big Big bigg Bigg bigl bigr biggl biggr bigcap bigcup bigodot
+bigoplus bigotimes bigsqcup biguplus bigvee bigwedge bmatrix backslash because bot bowtie bullet breve barwedge bigcirc
+bigstar blackboard blacksquare blacktriangle blacktriangledown blacktriangleleft blacktriangleright
+tau tan theta times text to tfrac tbinom tilde top tt textbf textit textrm textsf texttt textsc textup textnormal
+textcolor textstyle tag triangle triangleq triangledown triangleleft triangleright trianglelefteq trianglerighteq
+therefore thinspace thickapprox
+nu nabla ne neq neg newline noindent not notin nolimits nonumber notag normalcolor normalsize nparallel nleq ngeq
+nless ngtr ni nleftarrow nrightarrow nLeftarrow nRightarrow nleftrightarrow nLeftrightarrow nmid nshortmid
+nshortparallel nsim nsubset nsubseteq nsupset nsupseteq ntriangleleft ntriangleright ntrianglelefteq
+ntrianglerighteq nvdash nvDash nVdash nVDash nexists nolinebreak nobreak nopagebreak natural newsavebox newcommand
+newenvironment newtheorem newlength newcounter
+frac forall flat frown fbox fcolorbox footnote footnotesize footnotemark footnotetext fnsymbol frenchspacing
+frontmatter fussy fboxrule fboxsep
+rho right rm rightarrow rightarrowtail rightleftarrows rightrightarrows rightleftharpoons rightharpoonup
+rightharpoondown rightthreetimes rceil rfloor rangle rbrace rbrack rparen root raise raggedleft raggedright rule ref
+renewcommand repeat relax rlap
+""".split())
+
+
+def _num_text(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if math.isfinite(v) and v.is_integer():
+            return str(int(v))
+        return str(v)
+    if isinstance(v, str):
+        return v
+    return None
+
+
+def _is_sym_id(v):
+    return isinstance(v, str) and len(v) <= 12 and _SYM_ID.match(v) is not None
+
+
+def _safe_id(raw):
+    """safe network id: an existing safe id is unchanged; any string/number becomes one (deterministic, collisions refused later)"""
+    text = _num_text(raw)
+    if text is None:
+        return None
+    if _is_sym_id(raw):
+        return raw
+    s = re.sub(r"[^A-Za-z0-9_]+", "_", text).strip("_")
+    if not s or not s[0].isalpha():
+        s = "n" + s
+    s = s[:12].rstrip("_")
+    if not s or not s[0].isalpha():
+        s = "n" + s[:11]
+    return s
+
+
+def _ctrl_fix(s):
+    """read a control char back as backslash + letter only when that makes a known TeX command (tab + heta -> \\theta);
+    every other string is left byte-equal so a real line break or tab is never turned into the letters \\n or \\t."""
+    out, changed, i = [], False, 0
+    while i < len(s):
+        let = _CTRL_LETTER.get(ord(s[i]))
+        if let is not None:
+            j = i + 1
+            while j < len(s) and ("a" <= s[j] <= "z" or "A" <= s[j] <= "Z"):
+                j += 1
+            word = let + s[i + 1:j]
+            if word in _TEX_CMDS:
+                out.append("\\" + word)
+                changed = True
+                i = j
+                continue
+        out.append(s[i])
+        i += 1
+    return "".join(out), changed
+
+
+def _sanitize(v, notes):
+    if isinstance(v, str):
+        w, changed = _ctrl_fix(v)
+        if changed:
+            notes.append("control")
+        return w
+    if isinstance(v, dict):
+        return {_sanitize(k, notes): _sanitize(x, notes) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_sanitize(x, notes) for x in v]
+    return v
+
+
+def _deref(sc, root):
+    name = None
+    while isinstance(sc, dict) and "$ref" in sc:
+        name = sc["$ref"].rsplit("/", 1)[-1]
+        sc = (root.get("$defs") or {}).get(name)
+        if sc is None:
+            return {}, name
+    return sc, name
+
+
+def _mark_branch(sc, mark, root):
+    if not isinstance(sc, dict):
+        return None
+    for rule in sc.get("allOf") or []:
+        cond = ((rule.get("if") or {}).get("properties") or {}).get("mark", {}).get("const")
+        if cond == mark:
+            return _deref(rule.get("then"), root)[0]
+    return None
+
+
+def _pick_branch(sc, val, root):
+    for b in (sc.get("oneOf") or sc.get("anyOf") or []):
+        bsc, _ = _deref(b, root)
+        if not isinstance(bsc, dict):
+            continue
+        typ = bsc.get("type")
+        if isinstance(val, dict) and (typ == "object" or "properties" in bsc):
+            return b
+        if isinstance(val, str) and (typ == "string" or "pattern" in bsc):
+            return b
+        if isinstance(val, list) and typ == "array":
+            return b
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and (typ in ("number", "integer") or (isinstance(typ, list) and ("number" in typ or "integer" in typ))):
+            return b
+    return None
+
+
+def _clean_schema(v, sc, s, notes, dropped, is_root=False):
+    """walk one value with its schema: control chars already fixed; drop empty optional strings and nested unknown keys; recurse."""
+    sc, name = _deref(sc, s)
+    if not isinstance(sc, dict):
+        return v
+    if name in ("cmark", "smark") and isinstance(v, dict):
+        branch = _mark_branch(sc, v.get("mark"), s)
+        if branch is None:
+            return v                         # unknown mark is dropped after the walk
+        return _clean_schema(v, branch, s, notes, dropped)
+    if ("oneOf" in sc or "anyOf" in sc) and not ("properties" in sc or sc.get("type") == "object"):
+        b = _pick_branch(sc, v, s)
+        return _clean_schema(v, b, s, notes, dropped) if b is not None else v
+    if isinstance(v, dict) and (sc.get("type") == "object" or "properties" in sc):
+        props, req = sc.get("properties") or {}, set(sc.get("required") or [])
+        out = {}
+        for k, x in v.items():
+            if k not in props:
+                if is_root:                  # graph-level unknown keys stay a schema reject (security/tests)
+                    out[k] = x
+                    continue
+                ap = sc.get("additionalProperties", None)
+                if ap is False:
+                    notes.append("key")
+                    dropped.append(("unknown", x))
+                    continue
+                out[k] = _clean_schema(x, ap, s, notes, dropped) if isinstance(ap, dict) else x
+                continue
+            if x == "" and k not in req:
+                notes.append("text")
+                dropped.append((k, x))
+                continue
+            out[k] = _clean_schema(x, props[k], s, notes, dropped)
+        return out
+    if isinstance(v, list) and "items" in sc:
+        isc = sc["items"]
+        if isc is False or isc is True or isc is None:
+            return v
+        return [_clean_schema(x, isc, s, notes, dropped) for x in v]
+    return v
+
+
+def _root_defaults(g, kind, s, notes):
+    sc, _ = _deref((s.get("$defs") or {}).get("kind_" + kind), s)
+    if not isinstance(sc, dict):
+        return
+    props, req = sc.get("properties") or {}, sc.get("required") or []
+    if "alt" in props and "alt" in req and ("alt" not in g or g.get("alt") == ""):
+        g["alt"] = "A " + kind + " diagram."
+        notes.append("alt")
+    for p in req:
+        if p in g:
+            continue
+        psc, _ = _deref(props.get(p), s)
+        if isinstance(psc, dict) and psc.get("type") == "array" and "minItems" not in psc:
+            g[p] = []
+            notes.append("list")
+
+
+def _net_add(mapping, key, val):
+    if key is None:
+        return
+    if key in mapping and mapping[key] != val:
+        mapping[key] = None                     # ambiguous display text: leave unresolved, network check refuses
+    elif key not in mapping:
+        mapping[key] = val
+
+
+def _canon_network(g, notes, dropped):
+    """id slot coercer for a network: nodes declare safe ids plus labels; edges/root refer to them by old id or label."""
+    nodes = g.get("nodes")
+    mapping = {}
+    if isinstance(nodes, list):
+        for i, node in enumerate(nodes):
+            if isinstance(node, str) or (isinstance(node, (int, float)) and not isinstance(node, bool)):
+                orig = node
+                text = _num_text(orig)
+                if _is_sym_id(orig):
+                    safe, newnode, changed = orig, node, False
+                else:
+                    safe = _safe_id(orig)
+                    if safe is None:
+                        continue
+                    newnode, changed = {"id": safe, "label": text}, True
+            elif isinstance(node, dict):
+                orig = node.get("id")
+                text = _num_text(orig)
+                if _is_sym_id(orig):
+                    safe, newnode, changed = orig, node, False
+                elif orig is not None and text is not None:
+                    safe = _safe_id(orig)
+                    if safe is None:
+                        continue
+                    newnode, changed = node, True
+                    newnode["id"] = safe
+                    if "label" not in newnode or newnode.get("label") in ("", None):
+                        newnode["label"] = text
+                else:
+                    continue
+            else:
+                continue
+            if changed:
+                nodes[i] = newnode
+                notes.append("id")
+                dropped.append(("id", orig))
+            _net_add(mapping, text, safe)
+            _net_add(mapping, safe, safe)
+            if isinstance(newnode, dict):
+                lbl = newnode.get("label")
+                if isinstance(lbl, str):
+                    _net_add(mapping, lbl, safe)
+                    stripped = lbl.strip("$ ")
+                    if stripped:
+                        _net_add(mapping, stripped, safe)
+    edges = g.get("edges")
+    if isinstance(edges, list):
+        for e in edges:
+            if not isinstance(e, dict):
+                continue
+            for fk in ("from", "to"):
+                if fk not in e:
+                    continue
+                raw = e[fk]
+                txt = _num_text(raw)
+                new = mapping.get(txt) if txt is not None else None
+                if new is None and not _is_sym_id(raw) and txt is not None:
+                    new = _safe_id(raw)
+                if new is not None and new != raw:
+                    e[fk] = new
+                    notes.append("id")
+                    dropped.append((fk, raw))
+    if "root" in g:
+        raw = g.get("root")
+        txt = _num_text(raw)
+        new = mapping.get(txt) if txt is not None else None
+        if new is None and not _is_sym_id(raw) and txt is not None:
+            new = _safe_id(raw)
+        if new is not None and new != raw:
+            g["root"] = new
+            notes.append("id")
+            dropped.append(("root", raw))
+
+
+def _canon_vector(mark, notes, dropped):
+    """vector slot coercer: seg/arrow store from/to; force stores at/angle/len. Alternate keys are consumed and logged by name only."""
+    name = mark.get("mark")
+    if name in ("seg", "arrow"):
+        skey = next((k for k in ("from", "at", "start") if _pt(mark.get(k))), None)
+        ekey = next((k for k in ("to", "end") if _pt(mark.get(k))), None)
+        if skey and ekey:
+            changed = skey != "from" or ekey != "to"
+            if changed:
+                mark["from"], mark["to"] = mark[skey], mark[ekey]
+            if any(k in mark for k in ("at", "start", "end")):
+                changed = True
+                for k in ("at", "start", "end"):
+                    if k in mark:
+                        dropped.append((k, mark.pop(k)))
+            if any(k in mark for k in ("angle", "len")):
+                changed = True
+                for k in ("angle", "len"):
+                    if k in mark:
+                        dropped.append((k, mark.pop(k)))
+            if changed:
+                notes.append("vector")
+        elif skey and _finite(mark.get("angle")) and _finite(mark.get("len")) \
+                and abs(mark["angle"]) <= GEOM_MAX and abs(mark["len"]) <= GEOM_MAX:
+            a, ln = mark["angle"], mark["len"]
+            start = mark[skey]
+            mark["from"] = start
+            mark["to"] = [start[0] + ln * math.cos(a * _DEG), start[1] + ln * math.sin(a * _DEG)]
+            for k in ("at", "start", "end", "angle", "len"):
+                if k in mark and k not in ("from", "to"):
+                    dropped.append((k, mark.pop(k)))
+            notes.append("vector")
+    elif name == "force":
+        skey = next((k for k in ("at", "from", "start") if _pt(mark.get(k))), None)
+        ekey = next((k for k in ("to", "end") if _pt(mark.get(k))), None)
+        has_polar = all(isinstance(mark.get(k), (int, float)) and not isinstance(mark.get(k), bool) for k in ("angle", "len"))
+        if skey is None:
+            return
+        if has_polar:
+            if skey != "at":
+                mark["at"] = mark[skey]
+                for k in ("from", "start"):
+                    if k in mark:
+                        dropped.append((k, mark.pop(k)))
+                notes.append("vector")
+            for k in ("from", "start", "end", "to"):
+                if k in mark:
+                    dropped.append((k, mark.pop(k)))
+                    if not (notes and notes[-1] == "vector"):
+                        notes.append("vector")
+            return
+        if ekey:
+            a, b = mark[skey], mark[ekey]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            ln = math.hypot(dx, dy)
+            if ln <= 0:
+                return
+            mark["at"] = a
+            mark["angle"] = math.degrees(math.atan2(dy, dx)) % 360
+            mark["len"] = ln
+            for k in ("from", "start", "end", "to"):
+                if k in mark:
+                    dropped.append((k, mark.pop(k)))
+            notes.append("vector")
+
+
+def _drop_bad_marks(g, kind, s, notes, dropped):
+    """unknown mark: dropped (figure kept); a mark still missing its required label/text slot has nothing to draw: dropped."""
+    marks = g.get("marks")
+    if kind not in ("cartesian", "scene") or not isinstance(marks, list):
+        return
+    base = (s.get("$defs") or {}).get("cmark" if kind == "cartesian" else "smark")
+    kept = []
+    for m in marks:
+        if not isinstance(m, dict):
+            notes.append("mark")
+            dropped.append(("mark", m))
+            continue
+        branch = _mark_branch(base, m.get("mark"), s)
+        if branch is None:
+            notes.append("mark")
+            dropped.append(("mark", m))
+            continue
+        if not valid(m, branch, s):
+            props = branch.get("properties") or {}
+            missing_label = any((p not in m or m.get(p) == "") and _deref(props.get(p), s)[1] == "label"
+                                for p in (branch.get("required") or []))
+            if missing_label:
+                notes.append("mark")
+                dropped.append(("mark", m))
+                continue
+        kept.append(m)
+    g["marks"] = kept
+
+
+def _canon_full(g, s=None):
+    if not canon_on():
+        return g, [], []
+    if s is None:
+        s = schema()
+    if s is None or not isinstance(g, dict):
+        return g, [], []
+    notes, dropped = [], []
+    g2 = _sanitize(g, notes)
+    if not isinstance(g2, dict):
+        return g, notes, dropped
+    kind = g2.get("kind")
+    if g2.get("type") == "graph" and kind in KINDS:
+        _root_defaults(g2, kind, s, notes)
+        if kind == "network":
+            _canon_network(g2, notes, dropped)
+        if kind in ("cartesian", "scene") and isinstance(g2.get("marks"), list):
+            for m in g2["marks"]:
+                if isinstance(m, dict):
+                    _canon_vector(m, notes, dropped)
+        root_sc = (s.get("$defs") or {}).get("kind_" + kind)
+        if root_sc is not None:
+            g2 = _clean_schema(g2, root_sc, s, notes, dropped, is_root=True)
+            _drop_bad_marks(g2, kind, s, notes, dropped)
+    return g2, notes, dropped
+
+
+def canon(g):
+    """(repaired copy of the figure, notes): kind strings only, never model text; runs before valid() in check().
+    CLUCK_CANON=0 returns the input unchanged with no notes."""
+    g2, notes, _ = _canon_full(g)
+    return g2, notes
 
 
 FENCE = re.compile(r"```[ \t]*([A-Za-z]*)[ \t]*\n?([\s\S]*?)\n?[ \t]*```")
@@ -548,11 +1039,55 @@ COLONS = re.compile(r"(?<=\n)[ \t]*:::")
 HOLD = re.compile(r"\n[ \t]*:{0,2}\Z")
 
 
-def parse(body):
+def _salvage_json(text):
+    """escape a backslash that is not a JSON escape inside a string (the model wrote \\circ without doubling it); valid JSON unchanged"""
+    out, in_str, i, changed, n = [], False, 0, False, len(text)
+    while i < n:
+        c = text[i]
+        if not in_str:
+            if c == '"':
+                in_str = True
+            out.append(c)
+            i += 1
+            continue
+        if c == '"':
+            in_str = False
+            out.append(c)
+            i += 1
+        elif c == "\\":
+            nxt = text[i + 1] if i + 1 < n else ""
+            if nxt in '"\\/bfnrt':
+                out.append(c)
+                out.append(nxt)
+                i += 2
+            elif nxt == "u" and re.fullmatch(r"[0-9a-fA-F]{4}", text[i + 2:i + 6]):
+                out.append(text[i:i + 6])
+                i += 6
+            else:
+                out.append("\\\\")
+                changed = True
+                i += 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out), changed
+
+
+def parse(body, notes=None):
+    text = body.strip()
+    if not canon_on():
+        try:
+            return json.loads(text)
+        except (ValueError, TypeError):
+            return None
+    text, changed = _salvage_json(text)
     try:
-        return json.loads(body.strip())
-    except ValueError:
+        g = json.loads(text, strict=False)
+    except (ValueError, TypeError):
         return None
+    if changed and notes is not None:
+        notes.append("escape")
+    return g
 
 
 class Fence:
@@ -579,16 +1114,19 @@ class Fence:
             return self.log.append("off") or ""
         if self.shown >= FIGS_MAX:
             return self.log.append("second") or ""
-        g = parse(body) if lang in ("fig", "json", "") else None
-        warn = []
-        why = "json" if g is None else check(g, self.ctx, warn, self.prose)
+        jnotes, warn, cnotes, out = [], [], [], []
+        g = parse(body, jnotes) if lang in ("fig", "json", "") else None
+        why = "json" if g is None else check(g, self.ctx, warn, self.prose, out=out, notes=cnotes)
+        for n in jnotes + cnotes:
+            self.log.append("canon:" + n)                    # one log entry per repair, kind only; never the model's text
         self.log.append(why or ("ok:" + "+".join(warn) if warn else "ok"))
         self.seen.append((lang or "fig", body[:300], self.log[-1]))     # ok:contact+anchor = shown, fixed by the pre-pass
         # (no finding: sent as written; graph.js still snaps it exactly, the residual is under every tolerance)
         if why:
             return ""
         self.shown += 1
-        return "\n```fig\n" + json.dumps(fixed(g, self.prose) if warn else g, ensure_ascii=False, separators=(",", ":")) + "\n```\n"
+        g2 = out[0] if out else g
+        return "\n```fig\n" + json.dumps(fixed(g2, self.prose) if warn else g2, ensure_ascii=False, separators=(",", ":")) + "\n```\n"
 
     def feed(self, chunk):
         self.buf += chunk
