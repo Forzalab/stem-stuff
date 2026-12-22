@@ -1,7 +1,7 @@
 // kind-mind.js — Mindmap drawing ported from spur-cluck-v6.html draw.mindmap (mock line 357): root pill with
 // branches above/below, curved connectors to leaf dots, fixed 19/22 corner radii, boxes growing to 200 units
-// for their longest word, leaves moved inward to keep whole words, and content cropped to 14 units (mock ref
-// keeps the 248 viewBox). Null = alt fallback.
+// for their longest word, leaves moved inward to keep whole words. Mock-shaped maps (one branch up, one down,
+// all text on one line, content fitting 248) keep root y 124 and height 248; all else is cropped to 14 units. Null = alt fallback.
 import { E, pickEmphasis } from "./kind-layout.js";
 import { V6C, v6Text, v6Bold, v6Path, v6Line, v6Dot, v6Box, v6Wrap, v6WordW } from "./views.js";
 
@@ -29,13 +29,6 @@ function readTree(data) {
     return node;
   };
   return walk(data.root);
-}
-function isMockRef(root) {
-  const c = root.children;
-  if (root.label.trim() !== "First law" || c.length !== 2) return false;
-  const ref = [["Heat", ["Q in", "Q out"]], ["Work", ["W by gas", "W on gas"]]];
-  return c.every((n, i) => n.label.trim() === ref[i][0] && n.children.length === ref[i][1].length &&
-    n.children.every((k, j) => k.children.length === 0 && k.label.trim() === ref[i][1][j]));
 }
 function wordsOf(label) {
   return String(label).trim().split(/\s+/).filter(Boolean);
@@ -182,9 +175,12 @@ function drawMind(data, host, emphasis) {
       } else rootLeaf(c, xs[i], dir);
     });
   }
-  const mockRef = isMockRef(root);
-  const rootY = mockRef ? 124 : -minY + 14;
-  const H = mockRef ? 248 : Math.ceil(maxY - minY + 28);
+  const mockFrame = root.children.length === 2 && rootBranches.length === 2 &&
+    ((rootBranches[0].y < 0 && rootBranches[1].y > 0) || (rootBranches[0].y > 0 && rootBranches[1].y < 0)) &&
+    all.every(n => n.lines.length === 1) && leaves.every(lf => lf.lines.length === 1) &&
+    minY >= -124 && maxY <= 124;
+  const rootY = mockFrame ? 124 : -minY + 14;
+  const H = mockFrame ? 248 : Math.ceil(maxY - minY + 28);
   const doc = host.ownerDocument;
   const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "mindmap" });
   for (const lf of leaves) {

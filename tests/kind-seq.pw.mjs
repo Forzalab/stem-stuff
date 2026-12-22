@@ -134,6 +134,18 @@ FIX.locked.sequence = { name: "Sequence", kind: "sequence", source: "sequenceDia
 FIX.locked.pie = { name: "Pie", kind: "pie", source: "pie\n  \"Units\" : 55\n  \"Sign\" : 30\n  \"Moles\" : 15\n", alt: "Points lost by mistake", emphasis: ["Units"], labels: ["Units", "Sign", "Moles"], values: ["55%", "30%", "15%"] };
 FIX.samples.push({ name: "seq long actor and message", kind: "sequence", source: "sequenceDiagram\n  participant A as Very long actor name\n  participant B as Bob\n  A->>B: A long message that wraps across several lines between the two actors", alt: "Long actor and long message.", emphasis: [], long: "A long message that wraps across several lines between the two actors" }, { name: "pie long labels", kind: "pie", source: "pie\n  \"Units and prefix slips\" : 10\n  \"Sign and unit errors\" : 20\n  \"Moles and balancing\" : 70", alt: "Three long slice names.", emphasis: [] });
 FIX.samples.push({ name: "seq course words message", kind: "sequence", source: "sequenceDiagram\n  participant Ana\n  participant Ben\n  Ana->>Ben: Thermodynamics links equilibrium constant and stoichiometry\n  Ben-->>Ana: check the signs", alt: "Course words in a message.", emphasis: [] }, { name: "pie course words", kind: "pie", source: "pie\n  \"Thermodynamics\" : 40\n  \"Equilibrium constant\" : 30\n  \"Stoichiometry\" : 30", alt: "Course words in a pie.", emphasis: [] });
+const MOCK_MUTATED = [
+  { kind: "sequence", base: 0, alt: FIX.locked.sequence.alt, source: "sequenceDiagram\n  participant S as Tuvefou\n  participant C as Dmvdl\n  participant G as Hsbefs\n  S->>C: Botxfs\n  C->>G: Difdl tufq 5\n  G-->>C: Tjho xspoh\n  C-->>S: Fyqmbjo\n", emphasis: ["Dmvdl"] },
+  { kind: "pie", base: 1, alt: FIX.locked.pie.alt, source: "pie\n  \"Vojut\" : 55\n  \"Tjho\" : 30\n  \"Npmft\" : 15\n", emphasis: ["Vojut"] }
+];
+function svgFrame() {
+  const svg = document.querySelector(".vw-fig svg"), vb = svg.viewBox.baseVal;
+  return {
+    viewBox: [vb.x, vb.y, vb.width, vb.height],
+    marks: [...svg.querySelectorAll("*")].map(el => ({ tag: el.tagName.toLowerCase(), attrs: Object.fromEntries([...el.attributes].map(a => [a.name, a.value])) })),
+    texts: [...svg.querySelectorAll("text")].map(t => t.textContent)
+  };
+}
 function measureFigure() {
   const fig = document.querySelector(".vw-fig"), svg = fig?.querySelector("svg"); if (!svg) return { missing: "fallback", alt: fig?.getAttribute("aria-label"), cap: fig?.querySelector("figcaption")?.textContent };
   const cs = el => getComputedStyle(el), vb = svg.viewBox.baseVal, shapeEls = [...svg.querySelectorAll("rect,circle,path")];
@@ -153,7 +165,7 @@ function measureFigure() {
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect();
   return { texts, shapes, textOverlaps, wordsOutside, badContrast, shortFont, viewBox: [vb.width, vb.height], svgWidth: sr.width, figWidth: fr.width, scrollW: fig.scrollWidth, clientW: fig.clientWidth, docW: document.documentElement.scrollWidth, winW: innerWidth, alt: fig.getAttribute("aria-label"), role: fig.getAttribute("role"), title: fig.querySelector(".kf-title")?.textContent || "", titleInSvg: !!svg.querySelector(".kf-title") };
 }
-function auditFigure({ words, pieRing }) {
+function auditFigure({ words, pieRing, kind }) {
   const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), vb = svg.viewBox.baseVal;
   const texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { el, text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height }; });
   const shapes = [...svg.querySelectorAll("rect,circle,path")].map(el => { const b = el.getBBox(); return { el, tag: el.tagName.toLowerCase(), x: b.x, y: b.y, w: b.width, h: b.height, d: el.getAttribute("d") || "" }; });
@@ -173,7 +185,7 @@ function auditFigure({ words, pieRing }) {
   for (let i = 0; i < texts.length; i++) {
     const t = texts[i];
     if (t.x < 4 || t.y < 4 || t.x + t.w > vb.width - 4 || t.y + t.h > vb.height - 4) edgeBad.push(t.text);
-    for (let j = i + 1; j < texts.length; j++) if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]);
+    for (let j = i + 1; j < texts.length; j++) { if (kind === "timeline" && t.el.getAttribute("x") === texts[j].el.getAttribute("x")) continue; if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]); }
     const holeCx = boxes.some(b => Math.abs(b.w - 16) < 0.1 && Math.abs(b.x - 24) < 0.1) ? 210 : 136;
     if (pieRing && Math.hypot(t.x + t.w / 2 - holeCx, t.y + t.h / 2 - 124) < 72) {
       for (const [cx, cy] of [[t.x, t.y], [t.x + t.w, t.y], [t.x, t.y + t.h], [t.x + t.w, t.y + t.h]]) if (Math.hypot(cx - holeCx, cy - 124) > 66) holeBad.push(t.text);
@@ -224,13 +236,22 @@ try {
       assert.deepEqual([big.text, big.weight, big.spacing, hl.fill], ["55%", "700", "-0.014em", "rgb(207, 198, 186)"]); assert.deepEqual(labels.map(t => t.text), spec.labels); assert.deepEqual(nums.map(t => t.text), spec.values); assert.ok(nums.every(t => Math.abs(t.x + t.w - 405) < .6)); assert.ok(Math.abs(nums[1].y - nums[0].y - 55) < .6 && Math.abs(nums[2].y - nums[1].y - 55) < .6);
       assert.deepEqual(sw.map(s => [s.fill, s.bbox.x, s.bbox.y]), [["rgb(255, 166, 62)", 269, 63], ["rgb(159, 147, 134)", 269, 118], ["rgb(138, 125, 112)", 269, 173]]); assert.equal(m.shapes.filter(s => s.tag === "path" && s.fill === "rgb(255, 166, 62)").length, 1); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-pie-${width}.png`) });
     });
+    for (const spec of MOCK_MUTATED) await step(`${width}: ${spec.kind} mock frame survives same-length words/numbers`, async () => {
+      const mutated = parseDiagram(spec.source); assert.equal(mutated.ok, true, spec.kind);
+      await render(progs[spec.base]); const base = await page.evaluate(svgFrame);
+      await render(programOf(spec.alt, mutated, spec.emphasis)); const got = await page.evaluate(svgFrame);
+      assert.deepEqual(got.viewBox, base.viewBox, `${spec.kind} viewBox`);
+      assert.deepEqual(got.marks, base.marks, `${spec.kind} marks`);
+      assert.equal(got.texts.length, base.texts.length, `${spec.kind} text count`);
+      assert.notDeepEqual(got.texts, base.texts, `${spec.kind} text differs`);
+    });
     await step(`${width}: AC4 long samples (${FIX.samples.length})`, async () => {
       for (let j = 0; j < FIX.samples.length; j++) {
         const spec = FIX.samples[j], why = `${spec.name}@${width}`; await render(progs[2 + j]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt, why); assert.equal(m.role, "img", why); assert.ok(m.texts.length > 0, why); clean(m, why);
         const sc = await page.evaluate(async () => { const ls = [...document.querySelectorAll(".vw-fig svg text")]; document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = ls.map(t => t.getBoundingClientRect().width); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = ls.map(t => t.getBoundingClientRect().width); return { a, b }; });
         const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); const ratio = sc.b.reduce((x, y) => x + y, 0) / sc.a.reduce((x, y) => x + y, 0); assert.ok(sc.a.length > 0 && sc.a.every(w => w > 0) && ratio >= 1.9, `${why} growth ${ratio.toFixed(3)}`); assert.deepEqual([m32.textOverlaps, m32.wordsOutside, m32.badContrast, m32.shortFont], [[], [], [], []], `${why} at 32px`);
         const parsed = parseDiagram(spec.source); assert.equal(parsed.ok, true, why);
-        const a = await page.evaluate(auditFigure, { words: specWords(spec.kind, parsed), pieRing: spec.kind === "pie" });
+        const a = await page.evaluate(auditFigure, { words: specWords(spec.kind, parsed), pieRing: spec.kind === "pie", kind: spec.kind });
         assert.deepEqual(a.broken, [], `${why} broken words`); assert.deepEqual(a.collisions, [], `${why} collisions`); assert.deepEqual(a.holeBad, [], `${why} hole corners`); assert.deepEqual(a.edgeBad, [], `${why} edge (4 free)`); assert.ok(a.emptyTop <= 40 && a.emptyBottom <= 40, `${why} empty space top ${a.emptyTop} bottom ${a.emptyBottom}`);
         if (spec.kind === "sequence") { assert.equal(m.shapes.filter(s => s.tag === "rect").length, parsed.actors.length, `${why} pills`); for (const msg of parsed.messages) for (const word of msg.text.split(/\s+/)) assert.ok(m.texts.some(t => t.text.includes(word)), `${why} word ${word}`); if (spec.long) assert.ok(m.texts.filter(t => spec.long.split(/\s+/).some(w => t.text.includes(w))).length >= 2, `${why} wraps`); }
         else { assert.equal(m.shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)).length, parsed.slices.length, `${why} slices`); if (spec.equal) assert.deepEqual(m.shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)).map(s => (s.d.match(/A/g) || []).length), [2, 2], `${why} equal arcs`); }

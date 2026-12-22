@@ -1,23 +1,16 @@
 // kind-time.js — Timeline drawing ported from spur-cluck-v6.html draw.timeline (mock line 339): one row of
 // stations per line, 21-tick ruler from the first to the last station place, years above, names/events below.
 // A row takes m stations only when every word fits its column; mock positions [62,208,354] are kept when they
-// fit, else columns are centred at width/m. Non-mock drawings are trimmed to 20 units top/bottom. Null = alt fallback.
+// fit, else columns are centred at width/m. Mock-shaped rows (3 mock places, one-line years/texts, at most one
+// second line) keep rail y 134 and height 248; all others are cut to 20 units top/bottom. Null = alt fallback.
 import { E, pickEmphasis } from "./kind-layout.js";
 import { V6C, v6Text, v6Line, v6Dot, v6Wrap, v6WordW } from "./views.js";
 
 const W = 420, X0 = 62, X1 = 354, SPAN = X1 - X0, TICKS = 21, TOP_RAIL_Y = 134;
-const PLH = 38, NLH = 28, ELH = 27, ROW_GAP = 18, PAD = 20;
+const PLH = 38, NLH = 28, ELH = 27, EXTRA_GAP = 22, ROW_GAP = 18, PAD = 20;
 const G = "#8a7d70"; // mock spur-cluck-v6.html line 6: --g
 const K = "#120e0b"; // mock spur-cluck-v6.html line 6: --k
 
-function isMockRef(periods) {
-  return periods.length === 3 &&
-    periods[0].label.trim() === "1824" && periods[0].events.length === 1 && periods[0].events[0] === "Carnot" &&
-    periods[1].label.trim() === "1843" && periods[1].events.length === 2 &&
-    periods[1].events[0] === "Joule" && periods[1].events[1] === "heat is work" &&
-    periods[2].label.trim() === "1850" && periods[2].events.length === 2 &&
-    periods[2].events[0] === "Clausius" && periods[2].events[1] === "first law";
-}
 function mockPositions(m) {
   if (m === 1) return [208];
   return Array.from({ length: m }, (_, i) => X0 + i * (SPAN / (m - 1)));
@@ -66,16 +59,16 @@ function chooseLayout(periods) {
   const cp = centerPositions(1);
   return { m: 1, xs: cp, widths: widthsFor(cp), mock: false };
 }
-function belowOf(s, extraGap) {
+function belowOf(s) {
   let bottom = 28;
   if (s.nlines.length) {
     const n = s.nlines.length, e = s.extraLines;
-    const last = e ? 56 + (Math.max(1, n) - 1) * NLH + extraGap + (e - 1) * ELH : 56 + (n - 1) * NLH;
+    const last = e ? 56 + (Math.max(1, n) - 1) * NLH + EXTRA_GAP + (e - 1) * ELH : 56 + (n - 1) * NLH;
     bottom = Math.max(bottom, last + 6);
   }
   return bottom;
 }
-function buildRows(periods, layout, extraGap) {
+function buildRows(periods, layout) {
   const rows = [];
   let at = 0;
   while (at < periods.length) {
@@ -88,7 +81,7 @@ function buildRows(periods, layout, extraGap) {
       const extras = p.events.slice(1).map(e => v6Wrap(e, 16, width));
       const extraLines = extras.reduce((a, ls) => a + ls.length, 0);
       const s = { p, x: layout.xs[j], width, plines, nlines, extras, extraLines };
-      s.below = belowOf(s, extraGap);
+      s.below = belowOf(s);
       maxP = Math.max(maxP, plines.length);
       maxBelow = Math.max(maxBelow, s.below);
       st.push(s);
@@ -108,14 +101,15 @@ function drawTime(data, host, emphasis) {
     if (!Array.isArray(p.events) || p.events.length > 64) return null;
     for (const e of p.events) if (typeof e !== "string" || !e.trim()) return null;
   }
-  const layout = chooseLayout(periods), mockRef = isMockRef(periods) && layout.m === 3 && layout.mock && periods.length === 3;
-  const extraGap = mockRef ? 22 : 28, rows = buildRows(periods, layout, extraGap);
-  let railY = mockRef ? TOP_RAIL_Y : PAD + rows[0].topExtent;
+  const layout = chooseLayout(periods), rows = buildRows(periods, layout);
+  const mockFrame = rows.length === 1 && layout.m === 3 && layout.mock && periods.length === 3 &&
+    rows[0].st.every(s => s.plines.length === 1 && s.nlines.length <= 1 && s.extraLines <= 1);
+  let railY = mockFrame ? TOP_RAIL_Y : PAD + rows[0].topExtent;
   for (let r = 0; r < rows.length; r++) {
     rows[r].railY = railY;
     if (r + 1 < rows.length) railY = railY + rows[r].below + ROW_GAP + rows[r + 1].topExtent;
   }
-  const H = mockRef ? 248 : Math.ceil(railY + rows.at(-1).below + PAD);
+  const H = mockFrame ? 248 : Math.ceil(railY + rows.at(-1).below + PAD);
   const litLabel = pickEmphasis(periods.map(p => ({ id: p.label, label: p.label })), emphasis);
   let grey = 0;
   for (const row of rows) {
@@ -144,7 +138,7 @@ function drawTime(data, host, emphasis) {
       svg.appendChild(v6Dot(doc, s.x, y, 4, K));
       s.plines.forEach((line, i) => svg.appendChild(v6Text(doc, s.x, y - 54 - (s.plines.length - 1 - i) * PLH, line, 25, lit ? V6C.W : V6C.M, "middle", true)));
       s.nlines.forEach((line, i) => svg.appendChild(v6Text(doc, s.x, y + 56 + i * NLH, line, 17, V6C.W)));
-      let ey = y + 56 + (Math.max(1, s.nlines.length) - 1) * NLH + extraGap;
+      let ey = y + 56 + (Math.max(1, s.nlines.length) - 1) * NLH + EXTRA_GAP;
       for (const ls of s.extras) for (const line of ls) {
         svg.appendChild(v6Text(doc, s.x, ey, line, 16, V6C.M));
         ey += ELH;
