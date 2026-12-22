@@ -154,7 +154,7 @@ function measureFigure() {
     const bg = sh ? parse(getComputedStyle(sh).fill) : bgOf(t.el), ratio = fg && bg ? contrast(fg, bg) : 0;
     if (ratio < 4.5) badContrast.push(`${t.text}:${ratio.toFixed(2)}`);
   }
-  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:var(--help)"; fig.append(probe);
+  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
   const acc = getComputedStyle(probe).backgroundColor; probe.remove();
   const amber = [...svg.querySelectorAll(".kf-node")].filter(n => { const sh = n.querySelector(".kf-shape"); return sh && getComputedStyle(sh).fill === acc; }).length;
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect();
@@ -170,6 +170,22 @@ import { render } from "/client/cluck/openui_views/views.js"; window.__ready = t
 window.__render = p => { const m = document.getElementById("mount"); m.replaceChildren(); return render(p, m, {}).errors.map(e => String(e.message || e)); };
 </script></body></html>`;
 
+function toneAudit() {
+  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], state = !!svg.querySelector(".kf-head:not(.open)"), C = { f: "rgb(51, 41, 31)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", d: "rgb(159, 147, 134)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)" };
+  for (const el of svg.querySelectorAll(".kf-shape")) { const s = cs(el), cl = el.classList, want = cl.contains("plain") ? C.f : cl.contains("given") ? C.m : cl.contains("lit") ? C.acc : cl.contains("kf-mark-o") ? C.d : cl.contains("kf-mark-i") ? C.panel : null; if (want && s.fill !== want) out.push(`${[...cl].join(".")} fill ${s.fill} != ${want}`); if (s.stroke !== "none" && parseFloat(s.strokeWidth) > 0) out.push(`${[...cl].join(".")} outlined`); }
+  for (const el of svg.querySelectorAll(".kf-text")) { const s = cs(el), cl = el.classList, want = cl.contains("on-light") ? C.ink : cl.contains("kf-elabel") || cl.contains("ks-msg") ? C.m : C.w; if (s.fill !== want) out.push(`${el.textContent.trim().slice(0, 12)} fill ${s.fill} != ${want}`); if (cl.contains("on-light") && el.closest(".kf-node.lit") && s.fontWeight !== "700") out.push(`lit text weight ${s.fontWeight}`); }
+  const ls = svg.querySelector(".kf-shape.lit[data-slice]")?.getAttribute("data-slice"), lp = svg.querySelector(".kf-shape.lit[data-period]")?.getAttribute("data-period");
+  if (ls != null) for (const el of svg.querySelectorAll(`text[data-slice="${ls}"]`)) if (cs(el).fontWeight !== "700") out.push(`lit pie weight ${cs(el).fontWeight}`);
+  if (lp != null) for (const el of svg.querySelectorAll(`text[data-role="period"][data-period="${lp}"]`)) if (cs(el).fontWeight !== "700") out.push(`lit period weight ${cs(el).fontWeight}`);
+  for (const el of svg.querySelectorAll(".kf-edge,.kf-life,.kf-head")) { const s = cs(el), want = state ? C.d : C.m, strokeEl = !el.classList.contains("kf-head") || el.classList.contains("open"), got = strokeEl ? s.stroke : s.fill; if (got !== want) out.push(`${el.getAttribute("class")} ${got} != ${want}`); }
+  return out;
+}
+const lineGrow = page => page.evaluate(async () => {
+  const svg = document.querySelector(".vw-fig svg"), el = [...svg.querySelectorAll(".kf-edge,.kf-life,.kf-head,.kp-gap")].find(e => { const s = getComputedStyle(e); return parseFloat(s.strokeWidth) > 0 && s.stroke !== "none"; }); if (!el) return null;
+  const w = () => { const s = getComputedStyle(el), c = svg.getScreenCTM(), k = c ? Math.hypot(c.a, c.b) : svg.getBoundingClientRect().width / svg.viewBox.baseVal.width, sw = parseFloat(s.strokeWidth); return { px: s.vectorEffect === "non-scaling-stroke" ? sw : sw * k, ve: s.vectorEffect }; };
+  document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = w(); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = w(); document.documentElement.style.fontSize = ""; return { a, b, ratio: b.px / a.px };
+});
+const lineOk = (lg, why) => assert.ok(lg && lg.ratio >= 1.9 && lg.a.ve !== "non-scaling-stroke" && lg.b.ve !== "non-scaling-stroke", `${why} line growth ${JSON.stringify(lg)}`);
 const port = await (async () => { let p; do { p = await freePort(); } while (p < 8900); return p; })(), BASE = `http://127.0.0.1:${port}`;
 const server = spawn("python3", [join(ROOT, "server/http_server/serve.py"), String(port)], { env: { ...process.env, STEM_TODAY: "2026-10-23", FIG_DIAGRAM: "1" }, stdio: "ignore" });
 let failures = 0;
@@ -195,6 +211,7 @@ try {
         const m = await page.evaluate(measureFigure);
         assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.deepEqual([...m.texts].sort(), [...spec.words].sort());
         assert.equal(m.amber, 1); assert.ok(m.litClass <= 1); assert.deepEqual(m.badContrast, []); assert.deepEqual(m.textOverlaps, []); assert.deepEqual(m.textEdge, []); assert.deepEqual(m.throughNode, []); assert.deepEqual(m.throughLabel, []); assert.deepEqual(m.edgeClose, []); assert.deepEqual(m.headNear, []); assert.deepEqual(m.diamondLeaves, []); assert.deepEqual(m.minTail, []); assert.ok(m.tailMin >= 19.99, `tailMin ${m.tailMin}`); if (i === 1) assert.ok(m.stems.some(s => s.len >= 12 && s.len <= 20.01), `state shared stem ${JSON.stringify(m.stems)}`);
+        assert.deepEqual(await page.evaluate(toneAudit), [], `${width} locked ${spec.name} tone`); lineOk(await lineGrow(page), `${width} locked ${spec.name}`);
         assert.ok(m.svgWidth <= m.figWidth + 0.6 && m.scrollW <= m.clientW + 1);
         if (i === 0) { const cs = await page.evaluate(() => ["T constant?", "ΔU = 0", "Q = W"].map(t => { const n = [...document.querySelectorAll(".kf-node")].find(n => n.textContent === t), b = n.querySelector(".kf-shape").getBBox(); return b.x + b.width / 2; })); assert.ok(cs.every(x => Math.abs(x - cs[0]) < 0.01), `diamond main column ${cs}`); }
         await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-flow-${spec.name.toLowerCase()}-${width}.png`) });
@@ -220,6 +237,7 @@ try {
           return { ratios: b.map((h, k) => h / a[k]), n: a.length };
         });
         assert.ok(sc.n > 0 && sc.ratios.every(r => r >= 1.9), `${why} growth ${sc.ratios}`);
+        assert.deepEqual(await page.evaluate(toneAudit), [], `${why} tone`); if (spec.name === "one node") assert.equal(await lineGrow(page), null, `${why} no lines`); else lineOk(await lineGrow(page), why);
         await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
         const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
         assert.ok(m32.badContrast.length === 0 && m32.textOverlaps.length === 0 && m32.textEdge.length === 0 && m32.throughNode.length === 0 && m32.throughLabel.length === 0 && m32.edgeClose.length === 0 && m32.headNear.length === 0 && m32.diamondLeaves.length === 0, `${why} at 32`);

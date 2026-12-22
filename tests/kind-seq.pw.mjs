@@ -83,7 +83,7 @@ function measureFigure() {
     if (!bg) for (let n = t.el; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
     if (!fg || !bg || ratio(fg, bg) < 4.5) badContrast.push(`${t.text}:${fg && bg ? ratio(fg, bg).toFixed(2) : "?"}`);
   }
-  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:var(--help)"; fig.append(probe);
+  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
   const acc = cs(probe).backgroundColor; probe.remove();
   const amber = shapes.filter(s => s.fill === acc).length, litClass = svg.querySelectorAll(".kf-shape.lit").length;
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect(), vb = svg.viewBox.baseVal;
@@ -109,6 +109,22 @@ const rgbOf = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ""); if (!m) return 
 const lumOf = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
 const contrastOf = (a, b) => { const A = rgbOf(a), B = rgbOf(b); return A && B ? (Math.max(lumOf(A), lumOf(B)) + 0.05) / (Math.min(lumOf(A), lumOf(B)) + 0.05) : 0; };
 
+function toneAudit() {
+  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], state = !!svg.querySelector(".kf-head:not(.open)"), C = { f: "rgb(51, 41, 31)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", d: "rgb(159, 147, 134)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)" };
+  for (const el of svg.querySelectorAll(".kf-shape")) { const s = cs(el), cl = el.classList, want = cl.contains("plain") ? C.f : cl.contains("given") ? C.m : cl.contains("lit") ? C.acc : cl.contains("kf-mark-o") ? C.d : cl.contains("kf-mark-i") ? C.panel : null; if (want && s.fill !== want) out.push(`${[...cl].join(".")} fill ${s.fill} != ${want}`); if (s.stroke !== "none" && parseFloat(s.strokeWidth) > 0) out.push(`${[...cl].join(".")} outlined`); }
+  for (const el of svg.querySelectorAll(".kf-text")) { const s = cs(el), cl = el.classList, want = cl.contains("on-light") ? C.ink : cl.contains("kf-elabel") || cl.contains("ks-msg") ? C.m : C.w; if (s.fill !== want) out.push(`${el.textContent.trim().slice(0, 12)} fill ${s.fill} != ${want}`); if (cl.contains("on-light") && el.closest(".kf-node.lit") && s.fontWeight !== "700") out.push(`lit text weight ${s.fontWeight}`); }
+  const ls = svg.querySelector(".kf-shape.lit[data-slice]")?.getAttribute("data-slice"), lp = svg.querySelector(".kf-shape.lit[data-period]")?.getAttribute("data-period");
+  if (ls != null) for (const el of svg.querySelectorAll(`text[data-slice="${ls}"]`)) if (cs(el).fontWeight !== "700") out.push(`lit pie weight ${cs(el).fontWeight}`);
+  if (lp != null) for (const el of svg.querySelectorAll(`text[data-role="period"][data-period="${lp}"]`)) if (cs(el).fontWeight !== "700") out.push(`lit period weight ${cs(el).fontWeight}`);
+  for (const el of svg.querySelectorAll(".kf-edge,.kf-life,.kf-head")) { const s = cs(el), want = state ? C.d : C.m, strokeEl = !el.classList.contains("kf-head") || el.classList.contains("open"), got = strokeEl ? s.stroke : s.fill; if (got !== want) out.push(`${el.getAttribute("class")} ${got} != ${want}`); }
+  return out;
+}
+const lineGrow = page => page.evaluate(async () => {
+  const svg = document.querySelector(".vw-fig svg"), el = [...svg.querySelectorAll(".kf-edge,.kf-life,.kf-head,.kp-gap")].find(e => { const s = getComputedStyle(e); return parseFloat(s.strokeWidth) > 0 && s.stroke !== "none"; }); if (!el) return null;
+  const w = () => { const s = getComputedStyle(el), c = svg.getScreenCTM(), k = c ? Math.hypot(c.a, c.b) : svg.getBoundingClientRect().width / svg.viewBox.baseVal.width, sw = parseFloat(s.strokeWidth); return { px: s.vectorEffect === "non-scaling-stroke" ? sw : sw * k, ve: s.vectorEffect }; };
+  document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = w(); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = w(); document.documentElement.style.fontSize = ""; return { a, b, ratio: b.px / a.px };
+});
+const lineOk = (lg, why) => assert.ok(lg && lg.ratio >= 1.9 && lg.a.ve !== "non-scaling-stroke" && lg.b.ve !== "non-scaling-stroke", `${why} line growth ${JSON.stringify(lg)}`);
 const port = await (async () => { let p; do { p = await freePort(); } while (p < 8900); return p; })(), BASE = `http://127.0.0.1:${port}`;
 const server = spawn("python3", [join(ROOT, "server/http_server/serve.py"), String(port)], { env: { ...process.env, STEM_TODAY: "2026-10-23", FIG_DIAGRAM: "1" }, stdio: "ignore" });
 let failures = 0;
@@ -165,9 +181,11 @@ try {
       await render(progs[0]); let m = await page.evaluate(measureFigure); assert.equal(m.alt, seqSpec.alt); assert.equal(m.role, "img"); assert.deepEqual([...m.texts].sort(), [...seqSpec.words].sort()); assert.equal(m.amber, 1); assert.equal(m.litClass, 1); clean(m, "locked seq");
       let d = await seqDetail(); const ps = parseDiagram(seqSpec.source); assert.deepEqual(d.actors, ps.actors.map(a => a.label)); assert.deepEqual(d.actorsX, ps.actors.map(a => a.label)); assert.equal(d.shapes, ps.actors.length); assert.ok(d.lives >= 1 && d.lifeDashed, "lifelines"); assert.deepEqual(d.msgGroups.map(g => g.text), ps.messages.map(x => x.text)); assert.ok(d.msgY.every((y, i) => i === 0 || y > d.msgY[i - 1]), "messages ordered top to bottom"); assert.ok(!m.texts.some(t => /W is out/.test(t)), "parser drops notes silently");
       ps.messages.forEach((x, i) => { assert.equal(d.msgGroups[i].type, x.type); assert.equal(!!d.msgGroups[i].dash, x.type === "dotted", `dash ${x.text}`); }); assert.equal(await page.evaluate(() => { const n = [...document.querySelectorAll(".kf-node.lit")]; return n.length === 1 ? n[0].textContent : ""; }), seqSpec.amber);
+      assert.deepEqual(await page.evaluate(toneAudit), [], `${width} locked seq tone`); lineOk(await lineGrow(page), `${width} locked seq`);
       await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-seq-${width}.png`) });
       const pieSpec = FIX.locked.pie;
       await render(progs[1]); m = await page.evaluate(measureFigure); assert.equal(m.alt, pieSpec.alt); assert.equal(m.role, "img"); assert.deepEqual([...m.texts].sort(), [...pieSpec.words].sort()); assert.equal(m.amber, 1); assert.equal(m.litClass, 1); clean(m, "locked pie"); d = await pieDetail(); await assertPieGeometry(pieSpec, m, d);
+      assert.deepEqual(await page.evaluate(toneAudit), [], `${width} locked pie tone`); lineOk(await lineGrow(page), `${width} locked pie`);
       assert.equal(await page.evaluate(() => { const s = document.querySelector(".vw-fig svg .kf-shape.lit"); return s ? document.querySelector(`.vw-fig svg text[data-slice="${s.getAttribute("data-slice")}"]`).textContent : ""; }), pieSpec.amber);
       await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-pie-${width}.png`) }); assert.deepEqual(errs, []);
     });
@@ -177,6 +195,7 @@ try {
         assert.equal(m.alt, spec.alt, why); assert.ok(m.texts.length > 0, why); assert.equal(m.amber, 0, why); assert.equal(m.litClass, 0, why); clean(m, why);
         const sc = await page.evaluate(async () => { const labels = [...document.querySelectorAll(".vw-fig svg text")]; document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = labels.map(t => t.getBoundingClientRect().height); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = labels.map(t => t.getBoundingClientRect().height); return { a, b }; });
         assert.ok(sc.a.length > 0 && sc.a.every((h, i) => sc.b[i] / h >= 1.9), `${why} growth ${sc.b.map((h, i) => h / sc.a[i])}`); const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+        assert.deepEqual(await page.evaluate(toneAudit), [], `${why} tone`); if (spec.name === "pie 1 slice") assert.equal(await lineGrow(page), null, `${why} no lines`); else lineOk(await lineGrow(page), why);
         assert.deepEqual([m32.textOverlaps, m32.textEdge, m32.badContrast, m32.shortFont], [[], [], [], []], `${why} at 32px`); assert.equal(m32.overShape.length, 0, `${why} overShape at 32`);
         if (spec.kind === "sequence") {
           const ps = parseDiagram(spec.source), d = await seqDetail(); assert.deepEqual(d.actors, ps.actors.map(a => a.label), why); assert.deepEqual(d.actorsX, ps.actors.map(a => a.label), why); assert.equal(d.shapes, ps.actors.length, `${why} no activation boxes`); assert.deepEqual(d.msgGroups.map(g => g.text), ps.messages.map(x => x.text), `${why} order`); assert.ok(d.msgY.every((y, i) => i === 0 || y > d.msgY[i - 1]), `${why} message y order`);

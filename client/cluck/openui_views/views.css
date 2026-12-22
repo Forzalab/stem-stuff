@@ -43,7 +43,8 @@
 /* figures: DESIGN-LANGUAGE strokes (idle 1.5, seen 2 dashed 6 4, tree 3.5, skip dotted 0 7); SVG user units, non-scaling */
 .vw-fig { position: relative; width: 100%; max-width: 100%; margin: 0; overflow-x: auto; }
 .vw-fig svg { display: block; width: calc(var(--fig-w, 400) / 20 * 1rem); height: auto; max-width: none; max-height: none; overflow: visible; }
-.vw-fig svg *, .vw-mark * { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig svg *:not(.kf-svg *), .vw-mark * { vector-effect: non-scaling-stroke; }
+.vw-fig svg *, .vw-mark * { stroke-linecap: round; stroke-linejoin: round; }
 .vw .nd circle { fill: var(--body); stroke: var(--muted); stroke-width: 1.5; }
 .vw .nd text { fill: var(--ink); font-family: var(--font); font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .vw .nd.front circle { stroke: var(--c1); stroke-width: 2; stroke-dasharray: 6 4; }
@@ -194,17 +195,20 @@
 }
 @keyframes vw-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* Mermaid Diagram kinds (flowchart / state): tokens only; type sizes and weights are SVG attributes. */
+/* Mermaid Diagram kinds (flowchart / state / sequence / pie / timeline / mindmap): locked figure tokens; type sizes and weights are SVG attributes. */
 .vw-fig .kf-svg { overflow: visible; }
-.vw-fig .kf-shape.plain { fill: var(--field); }
-.vw-fig .kf-shape.given { fill: var(--muted); }
-.vw-fig .kf-shape.lit { fill: var(--help); }
-.vw-fig .kf-shape.kf-mark-o { fill: var(--muted); }
-.vw-fig .kf-shape.kf-mark-i { fill: var(--field); }
-.vw-fig .kf-text { fill: var(--ink); font-family: var(--font); }
-.vw-fig .kf-text.on-light { fill: var(--help-ink); }
-.vw-fig .kf-edge { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; }
-.vw-fig .kf-head { fill: var(--muted); }
-.vw-fig .kf-head.open { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; }
-.vw-fig .kf-life { fill: none; stroke: var(--muted); stroke-linecap: round; }
+.vw-fig .kf-shape.plain { fill: var(--fig2-f); }
+.vw-fig .kf-shape.given { fill: var(--fig2-m); }
+.vw-fig .kf-shape.lit { fill: var(--fig2-acc); }
+.vw-fig .kf-shape.kf-mark-o { fill: var(--fig2-d); }
+.vw-fig .kf-shape.kf-mark-i { fill: var(--fig2-panel); }
+.vw-fig .kf-text { fill: var(--fig2-w); font-family: var(--font); }
+.vw-fig .kf-text.on-light { fill: var(--fig2-ink); }
+.vw-fig .kf-elabel, .vw-fig .ks-msg { fill: var(--fig2-m); }
+.vw-fig .kf-edge { fill: none; stroke: var(--fig2-m); stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig .kf-head { fill: var(--fig2-m); }
+.vw-fig .kf-head.open { fill: none; stroke: var(--fig2-m); stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig .kf-life { fill: none; stroke: var(--fig2-m); stroke-linecap: round; }
+.vw-fig .kf-head:not(.open) { fill: var(--fig2-d); }
+.vw-fig .kf-edge-g:has(.kf-head:not(.open)) .kf-edge { stroke: var(--fig2-d); }
 

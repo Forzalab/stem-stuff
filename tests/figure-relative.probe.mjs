@@ -31,6 +31,7 @@ const FIGURE_SOURCES = [
   "client/cluck/openui_views/views.css",
   "client/cluck/openui_views/figstyle.js",
   "client/cluck/openui_views/figstyle.css",
+  ...["flow", "layout", "mind", "pie", "seq", "state", "time"].map(n => `client/cluck/openui_views/kind-${n}.js`),
 ];
 const RADII = new Set(["2px", "3px", "4px", "6px", "8px", "10px", "12px", "16px"]);
 const LENGTH_PROPS = new Set([
@@ -94,6 +95,7 @@ function scanFigureSources() {
     if (file.endsWith(".js")) {
       const raw = rd(file);
       const js = stripJsComments(raw);
+      if (base.startsWith("kind-") && /vector-effect/i.test(js)) errors.push(`${base} forbids vector-effect in a kind figure`);
 
       // 1a. px units in every JS figure source (variable named `px` is not a unit).
       const jsPx = [...js.matchAll(/(?:\d*\.?\d+px\b|\$\{[^}]+\}px\b|\bpx\s*[)};])/g)].map((m) => m[0]);

@@ -96,7 +96,7 @@ function measureFigure() {
     if (!bg) for (let n = t.el; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
     if (!fg || !bg || ratio(fg, bg) < 4.5) badContrast.push(`${t.text}:${fg && bg ? ratio(fg, bg).toFixed(2) : "?"}`);
   }
-  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:var(--help)"; fig.append(probe);
+  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
   const acc = cs(probe).backgroundColor; probe.remove();
   const amber = shapes.filter(s => s.fill === acc).length, litClass = svg.querySelectorAll(".kf-shape.lit").length;
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect(), vb = svg.viewBox.baseVal;
@@ -118,6 +118,22 @@ const clean = (m, why, widthCheck = true) => {
   assert.ok(m.viewBox[1] <= 640.01 && m.svgHeight <= 32 * m.rootPx + 0.5, `${why} height vb=${m.viewBox[1]} px=${m.svgHeight}`);
 };
 const flat = (n, depth = 0, out = []) => { out.push({ label: n.label, depth }); for (const c of n.children || []) flat(c, depth + 1, out); return out; };
+function toneAudit() {
+  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], state = !!svg.querySelector(".kf-head:not(.open)"), C = { f: "rgb(51, 41, 31)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", d: "rgb(159, 147, 134)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)" };
+  for (const el of svg.querySelectorAll(".kf-shape")) { const s = cs(el), cl = el.classList, want = cl.contains("plain") ? C.f : cl.contains("given") ? C.m : cl.contains("lit") ? C.acc : cl.contains("kf-mark-o") ? C.d : cl.contains("kf-mark-i") ? C.panel : null; if (want && s.fill !== want) out.push(`${[...cl].join(".")} fill ${s.fill} != ${want}`); if (s.stroke !== "none" && parseFloat(s.strokeWidth) > 0) out.push(`${[...cl].join(".")} outlined`); }
+  for (const el of svg.querySelectorAll(".kf-text")) { const s = cs(el), cl = el.classList, want = cl.contains("on-light") ? C.ink : cl.contains("kf-elabel") || cl.contains("ks-msg") ? C.m : C.w; if (s.fill !== want) out.push(`${el.textContent.trim().slice(0, 12)} fill ${s.fill} != ${want}`); if (cl.contains("on-light") && el.closest(".kf-node.lit") && s.fontWeight !== "700") out.push(`lit text weight ${s.fontWeight}`); }
+  const ls = svg.querySelector(".kf-shape.lit[data-slice]")?.getAttribute("data-slice"), lp = svg.querySelector(".kf-shape.lit[data-period]")?.getAttribute("data-period");
+  if (ls != null) for (const el of svg.querySelectorAll(`text[data-slice="${ls}"]`)) if (cs(el).fontWeight !== "700") out.push(`lit pie weight ${cs(el).fontWeight}`);
+  if (lp != null) for (const el of svg.querySelectorAll(`text[data-role="period"][data-period="${lp}"]`)) if (cs(el).fontWeight !== "700") out.push(`lit period weight ${cs(el).fontWeight}`);
+  for (const el of svg.querySelectorAll(".kf-edge,.kf-life,.kf-head")) { const s = cs(el), want = state ? C.d : C.m, strokeEl = !el.classList.contains("kf-head") || el.classList.contains("open"), got = strokeEl ? s.stroke : s.fill; if (got !== want) out.push(`${el.getAttribute("class")} ${got} != ${want}`); }
+  return out;
+}
+const lineGrow = page => page.evaluate(async () => {
+  const svg = document.querySelector(".vw-fig svg"), el = [...svg.querySelectorAll(".kf-edge,.kf-life,.kf-head,.kp-gap")].find(e => { const s = getComputedStyle(e); return parseFloat(s.strokeWidth) > 0 && s.stroke !== "none"; }); if (!el) return null;
+  const w = () => { const s = getComputedStyle(el), c = svg.getScreenCTM(), k = c ? Math.hypot(c.a, c.b) : svg.getBoundingClientRect().width / svg.viewBox.baseVal.width, sw = parseFloat(s.strokeWidth); return { px: s.vectorEffect === "non-scaling-stroke" ? sw : sw * k, ve: s.vectorEffect }; };
+  document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = w(); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = w(); document.documentElement.style.fontSize = ""; return { a, b, ratio: b.px / a.px };
+});
+const lineOk = (lg, why) => assert.ok(lg && lg.ratio >= 1.9 && lg.a.ve !== "non-scaling-stroke" && lg.b.ve !== "non-scaling-stroke", `${why} line growth ${JSON.stringify(lg)}`);
 const port = await (async () => { let p; do { p = await freePort(); } while (p < 8900); return p; })(), BASE = `http://127.0.0.1:${port}`;
 const server = spawn("python3", [join(ROOT, "server/http_server/serve.py"), String(port)], { env: { ...process.env, STEM_TODAY: "2026-10-23", FIG_DIAGRAM: "1" }, stdio: "ignore" });
 let failures = 0;
@@ -150,10 +166,12 @@ try {
     await step(`${width}: AC1 Timeline + Mind map atlas words via gate + renderer, amber, shots`, async () => {
       const ts = FIX.locked.timeline;
       await render(progs[0]); let m = await page.evaluate(measureFigure); assert.equal(m.alt, ts.alt); assert.equal(m.role, "img"); assert.deepEqual([...m.texts].sort(), [...ts.words].sort()); assert.equal(m.amber, 1); assert.equal(m.litClass, 1); clean(m, "locked timeline");
+      assert.deepEqual(await page.evaluate(toneAudit), [], `${width} locked timeline tone`); lineOk(await lineGrow(page), `${width} locked timeline`);
       let d = await timelineDetail(), ps = parseDiagram(ts.source); assert.deepEqual(d.periods.map(p => p.label), ps.periods.map(p => p.label)); assert.deepEqual(d.events.map(es => es.map(e => e.text)), ps.periods.map(p => p.events)); assert.ok(d.periods.every((p, i) => i === 0 || p.y > d.periods[i - 1].y), "timeline order top to bottom"); assert.equal(d.rail, 1); assert.equal(d.heads, 0); assert.equal(d.beads.length, 3); assert.deepEqual(d.beads.map(b => /\blit\b/.test(b.cls)), [false, false, true]); assert.equal(d.periods.find(p => p.label === ts.amber).weight, 700);
       await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-time-${width}.png`) });
       const ms = FIX.locked.mindmap;
       await render(progs[1]); m = await page.evaluate(measureFigure); assert.equal(m.alt, ms.alt); assert.equal(m.role, "img"); assert.equal(m.amber, 1); assert.equal(m.litClass, 1); clean(m, "locked mind map");
+      assert.deepEqual(await page.evaluate(toneAudit), [], `${width} locked mind map tone`); lineOk(await lineGrow(page), `${width} locked mind map`);
       d = await mindDetail(); assert.deepEqual(d.nodes.map(n => n.text), ms.labels); assert.equal(d.nodes.length, 5); assert.ok(d.nodes.find(n => n.text === "T fixed, so ΔU = 0").lines >= 2, "long mindmap label wraps"); assert.equal(d.heads, 0); assert.ok(d.edges >= 4, "branch lines"); const root = d.nodes.find(n => n.root), br = d.nodes.find(n => !n.root); assert.ok(root && br && root.lit && root.fill !== br.fill && root.rx > br.rx, "root given/lit, branches plain, root bigger"); assert.equal(d.nodes.find(n => n.text === ms.amber).lit, true);
       await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-mind-${width}.png`) });
       assert.deepEqual(errs, []);
@@ -180,6 +198,7 @@ try {
         const sc = await page.evaluate(async () => { const labels = [...document.querySelectorAll(".vw-fig svg text")]; document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = labels.map(t => t.getBoundingClientRect().height); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = labels.map(t => t.getBoundingClientRect().height); return { a, b }; });
         assert.ok(sc.a.length > 0 && sc.a.every((h, i) => h > 0 && sc.b[i] / h >= 1.9), `${why} growth ${sc.b.map((h, i) => (h / sc.a[i]).toFixed(2))}`);
         const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+        assert.deepEqual(await page.evaluate(toneAudit), [], `${why} tone`); if (spec.name === "mindmap root only") assert.equal(await lineGrow(page), null, `${why} no lines`); else lineOk(await lineGrow(page), why);
         assert.deepEqual([m32.textOverlaps, m32.textEdge, m32.overShape, m32.badContrast, m32.shortFont], [[], [], [], [], []], `${why} at 32px`);
       }
       assert.deepEqual(errs, []);
