@@ -606,7 +606,7 @@ html.ui-v7 .opt:not([aria-checked="true"]) .badge { border-width: 0; background:
 .opt .badge .ico { width: 1.1rem; height: 1.1rem; }
 .opt .txt { min-width: 0; overflow-wrap: anywhere; }
 .opt .txt .katex { white-space: nowrap; }                          /* a choice's formula is one unit: "d =" never alone on a line; app.js fitMath shrinks it to fit */
-.opt .txt .kx-scroll { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; scrollbar-width: thin; }   /* app.js fitMath: too wide even at 85% */
+.opt .txt .kx-scroll { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; scrollbar-width: thin; padding-block: .15em; margin-block: -.15em; }   /* app.js fitMath: too wide even at 85% */
 .opt[aria-checked="true"] { border: var(--bw) solid var(--action); padding: var(--s2) calc(var(--btn) + 8px) var(--s2) var(--s3); }
 .opt[aria-checked="true"] .badge { background: var(--action); border-color: var(--action); color: var(--action-ink); }
 /* lock-in (Tony, Sep 30: "who wants to be a millionaire"; no glow): the other choices fade, the rest of the page dims */
@@ -854,11 +854,11 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .cue-chip .dk { display: block; flex: none; height: 48px; width: auto; }
 .boxed .p { border-radius: 10px 10px 0 0; padding-bottom: var(--s2); }
 .boxed .q { margin-top: 0; padding: var(--s1) 1.25rem var(--s4); background: var(--qbox); border-radius: 0 0 10px 10px; }
-.preview { margin: var(--s1) 0 0 var(--s3); color: var(--muted); font-size: var(--t-sm); line-height: 1.5; min-height: 1.5em; overflow: hidden; transition: height 150ms ease-out; }
+.preview { position: relative; top: .15em; margin: calc(var(--s1) - .3em) 0 0 var(--s3); color: var(--muted); font-size: var(--t-sm); line-height: 1.5; min-height: calc(1.5em + .3em); overflow: hidden; transition: height 150ms ease-out; }
 /* W91 (Tony, Oct 26: "the WHOLE LAYOUT add height suddenly for the latex math"): one line is reserved from the question's open (every num/expr key in the
    fixtures + banks renders in one line); app.js pvFit() ratchets the room up for taller math (animated, never shrinks while the question is open) and scales
    the math down inside .pvi past 3 lines */
-.preview > .pvi { transform-origin: 0 0; }
+.preview > .pvi { transform-origin: 0 0; padding-block: .15em; }
 @media (prefers-reduced-motion: reduce) { .preview { transition: none; } }
 /* W137 expression answers: the working's own value, dim; the off span underlined; the prompt / syntax line under the box */
 .preview .xval { color: var(--muted); opacity: .75; white-space: nowrap; }
@@ -898,7 +898,8 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rubric .rb:is(.ok, .correct) { border-color: var(--correct); }
 .rubric .rb:is(.ok, .correct) .ico { color: var(--correct); }
 .rubric .rb:is(.missing, .wrong, .partial) .ico { color: var(--wrong); }
-.preview.proofref { margin-left: 0; overflow: visible; }
+.preview.proofref { margin: var(--s1) 0 0 0; min-height: 1.5em; top: auto; overflow: visible; }
+.preview.proofref > .pvi { padding-block: 0; }
 .proofref .refmd { margin-top: var(--s1); color: var(--ink); }
 
 /* feedback */
@@ -1156,7 +1157,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .preview:has(.ansl .mcopy):not(:has(> .pvi.scaled)) { overflow: visible; }
 .fd-sym { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .fd-sym li { display: grid; grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); }
-.fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); }
+.fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); padding-block: .15em; margin-block: -.15em; }
 .fd-u { color: var(--muted); white-space: nowrap; }
 .pop .fd-sym { margin-top: var(--s2); }
 .fd-w, .fd-x { margin: var(--s2) 0 0; }
@@ -1179,7 +1180,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .pop > :first-child { margin-top: 0; }
 .pop > :last-child { margin-bottom: 0; }
 .pop p { margin: var(--s1) 0 0; }
-.pop-h { margin: 0 0 var(--s2); overflow-x: auto; overflow-y: hidden; padding: 0 var(--s1); text-align: center; color: var(--ink); font-size: var(--t-md); line-height: 1.4; }   /* a formula header: the card row's size */
+.pop > .pop-h { margin: -.15em 0 calc(var(--s2) - .15em); overflow-x: auto; overflow-y: hidden; padding: .15em var(--s1); text-align: center; color: var(--ink); font-size: var(--t-md); line-height: 1.4; }   /* a formula header: the card row's size */
 .pop-h .katex { white-space: nowrap; }
 .pop .pop-t { margin: 0; color: var(--ink); font-weight: var(--w-em); }            /* the title line */
 .pop-x { color: var(--muted); }                                                     /* a tiny example, under the body */
@@ -1201,10 +1202,11 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 }
 .pop.out { pointer-events: none; }                                                  /* a closing popover takes no taps */
 /* POPOVER-V7 (Tony Nov 19: "change this box to style match with the rest of site.. ideally floating too"; ui-v7 only). No rim: a solid --float
-   block one navy step above the card, the tile radius, floating on --lift-drop (via --shadow-soft: style.test's shadow allowlist). A doc popover is
+   block one navy step above the card, the shared v7 surface radius --r-surface (16, same as the toast), floating on --shadow-3 (TOAST-R3; DL §9
+   float = --shadow-3, 'popover, toast: two-part shadow'). A doc popover is
    Swiss type: the header keeps the Key formulas box's size and centring; symbol | meaning | unit share ONE grid with the unit column right-aligned;
    "Use it" / "Example" are small tracked uppercase captions on their own line; the example is set in the math face. Flag off = the block above. */
-html.ui-v7 .pop { border: 0; border-radius: calc(var(--r-tile)); background: var(--float); box-shadow: var(--shadow-soft); }
+html.ui-v7 .pop { border: 0; border-radius: 16px; background: var(--float); box-shadow: var(--shadow-3); }   /* 16px = --r-surface (STYLE.md §2.5: rules write the radius) */
 html.ui-v7 .pop[data-variant="doc"] .pop-h { --kf-l: 0px; --kf-r: 0px; font-size: calc(var(--t-md) * var(--kf-k, 1)); }
 html.ui-v7 .pop[data-variant="doc"] .pop-h.kf-sx { text-align: start; mask-image: linear-gradient(90deg, transparent, #000 var(--kf-l), #000 calc(100% - var(--kf-r)), transparent); }   /* KEYF-V7: the 70% floor is keyfFit's; past it the header scrolls under a 24px edge fade */
 html.ui-v7 .pop[data-variant="doc"] .fd-sym { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: var(--s3); row-gap: var(--s1); align-items: baseline; }
@@ -1454,9 +1456,11 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 .wtext b { font-weight: var(--w-em); color: var(--ai-text); }
 .wtext em { font-style: italic; }                                         /* V2 (Tony Dec 8): the real italic face above; body keeps font-synthesis:none */
 .wtext u { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3.5px; text-decoration-color: var(--help-muted); }
-.wtext .wmath { margin: 20px 0; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation */
+.wtext .wmath { margin-block: calc(20px - .15em); padding-block: .15em; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation */
+.wtext > .wl.wmath:first-child { margin-top: -.15em; }
+.wtext > .wl.wmath:last-child { margin-bottom: -.15em; }
 .wtext .weq + .weq { margin-top: 12px; }                                   /* V3: 12 between stacked equations */
-.wtext .wmath.wans { background: none; border-color: transparent; padding: 0; }
+.wtext .wmath.wans { background: none; border-color: transparent; padding: .15em 0; }
 .wtext .katex:has(.fbox) { display: inline-block; padding: 0 var(--s1); border-radius: 6px; background: var(--ai-ct); color: var(--help-on); }   /* the boxed answer (RM3): the container pair */
 .wtext .katex .fbox { border-color: transparent; }
 .wtext .wmath .katex-display { margin: 0; }   /* the callout spaces its lines (.weq + .weq); KaTeX's 1em on top of that leaves holes */
@@ -1720,7 +1724,8 @@ html.side:not(.dock-bottom) .freeze, html.side:not(.dock-bottom) .freeze.stuck, 
    footer, and never scrolls itself; its inner parts keep their own scrollers (Cluck's reply body, the dock shelf) as before main. */
 html.side:not(.start), html.side:not(.start) body { height: 100dvh; overflow: hidden; }
 html.side:not(.start) body > main { flex: 1 1 0; min-height: 0; box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
-html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck { top: 0; align-self: stretch; min-height: 0; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+html.side:not(.start) .freeze > .freeze-in { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--s2); }
 html.side:not(.start) #work { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow: hidden; }
 html.side:not(.start) #work.cl-on { max-height: 100%; position: relative; top: 0; }
 html.side:not(.start) .freeze .q-label { top: 0; }
