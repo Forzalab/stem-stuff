@@ -331,24 +331,27 @@ function autosave(ta) {
 }
 addEventListener("pagehide", () => autosave.flush && autosave.flush());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && autosave.flush) autosave.flush(); });
-/* RE-ENTRY GUARD (Tony Nov 17: coming back to the tab, a stray tap landed on Check and spent a try; TQ-1474E5: TOUCH devices only —
-   desktop/mouse gets no dim and no swallowed tap): for 1.5 s after the tab is shown again (visibilitychange only; a bfcache pageshow
-   keeps buttons live, reload.pw "(b)"), taps on the answer controls (Check / send arrows, MC choices, the code box Go) are swallowed and
-   html.reentry dims them so the pause reads as intended. Detection: the last real pointerdown's pointerType (mouse/pen clears, touch
+/* RE-ENTRY GUARD (Tony Nov 17: coming back to the tab, a stray tap landed on Check and spent a try; TQ-1474E5): REST is a full
+   1.5 s invisible guard on every return to visible, every device (visibilitychange only; bfcache pageshow keeps buttons live,
+   reload.pw "(b)"). While REST is on, TOUCH pointerdown/click on the answer controls (Check / send arrows, MC choices, code box Go)
+   are swallowed; mouse and pen pass, first non-touch pointerdown clears the dim; keyboard detail-0 clicks pass. DIM: html.reentry
+   only when touchGuard() says touch. Detection: the last real pointerdown's pointerType (mouse/pen clears, touch
    arms), falling back to the primary pointer (pointer: coarse) on a touch device before its first tap. Never any-pointer: coarse, which
    is also true on a hybrid touchscreen laptop whose primary pointer is a mouse. */
-let reentryT = 0, lastPtr = "";
-addEventListener("pointerdown", e => { if (e.pointerType) lastPtr = e.pointerType; }, { capture: true, passive: true });
+let reentryT = 0, restT = 0, restOn = false, lastPtr = "";
+addEventListener("pointerdown", e => { if (e.pointerType) { lastPtr = e.pointerType; if (lastPtr !== "touch") { clearTimeout(reentryT); document.documentElement.classList.remove("reentry"); } } }, { capture: true, passive: true });
 const touchGuard = () => lastPtr ? lastPtr === "touch" : matchMedia("(pointer: coarse)").matches;
 const reentry = () => {
-  clearTimeout(reentryT);
+  clearTimeout(reentryT); clearTimeout(restT);
   const H = document.documentElement;
+  restOn = true; restT = setTimeout(() => { restOn = false; restT = 0; }, 1500);
   if (!touchGuard()) { H.classList.remove("reentry"); return; }
   H.classList.add("reentry"); reentryT = setTimeout(() => H.classList.remove("reentry"), 1500);
 };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reentry(); });
 for (const t of ["pointerdown", "click"]) document.addEventListener(t, e => {
-  if (!document.documentElement.classList.contains("reentry")) return;
+  if (!restOn) return;
+  if (t === "click" ? e.detail === 0 || lastPtr !== "touch" : e.pointerType !== "touch") return;
   if (e.target.closest?.("#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo")) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 async function copyText(text) {
