@@ -104,6 +104,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - A file moved / added / removed -> `python3 tools/repo_checks/codemap.py fix`, fill TODO rows -> `codemap.py map` = PASS.
 
 ## Traps
+- `tests/fport-ladder-verdict.pw.mjs` defaulted to fixed port 8897: the direct proof can silently use another job's server on 8897 (wrong app code -> 2 FAILED, or dead server -> connection-refused fails); no-arg now uses `freePort()` from `tests/lib/boot.mjs` (`run-all.sh:542` already passes `free_port`).
 - auto.tsv edits vanish -> tests/handmaps/auto.tsv is regenerated on every `--affected` and gitignored -> edit hand.tsv.
 - A blast-scour.mjs fix does not apply to its own PR -> CI runs the base branch tip's copy (origin/$BASE_REF, fallback base.sha) -> after the merge every open PR has it on its next run.
 - retry.yml reruns machine failures only -> a gate verdict (blast-scour findings, codemap-gate red, live-ok label) is no machine failure (`ci-retry.mjs` machineFailures / isVerdict); a new gate's red line goes in VERDICT there.
