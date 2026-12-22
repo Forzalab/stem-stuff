@@ -843,30 +843,32 @@ const deadCode = code => {
 };
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
-  const seq = ++loadSeq;
+  const seq = ++loadSeq, h0 = location.hash;
   loadingCode = code;
+  /* stale: a newer load took over, or the hash already names another question and its hashchange (fromHash) is about to run */
+  const stale = () => { const n = seq === loadSeq && location.hash !== h0 && hashCode(); return seq !== loadSeq || !!(n && n.prefix !== "BANK" && n.code !== code); };
   let prob;
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
   try {
     try { prob = await getProblem(code); } finally { if (f) modeFlip = false; }
-    if (seq !== loadSeq) return;                                          // a newer load took over while this one awaited
+    if (stale()) return;                                          // a newer load took over while this one awaited
     if (window.stemOffline && window.stemOffline.has(code)) {             // an upload: the server's mode rules, applied here
       if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); loadingCode = null; return; }
       prob = modeView(prob, modeOf());
     }
   }
   catch (e) {
-    if (seq !== loadSeq) return;                                          // stale failure: the last press owns the page
+    if (stale()) return;                                          // stale failure: the last press owns the page
     loadingCode = null;
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
   }
-  if (seq !== loadSeq) return;
+  if (stale()) return;
   const wl = welcomeDue(prob) ? await welcomeLadder(code) : null;         // the welcome Q1: its ladder (none: the item as a normal question)
-  if (seq !== loadSeq) return;
+  if (stale()) return;
   loadingCode = null;
   entryMsg("");
   putCode(""); codeIn.placeholder = code;   // the open problem's code is the placeholder
