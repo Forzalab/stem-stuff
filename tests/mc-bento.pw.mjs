@@ -204,7 +204,7 @@ await step("shared answer letter (LETTER-STEP-1): MC (text look) + pick-all = Ma
   }
 });
 await step("flow: 5 short math choices -> 3+2 at 1366 (wide) and at 390 (MCX-1: no letter column), never a hole; 2..7 fill every row", async () => {
-  const exp = { 1366: { CALC1_MB01: [3, 2] }, 390: { CALC1_MB01: [3, 2] } };   // MCX-1 math look: 20 + 20 side padding (no letter column, no key reserve), so 3 columns fit at 390
+  const exp = { 1366: { CALC1_MB01: [3, 2] }, 390: { CALC1_MB01: [3, 2] } };   // MCX-1 math look: 20 + 20 side padding (no letter column), so 3 columns fit at 390; the key takes 4rem of the last row (C1), the column choice does not count it
   for (const W of [390, 1366]) { const [c, p] = await open("on", "CALC1_MB01", W, 844), m = await flowMeasure(p); assert.deepEqual(m.sizes, exp[W].CALC1_MB01, W + " " + JSON.stringify(m)); assert.ok(m.rowsOk, "no hole"); await c.close(); }
 });
 await step("flow: short answers share columns (2+), sentences stack to 1; a picked tile keeps its text clear of the Check arrow", async () => {
