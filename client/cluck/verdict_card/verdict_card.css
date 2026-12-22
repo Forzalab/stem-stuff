@@ -216,4 +216,5 @@ html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-parts .vc
 /* Verdict card on: the card carries the try verdict, so hide Cluck's plain try status line (.cl-st)
    with its rules; folded history lines (button.cl-st-b) stay as their reply toggle. thMark/history
    data is untouched and the line returns when the card flag is off. */
-html.vc-on #cluck .cl-st:not(:has(> button)) { display: none; }
+/* collapsed, not display:none: cluck.js still scrolls to this line (clScrollTopAt, Compare re-press) and reads its rect, so it keeps a real top at zero height */
+html.vc-on #cluck .cl-st:not(:has(> button)) { display: block; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }

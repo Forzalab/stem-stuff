@@ -1,6 +1,6 @@
 /* verdict_card.js: Cluck verdict card (locked spec 2026-12-20; mock panel-v22.html = geometry truth).
    App-wide UI primitive, on by default; ?vc=0 / localStorage stem-verdict-card=0 turns it off.
-   No edit to verdict-v7.css or tests/verdict-card.pw.mjs; ducks = the mock's drawn mallard (new set TQ-2FB1C9 is LATER).
+   No edit to verdict-v7.css; tests/verdict-card.pw.mjs opens with ?vc=0 (it measures the question strip); ducks = the mock's drawn mallard (new set TQ-2FB1C9 is LATER).
    All script-set lengths are measured or multiplied by rootFontSize / 16; CSS is rem only. */
 const P = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
 const I = {
