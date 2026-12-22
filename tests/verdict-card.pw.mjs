@@ -52,9 +52,17 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
+/* Live page nodes only: #cluck also holds ask-glass's .g-copy mirror clone of .cl-bd (ask-glass.js rebuilds it while a reply types). */
+const liveInit = () => {
+  window.__live = {
+    one: s => [...document.querySelectorAll(s)].find(e => !e.closest(".g-copy")) || null,
+    all: s => [...document.querySelectorAll(s)].filter(e => !e.closest(".g-copy")),
+  };
+};
 async function open(w, flag, hash = "") {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, deviceScaleFactor: 2, serviceWorkers: "block" });
+  await ctx.addInitScript(liveInit);
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
@@ -102,6 +110,13 @@ const geo = page => page.evaluate(() => {
     nxBg: nx && getComputedStyle(nx).backgroundColor, nxColor: nx && getComputedStyle(nx).color, nxD: nx && (getComputedStyle(nx.querySelector("svg.ib1-go path")).d || ""),
     nxStroke: nx && getComputedStyle(nx.querySelector("svg.ib1-go path")).stroke, nxFill: nx && getComputedStyle(nx.querySelector("svg.ib1-go path")).fill, nxBorder: nx && ["Top", "Right", "Bottom", "Left"].map(s => getComputedStyle(nx)["border" + s + "Color"]).join(" | "), vkBg: vk && getComputedStyle(vk).backgroundColor, vkLabel: vk && vk.getAttribute("aria-label"), vkDuck: !!(vk && vk.querySelector(".vk-duck")), vw: innerWidth, sw: document.documentElement.scrollWidth };
 });
+const mkPhone = async (init, opts = {}) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block", ...opts });
+  await ctx.addInitScript(liveInit); await ctx.addInitScript(init); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  return { ctx, page };
+};
+const tapCluck = async page => (await page.evaluate(() => { const b = document.getElementById("cluckBtn"); return !!b && b.getClientRects().length > 0; })) ? page.click("#cluckBtn") : page.evaluate(() => window.stemCluckAsk.enter());
 const W = [360, 390, 768, 1366];
 const ZOf = w => w >= 1080 ? Math.min(1.1, 1 + (w - 1080) / 8400) : 1;   // ZOOM-C: root font / 16 at a viewport width (keys, tiles, bars are rem, Tony Nov 28)
 const near = (a, b, m) => assert.ok(Math.abs(a - b) <= 1, `${m}: ${a} vs ${b}`);
@@ -182,20 +197,34 @@ try {
     } finally { await page.context().close(); }
   });
   await step("390 card on: an earlier wrong try does not fold (no typed/chose divider anywhere), its Cluck text and both verdict cards stay; same after a reload", async () => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
-    await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("vc-fold-init")) { sessionStorage.setItem("vc-fold-init", "1"); localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } } catch { /* blocked */ } });
-    await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
-    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    const { ctx, page } = await mkPhone(() => { try { if (!sessionStorage.getItem("vc-fold-init")) { sessionStorage.setItem("vc-fold-init", "1"); localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } } catch { /* blocked */ } });
     // what the panel shows: no try divider (no .cl-st with a button or with any height/text), the first reply message not hidden, both cards visible
     const look = () => page.evaluate(() => {
-      const sts = [...document.querySelectorAll("#cluck #clTabEP .cl-st")].filter(e => !e.closest(".g-copy")).map(e => ({ btn: !!e.querySelector("button"), h: e.getBoundingClientRect().height, txt: (e.innerText || "").trim() }));
-      const box = document.querySelector("#cluck #clTabEP > .msg");
-      const cards = [...document.querySelectorAll("#cluck .vc-card")].filter(c => !c.closest(".g-copy")).map(c => {
+      const bd = window.__live.one("#cluck .cl-bd:not(.ag-clone)"), st = bd?.scrollTop || 0;
+      if (bd) bd.scrollTop = 0;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const sts = window.__live.all("#cluck #clTabEP .cl-st").map(e => ({ btn: !!e.querySelector("button"), h: e.getBoundingClientRect().height, txt: (e.innerText || "").trim() }));
+      const box = window.__live.one("#cluck #clTabEP > .msg");
+      const cards = window.__live.all("#cluck .vc-card").map(c => {
         const rects = c.getClientRects().length > 0, cs = getComputedStyle(c);
         return { state: c.dataset.vcState, visible: rects && cs.visibility !== "hidden" && !c.closest("[hidden]") };
       });
-      const hiddenMsgs = [...document.querySelectorAll("#cluck #clTabEP .msg, #cluck .cl-thread > *")].filter(e => !e.closest(".g-copy") && e.hidden).length;
-      return { sts, firstMsgHidden: !!box?.hidden, hiddenMsgs, cards, text: document.querySelector("#cluck .cl-bd:not(.ag-clone)")?.innerText || "" };
+      const hiddenMsgs = window.__live.all("#cluck #clTabEP .msg, #cluck .cl-thread > *").filter(e => e.hidden).length;
+      const r1 = window.__live.one("#cluck #clTabEP > .msg"), r2 = window.__live.one("#cluck .cl-thread > .msg.cl-cmp");
+      const c1 = window.__live.all("#cluck .vc-card").find(c => c.dataset.vcState === "wrong");
+      const c2 = window.__live.all("#cluck .vc-card").find(c => c.dataset.vcState === "right");
+      const items = [["reply1", r1], ["card1", c1], ["reply2", r2], ["card2", c2]], have = items.every(([, e]) => e);
+      const top = e => +e.getBoundingClientRect().top.toFixed(1);
+      const order = have ? {
+        dom: [...items].sort((a, b) => a[1].compareDocumentPosition(b[1]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1).map(x => x[0]).join(" < "),
+        y: [...items].sort((a, b) => top(a[1]) - top(b[1])).map(x => x[0]).join(" < "),
+        tops: Object.fromEntries(items.map(([k, e]) => [k, top(e)])),
+      } : { dom: "", y: "", tops: null };
+      const gap = (a, b) => +((b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) / rem).toFixed(3);
+      const gaps = have ? { turn1: gap(r1, c1), turn2: gap(r2, c2) } : null;
+      const text = window.__live.one("#cluck .cl-bd")?.innerText || "";
+      if (bd) bd.scrollTop = st;
+      return { sts, firstMsgHidden: !!box?.hidden, hiddenMsgs, cards, text, order, gaps };
     });
     const check = (r, when) => {
       assert.ok(r.sts.every(s => !s.btn && s.h < 1 && !s.txt), `${when}: no typed/chose divider or fold button in the panel: ` + JSON.stringify(r.sts));
@@ -204,6 +233,11 @@ try {
       assert.equal(r.hiddenMsgs, 0, `${when}: nothing in the thread is folded away: ` + JSON.stringify(r));
       assert.ok(r.cards.filter(c => c.visible).length >= 2 && r.cards.some(c => c.visible && c.state === "wrong") && r.cards.some(c => c.visible && c.state === "right"),
         `${when}: both verdict cards stay visible: ` + JSON.stringify(r.cards));
+      const want = "reply1 < card1 < reply2 < card2";
+      assert.notEqual(r.order.tops, null, `${when}: reply1, reply2, card1 and card2 all exist: ` + JSON.stringify(r.order));
+      assert.equal(r.order.dom, want, `${when}: DOM order reply1 < card1 < reply2 < card2 (got ${r.order.dom}; tops ${JSON.stringify(r.order.tops)})`);
+      assert.equal(r.order.y, want, `${when}: y order reply1 < card1 < reply2 < card2 (got ${r.order.y}; tops ${JSON.stringify(r.order.tops)})`);
+      assert.ok(r.gaps && Math.abs(r.gaps.turn1 - r.gaps.turn2) < 0.01 && Math.abs(r.gaps.turn1 - 2) < 0.01, `${when}: reply->card gaps equal 2rem (${JSON.stringify(r.gaps)})`);
     };
     try {
       await page.goto(`${BASE}/?ui=v7#PHYS_FP2`);   // no vc=0: this spec really tests the card
@@ -211,29 +245,113 @@ try {
       const f = page.locator("#ff :is(input, textarea)").first();
       await skipRetryWait(page); await f.fill("1.636"); await f.press("Enter");
       await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
-      await page.waitForSelector("#cluckBtn", { state: "visible", timeout: 5000 });
-      await page.click("#cluckBtn");   // the sheet is built on first open; the pending card mounts here
-      await page.waitForSelector('#cluck .vc-card[data-vc-state="wrong"]', { state: "attached", timeout: 8000 });
+      await page.waitForSelector("#cluckBtn", { state: "attached", timeout: 5000 });
+      await tapCluck(page);   // the sheet is built on first open; the pending card mounts here
+      await page.waitForFunction(() => !!window.__live.one('#cluck .vc-card[data-vc-state="wrong"]'), null, { timeout: 8000 });
       await page.waitForFunction(() => window.stemCluckOpen() && /ball also spins/i.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
       await skipRetryWait(page); await f.fill("1.38"); await f.press("Enter");
       await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 8000 });
-      await page.waitForSelector('#cluck .vc-card[data-vc-state="right"]', { state: "attached", timeout: 8000 });
+      await page.waitForFunction(() => !!window.__live.one('#cluck .vc-card[data-vc-state="right"]'), null, { timeout: 8000 });
       await page.click("#cluck .cl-x");   // phone close; reopening enters Compare, the later turn after the wrong one (where clHist used to fold it)
       await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 });
-      await page.click("#cluckBtn");
+      await tapCluck(page);
       await page.waitForFunction(() => {
-        const th = document.querySelector("#cluck .cl-thread");
+        const th = window.__live.one("#cluck .cl-thread");
         return window.stemCluckOpen() && th && /ball also spins/i.test(th.textContent || "") && !document.querySelector("#cluck .wrun");
       }, null, { timeout: 10000 });
-      check(await look(), "two turns");
+      const two = await look(); check(two, "two turns"); console.log("     gaps reply->card rem", JSON.stringify(two.gaps));
       await page.reload();   // restored thread: the saved tries paint again, cards re-added, still no divider
       await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 10000 });
-      await page.waitForSelector("#cluckBtn", { state: "visible", timeout: 5000 });
-      if (!(await page.evaluate(() => window.stemCluckOpen()))) await page.click("#cluckBtn");
-      await page.waitForFunction(() => window.stemCluckOpen() && document.querySelectorAll('#cluck .vc-card[data-vc-state]').length >= 2 && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
+      await page.waitForSelector("#cluckBtn", { state: "attached", timeout: 5000 });
+      if (!(await page.evaluate(() => window.stemCluckOpen()))) await tapCluck(page);
+      await page.waitForFunction(() => window.stemCluckOpen() && window.__live.all('#cluck .vc-card[data-vc-state]').length >= 2 && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
       check(await look(), "after a reload");
+      await page.goto(`${BASE}/?ui=v7&vc=0#PHYS_FP2`);
+      await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 10000 });
+      if (!(await page.evaluate(() => window.stemCluckOpen()))) await tapCluck(page);
+      await page.waitForFunction(() => {
+        const st = window.__live.all("#cluck #clTabEP .cl-st");
+        return window.stemCluckOpen() && st.some(e => e.getBoundingClientRect().height > 1 && /typed|chose/i.test(e.innerText || "")) && !document.querySelector("#cluck .wrun");
+      }, null, { timeout: 10000 });
+      const off = await page.evaluate(() => window.__live.all("#cluck #clTabEP .cl-st").map(e => ({ h: +e.getBoundingClientRect().height.toFixed(1), txt: (e.innerText || "").trim(), btn: !!e.querySelector("button") })));
+      console.log("     vc=0 .cl-st", JSON.stringify(off));
+      assert.ok(off.some(s => s.h > 1 && /typed|chose/i.test(s.txt)), "with ?vc=0 Cluck's .cl-st divider is shown: " + JSON.stringify(off));
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
+  });
+  await step("390 card on: reply->card and card->card gaps are equal 2rem (1cbc94c3 CSS had 0rem)", async () => {
+    const { ctx, page } = await mkPhone(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
+    try {
+      await page.goto(`${BASE}/?ui=v7#PHYS_FP2`); await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
+      const f = page.locator("#ff :is(input, textarea)").first();
+      await skipRetryWait(page); await f.fill("1.636"); await f.press("Enter"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
+      await skipRetryWait(page); await f.fill("0.650"); await f.press("Enter"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 8000 });
+      await page.waitForSelector("#cluckBtn", { state: "attached", timeout: 5000 }); await tapCluck(page);
+      await page.waitForFunction(() => window.stemCluckOpen() && window.__live.all('#cluck .vc-card[data-vc-state]').length >= 2 && /ball also spins/i.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
+      const g = await page.evaluate(() => {
+        const bd = window.__live.one("#cluck .cl-bd:not(.ag-clone)"); bd.scrollTop = 0;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16, r1 = window.__live.one("#cluck #clTabEP > .msg"), slots = window.__live.all("#cluck #clTabEP > .vc-slot");
+        const gap = (a, b) => +(((b.getBoundingClientRect().top - a.getBoundingClientRect().bottom) / rem).toFixed(3));
+        return { textToCard: gap(r1, slots[0]?.firstElementChild), cardToCard: gap(slots[0]?.firstElementChild, slots[1]?.firstElementChild), rem, n: slots.length };
+      });
+      console.log("     gaps rem (reply->card1, card1->card2)", JSON.stringify(g), "(1cbc94c3: 0rem)");
+      assert.ok(g.n === 2 && Math.abs(g.textToCard - g.cardToCard) < 0.01 && Math.abs(g.textToCard - 2) < 0.01, "reply->card and card->card gaps are equal 2rem: " + JSON.stringify(g));
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
+  await step("390 pin: a graded try's verdict card leaves the pinned chat question still and its end scrolls above the ask bar", async () => {
+    const LONG = "The ball also spins. " + "It rolls down the ramp with friction turning its spin, trading height for speed and rotation. ".repeat(5) + "End mark.";
+    const chat = () => { const r = window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1), t = (r?.textContent || "").trim(); return { len: t.length, end: /End mark\.$/.test(t), run: !!document.querySelector("#cluck .wrun, #cluck .wcaret") }; };
+    const done = () => { const r = window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1), t = (r?.textContent || "").trim(); return /End mark\.$/.test(t) && !document.querySelector("#cluck .wrun, #cluck .wcaret"); };
+    const run = async after => {
+      const { ctx, page } = await mkPhone(() => {
+        try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ }
+        window.__pinReply = ""; const f0 = window.fetch;
+        window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(window.__pinReply)); c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } }));
+      }, { reducedMotion: "no-preference" });
+      try {
+        await page.goto(`${BASE}/?ui=v7#PHYS_FP2`); await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
+        const f = page.locator("#ff :is(input, textarea)").first();
+        await skipRetryWait(page); await f.fill("1.636"); await f.press("Enter"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
+        await page.waitForSelector("#cluckBtn", { state: "attached", timeout: 5000 }); await tapCluck(page);
+        await page.waitForFunction(() => !!window.__live.one('#cluck .vc-card[data-vc-state="wrong"]'), null, { timeout: 8000 });
+        await page.waitForFunction(() => window.stemCluckOpen() && /ball also spins/i.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 10000 });
+        await skipRetryWait(page);   // the 10s second-try wait is over before the chat send (so the card lands mid-typing)
+        await page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"), b = document.querySelector("#cluck .cl-ft .ask .send"); return !!t && !t.disabled && !!b && !b.disabled; }, null, { timeout: 8000 });
+        await page.evaluate(s => { window.__pinReply = s; }, LONG);
+        const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why does the ball spin?"); await ta.press("Enter");
+        await page.waitForFunction(() => { const cl = document.getElementById("cluck"), q = window.__live.all("#cluck #clTabEP > .cl-thread > .msg.me").at(-1), bar = cl?.querySelector(".cl-bar"); if (!cl?.classList.contains("cl-pin") || !q || !bar) return false; const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; return Math.abs(q.getBoundingClientRect().top - (bar.getBoundingClientRect().bottom + .4 * rem)) <= .75; }, null, { timeout: 8000 });
+        await page.waitForFunction(after ? done : () => { const r = window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1), t = (r?.textContent || "").trim(); return t.length > 20 && !/End mark\.$/.test(t) && !!document.querySelector("#cluck .wrun, #cluck .wcaret"); }, null, { timeout: 15000 });
+        const base = await page.evaluate(() => { const q = window.__live.all("#cluck #clTabEP > .cl-thread > .msg.me").at(-1); return +q.getBoundingClientRect().top.toFixed(2); }), before = await page.evaluate(chat);
+        await page.evaluate(b => {
+          const rec = window.__pinMove = { base: b, max: 0, n: 0, rep: 0, miss: 0, el: null };
+          const tick = () => {
+            if (window.__pinMove !== rec) return;
+            const q = window.__live.all("#cluck #clTabEP > .cl-thread > .msg.me").at(-1), r = q && q.getBoundingClientRect();
+            const vis = !!q && q.isConnected && r.width > 0 && r.height > 0 && getComputedStyle(q).visibility !== "hidden" && !q.closest("[hidden]") && r.bottom > 0 && r.top < innerHeight;
+            if (q && rec.el && q !== rec.el) rec.rep++;
+            if (q) rec.el = q;
+            if (!vis) rec.miss++;
+            else { const d = Math.abs(r.top - rec.base); if (d > rec.max) rec.max = d; }
+            rec.n++;
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }, base);
+        await f.fill("1.38"); await f.press("Enter");
+        await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2 && !!window.__live.one('#cluck .vc-card[data-vc-state="right"]'), null, { timeout: 8000 });
+        const atMount = await page.evaluate(chat);
+        await page.waitForFunction(done, null, { timeout: 15000 }); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const moved = await page.evaluate(() => { const rec = window.__pinMove, q = window.__live.all("#cluck #clTabEP > .cl-thread > .msg.me").at(-1); window.__pinMove = null; return { max: +rec.max.toFixed(3), n: rec.n, rep: rec.rep, miss: rec.miss, qNow: q ? +q.getBoundingClientRect().top.toFixed(1) : null }; });
+        const reach = await page.evaluate(() => { const bd = window.__live.one("#cluck .cl-bd"), card = window.__live.all("#cluck .vc-card").filter(c => c.dataset.vcState === "right").at(-1), ask = document.querySelector("#cluck .cl-ft .ask"); bd.scrollTop = bd.scrollHeight; return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => { const cr = card.getBoundingClientRect(), ar = ask.getBoundingClientRect(), br = bd.getBoundingClientRect(); resolve({ cardBottom: +cr.bottom.toFixed(2), askTop: +ar.top.toFixed(2), visible: cr.top < br.bottom && cr.bottom > br.top }); }))); });
+        console.log(`     pin after=${after ? "reply ended" : "typing"} before=${JSON.stringify(before)} atMount=${JSON.stringify(atMount)} move=${moved.max}px/${moved.n}f replaced=${moved.rep} missing=${moved.miss} (base ${base}, qNow ${moved.qNow}); card bottom ${reach.cardBottom} ask top ${reach.askTop} visible ${reach.visible}`);
+        assert.ok(atMount.end === after, `card mounted ${after ? "after the reply ended" : "while the reply was still typing"}: ${JSON.stringify(atMount)}`);
+        assert.equal(moved.miss, 0, `question was not visible on ${moved.miss}/${moved.n} frames (${after ? "after reply" : "while typing"})`);
+        assert.ok(moved.max <= 1, `pinned question moved ${moved.max}px when the card mounted (${after ? "after reply" : "while typing"}); limit 1px (base ${base})`);
+        assert.ok(reach.visible && reach.cardBottom <= reach.askTop + .5, "verdict card end not reachable above the ask bar: " + JSON.stringify(reach));
+      } finally { await ctx.close(); }
+    };
+    await run(false); await run(true);
   });
 } finally {
   await browser.close(); srv.kill(); stub.close();

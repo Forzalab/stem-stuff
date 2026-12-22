@@ -1104,9 +1104,9 @@ function clPinTargets() {
   return { bd, readingTop: br.bottom, readingBottom: r.bottom - padB };
 }
 function clPinLast() {
-  const th = cl?.el?.querySelector("#clTabEP .cl-thread");
-  if (!th) return null;
-  for (let e = th.lastElementChild; e; e = e.previousElementSibling) {
+  const ep = cl?.el?.querySelector("#clTabEP");
+  if (!ep) return null;
+  for (const e of [...ep.querySelectorAll(":scope > .cl-thread > *, :scope > .vc-slot")].reverse()) {
     if (e.hidden) continue;
     const r = e.getBoundingClientRect();
     if (r.width > 0 || r.height > 0) return e;
@@ -1174,6 +1174,7 @@ function clPinReset() {
     const r = s.resolve; s.resolve = null; if (r) r();
   }
   cl.el?.classList.remove("cl-pin");
+  cl.el?.querySelector(".cl-bd:not(.ag-clone)")?.style.removeProperty("overflow-anchor");
   cl.el?.querySelector(".cl-bd:not(.ag-clone)")?.classList.remove("qtop");
   const rs = clPinSpareEl(); if (rs) rs.style.height = "0rem";
   if (s) s.spare = 0;
@@ -1188,6 +1189,7 @@ function clPinStart(q) {
   s.glideId++;
   s.q = q; s.active = true; s.free = false; s.gliding = false;
   cl.el.classList.add("cl-pin");
+  bd.style.overflowAnchor = "none";
   const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
   const qTop = q.getBoundingClientRect().top, S0 = bd.scrollTop;
   const S = Math.max(0, S0 + (qTop - targetTop));
@@ -1291,10 +1293,15 @@ function clPinFlagSend(me, box, re, ty) {
 }
 function clPinInit() {
   const s = clPinState(); if (!s || s.init) return; s.init = true;
-  const bd = cl.el.querySelector(".cl-bd"), th = cl.el.querySelector("#clTabEP .cl-thread");
+  const bd = cl.el.querySelector(".cl-bd"), th = cl.el.querySelector("#clTabEP .cl-thread"), ep = cl.el.querySelector("#clTabEP");
   s.ro = new ResizeObserver(() => clPinFit());
   if (th) s.ro.observe(th);
   s.ro.observe(bd);
+  const cards = r => { for (const c of r.querySelectorAll(":scope > .vc-slot")) s.ro.observe(c); };
+  cards(ep);
+  new MutationObserver(ms => {
+    for (const m of ms) for (const a of m.addedNodes) if (a.nodeType === 1 && a.classList.contains("vc-slot")) s.ro.observe(a);
+  }).observe(ep, { childList: true });
   bd.addEventListener("scroll", clPinOnScroll, { passive: true });
   for (const ev of ["touchstart", "pointerdown", "wheel"]) bd.addEventListener(ev, clPinUser, { passive: true });
   const fit = () => { clPinFit(); requestAnimationFrame(clPinFit); };

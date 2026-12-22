@@ -216,7 +216,7 @@ export function mountStream(scroller, opts = {}) {
     slot.className = 'vc-slot';
     slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
     slot.append(createCard(state));
-    container.append(slot);
+    if (o.after && o.after.parentNode === container) o.after.after(slot); else container.insertBefore(slot, container.querySelector(':scope > .cl-pin-rs'));
     syncSlots();
     refresh();
     return slot;
@@ -305,6 +305,14 @@ export function initApp() {
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
   let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0;
+  /* First try's card sits right after the pane's first .msg reply; later tries append after .cl-thread
+     (so reply1 < card1 < reply2 < card2, and cards stay direct children of #clTabEP for mountStream's
+     sticky slots / clHist's fold / clReset's clears). */
+  const addCard = (st, s, i) => {
+    const flow = document.querySelector('#cluck #clTabEP');
+    const first = i === 0 ? flow?.querySelector(':scope > .msg') : null;
+    st.add(s, { zi: ++zi, after: first });
+  };
   const ensure = () => {
     if (stream) return stream;
     // Mount in the reply pane #clTabEP, not .cl-thread (what Cluck's idle->wish/new-question reset
@@ -315,7 +323,7 @@ export function initApp() {
     const flow = document.querySelector('#cluck #clTabEP');
     if (!scroller || !flow) return null;
     stream = mountStream(scroller, { container: flow });
-    pending.splice(0).forEach(s => stream.add(s, { zi: ++zi }));
+    pending.splice(0).forEach(({ s, i }) => addCard(stream, s, i));
     return stream;
   };
   /* One card per graded try: add live cards on drill:answer; after a reload / question restore
@@ -328,10 +336,10 @@ export function initApp() {
     const tries = Array.isArray(S.tries) ? S.tries : [];
     if (tries.length < syncedN) { syncedN = 0; pending = []; if (stream) stream.clear(); }
     if (tries.length === syncedN) return;
-    const fresh = statesFromDrill().slice(syncedN);
+    const fresh = statesFromDrill().slice(syncedN), base = syncedN;
     syncedN = tries.length;
     const st = ensure();
-    fresh.forEach(s => { if (!s) return; if (st) st.add(s, { zi: ++zi }); else pending.push(s); });
+    fresh.forEach((s, j) => { if (!s) return; const i = base + j; if (st) addCard(st, s, i); else pending.push({ s, i }); });
   };
   new MutationObserver(() => ensure()).observe(document.body, { childList: true, subtree: true });
   addEventListener('drill:answer', () => syncCards());

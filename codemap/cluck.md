@@ -68,6 +68,7 @@ cluck.js sections (`grep -n '== §name ==' client/cluck/cluck.js`): §genie (wis
 
 ## Tests
 - Reply pin (A1 cluck-pin): on send the question glides to the top once and a spare-room block after the reply keeps the bottom stop, so nothing the student reads moves while typing or at reply end; the end-of-reply scrollReply() jump is gone. Smoke: tests/cluck-pin.smoke.mjs (counts move episodes).
+- Reply pin cards (#923): the pin's last-element/spare check also counts the verdict cards (`.vc-slot`), so a card mounting while the reply types leaves the pinned question still.
 - Reply typing (A2): wishType/wishFrame type at WISH_CPS = 120 chars/s on a time cursor that is independent of the refresh rate (TQ-6033A8); under ?ui=v7 wishFade puts one soft --w-fade (4em) gradient over the newest plain words while typing, formulas/figures/tables whole, none under reduced motion (TQ-29B85E). Smoke: tests/cluck-type.smoke.mjs.
 - Closest PW: tests/cluck-v2.pw.mjs, tests/cluck-btn.pw.mjs, tests/cluck-drag.pw.mjs, tests/stages.pw.mjs, tests/lockhelp.pw.mjs, tests/minicluck.pw.mjs, tests/brainrot.pw.mjs.
 - Smokes: reply-cache-state, cluck-noclose, ask-glass, ask-align, chat-stages, sheet-lag, ff-drag (desktop drag pauses glass on every engine, TQ-8F3DAF, TQ-1C1EB2).
