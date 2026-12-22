@@ -1,5 +1,5 @@
 /* ask-glass.css: the R3 glass Ask bar of Cluck's sheet, all under html.ui-v7 (flag off = today's footer field). Script: ask-glass.js; markup: cluck.js clAsk (the .ask form gets class ag).
-   Geometry: the footer floats over the reply (12px in on every side, 12px up, 56px, radius 20, no width cap: it spans the panel less the inset in every state); the reply scrolls under it (bottom padding = bar + inset + 16px).
+   Geometry: the footer floats over the reply (12px in on every side, 12px up, 56px, radius 20, no width cap: it spans the panel less the inset in every state); the reply scrolls under it (bottom padding = bar 3.5rem + verify line 1.2rem + its --s2 margin + .75rem bottom inset + a 2.5rem disc gap: 28px disc + 12px gap).
    Layers inside the form (z): .g-copy 0 (the aria-hidden synced copy of the reply, the one SVG-filtered node) · .g-tint 1 · .g-rim 2 · .g-haze 2 (3.5% white resting film, no glow; thinking glow + bleed) · .g-lock 3 · field / counter / send 3 · .g-sweep + .g-think 4 (rings).
    States: .locked (before the first try: a 44px calm-glass strip, radius 14, lock + "Available after your first try.") · .opening / .sweep (the unlock, JS-timed) · .think (Cluck streams: ring, glow, light) ·
    .ag-solid (html.fx-dim, reduced transparency: a solid warm fill) · .ag-frost (Firefox or the lens failed: the R3 frost, blur 16 + saturate 1.5 over rgb(34 27 21/.42)).
@@ -8,10 +8,10 @@
 html.ui-v7 .cl > .cl-ft {
   position: absolute; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 3; padding: 0;   /* full panel width less the same 12px inset on every side (Tony Nov 28: no 560px cap, any state, any width) */
 }
-html.ui-v7 .cl > .cl-bd { padding-bottom: calc(3.5rem + var(--s2) + 1.2rem + .75rem + 1rem + env(safe-area-inset-bottom, 0px)); }   /* the reply scrolls under the bar and still ends above it. Hand-added sum: the footer is position:absolute so the body cannot measure it; reserve bar 3.5rem + verify line 1.2rem (0.8rem * 1.5) + its --s2 margin + bottom inset .75rem + 1rem gap, or the last reply line slides under the disclaimer (bug 3). */
+html.ui-v7 .cl > .cl-bd { --cl-pad: calc(.75rem + 1.2rem + var(--s2) + 3.5rem + 2.5rem + env(safe-area-inset-bottom, 0px)); --fz: calc(var(--cl-pad) - .75rem); --fb: var(--fz); padding-bottom: var(--cl-pad); }   /* reply scrolls under the bar and still ends above it. Reserve bottom inset .75rem + verify line 1.2rem + its --s2 margin + bar 3.5rem + 2.5rem disc gap (28px disc + 12px gap); --fb opaque to the reading box bottom, --fz transparent .75rem below it: hidden text fades out above the disc/bar/verify (A1/#925) */
 html.ui-v7.side .cl.cl-idle > .cl-bd { padding-top: var(--s1); }   /* match phone spacing to clear the composer in short panels */
-html.ui-v7 .cl > .cl-bd.below { --fb: calc(3.5rem + 2.5rem + .75rem + 12px); }                                   /* the text dims as it nears the bar (fade starts 12px higher: it covers the gapped disc's seat too) */
-html.ui-v7 .cl.cl-idle > .cl-bd.below { --fb: 0px; }                                                              /* idle starters: no fade while the chips are shown */
+html.ui-v7 .cl > .cl-bd.below { --fb: var(--cl-pad); }   /* fade from the reading box bottom to --fz (a .75rem ramp) then fully transparent: no text inside the disc seat, ask bar or disclaimer; stops stay ordered because --fb >= --fz */
+html.ui-v7 .cl.cl-idle > .cl-bd.below { --fb: 0px; --fz: 0px; }                                                              /* idle starters: no fade while the chips are shown */
 html.ui-v7 .cl > .cl-ft .done-row { padding: 16px 18px; border-radius: 20px; background: var(--ai-tint, #221c16); }
 
 /* ---- the bar ---- */

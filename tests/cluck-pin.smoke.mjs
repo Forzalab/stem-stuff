@@ -91,6 +91,37 @@ const SCROLL_PAST_FN = () => {
   return { rem, pastRem: +(Math.max(0, raw) / rem).toFixed(3), raw: +raw.toFixed(2), hidden: +hidden.toFixed(2), below: bd.classList.contains("below"), lastBottom: lastBottom == null ? null : +lastBottom.toFixed(2), readingBottom: +readingBottom.toFixed(2), scrollTop: +bd.scrollTop.toFixed(2), scrollHeight: bd.scrollHeight, clientHeight: bd.clientHeight };
 };
 const measureNow = page => page.evaluate(SCROLL_PAST_FN);
+const BAR_STATE_FN = () => {
+  const cl = document.getElementById("cluck"), ep = document.getElementById("clTabEP");
+  if (!cl || !ep) return null;
+  const bd = ep.parentElement && ep.parentElement.classList.contains("cl-bd") ? ep.parentElement : cl.querySelector(".cl-bd:not(.ag-clone)");
+  const cs = getComputedStyle(bd);
+  const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+  const ask = R(cl.querySelector(".cl-fi .ask") || cl.querySelector(".cl-ft .ask"));
+  const ver = R(cl.querySelector(".cl-ft > .cl-verify"));
+  const more = cl.querySelector(".cl-ft .cl-more"), mr = R(more);
+  const disc = mr ? { l: mr.l + 8, r: mr.r - 8, t: mr.t + 8, b: mr.b - 8 } : null;
+  const fb = parseFloat(cs.getPropertyValue("--fb")) || 0, fz = parseFloat(cs.getPropertyValue("--fz")) || 0;
+  const br = bd.getBoundingClientRect();
+  const visBottom = br.bottom - Math.max(0, fz);      // mask is fully transparent at and below this y
+  const solidY = br.bottom - Math.max(0, fb);         // mask is opaque above this y
+  const lines = [];
+  for (const m of ep.querySelectorAll(".cl-thread > .msg:not(.me)")) {
+    const walk = document.createTreeWalker(m, NodeFilter.SHOW_TEXT);
+    for (let t; (t = walk.nextNode());) {
+      if (!t.textContent.trim() || !t.parentElement.checkVisibility()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      for (const q of rg.getClientRects()) if (q.width > 1 && q.height > 1) lines.push({ l: q.left, r: q.right, t: q.top, b: q.bottom, text: t.textContent.trim().slice(0, 24) });
+    }
+  }
+  const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+  const clip = (q, bottom) => { const b = Math.min(q.b, bottom); return b - q.t > 0.5 ? { l: q.l, r: q.r, t: q.t, b, text: q.text } : null; };
+  const hits = (box, bottom) => box ? lines.map(q => clip(q, bottom)).filter(Boolean).filter(q => area(q, box) > 0.5).map(q => q.text) : [];
+  return { fb, fz, visBottom: +visBottom.toFixed(2), solidY: +solidY.toFixed(2), ask, ver, disc,
+    hitsAsk: hits(ask, visBottom), hitsVer: hits(ver, visBottom), hitsDisc: hits(disc, solidY),
+    below: bd.classList.contains("below"), moreOp: more ? getComputedStyle(more).opacity : null, moreVis: more ? getComputedStyle(more).visibility : null };
+};
+const measureBar = page => page.evaluate(BAR_STATE_FN);
 const twoFrames = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 async function runScenario(sc, expNorm) {
@@ -260,7 +291,7 @@ async function runScenario(sc, expNorm) {
         });
         await twoFrames(page);
       }
-      post.afterReply.push(await measureNow(page));
+      const mm = await measureNow(page); mm.bar = await measureBar(page); post.afterReply.push(mm);
     }
 
     const frames = await page.evaluate(() => { window.__pinRec.on = false; return window.__pinRec.frames; });
@@ -273,6 +304,7 @@ async function runScenario(sc, expNorm) {
     });
     await twoFrames(page);
     post.afterScrollUp = await measureNow(page);
+    post.afterScrollUp.bar = await measureBar(page);
     await page.evaluate(() => {
       const w = document.querySelector("#clTabEP .cl-thread > .msg:not(.me):last-child .wtext.wreply");
       if (!w) return;
@@ -283,10 +315,12 @@ async function runScenario(sc, expNorm) {
     });
     await page.waitForFunction(() => document.getElementById("clTabEP").parentElement.classList.contains("below"), null, { timeout: 4000 }).catch(() => {});
     post.afterLate = await measureNow(page);
+    post.afterLate.bar = await measureBar(page);
     await page.evaluate(() => { const bd = document.getElementById("clTabEP").parentElement; bd.scrollTop = bd.scrollHeight; });
     await page.waitForFunction(() => { const bd = document.getElementById("clTabEP").parentElement; return !bd.classList.contains("below") && bd.scrollHeight - bd.scrollTop - bd.clientHeight <= 8; }, null, { timeout: 4000 }).catch(() => {});
     await twoFrames(page);
     post.afterBottom = await measureNow(page);
+    post.afterBottom.bar = await measureBar(page);
 
     return { frames, post, errs: page.errs, mutScroll, streams: await page.evaluate(() => window.__cpinStreams) };
   } finally { await ctx.close().catch(() => {}); }
@@ -450,6 +484,31 @@ function checkScenario(sc, data) {
     console.log(`     ${tag} chevron: late hidden=${post.afterLate.hidden}px below=${post.afterLate.below} (want below===(hidden>8)) | bottom hidden=${post.afterBottom.hidden}px below=${post.afterBottom.below}`);
     assert.ok(post.afterLate.below === (post.afterLate.hidden > 8), `chevron: .cl-bd.below must be true iff hidden text is below after the late 12rem block (hidden=${post.afterLate.hidden}px, below=${post.afterLate.below}; want below === (hidden > 8))`);
     assert.ok(post.afterBottom.hidden <= 8 && post.afterBottom.below === false, `chevron: .cl-bd.below should be false when no text is hidden below (hidden=${post.afterBottom.hidden}px, below=${post.afterBottom.below})`);
+  }]);
+  steps.push([`${tag} bar: no reply text visible inside the ask bar or the disclaimer (rest, scroll-up, late block, bottom)`, async () => {
+    const states = [["reply1", post.afterReply[0]], ["reply2", post.afterReply[1]], ["reply3", post.afterReply[2]], ["scrollUp", post.afterScrollUp], ["late12rem", post.afterLate], ["bottom", post.afterBottom]];
+    const bad = [];
+    for (const [name, st] of states) if (st && st.bar && ((st.bar.hitsAsk && st.bar.hitsAsk.length) || (st.bar.hitsVer && st.bar.hitsVer.length))) bad.push({ name, ask: st.bar.hitsAsk.slice(0, 3), ver: st.bar.hitsVer.slice(0, 3), fb: st.bar.fb, fz: st.bar.fz });
+    console.log(`     ${tag} bar overlap: ${JSON.stringify(states.map(([n, st]) => [n, st && st.bar ? { ask: st.bar.hitsAsk.length, ver: st.bar.hitsVer.length, fb: st.bar.fb, fz: st.bar.fz } : null]))}`);
+    assert.deepEqual(bad, [], "reply text visible inside the ask bar/disclaimer: " + JSON.stringify(bad.slice(0, 4)));
+  }]);
+  steps.push([`${tag} chevron disc: no readable line of the reply under the down arrow`, async () => {
+    const states = [["reply1", post.afterReply[0]], ["reply2", post.afterReply[1]], ["reply3", post.afterReply[2]], ["scrollUp", post.afterScrollUp], ["late12rem", post.afterLate], ["bottom", post.afterBottom]];
+    const bad = [];
+    for (const [name, st] of states) if (st && st.bar && st.bar.hitsDisc && st.bar.hitsDisc.length) bad.push({ name, hits: st.bar.hitsDisc.slice(0, 3), solidY: st.bar.solidY, disc: st.bar.disc });
+    assert.deepEqual(bad, [], "readable reply text under the chevron disc: " + JSON.stringify(bad.slice(0, 4)));
+  }]);
+  steps.push([`${tag} chevron: .below never set while no text is hidden below the reading box`, async () => {
+    const bad = [];
+    for (const f of data.frames) {
+      if (!f || f.bad || !f.bd || !f.lines) continue;
+      const rb = f.bd.b - f.bd.pb; let maxB = null;
+      for (const l of f.lines) { const bb = typeof l[2] === "number" ? l[2] : null; if (bb != null && (maxB == null || bb > maxB)) maxB = bb; }
+      const hidden = maxB == null ? 0 : Math.max(0, maxB - rb);
+      if (f.bd.below && hidden <= 8) bad.push({ t: f.t, hidden: +hidden.toFixed(1), rb: +rb.toFixed(1), maxB: maxB == null ? null : +maxB.toFixed(1), state: f.state });
+    }
+    console.log(`     ${tag} chevron-empty frames=${bad.length}${bad.length ? " first=" + JSON.stringify(bad[0]) : ""}`);
+    assert.equal(bad.length, 0, `below=true with no hidden text (${bad.length} frames): ${JSON.stringify(bad.slice(0, 3))}`);
   }]);
   steps.push([`${tag} no page errors`, async () => assert.deepEqual(data.errs, [], "page errors: " + data.errs.join("; "))]);
   return steps;

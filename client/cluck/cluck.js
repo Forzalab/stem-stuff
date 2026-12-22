@@ -1468,9 +1468,20 @@ function clReset() {                                                        // a
    per reply (the box text, then each chat reply) and "bottom" once per reply that showed it */
 function clMore(late) {
   if (!cl) return;
-  const bd = cl.el.querySelector(".cl-bd");
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)") || cl.el.querySelector(".cl-bd");
+  if (!bd) return;
   bd.classList.toggle("above", cl.open && bd.scrollTop > 8);              // UIP7: text under the header fades too
-  const on = cl.open && !cl.el.querySelector(".cl-ft").hidden && bd.scrollHeight - bd.scrollTop - bd.clientHeight > 8;
+  /* R7: "more below" means text/controls under the READING box (the padded bottom above the ask bar), never the .cl-pin-rs spare block (it is
+     empty room, height can be large while nothing is hidden; scrollHeight included it and showed the chevron during a send glide). */
+  const cs = getComputedStyle(bd), br = bd.getBoundingClientRect(), padB = parseFloat(cs.paddingBottom) || 0;
+  const readingBottom = br.bottom - padB;
+  let lastBottom = -Infinity;
+  const consider = e => { if (!e || e.hidden) return; const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.bottom > lastBottom) lastBottom = r.bottom; };
+  for (const c of bd.children) {
+    if (c.id === "clTabEP") { for (const k of c.children) { if (!k.classList.contains("cl-pin-rs")) consider(k); } }
+    else consider(c);
+  }
+  const on = cl.open && !cl.el.querySelector(".cl-ft").hidden && lastBottom - readingBottom > 8;
   if (on === bd.classList.contains("below")) { clearTimeout(cl.moreT); cl.moreT = 0; return; }
   if (on && late !== true && !cl.pin?.active) { cl.moreT ||= setTimeout(() => { cl.moreT = 0; clMore(true); }, 150); return; }   // it shows once the sheet has settled (side by side the column re-fits ~70ms after it opens): no flash; it hides at once. A pinned chat turn shows it immediately (R7: hidden text below = chevron, 0 late frames)
   bd.classList.toggle("below", on);

@@ -1361,10 +1361,10 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-ft::before { content: none; }   /* (was a --sheet band over the text; Tony Nov 12: "not a solid bar", the text itself fades, see .cl-bd mask below) */
 /* scroll fades (Tony, Nov 12, like the Claude app; UIP7 top): the TEXT fades out toward the edge where more is hidden. A mask on the body,
    no colour band: the ramp starts at the very edge (fully faded) and is gone 4rem in. .below = more under, .above = scrolled down */
-.cl-bd { --fb: 0px; --ft: 0px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent); }
+.cl-bd { --fb: 0px; --ft: 0px; --fz: 0px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent calc(100% - var(--fz)));
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent calc(100% - var(--fz))); }   /* --fb: fade starts this far above the bottom; --fz: fully transparent at/below this far above the bottom (0 = the bottom edge, #919/A1) */
 .cl-bd.below { --fb: 4rem; } .cl-bd.above { --ft: 2.5rem; }
-@property --fb { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --ft { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fb { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --ft { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --fz { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @media (prefers-reduced-motion: no-preference) { .cl-bd { transition: --fb .18s ease-out, --ft .18s ease-out; } }
 .cl-ft .cl-more { position: absolute; z-index: 1; left: 50%; bottom: calc(100% + 4px); width: 44px; height: 44px; margin: 0 0 0 -22px; padding: 0; border: 0;
   display: grid; place-items: center; background: none; color: var(--help-on); cursor: pointer; opacity: 0; visibility: hidden; }   /* TQ-7A2DFC: the disc floats 12px above the ask bar's top edge in both looks (here the footer's --s2 top padding brings the bar to ftTop+8; under ui-v7 the bar is at ftTop and the disc's 8px inset does the rest), gapped, never touching it */
