@@ -2,13 +2,15 @@
    (the app itself is dark only; light is for calc.html). 44px+ targets, text >= 12px, a short pulse on the lit key (none under reduced motion). */
 .cc { --cc-bg: var(--page); --cc-card: var(--card); --cc-ink: var(--ink); --cc-muted: var(--muted); --cc-line: var(--line); --cc-key: #1b2b40; --cc-key-fn: #14233a; --cc-key-sh: #3a2a14;
   --cc-hi: var(--help); --cc-hi-ink: var(--help-ink); --cc-ring: #fff; --cc-lcd: #c9d6a8; --cc-lcd-ink: #1c2412; --cc-act: var(--action); --cc-act-ink: var(--action-ink);
-  box-sizing: border-box; display: flex; flex-direction: column; gap: var(--s2); min-height: 100%; max-width: 32rem; margin: 0 auto; padding: var(--s3) 16px calc(var(--s4) + env(safe-area-inset-bottom));
+  box-sizing: border-box; display: flex; flex-direction: column; gap: var(--s1); min-height: 100dvh; max-width: 32rem; margin: 0 auto; padding: var(--s2) 1rem calc(var(--s2) + env(safe-area-inset-bottom));
   background: var(--cc-bg); color: var(--cc-ink); font-family: var(--font); font-size: var(--t-md); line-height: var(--lh); }
+/* calc.html mounts .cc directly in <main id="host">; app.css's main padding (16px top, 48px bottom on phones) added dead space above the header and pushed Back/Next below 740 (#939) */
+main:has(> .cc) { padding-block: 0; }
 .cc[data-theme="light"] { --cc-bg: #f5f7fa; --cc-card: #fff; --cc-ink: #0b1422; --cc-muted: #3d4d63; --cc-line: #7d8ea6; --cc-key: #e4eaf2; --cc-key-fn: #d2dbe8; --cc-key-sh: #f2dfc0;
   --cc-hi: #ffb04a; --cc-hi-ink: #2a1500; --cc-ring: #0b1422; --cc-act: #0b5cc2; --cc-act-ink: #fff; }
 .cc-ov { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: var(--page); overscroll-behavior: contain; }
 .cc-ov:focus { outline: none; }
-.cc-hd { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.cc-hd { display: flex; align-items: center; justify-content: space-between; min-height: 0; }   /* the 44px close button gives the overlay header its height; calc.html has no close button */
 .cc-t { margin: 0; font-size: var(--t-lg); font-weight: var(--w-em); }
 .cc-x { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--cc-muted); font: inherit; font-size: 1.6rem; cursor: pointer; }
 .cc :is(button):focus-visible, .cc-welcome button:focus-visible, .cc-cl button:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
@@ -23,7 +25,7 @@
 .cc-bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--cc-line) 40%, transparent); } .cc-bar i { display: block; height: 100%; border-radius: 2px; background: var(--cc-hi); }
 .cc-say { margin: 0; font-size: var(--t-md); font-weight: var(--w-em); } .cc-sub { margin: 0; color: var(--cc-muted); font-size: var(--t-sm); }
 .cc-note { padding: var(--s3) var(--s4); background: var(--cc-card); border: 1px solid var(--cc-line); border-radius: 12px; display: grid; gap: var(--s2); }
-.cc-lcd { padding: var(--s3) var(--s4); border-radius: 8px; background: var(--cc-lcd); color: var(--cc-lcd-ink); font-family: var(--mono); font-size: 1rem; line-height: 1.4; min-height: 4.2rem; box-shadow: inset 0 2px 4px rgb(0 0 0 / .35); overflow-wrap: anywhere; }
+.cc-lcd { padding: var(--s2) var(--s3); border-radius: 8px; background: var(--cc-lcd); color: var(--cc-lcd-ink); font-family: var(--mono); font-size: 1rem; line-height: 1.3; min-height: 4.2rem; box-shadow: inset 0 2px 4px rgb(0 0 0 / .35); overflow-wrap: anywhere; }
 .cc-ln:last-child { text-align: right; font-weight: 700; font-size: 1.125rem; }
 .cc-caps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cc-then { color: var(--cc-muted); font-size: var(--t-md); }
@@ -36,7 +38,7 @@
 .cc-tag { margin: 0; color: var(--cc-muted); font-size: var(--t-xs); font-style: italic; }
 @keyframes cc-pulse { 50% { box-shadow: 0 0 0 2px transparent; } }
 @media (prefers-reduced-motion: reduce) { .cc-cap:last-child { animation: none; } }
-.cc-ft { display: flex; gap: var(--s3); padding: var(--s3) 0; margin-top: auto; background: var(--cc-bg); }   /* in-flow: a sticky bottom bar covered the lesson/LCD at 360x740 and 640x360 (TQ-3DF4B2) */
+.cc-ft { display: flex; gap: var(--s3); padding: var(--s1) 0; margin-top: auto; background: var(--cc-bg); }   /* in-flow: a sticky bottom bar covered the lesson/LCD at 360x740 and 640x360 (TQ-3DF4B2) */
 .cc-btn { flex: 1; min-height: 48px; padding: 0 var(--s4); font: inherit; font-weight: var(--w-em); color: var(--cc-ink); background: var(--cc-card); border: 1px solid var(--cc-line); border-radius: 10px; cursor: pointer; }
 .cc-btn.cc-go { background: var(--cc-act); border-color: var(--cc-act); color: var(--cc-act-ink); }
 .cc-try { padding: var(--s4); background: var(--cc-card); border: 1px solid var(--cc-hi); border-radius: 12px; display: grid; gap: var(--s2); } .cc-tt { margin: 0; font-size: var(--t-lg); }
@@ -51,6 +53,8 @@
 .cc-static { cursor: default; }
 
 .cc-pad { display: block; width: 100%; height: auto; }
+/* short phones (360x740): cap the keypad so the tallest routine step (step 7, 4-line screen + note) fits whole with Back/Next and no page scroll (#939) */
+@media (max-width: 30rem) and (max-height: 47.5rem) { .cc-pad { max-height: 20rem; } }
 .cc-key .cc-kr { fill: var(--cc-key); stroke: var(--cc-line); stroke-width: 1; }
 .cc-key.cc-k-fn .cc-kr, .cc-key.cc-k-solver .cc-kr { fill: var(--cc-key-fn); } .cc-key.cc-k-second .cc-kr { fill: var(--cc-key-sh); }
 .cc-kl { fill: var(--cc-ink); font: 600 17px var(--font); } .cc-2 { fill: var(--cc-muted); font: 600 10px var(--font); }

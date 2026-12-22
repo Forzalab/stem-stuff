@@ -42,7 +42,7 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/rewards/rewards.css` | Sugar reward skin; every token on `.rw-skin` (`--rw-*`), `.fx-toast` radii `--rw-r-m` (fallback 20px). | reward colours, toast / banner look |
 | `calc.html` | The Calc Coach page. | Calc Coach page markup |
 | `client/calc/coach/calc-coach.js` | Calc Coach panel (`CalcCoach`). | Calc Coach |
-| `client/calc/coach/calc-coach.css` | Styles of Calc Coach. The Back / Next row `.cc-ft` is in the page flow, not sticky: pinned, it covered the lesson at 360x740 and 640x360 (calc smoke). | Calc Coach look |
+| `client/calc/coach/calc-coach.css` | Styles of Calc Coach. The Back / Next row `.cc-ft` is in the page flow, not sticky: pinned, it covered the lesson. Every step fits 360x740 whole, no scroll: `.cc-pad` is capped at 20rem on short phones, and calc.html drops the padding of `main` (calc smoke). | Calc Coach look |
 | `client/calc/model_picker/calc-pick.js` | Calculator model picker (`window.stemCalcPick`). | calculator picker |
 | `client/calc/model_picker/calc-pick.css` | Styles of the picker. | picker look |
 | `client/calc/` | Calc Coach json and svg. | Calc Coach data |
