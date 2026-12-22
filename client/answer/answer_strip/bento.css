@@ -233,3 +233,60 @@ html.ui-v7 .choices .opt.reveal .vg { color: var(--ink); }
 html.ui-v7 .choices.all .opt.reveal .badge { color: var(--ink); border-color: var(--ink); }
 /* The bento base sets its own ink, so restore the revealed tile's high-contrast ink. */
 html.ui-v7 .choices.bento .ch > .opt.opt.reveal { color: var(--ink); }
+
+/* ---- (G) C1 KEY PLACEMENT (submit key visual, TQ-4DFBCC; bento.js writes .choices[data-key], app.js moves .chk.key-slot):
+   beside = single-choice text when the cell is >= 15rem, and math with 1 tile per row: the tile is ONE whole tile until picked, then
+            the right 4rem parts by a .5rem seam (left part margin-right 4.5rem + padding-right 1rem keeps the text box 0px-still);
+   tile   = math with 2+ tiles in a row: a wrapping flex row, the key is the last 4rem tile (tile face + arrow .45 until pick, then --chip);
+   below  = pick-all / narrow text 2-col: no rule here touches it (the old .chk row under .choices stays as is).
+   #mcGo and .nx keep their ids/classes and stay children of .chk.key-slot, so verdict-v7.css §key and toast.css keep matching.
+   Key sizes / radius / face / arrow states live in verdict-v7.css §key-c1. ---- */
+
+/* A / C: BESIDE whole-tile-splits. Before pick .opt is the whole tile with 5.5rem right padding (4rem key + .5rem seam + 1rem air).
+   On pick (.ch.key-host) the left part gives up 4.5rem (margin-right) and its right padding drops 5.5rem -> 1rem with the same
+   .2s ease-out timing, so the text content box (width + position) never moves; the key sits absolute right flush with the tile edge. */
+html.ui-v7 .choices.bento.flow[data-key="beside"] .ch {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; padding: 0;
+}
+html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .opt.opt {
+  grid-column: 1; width: auto; min-width: 0; border: 0; border-radius: 1rem;
+  padding-right: calc(4rem + .5rem + 1rem);
+  transition: margin-right .2s ease-out, padding-right .2s ease-out, background-color .2s ease-out, color .2s ease-out;
+}
+html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt {
+  margin-right: 4.5rem; padding-right: 1rem;
+}
+html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 4rem; min-width: 4rem; max-width: 4rem;
+  margin: 0; padding: 0; align-items: stretch; justify-content: stretch; transition: opacity .2s ease-out;
+}
+html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot { display: none; }   /* idle: after .choices, hidden until W2 moves it into a .ch */
+
+/* B: TILE. Math with 2+ tiles per row: .choices wraps as a flex row (bento.js sets --mc-w on the tiles), .ch keeps --mc-w,
+   the key is the last 4rem flex item (full row height; idle face + arrow: verdict-v7.css §key-c1). */
+html.ui-v7 .choices.bento.flow[data-key="tile"] {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; margin: 0; padding-bottom: var(--bar-pad, 0px);
+}
+html.ui-v7 .choices.bento.flow[data-key="tile"] .ch {
+  flex: 0 0 var(--mc-w, calc((100% - (var(--bc, 3) - 1) * .5rem - 4.5rem) / var(--bc, 3))); min-width: 0;
+}
+html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot {
+  flex: 0 0 4rem; width: 4rem; min-width: 4rem; max-width: 4rem; margin: 0; padding: 0;
+  position: static; align-self: stretch; align-items: stretch; justify-content: stretch;
+  transition: opacity .2s ease-out;
+}
+
+/* motion: 0.2s ease-out only, no overshoot/goo/flash; a tap changes no rect (no :active scale on flow tiles);
+   tile + key borders 0; tap highlight transparent on tiles and keys. */
+html.ui-v7 .choices.bento.flow .ch > .opt.opt {
+  border: 0; -webkit-tap-highlight-color: transparent;
+  transition: background-color .2s ease-out, color .2s ease-out;
+}
+html.ui-v7 .choices.bento.flow .ch > .opt.opt:active:not(:disabled) { transform: none; }
+html.ui-v7 #q .chk.key-slot > :is(#mcGo, .nx) { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  html.ui-v7 #q .choices.bento.flow:is([data-key="beside"], [data-key="tile"]) .ch > .opt.opt { transition: none; }
+  html.ui-v7 .choices.bento.flow .ch > .opt.opt:active:not(:disabled) { transform: none; }
+  html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot,
+  html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot { animation: none; transition: none; }
+}

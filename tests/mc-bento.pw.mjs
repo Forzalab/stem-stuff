@@ -101,15 +101,16 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   const [c, p] = await open("on", "CALC1_MB01");
   await p.click("#q .opt[data-id='a']");
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
-  const key = await p.evaluate(() => { const k = document.querySelector("#q .chk #mcGo"), c = getComputedStyle(k), g = k.querySelector(".ib1-go"), r = k.getBoundingClientRect();
-    return { bg: c.backgroundColor, w: r.width, h: r.height, arrow: !!g && getComputedStyle(g).display !== "none" && g.getBoundingClientRect().width === 24, sprite: getComputedStyle(k.querySelector(".ico")).display, rad: parseFloat(c.borderTopLeftRadius), inChk: !!k.closest(".chk"), tile: !!document.querySelector("#q .ch .send"), shadow: c.boxShadow }; });
+  await p.waitForFunction(() => getComputedStyle(document.querySelector("#q #mcGo")).backgroundColor === "rgb(40, 51, 82)", null, { timeout: 5000 });   // C1: the tile key lights up over .2s
+  const key = await p.evaluate(() => { const q = document.querySelector("#q"), g = q.querySelector(".choices"), k = q.querySelector(".chk.key-slot #mcGo"), c = getComputedStyle(k), a = k.querySelector(".ib1-go"), r = k.getBoundingClientRect(), sr = k.closest(".chk.key-slot").getBoundingClientRect(), gr = g.getBoundingClientRect(), root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return { bg: c.backgroundColor, w: r.width, h: r.height, root, arrow: !!a && getComputedStyle(a).display !== "none" && a.getBoundingClientRect().width === 24, sprite: getComputedStyle(k.querySelector(".ico")).display, rad: parseFloat(c.borderTopLeftRadius), inChk: !!k.closest(".chk"), layout: g.dataset.key, slotLast: g.lastElementChild === k.closest(".chk.key-slot"), flushRight: Math.abs(sr.right - gr.right) <= 1, slotW: sr.width, shadow: c.boxShadow, border: c.borderTopWidth }; });
+  assert.equal(key.layout, "tile", "C1: the 5 math choices lay out in tile mode (key is the last 4rem tile): " + JSON.stringify(key));
   const lt = await p.evaluate(() => { const b = document.querySelector("#q .ch:has(.opt[data-id='b']) .badge"), c = getComputedStyle(b), r = getComputedStyle(document.documentElement); return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, fs: c.fontSize, fw: c.fontWeight, tt: c.textTransform, root: r.getPropertyValue("--ans-letter-fs").trim() }; });
   assert.ok(Math.abs(parseFloat(lt.fs) - 12.8 * lt.z) <= .5 && lt.fw === "600" && lt.tt === "uppercase", "answer letter on the MC tile: the shared Major Third step -1 (12.8px), 600, uppercase: " + JSON.stringify(lt));
   assert.equal(key.bg, rgb("#283352"), "SHIPPED KEY: the MC key wears the typed key's --chip face: " + JSON.stringify(key));
-  assert.ok(key.w === 60 && key.h === 60 && key.arrow && key.sprite === "none" && key.shadow === "none", "SHIPPED KEY: the 60px .chk key, the 24-grid arrow, no shadow: " + JSON.stringify(key));
-  assert.ok(key.inChk && !key.tile, "SHIPPED KEY: MC key moved OUT of the tile into .chk: " + JSON.stringify(key));
-  const kr = await p.evaluate(() => { const k = document.querySelector("#q .chk #mcGo"), pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--key-r-out)"; k.parentElement.appendChild(pr); const v = parseFloat(getComputedStyle(pr).borderTopLeftRadius); pr.remove(); return v; });   // CORNER-K family A: the token
-  assert.ok(Math.abs(key.rad - kr) <= 1, "SHIPPED KEY: the --key-r-out radius (family A = --r-card) (" + kr + "): " + JSON.stringify(key));
+  assert.ok(Math.abs(key.w - 4 * key.root) <= .5 && Math.abs(key.h - 4.5 * key.root) <= .5 && key.arrow && key.sprite === "none" && key.shadow === "none" && key.border === "0px", "C1 TILE KEY: the last 4rem x 4.5rem tile key, 24-grid arrow, no border/shadow: " + JSON.stringify(key));
+  assert.ok(key.inChk && key.layout === "tile" && key.slotLast && key.flushRight && Math.abs(key.slotW - 4 * key.root) <= .5, "C1 TILE KEY: .chk.key-slot is the last flex item in .choices, 4rem wide, flush right: " + JSON.stringify(key));
+  assert.ok(Math.abs(key.rad - key.root) <= .5, "C1 TILE KEY: radius 1rem (the tile radius): " + JSON.stringify(key));
   await p.click("#mcGo");
   await bgIs(p, "#q .opt[data-id='a']", rgb("#3e141e"));
   const w = await look(p, "#q .opt[data-id='a']");
@@ -150,12 +151,21 @@ await step("flag off: no mosaic, today's 1px --line edge, no change", async () =
 const flowMeasure = p => p.evaluate(() => {
   const g = document.querySelector("#q .choices"), os = [...g.querySelectorAll(".opt")], rs = os.map(o => o.getBoundingClientRect()), body = document.querySelector("#problem .blocks");
   const gr = g.getBoundingClientRect(), tops = {}; rs.forEach(r => (tops[Math.round(r.top)] ||= []).push(r));
-  const rowList = Object.values(tops), text = g.dataset.cs !== "math", c0 = Math.max(...rowList.map(a => a.length)), mid = (gr.left + gr.right) / 2;
+  const rowList = Object.values(tops), text = g.dataset.cs !== "math", c0 = Math.max(...rowList.map(a => a.length)), mid = (gr.left + gr.right) / 2, key = g.dataset.key;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = parseFloat(getComputedStyle(g).columnGap) || 0;
   const edge = a => Math.abs(a[0].left - gr.left) < 1.5 && Math.abs(a[a.length - 1].right - gr.right) < 1.5;
-  // math: every row has equal widths and runs edge to edge (no hole). MCX-2 / MCX-4 text look (single choice AND pick-all): ALL tiles one width and one height; a full row runs edge to edge, a short last row is CENTRED (|its middle - the grid's middle| < 1.5)
+  const keySlot = g.querySelector(":scope > .chk.key-slot"), keyEl = keySlot && keySlot.querySelector("#mcGo"), kr = keyEl && keyEl.getBoundingClientRect();
+  // math tile (C1): .choices is a wrapping flex row, the key is the last 4rem flex item on the last row; every row's tiles are equal width, full rows run edge to edge,
+  // and the last row's tiles + key fill edge to edge with the .5rem flex gap (the key is full row height). math beside (1 col): the tiles stay full-width edge to edge.
+  const tileRowsOk = rowList.length > 0 && rowList.every(a => new Set(a.map(r => Math.round(r.width))).size === 1 && Math.abs(a[0].left - gr.left) < 1.5)
+    && rowList.slice(0, -1).every(a => Math.abs(a[a.length - 1].right - gr.right) < 1.5)
+    && !!kr && Math.abs(rowList[rowList.length - 1].slice(-1)[0].right + gap - kr.left) <= 1.5 && Math.abs(kr.right - gr.right) <= 1.5
+    && Math.abs(kr.top - rowList[rowList.length - 1].slice(-1)[0].top) <= 1.5 && Math.abs(kr.width - 4 * rem) <= .5 && Math.abs(kr.height - rowList[rowList.length - 1].slice(-1)[0].height) <= 1.5 && kr.height >= 4.5 * rem - .5;
+  // math: every row has equal widths and runs edge to edge (no hole). C1 tile mode adds the 4rem key as the last flex item of the last row; beside 1-col keeps full-width rows.
+  // MCX-2 / MCX-4 text look (single choice AND pick-all): ALL tiles one width and one height; a full row runs edge to edge, a short last row is CENTRED (|its middle - the grid's middle| < 1.5)
   const rowsOk = text ? new Set(rs.map(r => Math.round(r.width))).size === 1 && new Set(rs.map(r => Math.round(r.height))).size === 1 && rowList.every(a => a.length === c0 ? edge(a) : Math.abs((a[0].left + a[a.length - 1].right) / 2 - mid) < 1.5)
-    : rowList.every(a => new Set(a.map(r => Math.round(r.width))).size === 1 && edge(a));
-  return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, rowsOk, sizes: rowList.map(a => a.length), cols: Math.max(...rowList.map(a => a.length)), mode: g.dataset.bento, fill: g.dataset.fill || "", ws: [...new Set(rs.map(r => Math.round(r.width)))], xs: [...new Set(rs.map(r => Math.round(r.left)))].length,
+    : key === "tile" ? tileRowsOk : rowList.every(a => new Set(a.map(r => Math.round(r.width))).size === 1 && edge(a));
+  return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, rowsOk, key, keyRect: kr ? [Math.round(kr.left), Math.round(kr.top), Math.round(kr.width), Math.round(kr.height)] : null, sizes: rowList.map(a => a.length), cols: Math.max(...rowList.map(a => a.length)), mode: g.dataset.bento, fill: g.dataset.fill || "", ws: [...new Set(rs.map(r => Math.round(r.width)))], xs: [...new Set(rs.map(r => Math.round(r.left)))].length,
     fs: [...new Set(os.map(o => getComputedStyle(o.querySelector(".txt")).fontSize))], bodyFs: body ? getComputedStyle(body).fontSize : "16px", sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     clip: os.filter(o => { const t = o.querySelector(".txt"), tr = t.getBoundingClientRect(), b = o.getBoundingClientRect(); return tr.bottom > b.bottom - 2 || tr.top < b.top || o.scrollHeight > o.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1; }).length,
     inorder: rs.every((r, i) => !i || r.top > rs[i - 1].top - 2), small: rs.filter(r => r.width < 44 || r.height < 44).length };
@@ -202,10 +212,16 @@ await step("flow: short answers share columns (2+), sentences stack to 1; a pick
   const [c, p] = await open("on", "CALC1_MB02", 360, 740);
   assert.equal((await flowMeasure(p)).cols, 1);
   await p.click("#q .opt[data-id='c']");
-  await p.waitForFunction(() => { const k = document.querySelector("#q .chk #mcGo"); return k && !k.hidden && !k.disabled; }, null, { timeout: 5000 });
+  await p.waitForFunction(() => { const c = document.querySelector("#q .ch[data-id='c']"), k = document.querySelector("#q .chk #mcGo"), o = c?.querySelector(".opt"); const z = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return !!k && !k.hidden && !k.disabled && c.classList.contains("key-host") && c.contains(k) && Math.abs(o.getBoundingClientRect().width - (c.getBoundingClientRect().width - 4.5 * z)) < 1; }, null, { timeout: 5000 });
   assert.equal(await p.getAttribute("#q .opt[data-id='c']", "aria-checked"), "true");
-  const below = await p.evaluate(() => { const g = document.querySelector("#q .choices").getBoundingClientRect(), k = document.querySelector("#q .chk #mcGo").getBoundingClientRect(); return k.top >= g.bottom - 1; });
-  assert.ok(below, "SHIPPED KEY: the MC key sits in the .chk row under the choices, not in the tile");
+  const side = await p.evaluate(() => { const q = document.querySelector("#q"), g = q.querySelector(".choices"), c = q.querySelector(".ch[data-id='c']"), o = c.querySelector(".opt"), t = o.querySelector(".txt"), k = q.querySelector(".chk.key-slot #mcGo"), slot = k.closest(".chk.key-slot"), z = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const cr = c.getBoundingClientRect(), or = o.getBoundingClientRect(), tr = t.getBoundingClientRect(), kr = k.getBoundingClientRect(), sr = slot.getBoundingClientRect(), gr = g.getBoundingClientRect();
+    return { key: g.dataset.key, host: c.contains(slot) && slot.parentElement === c, below: kr.top >= gr.bottom - 1, optW: or.width, crW: cr.width, z, seam: kr.left - or.right, keyRight: cr.right - kr.right, clear: kr.left - tr.right, krW: kr.width, kH: kr.height, cH: cr.height, slotIn: sr.width > 0 && sr.height > 0, bg: getComputedStyle(k).backgroundColor }; });
+  assert.ok(side.key === "beside" && side.host && !side.below && side.slotIn, "C1 BESIDE: the picked tile hosts the .chk.key-slot, not a row under the choices: " + JSON.stringify(side));
+  assert.ok(Math.abs(side.optW - (side.crW - 4.5 * side.z)) <= 1 && Math.abs(side.seam - .5 * side.z) <= 1 && Math.abs(side.keyRight) <= 1 && Math.abs(side.krW - 4 * side.z) <= 1 && Math.abs(side.kH - side.cH) <= 1, "C1 BESIDE: left part gives up 4.5rem, .5rem seam, 4rem key flush right at full tile height: " + JSON.stringify(side));
+  assert.ok(side.clear >= .5 * side.z - 1, "C1 BESIDE: the picked tile's text keeps clear of the side key: " + JSON.stringify(side));
+  assert.equal(side.bg, "rgb(40, 51, 82)", "C1 BESIDE: key face --chip");
   assert.equal((await flowMeasure(p)).clip, 0, "no clipping with the key shown");
   await c.close();
 });

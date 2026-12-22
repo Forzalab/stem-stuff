@@ -57,11 +57,15 @@
       return { kind: kinds[i], by: row, text: (c.querySelector(".txt") || {}).textContent || "", mathOnly: !rl && mw > 0, mathW: mw, chars: rl + Math.round(mw / 9) };
     });
   }
+  function keyNotify() {
+    if (typeof window.stemKeyPlace === "function") window.stemKeyPlace();
+    else D.dispatchEvent(new CustomEvent("drill:keylayout"));
+  }
   function clear(g) {
     g.classList.remove("bento", "flow");
     g.style.removeProperty("--bc");
-    [].forEach.call(g.children, function (c) { c.style.gridColumn = c.style.gridRow = ""; var o = c.querySelector(".opt"); if (o) { o.removeAttribute("data-k"); o.removeAttribute("data-brk"); o.removeAttribute("data-wide"); unfit(o); } });
-    g.style.removeProperty("--bu"); g.style.removeProperty("--bar-pad"); g.removeAttribute("data-bento"); g.removeAttribute("data-fb"); g.removeAttribute("data-cols");
+    [].forEach.call(g.children, function (c) { if (!c.classList.contains("ch")) return; c.style.gridColumn = c.style.gridRow = ""; c.style.removeProperty("--mc-w"); var o = c.querySelector(".opt"); if (o) { o.removeAttribute("data-k"); o.removeAttribute("data-brk"); o.removeAttribute("data-wide"); unfit(o); } });
+    g.style.removeProperty("--bu"); g.style.removeProperty("--bar-pad"); g.removeAttribute("data-bento"); g.removeAttribute("data-fb"); g.removeAttribute("data-cols"); g.removeAttribute("data-rows"); g.dataset.key = "below";
     if (g.dataset.fill) {
       if (mo) mo.disconnect();
       g.classList.remove("fill"); g.removeAttribute("data-fill"); g.style.gridTemplateRows = "";
@@ -168,6 +172,7 @@
     }
     u.hs = hs; u.A = A; clearLetter(g); grow(u);
     if (window.MutationObserver) { mo = mo || new MutationObserver(function () { if (cur && cur.fill && cur.g.isConnected) requestAnimationFrame(function () { if (cur && cur.fill && cur.g.isConnected) refit(cur); }); }); mo.observe(g, { attributes: true, subtree: true, attributeFilter: ["class", "hidden", "aria-checked"] }); }
+    keyNotify();
   }
   /* FLOW (question #737, BANK_CEP): the answers FLOW DOWN, they are not fitted to one screen. ONE column count for the whole set, so every tile has the same width:
      3, then 2, columns only when EVERY option's real text (measured rendered width, nowrap, at the tile's real words size, SWISS-RATIO; KaTeX renders 1.25em of it, TQ-83AE6C) fits on one line inside that tile; else 1 column.
@@ -250,12 +255,32 @@
     cur = { g: g, chs: chs, R: R, flow: true };
     var sizes = txt ? null : flowRows(chs.length, C), spans = [];
     if (sizes) sizes.forEach(function (k) { for (var j = 0; j < k; j++) spans.push(6 / k); });
+    var rpx = rootPx(), mode;
+    if (g.classList.contains("all")) mode = "below";
+    else if (txt) mode = (R - (tc - 1) * gapPx()) / tc >= 15 * rpx ? "beside" : "below";
+    else mode = C >= 2 ? "tile" : "beside";
+    g.dataset.key = mode;
     g.classList.add("bento", "flow"); g.dataset.bento = "flow"; g.style.setProperty("--bc", txt ? 2 * tc : sizes ? 6 : 1);
     if (sizes) g.dataset.rows = sizes.join("+"); else delete g.dataset.rows;
     if (txt) g.dataset.cols = tc; else delete g.dataset.cols;
-    chs.forEach(function (c, i) { c.style.gridRow = ""; c.style.gridColumn = txt ? gridStart(i, chs.length, tc) : sizes ? "span " + spans[i] : ""; var o = c.querySelector(".opt"); if (o) { o.removeAttribute("data-brk"); o.removeAttribute("data-wide"); unfit(o); if (!txt && (!sizes || spans[i] === 6)) o.setAttribute("data-wide", "1"); } });   // MCX-1 math: a tile that spans the whole row centres its [letter + words] group (bento.css), never the letter alone on the left edge
+    var ws = null;
+    if (sizes && mode === "tile") {
+      ws = [];
+      sizes.forEach(function (k, ri) {
+        var f = ri === sizes.length - 1 ? "calc((100% - 4rem - " + (k * 0.5) + "rem) / " + k + ")" : "calc((100% - " + ((k - 1) * 0.5) + "rem) / " + k + ")";
+        for (var j = 0; j < k; j++) ws.push(f);
+      });
+    }
+    chs.forEach(function (c, i) {
+      c.style.gridRow = ""; c.style.gridColumn = txt ? gridStart(i, chs.length, tc) : (sizes && mode !== "tile") ? "span " + spans[i] : "";
+      if (ws && ws[i]) c.style.setProperty("--mc-w", ws[i]); else c.style.removeProperty("--mc-w");
+      var o = c.querySelector(".opt"); if (o) { o.removeAttribute("data-brk"); o.removeAttribute("data-wide"); unfit(o); if (!txt && (!sizes || spans[i] === 6)) o.setAttribute("data-wide", "1"); }
+    });   // MCX-1 math: a tile that spans the whole row centres its [letter + words] group (bento.css), never the letter alone on the left edge
+    if (!txt) g.getBoundingClientRect();   // force layout: mathFit measures the final tile width (--mc-w flex basis / beside key column)
+    keyNotify();                           // place the key before mathFit: its slot (and host) is part of the final tile box
     chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) mathFit(o, MZ_MIN); });
     if (!txt) clearLetter(g);
+    keyNotify();
   }
   /* tile i of n in c columns on the 2c-track grid: a short last row of k tiles starts at track c - k, so it is CENTRED (1 orphan in 2 columns = the middle, 2 in 3 columns = the middle two) */
   function gridStart(i, n, c) { var row = Math.floor(i / c), k = Math.min(c, n - row * c); return (c - k) + 2 * (i - row * c) + 1 + " / span 2"; }
@@ -264,10 +289,10 @@
     var g = D.querySelector("#q .choices");
     if (!g) { key = ""; return; }
     var chs = [].filter.call(g.children, function (c) { return c.classList.contains("ch"); });
-    if (!on() || chs.length < 2 || chs.length > 8 || g.querySelector(".fix")) { if (g.dataset.bento) clear(g); key = ""; return; }   // pick-all + fix boxes (prove mode): the list stays
+    if (!on() || chs.length < 2 || chs.length > 8 || g.querySelector(".fix")) { if (g.dataset.bento) clear(g); else g.dataset.key = "below"; key = ""; keyNotify(); return; }   // pick-all + fix boxes (prove mode): the list stays
     var R = Math.round(g.getBoundingClientRect().width);
         if (R < 200) return;                                           // laid out hidden (Swap, search mode): keep the last answer
-    var k = "FL|" + R + "|" + chs.map(function (c) { return c.dataset.id + (c.querySelector(".txt") || {}).innerHTML; }).join("|");
+    var k = "FL|" + R + "|" + rootPx() + "|" + chs.map(function (c) { return c.dataset.id + (c.querySelector(".txt") || {}).innerHTML; }).join("|");
     if (k === key && g.dataset.bento) return;
     key = k;
     flowLayout(g, chs, R);
