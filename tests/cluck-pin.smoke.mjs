@@ -343,7 +343,11 @@ function analyze(frames, sc) {
       const mine = changes.filter(c => c.idx >= win[0] && c.idx < win[1]);
       for (const c of mine) {
         const last = eps[eps.length - 1];
-        if (!last || c.t - last.endT > 150) eps.push({ startT: c.t, endT: c.t, frames: [c], maxMoveRem: c.moveRem, lastIdx: c.idx });
+        // a headless rAF stall (>150 ms) inside one ease-out glide: keep a smaller same-direction tail in the same episode
+        const stallTail = last && c.t - last.endT > 150 && c.t - last.endT <= 300
+          && Math.sign(c.signedRem) === Math.sign(last.frames[last.frames.length - 1].signedRem)
+          && c.moveRem <= last.maxMoveRem + 0.01;
+        if (!last || (c.t - last.endT > 150 && !stallTail)) eps.push({ startT: c.t, endT: c.t, frames: [c], maxMoveRem: c.moveRem, lastIdx: c.idx });
         else { last.frames.push(c); last.endT = c.t; last.lastIdx = c.idx; last.maxMoveRem = Math.max(last.maxMoveRem, c.moveRem); }
       }
     }
