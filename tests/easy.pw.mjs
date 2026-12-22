@@ -115,13 +115,14 @@ const rows = page => page.$$eval("#q .opt .txt", xs => xs.map(x => x.textContent
    transition has settled. settled = both, in that order. */
 const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 /* CI-ARCH B1 (easy W91 ghost gap): the key starts fresh per call (a stale key from the last call matched before the right answer's
-   525 ms reward pop moved #ff: rect sampled mid-pop, 336.31 -> 337.82), and a box with a finite animation still running is not still */
+   525 ms reward pop moved #ff: rect sampled mid-pop, 336.31 -> 337.82), and a box (or anything under it) with a finite animation still running is not still */
 /* sync predicate, on purpose (E-TEST-07): PW 1.63 ends an async predicate's wait at its first false resolution, so the promise form polled once and never saw a second frame; the sync form is re-polled every frame until it holds */
 /* waitForFunction evaluates the predicate once immediately, then on rAF; that immediate poll and the first rAF poll can share a frame under load (a loaded CI runner read the same animated rect twice), so accept a repeated rect only when its document.timeline frame time moved by >= 1 ms: two samples in one frame are not two painted frames */
 const still = async (p, sel) => { await p.evaluate(() => { window.__still = null; }); return p.waitForFunction(s => {
   const els = [...document.querySelectorAll(s)];
   const k = els.map(e => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].join(); }).join("|");
-  const busy = els.some(e => e.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)));
+  /* subtree: a child's pop (e.g. #probe07in, the reward pop) is on the box's timeline too; the box's own getAnimations() alone missed it */
+  const busy = els.some(e => e.getAnimations({ subtree: true }).some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)));
   const t = document.timeline ? document.timeline.currentTime : performance.now();
   if (!busy && window.__still && window.__still.k === k && Math.abs(t - window.__still.t) >= 1) return true;
   window.__still = busy ? null : { k, t }; return false;
@@ -149,7 +150,7 @@ try {
   await page.goto(BASE + "/");
 
   await step("E-TEST-07 still(): a second call must not resolve mid-pop on a stale key; an idle box resolves promptly", async () => {
-    /* the pop animates a CHILD, so the probe's own getAnimations() is empty (busy=false in still()): only still()'s fresh key separates moving from settled */
+    /* the pop animates a CHILD: still()'s subtree getAnimations() sees it, and its fresh key per call is checked again below on the idle box */
     await page.evaluate(() => { const d = document.createElement("div"); d.id = "probe07"; d.style.cssText = "position:fixed;left:8px;top:8px;width:120px;z-index:9999;background:#fff"; d.innerHTML = "<div id='probe07in' style='height:20px'></div>"; document.body.append(d); });
     try {
       const t0 = await page.evaluate(() => performance.now());
@@ -165,6 +166,15 @@ try {
         requestAnimationFrame(() => { a.play(); a.currentTime = 200; }); });
       await still(page, "#probe07");
       assert.equal(await page.evaluate(() => window.__popDone), true, "second still() resolved mid-pop (a stale key matched its first poll)");
+      /* fresh key per call, deterministically: after the box is idle and the timeline has moved (two painted frames), a still() call
+         must take at least two predicate samples (the immediate one + one rAF poll). A stale __still from the pop's end matched the
+         immediate sample (its t moved >= 1 ms) and resolved on ONE rect read. */
+      await page.evaluate(() => { const e = document.getElementById("probe07"), orig = e.getBoundingClientRect.bind(e);
+        window.__probe07Reads = 0; e.getBoundingClientRect = () => { window.__probe07Reads++; return orig(); }; });
+      await frames(page);
+      await still(page, "#probe07");
+      const reads = await page.evaluate(() => window.__probe07Reads);
+      assert.ok(reads >= 2, `still() took a stale key from the last call on its first poll (${reads} rect read, want >= 2)`);
     } finally { await page.evaluate(() => { window.__probe07Stop = true; document.getElementById("probe07")?.remove(); }); }
   });
 
@@ -851,9 +861,15 @@ try {
       const lad = ["1/2", "1/(2+1/x)", "1/(2+1/(3+1/x))", "1/(2+1/(3+1/(4+1/x)))"], hs = []; let steps = 0;
       assert.match(await p.$eval("#preview", e => getComputedStyle(e).transition), /height 0\.15s/, "the ratchet animates (150 ms height)");
       for (const v of lad) {
+        /* sample on the height transition's own clock (paused and seeked 40 ms into the 150 ms walk), then wait to its end (roomSet):
+           a 40 ms wall-clock timer could fire after the walk ended on a loaded runner and read the target height */
         const mid = await p.evaluate(v => { const i = document.getElementById("ans"), pv = document.getElementById("preview"), was = pv.getBoundingClientRect().height;
           i.value = v; i.dispatchEvent(new Event("input", { bubbles: true }));
-          return new Promise(res => requestAnimationFrame(() => setTimeout(() => res({ was, now: pv.getBoundingClientRect().height, to: parseFloat(pv.style.height) || 0 }), 40))); }, v);
+          const to = parseFloat(pv.style.height) || 0, tr = pv.getAnimations().find(a => a.transitionProperty === "height");
+          if (tr) { tr.pause(); tr.currentTime = 40; }
+          const now = pv.getBoundingClientRect().height;
+          if (tr) tr.play();
+          return { was, now, to }; }, v);
         if (mid.to > mid.was + 1) steps++;
         if (mid.to > mid.was + 1) assert.ok(mid.now < mid.to - 0.5, `"${v}": jumped to ${mid.now} at once (no animation to ${mid.to})`);
         await roomSet(p); hs.push((await m()).h);
