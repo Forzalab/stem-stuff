@@ -113,7 +113,7 @@ class DiagnosisJson(unittest.TestCase):
 
     def test_six_moves_in_order(self):
         r = expr.l1(GOLD, GOLD_FORM)
-        d = expr.diagnosis("PHYS_X", None, GOLD, 34.91, r, source="L3", model="claude-sonnet-5-5", l3=l3_reply())
+        d = expr.diagnosis("PHYS_X", None, GOLD, 34.91, r, source="L3", model="claude-sonnet-5-6", l3=l3_reply())
         self.assertEqual(d["v"], "1.1")
         msg = expr.render(d, where="the last problem")
         parts = msg.split("\n\n")
@@ -196,6 +196,11 @@ class LeakGuard(unittest.TestCase):
 def item(code, form, answer, **kw):
     return dict({"code": code, "type": "num", "title": "spinning frame", "form": form, "answer": answer, "tol": 0.01,
                  "body": [{"type": "text", "md": "Four masses on a frame turn about the y axis."}]}, **kw)
+
+
+class ModelDefaults(unittest.TestCase):
+    def test_expr_models_are_5_6(self):
+        self.assertEqual((serve.EXPR_MODEL, serve.EXPR_OR_MODEL), ("claude-sonnet-5-6", "anthropic/claude-sonnet-5.6"))
 
 
 class Glue(unittest.TestCase):

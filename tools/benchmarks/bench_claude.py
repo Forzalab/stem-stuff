@@ -2,7 +2,8 @@
 """Bench CLAUDE_MODEL candidates on Cluck FORMAT adherence (stdlib only). Same prompts the server sends: system_for(CLUCK_GENIE /
 CLUCK_CHAT) + CLAUDE_DELTA, serve.claude_params (thinking off or least). Prints a markdown table.
 
-    CLAUDE_API=sk-ant-... python3 tools/benchmarks/bench_claude.py [model ...]     (default: claude-opus-5-5 claude-sonnet-5-5 claude-haiku-5-5)
+    CLAUDE_API=sk-ant-... python3 tools/benchmarks/bench_claude.py [--runs N] [model ...]
+        (default models: claude-sonnet-5-5 claude-sonnet-5-6 claude-opus-5-5 claude-opus-5-6; default runs: 1)
 
 check(raw, key, budget) is the scorer; tests/test_bench_claude.py runs it on canned replies (no key needed)."""
 import json
@@ -17,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "server"))
 from http_server import serve  # noqa: E402
 
+DEFAULT_MODELS = ["claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6"]
 HEDGES = ("great question", "good question", "it might be", "it may be", "generally", "typically", "it's worth noting", "keep in mind",
           "i hope this helps", "in summary", "to summarize", "it depends", "arguably")
 NUM_RE = re.compile(r"(?<![A-Za-z_\\])-?\d+(?:\.\d+)?")
@@ -49,7 +51,9 @@ def check(raw, key, budget, question=""):
         "quack": "quack" in shown.lower(),             # v4 (T62): quack / QUACK / quackkk are all fine, not only the caps
     }
     r["over_budget"] = r["words"] > budget
-    r["ok"] = not (r["note_leak"] or r["paren_latex"] or r["split_dd"] or r["odd_dollar"] or r["headers"] or r["star_bullets"]
+    r["leak_hits"] = [h[0] for h in serve.leak_scan(shown)]
+    r["leak"] = r["note_leak"] or bool(r["leak_hits"])
+    r["ok"] = not (r["leak"] or r["paren_latex"] or r["split_dd"] or r["odd_dollar"] or r["headers"] or r["star_bullets"]
                    or r["star_actions"] or r["new_numbers"] or r["hedges"] or r["over_budget"]) and r["quack"]
     return r
 
@@ -97,11 +101,11 @@ def cases():
 
 
 def call(model, messages, max_tokens):
-    """(raw text, seconds to first text, usd) for one streamed call"""
+    """(raw text, seconds to first text, total seconds, stop_reason, usd) for one streamed call"""
     body = dict(serve.claude_params(model, max_tokens), stream=True, system=messages[0]["content"] + serve.CLAUDE_DELTA, messages=messages[1:])
     req = urllib.request.Request(serve.CLAUDE_BASE + "/v1/messages", data=json.dumps(body).encode(), method="POST",
                                  headers={"x-api-key": os.environ["CLAUDE_API"], "anthropic-version": "2023-06-01", "content-type": "application/json"})
-    t0, ttft, text, tin, tout = time.time(), None, "", 0, 0
+    t0, ttft, text, tin, tout, stop = time.time(), None, "", 0, 0, ""
     with urllib.request.urlopen(req, timeout=60) as r:
         for raw in r:
             line = raw.decode("utf-8", "replace").strip()
@@ -112,46 +116,80 @@ def call(model, messages, max_tokens):
                 u = ev["message"].get("usage") or {}
                 tin = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
             elif ev.get("type") == "message_delta":
+                stop = (ev.get("delta") or {}).get("stop_reason") or stop
                 tout = int((ev.get("usage") or {}).get("output_tokens") or tout)
             elif ev.get("type") == "content_block_delta" and ev["delta"].get("type") == "text_delta":
                 ttft = ttft or time.time() - t0
                 text += ev["delta"]["text"]
             elif ev.get("type") == "error":
                 raise OSError(str(ev.get("error")))
+    total = time.time() - t0
     pi, po = serve.claude_price(model)
-    return text, ttft or float("nan"), (tin * pi + tout * po) / 1e6
+    return text, ttft or float("nan"), total, stop, (tin * pi + tout * po) / 1e6
 
 
-def row(model, name, r, ttft, usd):
+def row(model, name, r, ttft, total, stop, usd):
     bad = [k for k in ("note_leak", "paren_latex", "split_dd", "odd_dollar", "headers", "star_bullets", "star_actions", "hedges", "over_budget") if r[k]]
+    bad += ["leak:" + ",".join(r["leak_hits"])] if r["leak_hits"] and not r["note_leak"] else []
     bad += ["new#" + ",".join(f"{n:g}" for n in r["new_numbers"])] if r["new_numbers"] else []
     bad += [] if r["quack"] else ["no QUACK"]
-    return f"| {model} | {name} | {'pass' if r['ok'] else 'FAIL'} | {' '.join(bad) or '-'} | {'y' if r['note_line'] else 'n'} | {r['words']} | {ttft:.2f} | {usd:.5f} |"
+    leak = "NOTE" if r["note_leak"] else (",".join(r["leak_hits"]) if r["leak_hits"] else "-")
+    return f"| {model} | {name} | {'pass' if r['ok'] else 'FAIL'} | {' '.join(bad) or '-'} | {'y' if r['note_line'] else 'n'} | {leak} | {r['words']} | {ttft:.2f} | {total:.2f} | {stop or '-'} | {usd:.5f} |"
 
 
-def main(models):
+def parse_args(argv):
+    runs, models, i = 1, [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--runs":
+            i += 1
+            if i >= len(argv):
+                sys.exit("--runs needs a positive integer")
+            a = argv[i]
+        elif not a.startswith("--runs="):
+            if a.startswith("-"):
+                sys.exit("unknown option: " + a)
+            models.append(a)
+            i += 1
+            continue
+        try:
+            runs = int(a.split("=", 1)[1] if a.startswith("--runs=") else a)
+        except ValueError:
+            sys.exit("--runs needs a positive integer")
+        if runs < 1:
+            sys.exit("--runs must be >= 1")
+        i += 1
+    return models or DEFAULT_MODELS, runs
+
+
+def main(models, runs=1):
     if not os.environ.get("CLAUDE_API"):
         sys.exit("set CLAUDE_API to run the bench")
-    print("| model | case | verdict | broke | NOTE line | words | TTFT s | est $ |\n|---|---|---|---|---|---|---|---|")
+    print("| model | case | verdict | broke | NOTE line | leak | words | TTFT s | total s | stop | est $ |\n|---|---|---|---|---|---|---|---|---|---|---|")
     tot = {}
-    for m in models:
-        for name, msgs, mt, words, key, q in cases():
-            try:
-                text, ttft, usd = call(m, msgs, mt)
-            except Exception as e:  # noqa: BLE001
-                print(f"| {m} | {name} | ERROR | {str(e)[:60]} | | | | |")
-                continue
-            r = check(text, key, words, q)
-            print(row(m, name, r, ttft, usd))
-            t = tot.setdefault(m, [0, 0, 0.0, 0.0])
-            t[0] += r["ok"]
-            t[1] += 1
-            t[2] += ttft
-            t[3] += usd
-    print("\n| model | pass | mean TTFT s | est $ total |\n|---|---|---|---|")
-    for m, (ok, n, tt, usd) in tot.items():
-        print(f"| {m} | {ok}/{n} | {tt / n:.2f} | {usd:.4f} |")
+    for _ in range(runs):
+        for m in models:
+            for name, msgs, mt, words, key, q in cases():
+                try:
+                    text, ttft, total, stop, usd = call(m, msgs, mt)
+                except Exception as e:  # noqa: BLE001
+                    print(f"| {m} | {name} | ERROR | {str(e)[:60]} | | | | | | | |")
+                    continue
+                r = check(text, key, words, q)
+                print(row(m, name, r, ttft, total, stop, usd))
+                t = tot.setdefault(m, [0, 0, 0.0, 0.0, 0.0, 0, 0])
+                t[0] += int(r["ok"])
+                t[1] += 1
+                t[2] += ttft
+                t[3] += total
+                t[4] += usd
+                t[5] += int(stop == "max_tokens")
+                t[6] += int(r["leak"])
+    print("\n| model | pass | mean TTFT s | mean total s | max_tokens stops | leaks | est $ total |\n|---|---|---|---|---|---|---|")
+    for m, (ok, n, tt, total, usd, mt_stops, leaks) in tot.items():
+        print(f"| {m} | {ok}/{n} | {tt / n:.2f} | {total / n:.2f} | {mt_stops} | {leaks} | {usd:.4f} |")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])
+    models, runs = parse_args(sys.argv[1:])
+    main(models, runs)

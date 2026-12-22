@@ -352,7 +352,7 @@ class Arm(unittest.TestCase):
 
 class CacheShape(unittest.TestCase):
     """the request each arm sends: one system, one static block, replayed turns"""
-    def setUp(self):                         # the permanent style card has its own tests (test_cluck_style.py); the shape here is letter | bank
+    def setUp(self):                         # the permanent style card has its own tests (test_cluck_style.py); the shape here is letter | bank | ZERO_THINKING (Sonnet 5.6)
         p = mock.patch.object(serve, "STYLE_V4", "")
         p.start()
         self.addCleanup(p.stop)
@@ -438,7 +438,8 @@ class CacheShape(unittest.TestCase):
         a = self.sent(self.v4(P1, [{"role": "user", "content": serve.v4_user(P1, "a", serve.WISH_QUERY, False, "<XYZ>\nq\n</XYZ>")}]), "claude")
         b = self.sent(self.v4(P2, [{"role": "user", "content": serve.v4_user(P2, "a", serve.WISH_QUERY, True, "")}]), "claude")
         want = [{"type": "text", "text": serve.PROMPT_V4, "cache_control": {"type": "ephemeral", "ttl": "1h"}},
-                {"type": "text", "text": serve.AUDIENCE_LINE, "cache_control": {"type": "ephemeral"}}]
+                {"type": "text", "text": serve.AUDIENCE_LINE, "cache_control": {"type": "ephemeral"}},
+                {"type": "text", "text": serve.ZERO_THINKING}]                      # last, uncached: the default model is Sonnet 5.6 (TQ-8063C1)
         self.assertEqual(a["system"], want)                                         # layer 1: the file, 1h; layer 2: the bank's line
         self.assertEqual(a["system"], b["system"])
         ua, ub = a["messages"][0]["content"], b["messages"][0]["content"]
