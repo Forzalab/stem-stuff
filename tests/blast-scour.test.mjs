@@ -699,3 +699,68 @@ test("scrubError: sk- only at a token start; Bearer needs a token of 8+ chars", 
   assert.equal(scrubError("Authorization: Bearer abcdefgh1234"), "Authorization: Bearer ***");
   assert.equal(scrubError("Bearer exactly8"), "Bearer ***");
 });
+
+test("moved code->docs unit reads the new path, filters grep users at the new path, and keeps its key across a commit", async () => {
+  const oldP = "client/old.js", newP = "docs/new.md", head = "export const keptName = 2;\nkeep\n";
+  const diff = `diff --git a/${oldP} b/${newP}\nsimilarity index 80%\nrename from ${oldP}\nrename to ${newP}\n@@ -1,2 +1,2 @@\n-export const keptName = 1;\n+export const keptName = 2;\n keep\n`;
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-d2-"));
+  try {
+    const base = baseCtx(diff, ["tests/use.js", newP], p => p === newP ? head : p === "tests/use.js" ? "assert(f1)\n" : "", { cacheDir });
+    const words = [];
+    const r1 = await scour({ ...base, grep: w => { words.push(...w); return [{ file: newP, text: "old.js" }]; }, api: async () => ({ text: ANSWER, rung: "fake", secs: 0.1 }) });
+    assert.deepEqual([r1.ok, [...new Set(words)].sort()], [true, ["old.js"]], "readFile uses newFile; keptName is not treated as gone");
+    let calls2 = 0;
+    const r2 = await scour({ ...base, grep: () => [], api: async () => { calls2++; return { text: ANSWER, rung: "fake", secs: 0.1 }; } });
+    assert.deepEqual([r2.ok, calls2], [true, 0], "own newPath line is not a user, so run 2 replays from the store");
+    const diff2 = diff + newFileDiff("client/third.js", ["export const third = 1;"]), prompts = [];
+    const r3 = await scour({ ...baseCtx(diff2, ["tests/use.js", newP, "client/third.js"], base.readFile, { cacheDir }), grep: () => [], api: async m => { prompts.push(JSON.stringify(m)); return { text: ANSWER, rung: "fake", secs: 0.1 }; } });
+    assert.deepEqual([r3.ok, prompts.length, prompts[0].includes("third.js"), prompts[0].includes("keptName")], [true, 1, true, false], "only the new commit's new file is paid for");
+  } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+});
+
+test("unit store item with hits [] counts unread and is sent again", async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-empty-hits-"));
+  try {
+    const diff = newFileDiff("client/store.js", ["export const STORE = 1;"]), base = baseCtx(diff, ["client/store.js"], () => "export const STORE = 1;\n", { cacheDir });
+    let calls = 0;
+    const api = async () => { calls++; return { text: ANSWER, rung: "fake", secs: 0.1 }; };
+    assert.equal((await scour({ ...base, api })).ok, true);
+    const f = path.join(cacheDir, fs.readdirSync(cacheDir).find(x => x.endsWith(".json")));
+    const key = JSON.parse(fs.readFileSync(f, "utf8")).key;
+    fs.writeFileSync(f, JSON.stringify({ key, items: [{ file: "client/store.js", anchor: "x", kind: "assert", cause: "c", hits: [] }] }));
+    calls = 0; const logs = [];
+    const r2 = await scour({ ...base, api, log: s => logs.push(s) });
+    assert.deepEqual([r2.ok, calls, logs.some(s => /unit store entry unreadable/.test(s))], [true, 1, true], "hits: [] is not a valid saved item");
+  } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+});
+
+test("CLI gather() and findings-file error lines scrub keys", () => {
+  const secret = "evsave" + String(process.pid) + Date.now(), script = path.join(HERE, "../tools/operations/blast-scour.mjs");
+  const env = { ...process.env, OPENCODE_API_KEY: secret }; delete env.SCOUR_CACHES_JSON; delete env.SCOUR_QUIET_MIN;
+  const g = spawnSync(process.execPath, [script, "--pr", "901", "--repo", path.join(HERE, ".."), "--base", secret, "--dry"], { encoding: "utf8", env });
+  assert.deepEqual([g.status, (g.stderr + g.stdout).includes(secret), /blast-scour: no base ref/.test(g.stderr)], [1, false, true], "gather error scrubbed");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-save-"));
+  try {
+    const git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: tmp, encoding: "utf8" });
+    assert.equal(git("init", "-q", "-b", "main").status, 0);
+    fs.writeFileSync(path.join(tmp, "a.js"), "export const a = 1;\n");
+    assert.equal(git("add", "-A").status, 0); assert.equal(git("commit", "-qm", "c").status, 0);
+    const head = git("rev-parse", "HEAD").stdout.trim(), cacheFile = path.join(tmp, "cache-" + secret); fs.writeFileSync(cacheFile, "x");
+    const r = spawnSync(process.execPath, [script, "--pr", "902", "--repo", tmp, "--base", head, "--head", head], { encoding: "utf8", env: { ...env, SCOUR_CACHE_DIR: cacheFile } });
+    assert.deepEqual([r.status, (r.stderr + r.stdout).includes(secret), /findings not kept/.test(r.stderr)], [0, false, true], "findings-file error scrubbed");
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test("bad reply shape log scrubs secrets in the error and reply snippet", async () => {
+  const secret = ["sk", "leak", String(process.pid) + Date.now()].join("-"), logs = [];
+  const bad = JSON.stringify({ need_files: [], items: [{ file: "x", anchor: "a", kind: "bogus", cause: "c", hits: [], secret }] });
+  await assert.rejects(scourChunk({ chunk: "diff --git a/client/a.js b/client/a.js\n", fileList: ["client/a.js"], known: [], diffFiles: ["client/a.js"], readFile: () => "", api: async () => ({ text: bad, rung: "fake", secs: 0.1 }), log: s => logs.push(s), sleep: async () => {} }), /an item does not match the schema/);
+  assert.deepEqual([logs.some(l => l.includes(secret)), logs.some(l => /bad reply shape/.test(l))], [false, true]);
+});
+
+test("unitsOf decodes quoted paths by code point, preserving non-BMP letters", () => {
+  const hi = "\u{1d400}", r = `client/wei"rd-${hi}`;
+  const diff = `diff --git "a/x" "b/x"\nrename from "client/wei\\"rd-${hi}-old.js"\nrename to "client/wei\\"rd-${hi}-new.js"\n@@ -1 +1 @@\n-a\n+b\n`;
+  const u = unitsOf(diff)[0];
+  assert.deepEqual([u.oldFile, u.newFile], [`${r}-old.js`, `${r}-new.js`]);
+});

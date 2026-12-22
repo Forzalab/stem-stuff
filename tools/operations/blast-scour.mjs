@@ -287,7 +287,7 @@ function unquoteGitPath(tok, line) {
   if (tok.length < 2 || !tok.endsWith("\"")) badHead(line);
   const b = [], hi = Object.prototype.hasOwnProperty;
   for (let i = 1; i < tok.length - 1; i++) {
-    if (tok[i] !== "\\") { b.push(...Buffer.from(tok[i], "utf8")); continue; }
+    if (tok[i] !== "\\") { const ch = String.fromCodePoint(tok.codePointAt(i)); b.push(...Buffer.from(ch, "utf8")); i += ch.length - 1; continue; }
     const n = tok[++i];
     if (/[0-7]/.test(n || "")) { const o = n + tok[++i] + tok[++i]; if (!/^[0-7]{3}$/.test(o) || parseInt(o, 8) > 255) badHead(line); b.push(parseInt(o, 8)); }
     else if (hi.call(GIT_ESC, n)) b.push(GIT_ESC[n]); else badHead(line);
@@ -751,7 +751,7 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
 // another unit's timeout never pays for it again. { items } = read; { fails: n } = n calls with it were paid for and gave nothing.
 const MAX_FAILS = 2;
 export const unitKey = ({ unit, users = [], model = "", effort = "" }) => { const rf = /^rename from (.*)$/m.exec(unit.head), rt = /^rename to (.*)$/m.exec(unit.head), mem = /^(deleted file|new file) .*$/m.exec(unit.head)?.[0] || (rf ? `rename ${unit.oldFile || rf[1]} -> ${unit.newFile || (rt ? rt[1] : unit.file || "")}` : ""); return sha1(JSON.stringify([2, sha1(SYSTEM), model, effort, unit.file, mem, unit.body, users])); };
-const validStoreItems = (items) => Array.isArray(items) && items.every(x => x && typeof x === "object" && !Array.isArray(x) && typeof x.file === "string" && typeof x.anchor === "string" && !!x.anchor.trim() && KINDS.includes(x.kind) && typeof x.cause === "string" && Array.isArray(x.hits) && x.hits.every(h => h && typeof h === "object" && Number.isInteger(h.line) && typeof h.snippet === "string" && typeof h.why === "string"));
+const validStoreItems = (items) => Array.isArray(items) && items.every(x => x && typeof x === "object" && !Array.isArray(x) && typeof x.file === "string" && typeof x.anchor === "string" && !!x.anchor.trim() && KINDS.includes(x.kind) && typeof x.cause === "string" && Array.isArray(x.hits) && x.hits.length > 0 && x.hits.every(h => h && typeof h === "object" && Number.isInteger(h.line) && typeof h.snippet === "string" && typeof h.why === "string"));
 
 function unitStore(dir, log) {
   const f = (key) => path.join(dir, `${key}.json`);
@@ -781,7 +781,7 @@ export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, 
         const x = await api(messages); if (x && x.rung) { used.push(x.rung); secs += x.secs || 0; }
         const text = typeof x === "string" ? x : x.text;
         try { return parseAnswer(text, { fileList, diffFiles }); }
-        catch (e) { log(`scour: bad reply shape (${e.message})${a === 0 ? ", retrying once" : ""}; first 300 chars: ${JSON.stringify(String(text || "").slice(0, 300))}`); throw e; }
+        catch (e) { log(`scour: bad reply shape (${scrubError(e)})${a === 0 ? ", retrying once" : ""}; first 300 chars: ${JSON.stringify(scrubError(String(text || "").slice(0, 300), ""))}`); throw e; }
       }
       catch (e) { last = e; if (e.allFailed) break; if (a === 0) await sleep(2000); }   // a ladder with every rung down is not retried again
     }
@@ -816,11 +816,11 @@ export async function scour(ctx) {
   const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
   let raw = [], unavailable = "", stopped = false, failedChunk = 0, finishedChunks = 0, packs = [];
   const units = unitsOf(summarizeBanks(ctx.diff), max), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
-  for (const u of units) u.gone = goneWords(u, ctx.readFile(u.file));
+  for (const u of units) u.gone = goneWords(u, ctx.readFile(u.newFile || u.file));
   const lines = ctx.grep ? ctx.grep([...new Set(units.flatMap(u => u.gone))]) : [], byWord = new Map();
   for (const l of lines) for (const w of new Set([...(l.text.match(WORD) || []), ...(l.text.match(/[\w.-]+/g) || [])])) { if (!byWord.has(w)) byWord.set(w, []); byWord.get(w).push(l); }
   for (const u of units) {   // a word with more than 20 users says nothing about this diff
-    u.users = [...new Set(u.gone.flatMap(w => { const x = (byWord.get(w) || []).filter(l => l.file !== u.file); return x.length > 20 ? [] : x.map(l => `${l.file}: ${l.text.trim().slice(0, 200)}`); }))].sort().slice(0, 40);
+    u.users = [...new Set(u.gone.flatMap(w => { const x = (byWord.get(w) || []).filter(l => l.file !== (u.newFile || u.file)); return x.length > 20 ? [] : x.map(l => `${l.file}: ${l.text.trim().slice(0, 200)}`); }))].sort().slice(0, 40);
     u.key = unitKey({ unit: u, users: u.users, model: ctx.model, effort });
     const e = store.read(u.key); u.read = !!e.items; u.fails = e.fails || 0;
     if (e.items) raw.push(...verifyItems(e.items, ctx.readFile).kept);
@@ -961,7 +961,7 @@ async function main(argv) {
   const cacheDir = has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"), openFile = path.join(cacheDir, `items-pr-${pr}.jsonl`);
   const openText = cacheDir && fs.existsSync(openFile) ? fs.readFileSync(openFile, "utf8") : "";   // there = this PR was reviewed before
   let g;
-  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
+  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + scrubError(e)); return 1; }
   const model = process.env.SCOUR_MODEL || MODEL, log = (s) => console.error(s);
   // The meter: $ of this run, in <cache dir>/spent (cents) before and after every call, so a cancelled call is counted too.
   const inCi = process.env.SCOUR_CACHES_JSON !== undefined, spent = inCi ? spentToday({ json: process.env.SCOUR_CACHES_JSON, pr, now: Date.now() }) : { pr: 0, repo: 0 };
@@ -990,7 +990,7 @@ async function main(argv) {
     cacheDir,
     api: paid, log,
   });
-  if (cacheDir) try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(openFile, r.text); } catch (e) { log(`scour: findings not kept for the next run (${String(e.message || e).slice(0, 120)})`); }
+  if (cacheDir) try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(openFile, r.text); } catch (e) { log(`scour: findings not kept for the next run (${scrubError(e).slice(0, 120)})`); }
   if (!r.ok) {
     const cf = r.chunkFail;
     if (cf) console.error(`scour: chunk ${cf.failed}/${cf.total} FAILED (${r.unavailable}); keeping ${cf.items} item(s) from ${cf.finished} finished chunk(s)`);

@@ -127,3 +127,9 @@ test("AC5 retry: raw blast-scour: STOPPED line is a verdict; scour unavailable s
   const rawStop = { name: "blast-scour", log: `${T}blast-scour: STOPPED, diff needs 31 pieces, over the 30-piece limit (SCOUR_MAX_CHUNKS). Do not review it elsewhere: the box seats spend the same plan\n` }, rawDown = { name: "blast-scour", log: `${T}blast-scour: scour unavailable: fallback = manual box-seat\n` };
   assert.deepEqual([isVerdict(rawStop.log), machineFailures([rawStop, ALL]).length, again(rawStop, ALL), isVerdict(rawDown.log), machineFailures([rawDown, ALL]).length, again(rawDown, ALL)], [true, 0, false, false, 1, true]);
 });
+
+test("retry: raw blast-scour: scour unavailable is unfinished; ::error::blast-scour: STOPPED is final", () => {
+  const rawDown = `${T}blast-scour: scour unavailable: fallback = manual\n`, rawStop = `${T}blast-scour: STOPPED, diff needs 31 pieces\n`, low = `${T}::error::blast-scour: STOPPED, x\n`, downJob = { name: "blast-scour", log: rawDown }, stopJob = { name: "blast-scour", log: rawStop + rawDown }, lowJob = { name: "blast-scour", log: low };
+  assert.deepEqual([isVerdict(rawDown), isVerdict(rawStop + rawDown), isVerdict(rawStop), isVerdict(low), isVerdict(low + rawDown)], [false, false, true, true, false]);
+  assert.deepEqual([machineFailures([downJob, ALL]).length, again(stopJob, ALL), again(lowJob, ALL)], [1, true, false]);
+});
