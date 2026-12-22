@@ -47,7 +47,7 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/calc/model_picker/calc-pick.css` | Styles of the picker. | picker look |
 | `client/calc/` | Calc Coach json and svg. | Calc Coach data |
 
-shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (RW, rewardOn, rwSync, rewardTry, rewardMulti, rwMastery, rewardGo) · §snack-original (origRender, hintNudge, origOpen, origPlace, rewardShow, rwBanner, comeback) · §scratchpad-copy (mountBox) · §scratchpad-autosave (padGet, padPut, autosave, reentry, copyText, copyPad) · §copy-math (selPlain, touchesMath, mathCopyBtn) · §freeze (dockRoom, barOpen, swipeTab, layoutDock, layoutFreeze, showQuestion) · §swap (setSwap, applyPane, setPane, layoutSwap, swapFade) · §multitask (mtKind, mtRatio, applyMT, layoutMT, padRule, padFoot) · §resume · §boot (pageState: startup order).
+shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (RW, rewardOn, rwSync, rewardTry, rewardMulti, rwMastery, rewardGo) · §snack-original (origRender, hintNudge, origOpen, origPlace, rewardShow, rwBanner, comeback) · §scratchpad-copy (mountBox) · §scratchpad-autosave (padGet, padPut, autosave, reentry: the tab-return guard, touch only via the last pointerType (TQ-1474E5), copyText, copyPad) · §copy-math (selPlain, touchesMath, mathCopyBtn) · §freeze (dockRoom, barOpen, swipeTab, layoutDock, layoutFreeze, showQuestion) · §swap (setSwap, applyPane, setPane, layoutSwap, swapFade) · §multitask (mtKind, mtRatio, applyMT, layoutMT, padRule, padFoot) · §resume · §boot (pageState: startup order).
 
 ## Entry points
 - client/shell/fx.js + flight.js run in `<head>` first; shell.js §boot `pageState` runs last of the three drill modules.
