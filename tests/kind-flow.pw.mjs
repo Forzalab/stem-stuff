@@ -99,8 +99,17 @@ function measureFigure() {
   const pathPts = p => { const n = (p.getAttribute("d") || "").match(/-?\d+(?:\.\d+)?/g)?.map(Number) || [], out = []; for (let i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]); return out; };
   const segsOf = pts => pts.slice(1).map((p, i) => [pts[i], p]);
   const paths = [...svg.querySelectorAll(".kf-edge")].map(p => { const pts = pathPts(p), L = p.getTotalLength(), samples = []; for (let d = 0; d <= L; d += 1) { const q = p.getPointAtLength(d); samples.push([q.x, q.y]); } return { p, pts, segs: segsOf(pts), L, samples }; });
+  const tails = [], minTail = [], firsts = paths.map(p => { const a = p.pts[0], b = p.pts[1] || a, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { x: a[0], y: a[1], ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, L }; });
+  for (let i = 0; i < paths.length; i++) if (paths[i].p.closest(".kf-edge-g")?.querySelector(".kf-head")) {
+    const pts = paths[i].pts, L = pts.length >= 2 ? Math.hypot(pts.at(-1)[0] - pts.at(-2)[0], pts.at(-1)[1] - pts.at(-2)[1]) : 0;
+    tails.push(+L.toFixed(2)); if (L < 20 - 0.01) minTail.push(`${i}:${L.toFixed(1)}`);
+  }
+  const stems = [];
+  for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) { const a = firsts[i], b = firsts[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 0.75 && a.ux * b.ux + a.uy * b.uy > 0.99) stems.push({ n: 2, len: +Math.min(a.L, b.L).toFixed(2) }); }
+  const shareFirst = (i, j) => { const a = firsts[i], b = firsts[j]; return Math.hypot(a.x - b.x, a.y - b.y) < 0.75 && a.ux * b.ux + a.uy * b.uy > 0.99; };
   const edgeClose = [];
   for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {
+    if (shareFirst(i, j)) continue;   // a shared first piece (state stem / plain-node stem) is not an overlap
     let run = 0, worst = 0;
     for (const [x, y] of paths[i].samples) {
       let dmin = Infinity; for (const s of paths[j].segs) dmin = Math.min(dmin, distSeg(x, y, s));
@@ -150,7 +159,7 @@ function measureFigure() {
   const amber = [...svg.querySelectorAll(".kf-node")].filter(n => { const sh = n.querySelector(".kf-shape"); return sh && getComputedStyle(sh).fill === acc; }).length;
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect();
   return { viewBox: [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height], texts: texts.map(t => t.text), amber, litClass: svg.querySelectorAll(".kf-node.lit").length,
-    badContrast, textOverlaps, textEdge, throughNode, throughLabel, edgeClose, headNear, diamondLeaves, svgWidth: sr.width, figWidth: fr.width, scrollW: fig.scrollWidth, clientW: fig.clientWidth,
+    badContrast, textOverlaps, textEdge, throughNode, throughLabel, edgeClose, headNear, diamondLeaves, tails, tailMin: tails.length ? Math.min(...tails) : 999, minTail, stems, svgWidth: sr.width, figWidth: fr.width, scrollW: fig.scrollWidth, clientW: fig.clientWidth,
     docW: document.documentElement.scrollWidth, winW: innerWidth, alt: fig.getAttribute("aria-label"), role: fig.getAttribute("role") };
 }
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -185,7 +194,7 @@ try {
         await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
         const m = await page.evaluate(measureFigure);
         assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.deepEqual([...m.texts].sort(), [...spec.words].sort());
-        assert.equal(m.amber, 1); assert.ok(m.litClass <= 1); assert.deepEqual(m.badContrast, []); assert.deepEqual(m.textOverlaps, []); assert.deepEqual(m.textEdge, []); assert.deepEqual(m.throughNode, []); assert.deepEqual(m.throughLabel, []); assert.deepEqual(m.edgeClose, []); assert.deepEqual(m.headNear, []); assert.deepEqual(m.diamondLeaves, []);
+        assert.equal(m.amber, 1); assert.ok(m.litClass <= 1); assert.deepEqual(m.badContrast, []); assert.deepEqual(m.textOverlaps, []); assert.deepEqual(m.textEdge, []); assert.deepEqual(m.throughNode, []); assert.deepEqual(m.throughLabel, []); assert.deepEqual(m.edgeClose, []); assert.deepEqual(m.headNear, []); assert.deepEqual(m.diamondLeaves, []); assert.deepEqual(m.minTail, []); assert.ok(m.tailMin >= 19.99, `tailMin ${m.tailMin}`); if (i === 1) assert.ok(m.stems.some(s => s.len >= 12 && s.len <= 20.01), `state shared stem ${JSON.stringify(m.stems)}`);
         assert.ok(m.svgWidth <= m.figWidth + 0.6 && m.scrollW <= m.clientW + 1);
         if (i === 0) { const cs = await page.evaluate(() => ["T constant?", "ΔU = 0", "Q = W"].map(t => { const n = [...document.querySelectorAll(".kf-node")].find(n => n.textContent === t), b = n.querySelector(".kf-shape").getBBox(); return b.x + b.width / 2; })); assert.ok(cs.every(x => Math.abs(x - cs[0]) < 0.01), `diamond main column ${cs}`); }
         await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-flow-${spec.name.toLowerCase()}-${width}.png`) });
@@ -199,7 +208,7 @@ try {
         await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
         const m = await page.evaluate(measureFigure);
         assert.equal(m.alt, spec.alt, why); assert.ok(m.texts.length > 0, why); assert.equal(m.amber, 0, why);
-        assert.deepEqual(m.badContrast, [], `${why}: ${m.badContrast}`); assert.deepEqual(m.textOverlaps, [], why); assert.deepEqual(m.textEdge, [], why); assert.deepEqual(m.throughNode, [], why); assert.deepEqual(m.throughLabel, [], why); assert.deepEqual(m.edgeClose, [], `${why} edgeClose`); assert.deepEqual(m.headNear, [], `${why} headNear`); assert.deepEqual(m.diamondLeaves, [], `${why} diamond`);
+        assert.deepEqual(m.badContrast, [], `${why}: ${m.badContrast}`); assert.deepEqual(m.textOverlaps, [], why); assert.deepEqual(m.textEdge, [], why); assert.deepEqual(m.throughNode, [], why); assert.deepEqual(m.throughLabel, [], why); assert.deepEqual(m.edgeClose, [], `${why} edgeClose`); assert.deepEqual(m.headNear, [], `${why} headNear`); assert.deepEqual(m.diamondLeaves, [], `${why} diamond`); assert.deepEqual(m.minTail, [], `${why} tail`); assert.ok(m.tailMin >= 19.99, `${why} tailMin ${m.tailMin}`);
         assert.ok(m.svgWidth <= m.figWidth + 0.6 && m.scrollW <= m.clientW + 1 && m.docW <= m.winW + 1, `${why}: width`);
         if (spec.name === "long label") assert.ok(m.texts.length >= 3, "long label wrapped");
         const sc = await page.evaluate(async () => {

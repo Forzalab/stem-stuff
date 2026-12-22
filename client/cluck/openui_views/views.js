@@ -646,7 +646,7 @@ register("Geometry", (p, c) => {
 });
 /** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
 export const diagram = {};
-const KIND_IMPORT = { flowchart: () => import("./kind-flow.js"), state: () => import("./kind-state.js") };
+const KIND_IMPORT = { flowchart: () => import("./kind-flow.js"), state: () => import("./kind-state.js"), sequence: () => import("./kind-seq.js"), pie: () => import("./kind-pie.js") };
 const DIAGRAM_RUNS = new WeakMap();
 const thenable = v => !!v && (typeof v === "object" || typeof v === "function") && typeof v.then === "function";
 register("Diagram", (p, c) => {

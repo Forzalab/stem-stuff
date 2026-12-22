@@ -70,7 +70,7 @@ function routeEdge(edge, nodes, W, H) {
   }
   const yE = nodes.flatMap(n => [n.cy - n.h / 2, n.cy + n.h / 2]).sort((a, b) => a - b);
   for (let i = 1; i < yE.length; i++) if (yE[i] - yE[i - 1] > 2) ys.add(clamp((yE[i] + yE[i - 1]) / 2, clear, H - clear));
-  for (const p of edge.stubs) { xs.add(clamp(p[0], clear, W - clear)); ys.add(clamp(p[1], clear, H - clear)); }
+  for (const p of edge.stubs) { xs.add(clamp(p[0], 0, W)); ys.add(clamp(p[1], 0, H)); }
   const X = [...xs].sort((a, b) => a - b), Y = [...ys].sort((a, b) => a - b), nx = X.length, ny = Y.length;
   const near = (arr, v) => arr.reduce((best, x, i) => Math.abs(x - v) < Math.abs(arr[best] - v) ? i : best, 0);
   const sx = near(X, edge.stubs[0][0]), sy = near(Y, edge.stubs[0][1]), gx = near(X, edge.stubs[1][0]), gy = near(Y, edge.stubs[1][1]);
@@ -163,7 +163,8 @@ export function layout(data, kind, emphasis) {
     if (kind === "flowchart" && n.shape === "diamond") os.forEach((e, i) => { e.ss = i === 0 ? "bottom" : os.length === 2 && i === 1 ? (e.b.cx < n.cx ? "left" : "right") : i === 1 ? "right" : i === 2 ? "left" : ["bottom", "right", "left"][i % 3]; e.soff = 0; });
     else {
       const fw = os.filter(e => e.routeKind === "fwd").map((e, i) => ({ e, i })).sort((a, b) => (a.e.b.cx - b.e.b.cx) || (a.i - b.i));
-      const span = fw.length > 1 ? Math.min(16, (n.w - 20) / (fw.length - 1)) : 0; fw.forEach(({ e }, j) => { e.ss = "bottom"; e.soff = span ? (j - (fw.length - 1) / 2) * span : 0; });
+      const share = fw.length > 1;   // state + plain flowchart nodes: one stem, then split (diamonds keep their corner rule)
+      fw.forEach(({ e }) => { e.ss = "bottom"; e.soff = 0; if (share) e.stem = [n.cx, n.cy + n.h / 2 + 16]; });
       for (const e of os.filter(e => e.routeKind === "back")) { e.ss = backDir > 0 ? "right" : "left"; e.soff = 0; }
     }
     const used = { top: 0, bottom: 0, left: 0, right: 0 }; let topUsed = false;
@@ -191,7 +192,7 @@ export function layout(data, kind, emphasis) {
   for (const e of edges) {
     if (e.routeKind === "self") { e.avoid = new Set([...outBy.get(e.a.id).map(o => o.ss), ...inBy.get(e.a.id).map(o => o.ds)]); continue; }
     const [[sx, sy], [snx, sny]] = anchorAt(e.a, e.ss, e.soff), [[tx, ty], [tnx, tny]] = anchorAt(e.b, e.ds, e.doff);
-    e.anchors = [[sx, sy], [tx, ty]]; e.stubs = [[sx + snx * 6, sy + sny * 6], [tx + tnx * 6, ty + tny * 6]];
+    e.anchors = [[sx, sy], [tx, ty]]; e.stubs = [e.stem || [sx + snx * 6, sy + sny * 6], [tx + tnx * 20, ty + tny * 20]];
   }
   for (const e of edges) {
     const pts = e.routeKind === "self" ? sideLoop(e.a, nodes, W, e.avoid) : routeEdge(e, nodes, W, H); if (!pts) return null;

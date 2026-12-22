@@ -206,4 +206,5 @@
 .vw-fig .kf-edge { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; }
 .vw-fig .kf-head { fill: var(--muted); }
 .vw-fig .kf-head.open { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig .kf-life { fill: none; stroke: var(--muted); stroke-linecap: round; }
 
