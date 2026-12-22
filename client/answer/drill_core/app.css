@@ -1433,6 +1433,8 @@ html.side .cl-ft .ask { --ask-r: 10px; border-radius: 0; border-bottom-left-radi
 .cl .done-row p { margin: 0; color: var(--help-muted); font-size: var(--t-sm); }
 /* Cluck's text, straight on the sheet (image 3: no box around it) */
 .wtext { font-size: var(--t-reply); line-height: var(--lh); overflow-x: auto; overflow-y: hidden; color: var(--ai-text); }   /* y hidden: no scroller nested in .cl-bd */
+html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp length (em/rem, same pass as TQ-6033A8) over the newest plain words; newest ~.25 opacity rising to 1, older fully opaque */
+.wtext .wsoft { -webkit-mask-image: linear-gradient(to right, rgb(0 0 0 / var(--w0, 1)), rgb(0 0 0 / var(--w1, 1))); mask-image: linear-gradient(to right, rgb(0 0 0 / var(--w0, 1)), rgb(0 0 0 / var(--w1, 1))); }
 .wtext.wrun { cursor: pointer; }   /* a tap skips the typing: pointer only while it types */
 .wtext .wfig { margin: var(--s3) 0; cursor: default; }   /* a live figure in Cluck's message (livefig.py): the bank .fig frame, nothing of its own */
 .wtext .wcode { font-family: var(--mono); font-size: .9em; background: var(--help-fill); color: var(--help-on); padding: 0 var(--s1); border-radius: 4px; }   /* `code` in Cluck's reply */
