@@ -642,6 +642,25 @@ register("Answer", (p, c) => c.h("p", { class: "vw-p" }, c.h("span", { class: "v
     A token names a point "A", a segment "A-B" (either order) or a mark's label as written ("F", "\\theta"; $ and spaces ignored). */
 const GEO_ARGS = { seg: 2, circle: 1, right: 3, dim: 2, angle: 3, arrow: 2, label: 1, rect: 2, poly: 0 };   // point args before a mark's label (circle: its centre)
 const litNorm = x => String(x).replace(/[$\s{}]/g, "");
+/** A8 nestable figures (FIG_DIAGRAM, default off): live flag from ?diagram=1|0 (saved to localStorage stem-diagram) or localStorage. */
+export function figDiagramOn() {
+  try {
+    const search = globalThis.location && globalThis.location.search;
+    if (search) {
+      const raw = new URLSearchParams(String(search)).get("diagram");
+      const v = raw == null ? "" : String(raw).trim().toLowerCase();
+      if (v === "1" || v === "on" || v === "true") {
+        try { globalThis.localStorage?.setItem("stem-diagram", "1"); } catch { /* storage may be blocked */ }
+        return true;
+      }
+      if (v === "0" || v === "off" || v === "false") {
+        try { globalThis.localStorage?.setItem("stem-diagram", "0"); } catch { /* storage may be blocked */ }
+        return false;
+      }
+    }
+    return globalThis.localStorage?.getItem("stem-diagram") === "1";
+  } catch { return false; }
+}
 // == §steps ==
 export function litMarks(marks, lit, ptNames = null) {
   const toks = String(lit || "").trim().split(/\s+/).filter(Boolean).map(litNorm);
@@ -737,6 +756,12 @@ register("Steps", (p, c) => {
   const title = c.h("p", { class: "vw-st" });
   const cap = c.h("p", { class: "vw-cap", "aria-live": "polite" });
   const tex = c.h("div", { class: "vw-texs" });
+  const stepFigs = figDiagramOn() ? steps.map(s => {                      // A8: Step.fig (static per step), drawn once; no anchor needed
+    if (!s || !s.fig) return null;
+    let node = null;
+    try { node = c.render(s.fig); } catch { node = null; }
+    return node ? c.h("div", { class: "vw-stepfig", hidden: true }, node) : null;
+  }) : [];
   const body = c.h("tbody");
   const tb = p.head && c.h("table", { class: "vw-tb" }, c.h("thead", null, c.h("tr", null, p.head.map(x => c.h("th", { scope: "col" }, x)))), body);
   const pipEls = steps.map(() => c.h("i"));
@@ -773,6 +798,7 @@ register("Steps", (p, c) => {
     if (tb) body.replaceChildren(...(s.rows || []).map(r => c.h("tr", { class: nodes[r[0]] === "cur" ? "cur" : !nodes[r[0]] || nodes[r[0]] === "idle" ? "dim" : null },
       r.map(x => c.h("td", null, x)))));
     pipEls.forEach((x, j) => { cls(x, "on", j <= st.i); cls(x, "cur", j === st.i); });
+    stepFigs.forEach((w, j) => { if (w) { if (j === st.i) w.removeAttribute("hidden"); else w.setAttribute("hidden", ""); } });
     pips.setAttribute("aria-valuenow", st.i + 1);
     pips.setAttribute("aria-valuetext", n.textContent = `Step ${st.i + 1} of ${steps.length}`);
     if (allBtn) { allBtn.setAttribute("aria-expanded", String(st.all)); allBtn.textContent = st.all ? "Hide all" : "Show all"; allList.hidden = !st.all; }
@@ -789,7 +815,7 @@ register("Steps", (p, c) => {
   if (allBtn) allBtn.addEventListener("click", () => { st.all = !st.all; show(); });
   foot.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); go(e.key === "ArrowLeft" ? -1 : 1); } });
   show();
-  root = c.h("div", { class: "vw-steps" }, top, allList, fig, p.front && c.h("div", null, c.h("div", { class: "vw-lab" }, p.front), front), title, cap, tex, tb, foot);
+  root = c.h("div", { class: "vw-steps" }, top, allList, fig, p.front && c.h("div", null, c.h("div", { class: "vw-lab" }, p.front), front), title, cap, ...stepFigs, tex, tb, foot);
   return root;
 });
 

@@ -3,7 +3,8 @@ profile "stem", next to livefig's ```fig. Gate = parse -> schema -> checker -> l
 a failing statement is dropped, its siblings stay; the root failing (or nothing left to draw) drops the whole fence, the text still streams.
 Numbers a student reads (labels, text) must be givens and never the answer to 3 sig figs: livefig's Ctx / nums / _eq / _sig3, imported.
 Fence: livefig.Fence with an ```openui branch, so the hold-until-closed streaming and the visual count (fig + openui, livefig.FIGS_MAX) are shared.
-Kill switch CLUCK_VIEWS (default on): 0 / off / false strips every ```openui fence."""
+Kill switch CLUCK_VIEWS (default on): 0 / off / false strips every ```openui fence.
+FIG_DIAGRAM (default off): 1 / on / true / yes enables Step.fig (a figure nested in one step) and a per-reply cap of 6 figure instances."""
 import json
 import math
 import os
@@ -24,12 +25,19 @@ PT_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9']{0,3})\s+(-?\d+(?:\.\d+)?)\s*,\s*(
 MARK_RE = re.compile(r"^\s*([a-z]+)\s*\((.*)\)\s*$")
 TONES = {"ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark", "sky", "amber", "orange", "violet", "pink", "cyan"}     # the figure palette (app.css --fig-<hue>-1..3); views.js TONES
 EMPH_RE = re.compile(r"^(layer|tone)\s*=\s*(\w+)$", re.I)
+FIG_KINDS = {"Graph", "Geometry", "Doodle"}   # figure elements a reply draws (Diagram joins this set later)
+FIGS_CAP = 6                                  # figure instances per reply under FIG_DIAGRAM (A8 plan §6 / wiki 13)
 _c = {}
 
 
 def on():
     """CLUCK_VIEWS: default on; 0 / off / false / no strips every ```openui fence"""
     return os.environ.get("CLUCK_VIEWS", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def diagram_on():
+    """FIG_DIAGRAM: default off; only 1 / on / true / yes (case-insens) turn on Step.fig and the figure instance cap"""
+    return os.environ.get("FIG_DIAGRAM", "").strip().lower() in ("1", "on", "true", "yes")
 
 
 def registry():
@@ -213,6 +221,8 @@ def check_element(el, ctx):
         why = _caps(v, comp["props"].get(k), f"{name}.{k}")
         if why:
             return why
+    if name == "Step" and not diagram_on() and (el.get("props") or {}).get("fig") is not None:
+        return "fig-off"                              # Step.fig is behind FIG_DIAGRAM: the whole statement drops when off
     why = tug_flip(el)
     if why:
         return why
@@ -252,9 +262,14 @@ def _source(stmts, root_kids):
 
 def bare_steps(el):
     """W340 (Tony, Oct 29 17:3x: a stepper needs a real picture per step): a Steps with neither a figure nor a table is dropped
-    ("steps-nofig"); the reply re-asks once for the figure, in place, else shows its captions as plain numbered lines (steps_plain)"""
+    ("steps-nofig"); the reply re-asks once for the figure, in place, else shows its captions as plain numbered lines (steps_plain).
+    Under FIG_DIAGRAM a Steps with no anchor but a Step.fig still carries figures and is allowed (0 anchor + step figures)."""
     p = (el.get("props") or {}) if el.get("typeName") == "Steps" else None
-    return "steps-nofig" if p is not None and not p.get("fig") and not p.get("head") else None
+    if p is None or p.get("fig") or p.get("head"):
+        return None
+    if diagram_on() and any(isinstance(s, dict) and (s.get("props") or {}).get("fig") is not None for s in p.get("steps") or []):
+        return None
+    return "steps-nofig"
 
 
 def steps_plain(body):
@@ -343,6 +358,10 @@ def gate(body, ctx):
     kids = root["props"].get("children") or []
     if any(not isinstance(k, dict) or k.get("statementId") in (None, "root") for k in kids):
         return None, ["root"]                           # the root lists statement refs only (one boundary each)
+    if diagram_on():
+        figs = sum(1 for k in kids for el in _elements(k, []) if el.get("typeName") in FIG_KINDS)
+        if figs > FIGS_CAP:
+            return None, ["figs"]                       # more than 6 figure instances in one reply: drop the whole fence
     log, keep = [], []
     for k in kids:
         sid = k["statementId"]

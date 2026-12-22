@@ -2,7 +2,7 @@
 // Predict never holds the answer (F5) / Doodle fallback (VISUAL-FIRST). DOM = tests/views-dom.mjs (no jsdom here).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { render, stream, mountView, register, registered, splitStatements } from "../client/cluck/openui_views/views.js";
+import { render, stream, mountView, register, registered, splitStatements, figDiagramOn } from "../client/cluck/openui_views/views.js";
 import { readFileSync } from "node:fs";
 import { LIB, MARKS, DOODLES } from "../client/cluck/openui_views/views-lib.js";
 import { P10, P11, P2, DROPPED, chunk } from "../client/labs/views_demo/views-demo-src.js";
@@ -12,6 +12,22 @@ import { mount, html, byClass, one, all } from "./views-dom.mjs";
 const slots = m => byClass(m, "vw-slot");
 const tick = () => new Promise(r => setTimeout(r, 0));
 const ANSWER = ["χ(P) = 3", "Three classes cover"];
+/** Set/restore globals.location + globals.localStorage for one A8 flag test (undefined = absent). */
+function withEnv({ search, storage }, fn) {
+  const hadLoc = Object.prototype.hasOwnProperty.call(globalThis, "location"), prevLoc = globalThis.location;
+  const hadStore = Object.prototype.hasOwnProperty.call(globalThis, "localStorage"), prevStore = globalThis.localStorage;
+  if (search === undefined) delete globalThis.location; else globalThis.location = { search };
+  if (storage === undefined) delete globalThis.localStorage; else globalThis.localStorage = storage;
+  try { return fn(); } finally {
+    if (hadLoc) globalThis.location = prevLoc; else delete globalThis.location;
+    if (hadStore) globalThis.localStorage = prevStore; else delete globalThis.localStorage;
+  }
+}
+/** A8 Step.fig is the 13th positional arg (after say): build the explicit Step statement with a statement ref or null. */
+const stepSrc = (id, cap, fig = "null", rest = {}) => {
+  const p = [rest.nodes, rest.edges, rest.tags, rest.labels, rest.front, rest.rows, rest.tex, rest.lit, rest.title, rest.hide, rest.say];
+  return `${id} = Step(${JSON.stringify(cap)}${p.map(x => ", " + (x == null ? "null" : JSON.stringify(x))).join("")}, ${fig})`;
+};
 
 test("registry: every library component has a drawing, and nothing is drawn that the library does not list", () => {
   assert.deepEqual(registered().sort(), Object.keys(LIB.components).filter(n => n !== "Step").sort());
@@ -65,6 +81,131 @@ test("Steps: step 1 of 4, Back off at 1, Next off at n, the table follows the st
   assert.equal(one(m, "vw-front").textContent, "empty", "an empty queue keeps its row");
   one(m, "vw-foot").dispatch("keydown", { key: "ArrowLeft" });
   assert.equal(one(m, "vw-n").textContent, "Step 3 of 4", "←/→ while the footer has focus");
+});
+
+/* A8 nestable figures: Step.fig + Steps with 0/1/several figures behind the default-off FIG_DIAGRAM client flag. */
+const NEST_GRAPH = 'g = Graph("W 40 40, F 160 40, S 280 40", "W>F, F>S")';
+const NEST_GEO = 'g2 = Geometry("A 0,0; B 3,0; C 3,4", ["seg(A,B)", "seg(B,C)", "seg(C,A)", "right(B,A,C)"], "A right triangle with legs 3 and 4.")';
+const NEST_DOODLE = 'd = Doodle("star")';
+const NEST = ["root = View([s])", "s = Steps(g, [a, b])", NEST_GRAPH, NEST_GEO, NEST_DOODLE,
+  stepSrc("a", "One.", "g2"), stepSrc("b", "Two.", "d")].join("\n");
+const NO_ANCHOR = ["root = View([s])", "s = Steps(null, [a, b])",
+  'fg = Graph("A 40 40, B 160 40", "A>B")',
+  'g3 = Geometry("P 0,0; Q 2,0; R 2,1", ["seg(P,Q)", "seg(Q,R)", "seg(R,P)"], "A small triangle.")',
+  stepSrc("a", "One.", "fg"), stepSrc("b", "Two.", "g3")].join("\n");
+
+test("A8 figDiagramOn: default off; ?diagram=1|on|true and 0|off|false persist stem-diagram; localStorage fallback; safe on storage errors", () => {
+  const store = new Map(), ls = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  withEnv({}, () => assert.equal(figDiagramOn(), false));
+  withEnv({ storage: ls }, () => assert.equal(figDiagramOn(), false));
+  withEnv({ search: "?diagram=on", storage: ls }, () => { assert.equal(figDiagramOn(), true); assert.equal(store.get("stem-diagram"), "1"); });
+  withEnv({ storage: ls }, () => assert.equal(figDiagramOn(), true));
+  withEnv({ search: "?diagram=off", storage: ls }, () => { assert.equal(figDiagramOn(), false); assert.equal(store.get("stem-diagram"), "0"); });
+  withEnv({ search: "?x=1", storage: ls }, () => assert.equal(figDiagramOn(), false));
+  withEnv({ search: "?diagram=true" }, () => assert.equal(figDiagramOn(), true));
+  withEnv({ search: "?diagram=false" }, () => assert.equal(figDiagramOn(), false));
+  withEnv({ search: "?diagram=1", storage: { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } } }, () => assert.equal(figDiagramOn(), true));
+  withEnv({ storage: { getItem() { throw new Error("blocked"); } } }, () => assert.equal(figDiagramOn(), false));
+});
+
+test("A8 Step.fig: flag off (default) ignores Step.fig: no wrapper, no nested draw, old anchor only", () => {
+  withEnv({}, () => {
+    const m = mount();
+    const v = render(NEST, m);
+    assert.deepEqual(v.errors, []);
+    assert.equal(byClass(m, "vw-steps").length, 1);
+    assert.equal(byClass(m, "vw-stepfig").length, 0, "flag off: no Step.fig wrapper");
+    assert.equal(all(m, n => n.tagName === "SVG").length, 1, "only the Graph anchor draws");
+    assert.equal(byClass(m, "vw-geo").length, 0);
+    assert.equal(byClass(m, "vw-doodle").length, 0);
+  });
+});
+
+test("A8 Step.fig: flag on via ?diagram=1 draws anchor + Geometry/Doodle step figures, only the current step visible", () => {
+  withEnv({ search: "?diagram=1" }, () => {
+    assert.equal(figDiagramOn(), true);
+    const m = mount();
+    const v = render(NEST, m);
+    assert.deepEqual(v.errors, []);
+    const stepsEl = one(m, "vw-steps"), wrappers = byClass(m, "vw-stepfig");
+    assert.equal(wrappers.length, 2, "one wrapper per step with a figure");
+    const anchorFig = stepsEl.children.find(n => n.classList.contains("vw-fig"));
+    assert.ok(anchorFig, "Graph anchor drawn as .vw-fig");
+    assert.equal(all(anchorFig, n => n.tagName === "SVG").length, 1);
+    assert.equal(byClass(wrappers[0], "vw-geo").length, 1, "step 1 fig is Geometry");
+    assert.equal(byClass(wrappers[1], "vw-doodle").length, 1, "step 2 fig is Doodle");
+    assert.equal(all(wrappers[0], n => n.tagName === "SVG").length, 1);
+    assert.equal(all(wrappers[1], n => n.tagName === "SVG").length, 1);
+    assert.equal(all(m, n => n.tagName === "SVG").length, 3, "Graph anchor + Geometry + Doodle all drawn");
+    const kids = stepsEl.children, capAt = kids.findIndex(n => n.classList.contains("vw-cap")), texAt = kids.findIndex(n => n.classList.contains("vw-texs"));
+    for (const w of wrappers) { const at = kids.indexOf(w); assert.ok(at > capAt && at < texAt, "step figure sits after the caption and before the formula"); }
+    assert.equal(wrappers[0].hasAttribute("hidden"), false, "step 1 wrapper visible");
+    assert.equal(wrappers[1].hasAttribute("hidden"), true, "step 2 wrapper hidden");
+    const next = one(m, "vw-next"), back = one(m, "vw-back");
+    next.click();
+    assert.equal(wrappers[0].hasAttribute("hidden"), true, "Next hides step 1's figure");
+    assert.equal(wrappers[1].hasAttribute("hidden"), false, "Next shows step 2's figure");
+    back.click();
+    assert.equal(wrappers[0].hasAttribute("hidden"), false, "Back shows step 1's figure");
+    assert.equal(wrappers[1].hasAttribute("hidden"), true);
+  });
+});
+
+test("A8 Step.fig: Steps(null, ...) with no anchor draws the current Step.fig (Graph/Geometry), no .vw-anchor", () => {
+  withEnv({ search: "?diagram=1" }, () => {
+    const m = mount();
+    const v = render(NO_ANCHOR, m);
+    assert.deepEqual(v.errors, []);
+    assert.equal(byClass(m, "vw-anchor").length, 0, "no anchor wrapper");
+    const stepsEl = one(m, "vw-steps"), wrappers = byClass(m, "vw-stepfig");
+    assert.equal(stepsEl.children.some(n => n.classList.contains("vw-fig")), false, "no anchor figure at steps level");
+    assert.equal(wrappers.length, 2);
+    assert.ok(all(wrappers[0], n => n.classList.contains("nd")).length > 0, "step 1 Graph nodes drawn");
+    assert.equal(byClass(wrappers[0], "vw-fig").length, 1);
+    assert.equal(byClass(wrappers[1], "vw-geo").length, 1, "step 2 Geometry drawn");
+    assert.equal(all(m, n => n.tagName === "SVG").length, 2);
+    assert.equal(wrappers[0].hasAttribute("hidden"), false);
+    assert.equal(wrappers[1].hasAttribute("hidden"), true);
+    one(m, "vw-next").click();
+    assert.equal(wrappers[0].hasAttribute("hidden"), true);
+    assert.equal(wrappers[1].hasAttribute("hidden"), false);
+  });
+});
+
+test("A8 Steps 0 figures: head table and foot controls render, no anchor, no .vw-stepfig", () => {
+  withEnv({ search: "?diagram=1" }, () => {
+    const src = ["root = View([s])", 's = Steps(null, [a, b], null, ["what", "state"])',
+      stepSrc("a", "One.", "null", { rows: [["x", "cur"]], title: "First" }),
+      stepSrc("b", "Two.", "null", { rows: [["x", "idle"]], title: "Second" })].join("\n");
+    const m = mount();
+    const v = render(src, m);
+    assert.deepEqual(v.errors, []);
+    assert.equal(byClass(m, "vw-anchor").length, 0);
+    assert.equal(byClass(m, "vw-stepfig").length, 0);
+    assert.equal(byClass(m, "vw-tb").length, 1, "head table drawn");
+    assert.deepEqual(all(m, n => n.tagName === "TH").map(n => n.textContent), ["what", "state"]);
+    assert.equal(byClass(one(m, "vw-foot"), "btn").length, 2, "Back / Next drawn");
+    assert.equal(one(m, "vw-st").textContent, "First");
+    one(m, "vw-next").click();
+    assert.equal(one(m, "vw-st").textContent, "Second");
+    assert.equal(one(m, "vw-n").textContent, "Step 2 of 2");
+  });
+});
+
+test("A8 Step.fig: a step with no fig gets no wrapper; a later step's wrapper stays hidden until current", () => {
+  withEnv({ search: "?diagram=1" }, () => {
+    const src = ["root = View([s])", "s = Steps(g, [a, b])", NEST_GRAPH, NEST_DOODLE,
+      'a = Step("No figure here.")', stepSrc("b", "Doodle here.", "d")].join("\n");
+    const m = mount();
+    const v = render(src, m);
+    assert.deepEqual(v.errors, []);
+    const wrappers = byClass(m, "vw-stepfig");
+    assert.equal(wrappers.length, 1, "only the step with a fig gets a wrapper");
+    assert.equal(byClass(wrappers[0], "vw-doodle").length, 1);
+    assert.equal(wrappers[0].hasAttribute("hidden"), true, "current step has no figure: the step 2 wrapper is hidden");
+    one(m, "vw-next").click();
+    assert.equal(wrappers[0].hasAttribute("hidden"), false, "step 2 makes its wrapper visible");
+  });
 });
 
 test("stream: chunks cut mid-statement paint only completed statements, and end equal to a batch render", async () => {

@@ -28,7 +28,7 @@ Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py 
 | `client/cluck/openui_views/views.js` | OpenUI Lang renderer in the browser: register / render / stream / mountView, class Session (per-statement paint + error boundary), drawGraph, drawGeometry, components View Head Text Table Graph Geometry Callout Answer Steps Hints Predict Reveal Doodle. Has a CODEMAP header. | a Cluck reply view renders wrong; add or change a view component |
 | `client/cluck/openui_views/views-lib.js` | Component list of the stem view library (from shared/openui/library.json). | add a view component |
 | `client/cluck/openui_views/views.css` | Styles of the views. | view look |
-| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. | view components |
+| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. `Steps` takes an optional anchor figure plus optional per-step `Step.fig` figures (Graph/Geometry/Doodle; 0/1/several figures allowed, behind `FIG_DIAGRAM` default off). | view components |
 | `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages are in `archive/try/`. | views demo |
 
 graph.js sections (`grep -n '== §name ==' client/cluck/figures/graph.js`): §json-prep (numify, fnOf, prepMark, norm) · §marks (the S table: surface, incline, poly, seg, arc, circle, dim, rope; LAYER) · §scene-model (surfacesOf, inclines, forces) · §layout (mount, drawMarks, axisMinOf: label overlap / clip) · §axis-cross (crossesOf, crossPlan) · §figcheck (figModel, figFindings) · §degrade (degrade, figReport, niceStep, ticks) · §cartesian (cartesian, bars) · §circuit (circuitLayout, place, gateBody, pinStop, circuit) · §network (networkLayout, network) · §entry (prep, render).
@@ -71,6 +71,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 - figcheck never mutates its input (tests/INVARIANTS.md I12).
 - Figures use palette hues + 3 shade layers only; auto-hue never green / red (CLAUDE.md figure amendment).
 - library.json is generated from registry.json (views-lib.js header).
+- `Step.fig` and Steps with 0/1/several figures are schema/prompt only here; `FIG_DIAGRAM` gates runtime (default off). Plan: brain:projects/calc/_files/mailbox-p1p2/r3-verdict-card-comments/plans/r3-a8-plan.md §6.
 - A figure animates once; reduced motion never animates (drawin.js).
 - No live widget/visual codegen: students never trigger it; live LLM output is data only from the loaded kits, gaps only (brain:projects/calc/topics/stem-stuff-invariants.md §1).
 
@@ -89,7 +90,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 ## Why
 - OpenUI Lang = the one render standard — not a competing 15th format: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
 - Palette hues + 3 layers, auto-hue — hue = meaning, shade = importance, 3 steps only: Why -> CLAUDE.md "Figure amendment" (2026-11-01) [accepted]
-- Steps with one anchor figure + lit parts — per-step diagrams, Prev/Next: Why -> CLAUDE.md "Stepper amendment" (2026-11-08) · brain:projects/calc/topics/cluck-stepper-spec-2026-11-08.md [accepted]
+- Steps with an optional anchor figure, optional per-step `Step.fig` figures, and lit parts — per-step diagrams, Prev/Next; nestable schema/prompt behind `FIG_DIAGRAM`: Why -> CLAUDE.md "Stepper amendment" (2026-11-08) · brain:projects/calc/_files/mailbox-p1p2/r3-verdict-card-comments/plans/r3-a8-plan.md §6 [accepted]
 - FIG-DRAW-IN pen trace + focus pull: Why -> #751 (2026-11-26), #788 (2026-11-29) [accepted]
 - Figure error rubric — first-hit levels PRESENT..LEAK, stream OpenUI Lang not JSON: Why -> brain:projects/calc/topics/figure-rubric.md (2026-11-01) [accepted]
 - layout-core.mjs kept as an unwired prototype: Why -> (unrecorded)

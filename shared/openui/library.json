@@ -334,6 +334,19 @@
               "maxLength": 40
             },
             "maxItems": 4
+          },
+          "fig": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Graph"
+              },
+              {
+                "$ref": "#/$defs/Geometry"
+              },
+              {
+                "$ref": "#/$defs/Doodle"
+              }
+            ]
           }
         },
         "required": [
@@ -885,7 +898,7 @@
       }
     },
     "Step": {
-      "signature": "Step(cap: string, nodes?: string, edges?: string, tags?: string, labels?: string[], front?: string[], rows?: string[][], tex?: string, lit?: string, title?: string, hide?: string, say?: string[])",
+      "signature": "Step(cap: string, nodes?: string, edges?: string, tags?: string, labels?: string[], front?: string[], rows?: string[][], tex?: string, lit?: string, title?: string, hide?: string, say?: string[], fig?: Graph | Geometry | Doodle)",
       "description": "One step: caption (one or two short sentences; with a Geometry fig the six Graph args are null: Step(\"...\", null, null, null, null, null, null, \"W = F s\", \"F s\")), tex (one formula, TeX, no $), lit (a Geometry fig's parts this step lights, space separated: a point name \"A\", a segment \"A-B\", or a label as written \"F\" / \"\\theta\" (or its symbol: \"I\" for \"I = ?\"); every symbol in tex is a lit label; empty = all lit), title (a bold heading of a few words, never a step number), hide (parts gone this step, same tokens as lit), say (labels shown with new text this step: [\"I=I = 1.5 A\"] = the label's symbol, =, the new text; a number in it is a given, never the answer), node marks \"A:cur B:front\", edge marks \"A-B:tree\", tags \"A:0\", edge labels [\"A-B:new\"], frontier, table rows",
       "layer": "L1",
       "kind": "layout",
@@ -959,6 +972,19 @@
               "maxLength": 40
             },
             "maxItems": 4
+          },
+          "fig": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Graph"
+              },
+              {
+                "$ref": "#/$defs/Geometry"
+              },
+              {
+                "$ref": "#/$defs/Doodle"
+              }
+            ]
           }
         },
         "required": [
