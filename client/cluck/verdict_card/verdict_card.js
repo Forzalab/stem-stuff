@@ -216,7 +216,7 @@ export function mountStream(scroller, opts = {}) {
     slot.className = 'vc-slot';
     slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
     slot.append(createCard(state));
-    if (o.after && o.after.parentNode === container) o.after.after(slot); else container.insertBefore(slot, container.querySelector(':scope > .cl-pin-rs'));
+    if (o.after && o.after.parentNode === container) o.after.after(slot); else if (o.before && o.before.parentNode === container) container.insertBefore(slot, o.before); else container.insertBefore(slot, container.querySelector(':scope > .cl-pin-rs'));
     syncSlots();
     refresh();
     return slot;
@@ -310,8 +310,9 @@ export function initApp() {
      sticky slots / clHist's fold / clReset's clears). */
   const addCard = (st, s, i) => {
     const flow = document.querySelector('#cluck #clTabEP');
-    const first = i === 0 ? flow?.querySelector(':scope > .msg') : null;
-    st.add(s, { zi: ++zi, after: first });
+    const first = i === 0 ? flow?.querySelector(':scope > .msg') : null, th0 = i === 0 ? flow?.querySelector(':scope > .cl-thread') : null, tail = i > 0 ? flow?.querySelector(':scope > .cl-thread[data-tail]') : null;
+    const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
+    st.add(s, { zi: ++zi, ...(moved ? { before: th0 } : first ? { after: first } : {}), ...(tail ? { before: tail } : {}) });
   };
   const ensure = () => {
     if (stream) return stream;
