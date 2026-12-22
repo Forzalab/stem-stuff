@@ -1,9 +1,7 @@
 # Compare the manual box jobs on a disposable hosted VM. Never run on pull_request.
-# Following tests on main is opt-in to avoid duplicating the box's ongoing workload.
+# Runs on workflow_dispatch and after tests runs on main (push-to-main only).
 name: runchk-hosted
 on:
-  push:
-    branches: [runchk/hosted-1216]
   workflow_dispatch:
   workflow_run:
     workflows: [tests]
@@ -25,7 +23,7 @@ jobs:
     permissions: { contents: read, actions: read }   # download-artifact of the tests run's flaky-block-* artifacts
     runs-on: ubuntu-24.04
     timeout-minutes: 35  # 25 sequential browser runs can exceed 20 minutes on hosted VMs
-    if: github.event_name != 'workflow_run' || (vars.RUNCHK_FOLLOW_TESTS == 'true' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     env:
       LANES: 2
     steps:
@@ -101,7 +99,7 @@ jobs:
           retention-days: 7
   quiet-lane:
     needs: flake-hunt
-    if: always() && (github.event_name != 'workflow_run' || (vars.RUNCHK_FOLLOW_TESTS == 'true' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: always() && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
