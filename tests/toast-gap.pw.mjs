@@ -304,6 +304,7 @@ await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does 
   await ctx.close();
 });
 const textOverlap = p => p.evaluate(() => {
+  window.__ov = () => {
   const t = document.querySelector(".stoast.on"); if (!t) return null;
   const a = t.getBoundingClientRect(), roots = document.querySelectorAll("#problem, #q .md, #fb .md, #work, .wtext"), hits = [];
   for (const root of roots) {
@@ -319,7 +320,17 @@ const textOverlap = p => p.evaluate(() => {
     }
   }
   return { side: t.dataset.side, top: +a.top.toFixed(1), bottom: +a.bottom.toFixed(1), hits };
+  };
+  return window.__ov();
 });
+const watchOverlap = (p, ms, show) => p.evaluate(({ ms, show }) => new Promise(res => {
+  const { atSel, ...o } = show; window.stemToast.show({ ...o, at: () => document.querySelector(atSel) });
+  const t0 = performance.now(); let frames = 0, worst = null;
+  const tick = () => { const o = window.__ov(); frames++;
+    if (o && o.hits.length && (!worst || o.hits.length > worst.hits.length)) worst = { ...o, at: Math.round(performance.now() - t0) };
+    if (performance.now() - t0 < ms) requestAnimationFrame(tick); else res({ frames, worst }); };
+  requestAnimationFrame(tick);
+}), { ms, show });
 await step("TQ-CD0206: a desktop stage/answer toast never lies over readable question/hint text; long card yields to no-toast, short card still shows clear", async () => {
   const { ctx, p, errs } = await fresh(1280, true);
   const [, bank, code] = CLEAR.find(c => c[0] === "longest");
@@ -328,9 +339,8 @@ await step("TQ-CD0206: a desktop stage/answer toast never lies over readable que
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
   const showCard = () => p.evaluate(() => window.stemToast.show({ row: true, duck: "start", text: "Ready when you are", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#q"), ms: 60000 }));
-  await showCard(); await p.waitForTimeout(700);
-  const long = await textOverlap(p);
-  assert.ok(!long || long.hits.length === 0, "long desktop card: toast must not cover readable text: " + JSON.stringify(long));
+  await textOverlap(p); const long = await watchOverlap(p, 700, { row: true, duck: "start", text: "Ready when you are", bar: false, clear: "#fb, #q .cc-welcome", atSel: "#q", ms: 60000 });
+  assert.ok(long.frames > 0 && !long.worst, "long desktop card: toast must not cover readable text: " + JSON.stringify(long));
   /* short card: the same toast still shows, clear of body text (the rule must not suppress every desktop toast) */
   await p.goto("about:blank"); await p.goto(`${BASE}/#BANK_TG01`);
   await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || "") && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
@@ -352,10 +362,8 @@ await step("TQ-A8FDD3: a phone float toast never covers Cluck reply text (shared
     h.innerHTML = '<div class="wtext wreply" style="position:fixed;left:12px;right:12px;top:680px;bottom:0;overflow:hidden;font:16px/24px sans-serif;color:#ece6df;background:#17130f;padding:12px;z-index:2">The gas expands and does work while heat flows in over one full cycle the net change in internal energy is zero so the heat added equals the work done by the gas along the path from the first state back to the start where pressure and temperature return to their values before the cycle began.</div>';
     document.body.append(h);
   });
-  await p.evaluate(() => window.stemToast.show({ row: true, duck: "twist", text: "breathe~ read it once more", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#cluck .wtext"), ms: 60000 }));
-  await p.waitForTimeout(900);
-  const ov = await textOverlap(p);
-  assert.ok(!ov || ov.hits.length === 0, "phone float toast must never cover Cluck reply text: " + JSON.stringify(ov));
+  await textOverlap(p); const ov = await watchOverlap(p, 900, { row: true, duck: "twist", text: "breathe~ read it once more", bar: false, clear: "#fb, #q .cc-welcome", atSel: "#cluck .wtext", ms: 60000 });
+  assert.ok(ov.frames > 0 && !ov.worst, "phone float toast must never cover Cluck reply text: " + JSON.stringify(ov));
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });

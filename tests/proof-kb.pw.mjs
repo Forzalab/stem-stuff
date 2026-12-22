@@ -58,13 +58,17 @@ try {
   await settled(p);
   await p.evaluate(() => { window.__kbBlur = []; const a = document.querySelector("#q .ans"), ob = HTMLElement.prototype.blur;
     HTMLElement.prototype.blur = function () { if (this === a) window.__kbBlur.push(performance.now()); return ob.call(this); }; });
-  const exitP = p.evaluate(() => new Promise(res => { const t0 = performance.now(), iv = setInterval(() => { if (!document.documentElement.classList.contains("mt")) { clearInterval(iv); res(Math.round(performance.now() - t0)); } }, 20);
-    setTimeout(() => { clearInterval(iv); res(-1); }, 3000); }));
+  const exitP = p.evaluate(() => new Promise(res => { const a = document.querySelector("#q .ans"), root = document.documentElement; let t0 = 0, early = null;
+    addEventListener("resize", () => { if (!t0) t0 = performance.now(); }, { once: true });
+    const tick = () => { if (!t0) return requestAnimationFrame(tick);
+      const t = performance.now() - t0;
+      if (!early && t >= 200) early = { caret: document.activeElement === a, blurs: (window.__kbBlur || []).length, mt: root.classList.contains("mt"), at: Math.round(t) };
+      if (!root.classList.contains("mt")) return res({ early, exitMs: Math.round(t) });
+      if (t < 3000) requestAnimationFrame(tick); else res({ early, exitMs: -1 }); };
+    requestAnimationFrame(tick); }));
   await p.setViewportSize({ width: 412, height: 860 });   // restored: the test calls no blur; any blur from here is the app's
-  await p.waitForTimeout(200);
-  const early = await p.evaluate(() => { const a = document.querySelector("#q .ans"); return { caret: document.activeElement === a, blurs: (window.__kbBlur || []).length, mt: document.documentElement.classList.contains("mt") }; });
-  const exitMs = await exitP;
-  const ok46 = early.caret && early.blurs === 0 && early.mt && exitMs >= 400 && exitMs < 2500;
+  const { early, exitMs } = await exitP;
+  const ok46 = !!early && early.caret && early.blurs === 0 && early.mt && exitMs >= 400 && exitMs < 2500;
   console.log(`${ok46 ? "ok  " : "FAIL"} E-TEST-46 viewport restored, caret still in proof box, no blur called yet, split exits only after ~500ms ${JSON.stringify({ early, exitMs })}`);
   if (!ok46) fail++;
   await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + "/proof-blur.png" : "/dev/null" }).catch(() => {});
@@ -84,9 +88,15 @@ try {
   /* E-TEST-46 must-not: focus in a field that is not the proof box is left untouched by the same restore (no blur, caret stays) */
   await p.evaluate(() => { window.__kbBlur = []; const a = document.querySelector("#q .ans"), ob = HTMLElement.prototype.blur;
     HTMLElement.prototype.blur = function () { if (this === a) window.__kbBlur.push(performance.now()); return ob.call(this); }; });
+  const watchP = p.evaluate(() => new Promise(res => { const a = document.querySelector("#q .ans"); let t0 = 0, worst = { caret: true, blurs: 0, at: 0 }, frames = 0;
+    addEventListener("resize", () => { if (!t0) t0 = performance.now(); }, { once: true });
+    const tick = () => { if (!t0) return requestAnimationFrame(tick);
+      const t = performance.now() - t0, caret = document.activeElement === a, blurs = (window.__kbBlur || []).length; frames++;
+      if (!caret || blurs > worst.blurs) worst = { caret, blurs, at: Math.round(t) };
+      if (t < 300) requestAnimationFrame(tick); else res({ ...worst, frames }); };
+    requestAnimationFrame(tick); }));
   await p.setViewportSize({ width: 412, height: 860 });
-  await p.waitForTimeout(300);
-  const t2 = await p.evaluate(() => { const a = document.querySelector("#q .ans"); return { caret: document.activeElement === a, blurs: (window.__kbBlur || []).length }; });
+  const t2 = await watchP;
   const ok46b = t2.caret && t2.blurs === 0;
   console.log(`${ok46b ? "ok  " : "FAIL"} E-TEST-46 text field untouched on viewport restore ${JSON.stringify(t2)}`);
   if (!ok46b) fail++;

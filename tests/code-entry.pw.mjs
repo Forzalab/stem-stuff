@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverUp } from "./lib/boot.mjs";
+import { settled, rectStable } from "./lib/wait.mjs";
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
@@ -34,7 +35,9 @@ async function open(w, h, phone) {
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
   await p.goto(BASE + "/#BANK_AS1");
   await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || "") && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await p.waitForTimeout(500);
+  await p.evaluate(() => document.fonts.ready);
+  await settled(p);
+  await rectStable(p, "#problem", { frames: 3 });
   return { ctx, p, errs };
 }
 const rect = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; }, sel);
@@ -46,7 +49,9 @@ try {
     await p.fill("#code", "BANK_ZZZZZZ");
     await p.press("#code", "Enter");
     await p.waitForFunction(() => /code not found/.test(document.querySelector("#entryMsg")?.textContent || ""), null, { timeout: 6000 });
-    await p.waitForTimeout(600);
+    await rectStable(p, "#code", { frames: 3 });
+    await rectStable(p, "#entry", { frames: 3 });
+    await rectStable(p, "#entryMsg", { frames: 3 });
     const m = await p.evaluate(() => {
       const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };
       return { vw: innerWidth, vh: innerHeight, code: r("#code"), entry: r("#entry"), msg: r("#entryMsg"), msgText: document.querySelector("#entryMsg")?.textContent, html: document.documentElement.className };
