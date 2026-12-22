@@ -389,6 +389,8 @@ try {
     { id: "ww", name: "wrong > chat > wrong", chat: true, ans: "2.22", want: ["reply:secondWrong", "card:wrong", "chatQ:before", "chatA:before", "card:last"] },
     { id: "wr", name: "wrong > chat > right with Compare", chat: true, ans: "3.33", right: true, want: ["reply:first", "card:wrong", "chatQ:before", "chatA:before", "reply:secondRight", "card:right"] },
     { id: "ww0", name: "wrong > wrong", ans: "2.22", want: ["reply:secondWrong", "card:wrong", "card:last"] },
+    { id: "wwc", name: "wrong > wrong > chat", late: true, ans: "2.22", want: ["reply:secondWrong", "card:wrong", "card:last", "chatQ:before", "chatA:before"] },
+    { id: "wcrw", name: "wrong > chat > reload > wrong", mid: true, chat: true, ans: "2.22", want: ["reply:secondWrong", "card:wrong", "chatQ:before", "chatA:before", "card:last"] },
     { id: "wr0", name: "wrong > right with Compare", ans: "3.33", right: true, want: ["reply:first", "card:wrong", "reply:secondRight", "card:right"] },
     { id: "wrc", name: "wrong > right with Compare > chat after right", ans: "3.33", right: true, chatAfter: true, want: ["reply:first", "card:wrong", "reply:secondRight", "card:right", "chatQ:after", "chatA:after"] },
   ];
@@ -397,8 +399,9 @@ try {
     try {
       await answerSeq(page, "1.11", 1); await cluckOpen(page); await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='wrong']"), null, { timeout: 8000 }); await done("ZEBRA first reply\\. End mark\\.");
       if (fl.chat) await sendChat(page, "Chat before second try", "ZEBRA chat reply one. End mark.");
+      if (fl.mid) { await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_SEQ" && window.__drill?.state?.tries?.length === 1 && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 15000 }); await cluckOpen(page); await waitLayout(page, ["reply:first", "card:wrong", "chatQ:before", "chatA:before"], `${w} ${fl.id} mid reload`); }
       await skipRetryWait(page); await answerSeq(page, fl.ans, 2);
-      if (!fl.right) await done("ZEBRA second wrong reply\\. End mark\\.");
+      if (!fl.right) { await done("ZEBRA second wrong reply\\. End mark\\."); if (fl.late) await sendChat(page, "Chat before second try", "ZEBRA chat reply one. End mark."); }
       else { await page.waitForFunction(() => !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='right']"), null, { timeout: 8000 }); await page.evaluate(() => window.stemCluckAsk.enter()); await done("ZEBRA second right reply\\. End mark\\.", "#cluck .cl-thread .msg.cl-cmp .wtext"); if (fl.chatAfter) await sendChat(page, "Chat after right try", "ZEBRA chat reply two. End mark."); }
       await waitLayout(page, fl.want, `${w} ${fl.id} live`); if (SHOTS && fl.id === "ww") await page.screenshot({ path: join(SHOTS, `923-chat-${w}.png`) });
       await reloadSaved(page, fl.want, `${w} ${fl.id}`); if (SHOTS && fl.id === "ww" && w === 390) await page.screenshot({ path: join(SHOTS, "923-chat-390-reload.png") });

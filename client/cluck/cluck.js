@@ -1662,7 +1662,7 @@ function clLockSync() {
   t.disabled = lk || !wish || !wishTyped(wish); b.disabled = lk || !wish || !wishTyped(wish) || wish.busy;
   window.stemAskGlass.setLocked(f, lk); sendOn(f); clIdleSync();
 }
-addEventListener("drill:answer", () => queueMicrotask(clLockSync));
+addEventListener("drill:answer", () => { clThreadNewCard(); queueMicrotask(clLockSync); });
 addEventListener("drill:problem", () => { if (cl?.open && S?.tries?.length && !(wish && wish.code === S.code && !wish.idle)) { clRestore(); if (wish?.code === S.code) clTab("explain", false); } });
 /* G (Tony, Oct 21): the ask box wraps and grows with its text up to its CSS max-height (min(6 lines, 40vh)), then scrolls inside; no animation */
 function askFit(ta) {
@@ -1729,6 +1729,11 @@ function clThreadTail(force) {                                               // 
   let th = anchor.nextElementSibling; while (th && !th.classList.contains("cl-thread")) th = th.nextElementSibling;
   if (!th) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); anchor.after(th); }
   th.dataset.tail = "1"; return th;
+}
+function clThreadNewCard() {                                              // a new try's card: its chat turns become turns before that card, and the reload count restarts at 0
+  if (wish) { wish.afterRight = 0; clThreadSave(wish); }
+  const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"), tail = ep?.querySelector(":scope > .cl-thread[data-tail]");
+  if (base && tail) { base.append(...tail.children); tail.remove(); }
 }
 function clThreadSave(w) {
   if (!w || !w.code) return;
@@ -1837,7 +1842,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;
   th.append(me, box);
-  const after = S?.tries.at(-1)?.v === "correct";
+  const after = !!S?.tries?.length;
   w.chat.push({ role: "user", content: msg }); if (after) w.afterRight = (w.afterRight || 0) + 1; w.busy = true; if (o.starter) w.free = 1; clAsk();
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
