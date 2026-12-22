@@ -8,7 +8,7 @@
 //   land    that last clone rect == the bubble's rect (+-1px)
 //   rest    after the clone is removed the bubble is visible again and its text has not moved (+-1px)
 // 1280x800, own serve.py + a fixture bank; /explain and /chat are stubbed in the page. The reply types client-side
-// (wishType, 35 cps), so the thread keeps growing under the morph the way it does live.
+// (wishType, WISH_CPS = 120 since #928: a 126-char reply takes ~1 s, still longer than the ~420 ms morph), so the thread keeps growing under the morph the way it does live.
 // The bubble is read from the REAL pane (#clTabEP): the glass bar keeps a cloned copy of the reply (.g-copy), ids stripped.
 //   node tests/send-morph.pw.mjs <port>
 import { launchBrowser } from "./pw-browser.mjs";
