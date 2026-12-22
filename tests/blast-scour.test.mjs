@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, resume, quietMs, toJsonl } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, packUnits, addFillers, sentUnits, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, quietMs } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -114,13 +114,29 @@ test("codemapPages: CODEMAP.md plus only the pages that list a changed file or i
   assert.equal(out.includes("=== CODEMAP.md\nROOT") && out.includes("=== codemap/ci.md") && !out.includes("codemap/ui.md") && !out.includes("glossary"), true);
 });
 
-test("chunking: ~30000 chars, a file stays whole unless it alone exceeds the cap", () => {
-  const f = (n, len) => `diff --git a/${n} b/${n}\n@@ -1 +1 @@\n${"x".repeat(len)}\n`;
-  const diff = f("a", 20000) + f("b", 20000) + f("c", 3000) + f("d", 3000);
-  const ch = chunkDiff(diff, 30000);
-  assert.equal(ch.length, 2);
-  assert.equal(ch.every(c => c.length <= 30000), true);
-  assert.equal(ch[0].includes("diff --git a/a") && !ch[0].includes("diff --git a/b"), true);
+test("units: nothing is dropped, an edit at the top of a new file moves no later unit, packs respect the cap", () => {
+  const file = (n, lines) => `diff --git a/${n} b/${n}\nnew file mode 100644\n--- /dev/null\n+++ b/${n}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => "+" + l + "\n").join("")}`;
+  const L = Array.from({ length: 900 }, (_, i) => `const v${i} = "line number ${i} of a long new file";`), a = unitsOf(file("client/a.js", L), 8000);
+  assert.equal(a.map(u => u.body).join(""), L.map(l => "+" + l + "\n").join(""), "every line of a change over the cap is in a unit");
+  const b = unitsOf(file("client/a.js", ["// new top line", ...L]), 8000), old = new Set(a.map(u => u.body));
+  assert.ok(a.length > 5 && b.filter(u => !old.has(u.body)).length === 1, "only the first unit is new");
+  const long = unitsOf(file("client/b.js", ["x".repeat(20000)]), 8000);
+  assert.ok(long.every(u => u.body.length <= 8001) && long.map(u => u.body.replace(/^\+/, "")).join("").trim().length === 20000, "one giant line is split, not cut");
+  const packs = packUnits([...a, ...unitsOf(file("client/c.js", ["1"]), 8000)], 8000);
+  assert.ok(packs.every(p => packText(p).length <= 8200), String(packs.map(p => packText(p).length)));
+  assert.equal(packs.flat().length, a.length + 1, "every unit is in a pack");
+  const sent = sentUnits(a, 8000);
+  assert.ok(sent.length < a.length && sent.map(u => u.body).join("").length >= 8000, "a new file is sent up to the cap");
+  assert.equal(sentUnits(unitsOf(file("client/a.js", L).replace("new file mode 100644\n", ""), 8000), 8000).length, a.length, "an edited file is sent whole");
+  const u1 = { file: "a", head: "", at: "", body: "x".repeat(50) }, md = { file: "n.md", head: "", at: "", body: "y".repeat(40) };
+  assert.deepEqual(addFillers([[u1]], [md, md], 100).map(p => p.length), [2], "docs fill the room left, never a call of their own");
+  assert.equal(packUnits([{ file: "a", head: "", at: "", body: "1" }, { file: "b", head: "", at: "", body: "2", fails: 1 }, { file: "c", head: "", at: "", body: "3" }], 99).length, 3, "a unit that failed goes alone");
+});
+
+test("goneWords: names, sizes and file names a diff takes away, not what the file still has", () => {
+  const u = { file: "client/a.css", head: "diff --git a/client/a.css b/client/a.css\n", body: "-.old-card{width:16px;color:red}\n+.new-card{width:20px;color:red}\n" };
+  assert.deepEqual(goneWords(u, ".new-card{width:20px;color:red}"), ["old-card", "16px"]);
+  assert.deepEqual(goneWords({ file: "client/old.js", head: "deleted file mode 100644\n", body: "" }, ""), ["old.js"]);
 });
 
 test("bank summary: codes added / removed / changed + field names, no raw text", () => {
@@ -236,7 +252,7 @@ test("parseAnswer: missing items with empty need_files, or non-array items, stil
 
 test("scour unavailable: the error names the box-seat DeepSeek fallback and scour-ok-tony", async () => {
   assert.match(UNAVAILABLE, /manual box-seat r1\/r2\/r3 DeepSeek scour, then Tony's scour-ok-tony tag/);
-  const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b", now: Date.now(), model: "m", existingText: "", blastJson: null, deltaFiles: null, diff: "diff --git a/client/a.js b/client/a.js\n+x\n", fileList: [], readFile: () => "", labels: [], sameCode: () => false, api: null });
+  const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b", now: Date.now(), model: "m", existingText: "", blastJson: null, diff: "diff --git a/client/a.js b/client/a.js\n+x\n", fileList: [], readFile: () => "", labels: [], sameCode: () => false, api: null });
   assert.equal(r.ok, false);
   assert.equal(r.unavailable.startsWith(UNAVAILABLE), true);
 });
@@ -323,44 +339,54 @@ test("full findings log: --check prints a long finding in full between BEGIN/END
   }
 });
 
-test("chunk cache: same sha+prompt replays verified chunks without calling api; model/prompt change misses", async () => {
-  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-cache-"));
-  const blocker = path.join(os.tmpdir(), `blast-scour-block-${process.pid}-${Date.now()}`);
+test("unit store: a read unit is replayed without a call; another model, or an unreadable store, reads again", async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-cache-")), blocker = path.join(cacheDir, "a-file");
   try {
-    const HEAD = "a".repeat(40);
-    const diff = "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n";
     const files = { "client/x.js": "// head\nconst inner = r - 4;\n" };
     const item = { file: "client/x.js", anchor: "inner", kind: "layout-math", cause: "--r 16->20", cause_file: "client/a.css", hits: [{ line: 2, snippet: "const inner = r - 4;", why: "assumes old radius" }] };
-    const base = { pr: "5", headSha: HEAD, baseSha: "b".repeat(40), now: Date.parse("2026-12-21T00:00:00Z"), model: "m1", existingText: "", blastJson: null, deltaFiles: null, diff, fileList: ["client/x.js"], readFile: (p) => files[p] || "", labels: [], sameCode: () => false, cacheDir, sleep: async () => {} };
-    let calls = 0;
-    const logs = [];
-    const api = async () => { calls++; return { text: JSON.stringify({ need_files: [], items: calls === 1 ? [item] : [] }), rung: "opencode-dsf", secs: 0.1 }; };
-    const counts = [];
-    for (let i = 0; i < 3; i++) { const r = await scour({ ...base, api, log: (s) => logs.push(s) }); counts.push(r.items.filter(x => x.source === "llm").length); }
-    assert.deepEqual(counts, [1, 1, 1], "all 3 runs replay the cached chunk item");
-    assert.equal(calls, 1, "api called once for 3 runs on the same sha/prompt");
-    assert.equal(fs.readdirSync(cacheDir).filter(f => f.endsWith(".json")).length, 1, "one deterministic chunk cache file");
-    assert.ok(logs.filter(l => /chunk cache hit/.test(l)).length >= 2, "cache hit logged");
-    const rModel = await scour({ ...base, model: "m2", api, log: (s) => logs.push(s) });
-    assert.equal(calls, 2, "model change misses the cache");
-    assert.equal(rModel.items.filter(x => x.source === "llm").length, 0);
-    const rPrompt = await scour({ ...base, model: "m2", fileList: ["client/x.js", "client/y.js"], api, log: (s) => logs.push(s) });
-    assert.equal(calls, 3, "prompt change misses the cache");
-    assert.equal(rPrompt.items.filter(x => x.source === "llm").length, 0);
-    for (const f of fs.readdirSync(cacheDir)) if (f.endsWith(".json")) fs.writeFileSync(path.join(cacheDir, f), "not json");
-    const rCorrupt = await scour({ ...base, api, log: (s) => logs.push(s) });
-    assert.equal(calls, 4, "unreadable cache falls back to the API");
-    assert.equal(rCorrupt.ok, true);
-    fs.writeFileSync(blocker, "x");
-    let wcalls = 0; const wlogs = [];
-    const rWrite = await scour({ ...base, cacheDir: blocker, api: async () => { wcalls++; return { text: ANSWER, rung: "opencode-dsf", secs: 0.1 }; }, log: (s) => wlogs.push(s) });
-    assert.equal(rWrite.ok, true, "cache write failure never fails the run");
-    assert.equal(wcalls, 1);
-    assert.ok(wlogs.some(l => /chunk cache write failed/.test(l)), wlogs.join("\n"));
-  } finally {
-    fs.rmSync(cacheDir, { recursive: true, force: true });
-    fs.rmSync(blocker, { force: true });
-  }
+    let calls = 0; const logs = [], n = (r) => r.items.filter(x => x.source === "llm").length;
+    const base = { pr: "5", headSha: "a".repeat(40), baseSha: "b".repeat(40), now: 0, model: "m1", existingText: "", blastJson: null, diff: "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n", fileList: ["client/x.js"], readFile: (p) => files[p] || "", cacheDir, sleep: async () => {}, log: (s) => logs.push(s),
+      api: async () => { calls++; return { text: JSON.stringify({ need_files: [], items: [item] }), rung: "opencode-dsf", secs: 0.1 }; } };
+    assert.deepEqual([n(await scour(base)), n(await scour(base)), n(await scour({ ...base, headSha: "c".repeat(40), fileList: ["client/x.js", "client/y.js"] })), calls], [1, 1, 1, 1], "another head or file list pays nothing");
+    files["client/x.js"] = "// head\n"; assert.equal(n(await scour(base)), 0, "a replayed finding whose line is gone is dropped"); files["client/x.js"] = "// head\nconst inner = r - 4;\n";
+    await scour({ ...base, model: "m2" }); assert.equal(calls, 2, "another model reads again");
+    for (const f of fs.readdirSync(cacheDir)) fs.writeFileSync(path.join(cacheDir, f), "not json");
+    assert.equal((await scour(base)).ok, true); assert.equal(calls, 3, "an unreadable store reads again");
+    fs.writeFileSync(blocker, "x"); assert.equal((await scour({ ...base, cacheDir: blocker })).ok, true, "a store that cannot be written never fails the run");
+    assert.ok(logs.some(l => /unit store write failed/.test(l)));
+  } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+});
+
+test("a mark reopens when the diff of its cause file changed, not on a new head; an open finding survives without a commit", async () => {
+  const d = (n) => `diff --git a/client/a.css b/client/a.css\n@@ -${n} +${n} @@\n-a\n+b${n === 9 ? "9" : ""}\n`;
+  const item = { file: "client/x.js", anchor: "inner", kind: "assert", cause: "c", cause_file: "client/a.css", hits: [{ line: 1, snippet: "use(a)", why: "w" }] };
+  let items = [item];
+  const go = (diff, existingText, openText = "") => scour({ pr: "5", headSha: "a", baseSha: "b", now: 0, model: "m", existingText, openText, blastJson: null, diff, fileList: ["client/x.js"], readFile: () => "use(a)\n", sleep: async () => {}, api: async () => JSON.stringify({ need_files: [], items }) });
+  const first = await go(d(1), ""), marked = first.text.replace('"status":"open","reason":""', '"status":"false-positive","reason":"ok"');
+  items = [];
+  assert.equal((await go(d(1), "", first.text)).items[0].status, "open", "not committed, not found again: still open");
+  assert.equal((await go(d(5), marked, first.text)).items[0].status, "false-positive", "same change at another line: the mark holds");
+  assert.equal((await go(d(9), marked, first.text)).items[0].status, "open", "the cause changed: open again");
+});
+
+test("budget: spend is read from the saved entry names; every cap stops, an unreadable counter is no zero", () => {
+  const now = Date.parse("2026-12-22T12:00:00Z"), e = (key, h) => ({ key, created_at: new Date(now - h * 36e5).toISOString() });
+  const json = JSON.stringify({ actions_caches: [e("blast-scour-v2-7-11-1-c30", 1), e("blast-scour-v2-7-12-1-c45", 23), e("blast-scour-v2-7-9-1-c900", 25), e("blast-scour-v2-77-13-1-c100", 2), e("npm-x-c999", 1)] });
+  const s = spentToday({ json, pr: 7, now });
+  assert.deepEqual([s.pr.toFixed(2), s.repo.toFixed(2)], ["0.75", "1.75"]);
+  assert.deepEqual([spentToday({ json: "unreadable", pr: 7, now }), spentToday({ json: "{}", pr: 7, now })], [null, null]);
+  assert.equal(fuse({ spent: s, run: 0 }), "");
+  assert.match(fuse({ spent: s, run: CAP_PR - 0.75 }), /^this PR spent \$1\.00 in 24 h/);
+  assert.match(fuse({ spent: { pr: 0, repo: CAP_REPO }, run: 0 }), /^all PRs spent/);
+  assert.match(fuse({ spent: s, run: 0, weekPct: 90 }), /week is 90% used/);
+  assert.match(fuse({ spent: null, run: 0 }), /neither/);
+  assert.equal(fuse({ spent: null, run: 0, weekPct: 10 }), "");
+  assert.match(fuse({ spent: null, run: CAP_PR, weekPct: 10 }), /this run spent/);
+  const page = (w) => weekPctOf({ usage: { weekly: w } });
+  assert.deepEqual([page({ status: "ok", percent: 12 }), page({ status: "limited", percent: 12 }), page({ status: "ok" }), weekPctOf({}), weekPctOf(null)], [12, null, null, null, null], "anything unknown is no zero");
+  const usage = { prompt_tokens: 1e6, prompt_cache_hit_tokens: 5e5, completion_tokens: 1e6 };
+  assert.equal(callCost({ usage, at: now }).toFixed(4), "0.6765"); assert.equal(callCost({ usage, at: Date.parse("2026-12-22T07:00:00Z") }).toFixed(3), "1.353", "peak hours count double");
+  assert.ok(callCost({ secs: 600, at: now }) > 0.04, "a call that timed out is counted");
 });
 
 test("CI gate step: takes the scripts from the base branch tip, not the PR's old base sha, so a PR opened before a gate change gets the chunk cache too (#925)", () => {
@@ -390,7 +416,7 @@ test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/o
   const diff = "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n" + "diff --git a/client/b.css b/client/b.css\n@@ -1 +1 @@\n-c\n+d\n";
   const files = { "client/x.js": "// head\nconst inner = r - 4;\n" };
   const item = { file: "client/x.js", anchor: "inner", kind: "layout-math", cause: "--r 16->20", cause_file: "client/a.css", hits: [{ line: 2, snippet: "const inner = r - 4;", why: "assumes old radius" }] };
-  const base = { pr: "6", headSha: HEAD, baseSha: "c".repeat(40), now: Date.parse("2026-12-21T00:00:00Z"), model: "m", existingText: "", blastJson: null, deltaFiles: null, diff, fileList: ["client/x.js"], readFile: (p) => files[p] || "", labels: [], sameCode: () => false, chunkChars: 80, sleep: async () => {} };
+  const base = { pr: "6", headSha: HEAD, baseSha: "c".repeat(40), now: Date.parse("2026-12-21T00:00:00Z"), model: "m", existingText: "", blastJson: null, diff, fileList: ["client/x.js"], readFile: (p) => files[p] || "", labels: [], sameCode: () => false, chunkChars: 80, sleep: async () => {} };
   const chunkOf = (m) => (/diff --git a\/(\S+)/.exec(m[1].content) || [])[1];
   let calls = [];
   const apiFail = async (m) => { calls.push(chunkOf(m)); if (calls.length === 1) return { text: JSON.stringify({ need_files: [], items: [item] }), rung: "opencode-dsf", secs: 0.1 }; throw new Error("HTTP 503"); };
@@ -434,65 +460,82 @@ test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/o
   } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
 });
 
-test("resume: the last complete scour counts without a commit; marks in the branch win unless the item reopened later", () => {
-  const anc = (a, b) => a < b;   // shas are letters in history order
-  const J = (sha, items, pr = "7") => toJsonl({ meta: { meta: "blast-scour", scoured_sha: sha, pr }, items });
-  const it = (id, status, x = {}) => ({ id, file: id, anchor: "a", kind: "assert", status, reason: status === "open" ? "" : "r", ...x });
-  const run = (committed, state, head = "m") => { const r = resume({ committed, state, pr: "7", head, isAncestor: anc }); return [r.from, Object.fromEntries(parseJsonl(r.text).items.map(i => [i.id, i.status]))]; };
-  assert.deepEqual(run("", ""), ["", {}], "nothing known: full read");
-  assert.deepEqual(run("", J("c", [it("x", "open")])), ["c", { x: "open" }], "an uncommitted open item is not lost when the delta gets smaller");
-  assert.deepEqual(run("", J("m", [])), ["m", {}], "same head again: nothing left to read");
-  assert.deepEqual(run(J("c", [it("x", "remedied")]), J("c", [it("x", "open")])), ["c", { x: "remedied" }], "the mark wins");
-  assert.deepEqual(run(J("b", [it("x", "remedied")]), J("c", [it("x", "open", { reopened_sha: "c" })])), ["c", { x: "open" }], "an old mark does not close a reopened item");
-  assert.deepEqual(run(J("c", [it("x", "remedied", { reopened_sha: "c" })]), J("c", [it("x", "open", { reopened_sha: "c" })])), ["c", { x: "remedied" }], "a mark made after the reopen does");
-  assert.deepEqual(run(J("d", [it("x", "remedied")]), J("c", [it("x", "open"), it("y", "open")])), ["d", { x: "remedied" }], "a newer committed scour wins whole");
-  assert.deepEqual(run(J("c", [it("x", "open")]), J("z", [it("y", "open")])), ["c", { x: "open" }], "state not in this history (rebase): ignored");
-  assert.deepEqual(run("", J("c", [], "8")), ["", {}], "another PR's state: ignored");
-  assert.deepEqual(run("", J("c", []) + "{cut"), ["", {}], "unreadable state: ignored");
-});
-
 test("quietMs: counts from the push, never longer than the quiet time", () => {
   const now = Date.parse("2026-12-22T10:20:00Z"), q = (pushedAt, quietMin = "15") => quietMs({ pushedAt, quietMin, now }) / 6e4;
   assert.deepEqual([q("2026-12-22T10:10:00Z"), q("2026-12-22T10:00:00Z"), q(""), q("2027-01-01T00:00:00Z"), q("", undefined)], [5, 0, 15, 15, 15]);
   assert.equal(quietMs({ pushedAt: "", quietMin: "", now }), 0, "off by default (a hand run)");
 });
 
-test("a PR's life, whole script against a fake API: each piece of code is paid for once, and no unread code is skipped", async () => {
+test("a PR's life, whole script against a fake API: each piece of content is paid for once, and no unread code is skipped", async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-life-")), repo = path.join(d, "repo"), seen = []; fs.mkdirSync(repo);
-  let down = false;
+  let bad = "";   // the file whose call times out
   const server = createServer((q, s) => { let b = ""; q.on("data", c => (b += c)); q.on("end", () => {
-    if (down) { s.statusCode = 400; s.end("no"); return; }
-    seen.push(JSON.parse(b).messages[1].content); s.end(JSON.stringify({ choices: [{ message: { content: ANSWER }, finish_reason: "stop" }] }));
+    if (q.method === "GET") { s.statusCode = 404; s.end(); return; }   // the usage page: unreadable
+    const t = JSON.parse(b).messages[1].content; seen.push(t);
+    if (bad && t.includes(`diff --git a/${bad} `)) { s.statusCode = 504; s.end("timeout"); return; }
+    const items = t.includes("diff --git a/client/f1.js ") ? [{ file: "tests/use.js", anchor: "use", kind: "assert", cause: "x", cause_file: "client/f1.js", hits: [{ line: 1, snippet: "assert(f1)", why: "w" }] }] : [];
+    s.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ need_files: [], items }) }, finish_reason: "stop" }] }));
   }); });
   await new Promise(ok => server.listen(0, "127.0.0.1", ok));
   const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const commit = (files) => { for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); } git("add", "-A"); git("commit", "-qm", "c"); };
-  const read = async () => {   // -> [exit code, the files whose diff was sent]
-    seen.length = 0; const env = { ...process.env, OPENCODE_API_KEY: "k", SCOUR_BASE_URL: `http://127.0.0.1:${server.address().port}`, SCOUR_CACHE_DIR: path.join(d, "cache"), SCOUR_HEAVY: "off" };
-    for (const k of ["SCOUR_QUIET_MIN", "HEAD_SHA", "LABELS", "GITHUB_OUTPUT"]) delete env[k];
-    const code = await new Promise(ok => spawn(process.execPath, [path.join(HERE, "../tools/operations/blast-scour.mjs"), "--repo", repo, "--pr", "7", "--base", "main"], { env, stdio: "ignore" }).on("close", ok));
-    return [code, seen.flatMap(t => [...t.matchAll(/^diff --git a\/(\S+) /gm)].map(m => m[1])).sort()];
+  const onMain = (files) => { git("checkout", "-q", "main"); commit(files); git("checkout", "-q", "pr"); git("rebase", "-q", "main"); };
+  const J = path.join(repo, ".blast/pr-7.jsonl"); let jsonl = "";
+  const read = async (extra = {}) => {   // -> [exit code, the files of each paid call]
+    seen.length = 0; const env = { ...process.env, OPENCODE_API_KEY: "k", SCOUR_BASE_URL: `http://127.0.0.1:${server.address().port}`, SCOUR_CACHE_DIR: path.join(d, "cache"), SCOUR_HEAVY: "off", SCOUR_CHUNK_CHARS: "8000" };
+    for (const k of ["SCOUR_QUIET_MIN", "SCOUR_CACHES_JSON", "HEAD_SHA", "LABELS", "GITHUB_OUTPUT"]) delete env[k];
+    const code = await new Promise(ok => spawn(process.execPath, [path.join(HERE, "../tools/operations/blast-scour.mjs"), "--repo", repo, "--pr", "7", "--base", "main"], { env: { ...env, ...extra }, stdio: "ignore" }).on("close", ok));
+    if (fs.existsSync(J)) jsonl = fs.readFileSync(J, "utf8"); git("checkout", "-q", "."); git("clean", "-fdq");
+    return [code, seen.map(t => [...t.matchAll(/^diff --git a\/(\S+) /gm)].map(m => m[1]).join("+"))];
   };
+  const big = (n, top = "") => top + Array.from({ length: 120 }, (_, i) => `export const v${n}_${i} = "some text to fill the line ${i}";`).join("\n") + "\n";
+  const mark = () => commit({ ".blast/pr-7.jsonl": jsonl.replaceAll('"status":"open","reason":""', '"status":"false-positive","reason":"ok"') });
   try {
-    git("init", "-q", "-b", "main"); commit({ "client/base.js": "0\n", "client/old.js": "1\n2\n3\n4\n" }); git("checkout", "-q", "-b", "pr");
-    commit({ "client/a.js": "1\n" }); assert.deepEqual(await read(), [0, ["client/a.js"]], "first read: the whole PR");
-    assert.deepEqual(await read(), [0, []], "same head again (a label event): free");
-    commit({ "client/b.js": "1\n" }); assert.deepEqual(await read(), [0, ["client/b.js"]], "a new commit: only the new diff, with nothing committed under .blast/");
-    commit({ "client/c.js": "1\n" }); down = true; assert.equal((await read())[0], 1, "API down = red"); down = false;
-    commit({ "client/d.js": "1\n" }); assert.deepEqual(await read(), [0, ["client/c.js", "client/d.js"]], "a failed read does not count as read");
-    git("checkout", "-q", "main"); commit({ "client/base.js": "9\n" }); git("checkout", "-q", "pr"); git("merge", "-q", "--no-edit", "main");
-    assert.deepEqual(await read(), [0, []], "merging main in: main's own files are not read again");
-    git("mv", "client/old.js", "client/new.js"); git("commit", "-qm", "mv"); assert.deepEqual(await read(), [0, ["client/old.js"]], "a rename: the old path is in the diff");
-    assert.match(seen[0], /rename from client\/old\.js/);
-    git("commit", "-q", "--amend", "-m", "x"); assert.deepEqual(await read(), [0, ["client/a.js", "client/b.js", "client/c.js", "client/d.js", "client/old.js"]], "a force push drops the read sha: the whole PR again");
+    git("init", "-q", "-b", "main"); commit({ "tests/use.js": "assert(f1)\n", "client/z.js": "0\n", "client/a.css": ".old-card{}\n" }); git("checkout", "-q", "-b", "pr");
+    commit(Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [`client/f${i}.js`, big(i)])));
+    const all = [1, 2, 3, 4, 5, 6].map(i => `client/f${i}.js`);
+    bad = "client/f6.js"; assert.deepEqual(await read(), [1, all], "A1 six pieces, the last one times out: red");
+    assert.deepEqual(await read(), [1, ["client/f6.js"]], "A2 same head: only the unread piece");
+    mark(); assert.deepEqual(await read(), [1, ["client/f6.js"]], "A3 the marks are committed");
+    commit({ "docs/n.md": "hi\n" }); assert.equal((await read())[1].length, 1, "A4 a docs commit");
+    bad = ""; assert.deepEqual((await read()).map(x => (Array.isArray(x) ? x.length : x)), [0, 1], "A5 the timeout is gone");
+    commit({ "docs/n.md": "hi again\n" }); assert.deepEqual(await read(), [0, []], "a docs commit alone is free");
+    onMain({ "client/z.js": "1\n" }); assert.deepEqual(await read(), [0, []], "B a clean rebase is free"); assert.match(jsonl, /"status":"false-positive"/, "and the mark holds");
+    onMain({ "client/new.js": "1\n" }); assert.deepEqual(await read(), [0, []], "B2 main adds a file elsewhere: free");
+    commit({ "client/f1.js": big(1, "// one line\n") }); assert.deepEqual(await read(), [0, ["client/f1.js+docs/n.md"]], "C one new line: one call (the docs edit rides along)"); assert.match(jsonl, /"status":"open"/, "and the marked finding of that file is open again");
+    mark(); commit({ "client/a.css": ".new-card{}\n" }); assert.deepEqual(await read(), [0, ["client/a.css"]], "a rename");
+    commit({ "tests/late.js": 'click(".old-card")\n' }); assert.deepEqual(await read(), [0, ["client/a.css+tests/late.js"]], "D1 a later commit uses the old name: the rename is read again");
+    assert.match(seen[0], /still name something this diff removed[^]*tests\/late\.js: click\("\.old-card"\)/);
+    onMain({ "tests/main.js": 'see(".old-card")\n' }); assert.deepEqual(await read(), [0, ["client/a.css"]], "D2 main gains a user of the old name: read again");
+    assert.match(seen[0], /tests\/main\.js: see\("\.old-card"\)/);
+    commit({ "client/z.js": "2\n" }); assert.deepEqual(await read(), [0, ["client/z.js"]], "F a late edit to one old line pays for that piece only");
+    commit({ "client/g.js": "1\n" });
+    const caches = (c) => JSON.stringify({ actions_caches: [{ key: `blast-scour-v2-7-1-1-c${c}`, created_at: new Date().toISOString() }] });
+    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100) }), [1, []], "E over the cap: red, nothing paid");
+    assert.deepEqual(await read({ SCOUR_CACHES_JSON: "unreadable" }), [1, []], "E no counter at all: red, nothing paid");
   } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("a piece that failed two paid calls is not sent again until it changes", async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-dead-")); let calls = 0, clock = 0;
+  const go = (t, ms) => scour({ pr: "5", headSha: "a", baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null, diff: `diff --git a/client/a.js b/client/a.js\n@@ -1 +1 @@\n-a\n+${t}\n`, fileList: [], readFile: () => "", sleep: async () => {}, cacheDir, clock: () => clock,
+    api: async () => { calls++; clock += ms; throw Object.assign(new Error("HTTP 504"), { allFailed: true }); } });
+  try {
+    for (let i = 0; i < 4; i++) await go("b", 100);
+    assert.equal(calls, 4, "a refused call is free, so it never counts");
+    for (let i = 0; i < 5; i++) assert.equal((await go("b", 600000)).ok, false);
+    assert.equal(calls, 6, "two paid timeouts, then silence (still red)");
+    await go("c", 600000); assert.equal(calls, 7, "new content is sent");
+  } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
 });
 
 test("CI wiring: the paid read waits for every other job, and a label re-run can save its result", () => {
   const yml = fs.readFileSync(path.join(HERE, "..", ".github/workflows/tests.yml"), "utf8"), job = yml.slice(yml.indexOf("\n  blast-scour:"), yml.indexOf("\n  figure-relative:"));
   const list = (t) => /^    needs: \[(.*)\]/m.exec(t)[1].split(", ").sort();
   assert.deepEqual(list(job), list(yml.slice(yml.indexOf("\n  all:"))).filter(n => n !== "blast-scour" && n !== "live-ok"), "every gating job except the hand-set label");
-  assert.equal(job.match(/^ +key: .*github\.run_id/gm).length, 2, "restore and save key are unique per run");
+  assert.match(job, /key: blast-scour-v2-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-c\$\{\{ steps\.spent\.outputs\.cents \}\}/, "the saved name is the spend counter spentToday reads");
+  const jq = /STATE="\$\(jq -r '([^]*?)' <<</.exec(job)[1], state = (status, conclusion) => spawnSync("jq", ["-r", jq], { input: JSON.stringify({ workflow_runs: [{ id: 1, name: "secret-scan", status, conclusion }, { id: 2, name: "tests", status: "in_progress", conclusion: null }] }), encoding: "utf8" }).stdout.trim();
+  assert.deepEqual([state("completed", "success"), state("completed", "cancelled"), state("completed", "timed_out"), state("completed", "failure"), state("in_progress", null)], ["green", "red", "red", "red", "wait"]);
 });
 
 test("the script's own --self-test still passes", () => {

@@ -108,12 +108,13 @@ const FOUND = { name: "blast-scour", log: `${T}blast-scour: BLOCKED, 6 problem(s
 const LABEL = { name: "live-ok", log: `${T}##[error]live-ok: PR is labelled visual and has no live-ok-tony label.\n` };
 const MAP = { name: "blast-scour", log: `${T}codemap-gate: RED: 4 code file(s)\n` };
 const ALL = { name: "all", log: `${T}blast-scour=failure\n` };
+const STOP = { name: "blast-scour", log: `${T}##[error]blast-scour STOPPED (see the scour step). A rerun spends the same plan\n` };
 const DOWN = { name: "blast-scour", log: `${FOUND.log}${T}##[error]scour unavailable (see the scour step)\n` };
 const DIED = { name: "webkit", log: `${T}npm ERR! network\n` };
 const again = (...jobs) => shouldRetry(RED, jobs.map(j => j.log).join("\n"), machineFailures(jobs).length);
 
 test("retry: review findings, a codemap red and a missing label are verdicts: no rerun", () => {
-  for (const jobs of [[FOUND, ALL], [LABEL, ALL], [MAP, ALL], [FOUND, LABEL, ALL]]) assert.equal(again(...jobs), false, jobs.map(j => j.name).join("+"));
+  for (const jobs of [[FOUND, ALL], [STOP, ALL], [LABEL, ALL], [MAP, ALL], [FOUND, LABEL, ALL]]) assert.equal(again(...jobs), false, jobs.map(j => j.name).join("+"));
 });
 test("retry: a machine failure still reruns, also next to a verdict", () => {
   for (const jobs of [[DOWN, ALL], [DIED, ALL], [FOUND, DIED, ALL], [ALL], [{ name: "blast-scour", log: "" }, ALL]]) assert.equal(again(...jobs), true, jobs.map(j => j.name).join("+"));

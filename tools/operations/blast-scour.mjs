@@ -7,7 +7,7 @@
    commits it.
 
    usage: node tools/operations/blast-scour.mjs [--pr <N>] [--repo <dir>] [--base <ref>] [--head <ref>] [--dry]
-          (no flag)     scour: seed + LLM over the PR's own files that changed since the last scoured sha, merge into .blast/pr-<N>.jsonl, write it,
+          (no flag)     scour: seed + LLM over every piece of the PR's diff not read yet, merge into .blast/pr-<N>.jsonl, write it,
                         print the table. Exit 1 when the API is down ("scour unavailable: fallback = manual box-seat r1/r2/r3
                         DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing (no chunk cache either).
           --check       read .blast/pr-<N>.jsonl, print the table, exit 1 on any open / ask-user item or a remedied /
@@ -22,17 +22,17 @@
           First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
    env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_MAX_TOKENS (OpenCode output budget, default MAX_TOKENS below; a 4xx that names a lower max_tokens cap is retried once at that cap), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
           SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
-          SCOUR_CACHE_DIR (chunk cache dir; default <os.tmpdir()>/blast-scour-cache; verified chunks replay on the same prompt/model/effort/chunk/head;
-          it also holds state-pr-<N>.jsonl = the result of the last COMPLETE scour, so the next one reads only newer code, committed JSONL or not),
-          SCOUR_PUSHED_AT (when this head was pushed) + SCOUR_QUIET_MIN (default 0): the first paid call waits until that many minutes after the push,
+          SCOUR_CACHE_DIR (default <os.tmpdir()>/blast-scour-cache): what was read (one file per unit, by content), items-pr-<N>.jsonl = the last
+          run's items, spent = cents of this run. SCOUR_PUSHED_AT + SCOUR_QUIET_MIN (default 0): wait before a later review of the same PR.
+          SCOUR_CACHES_JSON (CI only): the Actions caches list, for the 24 h spend; the caps are CAP_* below.
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
    Item (one JSONL line): { id: sha1(file|anchor|kind), file, anchor, kind: token|literal|js-read|layout-math|assert, cause,
    source: script|llm, cause_files, cause_hash, scoured_sha, status: open|remedied|false-positive|ask-user, reason, by, ts,
    hits: [{ line, snippet, why }] }.  Other line kinds: the meta line { meta: "blast-scour", scoured_sha, base_sha, ts, model, pr }
    and the override line { override: "scour-unavailable", head_sha, ts, by }.
-   REOPEN rule ("anchor's code changed"): an item whose CAUSE changed reopens: a script item when its token's old -> new values
-   differ (cause_hash), any item when the delta since the last scour touches one of its cause_files. Editing the affected test to
+   REOPEN rule ("anchor's code changed"): an item whose CAUSE changed reopens (cause_hash): a script item when its token's old -> new values
+   differ, an LLM item when the PR's diff of its cause file is another one than when it was marked. Editing the affected test to
    fix the item does NOT reopen it (that would loop). Script items the token scan no longer finds are dropped; LLM items carry.
    OVERRIDE (option A, Tony Nov 28): no TOTP in CI. Tony types his OTP in chat, a brain hook verifies it, the orc adds the label
    `scour-ok-tony`. The scour-unavailable path passes only if that label is present AND the override line's head_sha is this PR's
@@ -148,51 +148,71 @@ export function seedItems(j, sha = "") {
 
 /* == §merge == carry statuses, reopen on a changed cause (pure) == */
 
-// existing: items from the committed JSONL; seeds: fresh script items (full recompute); llm: fresh LLM items (delta);
-// deltaFiles: files changed since the last scoured sha (null = unknown / full scour). Returns { items, notes }.
-export function mergeItems({ existing, seeds, llm, deltaFiles, sha }) {
+// existing: items on file; seeds: fresh script items (full recompute); llm: the items of every piece read so far.
+// causeHash(file): fingerprint of that file's diff in this PR ("" = not in the PR). A marked LLM item remembers the fingerprint it was marked
+// under and reopens when it is another one now, so no sha is needed: a rebase, a marks commit or a lost cache changes nothing. Returns { items, notes }.
+export function mergeItems({ existing, seeds, llm, causeHash = () => "", sha }) {
   const notes = [], prev = new Map(existing.map(i => [i.id, i])), out = new Map();
-  const touched = (it) => !!deltaFiles && (it.cause_files || []).some(f => deltaFiles.includes(f));
-  const reopen = (it, why) => { notes.push(`reopened ${it.file} ${it.anchor}: ${why}`); return { ...it, status: "open", prev_status: it.status, prev_reason: it.reason || "", reopened_sha: sha, reason: "", by: "", ts: "" }; };
+  const hashOf = (it) => (it.source === "script" ? it.cause_hash : (it.cause_files || []).map(causeHash).filter(Boolean).join("+"));
+  const reopen = (it, why) => { notes.push(`reopened ${it.file} ${it.anchor}: ${why}`); return { ...it, status: "open", prev_status: it.status, prev_reason: it.reason || "", reason: "", by: "", ts: "" }; };
   const carry = (fresh, old) => {   // fresh = new data, old = stored status
-    let it = { ...fresh, scoured_sha: old.scoured_sha || fresh.scoured_sha, status: old.status, reason: old.reason || "", by: old.by || "", ts: old.ts || "" };
-    if (old.status !== "open" && old.cause_hash && fresh.cause_hash && old.cause_hash !== fresh.cause_hash) it = reopen(it, "its cause changed");
-    else if (old.status !== "open" && touched(old)) it = reopen(it, "the delta touches its cause file");
-    return it;
+    const now = hashOf(fresh), it = { ...fresh, scoured_sha: old.scoured_sha || fresh.scoured_sha, status: old.status, reason: old.reason || "", by: old.by || "", ts: old.ts || "", cause_hash: now || old.cause_hash || "" };
+    return old.status !== "open" && old.cause_hash && now && old.cause_hash !== now ? reopen(it, "its cause changed") : it;
   };
   for (const s of seeds) out.set(s.id, prev.has(s.id) ? carry({ ...s, scoured_sha: sha }, prev.get(s.id)) : s);
   for (const l of llm) {
     if (out.has(l.id)) continue;
-    out.set(l.id, prev.has(l.id) ? carry({ ...prev.get(l.id), hits: l.hits.length ? l.hits : prev.get(l.id).hits, scoured_sha: sha }, prev.get(l.id)) : l);
+    out.set(l.id, prev.has(l.id) ? carry({ ...prev.get(l.id), hits: l.hits.length ? l.hits : prev.get(l.id).hits }, prev.get(l.id)) : { ...l, cause_hash: hashOf(l) });
   }
   for (const [id, old] of prev) {   // not re-found: script items are dropped (the token scan is a full recompute), LLM items carry
     if (out.has(id) || old.source === "script") { if (!out.has(id)) notes.push(`dropped ${old.file} ${old.anchor}: the token scan no longer finds it`); continue; }
-    out.set(id, old.status !== "open" && touched(old) ? reopen(old, "the delta touches its cause file") : old);
+    out.set(id, carry(old, old));
   }
   return { items: [...out.values()], notes };
 }
 
-/* == §state == the last complete scour, kept between runs (pure) == */
-
-// committed: the JSONL in the PR branch. state: the JSONL the last COMPLETE scour of this PR wrote (Actions cache), which may never have been
-// committed. isAncestor(a, b): a is an ancestor of b. Returns { text, from }: the JSONL to continue from and the sha whose code is already read
-// ("" = read the whole PR). A state from another PR, unreadable, or not in this head's history (rebase, force push) is ignored.
-export function resume({ committed, state, pr, head, isAncestor }) {
-  const c = parseJsonl(committed), s = parseJsonl(state), read = (m) => (m && m.scoured_sha && (m.scoured_sha === head || isAncestor(m.scoured_sha, head)) ? m.scoured_sha : "");
-  const cs = read(c.meta), ss = s.bad.length || String(s.meta?.pr) !== String(pr) ? "" : read(s.meta);
-  if (!ss || (cs && cs !== ss && isAncestor(ss, cs))) return { text: committed, from: cs };
-  const items = new Map(s.items.map(i => [i.id, i]));
-  for (const i of c.items) {   // the branch holds the marks, so it wins, unless the state reopened the item after that mark
-    const st = items.get(i.id);
-    if (!(st && st.status === "open" && st.reopened_sha && st.reopened_sha !== i.reopened_sha)) items.set(i.id, i);
-  }
-  return { text: toJsonl({ meta: s.meta, items: [...items.values()], overrides: c.overrides }), from: ss };
-}
+/* == §budget == when to pay, and when to stop (pure) == */
 
 // ms to wait before the first paid call: until `quietMin` after the push, never longer than that. Unknown push time = the full wait.
 export function quietMs({ pushedAt, quietMin, now }) {
   const q = Math.max(0, +quietMin || 0) * 6e4, t = Date.parse(pushedAt || "");
   return t > 0 ? Math.min(q, Math.max(0, t + q - now)) : q;
+}
+
+// DeepSeek V4.1 Flash list price, $ per 1M tokens, double on weekdays 01-04 and 06-10 UTC (api-docs.deepseek.com/quick_start/pricing).
+const PRICE = { miss: 0.15, hit: 0.003, out: 0.60 };
+export const CAP_PR = 1, CAP_REPO = 5, CAP_WEEK_PCT = 90;   // $ per PR and per repo in 24 h, % of the plan's week. Here, not in the workflow: a PR runs main's copy, so it cannot raise its own cap.
+export function callCost({ usage, secs = 0, at }) {   // no usage (cut, timed out) = what the model can have written in that time (measured Dec 20-22: ~125 tokens/s)
+  const d = new Date(at), h = d.getUTCHours(), peak = d.getUTCDay() % 6 !== 0 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)) ? 2 : 1;
+  const u = usage || { prompt_tokens: 20000, completion_tokens: secs * 125 }, hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
+  return peak * (((u.prompt_tokens || 0) - hit) * PRICE.miss + hit * PRICE.hit + (u.completion_tokens || 0) * PRICE.out) / 1e6;
+}
+
+// The spend counter lives in the NAMES of the Actions cache entries this gate saves ("blast-scour-v2-<pr>-<run>-<attempt>-c<cents>"): GitHub holds
+// them per repo, so a rebase, a cancelled run or a PR's lost cache does not reset it. json = the caches API reply; null when it cannot be read.
+export function spentToday({ json, pr, now }) {
+  let list; try { list = JSON.parse(json).actions_caches; } catch { return null; }
+  if (!Array.isArray(list)) return null;
+  const out = { pr: 0, repo: 0 };
+  for (const c of list) {
+    const m = /^blast-scour-v2-(\d+)-\d+-\d+-c(\d+)$/.exec(c.key || "");
+    if (!m || !(now - Date.parse(c.created_at) < 864e5)) continue;
+    out.repo += m[2] / 100; if (m[1] === String(pr)) out.pr += m[2] / 100;
+  }
+  return out;
+}
+
+// The usage page: {"usage":{"weekly":{"status":"ok","percent":12}}}. Another shape or status = null (cannot see it), never 0.
+export function weekPctOf(j) { const w = j?.usage?.weekly; return w?.status === "ok" && typeof w.percent === "number" && w.percent >= 0 ? w.percent : null; }
+
+// "" = go on, else the reason to stop. spent: { pr, repo } in $ or null; run: $ of this run; weekPct: % of the plan's week used, or null.
+export function fuse({ spent, run, weekPct = null }) {
+  const usd = (n) => "$" + n.toFixed(2);
+  if (weekPct !== null && weekPct >= CAP_WEEK_PCT) return `the plan's week is ${Math.round(weekPct)}% used (stop at ${CAP_WEEK_PCT}%)`;
+  if (!spent) return weekPct === null ? "neither the 24 h spend nor the plan's usage can be read" : run >= CAP_PR ? `this run spent ${usd(run)} (cap ${usd(CAP_PR)})` : "";
+  if (spent.pr + run >= CAP_PR) return `this PR spent ${usd(spent.pr + run)} in 24 h (cap ${usd(CAP_PR)})`;
+  if (spent.repo + run >= CAP_REPO) return `all PRs spent ${usd(spent.repo + run)} in 24 h (cap ${usd(CAP_REPO)})`;
+  return "";
 }
 
 /* == §check == the verdict (pure) == */
@@ -247,25 +267,66 @@ export function overrideOk({ overrides, labels, headSha, now, sameCode = () => f
   return { ok: false, why: why.length ? why.join("; ") : "no override line in the JSONL" };
 }
 
-/* == §chunks == diff -> prompt-sized pieces (pure) == */
+/* == §units == diff -> small units with a content key, packed into calls (pure) == */
 
-export function chunkDiff(diff, max) {
-  const files = diff.split(/^(?=diff --git )/m).filter(Boolean), out = [];
-  let cur = "";
-  const push = () => { if (cur) out.push(cur); cur = ""; };
-  for (const f of files) {
-    if (f.length <= max) { if (cur.length + f.length > max) push(); cur += f; continue; }
-    const [head, ...hunks] = f.split(/^(?=@@ )/m);   // one file bigger than a chunk: split at hunks, repeat its header
-    let piece = head;
-    for (const h of hunks) {
-      if (piece.length + h.length > max && piece !== head) { if (cur.length + piece.length > max) push(); cur += piece; push(); piece = head; }
-      piece += h.length > max ? h.slice(0, max) + "\n[... hunk cut ...]\n" : h;
+const UNIT = 2000;
+// One unit = one hunk. A hunk over UNIT chars (a new file) is split at lines picked by their own text, so an edit near the top does not move the
+// later cuts; nothing is ever dropped. -> [{ file, head, at, body }], body = the text without the @@ line.
+export function unitsOf(diff, max = 8000) {
+  const out = [];
+  for (const f of diff.split(/^(?=diff --git )/m).filter(Boolean)) {
+    const [head, ...hunks] = f.split(/^(?=@@ )/m), file = (/^diff --git a\/(.+?) b\//.exec(head) || [])[1] || "";
+    const parts = hunks.length ? hunks : [""];
+    for (const h of parts) {
+      const nl = h.indexOf("\n") + 1, at = h.slice(0, nl); let cur = "";
+      const push = () => { out.push({ file, head, at, body: cur }); cur = ""; };
+      for (let l of h.slice(nl).split(/(?<=\n)/)) {
+        while (l.length > max) { if (cur) push(); cur = l.slice(0, max); push(); l = l[0] + l.slice(max); }
+        if (cur && cur.length + l.length > max) push();
+        cur += l;
+        if (cur.length >= UNIT && parseInt(sha1(l).slice(0, 2), 16) < 32) push();
+      }
+      if (cur || !hunks.length) push();
     }
-    if (cur.length + piece.length > max) push();
-    cur += piece;
   }
-  push();
   return out;
+}
+
+// Units -> calls of up to `max` chars; a file's header is written once per call. A unit whose call already failed goes alone.
+export function packUnits(units, max) {
+  const packs = []; let cur = [], len = 0;
+  for (const u of units) {
+    const n = u.body.length + u.at.length + (cur.length && cur[cur.length - 1].file === u.file ? 0 : u.head.length);
+    if (cur.length && (len + n > max || u.fails || cur[0].fails)) { packs.push(cur); cur = []; len = 0; }
+    cur.push(u); len += cur.length === 1 ? u.body.length + u.at.length + u.head.length : n;
+  }
+  if (cur.length) packs.push(cur);
+  return packs;
+}
+// Docs only fill the room left in a call that is made anyway.
+export function addFillers(packs, fillers, max) {
+  for (const u of fillers) { const p = packs.find(x => !x[0].fails && packText([...x, u]).length <= max); if (p) p.push(u); }
+  return packs;
+}
+// A new file is sent up to `max` chars: nothing can depend yet on code that did not exist (1 of 77 fixed findings came from a new file, 37% of the
+// text did, Dec 2026). A later unit of it that uses a removed name is still caught, through the unit that removed the name.
+export function sentUnits(units, max) {
+  const seen = new Map();
+  return units.filter(u => { if (!/^new file /m.test(u.head)) return true; const n = seen.get(u.file) || 0; seen.set(u.file, n + u.body.length); return n < max; });
+}
+export function packText(pack) {
+  let t = "";
+  pack.forEach((u, i) => { const p = pack[i - 1]; if (!p || p.file !== u.file) t += u.head; if (!p || p.file !== u.file || p.at !== u.at) t += u.at; t += u.body; });
+  return t;
+}
+
+// Names and sizes a diff text removes ("-" lines, plus the file's own name when it is deleted or renamed).
+const WORD = /[A-Za-z_$][\w$-]{3,}|\d+(?:\.\d+)?(?:px|rem|em|ms|vh|vw)\b/g;
+export function goneWords({ head, body, file }, headText) {
+  const has = new Set((headText || "").match(WORD) || []), out = new Set();
+  for (const l of body.split("\n")) if (l[0] === "-") for (const w of l.slice(1).match(WORD) || []) if (!has.has(w)) out.add(w);
+  if (/^(deleted file|rename from) /m.test(head)) out.add(file.split("/").pop());
+  return [...out];
 }
 
 // server/data/banks/*.json + problems.json hunks are never sent raw: a summary (codes added / removed / changed + the field names touched).
@@ -293,6 +354,9 @@ export function summarizeBankDiff(block) {
   return `diff --git a/${name} b/${name}\n[bank summary: raw hunks omitted, +${plus}/-${minus} lines]\nadded (${added.length}): ${listed(added)}\nremoved (${removed.length}): ${listed(removed)}\nchanged (${changed.length}): ${listed(changed)}\nfield names touched: ${[...fields].join(", ")}\n`;
 }
 export const summarizeBanks = (diff) => diff.split(/^(?=diff --git )/m).map(b => (BANK_FILE.test(b) ? summarizeBankDiff(b) : b)).join("");
+
+// File -> fingerprint of its diff in this PR, without line numbers.
+const causeHashes = (diff) => { const m = new Map(); for (const u of unitsOf(diff)) m.set(u.file, (m.get(u.file) || "") + u.body); return (f) => (m.has(f) ? hash8(m.get(f)) : ""); };
 
 /* == §codemap == CODEMAP pages for the first turn, need extraction (pure) == */
 
@@ -341,11 +405,13 @@ Reply with ONE JSON object and nothing else:
 {"need_files": ["path", ...], "items": [{"file": "<existing repo path from the file list>", "anchor": "<function name, §section, selector or test title inside that file>", "kind": "token|literal|js-read|layout-math|assert", "cause": "<short: what changed, e.g. --r-surface 16->20>", "cause_file": "<the diff file that changed it>", "hits": [{"line": <int>, "snippet": "<the exact source line text>", "why": "<why it breaks>"}]}]}
 The first message holds NO source code except the diff chunk: only CODEMAP.md, the codemap pages of the changed files and the file list. You cannot see file contents unless you ask: put up to 12 entries in need_files, each {"file": "<path>", "section": "§name"} (a section named in a file header, as in CODEMAP) or {"file": "<path>", "lines": [from, to]} (at most 400 lines); never a whole file. Items may then be empty. You get exactly those sections / ranges in the next message and must then answer with "need_files": [] and the final items. Every hit snippet must be an exact line of a file you were shown. If nothing depends on the change, answer {"need_files": [], "items": []}.`;
 
-export function buildMessages({ chunk, fileList, known = [], files = null, codemap = "" }) {
+export function buildMessages({ chunk, fileList, known = [], files = null, codemap = "", users = [] }) {
   const knownTxt = known.length ? `\nAlready tracked, do NOT report again:\n${known.map(k => `- ${k.file} :: ${k.anchor} (${k.kind})`).join("\n")}\n` : "";
+  // found by search, so a clash is seen also when its two halves came in different pushes, or one of them from main
+  const usersTxt = users.length ? `\nLines elsewhere in the repo at this head that still name something this diff removed (check each one; they count as outside the diff even when this PR added them):\n${users.join("\n")}\n` : "";
   const cm = codemap ? `CODEMAP (the code map of this repo; no source code is attached):\n${codemap}\n\n` : "";
   // The file list goes first: it is the same for every chunk, so it stays in the provider's prefix cache (a hit costs 2% of a miss).
-  const user = `Repo file list (${fileList.length} paths):\n${fileList.join("\n")}\n\n${cm}${knownTxt}\nDiff chunk:\n${chunk}`;
+  const user = `Repo file list (${fileList.length} paths):\n${fileList.join("\n")}\n\n${cm}${knownTxt}\nDiff chunk:\n${chunk}${usersTxt}`;
   const msgs = [{ role: "system", content: SYSTEM }, { role: "user", content: user }];
   if (files) msgs.push({ role: "user", content: "Contents of the files you asked for (numbered with the real file line, `line| text`). Answer now with the final JSON, need_files = [].\n" + Object.entries(files).map(([p, t]) => `=== ${p}\n${t}`).join("\n") });
   return msgs;
@@ -508,7 +574,7 @@ export function usageLine(u) {
 
 // OpenAI-compatible chat completions. Never logs the key; error text is scrubbed.
 // A 4xx that names a lower max_tokens cap is retried ONCE at that cap (logged); any other failure throws as before.
-export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = nodeFetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {} }) {
+export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = nodeFetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {}, onUsage = () => {} }) {
   const post = (mt) => fetchFn(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(opencode ? { "x-opencode-session": "blast-scour" } : {}) },
@@ -530,7 +596,7 @@ export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = no
     fs.writeFileSync(rf, p.reasoning.split(key).join("***"), { mode: 0o600 });
   } catch (e) { rf = `(write failed: ${String(e.message || e).split(key).join("***").slice(0, 80)})`; }
   log(`scour: ${model} stream${p.sse ? "" : " sse=false"} reasoning_chars=${p.reasoning.length} content_chars=${p.content.length} reasoning_file=${rf}`);
-  log(`scour: ${usageLine(p.usage)}`);
+  log(`scour: ${usageLine(p.usage)}`); onUsage(p.usage);
   const c = j.choices[0].message.content;
   if (typeof c !== "string" || !c.trim()) throw new Error(`API reply has no message content (${emptyReplyWhy(j)})`.split(key).join("***"));
   return c;
@@ -579,11 +645,11 @@ export function pickPool(seed, weights = POOL_WEIGHTS) {
 }
 
 // The model ladder. Light: OpenCode Go flash -> OpenCode Go GLM. Heavy: Sonnet via the oauth pool or the apikey pool (one roll per run).
-export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = callClaudeOauth, pool = "apikey", log = () => {} } = {}) {
+export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = callClaudeOauth, pool = "apikey", log = () => {}, onUsage } = {}) {
   const lt = +env.SCOUR_RUNG_TIMEOUT_MS || 120000, go = env.SCOUR_BASE_URL || BASE_URL, mt = Math.floor(+env.SCOUR_MAX_TOKENS) || MAX_TOKENS;
   const light = [
-    { name: "opencode-dsf", keyEnv: "OPENCODE_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_MODEL || MODEL, baseUrl: go, timeoutMs: lt, maxTokens: mt, log }) },
-    { name: "opencode-glm", keyEnv: "OPENCODE_API_KEY", slowable: false, run: (m, o) => callOpenCode(m, { ...o, model: GLM_MODEL, baseUrl: go, timeoutMs: lt, maxTokens: mt, log }) },
+    { name: "opencode-dsf", keyEnv: "OPENCODE_API_KEY", slowable: true, run: (m, o) => callOpenCode(m, { ...o, model: env.SCOUR_MODEL || MODEL, baseUrl: go, timeoutMs: lt, maxTokens: mt, log, onUsage }) },
+    { name: "opencode-glm", keyEnv: "OPENCODE_API_KEY", slowable: false, run: (m, o) => callOpenCode(m, { ...o, model: GLM_MODEL, baseUrl: go, timeoutMs: lt, maxTokens: mt, log, onUsage }) },
   ];
   const heavy = { name: "sonnet", keyEnvs: [OAUTH_ENV, "ANTHROPIC_API_KEY"], pools: {
     oauth: { keyEnv: OAUTH_ENV, run: (m, o) => oauthRun(m, { token: o.key, spawnFn, timeoutMs: 300000 }) },
@@ -618,9 +684,9 @@ export function makeRungs(env = process.env, { spawnFn = spawnSync, oauthRun = c
 // A DeepSeek call slower than slowMs (even one that then failed) flips the run to heavy: the rest of that chunk and every later chunk try Sonnet first.
 // fetchFn defaults to nodeFetch, not the global fetch: rungs spread {key, fetchFn} into callOpenCode/callAnthropic,
 // so a global-fetch default here overrode their nodeFetch default and brought back undici's 300 s cut (TQ-97B77D).
-export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () => {}, clock = Date.now, slowMs = SLOW_MS, seed = `${env.PR_NUMBER || ""}:${env.HEAD_SHA || ""}`, weights = POOL_WEIGHTS, pick = pickPool, spawnFn = spawnSync, oauthRun = callClaudeOauth } = {}) {
+export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () => {}, onUsage, clock = Date.now, slowMs = SLOW_MS, seed = `${env.PR_NUMBER || ""}:${env.HEAD_SHA || ""}`, weights = POOL_WEIGHTS, pick = pickPool, spawnFn = spawnSync, oauthRun = callClaudeOauth } = {}) {
   const pool = pick(seed, weights) === "oauth" ? "oauth" : "apikey";
-  const { light, heavy } = makeRungs(env, { spawnFn, oauthRun, pool, log }), state = { heavy: false }, skipped = new Set();
+  const { light, heavy } = makeRungs(env, { spawnFn, oauthRun, pool, log, onUsage }), state = { heavy: false }, skipped = new Set();
   const heavyOff = env.SCOUR_HEAVY === "off", lightRungs = heavyOff ? light.slice(0, 1) : light;   // SCOUR_HEAVY=off: primary rung only (a failed chunk goes red, never GLM/Sonnet)
   return async function ladder(messages) {
     const queue = state.heavy && !heavyOff ? [heavy, ...lightRungs] : [...lightRungs], errs = []; let triedHeavy = false;
@@ -651,51 +717,32 @@ export function makeLadder({ env = process.env, fetchFn = nodeFetch, log = () =>
 
 // One diff chunk -> verified items. api(messages) -> text | { text, rung, secs }. Up to 2 rounds (round 1 may ask for files). Each api call retries once.
 // A reply that is not JSON or has the wrong shape is logged (first 300 chars, TQ-CDF662) and takes that same one retry; no extra loop.
-// Chunk cache (TQ-7A760C): with cacheDir set, a verified chunk result is stored under sha1(prompt sent + chunk/model/effort/chars/head)
-// and replayed on a hit without calling api. Deterministic filename so a later CI attempt finds the same chunks.
-export function chunkCacheKey({ messages, chunk = "", diffFiles = [], model = "", effort = "", chunkChars = 0, headSha = "" }) {
-  const h = (x) => sha1(typeof x === "string" ? x : JSON.stringify(x));
-  return sha1(JSON.stringify({ v: 1, prompt: h(JSON.stringify(messages)), chunk: h(chunk), diffFiles: h(diffFiles), model, effort, chunkChars, headSha }));
-}
+// Unit store (TQ-7A760C): one file per unit, named by its CONTENT key = the diff text without line numbers + the repo lines that still name what it
+// removed + model, effort and prompt. Not in the key: head sha, file list, codemap, known items. So a rebase, a marks commit, a docs commit or
+// another unit's timeout never pays for it again. { items } = read; { fails: n } = n calls with it were paid for and gave nothing.
+const MAX_FAILS = 2;
+export const unitKey = ({ unit, users = [], model = "", effort = "" }) => sha1(JSON.stringify([2, sha1(SYSTEM), model, effort, unit.file, /^(deleted file|new file|rename from) .*$/m.exec(unit.head)?.[0] || "", unit.body, users]));
 
-function chunkCache({ cacheDir, key, log }) {
-  const file = path.join(cacheDir, `${key}.json`);
+function unitStore(dir, log) {
+  const f = (key) => path.join(dir, `${key}.json`);
   return {
-    read() {
-      let raw;
-      try { raw = fs.readFileSync(file, "utf8"); }
-      catch (e) { if (e && e.code !== "ENOENT") log(`scour: chunk cache read failed (${String(e.message || e).slice(0, 120)}), calling the model`); return null; }
-      try {
-        const o = JSON.parse(raw);
-        if (!o || o.version !== 1 || o.key !== key || !Array.isArray(o.items) || !Array.isArray(o.dropped) || typeof o.rung !== "string" || typeof o.secs !== "number") throw new Error("bad cache entry shape");
-        return { items: o.items, dropped: o.dropped, rung: o.rung, secs: o.secs };
-      } catch (e) { log(`scour: chunk cache unreadable (${String(e.message || e).slice(0, 120)}), calling the model`); return null; }
+    read(key) {
+      if (!dir) return {};
+      let raw; try { raw = fs.readFileSync(f(key), "utf8"); } catch (e) { if (e.code !== "ENOENT") log(`scour: unit store read failed (${String(e.message || e).slice(0, 120)}), calling the model`); return {}; }
+      try { const o = JSON.parse(raw); if (o.key !== key || !(Array.isArray(o.items) || o.fails > 0)) throw new Error("bad entry shape"); return o; }
+      catch (e) { log(`scour: unit store entry unreadable (${String(e.message || e).slice(0, 120)}), calling the model`); return {}; }
     },
-    write(result) {
-      const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      try {
-        fs.mkdirSync(cacheDir, { recursive: true });
-        fs.writeFileSync(tmp, JSON.stringify({ version: 1, key, items: result.items, dropped: result.dropped, rung: result.rung, secs: result.secs }));
-        fs.renameSync(tmp, file);
-      } catch (e) {
-        try { fs.unlinkSync(tmp); } catch { /* ignore */ }
-        log(`scour: chunk cache write failed (${String(e.message || e).slice(0, 120)}); continuing without it`);
-      }
+    write(key, o) {
+      if (!dir) return;
+      const tmp = `${f(key)}.tmp-${process.pid}`;
+      try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify({ key, ...o })); fs.renameSync(tmp, f(key)); }
+      catch (e) { log(`scour: unit store write failed (${String(e.message || e).slice(0, 120)}); continuing without it`); }
     },
   };
 }
 
-export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", log = () => {}, sleep = (ms) => new Promise(r => setTimeout(r, ms)), cacheDir = "", model = "", effort = "", chunkChars = 0, headSha = "" }) {
-  const first = buildMessages({ chunk, fileList, known, codemap });
-  const key = cacheDir ? chunkCacheKey({ messages: first, chunk, diffFiles, model, effort, chunkChars, headSha }) : "";
-  const cache = cacheDir ? chunkCache({ cacheDir, key, log }) : null;
-  if (cache) {
-    const hit = cache.read();
-    if (hit) {
-      log(`scour: chunk cache hit ${key.slice(0, 12)} rung=${hit.rung} items=${hit.items.length}`);
-      return hit;
-    }
-  }
+export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, api, codemap = "", users = [], log = () => {}, sleep = (ms) => new Promise(r => setTimeout(r, ms)) }) {
+  const first = buildMessages({ chunk, fileList, known, codemap, users });
   const used = []; let secs = 0;
   const ask = async (messages) => {
     let last;
@@ -708,19 +755,17 @@ export async function scourChunk({ chunk, fileList, known, diffFiles, readFile, 
       }
       catch (e) { last = e; if (e.allFailed) break; if (a === 0) await sleep(2000); }   // a ladder with every rung down is not retried again
     }
-    throw last;
+    throw Object.assign(last, { replied: used.length > 0 });   // replied: a bad answer was paid for
   };
   let r = await ask(first);
   const items = [...r.items], dropped = [...r.dropped];
   if (r.need.length) {
     const files = {}; for (const n of r.need) { try { const x = extractNeed(readFile(n.file) || "", n); files[x.label] = numbered(x.text, 60000, x.start); } catch { /* unreadable: skip */ } }
-    r = await ask(buildMessages({ chunk, fileList, known, files, codemap }));
+    r = await ask(buildMessages({ chunk, fileList, known, files, codemap, users }));
     items.push(...r.items); dropped.push(...r.dropped);
   }
   const v = verifyItems(items, readFile);
-  const out = { items: v.kept, dropped: [...dropped, ...v.dropped], rung: [...new Set(used)].join("+") || "api", secs };
-  if (cache) cache.write(out);
-  return out;
+  return { items: v.kept, dropped: [...dropped, ...v.dropped], rung: [...new Set(used)].join("+") || "api", secs };
 }
 
 export function llmItems(raw, sha) {
@@ -729,40 +774,56 @@ export function llmItems(raw, sha) {
 
 /* == §scour == the whole run, all IO injected (so --self-test needs no git or network) == */
 
-// ctx: { pr, headSha, baseSha, now, model, existingText, committedText (the branch's JSONL when existingText came from the state), blastJson, deltaFiles (null = full), diff (the delta diff text),
-//        fileList, readFile, api (null = no key), labels, sameCode, chunkChars, maxChunks, log }
-// Returns { ok, text (new JSONL), items, notes, unavailable, itemsChanged }.
+// ctx: { pr, headSha, baseSha, now, model, existingText, openText (the JSONL of the last run on this PR, maybe never committed), blastJson,
+//        diff (the PR's whole diff), fileList, readFile, grep(words) -> [{ file, text }] lines at head, api (null = no key; an error with .stop = the
+//        budget says stop), labels, sameCode, chunkChars, maxChunks, cacheDir, clock, log }
+// Every unit of the diff must be read before the run is ok; the unit store says which ones are. Returns { ok, text (new JSONL), items, notes, unavailable, itemsChanged }.
 export async function scour(ctx) {
-  const log = ctx.log || (() => {});
-  const ex = parseJsonl(ctx.existingText);
+  const log = ctx.log || (() => {}), clock = ctx.clock || Date.now, max = ctx.chunkChars || 30000;
+  const ex = parseJsonl(ctx.existingText), store = unitStore(ctx.cacheDir || "", log), causeHash = causeHashes(ctx.diff);
+  const onFile = new Set(ex.items.map(i => i.id));   // an open finding of an earlier run stays until it is marked in the branch or its line is gone
+  const existing = [...ex.items, ...verifyItems(parseJsonl(ctx.openText).items.filter(i => i.source === "llm" && i.status === "open" && !onFile.has(i.id)), ctx.readFile).kept];
   const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
-  const diffFiles = ctx.deltaFiles || [];
-  let raw = [], unavailable = "", chunksTotal = 0, failedChunk = 0, finishedChunks = 0;
-  const codeFiles = (ctx.deltaFiles || []).filter(isCodeFile);
-  const needLlm = ctx.deltaFiles === null ? !!ctx.diff.trim() : codeFiles.length > 0;
-  if (needLlm) {
+  let raw = [], unavailable = "", stopped = false, failedChunk = 0, finishedChunks = 0, packs = [];
+  const allUnits = unitsOf(summarizeBanks(ctx.diff), max), units = sentUnits(allUnits, max), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
+  for (const u of units) u.gone = goneWords(u, ctx.readFile(u.file));
+  const lines = ctx.grep ? ctx.grep([...new Set(units.flatMap(u => u.gone))]) : [], byWord = new Map();
+  for (const l of lines) for (const w of new Set([...(l.text.match(WORD) || []), ...(l.text.match(/[\w.-]+/g) || [])])) { if (!byWord.has(w)) byWord.set(w, []); byWord.get(w).push(l); }
+  for (const u of units) {   // a word with more than 20 users says nothing about this diff
+    u.users = [...new Set(u.gone.flatMap(w => { const x = (byWord.get(w) || []).filter(l => l.file !== u.file); return x.length > 20 ? [] : x.map(l => `${l.file}: ${l.text.trim().slice(0, 200)}`); }))].sort().slice(0, 40);
+    u.key = unitKey({ unit: u, users: u.users, model: ctx.model, effort });
+    const e = store.read(u.key); u.read = !!e.items; u.fails = e.fails || 0;
+    if (e.items) raw.push(...verifyItems(e.items, ctx.readFile).kept);
+  }
+  const todo = units.filter(u => !u.read), dead = todo.filter(u => u.fails >= MAX_FAILS && isCodeFile(u.file));
+  if (units.length) log(`scour: ${units.length} unit(s), ${units.length - todo.length} already read${allUnits.length > units.length ? `; ${allUnits.length - units.length} more not sent (new files past their first ${max} chars)` : ""}`);
+  if (todo.some(u => isCodeFile(u.file))) {   // docs and workflow units alone never start a review
+    const md = (u) => /\.md$/i.test(u.file), live = todo.filter(u => u.fails < MAX_FAILS);
+    packs = addFillers(packUnits(live.filter(u => !md(u)), max), live.filter(md), max);
+    if (!packs.some(p => p.some(u => isCodeFile(u.file)))) packs = [];
     try {
       if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY)");
-      const chunks = chunkDiff(summarizeBanks(ctx.diff), ctx.chunkChars || 30000);
-      chunksTotal = chunks.length;
-      if (chunks.length > (ctx.maxChunks || 30)) throw new Error(`diff is ${chunks.length} chunks, cap ${ctx.maxChunks || 30}`);
-      const known = ex.items.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
-      for (const [n, chunk] of chunks.entries()) {
-        const cfiles = [...chunk.matchAll(/^diff --git a\/(\S+) b\//gm)].map(m => m[1]);
+      if (packs.length > (ctx.maxChunks || 30)) throw new Error(`diff is ${packs.length} chunks, cap ${ctx.maxChunks || 30}`);
+      const known = existing.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
+      for (const [n, pack] of packs.entries()) {
+        const files = [...new Set(pack.map(u => u.file))], t0 = clock();
         try {
-          const r = await scourChunk({
-            chunk, fileList: ctx.fileList, known, diffFiles: ctx.diffFiles || cfiles, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log,
-            codemap: codemapPages({ files: cfiles, fileList: ctx.fileList, readFile: ctx.readFile }),
-            cacheDir: ctx.cacheDir || "", model: ctx.model || "", effort: ctx.effort || process.env.SCOUR_EFFORT || EFFORT,
-            chunkChars: ctx.chunkChars || 30000, headSha: ctx.headSha || "",
-          });
-          log(`scour: chunk ${n + 1}/${chunks.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
-          raw.push(...r.items);
-          finishedChunks = n + 1;
-        } catch (e) { failedChunk = n + 1; throw e; }
+          const r = await scourChunk({ chunk: packText(pack), users: [...new Set(pack.flatMap(u => u.users))], fileList: ctx.fileList, known, diffFiles: files, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log,
+            codemap: codemapPages({ files, fileList: ctx.fileList, readFile: ctx.readFile }) });
+          log(`scour: chunk ${n + 1}/${packs.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
+          raw.push(...r.items); finishedChunks++;
+          for (const u of pack) store.write(u.key, { items: r.items.filter(i => !i.cause_file || i.cause_file === u.file) });
+        } catch (e) {
+          failedChunk ||= n + 1; unavailable ||= String(e.message || e);
+          if (e.stop) { unavailable = String(e.message); stopped = true; break; }
+          log(`scour: chunk ${n + 1}/${packs.length} FAILED: ${String(e.message || e)}`);
+          // paid = it answered badly or ran long. A refused call (429, 503) costs nothing and says nothing about the content.
+          if (e.replied || clock() - t0 > 30000) for (const u of pack) store.write(u.key, { fails: u.fails + 1 });
+        }
       }
     } catch (e) { unavailable = String(e.message || e); }
-  } else log("scour: the delta touches no code: LLM pass skipped");
+    if (dead.length && !unavailable) { stopped = true; unavailable = `${dead.length} piece(s) failed ${MAX_FAILS} paid calls and are not sent again until they change, split the change in ${[...new Set(dead.map(u => u.file))].join(", ")}`; }
+  } else log("scour: no unread code: LLM pass skipped");
   let override = null;
   if (unavailable) {
     override = overrideOk({ overrides: ex.overrides, labels: ctx.labels || [], headSha: ctx.headSha, now: ctx.now, sameCode: ctx.sameCode });
@@ -770,15 +831,16 @@ export async function scour(ctx) {
     if (override.ok) log(`scour: override accepted: ${override.why}. The LLM pass is SKIPPED for this head.`);
   }
   // Always merge seeds + existing JSONL + the raw items of finished chunks: a later chunk failure keeps what already passed verification.
-  const m = mergeItems({ existing: ex.items, seeds, llm: llmItems(raw, ctx.headSha), deltaFiles: ctx.deltaFiles, sha: ctx.headSha });
-  // when the LLM pass did not finish (unavailable), keep the old scoured_sha (or "" with no meta) so the next run re-scours the unread chunks
+  const m = mergeItems({ existing, seeds, llm: llmItems(raw, ctx.headSha), causeHash, sha: ctx.headSha });
+  // scoured_sha = the last head whose every unit was read (information only: the unit store decides what is sent)
   const meta = { meta: "blast-scour", scoured_sha: unavailable ? (ex.meta?.scoured_sha || "") : ctx.headSha, base_sha: ctx.baseSha, ts: new Date(ctx.now).toISOString(), model: ctx.model, pr: ctx.pr };
   const text = toJsonl({ meta, items: m.items, overrides: ex.overrides });
   const strip = (t) => parseJsonl(t).items.map(i => JSON.stringify(i)).sort().join("\n");
-  const itemsChanged = strip(text) !== strip(ctx.committedText ?? ctx.existingText ?? "");
+  const itemsChanged = strip(text) !== strip(ctx.existingText || "");
   if (unavailable && !override.ok) {
-    const chunkFail = { failed: failedChunk, total: chunksTotal, finished: finishedChunks, items: raw.length };
-    return { ok: false, unavailable: `${UNAVAILABLE} (${override.why})`, items: m.items, text, notes: m.notes, itemsChanged, chunkFail };
+    const chunkFail = { failed: failedChunk, total: packs.length, finished: finishedChunks, items: raw.length };
+    // a stop is no outage: it must not send the same diff to a box seat, which spends the same plan
+    return { ok: false, stopped, unavailable: stopped ? `STOPPED, ${unavailable}. Do not review it elsewhere: the box seats spend the same plan` : `${UNAVAILABLE} (${override.why})`, items: m.items, text, notes: m.notes, itemsChanged, chunkFail };
   }
   return { ok: true, unavailable: "", items: m.items, text, notes: m.notes, itemsChanged };
 }
@@ -792,32 +854,37 @@ function git(repo, args, opt = {}) {
 const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js"];
 const SKIP_LIST = /(^|\/)(node_modules|vendor|\.blast)\/|\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|mp4|pdf|lock)$/i;
 
-function gather({ repo, base, head, pr, stateText = "" }) {
+function gather({ repo, base, head, pr }) {
   const cands = base ? [base] : ["origin/main", "main"];
   let mb = null;
   for (const c of cands) { const r = git(repo, ["merge-base", c, head]); if (r.ok) { mb = r.out.trim(); break; } }
   if (!mb) throw new Error(`no base ref (${base || "origin/main or main"}); fetch it or pass --base`);
   const jf = path.join(repo, ".blast", `pr-${pr}.jsonl`);
-  const committedText = fs.existsSync(jf) ? fs.readFileSync(jf, "utf8") : "", headSha = git(repo, ["rev-parse", head]).out.trim();
-  const { text: existingText, from: last } = resume({ committed: committedText, state: stateText, pr, head: headSha, isAncestor: (a, b) => git(repo, ["merge-base", "--is-ancestor", a, b]).ok });   // last = "" after a rebase / force push: full scour
-  // --no-renames in a delta: a rename must list the old path too, or its removal is never read.
-  const list = (from, ...o) => git(repo, ["diff", "--name-only", ...o, from, head, "--", ".", ...EXCL]).out.split("\n").filter(Boolean);
-  let names, diff;
-  if (last) {   // new since the last scour AND part of this PR: files that only a merge of main brought in were read in their own PRs
-    const mine = new Set(list(mb, "--no-renames"));
-    names = list(last, "--no-renames").filter(f => mine.has(f));
-    diff = names.length ? git(repo, ["diff", "--no-color", "-U3", last, head, "--", ...names.map(f => `:(literal)${f}`)]).out : "";
-  } else { names = list(mb); diff = git(repo, ["diff", "--no-color", "-U3", mb, head, "--", ".", ...EXCL]).out; }
+  const existingText = fs.existsSync(jf) ? fs.readFileSync(jf, "utf8") : "";
+  const diff = git(repo, ["diff", "--no-color", "-U3", mb, head, "--", ".", ...EXCL]).out;
   const fileList = git(repo, ["ls-tree", "-r", "--name-only", head]).out.split("\n").filter(f => f && !SKIP_LIST.test(f)).slice(0, 8000);
   const bj = spawnSync(process.execPath, [path.join(HERE, "blast-radius.mjs"), "--list", "--json", "--repo", repo, "--base", mb, "--head", head], { encoding: "utf8", maxBuffer: 1 << 28 });
   if (bj.status !== 0) throw new Error("blast-radius --list --json failed: " + (bj.stderr || "").trim().split("\n").pop());
   const blastJson = JSON.parse(bj.stdout);
   const readFile = (p) => git(repo, ["show", `${head}:${p}`]).out;
   const sameCode = (sha) => { const r = git(repo, ["diff", "--name-only", sha, head]); return r.ok && r.out.split("\n").filter(Boolean).every(f => f.startsWith(".blast/")); };
-  return { baseSha: mb, existingText, committedText, deltaFiles: last ? names : null, diff, fileList, blastJson, readFile, sameCode, jsonlPath: jf };
+  const grep = (words) => {   // every line at head that names one of the words, outside the docs and the data
+    if (!words.length) return [];
+    const r = spawnSync("git", ["-C", repo, "grep", "-FIw", "--full-name", "-f", "-", head, "--", ".", ...EXCL, ":(exclude)*.md", ":(exclude)server/data", ":(exclude)archive", ":(exclude)*.svg"], { input: words.join("\n") + "\n", encoding: "utf8", maxBuffer: 1 << 29 });
+    return (r.stdout || "").split("\n").filter(Boolean).map(l => { const x = l.slice(head.length + 1), i = x.indexOf(":"); return { file: x.slice(0, i), text: x.slice(i + 1) }; });
+  };
+  return { baseSha: mb, existingText, grep, diff, fileList, blastJson, readFile, sameCode, jsonlPath: jf };
 }
 
 /* == §main == */
+
+// % of the OpenCode Go week already used, null when the page cannot be read.
+async function weekUsed() {
+  try {
+    const r = await nodeFetch(`${process.env.SCOUR_BASE_URL || BASE_URL}/usage`, { method: "GET", headers: { Authorization: `Bearer ${process.env.OPENCODE_API_KEY}` }, signal: AbortSignal.timeout(10000) });
+    return r.ok ? weekPctOf(JSON.parse(await r.text())) : null;
+  } catch { return null; }
+}
 
 const labelsOf = () => (process.env.LABELS || "").split("\n").map(s => s.trim()).filter(Boolean);
 
@@ -861,39 +928,52 @@ async function main(argv) {
   }
   const head = arg("--head") || "HEAD";
   const headSha = process.env.HEAD_SHA || git(repo, ["rev-parse", head]).out.trim();
-  const cacheDir = has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"), stateFile = path.join(cacheDir, `state-pr-${pr}.jsonl`);
+  const cacheDir = has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"), openFile = path.join(cacheDir, `items-pr-${pr}.jsonl`);
+  const openText = cacheDir && fs.existsSync(openFile) ? fs.readFileSync(openFile, "utf8") : "";   // there = this PR was reviewed before
   let g;
-  try { g = gather({ repo, base: arg("--base"), head, pr, stateText: cacheDir && fs.existsSync(stateFile) ? fs.readFileSync(stateFile, "utf8") : "" }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
-  const model = process.env.SCOUR_MODEL || MODEL, ladder = makeLadder({ log: (s) => console.error(s), seed: `${pr}:${headSha}` });
-  let quiet = null;   // one wait, before the first paid call: a replayed chunk or a push with no code never waits
+  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
+  const model = process.env.SCOUR_MODEL || MODEL, log = (s) => console.error(s);
+  // The meter: $ of this run, in <cache dir>/spent (cents) before and after every call, so a cancelled call is counted too.
+  const inCi = process.env.SCOUR_CACHES_JSON !== undefined, spent = inCi ? spentToday({ json: process.env.SCOUR_CACHES_JSON, pr, now: Date.now() }) : { pr: 0, repo: 0 };
+  let run = 0, last = null;
+  const meter = (usd) => { run += usd; if (cacheDir) try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(path.join(cacheDir, "spent"), String(Math.ceil(run * 100))); } catch { /* the save step then keeps the old number */ } };
+  meter(0);
+  const ladder = makeLadder({ log, seed: `${pr}:${headSha}`, onUsage: (u) => { last = u; } });
+  let quiet = null;   // one wait, before the first paid call of a PR that was reviewed before (the first review starts at once, Tony Dec 22)
   const settle = () => (quiet ??= (async () => {
-    const ms = quietMs({ pushedAt: process.env.SCOUR_PUSHED_AT, quietMin: process.env.SCOUR_QUIET_MIN, now: Date.now() });
-    if (ms > 0) { console.error(`scour: waiting ${Math.ceil(ms / 1000)} s for the branch to stay quiet (a new push cancels this run)`); await new Promise(ok => setTimeout(ok, ms)); }
+    const ms = openText ? quietMs({ pushedAt: process.env.SCOUR_PUSHED_AT, quietMin: process.env.SCOUR_QUIET_MIN, now: Date.now() }) : 0;
+    if (ms > 0) { log(`scour: waiting ${Math.ceil(ms / 1000)} s for the branch to stay quiet (a new push cancels this run)`); await new Promise(ok => setTimeout(ok, ms)); }
   })());
+  const paid = async (m) => {
+    await settle();
+    const why = fuse({ spent, run, weekPct: inCi ? await weekUsed() : null });
+    if (why) throw Object.assign(new Error(`usage limit: ${why}`), { stop: true, allFailed: true });
+    const t0 = Date.now(), hold = callCost({ secs: 160, at: t0 }); last = null; meter(hold);
+    let ok = false;
+    try { const x = await ladder(m); ok = true; return x; }
+    finally { const secs = (Date.now() - t0) / 1000; meter((last || ok || secs > 30 ? callCost({ usage: last, secs, at: t0 }) : 0) - hold); }
+  };
   const r = await scour({
-    pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, committedText: g.committedText, blastJson: g.blastJson,
-    deltaFiles: g.deltaFiles, diff: g.diff, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
+    pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, openText, blastJson: g.blastJson,
+    diff: g.diff, grep: g.grep, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
     chunkChars: +process.env.SCOUR_CHUNK_CHARS || 30000, maxChunks: +process.env.SCOUR_MAX_CHUNKS || 30,
     cacheDir,
-    api: async (m) => { await settle(); return ladder(m); }, log: (s) => console.error(s),
+    api: paid, log,
   });
+  if (cacheDir) try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(openFile, r.text); } catch (e) { log(`scour: findings not kept for the next run (${String(e.message || e).slice(0, 120)})`); }
   if (!r.ok) {
     const cf = r.chunkFail;
     if (cf) console.error(`scour: chunk ${cf.failed}/${cf.total} FAILED (${r.unavailable}); keeping ${cf.items} item(s) from ${cf.finished} finished chunk(s)`);
     console.error(`blast-scour: ${r.unavailable}`);
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `stopped=${!!r.stopped}\n`);
     for (const n of r.notes) console.error(`blast-scour: ${n}`);
-    if (!has("--dry") && (r.items.length || g.committedText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
+    if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
     printTable(r.items);
     return 1;
   }
   for (const n of r.notes) console.error(`blast-scour: ${n}`);
-  // Only a complete scour names this head as read; a failed, cut or overridden one keeps the old sha and is never saved as state.
-  if (cacheDir && parseJsonl(r.text).meta.scoured_sha === git(repo, ["rev-parse", head]).out.trim()) {
-    try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(`${stateFile}.tmp`, r.text); fs.renameSync(`${stateFile}.tmp`, stateFile); }
-    catch (e) { console.error(`scour: state not saved (${String(e.message || e).slice(0, 120)}): the next run reads this code again`); }
-  }
-  if (!has("--dry") && (r.items.length || g.committedText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
+  if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
   console.error(r.itemsChanged ? `blast-scour: ${path.relative(repo, jf)} CHANGED: commit it to the PR branch (the CI artifact has it), then mark each open item.` : "blast-scour: the committed JSONL is up to date.");
   printTable(r.items);
@@ -928,7 +1008,7 @@ async function selfTest() {
   ];
   let n = 0;
   const api = async (m) => { calls.push(m); return script[n++]; };
-  const base = { pr: "9", headSha: HEAD, baseSha: "c".repeat(40), now: NOW, model: "m", blastJson, deltaFiles: null, diff, fileList, readFile: (p) => files[p] || "", labels: [], sameCode: () => false, sleep: async () => {} };
+  const base = { pr: "9", headSha: HEAD, baseSha: "c".repeat(40), now: NOW, model: "m", blastJson, diff, fileList, readFile: (p) => files[p] || "", labels: [], sameCode: () => false, sleep: async () => {} };
   const r1 = await scour({ ...base, existingText: "", api });
   eq(calls.length, 2, "two rounds of API calls");
   eq(calls[1][calls[1].length - 1].content.includes("1| const r = parseFloat"), true, "round 2 carries the requested file, numbered");
@@ -946,19 +1026,19 @@ async function selfTest() {
   eq(checkItems(mark(done, (i, k) => (k === 0 ? { ...i, status: "false-positive", reason: "" } : i))).ok, false, "false-positive needs a reason");
   // 4. carry: re-scour with a delta that does not touch the cause = statuses carried, no new API call needed for a non-code delta
   const committed = toJsonl({ meta: r1.items.length && { meta: "blast-scour", scoured_sha: HEAD, base_sha: "c", ts: "t", model: "m", pr: "9" }, items: done });
-  const r2 = await scour({ ...base, headSha: HEAD2, existingText: committed, deltaFiles: ["tests/a.pw.mjs"], diff: "diff --git a/tests/a.pw.mjs b/tests/a.pw.mjs\n@@ -1 +1 @@\n-a\n+b\n", api: async () => reply({ need_files: [], items: [] }) });
+  const r2 = await scour({ ...base, headSha: HEAD2, existingText: committed, diff: "diff --git a/tests/a.pw.mjs b/tests/a.pw.mjs\n@@ -1 +1 @@\n-a\n+b\n", api: async () => reply({ need_files: [], items: [] }) });
   eq(r2.items.every(i => i.status === "remedied"), true, "statuses carry when the delta does not touch the cause");
   eq(r2.itemsChanged, false, "a carry with nothing new does not ask for a commit (scoured_sha stays the sha that found the item)");
   // 5. reopen: (a) the token value changed again, (b) the delta touches an LLM item's cause file
   const bj2 = { ...blastJson, tokens: [{ ...blastJson.tokens[0], now: ["24px"] }] };
-  const r3 = await scour({ ...base, headSha: HEAD2, existingText: committed, blastJson: bj2, deltaFiles: ["client/app.css"], diff, api: async () => reply({ need_files: [], items: [] }) });
+  const r3 = await scour({ ...base, headSha: HEAD2, existingText: committed, blastJson: bj2, diff: diff.replace("20px", "24px"), api: async () => reply({ need_files: [], items: [] }) });
   const byKind = Object.fromEntries(r3.items.map(i => [i.source + ":" + i.kind, i.status]));
   eq(byKind["script:token"], "open", "script item reopens when old -> new changed");
-  eq(byKind["llm:js-read"], "open", "LLM item reopens when the delta touches its cause file");
+  eq(byKind["llm:js-read"], "open", "LLM item reopens when the diff of its cause file changed");
   eq(r3.items.find(i => i.source === "llm").prev_status, "remedied", "reopened item remembers its old status");
   eq(r3.notes.length >= 2, true, "reopen is reported");
   // 6. a script item the token scan no longer finds is dropped; an LLM item carries
-  const r4 = await scour({ ...base, headSha: HEAD2, existingText: committed, blastJson: { tokens: [], specs: [] }, deltaFiles: ["README.md"], diff: "", api: null });
+  const r4 = await scour({ ...base, headSha: HEAD2, existingText: committed, blastJson: { tokens: [], specs: [] }, diff: "", api: null });
   eq(r4.items.map(i => i.source), ["llm"], "obsolete script items dropped, LLM item carried (no LLM call for a non-code delta)");
   // 7. API down: 1 retry then unavailable; override rules
   let tries = 0;
@@ -981,7 +1061,7 @@ async function selfTest() {
   threw = ""; try { parseAnswer(reply({ items: [{ file: "client/x.js", anchor: "a", kind: "bogus", cause: "c", hits: [] }] }), { fileList, diffFiles: [] }); } catch (e) { threw = e.message; }
   eq(threw.startsWith("an item does not match the schema"), true, "bad kind fails the schema");
   const big = ["a", "b", "c"].map(f => `diff --git a/${f} b/${f}\n@@ -1 +1 @@\n${"x".repeat(60)}\n`).join("");
-  eq(chunkDiff(big, 130).length, 3, "chunks respect the cap"); eq(chunkDiff(big, 1e6).length, 1, "one chunk when it fits");
+  eq(packUnits(unitsOf(big), 130).length, 3, "packs respect the cap"); eq(packUnits(unitsOf(big), 1e6).length, 1, "one pack when it fits");
   eq(scope({ files: ["README.md", "brain/x.txt", ".github/a.yml", ".blast/pr-1.jsonl"] }).run, false, "docs-only diff is skipped");
   eq(scope({ files: ["README.md", "client/a.css"] }).run, true, "a code file runs");
   eq(scope({ files: ["client/a.css"], author: "dependabot[bot]" }).run, false, "dependabot skipped");
