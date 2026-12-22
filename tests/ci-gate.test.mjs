@@ -388,10 +388,12 @@ function jobBlock(name, file = TESTS) {
   return body.join("\n");
 }
 
-test("AC9.1 flake-hunt: self-hosted box, continue-on-error, <= 20 min, hunt step present", () => {
+test("AC9.1 flake-hunt: self-hosted box, no job-level continue-on-error, <= 20 min, hunt step present", () => {
   const j = jobBlock("flake-hunt", BOX);
   assert.match(j, /^ {4}runs-on: \[self-hosted, titodori\]/m, "runs-on [self-hosted, titodori]");
-  assert.match(j, /^ {4}continue-on-error: true$/m, "the box job may fail without failing the run");
+  assert.doesNotMatch(j, /^ {4}continue-on-error:/m, "job-level continue-on-error must be gone: a failed hunt fails the job (steps exit non-zero)");
+  const q = jobBlock("quiet-lane", BOX);
+  assert.doesNotMatch(q, /^ {4}continue-on-error:/m, "quiet-lane must not swallow failures with job-level continue-on-error either");
   const t = /^ {4}timeout-minutes: (\d+)$/m.exec(j);
   assert.ok(t, "timeout-minutes must be set");
   assert.ok(Number(t[1]) <= 20, `timeout-minutes ${t[1]} must be <= 20`);

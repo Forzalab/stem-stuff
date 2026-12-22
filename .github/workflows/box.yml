@@ -1,7 +1,7 @@
 # CI-ARCH PR 3 (box detach): the tandem box (titodori-1) hunts flakes in the specs the hosted blocks keep losing, after
-# a tests run completes. Never gating: tito is supplementary; continue-on-error, no entry in tests.yml `all.needs`, no
-# green stamp, and no `flaky-block-*` artifact (ci-flaky.mjs reads only flaky-block-*), so the box being offline or the
-# job being cancelled can never change a tests run or a ship verdict. Result = a per-spec `pass k/5` line in flake-hunt.txt.
+# a tests run completes. Never gating: no entry in tests.yml `all.needs`, no green stamp, and no `flaky-block-*` artifact
+# (ci-flaky.mjs reads only flaky-block-*), so the box being offline or the job being cancelled can never change a tests
+# run or a ship verdict. Job failures are not swallowed: each job fails when its tests fail. Result = a per-spec `pass k/5` line in flake-hunt.txt.
 name: box
 on:
   workflow_run:
@@ -17,7 +17,6 @@ jobs:
   flake-hunt:
     permissions: { contents: read, actions: read }   # download-artifact of the tests run's flaky-block-* artifacts
     runs-on: [self-hosted, titodori]   # titodori-1: user pwuser (uid 1001), node 22 + python 3.12, no docker.sock
-    continue-on-error: true
     timeout-minutes: 20
     # AC9.4 (fork guard): written in this `if` itself, not only implied by the event list. The finished tests run must be a
     # push to main in THIS repo, so fork code never reaches the self-hosted box that keeps its own credentials.
@@ -102,7 +101,6 @@ jobs:
     needs: flake-hunt
     if: always() && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: [self-hosted, titodori]
-    continue-on-error: true
     timeout-minutes: 20
     env:
       LANES: 1   # quiet is the point; never nproc
