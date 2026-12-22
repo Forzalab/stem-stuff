@@ -2,7 +2,7 @@
 // For each: a generated bank (CALC1_P0001..), load ?ui=v7, open the list at the first / middle / last question and check:
 //   no page horizontal overflow; #qlist visible inside the viewport; no search field (#qSearch/.qsearch);
 //   panel/code box borderless (0 borders, no inset hairline), panel bg #0d142a radius 1.5rem full width (no 54rem cap),
-//   code box #02040d radius 1rem; wide header ONE row: #entry in .qhead before #qGroups, upload 3rem no fill, code box 20rem x 3rem,
+//   code box #02040d radius 1rem; wide header ONE row: #entry in .qlhead before #qGroups, upload 3rem no fill, code box 20rem x 3rem,
 //   group well #02040d radius 1rem, equal flex tabs 2.5rem tall, open tab bg #28324f/aria-selected/.on, current group .here/.cur,
 //   only open tab tabindex 0, labels not cut, tabs one line, fit rule k*(widest+1rem)+(k-1)*.25rem <= well-.5rem;
 //   phone one-card panel: #entry header at top (--card, radius 1.5rem 1.5rem 0 0, padding .75rem .75rem .5rem, gap .75rem,
@@ -52,12 +52,12 @@ const probe = () => {
   const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
   if (q("#qlist").hidden) q("#qlistBtn").click();
   const R = e => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), t: +b.top.toFixed(2), b: +b.bottom.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2) }; };
-  const ql = q("#qlist"), ol = ql.querySelector("ol"), qhead = ql.querySelector(".qhead"), qg = q("#qGroups") || q(".qgs");
+  const ql = q("#qlist"), ol = ql.querySelector("ol"), qlhead = ql.querySelector(".qlhead"), qg = q("#qGroups") || q(".qgs");
   const entry = q("#entry"), upload = q("#upload"), codeBox = q("#entry .code-box") || q(".code-box");
   const rootCs = cs(document.documentElement), rootFs = parseFloat(rootCs.fontSize);
   const wide = !document.documentElement.classList.contains("dock-bottom");
   const n = ol.children.length;
-  const qlCs = cs(ql), olCs = cs(ol), qhCs = qhead ? cs(qhead) : null, qgCs = qg ? cs(qg) : null;
+  const qlCs = cs(ql), olCs = cs(ol), qhCs = qlhead ? cs(qlhead) : null, qgCs = qg ? cs(qg) : null;
   const radii = c => [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius];
   const pads = c => [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft];
   const dockEl = q("#dock"), entryCs = entry ? cs(entry) : null, upCs = upload ? cs(upload) : null, cbCs = codeBox ? cs(codeBox) : null;
@@ -71,18 +71,18 @@ const probe = () => {
       rect: R(b), textL: +rgr.left.toFixed(2), textR: +rgr.right.toFixed(2), textW: +rgr.width.toFixed(2),
       color: c.color, bg: c.backgroundColor, ws: c.whiteSpace, fontW: c.fontWeight, fg: c.flexGrow, fb: c.flexBasis, minW: c.minWidth, h: c.height, radius: c.borderTopLeftRadius, padL: parseFloat(c.paddingLeft), padR: parseFloat(c.paddingRight), border: [c.borderTopWidth, c.borderRightWidth, c.borderBottomWidth, c.borderLeftWidth], sw: b.scrollWidth, cw: b.clientWidth };
   }) : [];
-  /* SPEC2 group fit: k*(widest label + 1rem) + (k-1)*.25rem <= well width - .5rem; well = qhead inner - entry - qhead gap */
+  /* SPEC2 group fit: k*(widest label + 1rem) + (k-1)*.25rem <= well width - .5rem; well = qlhead inner - entry - qlhead gap */
   let expectedSize = 0;
   const SIZES_P = [30, 50, 100, 150, 200, 250, 500];
-  if (wide && n > 30 && qhead && entry && entry.parentElement === qhead) {
-    const hr = qhead.getBoundingClientRect(), hcs = cs(qhead);
+  if (wide && n > 30 && qlhead && entry && entry.parentElement === qlhead) {
+    const hr = qlhead.getBoundingClientRect(), hcs = cs(qlhead);
     const inner = hr.width - parseFloat(hcs.paddingLeft) - parseFloat(hcs.paddingRight) - parseFloat(hcs.borderLeftWidth) - parseFloat(hcs.borderRightWidth);
     const ew = entry.getBoundingClientRect().width;
     const gapH = hcs.columnGap && hcs.columnGap !== "normal" ? parseFloat(hcs.columnGap) : 0;
     const well = inner - ew - gapH;
     let c;
     if (tabs.length) c = cs(qg.querySelector(".qgrp"));
-    else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qhead.appendChild(b); c = cs(b); b.remove(); }
+    else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qlhead.appendChild(b); c = cs(b); b.remove(); }
     const span = document.createElement("span");
     span.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;pointer-events:none;";
     span.style.fontFamily = c.fontFamily; span.style.fontSize = c.fontSize; span.style.fontWeight = c.fontWeight; span.style.fontStyle = c.fontStyle;
@@ -139,8 +139,8 @@ const probe = () => {
   }
   const curIdx = visRows.findIndex(r => r.cur);
   const cur = curIdx >= 0 ? { href: visRows[curIdx].href, rect: visRows[curIdx].rect, bg: visRows[curIdx].st ? visRows[curIdx].st.bg : "", shadow: visRows[curIdx].st ? visRows[curIdx].st.shadow : "" } : null;
-  const qhR = R(qhead), qgR = R(qg), qlR = R(ql), cbR = R(codeBox), upR = R(upload), enR = R(entry);
-  const small = [...ql.querySelectorAll(".qhead, #qGroups, .qgs, ol, ol ul, .qkids")];
+  const qhR = R(qlhead), qgR = R(qg), qlR = R(ql), cbR = R(codeBox), upR = R(upload), enR = R(entry);
+  const small = [...ql.querySelectorAll(".qlhead, #qGroups, .qgs, ol, ol ul, .qkids")];
   const nestedScroll = [], nestedTall = [];
   for (const e of small) {
     const c = cs(e);
@@ -155,9 +155,9 @@ const probe = () => {
     qlOverflowY: qlCs.overflowY, qlScroll: [ql.scrollHeight, ql.clientHeight], qlScrollTop: ql.scrollTop,
     qlMask: [qlCs.maskImage, qlCs.webkitMaskImage].join(" "), fadeB: ql.classList.contains("fade-b"),
     dockBg: dockEl ? cs(dockEl).backgroundColor : null, dockShadow: dockEl ? cs(dockEl).boxShadow : null,
-    qhead: qhR, qheadBorder: qhCs ? [qhCs.borderTopWidth, qhCs.borderRightWidth, qhCs.borderBottomWidth, qhCs.borderLeftWidth] : null, qheadDisplay: qhCs?.display, qheadWrap: qhCs?.flexWrap, qheadAlign: qhCs?.alignItems, qheadGap: qhCs?.columnGap, qheadPad: qhCs ? [qhCs.paddingTop, qhCs.paddingRight, qhCs.paddingBottom, qhCs.paddingLeft] : null,
-    qheadScroll: qhead ? [qhead.scrollWidth, qhead.clientWidth] : null, qheadShadow: qhCs?.boxShadow,
-    entryInQhead: !!entry?.closest(".qhead"), entryParentId: entry?.parentElement?.id || "", entryNextId: entry?.nextElementSibling?.id || "", entryNextCls: entry?.nextElementSibling?.className || "", entryBeforeGroups: !!(entry && qg && (entry.compareDocumentPosition(qg) & Node.DOCUMENT_POSITION_FOLLOWING) && entry.parentElement === qhead && qg.parentElement === qhead),
+    qlhead: qhR, qheadBorder: qhCs ? [qhCs.borderTopWidth, qhCs.borderRightWidth, qhCs.borderBottomWidth, qhCs.borderLeftWidth] : null, qheadDisplay: qhCs?.display, qheadWrap: qhCs?.flexWrap, qheadAlign: qhCs?.alignItems, qheadGap: qhCs?.columnGap, qheadPad: qhCs ? [qhCs.paddingTop, qhCs.paddingRight, qhCs.paddingBottom, qhCs.paddingLeft] : null,
+    qheadScroll: qlhead ? [qlhead.scrollWidth, qlhead.clientWidth] : null, qheadShadow: qhCs?.boxShadow,
+    entryInQhead: !!entry?.closest(".qlhead"), entryParentId: entry?.parentElement?.id || "", entryNextId: entry?.nextElementSibling?.id || "", entryNextCls: entry?.nextElementSibling?.className || "", entryBeforeGroups: !!(entry && qg && (entry.compareDocumentPosition(qg) & Node.DOCUMENT_POSITION_FOLLOWING) && entry.parentElement === qlhead && qg.parentElement === qlhead),
     entry: enR, entryDisplay: entry ? entryCs.display : null, entryBg: entry ? entryCs.backgroundColor : null, entryRadii: entry ? radii(entryCs) : null,
     entryGap: entry ? entryCs.columnGap : null, entryPad: entry ? pads(entryCs) : null,
     upload: upR, uploadBg: upload ? upCs.backgroundColor : null, uploadBorder: upload ? [upCs.borderTopWidth, upCs.borderRightWidth, upCs.borderBottomWidth, upCs.borderLeftWidth] : null,
@@ -203,28 +203,28 @@ function check(s, { n, w, idx, code }) {
     ok(s.qlMaxW === "none", `wide panel max-width ${s.qlMaxW} != none`);
     ok(s.ql.w >= s.iw * 0.9, `wide panel width ${s.ql.w} not full width (${s.iw})`);
     ok(s.qlMaxH === "none" || parseFloat(s.qlMaxH) >= s.ih - s.ql.t - 64, `wide qlist max-height ${s.qlMaxH} still capped (top ${s.ql.t}, viewport ${s.ih})`);
-    ok(s.entryInQhead, `#entry not in .qhead on wide open (parent ${s.entryParentId})`);
-    ok(s.entryBeforeGroups, `#entry not before #qGroups inside .qhead (next ${s.entryNextId || s.entryNextCls})`);
-    ok(s.qheadDisplay === "flex" && s.qheadWrap === "nowrap" && s.qheadAlign === "center", `.qhead layout display=${s.qheadDisplay} wrap=${s.qheadWrap} align=${s.qheadAlign}`);
-    ok(Math.abs(parseFloat(s.qheadGap) - 0.75 * rem) <= 0.15, `.qhead gap ${s.qheadGap} != .75rem`);
-    ok([0.75, 0.75, 0.5, 0.75].every((v, i) => Math.abs(parseFloat(s.qheadPad[i]) - v * rem) <= 0.15), `.qhead padding ${JSON.stringify(s.qheadPad)}`);
-    ok(s.qheadBorder.every(x => x === "0px"), `.qhead border ${JSON.stringify(s.qheadBorder)}`);
-    ok(!/inset/.test(s.qheadShadow || "none"), `.qhead inset shadow ${s.qheadShadow}`);
-    ok(s.qheadScroll[0] <= s.qheadScroll[1] + 1, `.qhead overflows ${s.qheadScroll}`);
-    ok(s.qhead.h <= 4.5 * rem, `.qhead not one row (height ${s.qhead.h})`);
+    ok(s.entryInQhead, `#entry not in .qlhead on wide open (parent ${s.entryParentId})`);
+    ok(s.entryBeforeGroups, `#entry not before #qGroups inside .qlhead (next ${s.entryNextId || s.entryNextCls})`);
+    ok(s.qheadDisplay === "flex" && s.qheadWrap === "nowrap" && s.qheadAlign === "center", `.qlhead layout display=${s.qheadDisplay} wrap=${s.qheadWrap} align=${s.qheadAlign}`);
+    ok(Math.abs(parseFloat(s.qheadGap) - 0.75 * rem) <= 0.15, `.qlhead gap ${s.qheadGap} != .75rem`);
+    ok([0.75, 0.75, 0.5, 0.75].every((v, i) => Math.abs(parseFloat(s.qheadPad[i]) - v * rem) <= 0.15), `.qlhead padding ${JSON.stringify(s.qheadPad)}`);
+    ok(s.qheadBorder.every(x => x === "0px"), `.qlhead border ${JSON.stringify(s.qheadBorder)}`);
+    ok(!/inset/.test(s.qheadShadow || "none"), `.qlhead inset shadow ${s.qheadShadow}`);
+    ok(s.qheadScroll[0] <= s.qheadScroll[1] + 1, `.qlhead overflows ${s.qheadScroll}`);
+    ok(s.qlhead.h <= 4.5 * rem, `.qlhead not one row (height ${s.qlhead.h})`);
     ok(s.upload && Math.abs(s.upload.w - 3 * rem) <= 1 && Math.abs(s.upload.h - 3 * rem) <= 1, `upload ${JSON.stringify(s.upload)} != 3rem x 3rem`);
     ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.uploadBg || ""), `upload has a fill ${s.uploadBg}`);
     ok(s.uploadBorder && s.uploadBorder.every(x => x === "0px"), `upload border ${JSON.stringify(s.uploadBorder)}`);
     ok(Math.abs(s.codeBox.w - 20 * rem) <= 1 && Math.abs(s.codeBox.h - 3 * rem) <= 1, `code box ${s.codeBox.w}x${s.codeBox.h} != 20rem x 3rem`);
     ok(s.entryDisplay === "flex", `entry display ${s.entryDisplay}`);
     if (s.qgHidden === false) {
-      ok(s.qg.t >= s.qhead.t - 1 && s.qg.b <= s.qhead.b + 1, `group well outside .qhead: qg ${JSON.stringify(s.qg)} qhead ${JSON.stringify(s.qhead)}`);
+      ok(s.qg.t >= s.qlhead.t - 1 && s.qg.b <= s.qlhead.b + 1, `group well outside .qlhead: qg ${JSON.stringify(s.qg)} qlhead ${JSON.stringify(s.qlhead)}`);
       ok(Math.abs((s.entry.t + s.entry.b) / 2 - (s.qg.t + s.qg.b) / 2) <= 2, `entry and group well not on one row (${s.entry.t}..${s.entry.b} vs ${s.qg.t}..${s.qg.b})`);
       ok(s.entry.r <= s.qg.l + 1, `entry overlaps group well (${s.entry.r} > ${s.qg.l})`);
     }
   } else {
     ok(s.entryParentId === "dock", `phone #entry left the dock (parent ${s.entryParentId})`);
-    ok(s.qheadDisplay === "none", `phone .qhead display ${s.qheadDisplay} != none`);
+    ok(s.qheadDisplay === "none", `phone .qlhead display ${s.qheadDisplay} != none`);
     /* one-card panel: entry header + qlist hanging off its bottom, same width/x, no seam, no black bar */
     ok(s.entryBg === "rgb(13, 20, 42)", `phone #entry bg ${s.entryBg} != rgb(13, 20, 42)`);
     ok(Math.abs(parseFloat(s.entryRadii[0]) - 1.5 * rem) <= 0.15 && Math.abs(parseFloat(s.entryRadii[1]) - 1.5 * rem) <= 0.15, `phone #entry top radius ${s.entryRadii[0]}/${s.entryRadii[1]} != 1.5rem`);
@@ -284,7 +284,7 @@ function check(s, { n, w, idx, code }) {
     ok(Math.max(...widths) - Math.min(...widths) <= 0.5, `tabs not equal width: ${JSON.stringify(widths)}`);
     const cL = s.qg.l + 0.25 * rem, cR = s.qg.r - 0.25 * rem;
     ok(Math.min(...s.tabs.map(t => t.rect.l)) >= cL - 0.5 && Math.max(...s.tabs.map(t => t.rect.r)) <= cR + 0.5, `tabs outside well content (${JSON.stringify(s.tabs.map(t => [t.rect.l, t.rect.r]))} vs ${cL}..${cR})`);
-    ok(s.qgScroll[0] <= s.qgScroll[1] + 1 && s.qheadScroll[0] <= s.qheadScroll[1] + 1, `header overflows: qgroups ${s.qgScroll} qhead ${s.qheadScroll}`);
+    ok(s.qgScroll[0] <= s.qgScroll[1] + 1 && s.qheadScroll[0] <= s.qheadScroll[1] + 1, `header overflows: qgroups ${s.qgScroll} qlhead ${s.qheadScroll}`);
     const maxText = Math.max(...s.tabs.map(t => t.textW));
     ok(gc * (maxText + rem) + (gc - 1) * 0.25 * rem <= s.qg.w - 0.5 * rem + 0.5, `fit formula fails: ${gc}*(${maxText.toFixed(1)}+${rem})+${((gc - 1) * 0.25 * rem).toFixed(1)} > well ${s.qg.w}-${0.5 * rem}`);
     for (const t of s.tabs) {

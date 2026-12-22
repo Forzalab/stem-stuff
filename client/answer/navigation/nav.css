@@ -181,11 +181,11 @@ html.ql-open .top > .rw-hud::after { pointer-events: auto; }
 
 /* == C4a question list (ui-v7 only) ==
    SPEC2 mock-as-text: no search field. Header = the moved entry (#entry: upload + code well) on the left and the
-   group tabs (.qgrps, equal-width .qgrp) on the right; phone hides .qhead and hangs the panel under the nav bar.
+   group tabs (.qgrps, equal-width .qgrp) on the right; phone hides .qlhead and hangs the panel under the nav bar.
    Flat + twin tree rows: one grid (number/letter col --qn-w, title, marks), chevron after the row in .qrow / .qkn.
    Every rule below is under html.ui-v7: flag off keeps the old cascade untouched.
    No borders / hairlines: state by fill, focus rings stay (2px --focus outline). No position on any row: open() reads
-   a.offsetTop relative to #qlist. .qhead is scoped to #qlist (qcard.js also has a #problem .qhead heading). */
+   a.offsetTop relative to #qlist. .qlhead, not .qhead: that is the question card's headline (qcard.js). */
 html.ui-v7 { --ql-dim: #8492b6; --ql-tab: #28324f; }
 
 /* wide panel: --card, radius 1.5rem, no padding/border, shadow-3 only; as wide as the gut-to-gut dropdown (no 54rem cap) */
@@ -195,32 +195,32 @@ html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist {
 }
 
 /* header: entry (left) + group well (right); sticky on wide so rows scroll under it */
-html.ui-v7 #qlist.qlist .qhead {
+html.ui-v7 #qlist.qlist .qlhead {
   display: flex; align-items: center; flex-wrap: nowrap; gap: .75rem;
   padding: .75rem .75rem .5rem; min-width: 0; box-sizing: border-box; border: 0;
 }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead {
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead {
   position: sticky; top: 0; z-index: 3;
   background: var(--card); border-radius: calc(1.5rem) calc(1.5rem) 0 0;
 }
-html.ui-v7.dock-bottom #qlist.qlist .qhead { display: none; }
+html.ui-v7.dock-bottom #qlist.qlist .qlhead { display: none; }
 
 /* entry moved into the wide header: upload icon (no tile) + 20rem code well */
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead #entry.entry {
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry {
   display: flex; align-items: center; gap: .75rem; flex: 0 0 auto;
   width: auto; max-width: none; padding: 0; margin: 0; box-sizing: border-box;
 }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead #entry.entry > #upload {
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload {
   width: 3rem; height: 3rem; padding: 0; border: 0; border-radius: calc(1rem);
   background: transparent; box-shadow: none; color: var(--ql-dim);
 }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead #entry.entry > #upload:hover { background: transparent; color: var(--ink); }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead #entry.entry > #upload .ico { width: 1.5rem; height: 1.5rem; }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead #entry.entry > .code-box.code-box {
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload:hover { background: transparent; color: var(--ink); }
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload .ico { width: 1.5rem; height: 1.5rem; }
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > .code-box.code-box {
   width: 20rem; height: 3rem; min-height: 3rem; flex: 0 0 20rem;
   border: 0; border-radius: calc(1rem); background: var(--page); box-shadow: none;
 }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qhead #entry.entry > .code-box.code-box:has(input:focus-visible) {
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > .code-box.code-box:has(input:focus-visible) {
   box-shadow: inset 0 0 0 1px var(--focus);
 }
 

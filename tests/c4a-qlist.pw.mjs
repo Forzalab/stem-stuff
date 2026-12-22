@@ -1,5 +1,5 @@
 // c4a-qlist.pw.mjs (C4a ROUND 3 / phone fixes): ui-v7 question list — no search; wide one-row header (#entry upload+code well
-//   inside .qhead before #qGroups, group well equal tabs), panel #0d142a radius 1.5rem full width (no 54rem cap), 3 columns wide,
+//   inside .qlhead before #qGroups, group well equal tabs), panel #0d142a radius 1.5rem full width (no 54rem cap), 3 columns wide,
 //   free viewport height (30 rows = 10x3, no scroll at 1280x800 for N=142), group fit k*(widest+1rem)+(k-1)*.25rem <= well-.5rem
 //   (142=5x30, 300=6x50, 500=5x100, 1000=7x150 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
 //   .on/.here/.cur + aria-selected, click switches stays open, open follows current group, Next switches group,
@@ -123,7 +123,7 @@ const inspect = page => page.evaluate(() => {
   const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
   const R = e => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), t: +b.top.toFixed(2), b: +b.bottom.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2) }; };
   const bw = e => e ? [cs(e).borderTopWidth, cs(e).borderRightWidth, cs(e).borderBottomWidth, cs(e).borderLeftWidth] : null;
-  const ql = q("#qlist"), ol = ql.querySelector("ol"), qhead = ql.querySelector(".qhead"), qg = q("#qGroups") || q(".qgs");
+  const ql = q("#qlist"), ol = ql.querySelector("ol"), qlhead = ql.querySelector(".qlhead"), qg = q("#qGroups") || q(".qgs");
   const entry = q("#entry"), upload = q("#upload"), codeBox = q("#entry .code-box") || q(".code-box");
   const lis = [...ol.children];
   const visLis = lis.filter(li => !li.hidden && cs(li).display !== "none");
@@ -154,7 +154,7 @@ const inspect = page => page.evaluate(() => {
   const rootCs = cs(document.documentElement);
   const probeCol = (v) => { const d = document.createElement("span"); d.style.color = v; document.body.appendChild(d); const c = cs(d).color; d.remove(); return c; };
   const cur = ol.querySelector("a[aria-current]");
-  const qhCs = qhead ? cs(qhead) : null, qlCs = cs(ql), qgCs = qg ? cs(qg) : null, cbCs = codeBox ? cs(codeBox) : null, upCs = upload ? cs(upload) : null, olCs = cs(ol);
+  const qhCs = qlhead ? cs(qlhead) : null, qlCs = cs(ql), qgCs = qg ? cs(qg) : null, cbCs = codeBox ? cs(codeBox) : null, upCs = upload ? cs(upload) : null, olCs = cs(ol);
   const entryCs = entry ? cs(entry) : null, dockEl = q("#dock"), dockCs = dockEl ? cs(dockEl) : null;
   const radii = c => [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius];
   const pads = c => [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft];
@@ -169,11 +169,11 @@ const inspect = page => page.evaluate(() => {
     fadeB: ql.classList.contains("fade-b"), qlClass: ql.className,
     barTiles: [...document.querySelectorAll("#qnav > *")].filter(e => e.getClientRects().length && getComputedStyle(e).opacity !== "0").map(e => e.id || e.className),
     dock: R(dockEl), dockBg: dockCs ? dockCs.backgroundColor : null, dockShadow: dockCs ? dockCs.boxShadow : null,
-    qhead: R(qhead), qheadCls: qhead?.className || "", qheadDisplay: qhead ? qhCs.display : null, qheadBorder: bw(qhead), qheadShadow: qhead ? qhCs.boxShadow : null,
-    qheadGap: qhead ? qhCs.columnGap : null, qheadPad: qhead ? [qhCs.paddingTop, qhCs.paddingRight, qhCs.paddingBottom, qhCs.paddingLeft] : null, qheadAlign: qhead ? qhCs.alignItems : null, qheadWrap: qhead ? qhCs.flexWrap : null,
-    qheadScroll: qhead ? [qhead.scrollWidth, qhead.clientWidth] : null, qheadOffset: qhead ? qhead.offsetTop : null, olOffset: ol.offsetTop, qheadBeforeOl: qhead ? !!(qhead.compareDocumentPosition(ol) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
+    qlhead: R(qlhead), qheadCls: qlhead?.className || "", qheadDisplay: qlhead ? qhCs.display : null, qheadBorder: bw(qlhead), qheadShadow: qlhead ? qhCs.boxShadow : null,
+    qheadGap: qlhead ? qhCs.columnGap : null, qheadPad: qlhead ? [qhCs.paddingTop, qhCs.paddingRight, qhCs.paddingBottom, qhCs.paddingLeft] : null, qheadAlign: qlhead ? qhCs.alignItems : null, qheadWrap: qlhead ? qhCs.flexWrap : null,
+    qheadScroll: qlhead ? [qlhead.scrollWidth, qlhead.clientWidth] : null, qheadOffset: qlhead ? qlhead.offsetTop : null, olOffset: ol.offsetTop, qheadBeforeOl: qlhead ? !!(qlhead.compareDocumentPosition(ol) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
     qlFirstCls: ql.firstElementChild?.className || "",
-    entryInQhead: !!entry?.closest(".qhead"), entryParentId: entry?.parentElement?.id || "", entryParentCls: entry?.parentElement?.className || "", entryNextId: entry?.nextElementSibling?.id || "", entryNextCls: entry?.nextElementSibling?.className || "",
+    entryInQhead: !!entry?.closest(".qlhead"), entryParentId: entry?.parentElement?.id || "", entryParentCls: entry?.parentElement?.className || "", entryNextId: entry?.nextElementSibling?.id || "", entryNextCls: entry?.nextElementSibling?.className || "",
     entryBeforeGroups: !!(entry && qg && (entry.compareDocumentPosition(qg) & Node.DOCUMENT_POSITION_FOLLOWING) && entry.nextElementSibling === qg),
     entryRect: R(entry), entryDisplay: entry ? entryCs.display : null, entryGap: entry ? entryCs.columnGap : null, entryPad: entry ? pads(entryCs) : null, entryPadStr: entry ? entryCs.padding : null,
     entryBg: entry ? entryCs.backgroundColor : null, entryRadii: entry ? radii(entryCs) : null,
@@ -186,8 +186,8 @@ const inspect = page => page.evaluate(() => {
     nLi: lis.length, nVisLi: visLis.length, rows,
     cur: cur ? { href: cur.getAttribute("href"), bg: cs(cur).backgroundColor, shadow: cs(cur).boxShadow, rect: R(cur) } : null,
     posNonStatic: [...ol.querySelectorAll("*")].filter(e => cs(e).position !== "static").map(e => e.tagName + "." + (e.className.baseVal ?? e.className)),
-    nestedScroll: [...ql.querySelectorAll(".qhead, #qGroups, .qgs, ol, ol li, ol ul, ol ul li")].filter(e => { const c = cs(e); return /auto|scroll/.test(c.overflowY) || /auto|scroll/.test(c.overflowX); }).map(e => e.tagName + "." + (e.className.baseVal ?? e.className)),
-    nestedTall: [...ql.querySelectorAll(".qhead, #qGroups, .qgs, ol, ol li, ol ul, ol ul li")].filter(e => e.scrollHeight > e.clientHeight + 1).map(e => e.tagName + "." + (e.className.baseVal ?? e.className) + " " + e.scrollHeight + ">" + e.clientHeight),
+    nestedScroll: [...ql.querySelectorAll(".qlhead, #qGroups, .qgs, ol, ol li, ol ul, ol ul li")].filter(e => { const c = cs(e); return /auto|scroll/.test(c.overflowY) || /auto|scroll/.test(c.overflowX); }).map(e => e.tagName + "." + (e.className.baseVal ?? e.className)),
+    nestedTall: [...ql.querySelectorAll(".qlhead, #qGroups, .qgs, ol, ol li, ol ul, ol ul li")].filter(e => e.scrollHeight > e.clientHeight + 1).map(e => e.tagName + "." + (e.className.baseVal ?? e.className) + " " + e.scrollHeight + ">" + e.clientHeight),
     active: document.activeElement ? { tag: document.activeElement.tagName, cls: document.activeElement.className?.baseVal ?? document.activeElement.className, href: document.activeElement.getAttribute?.("href"), fv: document.activeElement.matches?.(":focus-visible"), outline: cs(document.activeElement).outlineStyle + " " + cs(document.activeElement).outlineWidth + " " + cs(document.activeElement).outlineColor } : null,
     docOverflow: document.documentElement.scrollWidth > innerWidth + 1, docSW: document.documentElement.scrollWidth, iw: innerWidth, ih: innerHeight,
   };
@@ -197,17 +197,17 @@ const inspect = page => page.evaluate(() => {
 const expectedSize = (page, n) => page.evaluate(n => {
   const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
   const rootFs = parseFloat(cs(document.documentElement).fontSize);
-  const qhead = q("#qlist .qhead"), qg = q("#qGroups") || q(".qgs"), entry = q("#entry");
-  if (n <= 30 || !qhead) return 0;
-  const hcs = cs(qhead), hr = qhead.getBoundingClientRect();
+  const qlhead = q("#qlist .qlhead"), qg = q("#qGroups") || q(".qgs"), entry = q("#entry");
+  if (n <= 30 || !qlhead) return 0;
+  const hcs = cs(qlhead), hr = qlhead.getBoundingClientRect();
   const inner = hr.width - parseFloat(hcs.paddingLeft) - parseFloat(hcs.paddingRight) - parseFloat(hcs.borderLeftWidth) - parseFloat(hcs.borderRightWidth);
-  const ew = entry && entry.parentElement === qhead ? entry.getBoundingClientRect().width : 0;
+  const ew = entry && entry.parentElement === qlhead ? entry.getBoundingClientRect().width : 0;
   const gapH = hcs.columnGap && hcs.columnGap !== "normal" ? parseFloat(hcs.columnGap) : 0;
   const well = inner - ew - gapH;
   const tab = qg && qg.querySelector(".qgrp");
   let c;
   if (tab) c = cs(tab);
-  else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qhead.appendChild(b); c = cs(b); b.remove(); }
+  else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qlhead.appendChild(b); c = cs(b); b.remove(); }
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;pointer-events:none;";
   probe.style.fontFamily = c.fontFamily; probe.style.fontSize = c.fontSize; probe.style.fontWeight = c.fontWeight; probe.style.fontStyle = c.fontStyle;
@@ -317,19 +317,19 @@ function assertWideHeader(s, label) {
   assert.equal(s.dockBottom, false, `${label}: not wide desktop`);
   assert.equal(s.fadeB, false, `${label}: wide #qlist has .fade-b`);
   assert.ok(!/gradient/.test([s.qlMask, s.qlWebkitMask].join(" ")), `${label}: wide #qlist has a mask gradient ${s.qlMask} / ${s.qlWebkitMask}`);
-  assert.equal(s.entryInQhead, true, `${label}: #entry is not inside .qhead (parent ${s.entryParentId || s.entryParentCls})`);
-  assert.ok(s.qlFirstCls.includes("qhead"), `${label}: .qhead is not the first child of #qlist (${s.qlFirstCls})`);
-  assert.equal(s.qheadBeforeOl, true, `${label}: .qhead is not before ol`);
-  assert.equal(s.entryBeforeGroups, true, `${label}: #entry is not before #qGroups inside .qhead (next ${s.entryNextId || s.entryNextCls})`);
-  assert.equal(s.qheadDisplay, "flex", `${label}: .qhead display ${s.qheadDisplay}`);
-  assert.equal(s.qheadWrap, "nowrap", `${label}: .qhead wraps (${s.qheadWrap})`);
-  assert.equal(s.qheadAlign, "center", `${label}: .qhead align ${s.qheadAlign}`);
-  assert.ok(near(s.qheadGap, 0.75, s.rootFs), `${label}: .qhead gap ${s.qheadGap} != .75rem (${0.75 * s.rootFs}px)`);
-  assert.ok([0.75, 0.75, 0.5, 0.75].every((v, i) => near(s.qheadPad[i], v, s.rootFs)), `${label}: .qhead padding ${JSON.stringify(s.qheadPad)} != .75/.75/.5/.75rem`);
-  assert.ok(s.qheadBorder.every(w => w === "0px"), `${label}: .qhead has a border ${JSON.stringify(s.qheadBorder)}`);
-  assert.ok(!/inset/.test(s.qheadShadow || "none"), `${label}: .qhead has an inset shadow ${s.qheadShadow}`);
-  assert.ok(s.qheadScroll[0] <= s.qheadScroll[1] + 1, `${label}: .qhead overflows (${s.qheadScroll})`);
-  assert.ok(s.qhead.h <= 4.5 * s.rootFs, `${label}: .qhead is not one row (height ${s.qhead.h})`);
+  assert.equal(s.entryInQhead, true, `${label}: #entry is not inside .qlhead (parent ${s.entryParentId || s.entryParentCls})`);
+  assert.ok(s.qlFirstCls.includes("qlhead"), `${label}: .qlhead is not the first child of #qlist (${s.qlFirstCls})`);
+  assert.equal(s.qheadBeforeOl, true, `${label}: .qlhead is not before ol`);
+  assert.equal(s.entryBeforeGroups, true, `${label}: #entry is not before #qGroups inside .qlhead (next ${s.entryNextId || s.entryNextCls})`);
+  assert.equal(s.qheadDisplay, "flex", `${label}: .qlhead display ${s.qheadDisplay}`);
+  assert.equal(s.qheadWrap, "nowrap", `${label}: .qlhead wraps (${s.qheadWrap})`);
+  assert.equal(s.qheadAlign, "center", `${label}: .qlhead align ${s.qheadAlign}`);
+  assert.ok(near(s.qheadGap, 0.75, s.rootFs), `${label}: .qlhead gap ${s.qheadGap} != .75rem (${0.75 * s.rootFs}px)`);
+  assert.ok([0.75, 0.75, 0.5, 0.75].every((v, i) => near(s.qheadPad[i], v, s.rootFs)), `${label}: .qlhead padding ${JSON.stringify(s.qheadPad)} != .75/.75/.5/.75rem`);
+  assert.ok(s.qheadBorder.every(w => w === "0px"), `${label}: .qlhead has a border ${JSON.stringify(s.qheadBorder)}`);
+  assert.ok(!/inset/.test(s.qheadShadow || "none"), `${label}: .qlhead has an inset shadow ${s.qheadShadow}`);
+  assert.ok(s.qheadScroll[0] <= s.qheadScroll[1] + 1, `${label}: .qlhead overflows (${s.qheadScroll})`);
+  assert.ok(s.qlhead.h <= 4.5 * s.rootFs, `${label}: .qlhead is not one row (height ${s.qlhead.h})`);
   assert.ok(s.upload && Math.abs(s.upload.w - 3 * s.rootFs) <= 1 && Math.abs(s.upload.h - 3 * s.rootFs) <= 1, `${label}: upload ${JSON.stringify(s.upload)} != 3rem x 3rem`);
   assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.uploadBg), `${label}: upload has a fill ${s.uploadBg}`);
   assert.ok(s.uploadBorder.every(w => w === "0px"), `${label}: upload has a border ${JSON.stringify(s.uploadBorder)}`);
@@ -337,7 +337,7 @@ function assertWideHeader(s, label) {
   assert.ok(s.entryRect && Math.abs(s.entryRect.h - 3 * s.rootFs) <= 1.5, `${label}: entry height ${s.entryRect?.h} != 3rem`);
   assert.equal(s.entryDisplay, "flex", `${label}: entry display ${s.entryDisplay}`);
   if (s.qgHidden === false) {
-    assert.ok(s.qg && s.qg.t >= s.qhead.t - 1 && s.qg.b <= s.qhead.b + 1, `${label}: group well outside .qhead`);
+    assert.ok(s.qg && s.qg.t >= s.qlhead.t - 1 && s.qg.b <= s.qlhead.b + 1, `${label}: group well outside .qlhead`);
     const ec = (s.entryRect.t + s.entryRect.b) / 2, gc = (s.qg.t + s.qg.b) / 2;
     assert.ok(Math.abs(ec - gc) <= 2, `${label}: entry and group well are not on one row (centers ${ec} vs ${gc})`);
     assert.ok(s.entryRect.r <= s.qg.l + 1, `${label}: entry overlaps group well`);
@@ -365,7 +365,7 @@ function assertGroupsFit(s, label, expectedLabels, expectedSizeVal) {
   assert.ok(Math.min(...s.tabs.map(t => t.rect.l)) >= contentL - 0.5, `${label}: tabs start before well content (${Math.min(...s.tabs.map(t => t.rect.l))} < ${contentL})`);
   assert.ok(Math.max(...s.tabs.map(t => t.rect.r)) <= contentR + 0.5, `${label}: tabs run past well content (${Math.max(...s.tabs.map(t => t.rect.r))} > ${contentR})`);
   assert.ok(s.qgScroll[0] <= s.qgScroll[1] + 1, `${label}: #qGroups overflows (${s.qgScroll})`);
-  assert.ok(s.qheadScroll[0] <= s.qheadScroll[1] + 1, `${label}: .qhead overflows (${s.qheadScroll})`);
+  assert.ok(s.qheadScroll[0] <= s.qheadScroll[1] + 1, `${label}: .qlhead overflows (${s.qheadScroll})`);
   const maxText = Math.max(...s.tabs.map(t => t.textW));
   const k = s.tabs.length;
   assert.ok(k * (maxText + s.rootFs) + (k - 1) * 0.25 * s.rootFs <= s.qg.w - 0.5 * s.rootFs + 0.5, `${label}: tabs do not fit formula (${k} x (${maxText}+${s.rootFs}) + ${(k - 1) * 0.25 * s.rootFs} > ${s.qg.w} - ${0.5 * s.rootFs})`);
@@ -444,13 +444,13 @@ try {
       assert.equal(s.qgHidden, true, "#qGroups is not hidden on the phone");
       assert.equal(s.qgDisplay, "none", "#qGroups display is not none on the phone");
       assert.equal(s.nTabs, 0, "group tabs were built on the phone");
-      assert.equal(s.qheadDisplay, "none", `phone .qhead display ${s.qheadDisplay} != none`);
+      assert.equal(s.qheadDisplay, "none", `phone .qlhead display ${s.qheadDisplay} != none`);
       assert.equal(s.entryParentId, "dock", "the entry left the dock on the phone");
-      assert.ok(s.qhead && s.qheadBeforeOl && s.olRect.t >= s.qhead.b - 1, `the .qhead header is missing or not above the list (beforeOl ${s.qheadBeforeOl}, rects ${s.qhead?.b}/${s.olRect?.t})`);
+      assert.ok(s.qlhead && s.qheadBeforeOl && s.olRect.t >= s.qlhead.b - 1, `the .qlhead header is missing or not above the list (beforeOl ${s.qheadBeforeOl}, rects ${s.qlhead?.b}/${s.olRect?.t})`);
       assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.uploadBg), `phone upload has a fill ${s.uploadBg}`);
       assert.ok(s.codeBox.b <= s.ih + 1, `phone code box outside viewport: ${JSON.stringify(s.codeBox)}`);
       assert.ok(!/inset/.test(s.qlShadow), `phone panel has an inset shadow: ${s.qlShadow}`);
-      assert.ok(!/inset/.test(s.qheadShadow || "none"), `phone .qhead has an inset shadow ${s.qheadShadow}`);
+      assert.ok(!/inset/.test(s.qheadShadow || "none"), `phone .qlhead has an inset shadow ${s.qheadShadow}`);
       assertPhonePanel(s, "phone");
       assertFade(s, "phone top", true);
       assert.equal(s.qlScrollTop, 0, `phone list should open at the top for A002 (scrollTop ${s.qlScrollTop})`);
@@ -563,7 +563,7 @@ try {
       assert.equal(s.dockBottom, true, "390 is not the phone dock layout");
       assertNoSearch(s, "phone N=3");
       assert.equal(s.qgHidden, true, "#qGroups is not hidden on the phone");
-      assert.equal(s.qheadDisplay, "none", `phone .qhead display ${s.qheadDisplay} != none`);
+      assert.equal(s.qheadDisplay, "none", `phone .qlhead display ${s.qheadDisplay} != none`);
       assert.equal(s.nLi, 3, "not 3 rows");
       assert.equal(s.nVisLi, 3, "not all 3 rows visible");
       assert.equal(s.rows.length, 3, "not 3 row links");
@@ -746,7 +746,7 @@ try {
       s = await inspect(page);
       assert.equal(s.nVisLi, 30, "tab 0 should show 30 rows again");
 
-      /* close: entry back in .dock; reopen (mouse): entry inside .qhead before #qGroups; button close */
+      /* close: entry back in .dock; reopen (mouse): entry inside .qlhead before #qGroups; button close */
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 4000 });
       let e = await page.evaluate(() => ({ parent: document.querySelector("#entry").parentElement.id, next: document.querySelector("#entry").nextElementSibling?.id, inList: !!document.querySelector("#qlist #entry"), open: document.documentElement.classList.contains("ql-open") }));
@@ -754,7 +754,7 @@ try {
       assert.equal(e.inList, false, "#entry is still inside #qlist after close"); assert.equal(e.open, false, "ql-open stayed on");
       await page.click("#qlistBtn"); await listOpen(page); await raf(page);
       s = await inspect(page);
-      assert.equal(s.entryInQhead, true, "#entry not inside .qhead on reopen");
+      assert.equal(s.entryInQhead, true, "#entry not inside .qlhead on reopen");
       assert.equal(s.entryBeforeGroups, true, "#entry not before #qGroups on reopen");
       await page.click("#qlistBtn");
       await page.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 4000 });
@@ -888,7 +888,7 @@ try {
       const s = await inspect(page);
       assertNoSearch(s, "H100");
       assertWideHeader(s, "H100");
-      assert.equal(s.entryInQhead, true, "#entry not in .qhead on wide open");
+      assert.equal(s.entryInQhead, true, "#entry not in .qlhead on wide open");
       assert.deepEqual(s.tabs.map(t => t.text), ["1\u201330", "31\u201360", "61\u201390", "91\u2013120", "121\u2013142"], "tabs for 142");
       assert.ok(s.tabs[3].on && s.tabs[3].here && s.tabs[3].cur && s.tabs[3].sel === "true" && s.tabs[3].tabIndex === 0, `.on/.here/.cur/sel should be tab 3 (91-120), got ${JSON.stringify(s.tabs.map(t => [t.text, t.on, t.here, t.cur, t.sel]))}`);
       assert.equal(s.tabs[3].bg, TABON, "current group tab selected bg");
@@ -944,7 +944,7 @@ try {
       await page.click('.qgrp[data-g="2"]'); await raf(page);
       let s = await inspect(page);
       assert.equal(s.nVisLi, 30, "group 2 should show 30 rows before the resize");
-      assert.equal(s.entryInQhead, true, "entry should be in .qhead before the resize");
+      assert.equal(s.entryInQhead, true, "entry should be in .qlhead before the resize");
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForFunction(() => document.querySelector("#qGroups").hidden && !document.querySelector("#qlist").hidden
@@ -954,7 +954,7 @@ try {
       s = await inspect(page);
       assert.equal(s.dockBottom, true, "390 after resize is not dock-bottom");
       assert.equal(s.qgHidden, true, "#qGroups still visible at 390");
-      assert.equal(s.qheadDisplay, "none", "phone .qhead should be hidden");
+      assert.equal(s.qheadDisplay, "none", "phone .qlhead should be hidden");
       assert.equal(s.nVisLi, 142, "all 142 rows should show at 390");
       assert.equal(s.rows.filter(r => r.vis).every(r => r.qt.ws === "normal" && r.qt.ov === "visible" && r.qt.sw <= r.qt.cw + 1), true, "titles should wrap never cut at 390 after resize");
       assert.equal(s.entryParentId, "dock", "#entry did not return to .dock at 390");
@@ -967,7 +967,7 @@ try {
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.waitForFunction(() => !document.querySelector("#qGroups").hidden && document.querySelectorAll("#qGroups .qgrp").length === 5
-        && document.querySelector("#entry").parentElement.id !== "dock" && !!document.querySelector("#qlist .qhead #entry"), null, { timeout: 5000 });
+        && document.querySelector("#entry").parentElement.id !== "dock" && !!document.querySelector("#qlist .qlhead #entry"), null, { timeout: 5000 });
       await raf(page);
       s = await inspect(page);
       assert.equal(s.dockBottom, false, "1280 after resize is not wide desktop");
@@ -978,7 +978,7 @@ try {
       assert.equal(s.rows.filter(r => r.vis).every(r => r.qt.ws === "nowrap" && r.qt.ov === "hidden" && r.qt.to === "ellipsis"), true, "titles should be nowrap/ellipsis at 1280 after resize");
       assert.ok(s.tabs[0].cur && s.tabs[0].here, "tab 0 should keep .cur/.here after resize back");
       assert.equal(s.tabs.filter(t => t.on && t.sel === "true" && t.tabIndex === 0).length, 1, "exactly one open tab after resize back");
-      assert.equal(s.entryInQhead, true, "#entry did not return into .qhead at 1280");
+      assert.equal(s.entryInQhead, true, "#entry did not return into .qlhead at 1280");
       assertWideHeader(s, "resize back");
       assertThreeCols(s, "resize back");
       assertAligned(s.rows.filter(r => r.vis), "resize back");
@@ -1067,7 +1067,7 @@ try {
     } finally { await ctx.close(); }
   });
 
-  await step("flag off 1280x800: no .qhead / #qGroups / #qSearch / .qsearch, #entry stays in .dock, no --qn-w", async () => {
+  await step("flag off 1280x800: no .qlhead / #qGroups / #qSearch / .qsearch, #entry stays in .dock, no --qn-w", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
     try {
@@ -1075,13 +1075,13 @@ try {
       await anyOpened(page, /^CALC1_A/);
       await openList(page);
       const f = await page.evaluate(() => ({
-        ui: document.documentElement.classList.contains("ui-v7"), qhead: !!document.querySelector("#qlist .qhead"),
+        ui: document.documentElement.classList.contains("ui-v7"), qlhead: !!document.querySelector("#qlist .qlhead"),
         search: !!document.querySelector("#qSearch") || !!document.querySelector(".qsearch"), groups: !!document.querySelector("#qGroups"),
         qnw: document.querySelector("#qlist ol").style.getPropertyValue("--qn-w"),
         entryParent: document.querySelector("#entry").parentElement.id, nLi: document.querySelectorAll("#qlist ol > li").length,
         curBg: getComputedStyle(document.querySelector("#qlist a[aria-current]")).backgroundColor }));
       assert.equal(f.ui, false, "ui-v7 is on without ?ui=v7");
-      assert.equal(f.qhead, false, "flag off built .qhead"); assert.equal(f.search, false, "flag off built a search field"); assert.equal(f.groups, false, "flag off built #qGroups");
+      assert.equal(f.qlhead, false, "flag off built .qlhead"); assert.equal(f.search, false, "flag off built a search field"); assert.equal(f.groups, false, "flag off built #qGroups");
       assert.equal(f.qnw, "", "flag off set --qn-w"); assert.equal(f.entryParent, "dock", "flag off moved #entry"); assert.equal(f.nLi, 40, "flag off row count");
       assert.notEqual(f.curBg, FILL, "flag off got the v7 current fill");
     } finally { await ctx.close(); }

@@ -443,13 +443,13 @@ function init() {
   let codes = [], cur = null;
   const v7 = root.classList.contains("ui-v7");
   const entryEl = $("#entry"), entryHome = entryEl ? { parent: entryEl.parentNode, next: entryEl.nextSibling } : null;
-  let qhead = null, qGroups = null, qmeasure = null;
+  let qlhead = null, qGroups = null, qmeasure = null;
   let topN = 0, curIdx = -1, curG = -1, activeG = 0, groupSize = 0, groupKey = "";
   if (v7) {                                                         // shared DOM contract (ui-v7 only; flag off creates nothing)
-    qhead = document.createElement("div"); qhead.className = "qhead";
-    qhead.innerHTML = `<div class="qgrps" id="qGroups" role="tablist" aria-label="Question groups" hidden></div>`;
-    panel.insertBefore(qhead, modes);
-    qGroups = qhead.querySelector("#qGroups");
+    qlhead = document.createElement("div"); qlhead.className = "qlhead";
+    qlhead.innerHTML = `<div class="qgrps" id="qGroups" role="tablist" aria-label="Question groups" hidden></div>`;
+    panel.insertBefore(qlhead, modes);
+    qGroups = qlhead.querySelector("#qGroups");
     qmeasure = document.createElement("span"); qmeasure.className = "qmeasure"; qmeasure.setAttribute("aria-hidden", "true");
     qmeasure.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;left:-9999px;top:0;";
     panel.appendChild(qmeasure);
@@ -660,11 +660,11 @@ function init() {
   /* ui-v7 only: group tabs (wide desktop), entry move (wide, open). Every helper returns at once when the flag is off. */
   const LIST_SIZES = [30, 50, 100, 150, 200, 250, 500];
   const wideList = () => v7 && root.classList.contains("ui-v7") && !root.classList.contains("dock-bottom") && !root.classList.contains("start");
-  function entrySync() {                                             // #entry into .qhead before #qGroups on wide+open, else back to its .dock place
+  function entrySync() {                                             // #entry into .qlhead before #qGroups on wide+open, else back to its .dock place
     if (!v7 || !entryEl || !entryHome || !entryHome.parent) return;
     if (wideList() && !panel.hidden) {
-      if (entryEl.parentNode !== qhead || entryEl.nextSibling !== qGroups) qhead.insertBefore(entryEl, qGroups);
-    } else if (entryEl.parentNode === qhead) {
+      if (entryEl.parentNode !== qlhead || entryEl.nextSibling !== qGroups) qlhead.insertBefore(entryEl, qGroups);
+    } else if (entryEl.parentNode === qlhead) {
       entryHome.parent.insertBefore(entryEl, entryHome.next && entryHome.next.parentNode === entryHome.parent ? entryHome.next : null);
     }
   }
@@ -707,9 +707,9 @@ function init() {
     if (panel.hidden || !wideList() || topN <= 30) { clearGroups(); return; }
     const ae = document.activeElement, fi = ae && ae.classList && ae.classList.contains("qgrp") ? +ae.dataset.g : -1;
     qGroups.hidden = true;                                           // measure the header without stale tabs
-    const hcs = getComputedStyle(qhead), hr = qhead.getBoundingClientRect();
+    const hcs = getComputedStyle(qlhead), hr = qlhead.getBoundingClientRect();
     const inner = hr.width - px(hcs.paddingLeft) - px(hcs.paddingRight) - px(hcs.borderLeftWidth) - px(hcs.borderRightWidth);
-    const ew = entryEl && entryEl.parentNode === qhead ? entryEl.getBoundingClientRect().width : 0;
+    const ew = entryEl && entryEl.parentNode === qlhead ? entryEl.getBoundingClientRect().width : 0;
     const gap = hcs.columnGap && hcs.columnGap !== "normal" ? px(hcs.columnGap) : 0;
     const well = inner - ew - gap;
     const rem = px(getComputedStyle(root).fontSize) || 16;
