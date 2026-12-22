@@ -59,7 +59,9 @@
   max-height: none;
 }
 
-/* Roles: tone= ink / muted / c1 (amber) and neutral accepted hues; layer=2/3 pick step shades. */
+/* Roles: tone= ink / muted / c1 (amber) and neutral accepted hues; layer=2/3 pick step shades.
+   Text/fill floor is 4.5:1 on panel: w/m/d/acc pass, g (4.39) fails text; ink knocks clear on w/m/d/acc.
+   So muted + c3 collapse to d, neutral hue families use m/d/d, and c1 mixes 2/3 stay above the floor. */
 .fig2 .tn-ink {
   --fig2-tone-1: var(--fig2-w);
   --fig2-tone-2: var(--fig2-m);
@@ -69,15 +71,15 @@
 
 .fig2 .tn-muted {
   --fig2-tone-1: var(--fig2-d);
-  --fig2-tone-2: var(--fig2-g);
-  --fig2-tone-3: color-mix(in srgb, var(--fig2-g) 68%, var(--fig2-panel));
+  --fig2-tone-2: var(--fig2-d);
+  --fig2-tone-3: var(--fig2-d);
   --fig2-fg: var(--fig2-tone-1);
 }
 
 .fig2 .tn-c1 {
   --fig2-tone-1: var(--fig2-acc);
   --fig2-tone-2: color-mix(in srgb, var(--fig2-acc) 78%, var(--fig2-panel));
-  --fig2-tone-3: color-mix(in srgb, var(--fig2-acc) 58%, var(--fig2-panel));
+  --fig2-tone-3: color-mix(in srgb, var(--fig2-acc) 68%, var(--fig2-panel));
   --fig2-fg: var(--fig2-tone-1);
 }
 
@@ -93,14 +95,14 @@
 .fig2 .tn-cyan {
   --fig2-tone-1: var(--fig2-m);
   --fig2-tone-2: var(--fig2-d);
-  --fig2-tone-3: var(--fig2-g);
+  --fig2-tone-3: var(--fig2-d);
   --fig2-fg: var(--fig2-tone-1);
 }
 
 .fig2 .tn-c3 {
   --fig2-tone-1: var(--fig2-d);
-  --fig2-tone-2: var(--fig2-g);
-  --fig2-tone-3: color-mix(in srgb, var(--fig2-g) 68%, var(--fig2-panel));
+  --fig2-tone-2: var(--fig2-d);
+  --fig2-tone-3: var(--fig2-d);
   --fig2-fg: var(--fig2-tone-1);
 }
 
