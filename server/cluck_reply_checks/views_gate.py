@@ -292,12 +292,6 @@ def _diagram_el(el, ctx, diag):
     data_json = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
     if len(data_json) > DIAGRAM_JSON_MAX: return "diagram:size", None
     key_ref = re.compile(registry()["key_ref"])
-    raw_em = props.get("emphasis")
-    for t in (raw_em if isinstance(raw_em, list) else [raw_em]):
-        if isinstance(t, str):
-            if key_ref.match(t.strip()): return "stage:Diagram.emphasis", None
-            why = _leak(t, ctx, "Diagram.emphasis")
-            if why: return why, None
     for k, t in _diagram_texts(clean):
         t = str(t)
         if key_ref.match(t.strip()): return f"stage:Diagram.{k}", None
@@ -329,6 +323,7 @@ def _leak(text, ctx, where, slots=True):
 def _words(el, reg):
     """(prop, text) for every student-facing string of one element (not_words props carry data, never words)"""
     data = set(reg["slot"]["not_words"])
+    if el.get("typeName") == "Diagram": data.add("Diagram.emphasis")   # resolved: our id or a checked label, else null
     out = []
     for k, v in (el.get("props") or {}).items():
         if f"{el['typeName']}.{k}" in data:

@@ -40,7 +40,7 @@ Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py 
 
 ### Diagram outgoing data shape (`FIG_DIAGRAM=1`)
 
-Ids are `n0, n1, ...` in first-use order (state `[*]` start/end included); model ids never leave. `emphasis` resolves to those ids for id-bearing kinds (or the unique checked label for pie/timeline/mindmap), else `null`. A flowchart branch reads `data.nodes[].id`, `data.edges[].from/to` and `emphasis`.
+Ids are `n0, n1, ...` in first-use order (state `[*]` start/end included); model ids and raw emphasis never leave. `emphasis` resolves to those ids for id-bearing kinds (or the unique checked label for pie/timeline/mindmap), else `null`; a leaky or unknown raw word gives `null` and the Diagram stays. A flowchart branch reads `data.nodes[].id`, `data.edges[].from/to` and `emphasis`.
 
 ```json
 flowchart: {"ok":true,"v":1,"kind":"flowchart","dir":"TB","nodes":[{"id":"n0","label":"Start","shape":"rect"},{"id":"n1","label":"End","shape":"rect"}],"edges":[{"from":"n0","to":"n1","label":"","style":"solid","arrow":true}]}
