@@ -1116,6 +1116,7 @@ function clPinReset() {
     const r = s.resolve; s.resolve = null; if (r) r();
   }
   cl.el?.classList.remove("cl-pin");
+  cl.el?.querySelector(".cl-bd:not(.ag-clone)")?.classList.remove("qtop");
   const rs = clPinSpareEl(); if (rs) rs.style.height = "0rem";
   if (s) s.spare = 0;
 }
@@ -1471,9 +1472,20 @@ function clMore(late) {
   const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)") || cl.el.querySelector(".cl-bd");
   if (!bd) return;
   bd.classList.toggle("above", cl.open && bd.scrollTop > 8);              // UIP7: text under the header fades too
+  const cs = getComputedStyle(bd);
+  /* pin: never fade the pinned question at the top edge. The top mask spans 2.5rem from the reading top
+     (--cl-bt, the dock lift), so turn it off only while the pinned question overlaps that band; once it scrolls away the fade returns. */
+  const q = cl.el.classList.contains("cl-pin") ? cl.pin?.q : null;
+  let qtop = false;
+  if (q && q.isConnected) {
+    const br0 = bd.getBoundingClientRect(), qr = q.getBoundingClientRect();
+    const top0 = br0.top + (parseFloat(cs.getPropertyValue("--cl-bt")) || 0);
+    qtop = qr.bottom > top0 && qr.top < top0 + 2.5 * clPinRem();
+  }
+  bd.classList.toggle("qtop", qtop);
   /* R7: "more below" means text/controls under the READING box (the padded bottom above the ask bar), never the .cl-pin-rs spare block (it is
      empty room, height can be large while nothing is hidden; scrollHeight included it and showed the chevron during a send glide). */
-  const cs = getComputedStyle(bd), br = bd.getBoundingClientRect(), padB = parseFloat(cs.paddingBottom) || 0;
+  const br = bd.getBoundingClientRect(), padB = parseFloat(cs.paddingBottom) || 0;
   const readingBottom = br.bottom - padB;
   let lastBottom = -Infinity;
   const consider = e => { if (!e || e.hidden) return; const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.bottom > lastBottom) lastBottom = r.bottom; };

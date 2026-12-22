@@ -16,6 +16,9 @@
 //   scroll past line max(0, scrollHeight - scrollTop - clientHeight - max(0, lastLineBottom - readingBottom)) <= 0.35rem
 //                    while typing, after each reply end, after a scroll-up, after a late 12rem block on the last .wtext
 //   chevron          .cl-bd.below true with hidden text below (late 12rem block), false when at the bottom (none)
+//   bar/disc         no reply text in the ask bar, disclaimer, or under the chevron disc (even faded text); the
+//                    pinned question is never under the top fade (posts + typing frames), and the fade returns once
+//                    the question scrolls out of the top band; hidden ignores the .cl-pin-rs spare room
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -86,9 +89,10 @@ const SCROLL_PAST_FN = () => {
   }
   const br = bd.getBoundingClientRect(), padB = parseFloat(getComputedStyle(bd).paddingBottom) || 0;
   const readingBottom = br.bottom - padB;
-  const hidden = bd.scrollHeight - bd.scrollTop - bd.clientHeight;
-  const raw = hidden - Math.max(0, (lastBottom == null ? readingBottom : lastBottom) - readingBottom);
-  return { rem, pastRem: +(Math.max(0, raw) / rem).toFixed(3), raw: +raw.toFixed(2), hidden: +hidden.toFixed(2), below: bd.classList.contains("below"), lastBottom: lastBottom == null ? null : +lastBottom.toFixed(2), readingBottom: +readingBottom.toFixed(2), scrollTop: +bd.scrollTop.toFixed(2), scrollHeight: bd.scrollHeight, clientHeight: bd.clientHeight };
+  const scrollHidden = bd.scrollHeight - bd.scrollTop - bd.clientHeight;
+  const textBelow = Math.max(0, (lastBottom == null ? readingBottom : lastBottom) - readingBottom);   // hidden reply text below the reading box; excludes the .cl-pin-rs spare room
+  const raw = scrollHidden - textBelow;
+  return { rem, pastRem: +(Math.max(0, raw) / rem).toFixed(3), raw: +raw.toFixed(2), hidden: +textBelow.toFixed(2), scrollHidden: +scrollHidden.toFixed(2), below: bd.classList.contains("below"), lastBottom: lastBottom == null ? null : +lastBottom.toFixed(2), readingBottom: +readingBottom.toFixed(2), scrollTop: +bd.scrollTop.toFixed(2), scrollHeight: bd.scrollHeight, clientHeight: bd.clientHeight };
 };
 const measureNow = page => page.evaluate(SCROLL_PAST_FN);
 const BAR_STATE_FN = () => {
@@ -102,9 +106,14 @@ const BAR_STATE_FN = () => {
   const more = cl.querySelector(".cl-ft .cl-more"), mr = R(more);
   const disc = mr ? { l: mr.l + 8, r: mr.r - 8, t: mr.t + 8, b: mr.b - 8 } : null;
   const fb = parseFloat(cs.getPropertyValue("--fb")) || 0, fz = parseFloat(cs.getPropertyValue("--fz")) || 0;
+  const ft = parseFloat(cs.getPropertyValue("--ft")) || 0, bt = parseFloat(cs.getPropertyValue("--cl-bt")) || 0;
   const br = bd.getBoundingClientRect();
   const visBottom = br.bottom - Math.max(0, fz);      // mask is fully transparent at and below this y
   const solidY = br.bottom - Math.max(0, fb);         // mask is opaque above this y
+  const topY = br.top + bt;                           // top fade starts at the reading top (--cl-bt = dock lift)
+  const topEnd = topY + Math.max(0, ft);              // mask is opaque at and below this y
+  const qs = [...ep.querySelectorAll(".cl-thread > .msg.me")], q = R(qs[qs.length - 1]);
+  const qFaded = !!(q && ft > 0 && q.b > topY && q.t < topEnd - 0.5);
   const lines = [];
   for (const m of ep.querySelectorAll(".cl-thread > .msg:not(.me)")) {
     const walk = document.createTreeWalker(m, NodeFilter.SHOW_TEXT);
@@ -117,8 +126,8 @@ const BAR_STATE_FN = () => {
   const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
   const clip = (q, bottom) => { const b = Math.min(q.b, bottom); return b - q.t > 0.5 ? { l: q.l, r: q.r, t: q.t, b, text: q.text } : null; };
   const hits = (box, bottom) => box ? lines.map(q => clip(q, bottom)).filter(Boolean).filter(q => area(q, box) > 0.5).map(q => q.text) : [];
-  return { fb, fz, visBottom: +visBottom.toFixed(2), solidY: +solidY.toFixed(2), ask, ver, disc,
-    hitsAsk: hits(ask, visBottom), hitsVer: hits(ver, visBottom), hitsDisc: hits(disc, solidY),
+  return { fb, fz, ft, bt, topY: +topY.toFixed(2), topEnd: +topEnd.toFixed(2), q, qFaded, visBottom: +visBottom.toFixed(2), solidY: +solidY.toFixed(2), ask, ver, disc,
+    hitsAsk: hits(ask, visBottom), hitsVer: hits(ver, visBottom), hitsDisc: hits(disc, visBottom),
     below: bd.classList.contains("below"), moreOp: more ? getComputedStyle(more).opacity : null, moreVis: more ? getComputedStyle(more).visibility : null };
 };
 const measureBar = page => page.evaluate(BAR_STATE_FN);
@@ -240,7 +249,10 @@ async function runScenario(sc, expNorm) {
         const cs = getComputedStyle(bd);
         rec.frames.push({
           t: +(now - rec.t0).toFixed(1), rem,
-          bd: { t: r2(br.top), b: r2(br.bottom), st: r2(bd.scrollTop), sh: bd.scrollHeight, ch: bd.clientHeight, pb: parseFloat(cs.paddingBottom) || 0, below: bd.classList.contains("below"), above: bd.classList.contains("above") },
+          bd: { t: r2(br.top), b: r2(br.bottom), st: r2(bd.scrollTop), sh: bd.scrollHeight, ch: bd.clientHeight, pb: parseFloat(cs.paddingBottom) || 0,
+            bt: parseFloat(cs.getPropertyValue("--cl-bt")) || 0, ft: parseFloat(cs.getPropertyValue("--ft")) || 0,
+            below: bd.classList.contains("below"), above: bd.classList.contains("above") },
+          pin: cl.classList.contains("cl-pin"),
           barB: bar ? r2(bar.getBoundingClientRect().bottom) : null,
           state: cl.dataset.state || "",
           busy: cl.classList.contains("wbusy"),
@@ -449,6 +461,7 @@ function analyze(frames, sc) {
 const lateChevrons = [];
 function checkScenario(sc, data) {
   const A = analyze(data.frames, sc), post = data.post, tag = `[${sc.name}${MUTANT ? " " + MUTANT : ""}]`;
+  const barStates = [["reply1", post.afterReply[0]], ["reply2", post.afterReply[1]], ["reply3", post.afterReply[2]], ["scrollUp", post.afterScrollUp], ["late12rem", post.afterLate], ["bottom", post.afterBottom]];
   lateChevrons.push({ scenario: sc.name, hidden: post.afterLate.hidden, below: post.afterLate.below });
   console.log(`     ${tag} frames=${data.frames.length} streams=${data.streams} mutScroll=${data.mutScroll ? JSON.stringify(data.mutScroll) : "-"}`);
   const steps = [];
@@ -486,17 +499,32 @@ function checkScenario(sc, data) {
     assert.ok(post.afterBottom.hidden <= 8 && post.afterBottom.below === false, `chevron: .cl-bd.below should be false when no text is hidden below (hidden=${post.afterBottom.hidden}px, below=${post.afterBottom.below})`);
   }]);
   steps.push([`${tag} bar: no reply text visible inside the ask bar or the disclaimer (rest, scroll-up, late block, bottom)`, async () => {
-    const states = [["reply1", post.afterReply[0]], ["reply2", post.afterReply[1]], ["reply3", post.afterReply[2]], ["scrollUp", post.afterScrollUp], ["late12rem", post.afterLate], ["bottom", post.afterBottom]];
+    const states = barStates;
     const bad = [];
     for (const [name, st] of states) if (st && st.bar && ((st.bar.hitsAsk && st.bar.hitsAsk.length) || (st.bar.hitsVer && st.bar.hitsVer.length))) bad.push({ name, ask: st.bar.hitsAsk.slice(0, 3), ver: st.bar.hitsVer.slice(0, 3), fb: st.bar.fb, fz: st.bar.fz });
     console.log(`     ${tag} bar overlap: ${JSON.stringify(states.map(([n, st]) => [n, st && st.bar ? { ask: st.bar.hitsAsk.length, ver: st.bar.hitsVer.length, fb: st.bar.fb, fz: st.bar.fz } : null]))}`);
     assert.deepEqual(bad, [], "reply text visible inside the ask bar/disclaimer: " + JSON.stringify(bad.slice(0, 4)));
   }]);
-  steps.push([`${tag} chevron disc: no readable line of the reply under the down arrow`, async () => {
-    const states = [["reply1", post.afterReply[0]], ["reply2", post.afterReply[1]], ["reply3", post.afterReply[2]], ["scrollUp", post.afterScrollUp], ["late12rem", post.afterLate], ["bottom", post.afterBottom]];
+  steps.push([`${tag} chevron disc: no reply text (even faded) under the down arrow`, async () => {
+    const states = barStates;
     const bad = [];
-    for (const [name, st] of states) if (st && st.bar && st.bar.hitsDisc && st.bar.hitsDisc.length) bad.push({ name, hits: st.bar.hitsDisc.slice(0, 3), solidY: st.bar.solidY, disc: st.bar.disc });
-    assert.deepEqual(bad, [], "readable reply text under the chevron disc: " + JSON.stringify(bad.slice(0, 4)));
+    for (const [name, st] of states) if (st && st.bar && st.bar.hitsDisc && st.bar.hitsDisc.length) bad.push({ name, hits: st.bar.hitsDisc.slice(0, 3), visBottom: st.bar.visBottom, disc: st.bar.disc });
+    console.log(`     ${tag} chevron disc hits: ${JSON.stringify(states.map(([n, st]) => [n, st && st.bar ? { hits: st.bar.hitsDisc.length, visBottom: st.bar.visBottom, discTop: st.bar.disc ? +st.bar.disc.t.toFixed(2) : null } : null]))}`);
+    assert.deepEqual(bad, [], "reply text visible under the chevron disc: " + JSON.stringify(bad.slice(0, 4)));
+  }]);
+  steps.push([`${tag} top fade: pinned question never under the top fade (post states + typing frames), fade returns after it leaves the band`, async () => {
+    const bad = [];
+    for (const [name, st] of barStates) if (st && st.bar && st.bar.qFaded) bad.push({ name, ft: st.bar.ft, q: st.bar.q, topY: st.bar.topY, topEnd: st.bar.topEnd });
+    let fbad = 0, first = null;
+    for (const f of data.frames) {
+      if (!f || f.bad || !f.bd || !f.pin || !f.qs || !f.qs.length) continue;
+      const q = f.qs[f.qs.length - 1], ft = f.bd.ft || 0, topY = f.bd.t + (f.bd.bt || 0);
+      if (ft > 0.01 && q[1] > topY && q[0] < topY + ft - 0.5) { fbad++; if (!first) first = { t: f.t, ft, q, topY, state: f.state }; }
+    }
+    const up = post.afterScrollUp && post.afterScrollUp.bar;
+    console.log(`     ${tag} top fade: post-bad=${bad.length} frame-bad=${fbad}${first ? " first=" + JSON.stringify(first) : ""} | scrollUp ft=${up ? up.ft : null} qTop=${up && up.q ? +up.q.t.toFixed(1) : null} topY=${up ? up.topY : null} qFaded=${up ? up.qFaded : null}`);
+    assert.equal(bad.length + fbad, 0, `pinned question under the top fade: post=${JSON.stringify(bad.slice(0, 3))} frames=${JSON.stringify(first)} (${fbad} frames)`);
+    assert.ok(!up || (up.ft > 0.5 && !up.qFaded), `top fade should return once the pinned question is below/out of the top band after scroll-up: ${JSON.stringify({ ft: up && up.ft, q: up && up.q, topY: up && up.topY, qFaded: up && up.qFaded })}`);
   }]);
   steps.push([`${tag} chevron: .below never set while no text is hidden below the reading box`, async () => {
     const bad = [];

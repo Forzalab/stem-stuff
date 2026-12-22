@@ -8,9 +8,9 @@
 html.ui-v7 .cl > .cl-ft {
   position: absolute; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 3; padding: 0;   /* full panel width less the same 12px inset on every side (Tony Nov 28: no 560px cap, any state, any width) */
 }
-html.ui-v7 .cl > .cl-bd { --cl-pad: calc(.75rem + 1.2rem + var(--s2) + 3.5rem + 2.5rem + env(safe-area-inset-bottom, 0px)); --fz: calc(var(--cl-pad) - .75rem); --fb: var(--fz); padding-bottom: var(--cl-pad); }   /* reply scrolls under the bar and still ends above it. Reserve bottom inset .75rem + verify line 1.2rem + its --s2 margin + bar 3.5rem + 2.5rem disc gap (28px disc + 12px gap); --fb opaque to the reading box bottom, --fz transparent .75rem below it: hidden text fades out above the disc/bar/verify (A1/#925) */
+html.ui-v7 .cl > .cl-bd { --cl-pad: calc(.75rem + 1.2rem + var(--s2) + 3.5rem + 2.5rem + env(safe-area-inset-bottom, 0px)); --fz: var(--cl-pad); --fb: var(--fz); padding-bottom: var(--cl-pad); }   /* reply scrolls under the bar and still ends above it. Reserve bottom inset .75rem + verify line 1.2rem + its --s2 margin + bar 3.5rem + 2.5rem disc gap (28px disc + 12px gap); --fz at the reading box bottom (the disc's top) and --fb there when not .below: hidden text fades out ABOVE it (A1/#925), never inside the disc seat/bar/verify */
 html.ui-v7.side .cl.cl-idle > .cl-bd { padding-top: var(--s1); }   /* match phone spacing to clear the composer in short panels */
-html.ui-v7 .cl > .cl-bd.below { --fb: var(--cl-pad); }   /* fade from the reading box bottom to --fz (a .75rem ramp) then fully transparent: no text inside the disc seat, ask bar or disclaimer; stops stay ordered because --fb >= --fz */
+html.ui-v7 .cl > .cl-bd.below { --fb: calc(var(--cl-pad) + .75rem); }   /* fade from .75rem above the reading box bottom to fully transparent at --fz (the disc's top): no text, faded or solid, inside the disc seat, ask bar or disclaimer; stops stay ordered because --fb > --fz */
 html.ui-v7 .cl.cl-idle > .cl-bd.below { --fb: 0px; --fz: 0px; }                                                              /* idle starters: no fade while the chips are shown */
 html.ui-v7 .cl > .cl-ft .done-row { padding: 16px 18px; border-radius: 20px; background: var(--ai-tint, #221c16); }
 

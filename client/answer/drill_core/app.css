@@ -1308,6 +1308,7 @@ html:not(.side) .cl.cl-live.cl-idle .cl-bd::before { flex-grow: 0; }   /* idle: 
 html:not(.side) .cl.cl-live .cl-bd:has(.stg-tx.stg-run)::before { flex-grow: 0; }   /* G1: only while the wait status line is running does the reply grow DOWN from its fixed top y; after it finishes the normal bottom pin returns, except in a pinned chat turn (.cl-pin, next rule), which keeps 0 until clPinReset */
 html:not(.side) .cl.cl-live.cl-pin .cl-bd::before { flex-grow: 0; }   /* cluck-pin (Q4): a pinned chat turn grows down from the pinned question; the trailing .cl-pin-rs spare block holds the bottom stop */
 .cl-pin-rs { flex: none; height: 0; pointer-events: none; }   /* cluck-pin spare-room block, last child of #clTabEP (R4); height set in rem by cluck.js */
+.cl.cl-pin .cl-bd.above.qtop { --ft: 0px; }   /* A1 review: a pinned question sits 0.4em under the header; while it overlaps the top fade band the pin turns the top fade off (the question stays opaque; the fade returns once the question scrolls away, bottom fade still guards the bar/verify) */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
@@ -1361,11 +1362,11 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-ft::before { content: none; }   /* (was a --sheet band over the text; Tony Nov 12: "not a solid bar", the text itself fades, see .cl-bd mask below) */
 /* scroll fades (Tony, Nov 12, like the Claude app; UIP7 top): the TEXT fades out toward the edge where more is hidden. A mask on the body,
    no colour band: the ramp starts at the very edge (fully faded) and is gone 4rem in. .below = more under, .above = scrolled down */
-.cl-bd { --fb: 0px; --ft: 0px; --fz: 0px; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent calc(100% - var(--fz)));
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent calc(100% - var(--fz))); }   /* --fb: fade starts this far above the bottom; --fz: fully transparent at/below this far above the bottom (0 = the bottom edge, #919/A1) */
+.cl-bd { --fb: 0px; --ft: 0px; --fz: 0px; -webkit-mask-image: linear-gradient(to bottom, transparent var(--cl-bt, 0px), #000 calc(var(--cl-bt, 0px) + var(--ft)), #000 calc(100% - var(--fb)), transparent calc(100% - var(--fz)));
+  mask-image: linear-gradient(to bottom, transparent var(--cl-bt, 0px), #000 calc(var(--cl-bt, 0px) + var(--ft)), #000 calc(100% - var(--fb)), transparent calc(100% - var(--fz))); }   /* --fb: fade starts this far above the bottom; --fz: fully transparent at/below this far above the bottom (0 = the bottom edge, #919/A1); --cl-bt: reading top inside the body (leading dock spacer, 0 full/desktop), so the top fade sits under the header at a docked peek too */
 .cl-bd.below { --fb: 4rem; } .cl-bd.above { --ft: 2.5rem; }
 @property --fb { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --ft { syntax: "<length>"; inherits: false; initial-value: 0px; } @property --fz { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@media (prefers-reduced-motion: no-preference) { .cl-bd { transition: --fb .18s ease-out, --ft .18s ease-out; } }
+@media (prefers-reduced-motion: no-preference) { .cl-bd { transition: --fb .18s ease-out, --ft .18s ease-out; } .cl.cl-pin .cl-bd.qtop { transition: --fb .18s ease-out; } }   /* pin puts the top fade out at once when the question reaches the band (never dim it while it transitions in) */
 .cl-ft .cl-more { position: absolute; z-index: 1; left: 50%; bottom: calc(100% + 4px); width: 44px; height: 44px; margin: 0 0 0 -22px; padding: 0; border: 0;
   display: grid; place-items: center; background: none; color: var(--help-on); cursor: pointer; opacity: 0; visibility: hidden; }   /* TQ-7A2DFC: the disc floats 12px above the ask bar's top edge in both looks (here the footer's --s2 top padding brings the bar to ftTop+8; under ui-v7 the bar is at ftTop and the disc's 8px inset does the rest), gapped, never touching it */
 .cl-more::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--ai-pill); }
