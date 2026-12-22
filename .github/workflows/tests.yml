@@ -357,6 +357,7 @@ jobs:
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
       SCOUR_RUNG_TIMEOUT_MS: "1800000"  # Tony Dec 17 14:14 PST: 30 min per reviewer call (was 15 min, sized for the 32k cap; #884 allows 300k output)
       SCOUR_EFFORT: "max"               # Tony Dec 17 03:33: NEVER high, ALWAYS max. Known: max can return an empty reply when reasoning uses the whole output cap (#879 job 154213245291); fix the cap, never the effort
       SCOUR_HEAVY: "off"                # Tony Dec 17: deepseek flash only (no GLM/Sonnet); keep off
@@ -367,12 +368,14 @@ jobs:
       - id: gate
         run: |
           set -euo pipefail
-          # Like live-ok: run the BASE ref's copy of the scripts so a PR cannot edit its own gate.
+          # Never the PR's own copy of the scripts, so a PR cannot edit its own gate. The base BRANCH TIP, not $BASE_SHA: this workflow file comes from the merge with the
+          # tip, and base.sha can be hours older. An older script does not know the newer steps (#925: base before #927 -> no chunk cache written, the rerun read all 7 chunks again).
+          GATE_SHA="$(git rev-parse --verify -q "origin/$BASE_REF^{commit}" || echo "$BASE_SHA")"
           mkdir -p "$RUNNER_TEMP/gate"
-          if ! git show "$BASE_SHA:tools/operations/blast-scour.mjs" > "$RUNNER_TEMP/gate/blast-scour.mjs" 2>/dev/null; then
+          if ! git show "$GATE_SHA:tools/operations/blast-scour.mjs" > "$RUNNER_TEMP/gate/blast-scour.mjs" 2>/dev/null; then
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::blast-scour is not on the base ref yet: skipped (bootstraps with its own PR)"; exit 0
           fi
-          git show "$BASE_SHA:tools/operations/blast-radius.mjs" > "$RUNNER_TEMP/gate/blast-radius.mjs"
+          git show "$GATE_SHA:tools/operations/blast-radius.mjs" > "$RUNNER_TEMP/gate/blast-radius.mjs"
           FILES="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --scope | tee -a "$GITHUB_OUTPUT"
       - id: codemap   # CODEMAP gate (spec v2): a code PR (client/**, server/**/*.py, tools/**) with no CODEMAP.md / codemap/** change is red; only PRs created after the cutoff const in blast-scour.mjs
         if: steps.gate.outputs.run == 'true'
@@ -405,7 +408,7 @@ jobs:
         run: |
           set -o pipefail
           LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt
-      - if: always() && steps.gate.outputs.run == 'true' && steps.scour-cache.outputs.cache-hit != 'true'
+      - if: always() && steps.scour.outcome != '' && steps.scour.outcome != 'skipped' && steps.scour-cache.outputs.cache-hit != 'true'   # also after a red scour: the finished chunks are what the rerun needs
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/scour-cache
