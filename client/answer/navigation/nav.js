@@ -495,6 +495,8 @@ function init() {
 // == §queue ==
   /* ---------- the queue: one per bank (D64), saved after every change; the first open migrates the saved marks ---------- */
   let q = null, qFor = "", pending = null;
+  let listDirty = false, listSig = "";                              // the closed list: rebuild lazily on open; structural changes rebuild at once (hidden list tests read rows)
+  const sig0 = cs => cs.join("\u0001");
   function Q() {
     const id = bank() ? bank().code : "upload";
     if (q && qFor === id) return q;
@@ -509,17 +511,20 @@ function init() {
     const R = rd(); if (!R) return;
     if (e.r) R.set(e.c, e.r, e.redeem); else R.clear();
   }
-  function shown(code, fresh = false) {                              // a load: history, else a new showing (a pick, a list row, a typed code)
-    const st = Q(), h = st.hist[st.at];
-    if (!fresh && h && h.c === code) return;                         // a reload, Prev / Next through history: the same showing
-    const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
-    pending = null;
+  function commit(st, e) {                                           // reserve one showing now: queue + history + save
     if (e.from) twinPaid(st, e.from);                              // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, miss gaps reset (TQ-2FDA67)
-    qShow(st, code, e.from);                                         // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
-    if (st.then === code) st.then = null;
+    qShow(st, e.c, e.from);                                          // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
+    if (st.then === e.c) st.then = null;
     st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
     st.at = st.hist.length - 1;
     save();
+  }
+  function shown(code, fresh = false) {                              // a load: history, else a new showing (a pick, a list row, a typed code)
+    const st = Q(), h = st.hist[st.at];
+    if (!fresh && h && h.c === code) { pending = null; return; }     // a reload, Prev / Next through history: the same showing (pressed Next already committed it)
+    const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
+    pending = null;
+    commit(st, e);
   }
   /* the next item: forward through history first, then a real waiting behind its snack, then the queue's pick */
   /* the nearest history item in direction d that is still in the list (an older upload's codes are skipped), or -1 */
@@ -609,6 +614,19 @@ function init() {
     if (focused === prev || focused === next) {                      // never leave focus on a disabled arrow
       if (focused.disabled) (focused === prev ? next : prev).disabled ? btn.focus() : (focused === prev ? next : prev).focus();
     }
+    const sig = sig0(codes);
+    if (!panel.hidden) renderList(st, o, wasCur);
+    else if (sig !== listSig || marks(mark(cur), o.get(cur)).html) renderList(st, o, wasCur);   // the rows changed, or this question carries a mark (just answered, or shown again): rebuild; a plain Next to a fresh one only marks dirty
+    else { listDirty = true; markCur(); }
+  }
+  function markCur() {                                               // closed-list current-row patch: no innerHTML rebuild
+    const old = list.querySelector('a[aria-current]');
+    if (old && old.getAttribute("href") === "#" + cur) return;
+    if (old) old.removeAttribute("aria-current");
+    if (!cur) return;
+    for (const a of list.querySelectorAll("a")) if (a.getAttribute("href") === "#" + cur) { a.setAttribute("aria-current", "true"); break; }
+  }
+  function renderList(st, o, wasCur) {
     /* one row = its number + one label, the whole title (owner, Oct 6). Twin families (SCHEMA.md "Twins", shuffle.mjs listTree) are a tree:
        the root keeps today's row (its number + title) behind a chevron that opens its SEEN twins (a / b / c, the mark at the right);
        a bank without twins is today's flat list, row for row */
@@ -636,12 +654,14 @@ function init() {
         : e.fam.kids.map(leaf).join("");
       return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${row(e.c, n, n, rm)}${chev(e.c, on, "Attempts of question " + n)}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
     }).join("");
+    listSig = sig0(codes);
+    listDirty = false;
     if (v7) {
       topN = list.children.length;
       list.style.setProperty("--qn-w", topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem");
       entrySync();
       if (panel.hidden) clearGroups();
-      else { layoutGroups(); if (wasCur !== code && curG >= 0) activeG = curG; }
+      else { layoutGroups(); if (wasCur !== cur && curG >= 0) activeG = curG; }
       applyGroups();                                                  // visibility after every render (groups after open/resize)
       updateFade();
     }
@@ -794,6 +814,7 @@ function init() {
     panel.hidden = false;
     if (v7) entrySync();
     btn.setAttribute("aria-expanded", "true");
+    if (listDirty && cur) renderList(Q(), off(), cur);               // lazy rebuild: the closed list was left alone while Next pressed
     showList(true);
     if (v7) { layoutGroups(true); applyGroups(); fit(); }             // measure after the entry moved and the panel is visible, then show the current group
     const r = rows();
@@ -861,17 +882,19 @@ function init() {
     else {
       const n = upNext(); if (!n) { note("No more questions, no more eggs."); return; }
       e = n.e;
-      if (n.step != null) { st.at = n.step; save(); } else pending = e;
+      if (n.step != null) { st.at = n.step; save(); } else commit(st, e);   // reserve the queue slot on the press, not on the async load commit
     }
     close(false);
     use(e);
-    if (e.c === cur) {                                               // already on screen: a one-question list, the same code, a new showing
-      if (d > 0 && pending) shown(e.c, true);
+    const h = location.hash.slice(1), back = e.c === cur && h !== cur && codes.includes(h);   // back to the question still on screen while the next one loads: app.js drops that load
+    if (e.c === cur && !back) {                                      // already on screen: a one-question list, the same code, a new showing (commit() already made it)
       update(cur); note("This is the only question here.");
       return;
     }
     if (location.hash === "#" + e.c) dispatchEvent(new HashChangeEvent("hashchange"));   // the hash is already there (that load failed or never ran): no event would come, so ask again
     else location.hash = e.c;                                        // app.js: hashchange -> load(c)
+    if (back) update(cur);
+    else if (hop(st, -1) >= 0) prev.disabled = false;                // the slot is taken on the press, so Prev works at once, not only after the load
     say(titleOf(off().get(e.c)) || e.c);
   }
 
@@ -966,6 +989,11 @@ function init() {
     if (!MOCK_NIGHTS_ON && !wantMock && off() && front()) endNightMock();   // nights off: a night mock left running ends here (normal tries from this question)
     update(c);
     if (wantMock && front()) { wantMock = false; setTimeout(startMock); } });   // ?mock=1 or the night: once the first question has opened, so app.js's first load never overwrites the mock's hash
+  addEventListener("drill:stay", e => {                              // app.js dropped a load: the open question stays, so the queue stands on it again
+    const c = e.detail && e.detail.code, st = Q(), h = st.hist[st.at], b = hop(st, -1);
+    if (c && all().includes(c) && !(h && h.c === c) && b >= 0 && st.hist[b].c === c) { pending = null; st.at = b; save(); use(st.hist[b]); }
+    if (c) update(c);
+  });
   addEventListener("drill:marks", () => { if (!nav.hidden) update(cur); });   // offline.js: a mark changed (the list ticks)
   addEventListener("drill:bank", () => update(cur));                         // a bank opened or left (app.js)
   const s = window.__drill && window.__drill.state;                   // a problem loaded before this module ran
