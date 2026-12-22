@@ -9,7 +9,7 @@
 # The fast pipe (dispatch pipe=fast, or a PR push while its full run is in flight) never gives a full verdict: exit 1.
 # live-ok (VISUAL-PR GATE, tools/operations/ci-live-ok.sh) must be success on a pull_request; skipped elsewhere.
 # webkit (WEBKIT-CI, blocking since Tony Nov 28) must be success on a pull_request; skipped elsewhere.
-# blast-scour (BLAST-SCOUR gate) must be success or skipped; BLAST_SCOUR unset is ignored.
+# blast-scour (BLAST-SCOUR gate) must be success on a pull_request (skipped there = it never started, another job is red); skipped elsewhere; unset is ignored.
 # figure-relative (relative-size CI gate, rows TQ-453EB3/TQ-4DC3F3) must be success (runs on every pipe/event).
 # Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, FIGURE_RELATIVE, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
 set -uo pipefail
@@ -55,9 +55,10 @@ case "${WEBKIT:-}" in
   *) fail "webkit: ${WEBKIT:-missing}" ;;
 esac
 
-# BLAST-SCOUR gate (tools/operations/blast-scour.mjs): success, or skipped (it only runs on a pull_request; it skips itself green on dependabot / no-code diffs). Unset = an old caller: ignored.
+# BLAST-SCOUR gate (tools/operations/blast-scour.mjs): success; the job is skipped off a pull_request, and on one when another job is red (its own dependabot / no-code skip is a success). Unset = an old caller: ignored.
 case "${BLAST_SCOUR-success}" in
-  success|skipped) ;;
+  success) ;;
+  skipped) [ "${EVENT:-}" != pull_request ] || fail "blast-scour skipped on a pull_request: it starts only when every other job is green" ;;
   *) fail "blast-scour: ${BLAST_SCOUR} (open / ask-user items in .blast/pr-<N>.jsonl, or scour unavailable: fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)" ;;
 esac
 

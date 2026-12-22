@@ -2,13 +2,13 @@
 // need-file extraction, codemap gate cutoff. Fake fetch only: no network, no paid API (directive 23: smoke + sanity).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, chunkDiff, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, parseAnswer, parseJsonl, resume, quietMs, toJsonl } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -89,7 +89,7 @@ test("scourChunk: logs rung + secs, and a need is answered with the named sectio
   const api = async (m) => { seen.push(m); return { text: answers.shift(), rung: "opencode-dsf", secs: 1.5 }; };
   const r = await scourChunk({ chunk: "diff --git a/client/a.css b/client/a.css\n", fileList: ["client/x.js", "CODEMAP.md"], known: [], diffFiles: ["client/a.css"], readFile: (p) => (p === "client/x.js" ? file : "MAP"), api, codemap: "=== CODEMAP.md\nMAP" });
   assert.deepEqual([r.rung, r.secs], ["opencode-dsf", 3]);
-  assert.match(seen[0][1].content, /^CODEMAP \(/, "first turn leads with the codemap");
+  assert.match(seen[0][1].content, /^Repo file list \(2 paths\):\nclient\/x\.js\nCODEMAP\.md\n\nCODEMAP \(/, "first turn leads with the file list (same for every chunk = prefix cache), then the codemap");
   assert.equal(seen[0][1].content.includes("const x"), false, "no source code in the first turn");
   const last = seen[1][seen[1].length - 1].content;
   assert.equal(last.includes("4| /* == §b"), true, "section numbered with its real file line");
@@ -432,6 +432,67 @@ test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/o
     assert.equal(r3.ok, true);
     assert.ok(r3.items.some(i => i.source === "llm" && i.anchor === "inner"), "the replayed chunk keeps its item");
   } finally { fs.rmSync(cacheDir, { recursive: true, force: true }); }
+});
+
+test("resume: the last complete scour counts without a commit; marks in the branch win unless the item reopened later", () => {
+  const anc = (a, b) => a < b;   // shas are letters in history order
+  const J = (sha, items, pr = "7") => toJsonl({ meta: { meta: "blast-scour", scoured_sha: sha, pr }, items });
+  const it = (id, status, x = {}) => ({ id, file: id, anchor: "a", kind: "assert", status, reason: status === "open" ? "" : "r", ...x });
+  const run = (committed, state, head = "m") => { const r = resume({ committed, state, pr: "7", head, isAncestor: anc }); return [r.from, Object.fromEntries(parseJsonl(r.text).items.map(i => [i.id, i.status]))]; };
+  assert.deepEqual(run("", ""), ["", {}], "nothing known: full read");
+  assert.deepEqual(run("", J("c", [it("x", "open")])), ["c", { x: "open" }], "an uncommitted open item is not lost when the delta gets smaller");
+  assert.deepEqual(run("", J("m", [])), ["m", {}], "same head again: nothing left to read");
+  assert.deepEqual(run(J("c", [it("x", "remedied")]), J("c", [it("x", "open")])), ["c", { x: "remedied" }], "the mark wins");
+  assert.deepEqual(run(J("b", [it("x", "remedied")]), J("c", [it("x", "open", { reopened_sha: "c" })])), ["c", { x: "open" }], "an old mark does not close a reopened item");
+  assert.deepEqual(run(J("c", [it("x", "remedied", { reopened_sha: "c" })]), J("c", [it("x", "open", { reopened_sha: "c" })])), ["c", { x: "remedied" }], "a mark made after the reopen does");
+  assert.deepEqual(run(J("d", [it("x", "remedied")]), J("c", [it("x", "open"), it("y", "open")])), ["d", { x: "remedied" }], "a newer committed scour wins whole");
+  assert.deepEqual(run(J("c", [it("x", "open")]), J("z", [it("y", "open")])), ["c", { x: "open" }], "state not in this history (rebase): ignored");
+  assert.deepEqual(run("", J("c", [], "8")), ["", {}], "another PR's state: ignored");
+  assert.deepEqual(run("", J("c", []) + "{cut"), ["", {}], "unreadable state: ignored");
+});
+
+test("quietMs: counts from the push, never longer than the quiet time", () => {
+  const now = Date.parse("2026-12-22T10:20:00Z"), q = (pushedAt, quietMin = "15") => quietMs({ pushedAt, quietMin, now }) / 6e4;
+  assert.deepEqual([q("2026-12-22T10:10:00Z"), q("2026-12-22T10:00:00Z"), q(""), q("2027-01-01T00:00:00Z"), q("", undefined)], [5, 0, 15, 15, 15]);
+  assert.equal(quietMs({ pushedAt: "", quietMin: "", now }), 0, "off by default (a hand run)");
+});
+
+test("a PR's life, whole script against a fake API: each piece of code is paid for once, and no unread code is skipped", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-life-")), repo = path.join(d, "repo"), seen = []; fs.mkdirSync(repo);
+  let down = false;
+  const server = createServer((q, s) => { let b = ""; q.on("data", c => (b += c)); q.on("end", () => {
+    if (down) { s.statusCode = 400; s.end("no"); return; }
+    seen.push(JSON.parse(b).messages[1].content); s.end(JSON.stringify({ choices: [{ message: { content: ANSWER }, finish_reason: "stop" }] }));
+  }); });
+  await new Promise(ok => server.listen(0, "127.0.0.1", ok));
+  const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const commit = (files) => { for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); } git("add", "-A"); git("commit", "-qm", "c"); };
+  const read = async () => {   // -> [exit code, the files whose diff was sent]
+    seen.length = 0; const env = { ...process.env, OPENCODE_API_KEY: "k", SCOUR_BASE_URL: `http://127.0.0.1:${server.address().port}`, SCOUR_CACHE_DIR: path.join(d, "cache"), SCOUR_HEAVY: "off" };
+    for (const k of ["SCOUR_QUIET_MIN", "HEAD_SHA", "LABELS", "GITHUB_OUTPUT"]) delete env[k];
+    const code = await new Promise(ok => spawn(process.execPath, [path.join(HERE, "../tools/operations/blast-scour.mjs"), "--repo", repo, "--pr", "7", "--base", "main"], { env, stdio: "ignore" }).on("close", ok));
+    return [code, seen.flatMap(t => [...t.matchAll(/^diff --git a\/(\S+) /gm)].map(m => m[1])).sort()];
+  };
+  try {
+    git("init", "-q", "-b", "main"); commit({ "client/base.js": "0\n", "client/old.js": "1\n2\n3\n4\n" }); git("checkout", "-q", "-b", "pr");
+    commit({ "client/a.js": "1\n" }); assert.deepEqual(await read(), [0, ["client/a.js"]], "first read: the whole PR");
+    assert.deepEqual(await read(), [0, []], "same head again (a label event): free");
+    commit({ "client/b.js": "1\n" }); assert.deepEqual(await read(), [0, ["client/b.js"]], "a new commit: only the new diff, with nothing committed under .blast/");
+    commit({ "client/c.js": "1\n" }); down = true; assert.equal((await read())[0], 1, "API down = red"); down = false;
+    commit({ "client/d.js": "1\n" }); assert.deepEqual(await read(), [0, ["client/c.js", "client/d.js"]], "a failed read does not count as read");
+    git("checkout", "-q", "main"); commit({ "client/base.js": "9\n" }); git("checkout", "-q", "pr"); git("merge", "-q", "--no-edit", "main");
+    assert.deepEqual(await read(), [0, []], "merging main in: main's own files are not read again");
+    git("mv", "client/old.js", "client/new.js"); git("commit", "-qm", "mv"); assert.deepEqual(await read(), [0, ["client/old.js"]], "a rename: the old path is in the diff");
+    assert.match(seen[0], /rename from client\/old\.js/);
+    git("commit", "-q", "--amend", "-m", "x"); assert.deepEqual(await read(), [0, ["client/a.js", "client/b.js", "client/c.js", "client/d.js", "client/old.js"]], "a force push drops the read sha: the whole PR again");
+  } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("CI wiring: the paid read waits for every other job, and a label re-run can save its result", () => {
+  const yml = fs.readFileSync(path.join(HERE, "..", ".github/workflows/tests.yml"), "utf8"), job = yml.slice(yml.indexOf("\n  blast-scour:"), yml.indexOf("\n  figure-relative:"));
+  const list = (t) => /^    needs: \[(.*)\]/m.exec(t)[1].split(", ").sort();
+  assert.deepEqual(list(job), list(yml.slice(yml.indexOf("\n  all:"))).filter(n => n !== "blast-scour" && n !== "live-ok"), "every gating job except the hand-set label");
+  assert.equal(job.match(/^ +key: .*github\.run_id/gm).length, 2, "restore and save key are unique per run");
 });
 
 test("the script's own --self-test still passes", () => {

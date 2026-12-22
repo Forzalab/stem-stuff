@@ -7,7 +7,7 @@
    commits it.
 
    usage: node tools/operations/blast-scour.mjs [--pr <N>] [--repo <dir>] [--base <ref>] [--head <ref>] [--dry]
-          (no flag)     scour: seed + LLM over the delta since the last scoured sha, merge into .blast/pr-<N>.jsonl, write it,
+          (no flag)     scour: seed + LLM over the PR's own files that changed since the last scoured sha, merge into .blast/pr-<N>.jsonl, write it,
                         print the table. Exit 1 when the API is down ("scour unavailable: fallback = manual box-seat r1/r2/r3
                         DeepSeek scour, then Tony's scour-ok-tony tag") unless a valid override is on file. --dry = print, write nothing (no chunk cache either).
           --check       read .blast/pr-<N>.jsonl, print the table, exit 1 on any open / ask-user item or a remedied /
@@ -22,7 +22,9 @@
           First turn = CODEMAP.md + codemap pages + diff, no code; bank JSON diffs are sent as summaries.
    env:   OPENCODE_API_KEY  bearer key (never printed). CLAUDE_CODE_OAUTH_TOKEN (oauth pool; `claude` is installed only in the CI scour job). SCOUR_RUNG_TIMEOUT_MS (default 120000). SCOUR_MODEL (default MODEL below), SCOUR_BASE_URL (default BASE_URL below), SCOUR_EFFORT (reasoning_effort, default EFFORT below), SCOUR_MAX_TOKENS (OpenCode output budget, default MAX_TOKENS below; a 4xx that names a lower max_tokens cap is retried once at that cap), SCOUR_HEAVY=off (primary rung only: no slow->heavy switch, no GLM fallback, no heavy rung; unset = default ladder),
           SCOUR_CHUNK_CHARS (default 30000 of diff per call), SCOUR_MAX_CHUNKS (default 30; more = scour unavailable),
-          SCOUR_CACHE_DIR (chunk cache dir; default <os.tmpdir()>/blast-scour-cache; verified chunks replay on the same prompt/model/effort/chunk/head),
+          SCOUR_CACHE_DIR (chunk cache dir; default <os.tmpdir()>/blast-scour-cache; verified chunks replay on the same prompt/model/effort/chunk/head;
+          it also holds state-pr-<N>.jsonl = the result of the last COMPLETE scour, so the next one reads only newer code, committed JSONL or not),
+          SCOUR_PUSHED_AT (when this head was pushed) + SCOUR_QUIET_MIN (default 0): the first paid call waits until that many minutes after the push,
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
    Item (one JSONL line): { id: sha1(file|anchor|kind), file, anchor, kind: token|literal|js-read|layout-math|assert, cause,
@@ -151,7 +153,7 @@ export function seedItems(j, sha = "") {
 export function mergeItems({ existing, seeds, llm, deltaFiles, sha }) {
   const notes = [], prev = new Map(existing.map(i => [i.id, i])), out = new Map();
   const touched = (it) => !!deltaFiles && (it.cause_files || []).some(f => deltaFiles.includes(f));
-  const reopen = (it, why) => { notes.push(`reopened ${it.file} ${it.anchor}: ${why}`); return { ...it, status: "open", prev_status: it.status, prev_reason: it.reason || "", reason: "", by: "", ts: "" }; };
+  const reopen = (it, why) => { notes.push(`reopened ${it.file} ${it.anchor}: ${why}`); return { ...it, status: "open", prev_status: it.status, prev_reason: it.reason || "", reopened_sha: sha, reason: "", by: "", ts: "" }; };
   const carry = (fresh, old) => {   // fresh = new data, old = stored status
     let it = { ...fresh, scoured_sha: old.scoured_sha || fresh.scoured_sha, status: old.status, reason: old.reason || "", by: old.by || "", ts: old.ts || "" };
     if (old.status !== "open" && old.cause_hash && fresh.cause_hash && old.cause_hash !== fresh.cause_hash) it = reopen(it, "its cause changed");
@@ -168,6 +170,29 @@ export function mergeItems({ existing, seeds, llm, deltaFiles, sha }) {
     out.set(id, old.status !== "open" && touched(old) ? reopen(old, "the delta touches its cause file") : old);
   }
   return { items: [...out.values()], notes };
+}
+
+/* == §state == the last complete scour, kept between runs (pure) == */
+
+// committed: the JSONL in the PR branch. state: the JSONL the last COMPLETE scour of this PR wrote (Actions cache), which may never have been
+// committed. isAncestor(a, b): a is an ancestor of b. Returns { text, from }: the JSONL to continue from and the sha whose code is already read
+// ("" = read the whole PR). A state from another PR, unreadable, or not in this head's history (rebase, force push) is ignored.
+export function resume({ committed, state, pr, head, isAncestor }) {
+  const c = parseJsonl(committed), s = parseJsonl(state), read = (m) => (m && m.scoured_sha && (m.scoured_sha === head || isAncestor(m.scoured_sha, head)) ? m.scoured_sha : "");
+  const cs = read(c.meta), ss = s.bad.length || String(s.meta?.pr) !== String(pr) ? "" : read(s.meta);
+  if (!ss || (cs && cs !== ss && isAncestor(ss, cs))) return { text: committed, from: cs };
+  const items = new Map(s.items.map(i => [i.id, i]));
+  for (const i of c.items) {   // the branch holds the marks, so it wins, unless the state reopened the item after that mark
+    const st = items.get(i.id);
+    if (!(st && st.status === "open" && st.reopened_sha && st.reopened_sha !== i.reopened_sha)) items.set(i.id, i);
+  }
+  return { text: toJsonl({ meta: s.meta, items: [...items.values()], overrides: c.overrides }), from: ss };
+}
+
+// ms to wait before the first paid call: until `quietMin` after the push, never longer than that. Unknown push time = the full wait.
+export function quietMs({ pushedAt, quietMin, now }) {
+  const q = Math.max(0, +quietMin || 0) * 6e4, t = Date.parse(pushedAt || "");
+  return t > 0 ? Math.min(q, Math.max(0, t + q - now)) : q;
 }
 
 /* == §check == the verdict (pure) == */
@@ -319,7 +344,8 @@ The first message holds NO source code except the diff chunk: only CODEMAP.md, t
 export function buildMessages({ chunk, fileList, known = [], files = null, codemap = "" }) {
   const knownTxt = known.length ? `\nAlready tracked, do NOT report again:\n${known.map(k => `- ${k.file} :: ${k.anchor} (${k.kind})`).join("\n")}\n` : "";
   const cm = codemap ? `CODEMAP (the code map of this repo; no source code is attached):\n${codemap}\n\n` : "";
-  const user = `${cm}Repo file list (${fileList.length} paths):\n${fileList.join("\n")}\n${knownTxt}\nDiff chunk:\n${chunk}`;
+  // The file list goes first: it is the same for every chunk, so it stays in the provider's prefix cache (a hit costs 2% of a miss).
+  const user = `Repo file list (${fileList.length} paths):\n${fileList.join("\n")}\n\n${cm}${knownTxt}\nDiff chunk:\n${chunk}`;
   const msgs = [{ role: "system", content: SYSTEM }, { role: "user", content: user }];
   if (files) msgs.push({ role: "user", content: "Contents of the files you asked for (numbered with the real file line, `line| text`). Answer now with the final JSON, need_files = [].\n" + Object.entries(files).map(([p, t]) => `=== ${p}\n${t}`).join("\n") });
   return msgs;
@@ -473,6 +499,13 @@ export function parseChatStream(text) {
   return { content, finish, usage, reasoning, sse: true };
 }
 
+// Token usage of one call for the log: what was billed as fresh input, as a cache hit, and as output (the thinking is output).
+export function usageLine(u) {
+  if (!u) return "usage=none";
+  const hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens;
+  return `tokens in=${u.prompt_tokens ?? "?"} cached=${hit ?? "?"} out=${u.completion_tokens ?? "?"}`;
+}
+
 // OpenAI-compatible chat completions. Never logs the key; error text is scrubbed.
 // A 4xx that names a lower max_tokens cap is retried ONCE at that cap (logged); any other failure throws as before.
 export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = nodeFetch, opencode = true, timeoutMs = 240000, effort = process.env.SCOUR_EFFORT || EFFORT, maxTokens = Math.floor(+process.env.SCOUR_MAX_TOKENS) || MAX_TOKENS, log = () => {} }) {
@@ -497,6 +530,7 @@ export async function callOpenCode(messages, { key, model, baseUrl, fetchFn = no
     fs.writeFileSync(rf, p.reasoning.split(key).join("***"), { mode: 0o600 });
   } catch (e) { rf = `(write failed: ${String(e.message || e).split(key).join("***").slice(0, 80)})`; }
   log(`scour: ${model} stream${p.sse ? "" : " sse=false"} reasoning_chars=${p.reasoning.length} content_chars=${p.content.length} reasoning_file=${rf}`);
+  log(`scour: ${usageLine(p.usage)}`);
   const c = j.choices[0].message.content;
   if (typeof c !== "string" || !c.trim()) throw new Error(`API reply has no message content (${emptyReplyWhy(j)})`.split(key).join("***"));
   return c;
@@ -695,7 +729,7 @@ export function llmItems(raw, sha) {
 
 /* == §scour == the whole run, all IO injected (so --self-test needs no git or network) == */
 
-// ctx: { pr, headSha, baseSha, now, model, existingText, blastJson, deltaFiles (null = full), diff (the delta diff text),
+// ctx: { pr, headSha, baseSha, now, model, existingText, committedText (the branch's JSONL when existingText came from the state), blastJson, deltaFiles (null = full), diff (the delta diff text),
 //        fileList, readFile, api (null = no key), labels, sameCode, chunkChars, maxChunks, log }
 // Returns { ok, text (new JSONL), items, notes, unavailable, itemsChanged }.
 export async function scour(ctx) {
@@ -741,7 +775,7 @@ export async function scour(ctx) {
   const meta = { meta: "blast-scour", scoured_sha: unavailable ? (ex.meta?.scoured_sha || "") : ctx.headSha, base_sha: ctx.baseSha, ts: new Date(ctx.now).toISOString(), model: ctx.model, pr: ctx.pr };
   const text = toJsonl({ meta, items: m.items, overrides: ex.overrides });
   const strip = (t) => parseJsonl(t).items.map(i => JSON.stringify(i)).sort().join("\n");
-  const itemsChanged = strip(text) !== strip(ctx.existingText || "");
+  const itemsChanged = strip(text) !== strip(ctx.committedText ?? ctx.existingText ?? "");
   if (unavailable && !override.ok) {
     const chunkFail = { failed: failedChunk, total: chunksTotal, finished: finishedChunks, items: raw.length };
     return { ok: false, unavailable: `${UNAVAILABLE} (${override.why})`, items: m.items, text, notes: m.notes, itemsChanged, chunkFail };
@@ -758,25 +792,29 @@ function git(repo, args, opt = {}) {
 const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js"];
 const SKIP_LIST = /(^|\/)(node_modules|vendor|\.blast)\/|\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|mp4|pdf|lock)$/i;
 
-function gather({ repo, base, head, pr }) {
+function gather({ repo, base, head, pr, stateText = "" }) {
   const cands = base ? [base] : ["origin/main", "main"];
   let mb = null;
   for (const c of cands) { const r = git(repo, ["merge-base", c, head]); if (r.ok) { mb = r.out.trim(); break; } }
   if (!mb) throw new Error(`no base ref (${base || "origin/main or main"}); fetch it or pass --base`);
   const jf = path.join(repo, ".blast", `pr-${pr}.jsonl`);
-  const existingText = fs.existsSync(jf) ? fs.readFileSync(jf, "utf8") : "";
-  const last = parseJsonl(existingText).meta?.scoured_sha || "";
-  const delta = last && last !== head && git(repo, ["merge-base", "--is-ancestor", last, head]).ok;   // false after a rebase / force push: full scour
-  const from = delta ? last : mb;
-  const names = git(repo, ["diff", "--name-only", from, head, "--", ".", ...EXCL]).out.split("\n").filter(Boolean);
-  const diff = git(repo, ["diff", "--no-color", "-U3", from, head, "--", ".", ...EXCL]).out;
+  const committedText = fs.existsSync(jf) ? fs.readFileSync(jf, "utf8") : "", headSha = git(repo, ["rev-parse", head]).out.trim();
+  const { text: existingText, from: last } = resume({ committed: committedText, state: stateText, pr, head: headSha, isAncestor: (a, b) => git(repo, ["merge-base", "--is-ancestor", a, b]).ok });   // last = "" after a rebase / force push: full scour
+  // --no-renames in a delta: a rename must list the old path too, or its removal is never read.
+  const list = (from, ...o) => git(repo, ["diff", "--name-only", ...o, from, head, "--", ".", ...EXCL]).out.split("\n").filter(Boolean);
+  let names, diff;
+  if (last) {   // new since the last scour AND part of this PR: files that only a merge of main brought in were read in their own PRs
+    const mine = new Set(list(mb, "--no-renames"));
+    names = list(last, "--no-renames").filter(f => mine.has(f));
+    diff = names.length ? git(repo, ["diff", "--no-color", "-U3", last, head, "--", ...names.map(f => `:(literal)${f}`)]).out : "";
+  } else { names = list(mb); diff = git(repo, ["diff", "--no-color", "-U3", mb, head, "--", ".", ...EXCL]).out; }
   const fileList = git(repo, ["ls-tree", "-r", "--name-only", head]).out.split("\n").filter(f => f && !SKIP_LIST.test(f)).slice(0, 8000);
   const bj = spawnSync(process.execPath, [path.join(HERE, "blast-radius.mjs"), "--list", "--json", "--repo", repo, "--base", mb, "--head", head], { encoding: "utf8", maxBuffer: 1 << 28 });
   if (bj.status !== 0) throw new Error("blast-radius --list --json failed: " + (bj.stderr || "").trim().split("\n").pop());
   const blastJson = JSON.parse(bj.stdout);
   const readFile = (p) => git(repo, ["show", `${head}:${p}`]).out;
   const sameCode = (sha) => { const r = git(repo, ["diff", "--name-only", sha, head]); return r.ok && r.out.split("\n").filter(Boolean).every(f => f.startsWith(".blast/")); };
-  return { baseSha: mb, existingText, deltaFiles: delta ? names : null, diff, fileList, blastJson, readFile, sameCode, jsonlPath: jf };
+  return { baseSha: mb, existingText, committedText, deltaFiles: last ? names : null, diff, fileList, blastJson, readFile, sameCode, jsonlPath: jf };
 }
 
 /* == §main == */
@@ -823,28 +861,39 @@ async function main(argv) {
   }
   const head = arg("--head") || "HEAD";
   const headSha = process.env.HEAD_SHA || git(repo, ["rev-parse", head]).out.trim();
+  const cacheDir = has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"), stateFile = path.join(cacheDir, `state-pr-${pr}.jsonl`);
   let g;
-  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
+  try { g = gather({ repo, base: arg("--base"), head, pr, stateText: cacheDir && fs.existsSync(stateFile) ? fs.readFileSync(stateFile, "utf8") : "" }); } catch (e) { console.error("blast-scour: " + e.message); return 1; }
   const model = process.env.SCOUR_MODEL || MODEL, ladder = makeLadder({ log: (s) => console.error(s), seed: `${pr}:${headSha}` });
+  let quiet = null;   // one wait, before the first paid call: a replayed chunk or a push with no code never waits
+  const settle = () => (quiet ??= (async () => {
+    const ms = quietMs({ pushedAt: process.env.SCOUR_PUSHED_AT, quietMin: process.env.SCOUR_QUIET_MIN, now: Date.now() });
+    if (ms > 0) { console.error(`scour: waiting ${Math.ceil(ms / 1000)} s for the branch to stay quiet (a new push cancels this run)`); await new Promise(ok => setTimeout(ok, ms)); }
+  })());
   const r = await scour({
-    pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, blastJson: g.blastJson,
+    pr, headSha: git(repo, ["rev-parse", head]).out.trim() || headSha, baseSha: g.baseSha, now: Date.now(), model, existingText: g.existingText, committedText: g.committedText, blastJson: g.blastJson,
     deltaFiles: g.deltaFiles, diff: g.diff, fileList: g.fileList, readFile: g.readFile, sameCode: g.sameCode, labels: labelsOf(),
     chunkChars: +process.env.SCOUR_CHUNK_CHARS || 30000, maxChunks: +process.env.SCOUR_MAX_CHUNKS || 30,
-    cacheDir: has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"),
-    api: (m) => ladder(m), log: (s) => console.error(s),
+    cacheDir,
+    api: async (m) => { await settle(); return ladder(m); }, log: (s) => console.error(s),
   });
   if (!r.ok) {
     const cf = r.chunkFail;
     if (cf) console.error(`scour: chunk ${cf.failed}/${cf.total} FAILED (${r.unavailable}); keeping ${cf.items} item(s) from ${cf.finished} finished chunk(s)`);
     console.error(`blast-scour: ${r.unavailable}`);
     for (const n of r.notes) console.error(`blast-scour: ${n}`);
-    if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
+    if (!has("--dry") && (r.items.length || g.committedText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
     printTable(r.items);
     return 1;
   }
   for (const n of r.notes) console.error(`blast-scour: ${n}`);
-  if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
+  // Only a complete scour names this head as read; a failed, cut or overridden one keeps the old sha and is never saved as state.
+  if (cacheDir && parseJsonl(r.text).meta.scoured_sha === git(repo, ["rev-parse", head]).out.trim()) {
+    try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(`${stateFile}.tmp`, r.text); fs.renameSync(`${stateFile}.tmp`, stateFile); }
+    catch (e) { console.error(`scour: state not saved (${String(e.message || e).slice(0, 120)}): the next run reads this code again`); }
+  }
+  if (!has("--dry") && (r.items.length || g.committedText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
   console.error(r.itemsChanged ? `blast-scour: ${path.relative(repo, jf)} CHANGED: commit it to the PR branch (the CI artifact has it), then mark each open item.` : "blast-scour: the committed JSONL is up to date.");
   printTable(r.items);
