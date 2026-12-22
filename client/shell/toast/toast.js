@@ -69,6 +69,31 @@
     }
     return out;
   }
+  /* TQ-CD0206 + TQ-A8FDD3 (Dec 19 handout E, default one rule): no toast lies over readable text — question/answer/hint/notes/Cluck reply
+     line rects are obstacles like live controls. The toast's own words / the active note are excluded; CSS-hidden/decorative/sr-only text is ignored. */
+  var TEXT_ROOTS = '#problem, #q .md, #fb .md, #work, .wtext';
+  function textTop(x, y, w, h) {
+    var best = Infinity, roots = d.querySelectorAll(TEXT_ROOTS);
+    for (var i = 0; i < roots.length; i++) {
+      var root = roots[i];
+      if ((el && (root === el || el.contains(root))) || (nEl && (root === nEl || nEl.contains(root))) || root.closest('[hidden], [inert]')) continue;
+      var tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+      while ((n = tw.nextNode())) {
+        if (!/\S/.test(n.nodeValue || '')) continue;
+        var p = n.parentElement;
+        if (!p || (el && el.contains(p)) || (nEl && nEl.contains(p)) || p.closest('[hidden], [inert], .sr-only, [aria-hidden="true"], script, style, noscript')) continue;
+        if (p.checkVisibility && !p.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        var rg = d.createRange(); rg.selectNodeContents(n);
+        var rs = rg.getClientRects();
+        for (var j = 0; j < rs.length; j++) {
+          var r = rs[j];
+          if (r.width > 1 && r.height > 1 && r.right > x && r.left < x + w && r.bottom > y && r.top < y + h && r.top < best) best = r.top;
+        }
+      }
+    }
+    return best;
+  }
+  function textHit(x, y, w, h) { return textTop(x, y, w, h) < Infinity; }
   /* the open code-suggestion list (#codeSug, the code bar's dropdown): its li take no live-control selector, so place() would
      lay over it and eat the tap. Every toast avoids it like a `clear` box. */
   var sugHit = function (x, y, w, h) {
@@ -78,7 +103,7 @@
     return !(r.width < 2 || r.height < 2 || r.right <= x || r.left >= x + w || r.bottom <= y || r.top >= y + h);
   };
   var covers = function (x, y, w, h) {
-    if (sugHit(x, y, w, h)) return true;
+    if (sugHit(x, y, w, h) || textHit(x, y, w, h)) return true;
     if (hits(x, y, w, h).length) return true;
     var cs = cur && cur.clear && !(cur.dock && desk()) ? d.querySelectorAll(cur.clear) : [];   // a docked toast on the desktop foot lies below the column: no clear needed
     for (var i = 0; i < cs.length; i++) {                                // `clear`: never on these boxes, tap or no tap (W133)
@@ -154,7 +179,7 @@
      question, 12 px above the highest control in the way. A `quiet` toast (the start line, a landmark) skips the last one: it waits for a scroll. */
   function floatAt(x, w, foot, top, was) {
     var qr = cur.quiet && d.getElementById('problem') && d.getElementById('problem').getBoundingClientRect();   // quiet: off the question's own card too
-    var free = function (y, w, h) { return y >= top && !sugHit(x, y, w, h) && !hits(x, y, w, h).length && !(qr && qr.bottom > y && qr.top < y + h); };
+    var free = function (y, w, h) { return y >= top && !sugHit(x, y, w, h) && !textHit(x, y, w, h) && !hits(x, y, w, h).length && !(qr && qr.bottom > y && qr.top < y + h); };
     var size = function (w) { el.style.width = w + 'px'; return el.offsetHeight; };
     var h, y, k = d.querySelector('#q .send'), kr = k && k.getBoundingClientRect();
     if (was) { h = size(was.w); if (was.y + h <= foot && free(was.y, was.w, h)) return was; }
@@ -168,6 +193,7 @@
     while (!cur.quiet && y >= top) {
       if (free(y, w, h)) return { y: y, w: w };
       var up = hits(x, y, w, h).map(function (r) { return r.top; });
+      var tt = textTop(x, y, w, h); if (tt < Infinity) up.push(tt);
       if (sugHit(x, y, w, h)) up.push(d.getElementById('codeSug').getBoundingClientRect().top);
       y = Math.floor(Math.min.apply(null, up)) - 12 - h;
     }
