@@ -264,6 +264,7 @@ export function initApp() {
   if (appStarted || typeof document === 'undefined') return;
   appStarted = true;
   if (!flagOn()) return;
+  document.documentElement.classList.add('vc-on');   // card on: CSS hides Cluck's plain try status line (.cl-st)
   let stream = null, pending = [], zi = 0;
   const ensure = () => {
     if (stream) return stream;

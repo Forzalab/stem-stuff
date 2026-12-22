@@ -116,9 +116,9 @@
 
 /* chat stream: sticky verdict leaves */
 .vc-slot { container-type: inline-size; }
-/* one thread step (--s5, the 24px .cl-thread gap between turns) between the reply text and the
-   first card, and between two stacked cards; the card itself is untouched */
-.cl .msg > .vc-slot { margin-top: var(--s5); }
+/* one step above the thread's --s5 turn gap: --s6 (2rem) between the reply text and the first
+   card, and between two stacked cards; the card itself is untouched */
+.cl .msg > .vc-slot { margin-top: var(--s6); }
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
 .vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); opacity: var(--o); }
 .vc-stack > .vc-slot:has(> .vc-card.vc-lift) { z-index: 99; }
@@ -209,3 +209,8 @@ html:not(.side) #cluck.cl-live .cl-bd:has(.vc-slot):not(:has(.wview))::before { 
    .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause card motion while an answer's reward
    is busy (html.fx-busy) so a verdict card never delays the bells or the coin-pill shine. */
 html.fx-busy .vc-root, html.fx-busy .vc-root * { animation-play-state: paused !important; }
+
+/* Verdict card on: the card carries the try verdict, so hide Cluck's plain try status line (.cl-st)
+   with its rules; folded history lines (button.cl-st-b) stay as their reply toggle. thMark/history
+   data is untouched and the line returns when the card flag is off. */
+html.vc-on #cluck .cl-st:not(:has(> button)) { display: none; }
