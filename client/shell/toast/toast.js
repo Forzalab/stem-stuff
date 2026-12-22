@@ -153,7 +153,8 @@
      the spot it has now, while that is free (no jitter); the viewport's foot; the foot beside the submit key, narrower; last, up over the
      question, 12 px above the highest control in the way. A `quiet` toast (the start line, a landmark) skips the last one: it waits for a scroll. */
   function floatAt(x, w, foot, top, was) {
-    var free = function (y, w, h) { return y >= top && !sugHit(x, y, w, h) && !hits(x, y, w, h).length; };
+    var qr = cur.quiet && d.getElementById('problem') && d.getElementById('problem').getBoundingClientRect();   // quiet: off the question's own card too
+    var free = function (y, w, h) { return y >= top && !sugHit(x, y, w, h) && !hits(x, y, w, h).length && !(qr && qr.bottom > y && qr.top < y + h); };
     var size = function (w) { el.style.width = w + 'px'; return el.offsetHeight; };
     var h, y, k = d.querySelector('#q .send'), kr = k && k.getBoundingClientRect();
     if (was) { h = size(was.w); if (was.y + h <= foot && free(was.y, was.w, h)) return was; }

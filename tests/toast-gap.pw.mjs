@@ -25,10 +25,10 @@ const real = (code, n) => ({ code, type: "mc", shuffle: false, body: [{ type: "t
   saccharine: { title: `Practice Exam 2, Question ${n}`, key: "Use: a\nAnswer: a", slip: { b: "b slip" } } });
 mkdirSync(BANKS, { recursive: true }); mkdirSync(SHOTS, { recursive: true });
 writeFileSync(join(BANKS, "BANK_TG01.json"), JSON.stringify({ v: 20261022, problems: [real("CALC1_R01", 1), real("CALC1_R02", 2), real("CALC1_R03", 3), real("CALC1_R04", 4)] }));
-/* CLEAR-FLOAT: five question lengths + a typed answer, one bank each */
+/* CLEAR-FLOAT: six question lengths + a typed answer, one bank each */
 const GAS = "One mole of an ideal gas doubles its volume at a constant temperature of 300 K. The piston moves slowly, so the gas stays in balance the whole time. How much work is done on the gas?";
 const kj = ["-1.73 kJ", "+1.73 kJ", "0 kJ", "-3.46 kJ"], says = ["The gas does work on the piston and its energy stays the same", "The piston does work on the gas and its energy goes up", "No work is done because the temperature never changes", "The gas loses energy because it takes up more space"];
-const LENS = { short: ["How much work is done on the gas?", kj], medium: [GAS, kj], long: [GAS + "\n\n" + GAS, kj], answers: [GAS, says], verylong: [[GAS, GAS, GAS].join("\n\n"), says], typed: [GAS] };
+const LENS = { short: ["How much work is done on the gas?", kj], medium: [GAS, kj], long: [GAS + "\n\n" + GAS, kj], answers: [GAS, says], verylong: [[GAS, GAS, GAS].join("\n\n"), says], longest: [Array(7).fill(GAS).join("\n\n"), kj], typed: [GAS] };
 const CLEAR = Object.entries(LENS).map(([name, [md, c]], i) => { const code = `CALC1_F0${i}`, bank = `BANK_TF0${i}`, q = c ? { ...real(code, i + 1), choices: ch(...c) } : { ...real(code, i + 1), type: "num", answer: "42", choices: undefined, correct: undefined, wrong: undefined, shuffle: undefined };
   writeFileSync(join(BANKS, bank + ".json"), JSON.stringify({ v: 20261022, problems: [{ ...q, body: [{ type: "text", md }] }] })); return [name, bank, code]; });
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
@@ -166,8 +166,8 @@ await step("360x640: the landmark row toast (title + subtitle) docks clear of th
   assert.ok(!ov.ox || !ov.oy, `360: toast overlaps the question body by ${ov.ox.toFixed(1)}x${ov.oy.toFixed(1)}px (stem bottom ${ov.stemBottom}, toast top ${ov.toastTop}, side ${ov.side})`);
   await ctx.close();
 });
-/* CLEAR-FLOAT (Tony's 80 px duck slot made the start toast 24 px taller): with no room under the question it floats, never on the submit key or an answer */
-for (const [w, h] of [[390, 844], [390, 664], [360, 640]]) await step(`${w}x${h}: the start toast covers no submit key, no answer and no question text, at 5 question lengths + a typed answer`, async () => {
+/* CLEAR-FLOAT (Tony's 80 px duck slot made the start toast 24 px taller): with no room under the question it floats at the foot, never on the submit key, an answer or the question; no such spot = it waits for a scroll (o.quiet) */
+for (const [w, h] of [[390, 844], [390, 664], [360, 640]]) await step(`${w}x${h}: the start toast covers no submit key, no answer and no question text, at 6 question lengths + a typed answer`, async () => {
   const { ctx, p } = await fresh(w, true, h), bad = [];
   for (const [name, bank, code] of CLEAR) {
     await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
@@ -177,7 +177,7 @@ for (const [w, h] of [[390, 844], [390, 664], [360, 640]]) await step(`${w}x${h}
       await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       assert.ok(await on(), `${name}: the start toast shows once the submit key is on screen`);
     }
-    const r = await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), keys = [...document.querySelectorAll("#q .opt, #q .send, #q input, #q textarea, .qlead")].filter(e => e.getBoundingClientRect().width > 1);
+    const r = await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), keys = [...document.querySelectorAll("#q .opt, #q .send, #q input, #q textarea, #problem")].filter(e => e.getBoundingClientRect().width > 1);
       return { n: keys.length, top: a.top, h: a.height, on: keys.filter(e => { const b = e.getBoundingClientRect(); return b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom; }).map(e => e.id || e.className) }; });
     assert.ok(r.n >= 2, `${name}: the answers are there`);
     if (r.on.length) bad.push(`${name}: over ${r.on} (top ${r.top}, ${r.h} high)`);
