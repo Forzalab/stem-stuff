@@ -253,6 +253,81 @@ try {
     assert.deepEqual(problems, [], "\n" + problems.slice(0, 80).join("\n"));
     await ctx.close();
   });
+  await step("panel laptops (1280x800, 1440x900, 1920x1080): all 8 steps fit whole, footer visible, keypad steady, key text >=11px, buttons >=44px; overlay 1280x800 too; 1280x600 footer covers nothing", async () => {
+    const read = page => page.evaluate(() => {
+      const cc = document.querySelector(".cc-ov .cc") || document.querySelector(".cc"), ov = cc.closest(".cc-ov"), ft = cc.querySelector(".cc-ft"), pad = cc.querySelector(".cc-pad"), kl = pad.querySelector(".cc-kl");
+      const b = e => { const r = e.getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left, r: r.right, w: r.width, h: r.height }; };
+      const fr = b(ft), hit = (a, c) => Math.min(a.r, c.r) > Math.max(a.l, c.l) && Math.min(a.b, c.b) > Math.max(a.t, c.t), hits = [];
+      for (const sel of [".cc-say", ".cc-sub", ".cc-lcd", ".cc-pad", ".cc-note", ".cc-try", ".cc-card", ".cc-count", ".cc-bar", ".cc-model", ".cc-tag"])
+        for (const e of cc.querySelectorAll(sel)) if (!ft.contains(e) && hit(fr, b(e))) hits.push(sel);
+      const ctm = kl.getScreenCTM();
+      return { count: cc.querySelector(".cc-count")?.textContent || "", vw: innerWidth, vh: innerHeight,
+        scrollH: document.documentElement.scrollHeight, scrollW: document.documentElement.scrollWidth,
+        ov: ov ? { sh: ov.scrollHeight, ch: ov.clientHeight, sw: ov.scrollWidth, cw: ov.clientWidth } : null, ft: fr, padH: b(pad).h,
+        keyPx: parseFloat(getComputedStyle(kl).fontSize) * Math.hypot(ctm.a, ctm.b), hits,
+        ftBtns: [...ft.querySelectorAll("button")].map(e => ({ text: e.textContent, ...b(e) })),
+        targets: [...cc.querySelectorAll("button")].filter(e => e.offsetParent !== null).map(e => ({ text: e.textContent, ...b(e) })) };
+    });
+    const check = (tag, m, i, n, overlay) => {
+      const p = [];
+      if (!m.count.startsWith(`Step ${i + 1} of ${n}`)) p.push(`${tag}: count "${m.count}"`);
+      if (overlay ? m.ov.sh > m.ov.ch + 1 : m.scrollH !== m.vh) p.push(`${tag}: ${overlay ? `overlay scrollHeight ${m.ov.sh} > ${m.ov.ch}` : `scrollHeight ${m.scrollH} != ${m.vh}`}`);
+      if (overlay ? m.ov.sw > m.ov.cw + 1 : m.scrollW > m.vw + 1) p.push(`${tag}: sideways scroll`);
+      const want = i < n - 1 ? "Back|Next" : "Back|Finish";
+      if (m.ftBtns.map(b => b.text).join("|") !== want) p.push(`${tag}: footer buttons ${m.ftBtns.map(b => b.text)}`);
+      for (const b of m.ftBtns) {
+        if (!(b.t >= -0.5 && b.b <= m.vh + 0.5)) p.push(`${tag}: ${b.text} [${b.t.toFixed(1)}..${b.b.toFixed(1)}] outside 0..${m.vh}`);
+        if (!(b.w >= 44 && b.h >= 44)) p.push(`${tag}: tap target ${b.text} ${b.w.toFixed(1)}x${b.h.toFixed(1)} < 44`);
+      }
+      for (const b of m.targets) if (!(b.w >= 44 && b.h >= 44)) p.push(`${tag}: tap target ${b.text} ${b.w.toFixed(1)}x${b.h.toFixed(1)} < 44`);
+      if (m.hits.length) p.push(`${tag}: footer covers ${[...new Set(m.hits)].join(", ")}`);
+      if (m.keyPx < 11) p.push(`${tag}: key text ${m.keyPx.toFixed(2)}px < 11px`);
+      return p;
+    };
+    const walk = async (page, tag, root, overlay) => {
+      const n = +/of (\d+)/.exec(await page.textContent(`${root} .cc-count`))[1]; assert.equal(n, 8, tag);
+      const probs = [], pads = [];
+      for (let i = 0; i < n; i++) {
+        const m = await read(page); probs.push(...check(`${tag} step ${i + 1}`, m, i, n, overlay)); pads.push(m.padH);
+        if (i < n - 1) { await page.click(`${root} .cc-ft .cc-go`); await page.waitForFunction(([r, s]) => document.querySelector(r + " .cc-count")?.textContent.startsWith(s), [root, `Step ${i + 2} of `]); }
+      }
+      if (Math.max(...pads) - Math.min(...pads) > 0.5) probs.push(`${tag}: keypad jumps ${pads.map(h => h.toFixed(1)).join(",")}`);
+      return probs;
+    };
+    const problems = [];
+    for (const [w, h] of [[1280, 800], [1440, 900], [1920, 1080]]) {
+      const { ctx, page, errs } = await fresh({}, undefined, { viewport: { width: w, height: h } });
+      await page.goto(BASE + "/calc.html?model=ti36xpro&routine=R1");
+      await page.waitForSelector(".cc-say"); await page.waitForSelector(".cc-pad"); await page.waitForSelector(".cc-ft");
+      problems.push(...await walk(page, `${w}x${h}`, ".cc", false));
+      if (errs.length) problems.push(`${w}x${h}: pageerror ${errs.join("; ")}`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page, errs } = await fresh({ ...SEEN }, undefined, { viewport: { width: 1280, height: 800 } });
+      await page.goto(BASE + "/"); await anyUp(page);
+      await page.evaluate(() => window.CalcCoach.open({ routine: "R1", force: true }));
+      await page.waitForSelector(".cc-ov .cc .cc-say"); await page.waitForSelector(".cc-ov .cc .cc-pad"); await page.waitForSelector(".cc-ov .cc .cc-ft");
+      problems.push(...await walk(page, "overlay 1280x800", ".cc-ov .cc", true));
+      if (errs.length) problems.push(`overlay: pageerror ${errs.join("; ")}`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await fresh({}, undefined, { viewport: { width: 1280, height: 600 } });
+      await page.goto(BASE + "/calc.html?model=ti36xpro&routine=R1"); await page.waitForSelector(".cc-pad"); await page.waitForSelector(".cc-ft");
+      const n = +/of (\d+)/.exec(await page.textContent(".cc-count"))[1];
+      for (let i = 0; i < n; i++) {
+        const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+        for (const y of [0, Math.max(0, max)]) {
+          await page.evaluate(y => { scrollTo(0, y); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, y);
+          const m = await read(page); if (m.hits.length) problems.push(`1280x600 step ${i + 1} @${y}: footer covers ${[...new Set(m.hits)].join(", ")}`);
+        }
+        if (i < n - 1) { await page.click(".cc .cc-ft .cc-go"); await page.waitForFunction(s => document.querySelector(".cc-count")?.textContent.startsWith(s), `Step ${i + 2} of `); }
+      }
+      await ctx.close();
+    }
+    assert.deepEqual(problems, [], "\n" + problems.slice(0, 100).join("\n"));
+  });
   await step("panel: a model Calc Coach does not have says check your manual", async () => {
     const { ctx, page } = await fresh();
     await page.goto(BASE + "/calc.html?model=nomodel&routine=R1"); await page.waitForSelector(".cc-note");
