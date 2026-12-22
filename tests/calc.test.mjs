@@ -27,6 +27,14 @@ test("only verified shown: a model with no source = nothing (check your manual);
   d.steps.ti36xpro.R1_alt_quadratic_direct = d.steps.ti36xpro.R1_solve_one_equation__energy_for_d; d.steps.ti36xpro.R1_solve_one_equation__energy_for_d[1].source_loc = "key positions: UNVERIFIED";
   assert.deepEqual(CC.shownSteps(d, "ti36xpro", "R1")[3], { hidden: true });
   assert.equal(CC.plain("UNVERIFIED (inferred): d=0"), "d=0");
+  assert.equal(CC.plain("165d^2-2.712d (inferred)"), "165d^2-2.712d"); assert.equal(CC.plain("UNVERIFIED (inferred): 0.02465 expected"), "0.02465");
+  const raw = data().steps, seen = [];
+  for (const m of Object.keys(raw)) for (const s of Object.values(raw[m]).filter(Array.isArray).flat()) {
+    const marked = [...(s.screen || []), s.note || ""].filter(x => /inferred|expected|UNVERIFIED/.test(x)); if (!marked.length) continue;
+    seen.push(m); assert.equal(s.screen_verified, false, `${m}: a marked screen says it may look different: ${marked[0]}`);
+    for (const x of marked) assert.doesNotMatch(CC.plain(x), /inferred|expected|UNVERIFIED/, `${m}: our own mark reaches the student: ${x}`);
+  }
+  assert.ok(seen.length > 5, "the marks are still in the data");
 });
 test("model choice: the picker's get() wins, else the localStorage key; none = null", () => {
   assert.equal(CC.model(), null);
