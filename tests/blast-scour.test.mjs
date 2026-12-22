@@ -363,6 +363,28 @@ test("chunk cache: same sha+prompt replays verified chunks without calling api; 
   }
 });
 
+test("CI gate step: takes the scripts from the base branch tip, not the PR's old base sha, so a PR opened before a gate change gets the chunk cache too (#925)", () => {
+  const yml = fs.readFileSync(path.join(HERE, "..", ".github/workflows/tests.yml"), "utf8"), job = yml.slice(yml.indexOf("\n  blast-scour:"));
+  const step = job.slice(job.indexOf("- id: gate\n"), job.indexOf("- id: codemap")), body = step.slice(step.indexOf("run: |\n") + 7).replace(/^ {10}/gm, "");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-gate-"));
+  try {
+    const repo = path.join(d, "repo"), bin = path.join(d, "bin"), ops = path.join(repo, "tools/operations"); fs.mkdirSync(ops, { recursive: true }); fs.mkdirSync(bin);
+    const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+    const put = (v) => { for (const f of ["blast-scour.mjs", "blast-radius.mjs"]) fs.writeFileSync(path.join(ops, f), `// ${v}\nconsole.log("run=true");\n`); git("add", "-A"); git("commit", "-qm", v); return git("rev-parse", "HEAD"); };
+    git("init", "-q", "-b", "main");
+    const old = put("old"); put("tip"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "-b", "pr", old); put("pr copy");
+    fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho client/a.js\n", { mode: 0o755 });
+    const run = (ref) => { const r = spawnSync("bash", ["-c", body], { cwd: repo, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: d, GITHUB_OUTPUT: path.join(d, "out"), BASE_SHA: old, BASE_REF: ref, REPO: "o/r", PR: "1" } });
+      assert.equal(r.status, 0, r.stderr); return ["blast-scour.mjs", "blast-radius.mjs"].map(f => fs.readFileSync(path.join(d, "gate", f), "utf8").split("\n")[0]); };
+    assert.deepEqual(run("main"), ["// tip", "// tip"], "the tip's scripts");
+    assert.deepEqual(run("gone"), ["// old", "// old"], "no such branch: the base sha, never the PR's copy");
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  const save = job.slice(0, job.indexOf("uses: actions/cache/save")).split("- if: ").pop(), at = (x) => job.indexOf(x);
+  assert.match(save, /^always\(\) /, "the cache is saved after a red scour too");
+  assert.ok(at("- id: scour\n") < at("cache/save") && at("cache/save") < at("--check"), "saved after the scour, before the step that turns findings red");
+});
+
 test("later chunk failure keeps finished-chunk items, leaves scoured_sha empty/old; next run reads every chunk with no cache, only the failed one with a cache", async () => {
   const HEAD = "a".repeat(40), OLD = "d".repeat(40);
   const diff = "diff --git a/client/a.css b/client/a.css\n@@ -1 +1 @@\n-a\n+b\n" + "diff --git a/client/b.css b/client/b.css\n@@ -1 +1 @@\n-c\n+d\n";
