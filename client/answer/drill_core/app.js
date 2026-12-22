@@ -2648,7 +2648,7 @@ const fromHash = () => {
   else if (!S || S.code !== n.code) {
     if (loadingCode === n.code) return;                            // already loading this target (burst hashchange): coalesce
     return load(n.code);
-  }
+  } else if (loadingCode && loadingCode !== n.code) { loadSeq++; loadingCode = null; }   // back on the open question before the next one arrived: drop that load
 };
 
 export { $, S, bank, check, cueRight, dock, drawFigures, esc, fitChoices, frReq, fromHash, hashCode, hideToast, icon, incHTML, inflight, isProof, mainEl, maxTries, md, mockHold, noteAt, obToast, off, oneBox, openBank, opts, painting, partEls, proofTyping, rboxSync, renderMath, reqInc, retryLoad, root, rpUnmount, say, select, snackChg, src, toast, waitReduced, xInc };

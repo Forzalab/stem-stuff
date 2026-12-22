@@ -130,6 +130,20 @@ try {
       } finally { await ctx.close(); }
     });
   }
+  await step("390x844 v7: Next then Prev in one tick, before the next question has loaded = still the first question, and the late load never lands", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      await page.evaluate(() => { document.querySelector("#qnext").click(); document.querySelector("#qprev").click(); });
+      await page.waitForFunction(c => location.hash === "#" + c, CODES[0], { timeout: 4000 });
+      await page.waitForLoadState("networkidle");
+      const s = await snap(page);
+      assert.equal(s.code, CODES[0], `the page left the first question: ${JSON.stringify(s)}`);
+      assert.equal(s.hash, "#" + CODES[0]); assert.equal(s.at, 0, "the queue stands on the first question");
+      await page.click("#qnext"); await opened(page, EXPECTED[0]);          // and Next still goes on, to the same question
+      assert.equal((await snap(page)).hist.length, 2, "no slot lost or doubled");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
   await step("390x844 v7: 6 sequential Next presses at 390 keep closed list innerHTML at 0 rebuilds and open fresh", async () => {
     const { ctx, page, errors } = await newPage(browser, "?ui=v7");
     try {
