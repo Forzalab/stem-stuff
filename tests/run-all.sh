@@ -140,6 +140,8 @@ if [ "$affected" -eq 1 ]; then
   selected=(); counts=(); all_files=(); declare -A seen=()
   for raw in "${affected_files[@]}"; do
     key="$(norm "$raw")"; names="${file_units[$key]:-}"
+    case "$key" in tests/*.smoke.mjs)   # a smoke runs inside the smokes lane: without this its own change ran no browser block (#929)
+      if [ -f "$key" ]; then part="$(node tests/smokes.pw.mjs --part "${key#tests/}")" || exit 1; names+=" smokes@$part unittest npm"; fi ;; esac
     if [ -z "${names// /}" ]; then
       guess="$(printf '%s\n' ${auto_units[$key]:-} | sed '/^$/d' | LC_ALL=C sort -u | paste -sd' ' -)"
       echo "unmapped: $raw -> all $(pipe_of "$key") (best guess: ${guess:-none})"
