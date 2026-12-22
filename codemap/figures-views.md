@@ -29,7 +29,7 @@ Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py 
 | `client/cluck/openui_views/views-lib.js` | Component list of the stem view library (from shared/openui/library.json). | add a view component |
 | `client/cluck/openui_views/views.css` | Styles of the views. | view look |
 | `client/cluck/openui_views/figstyle.css` | A7 figure style base (FIG_STYLE_V2, unwired): card, 3-part rem drop-shadow, tone and layer classes for the new figures; rem only. | new figure look (A8/A9 wire it) |
-| `client/cluck/openui_views/figstyle.js` | A7 figure style base: 20 viewBox units = 1rem, unitless SVG type and stroke sizes (guide 1.875u, connector 3.125u, lit 3.75u), roles and layers. | new figure strokes, type, roles |
+| `client/cluck/openui_views/figstyle.js` | A7 figure style base: 20 viewBox units = 1rem, unitless SVG type and stroke sizes (guide 1.875u, connector 3.125u, lit 3.75u), roles and layers; each coloured mark group / standalone label carries `data-role="tone=… layer=…"` in the drawn SVG. | new figure strokes, type, roles |
 | `client/cluck/openui_views/figure-gallery.html` | Standalone gallery of the A7 style base (opened directly, not linked from the app). | check the new figure look |
 | `client/cluck/openui_views/figure-gallery.js` | Draws the gallery's 4 sample figures with figstyle.js. | change the gallery samples |
 | `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. | view components |

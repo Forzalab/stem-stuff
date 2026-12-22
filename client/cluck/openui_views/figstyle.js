@@ -86,6 +86,13 @@ function withRole(base, role) {
   return `${base}${roleClasses(parseRole(role))}`.trim();
 }
 
+/** The role as a data attribute ("tone=c1 layer=1") on the mark itself, so the drawn SVG carries its tone. */
+function roleData(role) {
+  const { tone, layer } = parseRole(role);
+  if (tone) return `tone=${tone} layer=${layer}`;
+  return layer > 1 ? `layer=${layer}` : null;
+}
+
 /** Build an SVG root: viewBox only (no width/height attrs), role img and aria-label. */
 export function figSvg(doc, spec = {}) {
   const vbW = requireNumber(spec.vbW, "vbW");
@@ -111,6 +118,8 @@ export function label(doc, spec = {}) {
   if (!ANCHORS.has(anchor)) throw badValue(`anchor ${String(anchor).slice(0, 12)}`);
   const textEl = doc.createElementNS(SVG_NS, "text");
   textEl.setAttribute("class", withRole(spec.knock ? "fig2-txt fig2-knock" : "fig2-txt", spec.role));
+  const dataRole = roleData(spec.role);
+  if (dataRole) textEl.setAttribute("data-role", dataRole);
   textEl.setAttribute("x", String(requireNumber(spec.x ?? 0, "x")));
   textEl.setAttribute("y", String(requireNumber(spec.y ?? 0, "y")));
   textEl.setAttribute("font-size", String(units));
@@ -136,6 +145,8 @@ export function node(doc, spec = {}) {
   const rxValue = spec.rx ?? (shape === "square" ? 0 : shape === "pill" ? h / 2 : 0.6 * labelUnits);
   const group = doc.createElementNS(SVG_NS, "g");
   group.setAttribute("class", withRole(`fig2-mark fig2-node fig2-node-${shape}`, spec.role));
+  const dataRole = roleData(spec.role);
+  if (dataRole) group.setAttribute("data-role", dataRole);
   const rect = doc.createElementNS(SVG_NS, "rect");
   rect.setAttribute("class", "fig2-node-fill");
   rect.setAttribute("x", String(x));
@@ -165,6 +176,8 @@ export function diamond(doc, spec = {}) {
   if (!WEIGHTS.has(weight)) throw badValue(`weight ${String(weight).slice(0, 12)}`);
   const group = doc.createElementNS(SVG_NS, "g");
   group.setAttribute("class", withRole("fig2-mark fig2-diamond", spec.role));
+  const dataRole = roleData(spec.role);
+  if (dataRole) group.setAttribute("data-role", dataRole);
   const poly = doc.createElementNS(SVG_NS, "polygon");
   poly.setAttribute("class", "fig2-diamond-fill");
   poly.setAttribute("points", [
@@ -191,9 +204,10 @@ export function edge(doc, spec = {}) {
   const y2 = requireNumber(spec.y2, "y2");
   const kind = spec.kind ?? "connector";
   if (!EDGE_KINDS.has(kind)) throw badValue(`edge kind ${String(kind).slice(0, 12)}`);
-  parseRole(spec.role);
   const group = doc.createElementNS(SVG_NS, "g");
   group.setAttribute("class", withRole("fig2-mark fig2-edge-group", spec.role));
+  const dataRole = roleData(spec.role);
+  if (dataRole) group.setAttribute("data-role", dataRole);
   const dx = x2 - x1;
   const dy = y2 - y1;
   const dist = Math.hypot(dx, dy);
