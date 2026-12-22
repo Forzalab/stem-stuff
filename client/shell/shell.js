@@ -523,7 +523,7 @@ $("#entry").addEventListener("focusout", e => {
 });
 /* C8: phones, a bank open: the code bar shows only with the list (app.css), up and ready to type */
 addEventListener("drill:qlist", e => { if (dockMQ.matches && root.classList.contains("bar-mini")) barOpen(e.detail.open); layoutDock(); });
-let proofKb = false;   // NO-KB: the keyboard was up with the caret in a proof box (layoutDock)
+let proofKb = false, proofKbT = 0;   // NO-KB: the keyboard was up with the caret in a proof box (layoutDock); brief exit hold (TQ-0EE20E)
 function layoutDock() {
   const bottom = dockMQ.matches, h = vv ? vv.height : innerHeight;
   if (innerWidth !== lastW) { lastW = innerWidth; tallest = 0; }        // orientation / window change
@@ -544,21 +544,29 @@ function layoutDock() {
     const r = a.getBoundingClientRect(), top = vv ? vv.offsetTop : 0, bot = top + (vv ? vv.height : innerHeight);
     if (r.top < top || r.bottom > bot) scrollBy(0, r.bottom > bot ? Math.min(r.bottom - bot + 8, r.top - top - 8) : r.top - top - 8);
   });
-  /* NO-KB (ICK3 C6, Tony Nov 18): an Android back gesture grows the viewport back and the caret STAYS in the proof box. No keyboard = no typing mode:
-     once the keyboard was seen up with the caret in a proof box (proofKb), the first pass where the page is no longer shrunk and that box still has
-     focus blurs it; the same exit as a tap outside (mt closes, dock-away clears, text kept). State, not the kbup class edge: another pass may have
-     cleared the class first (seen as a 1-in-4 miss). A desktop never shrinks (no on-screen keyboard) = focus stays typing mode. A tap on Check moves
-     focus to the button first, so the textarea is not the active element then: this never blurs mid-tap (the app.css:1843 note). */
+  /* NO-KB (ICK3 C6, Tony Nov 18; TQ-0EE20E Dec 21): an Android back gesture grows the viewport back and the caret STAYS in the proof box.
+     No keyboard = no typing mode: once the keyboard was seen up with the caret in a proof box (proofKb), the first pass where the page is
+     no longer shrunk and that box still has focus keeps the split/caret for 500 ms (a keyboard that returns / re-shrink cancels it), then
+     blurs it; the same exit as a tap outside (mt closes, dock-away clears, text kept). State, not the kbup class edge: another pass may
+     have cleared the class first (seen as a 1-in-4 miss). A desktop never shrinks (no on-screen keyboard) = focus stays typing mode.
+     A tap on Check moves focus to the button first, so the textarea is not the active element then: this never blurs mid-tap. */
   const kbNow = !!kb || swapNext, inProofBox = !!a && (a.tagName === "TEXTAREA" || a.isContentEditable) && !!a.closest(".ff.proof");
   const rotFrame = !!a && a.tagName === "IFRAME" && !!a.closest("#rot");
-  if (!inProofBox && !rotFrame) proofKb = false;
-  else if (shrunk) { if (inProofBox) proofKb = true; }
+  if (!inProofBox && !rotFrame) { proofKb = false; clearTimeout(proofKbT); proofKbT = 0; }
+  else if (shrunk) { clearTimeout(proofKbT); proofKbT = 0; if (inProofBox) proofKb = true; }
   else if (proofKb) {
-    proofKb = false; if (inProofBox) a.blur();
-    /* brainrot.js hands focus back to its lastFocus (= this box) when the YouTube player, loading late, steals it: that re-focus re-entered typing mode 1 run in 3
-       (ICK3 C6/C7 flake, brainrot.js:103 < window blur), whether the player took focus before or after our blur. No keyboard = focus is nowhere: forget()
-       clears its lastFocus (was a synthetic body focusin, which every other focusin listener also saw). */
-    window.stemBrainrot?.forget?.();
+    if (inProofBox) {
+      if (!proofKbT) {
+        const box = a;
+        window.stemBrainrot?.forget?.();                                 // no keyboard = focus is nowhere: clear lastFocus early so a late player cannot re-enter typing mode
+        proofKbT = setTimeout(() => {
+          proofKbT = 0;
+          if (document.activeElement !== box || (vv ? vv.height : innerHeight) < tallest * 0.8) return;   // focus moved or the keyboard came back: keep it
+          proofKb = false; box.blur();
+          window.stemBrainrot?.forget?.();
+        }, 500);
+      }
+    } else { proofKb = false; clearTimeout(proofKbT); proofKbT = 0; window.stemBrainrot?.forget?.(); }
   }
   root.classList.toggle("kbup", kbNow);                                // keyboard up: no expand icon, no pill, no toggle (docs/design/MULTITASK.md)
   /* keyboard up while typing elsewhere (scratchpad, answer): the box steps aside so it can't cover the caret */

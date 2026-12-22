@@ -302,6 +302,62 @@ await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does 
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
+const textOverlap = p => p.evaluate(() => {
+  const t = document.querySelector(".stoast.on"); if (!t) return null;
+  const a = t.getBoundingClientRect(), roots = document.querySelectorAll("#problem, #q .md, #fb .md, #work, .wtext"), hits = [];
+  for (const root of roots) {
+    if (root.closest("[hidden], [inert]")) continue;
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+    while ((n = tw.nextNode())) {
+      if (!/\S/.test(n.nodeValue || "")) continue;
+      const par = n.parentElement;
+      if (!par || par.closest("[hidden], [inert], .sr-only, [aria-hidden='true'], script, style, noscript")) continue;
+      if (par.checkVisibility && !par.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) if (r.width > 1 && r.height > 1 && r.right > a.left && r.left < a.right && r.bottom > a.top && r.top < a.bottom) { hits.push(n.nodeValue.trim().slice(0, 30)); break; }
+    }
+  }
+  return { side: t.dataset.side, top: +a.top.toFixed(1), bottom: +a.bottom.toFixed(1), hits };
+});
+await step("TQ-CD0206: a desktop stage/answer toast never lies over readable question/hint text; long card yields to no-toast, short card still shows clear", async () => {
+  const { ctx, p, errs } = await fresh(1280, true);
+  const [, bank, code] = CLEAR.find(c => c[0] === "longest");
+  await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
+  await p.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.getElementById("freeze").hidden, code, { timeout: 10000 });
+  await p.evaluate(() => window.stemToast && window.stemToast.clear());
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  const showCard = () => p.evaluate(() => window.stemToast.show({ row: true, duck: "start", text: "Ready when you are", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#q"), ms: 60000 }));
+  await showCard(); await p.waitForTimeout(700);
+  const long = await textOverlap(p);
+  assert.ok(!long || long.hits.length === 0, "long desktop card: toast must not cover readable text: " + JSON.stringify(long));
+  /* short card: the same toast still shows, clear of body text (the rule must not suppress every desktop toast) */
+  await p.goto("about:blank"); await p.goto(`${BASE}/#BANK_TG01`);
+  await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || "") && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  await p.evaluate(() => window.stemToast && window.stemToast.clear());
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await showCard(); await shown(p);
+  const short = await textOverlap(p);
+  assert.ok(short && short.hits.length === 0, "short desktop card: toast shows without covering text: " + JSON.stringify(short));
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
+await step("TQ-A8FDD3: a phone float toast never covers Cluck reply text (shared text obstacle includes #cluck .wtext)", async () => {
+  const { ctx, p, errs } = await fresh(390, true);
+  await shown(p);
+  await p.evaluate(() => window.stemToast && window.stemToast.clear());
+  await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+  await p.evaluate(() => {
+    const h = document.createElement("div"); h.id = "cluck";
+    h.innerHTML = '<div class="wtext wreply" style="position:fixed;left:12px;right:12px;top:680px;bottom:0;overflow:hidden;font:16px/24px sans-serif;color:#ece6df;background:#17130f;padding:12px;z-index:2">The gas expands and does work while heat flows in over one full cycle the net change in internal energy is zero so the heat added equals the work done by the gas along the path from the first state back to the start where pressure and temperature return to their values before the cycle began.</div>';
+    document.body.append(h);
+  });
+  await p.evaluate(() => window.stemToast.show({ row: true, duck: "twist", text: "breathe~ read it once more", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#cluck .wtext"), ms: 60000 }));
+  await p.waitForTimeout(900);
+  const ov = await textOverlap(p);
+  assert.ok(!ov || ov.hits.length === 0, "phone float toast must never cover Cluck reply text: " + JSON.stringify(ov));
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
 if (process.env.TILT_SHOT !== "0") {
   await step("390 + 1366 shot: the start, miss and landmark cards, plus one tilted corner-duck card (demo fixture only)", async () => {
     // DUCK-CORNER-TILT: no production card on main has a duck at its bottom-right, so the tilt is shown on a fixture card only.
