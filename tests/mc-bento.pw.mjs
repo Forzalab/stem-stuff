@@ -136,6 +136,19 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   await shot(p, "on-390-right");
   await c.close();
 });
+await step("KEYFIX F1: right-answer letter = --correct-on after Check, first and second try (390+1280)", async () => {
+  for (const [W, H] of [[390, 844], [1280, 800]]) for (const second of [false, true]) {
+    const [c, p] = await open("on", "CALC1_MB01", W, H);
+    if (second) { await p.click("#q .opt[data-id='a']"); await p.click("#mcGo"); await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a'].wrong"), null, { timeout: 5000 }); }
+    await p.click("#q .opt[data-id='b']");
+    await p.waitForFunction(() => document.querySelector("#q .opt[data-id='b']")?.getAttribute("aria-checked") === "true" && !document.querySelector("#mcGo")?.disabled, null, { timeout: 5000 });
+    await p.click("#mcGo"); await p.waitForFunction(() => document.querySelector("#q .opt[data-id='b'].right"), null, { timeout: 5000 });
+    await bgIs(p, "#q .opt[data-id='b']", rgb("#0c2c22"));
+    const got = await p.evaluate(() => getComputedStyle(document.querySelector("#q .opt[data-id='b'] .badge")).color);
+    assert.equal(got, rgb("#b9efd8"), `${W} ${second ? "second" : "first"} try right letter --correct-on, got ${got}`);
+    await c.close();
+  }
+});
 await step("flag off: no mosaic, today's 1px --line edge, no change", async () => {
   const [c, p] = await open("off", "CALC1_MB01");
   assert.equal(await p.evaluate(() => document.querySelector("#q .choices").classList.contains("bento")), false);

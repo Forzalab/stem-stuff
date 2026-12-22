@@ -352,6 +352,7 @@ html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="beside"] .
 }
 html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) > .chk.key-slot > :is(#mcGo, .nx) { border-radius: 1.5625rem; }
 /* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px + --mc-dim when the tile key waits (mock stroke-width 2 / --dim) in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
+html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go { width: 1.5rem; height: 1.5rem; }
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go path { stroke-width: 2; }
 html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow:not(.all)[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { color: var(--mc-dim); }
 /* beside: letting go fades the key out in place inside the old tile for 200ms (app.js .key-leaving), then returns it below */

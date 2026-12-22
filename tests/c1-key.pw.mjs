@@ -186,13 +186,21 @@ const drawn = page => page.evaluate(() => {
   const cs = e => CSS.supports("corner-shape: superellipse(2)") ? css(e, "cornerTopLeftShape") || css(e, "cornerShape") : "superellipse(1)";   // no corner-shape in the browser = a plain round corner
   return { letters: Object.fromEntries(opts.map(o => [o.dataset.id, css(o.querySelector(".badge"), "color")])),
     shadows: [...new Set([...opts, key].map(e => css(e, "boxShadow")))], line: [...new Set([...key.querySelectorAll(".ib1-go path")].map(e => css(e, "strokeWidth")))],
-    corners: [...new Set([...opts, key].map(cs))].map(c => c === "round" ? "superellipse(1)" : c) };
+    corners: [...new Set([...opts, key].map(cs))].map(c => c === "round" ? "superellipse(1)" : c),
+    arrow: (() => { const a = key.querySelector(".ib1-go"); return a ? [parseFloat(css(a, "width")), parseFloat(css(a, "height"))] : null; })(), root: parseFloat(css(document.documentElement, "fontSize")) };
 });
 async function assertMockLook(page, where, picked) {
   const ids = Object.keys((await drawn(page)).letters);
   const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "rgb(122, 184, 255)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"] };
-  let got; for (const end = Date.now() + 3000; ;) { got = await drawn(page); if (JSON.stringify(got) === JSON.stringify(want) || Date.now() > end) break; await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); }   // the colours fade for .2s
-  assert.deepEqual(got, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
+  let got; for (const end = Date.now() + 3000; ;) {
+    got = await drawn(page);
+    const lookOk = JSON.stringify({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners }) === JSON.stringify(want);
+    const sizeOk = !!got.arrow && got.arrow.every(v => Math.abs(v - 1.5 * got.root) <= .15);
+    if ((lookOk && sizeOk) || Date.now() > end) break;
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r())));
+  }   // the colours fade for .2s
+  assert.deepEqual({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners }, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
+  assert.ok(!!got.arrow && got.arrow.every(v => Math.abs(v - 1.5 * got.root) <= .15), `${where}: key arrow drawing 1.5rem = ${(1.5 * got.root).toFixed(2)}px, got ${JSON.stringify(got.arrow)}`);
 }
 /* a pick must not move any tile or text box in document space; the picked .opt grows/shrinks only its right part */
 async function assertZeroMove(page, id) {
