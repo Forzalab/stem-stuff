@@ -147,8 +147,7 @@ await step("360x640: the landmark row toast (title + subtitle) docks clear of th
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
   await p.evaluate(() => { const R = window.Rewards; R.mastery({ type: "miss", tpl: "Q1", b: false }); R.mastery({ type: "repair_done", tpl: "Q1" }); R.mastery({ type: "twin_a", tpl: "Q1", ok: true }); });
-  await p.waitForTimeout(600);
-  if (!await p.$(".stoast.on")) await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));   // CLEAR-FLOAT: no free spot at the top, so it waits for this scroll
+  if (!await p.waitForFunction(() => document.querySelector(".stoast.on"), null, { timeout: 1500 }).then(() => true, () => false)) await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));   // CLEAR-FLOAT: no free spot at the top, so it waits for this scroll
   await shown(p);
   const g = await geo(p);
   assert.ok(g && g.row && g.src.endsWith("duck8-landmark.webp"), "360: landmark row toast is on");
@@ -191,12 +190,12 @@ await step("390x664: the toast goes by the submit key's real place: the key move
   await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
   await p.waitForFunction(c => document.querySelector("#pcode")?.textContent.includes(c), code, { timeout: 8000 });
   await shown(p);
-  const over = () => p.evaluate(() => { const t = document.querySelector(".stoast.on"), k = document.querySelector("#q .send").getBoundingClientRect(); if (!t) return false; const a = t.getBoundingClientRect(); return k.right > a.left && k.left < a.right && k.bottom > a.top && k.top < a.bottom; });
+  const OVER = () => { const t = document.querySelector(".stoast.on"), k = document.querySelector("#q .send").getBoundingClientRect(); if (!t) return false; const a = t.getBoundingClientRect(); return k.right > a.left && k.left < a.right && k.bottom > a.top && k.top < a.bottom; };
+  const over = () => p.evaluate(OVER);
   assert.equal(await over(), false, "clear before the move");
   await p.evaluate(() => { const a = document.querySelector(".stoast.on").getBoundingClientRect(), k = document.querySelector("#q .send"), b = k.getBoundingClientRect(); k.style.translate = `${a.left + 60 - b.left}px ${a.top + 10 - b.top}px`; });
   assert.equal(await over(), true, "the move puts the key under the toast");
-  await p.waitForTimeout(700);
-  assert.equal(await over(), false, "the toast left the key");
+  assert.ok(await p.waitForFunction(`!(${OVER})()`, null, { timeout: 1000 }).then(() => true, () => false), "the toast left the key");
   await ctx.close();
 });
 await step("390: a float row toast keeps a 40 px scroll and yields to 60 px (the 48 px rule), same as a clear-box tap", async () => {
