@@ -361,7 +361,6 @@ jobs:
       SCOUR_EFFORT: "max"               # Tony Dec 17 03:33: NEVER high, ALWAYS max. Known: max can return an empty reply when reasoning uses the whole output cap (#879 job 154213245291); fix the cap, never the effort
       SCOUR_HEAVY: "off"                # Tony Dec 17: deepseek flash only (no GLM/Sonnet); keep off
       SCOUR_CHUNK_CHARS: "8000"         # Tony Dec 19 22:22 PST: 15000 still hit the ~600 s 504 on #905/#907; was 15000 (21:31), default 30000; so each max-effort call ends under OpenCode's ~600 s gateway (HTTP 504 on #905-#907, TQ-518FAC)
-      SCOUR_CACHE_DIR: ${{ runner.temp }}/scour-cache
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha }}" }   # the PR head itself (not the merge ref): .blast/ and the delta since the last scoured sha live there
@@ -402,6 +401,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          SCOUR_CACHE_DIR: ${{ runner.temp }}/scour-cache   # step env: a job-level env has no `runner` context and voids the whole workflow
         run: |
           set -o pipefail
           LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt

@@ -228,7 +228,7 @@ test("CLI: a docs-only diff since the last green sha ships", () => {
 
 // --- flaky jail + yellow rule (Nov 15), AC3.1-3.14 -----------------------------------
 // Unit names are the ones run-all.sh prints (`flow`, `desk-layout@3`), never `flow.pw.mjs`.
-import { readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { yellowCleared, yellowVerdict, expiredJail, expiryOf, jailViolations, parseFailedSpecs, JAIL_MAX } from "../tools/operations/ci-gate.mjs";
@@ -387,6 +387,22 @@ function jobBlock(name, file = TESTS) {
   }
   return body.join("\n");
 }
+
+test("workflows: no workflow- or job-level env uses the runner context (GitHub rejects the whole file)", () => {
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  const bad = [];
+  for (const f of readdirSync(dir).filter((n) => /\.ya?ml$/.test(n))) {
+    let envAt = -1;
+    readFileSync(join(dir, f), "utf8").split("\n").forEach((l, i) => {
+      if (!l.trim()) return;
+      const pad = l.length - l.trimStart().length;
+      if (envAt >= 0 && pad <= envAt) envAt = -1;
+      if (/^( {4})?env:/.test(l)) envAt = pad;
+      if (envAt >= 0 && /\$\{\{[^}]*\brunner\./.test(l)) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});
 
 test("AC9.1 flake-hunt: self-hosted box, no job-level continue-on-error, <= 20 min, hunt step present", () => {
   const j = jobBlock("flake-hunt", BOX);
