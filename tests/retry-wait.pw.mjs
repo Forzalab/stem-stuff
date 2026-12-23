@@ -82,9 +82,10 @@ const blue = (page, sel, pseudo) => page.$eval(sel, (e, ps) => /90,\s*169,\s*255
 const waitBar = (page, sel) => page.$eval(sel, e => {
   const cs = getComputedStyle(e, "::before"), m = /matrix\(([-\d.]+)/.exec(cs.transform);
   return { display: cs.display, content: cs.content, height: cs.height, bg: cs.backgroundColor, bgImage: cs.backgroundImage,
-    anim: cs.animationName, dur: cs.animationDuration, transform: cs.transform, sx: m ? parseFloat(m[1]) : null,
+    anim: cs.animationName, tf: cs.animationTimingFunction, dur: cs.animationDuration, transform: cs.transform, sx: m ? parseFloat(m[1]) : null,
     bw: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" ") };
 });
+const stepBar = b0 => { assert.equal(b0.anim + " " + b0.tf, "vd-wait steps(10)", "the bar goes one step per second"); assert.ok(b0.sx < .5, `starts near empty: ${b0.sx}`); };
 const noErrs = page => assert.deepEqual(page.__errs || [], [], "no page / console errors");
 const tokenColor = (page, prop) => page.evaluate(p => { const s = document.createElement("span"); s.style.color = `var(${p})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; }, prop);
 
@@ -412,10 +413,10 @@ await step("(l) ui-v7 multi-part key: .waiting shows the wait bar (multi has no 
   await noErrs(page); await page.context().close();
 });
 
-await step("(m) ui-v7 reduced motion: static wait cues (full bar / full drain), animation none, unlock at 10 s", async () => {
+await step("(m) ui-v7 reduced motion: the wait cues go in 10 steps, one per second (Tony Dec 23), unlock at 10 s", async () => {
   let page = await mk(b, { reduced: true, v7: true }); await typedFirstWrong(page, "CALC1_T6B", "?ui=v7");
   let b0 = await waitBar(page, "#ansGo");
-  assert.notEqual(b0.display, "none", "static bar visible"); assert.equal(b0.anim, "none"); assert.equal(b0.sx, 1, "static full bar");
+  assert.notEqual(b0.display, "none", "step bar visible"); stepBar(b0);
   assert.equal(b0.height, "3px"); assert.equal(b0.bw, "0px 0px 0px 0px"); assert.equal(b0.bg, await tokenColor(page, "--wrong"));
   assert.match(await page.textContent("#waitLive"), /10 s/);
   await jump(page, "runFor", 5100); assert.match(await page.textContent("#waitLive"), /5 s/);
@@ -425,24 +426,24 @@ await step("(m) ui-v7 reduced motion: static wait cues (full bar / full drain), 
   page = await mk(b, { reduced: true, v7: true }); page.q = [WRONG, RIGHT];
   await open(page, "CSCI26_A7K", "?ui=v7"); let o = await page.$$("#q .opt"); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
   b0 = await waitBar(page, "#mcGo");
-  assert.notEqual(b0.display, "none", "pick-all static bar visible"); assert.equal(b0.anim, "none"); assert.equal(b0.sx, 1, "static full bar");
+  assert.notEqual(b0.display, "none", "pick-all step bar visible"); stepBar(b0);
   assert.equal(b0.height, "3px"); assert.equal(b0.bw, "0px 0px 0px 0px");
   await noErrs(page); await page.context().close();
 
   page = await mk(b, { reduced: true, v7: true }); page.q = [WRONG, RIGHT];
   await open(page, "CALC1_X2P", "?ui=v7"); o = await page.$$("#q .opt:not(:disabled)"); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
-  const mc = await page.$eval("#q .opt:not(:disabled)", e => { const cs = getComputedStyle(e); return { bgImage: cs.backgroundImage, anim: cs.animationName, bw: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" ") }; });
-  assert.match(mc.bgImage, /linear-gradient/, "reduced-motion static drain is visible");
-  assert.equal(mc.anim, "none", "no drain animation under reduced motion");
+  const mc = await page.$eval("#q .opt:not(:disabled)", e => { const cs = getComputedStyle(e); return { bgImage: cs.backgroundImage, anim: cs.animationName, tf: cs.animationTimingFunction, bw: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(" ") }; });
+  assert.match(mc.bgImage, /linear-gradient/, "reduced-motion drain is visible");
+  assert.equal(mc.anim + " " + mc.tf, "drain steps(10)", "the drain goes one step per second");
   assert.equal(mc.bw, "0px 0px 0px 0px");
-  const pct = /\)\s+([\d.]+)%/.exec(mc.bgImage); assert.ok(pct && parseFloat(pct[1]) > 0, "static drain fill at full cue: " + mc.bgImage);
+  const pct = /\)\s+([\d.]+)%/.exec(mc.bgImage); assert.ok(pct && parseFloat(pct[1]) > 0, "drain fill at the start: " + mc.bgImage);
   await noErrs(page); await page.context().close();
 
   page = await mk(b, { reduced: true, v7: true });
   await open(page, "CSCI26_M5V", "?ui=v7"); const sel = "#q .mparts .part[data-i='0'] .send";
   await page.$eval(sel, e => e.classList.add("waiting"));
   b0 = await waitBar(page, sel);
-  assert.notEqual(b0.display, "none", "multi static bar visible"); assert.equal(b0.anim, "none"); assert.equal(b0.sx, 1, "static full bar");
+  assert.notEqual(b0.display, "none", "multi step bar visible"); stepBar(b0);
   assert.equal(b0.height, "3px"); assert.equal(b0.bw, "0px 0px 0px 0px");
   await noErrs(page); await page.context().close();
 });
@@ -482,7 +483,7 @@ const cueInfo = (page, bar) => page.evaluate(bar => {
     const cs = getComputedStyle(opt), gm = /\)\s+([\d.]+)%/.exec(cs.backgroundImage), or = opt.getBoundingClientRect();
     return { stop: gm ? parseFloat(gm[1]) : -1, bgi: cs.backgroundImage, optBg: cs.backgroundColor, op: cs.opacity, rect: [or.left, or.top, or.width, or.height] };
   };
-  const r3 = read(); if (a) a.currentTime = 7000; const r7 = read();
+  const r3 = read(); if (a) a.currentTime = 3900; const r39 = read(); if (a) a.currentTime = 7000; const r7 = read();
   let hit, contrast;
   if (bar) {
     const kr = key.getBoundingClientRect(), ps = getComputedStyle(key, "::before");
@@ -501,7 +502,8 @@ const cueInfo = (page, bar) => page.evaluate(bar => {
     const mix = (f, g, t) => f.map((v, i) => v * t + g[i] * (1 - t));
     if (fill) contrast = cr(mix(bg, pageBg, alpha), mix(mix(fill.c, bg, fill.a), pageBg, alpha));
   }
-  return { r3, r7, hit, contrast };
+  if (a && !bar) a.cancel();   // Chrome 141 keeps listing a CSS animation that a script paused or moved; drop only ours, the untouched tiles still prove the cleanup
+  return { r3, r39, r7, hit, contrast };
 }, bar);
 
 await step("(n) 938 AC2/AC3: wait cue at 3 s and 7 s, 390+1280 ?ui=v7 (typed/pick-all bar on key, text/number tile drain); contrast; clears + second try graded", async () => {
@@ -532,21 +534,16 @@ await step("(n) 938 AC2/AC3: wait cue at 3 s and 7 s, 390+1280 ?ui=v7 (typed/pic
   }
 });
 
-await step("(o) 938 AC4 report: reduced motion 390+1280 — what SEES at 3 s and 7 s (same visual? accessible text?)", async () => {
+await step("(o) 938 AC4 reduced motion 390+1280: the cue shows the time left, one step per second (3 s = 3.9 s, then 7 s); clears + second try graded", async () => {
   for (const [fam, code] of WAIT_FAM) for (const [w, h] of [[390, 844], [1280, 800]]) {
     const page = await mk(b, { v7: true, reduced: true, w, h }); await waitFirstWrong(page, fam, code);
-    const bar = fam === "typed" || fam === "pick-all";
-    const read = () => page.evaluate(bar => {
-      const key = document.querySelector("#ansGo:not([hidden])") || document.querySelector("#mcGo"), live = document.querySelector("#waitLive")?.textContent || "", label = key.getAttribute("aria-label") || "";
-      if (bar) { const ps = getComputedStyle(key, "::before"), m = /matrix\(([-\d.]+)/.exec(ps.transform); return { seen: [ps.content, ps.display, ps.height, m && +m[1]].join("|"), anim: ps.animationName, live, label }; }
-      const o = document.querySelector("#q .opt[data-w]:not(:disabled)"), cs = getComputedStyle(o), g = /\)\s+([\d.]+)%/.exec(cs.backgroundImage);
-      return { seen: [g && g[1], cs.opacity, cs.backgroundImage.includes("linear-gradient")].join("|"), anim: cs.animationName, live, label };
-    }, bar);
-    await jump(page, "runFor", 3000); const v3 = await read();
-    await jump(page, "runFor", 4000); const v7 = await read();
-    assert.equal(v3.anim, "none", `${fam} @${w}: no animation under reduced motion`); assert.equal(v7.seen, v3.seen, `${fam} @${w}: reduced-motion visual same at 3 s and 7 s`);
-    console.log(`      reduced ${fam} @${w}: 3s == 7s "${v3.seen}"; live "${v3.live}" -> "${v7.live}"; label "${v3.label}" -> "${v7.label}"`);
-    await page.context().close();
+    const bar = fam === "typed" || fam === "pick-all", m = await cueInfo(page, bar), v = [m.r3, m.r39, m.r7].map(r => bar ? r.sx : r.stop);
+    const want = bar ? [.3, .3, .7] : [70, 70, 30], tol = bar ? .005 : .5;
+    assert.ok(v.every((x, i) => x != null && Math.abs(x - want[i]) <= tol), `${fam} @${w}: at 3 / 3.9 / 7 s want ${want}, got ${v}`);
+    console.log(`      reduced ${fam} @${w}: 3 s ${v[0]}, 3.9 s ${v[1]}, 7 s ${v[2]}`);
+    await ff(page, 10100);
+    await page.waitForFunction(() => !document.querySelector("#q .waiting") && !document.querySelector("#q [data-w]"), null, { timeout: 3000 });
+    await waitSecondTry(page, fam); await noErrs(page); await page.context().close();
   }
 });
 

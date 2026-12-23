@@ -28,7 +28,11 @@ html.ui-v7 :is(.ch:has(> .opt.wrong), #ff.ff:has(> .vk:is([data-v="i-x"], [data-
    bottom bar inside the slot that fills left to right over the same 10 s wait, no border, token colours; the X glyph dims while it runs. */
 @keyframes vd-wait { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 html.ui-v7 .btn-go.waiting::before { inset: auto 8px 6px 8px; height: 3px; border-radius: 2px; z-index: 0; background: var(--wrong); transform-origin: left center; transform: scaleX(0); animation: vd-wait 10s linear var(--wd, 0s) forwards; }
-@media (prefers-reduced-motion: reduce) { html.ui-v7 .btn-go.waiting::before { animation: none; transform: scaleX(1); } }
+/* reduced motion (Tony Dec 23): the time left still shows, one still step per second in place of a glide; the choice tiles too (app.css stops their drain) */
+@media (prefers-reduced-motion: reduce) {
+  html.ui-v7 .btn-go.waiting::before { animation-timing-function: steps(10); }
+  html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled, .wrong) { animation: drain 10s steps(10) var(--wd, 0s) forwards; }
+}
 html.ui-v7 .ff.ok, html.ui-v7 .ff.rbox.ok, html.ui-v7 .q .ff.rbox.cue.ok:focus-within { border: 0; }   /* the right row: fill only, no green rim */
 
 /* the judged-right typed box, the plain .ff.ok (not the reveal pill .rbox.ok above): strip.css .ff.strip.ok paints the soft --correct-fill there, so it read as a different green from the MC bento right tile.
