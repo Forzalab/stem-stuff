@@ -740,7 +740,7 @@ function clEl() {
   el.querySelector(".cl-more").addEventListener("click", () => {
     window.stemT?.("cluck_more", { act: "tap" });   // Jev (on device: telemetry.js never sends it)
     const to = clScrollTarget(); if (!to) return;
-    if (V7() && !bridge.sideMQ.matches) to.scrollTo({ top: to.scrollHeight, behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });   // mock pill: the real end
+    if (V7() && !bridge.sideMQ.matches) { clPinUser(); to.scrollTo({ top: to.scrollHeight, behavior: bridge.reduceMQ.matches ? "auto" : "smooth" }); }   // mock pill: the real end; the tap lets go of the pin, as in the mock
     else to.scrollBy({ top: to.clientHeight * 0.8, behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
   });
   el.querySelector(".wtext").addEventListener("click", () => { const w = wish; if (w && w.open && !w.skip && !wishTyped(w)) { w.skip = true; w.at = 1; wishDraw(); } });   // a tap skips the typing
@@ -1078,6 +1078,7 @@ function clDrag(el) {
   };
   bd.addEventListener("touchend", tend); bd.addEventListener("touchcancel", tend);
   bridge.sideMQ.addEventListener?.("change", () => {
+    clPinReset();                                                          // the pin is a phone thing: its spare room and scroll hold must not follow the thread to the desktop panel
     cl.sheetReset();
     if (phone() && cl.open) {
       clTop(); readShape(); vw = innerWidth;
@@ -1927,6 +1928,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   clThreadSave(w);   // TQ-5F5478: the finished turn (or the limit) is saved before the field redraws; a failed turn was already popped above
   removeEventListener("pagehide", onHide);
   clAsk();
+  if (bridge.sideMQ.matches && box.isConnected) scrollReply();               // desktop, as before the pin: the finished reply (or the error line) ends above the ask bar
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 
