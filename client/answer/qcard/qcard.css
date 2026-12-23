@@ -284,6 +284,8 @@ html.ui-v7:not(.mt):not(.swap) .boxed #problem.qc7 { box-shadow: var(--lift-drop
 html.ui-v7 #q .opt { border-radius: var(--r-opt); }   /* phone AND desktop: one tile radius, beats bento's 16 / fill's 10 */
 /* rest state only: selected / pending / reveal / judged / kept / pressed keep their own shadow (pressed = none) */
 html.ui-v7 #q .opt:not([aria-checked="true"]):not(.pend):not(.reveal):not(.right):not(.wrong):not(.kept):not(:active) { box-shadow: var(--lift-drop); }
+/* KEYFIX rest (Dec 22): single-choice flow tiles match the mock (flat, no --lift-drop); pick-all and judged/reveal/kept keep theirs. */
+html.ui-v7 #q .choices.bento.flow:not(.all) .ch > .opt:not([aria-checked="true"]):not(.pend):not(.reveal):not(.right):not(.wrong):not(.kept):not(:active) { box-shadow: none; }
 @supports (corner-shape: superellipse(2)) {
   html.ui-v7:not(.mt):not(.swap) #problem.qc7, html.ui-v7 #q .opt { corner-shape: superellipse(var(--corner-k)); }
 }
