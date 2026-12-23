@@ -768,7 +768,7 @@ for (const [vp, kb] of [[{ width: 390, height: 844 }, false], [{ width: 390, hei
   } finally { await ctx.close().catch(() => {}); }
 });
 /* ---- F1: one movement: no reply word while .ag-fly is visible (fast + slow reply); fly never overlaps thinking line or reply ---- */
-for (const slow of [false, true]) await step(`F1 ${slow ? "slow" : "fast"} reply: 0 frames with .ag-fly + reply text; 0 fly overlaps thinking/reply; words wait for land + full sheet`, async () => {
+for (const [slow, cpu] of [[false, 1], [true, 1], [false, 6]]) await step(`F1 ${slow ? "slow" : "fast"} reply${cpu > 1 ? `, CPU ${cpu}x slower` : ""}: 0 frames with .ag-fly + reply text; 0 fly overlaps thinking/reply; words wait for land + full sheet`, async () => {
   const ctx = await browser.newContext({ viewport: VP, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
   await ctx.addInitScript(({ code, slow }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), body = "The direction sets the sign of the work. Counterclockwise means work goes in.", a = body.slice(0, 34), b = body.slice(34); return Promise.resolve(new Response(new ReadableStream({ start(c) { if (!slow) { c.enqueue(enc.encode(body)); c.close(); } else { setTimeout(() => c.enqueue(enc.encode(a)), 180); setTimeout(() => { c.enqueue(enc.encode(b)); c.close(); }, 340); } } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE, slow });
   const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
@@ -782,15 +782,56 @@ for (const slow of [false, true]) await step(`F1 ${slow ? "slow" : "fast"} reply
         let repR = null; if (rep && txt) { const rg = document.createRange(); rg.selectNodeContents(rep); const qs = [...rg.getClientRects()].filter(q => q.width > 1 && q.height > 1); if (qs.length) repR = { l: Math.min(...qs.map(q => q.left)), t: Math.min(...qs.map(q => q.top)), r: Math.max(...qs.map(q => q.right)), b: Math.max(...qs.map(q => q.bottom)) }; }
         if (window.__f1.t0 != null) window.__f1.fr.push({ t: performance.now() - window.__f1.t0, fly: !!fly, flyVis, n: txt.length, think: !!stgR, ov: flyVis && ((ov(flyR, stgR)) || (ov(flyR, repR))), state: cl.dataset.state, top: cl.getBoundingClientRect().top });
         requestAnimationFrame(tick); }; document.querySelector("#cluck .ask").addEventListener("submit", () => { window.__f1.t0 = performance.now(); }, true); requestAnimationFrame(tick); });
-    const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is the work negative?"); await ta.press("Enter");
+    const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is the work negative?");
+    if (cpu > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpu });
+    await ta.press("Enter");
     await page.waitForFunction(() => { const fr = window.__f1.fr, seen = fr.some(f => f.fly); return seen && fr.slice(-4).every(f => !f.fly) && fr.some(f => f.n > 0) && fr.at(-1).state === "full"; }, null, { timeout: 12000 });
     await twoFrames(page);
     const fr = { fr: await page.evaluate(() => window.__f1.fr), errs: page.errs };
     const f = fr.fr, flyI = f.findIndex(x => x.fly), lastFly = f.length - 1 - [...f].reverse().findIndex(x => x.fly), landI = f.findIndex((x, i) => i > lastFly && !x.fly), firstWordI = f.findIndex(x => x.n > 0), fullI = f.findIndex(x => x.state === "full" && Math.abs(x.top) <= 0.75);
     const withFlyReply = f.filter(x => x.flyVis && x.n > 0).length, overlaps = f.filter(x => x.ov).length, thinkFirst = !!(f[0] && f[0].think);
     const ms = { landed: f[landI]?.t, firstWord: f[firstWordI]?.t, full: f[fullI]?.t };
-    console.log(`     F1 ${slow ? "slow" : "fast"}: frames=${f.length} flyFrames=${f.filter(x => x.fly).length} withFly+reply=${withFlyReply} overlaps=${overlaps} thinkFirst=${thinkFirst} ms=${JSON.stringify(ms)}`);
+    console.log(`     F1 ${slow ? "slow" : "fast"} cpu=${cpu}: frames=${f.length} flyFrames=${f.filter(x => x.fly).length} withFly+reply=${withFlyReply} overlaps=${overlaps} thinkFirst=${thinkFirst} ms=${JSON.stringify(ms)}`);
     assert.ok(flyI >= 0 && landI > lastFly, "no flight seen"); assert.equal(withFlyReply, 0, `frames with visible .ag-fly AND reply text: ${withFlyReply}`); assert.equal(overlaps, 0, `frames where .ag-fly overlaps thinking line/reply: ${overlaps}`); assert.ok(thinkFirst, "thinking line not shown on first send frame"); assert.ok(ms.firstWord != null && ms.firstWord + 0.01 >= ms.landed, `first word ${ms.firstWord} before land ${ms.landed}`); assert.ok(ms.firstWord != null && ms.firstWord + 0.01 >= ms.full, `first word ${ms.firstWord} before full sheet ${ms.full}`); assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
+  } finally { await ctx.close().catch(() => {}); }
+});
+/* ---- F4: the words wait for the landing and for nothing else, so the landing must always come: disturb the flight, the reply still types ---- */
+const F4_REPLY = "The direction sets the sign of the work. Counterclockwise means work goes in.";
+const F4 = {
+  "sheet closed in mid-flight": async page => { await page.evaluate(() => document.querySelector("#cluck .cl-x").click()); },
+  "sheet dragged down in mid-flight": async page => {
+    const cdp = await page.context().newCDPSession(page), pt = y => [{ x: 195, y }];
+    const y = await page.evaluate(() => { const r = document.querySelector("#cluck .cl-bar").getBoundingClientRect(); return r.top + r.height / 2; });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(y) });
+    for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(y + i * 30) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  },
+  "screen rotated in mid-flight": async page => { await page.setViewportSize({ width: 740, height: 390 }); await twoFrames(page); await page.setViewportSize(VP); },
+  "keyboard closes in mid-flight": async page => { await page.setViewportSize(VP); },
+  "network error": async () => {},
+  "pinned place out of reach": async () => {},
+};
+for (const [name, act] of Object.entries(F4)) await step(`F4 ${name}: the flight ends, the question shows, the reply comes`, async () => {
+  const ctx = await browser.newContext({ viewport: name.startsWith("keyboard") ? { width: VP.width, height: 520 } : VP, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(({ code, body, fail }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : fail ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "text/plain" } })); }, { code: CODE, body: F4_REPLY, fail: name === "network error" });
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
+  try {
+    await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && document.documentElement.classList.contains("ui-v7") && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && document.getElementById("cluck").dataset.state === "peek", null, { timeout: 8000 });
+    await page.waitForFunction(() => { const cl = document.getElementById("cluck"), ta = cl.querySelector(".cl-ft .ask textarea"); return cl.classList.contains("cl-live") && !cl.classList.contains("cl-flat") && !!ta && !ta.disabled; }, null, { timeout: 8000 });
+    if (name.startsWith("pinned place")) await page.addStyleTag({ content: "#cluck .cl-pin-rs { display: none !important; }" });   // no spare room: the body can not scroll that far
+    const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is the work negative?"); await ta.press("Enter");
+    if (name !== "network error") await page.waitForSelector("body > .ag-fly", { state: "attached", timeout: 3000 });
+    await act(page);
+    const seen = () => page.waitForFunction(({ body, fail }) => {
+      const me = [...document.querySelectorAll("#clTabEP .msg.me")].at(-1), th = document.querySelector("#clTabEP .cl-thread");
+      const text = (th?.textContent || "").replace(/\s+/g, " ");
+      return !document.querySelector("body > .ag-fly") && !!me && getComputedStyle(me).visibility === "visible" && text.includes(fail ? "didn't load" : body);
+    }, { body: F4_REPLY, fail: name === "network error" }, { timeout: 8000 }).then(() => true, () => false);
+    const ok = await seen();
+    const st = await page.evaluate(() => { const th = document.querySelector("#clTabEP .cl-thread"); return { fly: document.querySelectorAll("body > .ag-fly").length, text: (th?.textContent || "").slice(-160), state: document.getElementById("cluck").dataset.state }; });
+    console.log(`     F4 ${name}: ${JSON.stringify(st)}`);
+    assert.ok(ok, `the reply never came: ${JSON.stringify(st)}`); assert.deepEqual(errs, [], "page errors: " + errs.join("; "));
   } finally { await ctx.close().catch(() => {}); }
 });
 await browser.close().catch(() => {});
