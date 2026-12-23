@@ -126,7 +126,7 @@ function measureFigure() {
   const lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
   const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   const bgOf = el => { for (let n = el; n && n.nodeType === 1; n = n.parentElement) if (getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)") { const c = parse(getComputedStyle(n).backgroundColor); if (c) return c; } return { r: 23, g: 19, b: 15 }; };
-  const fillColors = el => { const raw = getComputedStyle(el).fill; if (/^url/.test(raw)) return [{ r: 174, g: 56, b: 6 }, { r: 149, g: 45, b: 4 }]; const c = parse(raw); return c ? [c] : null; };
+  const fillColors = el => { const raw = getComputedStyle(el).fill; if (/^url/.test(raw)) return [{ r: 207, g: 198, b: 186 }, { r: 176, g: 165, b: 151 }]; const c = parse(raw); return c ? [c] : null; };
   const badContrast = [];
   for (const t of texts) { const fg = parse(getComputedStyle(t.el).fill), bgs = t.inNode && t.grp ? fillColors(t.grp) : [bgOf(t.el)], ratio = fg && bgs ? Math.min(...bgs.map(bg => contrast(fg, bg))) : 0; if (!(ratio >= 4.5)) badContrast.push(`${t.text}:${ratio.toFixed(2)}`); }
   const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
@@ -160,7 +160,7 @@ window.__render = p => { const m = document.getElementById("mount"); m.replaceCh
 </script></body></html>`;
 
 function toneAudit() {
-  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], C = { box: "rgb(75, 41, 28)", line: "rgb(138, 125, 112)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)" };
+  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], C = { box: "rgb(51, 41, 31)", line: "rgb(138, 125, 112)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)" };
   const shapes = [...svg.querySelectorAll("rect,path,circle")].filter(el => !el.closest("defs")), nodeShapes = shapes.filter(el => { const tag = el.tagName.toLowerCase(); return tag !== "circle" && !el.classList.contains("kf-wire") && !el.classList.contains("kf-arrow"); });
   const amber = nodeShapes.filter(el => cs(el).fill === C.acc), near = nodeShapes.filter(el => /^url/.test(cs(el).fill)), any = amber.length > 0 || near.length > 0;
   const texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { el, text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height, cls: el.getAttribute("class") || "" }; });
@@ -181,7 +181,7 @@ function toneAudit() {
     const s = cs(t.el);
     if (t.cls.includes("kf-name")) { const sh = shapeFor(t); if (!sh) { out.push(`name without shape ${t.text}`); continue; } const fillAttr = sh.getAttribute("fill") || "", wt = s.fontWeight;
       if (fillAttr === "var(--fig2-box)") { if (s.fill !== C.w || wt !== "560") out.push(`box name ${t.text} ${s.fill}/${wt}`); } else if (fillAttr === "var(--fig2-acc)") { if (s.fill !== C.ink || wt !== "650") out.push(`acc name ${t.text} ${s.fill}/${wt}`); }
-      else if (/^url\(/.test(fillAttr)) { if (s.fill !== C.w || wt !== "650") out.push(`near name ${t.text} ${s.fill}/${wt}`); } else out.push("name shape fill " + fillAttr); }
+      else if (/^url\(/.test(fillAttr)) { if (s.fill !== C.ink || wt !== "650") out.push(`near name ${t.text} ${s.fill}/${wt}`); } else out.push("name shape fill " + fillAttr); }
     else if (t.cls.includes("kf-word")) {
       if (s.fill === C.w) { if (!any) out.push("w word without emphasis"); if (s.fontWeight !== "650") out.push(`way word weight ${t.text} ${s.fontWeight}`); }
       else if (s.fill === C.m) { if (s.fontWeight !== "450") out.push(`word weight ${t.text} ${s.fontWeight}`); } else out.push(`word fill ${t.text} ${s.fill}`);

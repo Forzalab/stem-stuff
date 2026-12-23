@@ -9,11 +9,11 @@
 <text x="300" y="33" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" text-anchor="middle" fill="#cfc6ba">no</text>
 <path d="M356,170L356,224Q356,236 344,236L241,236" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M248.39,241.97L241,236L248.39,230.03" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M146 7L251 42L146 77L41 42Z" fill="#4b291c" stroke="#4b291c" stroke-width="8" stroke-linejoin="round"/>
+<path d="M146 7L251 42L146 77L41 42Z" fill="#33291f" stroke="#33291f" stroke-width="8" stroke-linejoin="round"/>
 <text x="146" y="48.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">T constant?</text>
-<rect x="58" y="120" width="176" height="44" rx="14" fill="#4b291c"/>
+<rect x="58" y="120" width="176" height="44" rx="14" fill="#33291f"/>
 <text x="146" y="148.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">ΔU = 0</text>
-<rect x="296" y="120" width="120" height="44" rx="14" fill="#4b291c"/>
+<rect x="296" y="120" width="120" height="44" rx="14" fill="#33291f"/>
 <text x="356" y="148.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Find ΔU</text>
 <rect x="58" y="212" width="176" height="48" rx="14" fill="#ffa63e"/>
 <text x="146" y="242.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#16110d">Q = W</text>

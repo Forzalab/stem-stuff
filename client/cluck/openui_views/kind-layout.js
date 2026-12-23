@@ -5,7 +5,7 @@ export const E = (doc, tag, attrs = {}) => { const el = doc.createElementNS(NS, 
 export const TXT = (doc, attrs, s) => { const el = E(doc, "text", attrs); el.textContent = String(s); return el; };
 export const nodeTexts = (doc, n, lit, dark) => n.lines.map((line, i) => TXT(doc, { class: "kf-text" + (dark ? " on-light" : ""), x: n.cx, y: n.cy + (i - (n.lines.length - 1) / 2) * (n.fs * 1.25), "font-size": n.fs, "font-weight": lit ? 700 : 530, "text-anchor": "middle", "dominant-baseline": "central" }, line));
 export const edgeText = (doc, e) => e.labelBox ? e.labelBox.lines.map((line, i) => TXT(doc, { class: "kf-text kf-elabel", x: e.labelBox.x, y: e.labelBox.y + 8 + i * 20, "font-size": 16, "font-weight": 530, "text-anchor": "start", "dominant-baseline": "central" }, line)) : [];
-const W = 420, MAXH = 640, M = 26, TOP = 20, VGAP = 48, GAPX = 28, FS = 20, EFS = 16, LH = 25, ELH = 20, PADX = 12, PADY = 11;
+const W = 420, MAXH = 640, M = 8, TOP = 20, VGAP = 48, STATE_GAP = 68, MARK_GAP = 42, GAPX = 28, EDGE_GAP = 6, FS = 18, EFS = 16, LH = 26, ELH = 20, PADX = 16, PADY = 11;
 function charW(ch) {
   if (ch === " ") return 0.30; if ("ilI1.,:;'|!".includes(ch)) return 0.34; if ("mwMWΔΩ".includes(ch)) return 0.88;
   if (ch >= "A" && ch <= "Z") return 0.68; return ch >= "0" && ch <= "9" ? 0.62 : 0.58;
@@ -50,12 +50,12 @@ function simplify(pts) {
 }
 const pathD = pts => pts.map((p, i) => `${i ? "L" : "M"}${round2(p[0])} ${round2(p[1])}`).join(" ");
 function sizeNode(n, kind) {
-  if (n.isMark) { const w = 28; return { ...n, w, h: w, lines: [], fs: FS }; }
+  if (n.isMark) { const w = 28; return { ...n, w, h: n.type === "start" ? 17.2 : w, lines: [], fs: FS }; }
   const lines = wrapLabel(n.label, FS, 260), tw = Math.max(...lines.map(l => textW(l, FS))), blockH = (lines.length - 1) * LH + FS, shape = kind === "flowchart" ? n.shape : "rect";
   let w, h, r = 0;
   if (shape === "circle") { r = Math.ceil(Math.hypot(tw / 2 + 6, blockH / 2 + 6)); w = h = 2 * r; }
-  else if (shape === "diamond") { const R = 2.6, pad = 0.125 * FS, b = (tw / 2) / R + blockH / 2 + pad * Math.hypot(1 / R, 1); w = Math.ceil(2 * R * b); h = Math.ceil(2 * b); }
-  else { w = Math.ceil(Math.max(56, tw + 2 * PADX)); h = Math.ceil(Math.max(44, blockH + 2 * PADY)); r = shape === "stadium" ? h / 2 : shape === "round" ? 16 : kind === "state" ? 12 : 10; }
+  else if (shape === "diamond") { const R = 3, pad = 0.125 * FS, b = (tw / 2) / R + blockH / 2 + pad * Math.hypot(1 / R, 1); w = Math.ceil(2 * R * b); h = Math.ceil(2 * b); }
+  else { w = Math.ceil(Math.max(56, tw + 2 * PADX)); h = Math.ceil(Math.max(kind === "state" ? 48 : 44, blockH + 2 * PADY)); r = shape === "stadium" ? h / 2 : shape === "round" ? 16 : kind === "state" ? 14 : 10; }
   return { ...n, shape, w, h, r, lines, fs: FS, tw };
 }
 function heapPush(h, v) { h.push(v); let i = h.length - 1; while (i) { const p = (i - 1) >> 1; if (h[p][0] <= v[0]) break; h[i] = h[p]; i = p; } h[i] = v; }
@@ -121,13 +121,13 @@ function routeEdge(edge, nodes, W, H, avoid = []) {
 function sideLoop(node, nodes, W, avoid) {
   const l = node.cx - node.w / 2, r = node.cx + node.w / 2, cy = node.cy, d = Math.min(10, node.h * 0.22);
   const free = dir => {
-    const x0 = dir > 0 ? r : l, x1 = x0 + dir * 22; if (x1 < 4 || x1 > W - 4) return false;
+    const x0 = dir > 0 ? r : l, x1 = x0 + dir * 28; if (x1 < 4 || x1 > W - 4) return false;
     return !nodes.some(n => n !== node && n.cy + n.h / 2 > cy - d - 2 && n.cy - n.h / 2 < cy + d + 2 && (dir > 0 ? n.cx - n.w / 2 > x0 - 1 && n.cx - n.w / 2 < x1 + 2 : n.cx + n.w / 2 < x0 + 1 && n.cx + n.w / 2 > x1 - 2));
   };
   const pref = W - 4 - r >= l - 4 ? [1, -1] : [-1, 1], dir = pref.filter(d => !avoid || !avoid.has(d > 0 ? "right" : "left")).find(free) || pref.find(free);
-  if (!dir) return null; const x = dir > 0 ? r : l, X = x + dir * 22;
-  if (node.shape === "diamond") { const b = cy + node.h / 2 + 16; return [[x, cy], [X, cy], [X, b], [node.cx, b], [node.cx, cy + node.h / 2]]; }
-  return [[x, cy - d], [X, cy - d], [X, cy + d], [x, cy + d]];
+  if (!dir) return null; const x = dir > 0 ? r : l, X = x + dir * 28;
+  if (node.shape === "diamond") { const b = cy + node.h / 2 + 26; return [[x + dir * EDGE_GAP, cy], [X, cy], [X, b], [node.cx, b], [node.cx, cy + node.h / 2 + EDGE_GAP]]; }
+  return [[x + dir * EDGE_GAP, cy - d], [X, cy - d], [X, cy + d], [x + dir * EDGE_GAP, cy + d]];
 }
 export function layout(data, kind, emphasis) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
@@ -161,8 +161,10 @@ export function layout(data, kind, emphasis) {
   const maxRank = Math.max(0, ...nodes.map(n => rank.get(n.id))), layers = Array.from({ length: maxRank + 1 }, () => []);
   for (const n of nodes) { layers[rank.get(n.id)].push(n); if (n.w > W - 2 * M) return null; }
   const live = layers.filter(l => l.length), lhOf = l => Math.max(...l.map(n => n.h)), sumLh = live.reduce((s, l) => s + lhOf(l), 0);
-  const gapY = live.length > 1 ? clamp(Math.floor((MAXH - 2 * TOP - sumLh) / (live.length - 1)), 18, VGAP) : VGAP;
-  let cursor = TOP;
+  const rawGaps = live.slice(1).map((l, i) => kind === "state" ? (live[i].every(n => n.isMark) || l.every(n => n.isMark) ? MARK_GAP : STATE_GAP) : VGAP);
+  const room = MAXH - 2 * TOP - sumLh, wantSum = rawGaps.reduce((s, g) => s + g, 0), fitGap = rawGaps.length ? Math.max(18, Math.floor(room / rawGaps.length)) : VGAP;
+  const gaps = rawGaps.map(g => wantSum > room ? Math.min(g, fitGap) : g);
+  let cursor = TOP, liveAt = 0;
   for (let r = 0; r <= maxRank; r++) {
     const layer = layers[r]; if (!layer.length) continue;
     const pos = []; let prevRight = -Infinity, anyParent = false;
@@ -176,9 +178,9 @@ export function layout(data, kind, emphasis) {
     if (last > W - M) { const shift = last - (W - M); if (pos[0].x - shift >= M) for (const p of pos) p.x -= shift; else { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } } }
     if (!anyParent && pos.length > 1) { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } }
     for (const p of pos) { p.n.x = p.x; p.n.cx = p.x + p.n.w / 2; }
-    const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + gapY;
+    const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + (gaps[liveAt++] ?? 0);
   }
-  const H = Math.ceil(TOP + sumLh + gapY * Math.max(0, live.length - 1) + TOP); if (H > MAXH) return null;
+  const H = Math.ceil(TOP + sumLh + gaps.reduce((s, g) => s + g, 0) + TOP); if (H > MAXH) return null;
   const backDir = W - Math.max(...nodes.map(n => n.cx + n.w / 2)) >= Math.min(...nodes.map(n => n.cx - n.w / 2)) ? 1 : -1;
   for (const e of edges) e.routeKind = e.from === e.to ? "self" : rank.get(e.to) > rank.get(e.from) ? "fwd" : "back";
   const outBy = new Map(nodes.map(n => [n.id, []])), inBy = new Map(nodes.map(n => [n.id, []]));
@@ -212,6 +214,7 @@ export function layout(data, kind, emphasis) {
     let x = n.cx, y = n.cy, nx = 0, ny = 0;
     if (side === "bottom") { y += n.h / 2; ny = 1; x += off; } else if (side === "top") { y -= n.h / 2; ny = -1; x += off; } else if (side === "right") { x += n.w / 2; nx = 1; y += off; } else { x -= n.w / 2; nx = -1; y += off; }
     if (n.shape === "circle" && off) { const rr = Math.sqrt(Math.max(0, (n.w / 2) ** 2 - off * off)); if (side === "top" || side === "bottom") { x = n.cx + off; y = n.cy + ny * rr; } else { x = n.cx + nx * rr; y = n.cy + off; } }
+    x += nx * EDGE_GAP; y += ny * EDGE_GAP;
     return [[x, y], [nx, ny]];
   };
   for (const e of edges) {

@@ -66,7 +66,7 @@ export default async function drawSeq(data, host, emphasis) {
     const x = cxOf[ai], on = a.id === one, nr = a.id === near;
     const fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box, lines = wrapped[ai];
     svg.appendChild(E(doc, "rect", { x: r2(x - PILL_W / 2), y: 0, width: PILL_W, height: pillH, rx: 14, fill }));
-    lines.forEach((line, i) => svg.appendChild(label(doc, line, x, pillH / 2 + 6.3 + (i - (lines.length - 1) / 2) * PILL_LS, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+    lines.forEach((line, i) => svg.appendChild(label(doc, line, x, pillH / 2 + 6.3 + (i - (lines.length - 1) / 2) * PILL_LS, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
   });
   svg._figW = W;
   return svg;

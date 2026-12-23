@@ -20,7 +20,7 @@ const FAULTS = {
   line2to3: ["Mindmap-rest", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence-rest", s => s.replaceAll('rx="14"', 'rx="9"')],
   dot2: ["Timeline", s => s.replace('<circle cx="62"', '<circle cx="64"')], othergrey: ["Timeline", s => s.replace('fill="var(--m)"', 'fill="var(--d)"')],
   text25to24: ["Timeline", s => s.replaceAll('font-size="25"', 'font-size="24"')], otherdash: ["Sequence-rest", s => s.replaceAll('stroke-dasharray="8 8"', 'stroke-dasharray="2 9"')],
-  plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#952d04"', 'fill="#ae3806"')],
+  plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#b0a597"', 'fill="#cfc6ba"')],
   edge: ["Flowchart-asked", s => s.replace(/(<rect[^>]*fill="#ffa63e"[^>]*)(\/>)/, '$1 stroke="#f3ece3" stroke-width="2"$2')],
 };
 const argv = process.argv.slice(2), SELF = argv.includes("--self"), FI = argv.indexOf("--fault"), FAULT = FI >= 0 ? argv[FI + 1] : null;
@@ -106,6 +106,20 @@ try {
   const tokBad = Object.keys(mirTok).filter(k => srcTok[k] !== mirTok[k]);
   const tokOk = Object.keys(mirTok).length > 0 && tokBad.length === 0; if (!tokOk) failures++;
   process.stdout.write(`${tokOk ? "PASS" : "FAIL"} fig2 token mirror: ${Object.keys(mirTok).length} tokens in app.css mirror line${tokBad.length ? " mismatch " + tokBad.join(",") : ""}\n`);
+  const wantTok = { "--fig2-two": "#cfc6ba", "--fig2-two-d": "#b0a597", "--fig2-box": "#33291f", "--fig2-acc": "#ffa63e", "--fig2-line": "#8a7d70", "--fig2-ink": "#16110d" };
+  const valBad = Object.entries(wantTok).filter(([k, v]) => srcTok[k] !== v || mirTok[k] !== v).map(([k]) => k);
+  if (valBad.length) failures++;
+  process.stdout.write(`${valBad.length ? "FAIL" : "PASS"} fig2 token values: ${Object.keys(wantTok).length} final colours in both token lines${valBad.length ? " mismatch " + valBad.join(",") : ""}\n`);
+  const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => { const p = path.join(dir, e.name); return e.isDirectory() ? walk(p) : [p]; });
+  const clientFiles = walk(path.join(ROOT, "client"));
+  const twoDLines = clientFiles.flatMap(f => fs.readFileSync(f, "utf8").split("\n").filter(l => /#b0a597/i.test(l)).map(l => ({ file: path.relative(ROOT, f), line: l })));
+  const twoDOk = twoDLines.length === 2 && new Set(twoDLines.map(x => x.file)).size === 2 && twoDLines.every(x => x.line.includes("--fig2-two-d"));
+  if (!twoDOk) failures++;
+  process.stdout.write(`${twoDOk ? "PASS" : "FAIL"} #b0a597 only in the two --fig2-two-d token lines${twoDOk ? "" : " " + JSON.stringify(twoDLines)}\n`);
+  const kindFiles = clientFiles.filter(f => /\/openui_views\/kind-(layout|flow|state|seq|mind)\.js$/.test(f)), kindHex = kindFiles.flatMap(f => [...fs.readFileSync(f, "utf8").matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => path.basename(f) + ":" + m[0]));
+  const kindTokOk = kindFiles.length === 5 && kindFiles.every(f => /TOK\.|var\(--fig2-/.test(fs.readFileSync(f, "utf8"))) && kindHex.length === 0;
+  if (!kindTokOk) failures++;
+  process.stdout.write(`${kindTokOk ? "PASS" : "FAIL"} kind files use --fig2 tokens and hold no hex (${kindFiles.length} files)${kindHex.length ? " " + kindHex.join(",") : ""}\n`);
   const ALLPROGS = gatePrograms(), progs = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), build = SELF || FAULT ? null : await buildSvgs(browser, RUN, progs), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);
   const buildPage = SELF || FAULT ? null : await makePage(browser, `<style>body{margin:0;background:${V.panel}}</style>${BUILD_CSS.map(cssLink).join("")}`), diffPage = await sandbox(browser);
   for (const c of RUN) {

@@ -99,7 +99,7 @@ function layoutGeneral(doc, root, nodes, one, near) {
     const reach = placeLeaves(n, leafKids, dir);
     if (intKids.length) {
       const xs = packCenters(intKids.map(c => c.w), x, 132);
-      intKids.forEach((c, i) => { const cy = y + dir * (reach + 18 + c.h / 2); placeInternal(c, xs[i], cy, dir, n, false); });
+      intKids.forEach((c, i) => { const cy = y + dir * (reach + 36 + c.h / 2); placeInternal(c, xs[i], cy, dir, n, false); });
     }
   };
   const rootLeaf = (child, cx, dir) => {
@@ -117,7 +117,7 @@ function layoutGeneral(doc, root, nodes, one, near) {
     const allInternal = list.every(c => c.children.length);
     const xs = allInternal ? packCenters(list.map(c => c.w), 210, 142) : rootSideXs(list.length);
     list.forEach((c, i) => {
-      if (c.children.length) { const cy = dir * (root.h / 2 + 18 + c.h / 2); placeInternal(c, xs[i], cy, dir, root, true); } else rootLeaf(c, xs[i], dir);
+      if (c.children.length) { const cy = dir * (root.h / 2 + 36 + c.h / 2); placeInternal(c, xs[i], cy, dir, root, true); } else rootLeaf(c, xs[i], dir);
     });
   }
   const rootY = -minY + 14, H = Math.ceil(maxY - minY + 28);
@@ -162,12 +162,12 @@ export default async function drawMind(data, host, emphasis) {
   for (const n of pills) {
     const on = n.key === one, nr = n.key === near, fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box;
     svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.ay - n.h / 2), width: n.w, height: n.h, rx: n.rx, fill }));
-    n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LH, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+    n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LH, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
   }
   for (const n of leaves) {
     const on = n.key === one, nr = n.key === near, showBox = on || nr;
     if (showBox) { const fill = on ? TOK.acc : `url(#${pid})`; svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.ay - n.h / 2), width: n.w, height: n.h, rx: 14, fill })); }
-    const fill = on ? TOK.ink : nr ? TOK.w : blocked ? TOK.m : TOK.w, weight = on || nr ? 650 : 560; n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LEAF_LH, { size: 18, weight, fill, anchor: "middle", cls: "kf-name" })));
+    const fill = on || nr ? TOK.ink : blocked ? TOK.m : TOK.w, weight = on || nr ? 650 : 560; n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LEAF_LH, { size: 18, weight, fill, anchor: "middle", cls: "kf-name" })));
   }
   svg._figW = W; return svg;
 }
