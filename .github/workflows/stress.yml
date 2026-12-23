@@ -8,7 +8,7 @@ jobs:
   shots:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { job: [shots, pin, pinold, caret] } }
+    strategy: { fail-fast: false, matrix: { job: [pin1, pin2, pin3, lagnew, lagmain, dragnew, dragmain] } }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -22,13 +22,11 @@ jobs:
         run: |
           mkdir -p out; git worktree add -q /tmp/main origin/main
           set +e
-          case ${{ matrix.job }} in
-            shots) node bench/shots.mjs cluck . out/pics /tmp/main >out/a.log 2>&1 ;;
-            pin) node tests/cluck-pin.smoke.mjs 8871 >out/a.log 2>&1 ;;
-            pinold) git checkout -q origin/park/n22/pinfix -- client && node tests/cluck-pin.smoke.mjs 8871 >out/a.log 2>&1 ;;
-            caret) node tests/caret.pw.mjs 8872 >out/a.log 2>&1 && node tests/chat-stages.smoke.mjs 8873 >>out/a.log 2>&1 && node tests/cluck-more.pw.mjs 8874 >>out/a.log 2>&1 ;;
-          esac
-          rc=$?; grep -vE "^ +-[0-9]+ +p[0-9]" out/a.log | head -c 30000; exit $rc
+          bad=0; yes >/dev/null & yes >/dev/null &
+          case ${{ matrix.job }} in *main) cp -r tests/node_modules /tmp/main/tests/; cd /tmp/main ;; esac
+          case ${{ matrix.job }} in pin*) f=tests/cluck-pin.smoke.mjs; n=3 ;; lag*) f=tests/sheet-lag.smoke.mjs; n=8 ;; drag*) f=tests/cluck-drag.pw.mjs; n=8 ;; esac
+          for k in $(seq $n); do node $f $((8870+k)) >r.log 2>&1 && echo "RUN $k ok" || { bad=$((bad+1)); echo "RUN $k RED"; grep -A4 "^FAIL" r.log | head -20; }; done
+          echo "SUM ${{ matrix.job }} red $bad of $n"; exit 0
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'out-${{ matrix.job }}', path: out, retention-days: 3 }
