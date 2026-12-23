@@ -587,9 +587,7 @@ function layoutFreeze() {
   const frac = kb && !inFreeze ? 0.34 : h < 720 ? 0.5 : h < 960 ? 0.6 : 0.7;
   root.style.setProperty("--freeze-max", Math.round(Math.max(kb ? 96 : 180, h * frac)) + "px");
   requestAnimationFrame(() => {
-    const clipped = !freeze.classList.contains("open") && freezeIn.scrollHeight > freezeIn.clientHeight + 2;
-    const atEnd = freezeIn.scrollTop + freezeIn.clientHeight >= freezeIn.scrollHeight - 2;
-    freeze.classList.toggle("clipped", clipped && !atEnd);
+    const clipped = clippedRule();
     more.hidden = !clipped && !freeze.classList.contains("open");
     root.style.setProperty("--freeze-h", freeze.classList.contains("open") ? "0px" : freeze.offsetHeight + "px");
     stuck();
@@ -621,15 +619,23 @@ addEventListener("scroll", () => stuck(), { passive: true });
 /* html.scrolled: content has moved up under the pinned phone top bar, so its scroll-edge fade shows (app.css "scroll edges").
    A class, not a scroll-driven animation: that one never ends, and rewards/fx.js waits for the page's animations to finish.
    Tony Dec 2: on desktop the page never scrolls; the QA column (.freeze) is the scroller, so its scrollTop counts as "scrolled" too. */
+function clippedRule() {   // one clipped rule for layoutFreeze rAF, freeze-in scroll, sideMQ change and the ResizeObserver below
+  if (bridge.swapOn) return false;                                       // swapFade owns the clipped mask while swapped
+  if (root.classList.contains("pad-off") || freeze.classList.contains("open")) { freeze.classList.remove("clipped"); return false; }
+  const over = freezeIn.scrollHeight > freezeIn.clientHeight + 2, atEnd = freezeIn.scrollTop + freezeIn.clientHeight >= freezeIn.scrollHeight - 2;
+  freeze.classList.toggle("clipped", over && !atEnd); return over;
+}
 const edge = () => root.classList.toggle("scrolled", scrollY > 0 || freeze.scrollTop > 0 || (sideMQ.matches && freezeIn.scrollTop > 0));
+const syncEdgeClipped = () => { edge(); clippedRule(); };
 addEventListener("scroll", edge, { passive: true });
 freeze.addEventListener("scroll", edge, { passive: true }); edge();
+if (window.ResizeObserver) new ResizeObserver(syncEdgeClipped).observe(freezeIn);   // resize settles: class toggles only (no style/size write, so no observer loop)
 /* --top-h: the pinned desktop bar's height; app.css sticks the side columns under it */
 const topBar = $(".top");
 if (topBar && window.ResizeObserver) new ResizeObserver(() => root.style.setProperty("--top-h", topBar.offsetHeight + "px")).observe(topBar);
 document.addEventListener("focusin", onView);
 document.addEventListener("focusout", e => { if (!e.relatedTarget) bridge.lostAt = performance.now(); setTimeout(onView, 60); setTimeout(onView, 520); });
-freezeIn.addEventListener("scroll", () => { if (bridge.swapOn) { swapFade(); return; } const atEnd = freezeIn.scrollTop + freezeIn.clientHeight >= freezeIn.scrollHeight - 2; freeze.classList.toggle("clipped", !atEnd && !freeze.classList.contains("open")); if (sideMQ.matches) edge(); }, { passive: true });
+freezeIn.addEventListener("scroll", () => { if (bridge.swapOn) { swapFade(); return; } clippedRule(); if (sideMQ.matches) edge(); }, { passive: true });
 swipeTab(more, d => { const open = freeze.classList.contains("open"); if (d === "tap" || (d === "down") !== open) toggleMore(); });
 function toggleMore() {
   const open = !freeze.classList.contains("open");
@@ -1050,7 +1056,7 @@ sash.addEventListener("keydown", e => {
   e.preventDefault();
   setRatio(a[Math.max(0, Math.min(a.length - 1, to))], false);
 });
-if (sideMQ.addEventListener) sideMQ.addEventListener("change", () => { applyMT(); origPlace(); clPlace(); layoutFreeze(); });
+if (sideMQ.addEventListener) sideMQ.addEventListener("change", () => { applyMT(); origPlace(); clPlace(); layoutFreeze(); syncEdgeClipped(); });
 /* NO-CLOSE: a desktop window resize that stays on desktop (1280 -> 721) never crosses the 720 query, so re-apply both ratio floors once it settles */
 let mtResT = 0;
 addEventListener("resize", () => {

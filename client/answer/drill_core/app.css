@@ -606,7 +606,7 @@ html.ui-v7 .opt:not([aria-checked="true"]) .badge { border-width: 0; background:
 .opt .badge .ico { width: 1.1rem; height: 1.1rem; }
 .opt .txt { min-width: 0; overflow-wrap: anywhere; }
 .opt .txt .katex { white-space: nowrap; }                          /* a choice's formula is one unit: "d =" never alone on a line; app.js fitMath shrinks it to fit */
-.opt .txt .kx-scroll { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; scrollbar-width: thin; padding-block: .15em; margin-block: -.15em; }   /* app.js fitMath: too wide even at 85% */
+.opt .txt .kx-scroll { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; scrollbar-width: thin; padding-block: .47em; margin-block: -.47em; }   /* app.js fitMath: too wide even at 85%; TQ-EC3CFA: .47em = worst measured tile formula ink overhang .418em (1280) + .05em spare, equal negative margin keeps flow */
 .opt[aria-checked="true"] { border: var(--bw) solid var(--action); padding: var(--s2) calc(var(--btn) + 8px) var(--s2) var(--s3); }
 .opt[aria-checked="true"] .badge { background: var(--action); border-color: var(--action); color: var(--action-ink); }
 /* lock-in (Tony, Sep 30: "who wants to be a millionaire"; no glow): the other choices fade, the rest of the page dims */
@@ -1157,7 +1157,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .preview:has(.ansl .mcopy):not(:has(> .pvi.scaled)) { overflow: visible; }
 .fd-sym { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .fd-sym li { display: grid; grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); }
-.fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); padding-block: .15em; margin-block: -.15em; }
+.fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); padding-block: .62em; margin-block: -.62em; }   /* TQ-EC3CFA: .62em = worst measured ink overhang .569em (390/820 touch) + .05em spare; equal negative margin keeps flow */
 .fd-u { color: var(--muted); white-space: nowrap; }
 .pop .fd-sym { margin-top: var(--s2); }
 .fd-w, .fd-x { margin: var(--s2) 0 0; }
@@ -1180,7 +1180,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .pop > :first-child { margin-top: 0; }
 .pop > :last-child { margin-bottom: 0; }
 .pop p { margin: var(--s1) 0 0; }
-.pop > .pop-h { margin: -.15em 0 calc(var(--s2) - .15em); overflow-x: auto; overflow-y: hidden; padding: .15em var(--s1); text-align: center; color: var(--ink); font-size: var(--t-md); line-height: 1.4; }   /* a formula header: the card row's size */
+.pop > .pop-h { margin: -.54em 0 calc(var(--s2) - .54em); overflow-x: auto; overflow-y: hidden; padding: .54em var(--s1); text-align: center; color: var(--ink); font-size: var(--t-md); line-height: 1.4; }   /* a formula header: the card row's size; TQ-EC3CFA: .54em = worst measured ink overhang .486em (820 touch) + .05em spare, equal negative margins keep flow */
 .pop-h .katex { white-space: nowrap; }
 .pop .pop-t { margin: 0; color: var(--ink); font-weight: var(--w-em); }            /* the title line */
 .pop-x { color: var(--muted); }                                                     /* a tiny example, under the body */
@@ -1456,11 +1456,11 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 .wtext b { font-weight: var(--w-em); color: var(--ai-text); }
 .wtext em { font-style: italic; }                                         /* V2 (Tony Dec 8): the real italic face above; body keeps font-synthesis:none */
 .wtext u { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3.5px; text-decoration-color: var(--help-muted); }
-.wtext .wmath { margin-block: calc(20px - .15em); padding-block: .15em; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation */
-.wtext > .wl.wmath:first-child { margin-top: -.15em; }
-.wtext > .wl.wmath:last-child { margin-bottom: -.15em; }
+.wtext .wmath { margin-block: calc(20px - .62em); padding-block: .62em; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation; TQ-EC3CFA: .62em = worst measured ink overhang .569em (390/820 touch) + .05em spare */
+.wtext > .wl.wmath:first-child { margin-top: -.62em; }
+.wtext > .wl.wmath:last-child { margin-bottom: -.62em; }
 .wtext .weq + .weq { margin-top: 12px; }                                   /* V3: 12 between stacked equations */
-.wtext .wmath.wans { background: none; border-color: transparent; padding: .15em 0; }
+.wtext .wmath.wans { background: none; border-color: transparent; padding: .62em 0; }
 .wtext .katex:has(.fbox) { display: inline-block; padding: 0 var(--s1); border-radius: 6px; background: var(--ai-ct); color: var(--help-on); }   /* the boxed answer (RM3): the container pair */
 .wtext .katex .fbox { border-color: transparent; }
 .wtext .wmath .katex-display { margin: 0; }   /* the callout spaces its lines (.weq + .weq); KaTeX's 1em on top of that leaves holes */
@@ -1725,7 +1725,8 @@ html.side:not(.dock-bottom) .freeze, html.side:not(.dock-bottom) .freeze.stuck, 
 html.side:not(.start), html.side:not(.start) body { height: 100dvh; overflow: hidden; }
 html.side:not(.start) body > main { flex: 1 1 0; min-height: 0; box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
 html.side:not(.start) .freeze, html.side:not(.start) .freeze.stuck { top: 0; align-self: stretch; min-height: 0; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-html.side:not(.start) .freeze > .freeze-in { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--s2); }
+html.side:not(.start) .freeze > .freeze-in { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+@media (pointer: fine) { html.side:not(.start) .freeze > .freeze-in { padding-right: var(--s2); } }   /* TQ-1C49EC: classic scrollbar clearance only with a mouse; 820 touch and 390 stay 0 px */
 html.side:not(.start) #work { top: 0; align-self: stretch; min-height: 0; max-height: 100%; overflow: hidden; }
 html.side:not(.start) #work.cl-on { max-height: 100%; position: relative; top: 0; }
 html.side:not(.start) .freeze .q-label { top: 0; }

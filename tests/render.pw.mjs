@@ -194,11 +194,13 @@ async function run(browserType, label, opts = {}) {
       // Tony Dec 2: page never scrolls; .freeze is the only scroller
       // The frozen layer is now the whole QA column: problem + question stay at its top while the scratchpad scrolls inside itself; no 75% strip cap.
       if (viewport.width >= 720) {
-        const col = await page.evaluate(() => { const f = document.querySelector("#freeze"), t = document.querySelector("#scratch");
-          return { y: scrollY, st: f.scrollTop, ov: getComputedStyle(f).overflowY, padScrolls: t.scrollHeight > t.clientHeight }; });
+        const col = await page.evaluate(() => { const f = document.querySelector("#freeze"), fi = document.querySelector(".freeze-in"), t = document.querySelector("#scratch");
+          return { y: scrollY, st: fi.scrollTop, ov: getComputedStyle(fi).overflowY, fst: f.scrollTop, fov: getComputedStyle(f).overflowY, padScrolls: t.scrollHeight > t.clientHeight }; });
         assert.equal(col.y, 0, "the window scrolled");
         assert.equal(col.st, 0, "the QA column moved at rest");
         assert.equal(col.ov, "auto", "the QA column is not the scroller");
+        assert.equal(col.fst, 0, "the freeze layer scrolled");
+        assert.equal(col.fov, "hidden", "the freeze layer does not clip and scroll its own box");
         assert.ok(col.padScrolls, "the scratchpad did not scroll inside itself");
       } else {
         assert.ok(r.bottom < r.vh * 0.75, `frozen layer too tall: ${r.bottom}/${r.vh}`);

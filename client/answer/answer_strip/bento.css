@@ -48,7 +48,7 @@ html.ui-v7 .choices .ch code { font-size-adjust: 0.4375; }
 }
 /* LONG-MATH (Tony Nov 18): a formula still wider than its full row at the floor size: that tile scrolls sideways, nothing is cut. Right edge fades (the cue);
    24px of room after the formula so its end clears the fade when scrolled home */
-html.ui-v7 .choices.bento .opt[data-x] .txt { justify-self: stretch; max-width: 100%; overflow-x: auto; overflow-y: hidden; white-space: nowrap; text-align: start; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y;
+html.ui-v7 .choices.bento .opt[data-x] .txt { padding-block: .47em; margin-block: -.47em; justify-self: stretch; max-width: 100%; overflow-x: auto; overflow-y: hidden; white-space: nowrap; text-align: start; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
 html.ui-v7 .choices.bento .opt[data-x] .txt::-webkit-scrollbar { display: none; }
 html.ui-v7 .choices.bento .opt[data-x] .txt::after { content: ""; display: inline-block; width: 24px; }

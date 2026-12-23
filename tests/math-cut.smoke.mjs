@@ -18,16 +18,19 @@ const SCR = process.env.OC_SCRATCH_DIR || join(ROOT, ".ev");
 mkdirSync(SCR, { recursive: true });
 const TMP = mkdtempSync(join(SCR, "mcut-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
-const T1 = String.raw`d=\dfrac{kx^2}{2mg\sin\theta}-x`, T2 = String.raw`\sqrt{\dfrac{2GM^2}{r_1^{3/2}}}`;
-const LONG = Array(8).fill(`${T1}+${T2}`).join("+");
-const EXPLAIN = `$$${T1}$$\n\n$$${T2}$$\n`;
+const T1 = String.raw`\left(\dfrac{a}{\dfrac{b}{c}}\right)^{2}`;
+const T2 = String.raw`\sqrt{\dfrac{2GM^2}{r_1^{3/2}}}`;
+const T_SUM = String.raw`\sum_{i=1}^{n}\dfrac{i^2}{n^{2^k}}`;
+const T_MAT = String.raw`\begin{pmatrix}\dfrac{a}{b}&\dfrac{c}{d}\\\dfrac{e}{f}&\dfrac{g}{h}\end{pmatrix}`;
+const LONG = Array(8).fill(`${T1}+${T2}+${T_SUM}+${T_MAT}`).join("+");
+const EXPLAIN = `$$${T1}$$\n\n$$${T2}$$\n\n$$${T_SUM}$$\n\n$$${T_MAT}$$\n`;
 const WIDE_FLAT = Array(24).fill(String.raw`\alpha_i+\beta_i^2`).join("+");
 const DISPLAY_HINT = `$$${WIDE_FLAT}$$`;
 const INLINE_HINT = "Synthetic (" + "$" + Array(16).fill(String.raw`\alpha_i+\beta_i^2`).join("+") + "$" + ").";
 const HINT_MD = `Synthetic hint.\n\n$$${T1}$$\n\n| A | B |\n|---|---|\n| 1 | 2 |`;
 const P_MC = { code: "CALC1_MCT1", title: "Synthetic wide tile", type: "mc", shuffle: false, correct: "a",
   body: [{ type: "text", md: "A made-up choice question." }],
-  choices: [{ id: "a", md: `$${T1}$` }, { id: "b", md: `$${T2}$` }, { id: "c", md: `$${LONG}$` }, { id: "d", md: "None of these." }],
+  choices: [{ id: "a", md: `$${T1}$` }, { id: "b", md: `$${T_SUM}$` }, { id: "c", md: `$${T_MAT}$` }, { id: "d", md: `$${LONG}$` }],
   wrong: [{ choice: "b", error: "synthetic", hint: "QUACK. Made up." }], saccharine: { title: "Synthetic wide tile", part: ["MCUT"] } };
 const P_NUM = { code: "CALC1_MCT2", title: "Synthetic preview", type: "num", answer: "4",
   body: [{ type: "text", md: `A made-up problem.\n\n$$${T1}$$\n\n| A | B |\n|---|---|\n| 1 | 2 |` }],
@@ -35,10 +38,44 @@ const P_NUM = { code: "CALC1_MCT2", title: "Synthetic preview", type: "num", ans
 const P_TALL = { code: "CALC1_MCT3", title: "Synthetic tall column", type: "num", answer: "4",
   body: Array.from({ length: 16 }, (_, i) => ({ type: "text", md: `Synthetic paragraph ${i + 1}: the made-up question column scrolls under the title row.` })),
   saccharine: { title: "Synthetic tall column", key: "Answer: 4" } };
-writeFileSync(join(BANKS, "BANK_CUT.json"), JSON.stringify({ v: 20261022, problems: [P_MC, P_NUM, P_TALL] }));
-writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Synthetic", rows: [{
-  id: "MCUT", tex: LONG, doc: { purpose: "Made-up formula.", sym: [{ s: T2, m: "made-up root", u: "" }, { s: "x", m: "made-up variable", u: "m" }],
-    when: "Synthetic use.", ex: "Synthetic example." } }] }] }));
+const P_POP2 = { code: "CALC1_MCT4", title: "Synthetic popover two", type: "num", answer: "4", body: [{ type: "text", md: `A made-up problem with another formula.\n\n$$${T2}$$` }], saccharine: { title: "Synthetic popover two", key: "Answer: 4", part: ["MCUT2"] } };
+writeFileSync(join(BANKS, "BANK_CUT.json"), JSON.stringify({ v: 20261022, problems: [P_MC, P_NUM, P_TALL, P_POP2] }));
+writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({
+  v: 3,
+  groups: [{
+    name: "Synthetic",
+    rows: [
+      {
+        id: "MCUT",
+        tex: LONG,
+        doc: {
+          purpose: "Made-up formula.",
+          sym: [
+            { s: "x", m: "made-up variable", u: "m" },
+            { s: T_SUM, m: "made-up sum", u: "u" },
+            { s: "y", m: "made-up below", u: "m" }
+          ],
+          when: "Synthetic use.",
+          ex: "Synthetic example."
+        }
+      },
+      {
+        id: "MCUT2",
+        tex: T2,
+        doc: {
+          purpose: "Second made-up formula.",
+          sym: [
+            { s: T_SUM, m: "made-up sum", u: "u" },
+            { s: "x", m: "made-up variable", u: "m" },
+            { s: "y", m: "made-up below", u: "m" }
+          ],
+          when: "Synthetic use.",
+          ex: "Synthetic example."
+        }
+      }
+    ]
+  }]
+}));
 const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS,
   STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
@@ -87,6 +124,40 @@ const geo = page => page.evaluate(() => {
     workOverflow: cs(document.querySelector("#work")).overflowY, pstrip: R(document.querySelector("#pstrip")), pstripDisplay: cs(document.querySelector("#pstrip")).display,
     freezeInDisplay: cs(fi).display, classes: document.documentElement.className };
 });
+const dragSelect = async (page, sel) => {
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  const q = await page.locator(sel).first().evaluate(el => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const b = [...r.getClientRects()].find(x => x.width > 1) || r.getBoundingClientRect();
+    return {
+      x1: b.left + 1,
+      x2: Math.max(b.left + 2, b.right - 1),
+      y: b.top + b.height / 2
+    };
+  });
+  await page.mouse.move(q.x1, q.y);
+  await page.mouse.down();
+  await page.mouse.move(q.x2, q.y, { steps: 6 });
+  await page.mouse.up();
+  return page.evaluate(() => getSelection()?.toString() || "");
+};
+const tallestFd = page => page.evaluate(() => {
+  const spans = [...document.querySelectorAll(".pop .fd-s")];
+  const inkH = e => {
+    let t = Infinity;
+    let b = -Infinity;
+    for (const k of e.querySelectorAll(".katex-html, .katex-html *")) {
+      const q = k.getBoundingClientRect();
+      if (q.width && q.height) {
+        t = Math.min(t, q.top);
+        b = Math.max(b, q.bottom);
+      }
+    }
+    return b - t;
+  };
+  return spans.map((e, i) => ({ i, h: inkH(e) })).sort((a, b) => b.h - a.h)[0]?.i ?? -1;
+});
 try {
   await serverUp(BASE);
   const browser = await launchBrowser(pw, { args: ["--no-sandbox"], ignoreDefaultArgs: ["--hide-scrollbars"] });
@@ -95,6 +166,11 @@ try {
       for (const [w, h] of [[390, 844], [1280, 800]]) {
         const { page, ctx, errs } = await fresh(browser, w, h);
         await open(page, P_MC.code); await page.waitForSelector("#q .opt .txt .kx-scroll", { timeout: 6000 }); await settled(page, "#q");
+        await page.waitForSelector("#q .choices.bento .opt[data-x] .txt", { timeout: 6000 });
+        await settled(page, "#q");
+        const tb = await ink(page, [".choices.bento .opt[data-x] .txt"]);
+        assert.ok(tb.length > 0, `${w}: no tile .txt`);
+        assert.deepEqual(badInk(tb), [], `${w} tile .txt ink outside: ${JSON.stringify(tb)}`);
         const o = await ink(page, [".opt .txt .kx-scroll"]); assert.ok(o.length > 0, `${w}: no .kx-scroll`); assert.deepEqual(badInk(o), [], `${w} kx-scroll ink outside: ${JSON.stringify(o)}`);
         await flow0(page, ".opt .txt .kx-scroll", ".opt .txt .kx-scroll{padding-block:0!important;margin-block:0!important}");
         await open(page, P_NUM.code); await page.waitForSelector("#fcard .fq", { timeout: 8000 }); await page.waitForSelector("#fcard .fm.kf-sx", { timeout: 8000 });
@@ -110,7 +186,9 @@ try {
         });
         assert.deepEqual(f.names, { pop: true, fm: true }, `${w}: fade targets ${JSON.stringify(f.names)}`); assert.deepEqual(f.noPad, f.snap, `${w}: padding changed a fade`);
         assert.ok(f.snap.pop && /linear-gradient/.test(f.snap.pop), `${w}: pop fade ${JSON.stringify(f.snap)}`); assert.ok(f.snap.fm && /linear-gradient/.test(f.snap.fm), `${w}: fm fade ${JSON.stringify(f.snap)}`);
-        const pi = await ink(page, [".pop-h", ".fd-s"]); assert.equal(pi.length, 3, `${w}: pop-h+fd-s boxes ${JSON.stringify(pi)}`); assert.deepEqual(badInk(pi), [], `${w} pop-h/fd-s ink outside: ${JSON.stringify(pi)}`);
+        const pi = await ink(page, [".pop-h", ".fd-s"]);
+        assert.equal(pi.length, 4, `${w}: pop-h+fd-s boxes ${JSON.stringify(pi)}`);
+        assert.deepEqual(badInk(pi), [], `${w} pop-h/fd-s ink outside: ${JSON.stringify(pi)}`);
         await flow0(page, ".pop-h", ".pop-h{margin:0 0 var(--s2)!important;padding:0 var(--s1)!important}");
         await flow0(page, ".fd-s", ".fd-s{padding-block:0!important;margin-block:0!important}");
         await page.keyboard.press("Escape"); await page.waitForSelector(".pop", { state: "detached", timeout: 3000 });
@@ -118,7 +196,36 @@ try {
         await page.fill("#ans", "sqrt((k*x^2)/(2*m*g*sin(theta))-x)"); await page.waitForSelector("#preview .katex", { timeout: 3000 }); await raf(page);
         const pv = await ink(page, [".preview"]); assert.deepEqual(badInk(pv), [], `${w} preview ink outside: ${JSON.stringify(pv)}`);
         const shot = await page.locator("#preview").screenshot(); writeFileSync(join(SCR, `math-cut-preview-${w}.png`), shot);
-        const px = await page.evaluate(async b64 => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode(); const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, bg = [d[0], d[1], d[2]]; let n = 0, b = 0; for (let y = 0; y < c.height; y++) for (let i = 0; i < c.width; i++) { const k = (y * c.width + i) * 4, v = Math.abs(d[k] - bg[0]) + Math.abs(d[k + 1] - bg[1]) + Math.abs(d[k + 2] - bg[2]); if (v > 24) { n++; if (y >= c.height - 2) b++; } } return { w: c.width, h: c.height, ink: n, bottom: b }; }, shot.toString("base64"));
+        const px = await page.evaluate(async b64 => {
+          const img = new Image();
+          img.src = "data:image/png;base64," + b64;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width;
+          c.height = img.height;
+          const x = c.getContext("2d");
+          x.drawImage(img, 0, 0);
+          const d = x.getImageData(0, 0, c.width, c.height).data;
+          const counts = new Map();
+          for (let k = 0; k < d.length; k += 4) {
+            const key = d[k] + "," + d[k + 1] + "," + d[k + 2];
+            counts.set(key, (counts.get(key) || 0) + 1);
+          }
+          const bg = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0].split(",").map(Number);
+          let n = 0;
+          let b = 0;
+          for (let y = 0; y < c.height; y++) {
+            for (let i = 0; i < c.width; i++) {
+              const k = (y * c.width + i) * 4;
+              const v = Math.abs(d[k] - bg[0]) + Math.abs(d[k + 1] - bg[1]) + Math.abs(d[k + 2] - bg[2]);
+              if (v > 24) {
+                n++;
+                if (y >= c.height - 2) b++;
+              }
+            }
+          }
+          return { w: c.width, h: c.height, ink: n, bottom: b };
+        }, shot.toString("base64"));
         assert.ok(px.ink > 20, `${w}: preview screenshot has no ink: ${JSON.stringify(px)}`); assert.equal(px.bottom, 0, `${w}: preview bottom pixel row has clipped ink: ${JSON.stringify(px)}`);
         const after = await page.evaluate(() => { const r = document.querySelector("#problem").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
         assert.deepEqual(after.map(x => +x.toFixed(2)), boxBefore.map(x => +x.toFixed(2)), `${w}: flow moved after padding`);
@@ -198,6 +305,134 @@ try {
       assert.equal(s.border, "0px", "popover border " + s.border); assert.deepEqual(s.radii, ["16px", "16px", "16px", "16px"], "popover radii " + JSON.stringify(s.radii)); assert.equal(s.shadow, s.want, "popover shadow is not --shadow-3: " + s.shadow);
       const doc = (await import("node:fs")).readFileSync(join(ROOT, "docs/design/POPOVER.md"), "utf8");
       assert.match(doc, /surface \|.*--r-surface.*16px.*--shadow-3/); assert.match(doc, /flag off:.*radius 6px/);
+    });
+    await step("E AC3: tile edge taps hit/select their own tile; popover lines above and below tall .fd-s stay selectable", async () => {
+      for (const [w, h] of [[390, 844], [1280, 800]]) {
+        const { page, ctx, errs } = await fresh(browser, w, h);
+        await open(page, P_MC.code);
+        await page.waitForSelector("#q .choices.bento .opt[data-x] .txt", { timeout: 6000 });
+        await settled(page, "#q");
+        const tiles = page.locator("#q .choices.bento .ch > .opt");
+        const n = await tiles.count();
+        const dx = await page.evaluate(() => [...document.querySelectorAll("#q .choices.bento .ch > .opt")].findIndex(o => o.hasAttribute("data-x")));
+        assert.ok(n >= 2, `${w}: need 2+ tiles`);
+        for (let i = 0; i < n; i++) {
+          const tile = tiles.nth(i);
+          await tile.scrollIntoViewIfNeeded();
+          const r = await tile.evaluate(el => {
+            const b = el.getBoundingClientRect();
+            return { cx: b.left + b.width / 2, cy: b.top + b.height / 2, l: b.left + 2, r: b.right - 2, t: b.top + 2, b: b.bottom - 2 };
+          });
+          const hits = await page.evaluate(({ r, i }) => {
+            const ts = [...document.querySelectorAll("#q .choices.bento .ch > .opt")];
+            const out = {};
+            const pts = [["left", r.l, r.cy], ["right", r.r, r.cy], ["top", r.cx, r.t], ["bottom", r.cx, r.b]];
+            for (const [k, x, y] of pts) {
+              const el = document.elementFromPoint(x, y);
+              const o = el && el.closest(".opt");
+              out[k] = { x: +x.toFixed(1), y: +y.toFixed(1), idx: o ? ts.indexOf(o) : -1 };
+            }
+            return out;
+          }, { r, i });
+          for (const [k, q] of Object.entries(hits)) {
+            assert.equal(q.idx, i, `${w}: tile ${i} ${k} edge 2px inside hits tile ${q.idx} (${JSON.stringify(q)})`);
+          }
+        }
+        const target = dx === 0 ? 1 : 0;
+        const tt = tiles.nth(target);
+        await tt.scrollIntoViewIfNeeded();
+        const pt = await tt.evaluate(el => {
+          const b = el.getBoundingClientRect();
+          return { x: b.right - 2, y: b.top + b.height / 2 };
+        });
+        await page.mouse.click(pt.x, pt.y);
+        await raf(page);
+        const checked = await page.evaluate(() => [...document.querySelectorAll("#q .choices.bento .ch > .opt")].map((o, i) => o.getAttribute("aria-checked") === "true" ? i : -1).filter(i => i >= 0));
+        assert.deepEqual(checked, [target], `${w}: edge click selected ${JSON.stringify(checked)} not neighbour ${target}`);
+        await open(page, P_NUM.code);
+        await page.waitForSelector("#fcard .fq", { timeout: 8000 });
+        await page.click("#fcard .fq");
+        await page.waitForSelector(".pop .fd-sym .fd-s .katex", { timeout: 5000 });
+        await settled(page, ".pop");
+        assert.equal(await tallestFd(page), 1, `${w}: case 1 tallest .fd-s row`);
+        const want1 = await page.locator(".pop .fd-sym li:nth-child(1) .fd-m").evaluate(el => el.textContent.trim());
+        const got1 = (await dragSelect(page, ".pop .fd-sym li:nth-child(1) .fd-m")).replace(/\s+/g, " ");
+        assert.ok(got1.includes(want1), `${w}: popover line above tall .fd-s not selectable: got ${JSON.stringify(got1)} want ${JSON.stringify(want1)}`);
+        const want1Formula = await page.locator(".pop .fd-sym li:nth-child(1) .fd-s .katex-html").evaluate(el => el.textContent.trim());
+        const got1Formula = (await dragSelect(page, ".pop .fd-sym li:nth-child(1) .fd-s .katex-html")).replace(/\s+/g, " ");
+        assert.ok(got1Formula.includes(want1Formula), `${w}: popover formula above tall .fd-s not selectable: got ${JSON.stringify(got1Formula)} want ${JSON.stringify(want1Formula)}`);
+        const wantBelow = await page.locator(".pop .fd-sym li:nth-child(3) .fd-m").evaluate(el => el.textContent.trim());
+        const gotBelow = (await dragSelect(page, ".pop .fd-sym li:nth-child(3) .fd-m")).replace(/\s+/g, " ");
+        assert.ok(gotBelow.includes(wantBelow), `${w}: popover line below tall .fd-s not selectable: got ${JSON.stringify(gotBelow)} want ${JSON.stringify(wantBelow)}`);
+        const wantBelowFormula = await page.locator(".pop .fd-sym li:nth-child(3) .fd-s .katex-html").evaluate(el => el.textContent.trim());
+        const gotBelowFormula = (await dragSelect(page, ".pop .fd-sym li:nth-child(3) .fd-s .katex-html")).replace(/\s+/g, " ");
+        assert.ok(gotBelowFormula.includes(wantBelowFormula), `${w}: popover formula below tall .fd-s not selectable: got ${JSON.stringify(gotBelowFormula)} want ${JSON.stringify(wantBelowFormula)}`);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".pop", { state: "detached", timeout: 3000 });
+        await open(page, P_POP2.code);
+        await page.waitForSelector("#fcard .fq", { timeout: 8000 });
+        await page.click("#fcard .fq");
+        await page.waitForSelector(".pop .fd-sym .fd-s .katex", { timeout: 5000 });
+        await settled(page, ".pop");
+        assert.equal(await tallestFd(page), 0, `${w}: case 2 tallest .fd-s row`);
+        const want2 = await page.locator(".pop .pop-t").evaluate(el => el.textContent.trim());
+        const got2 = (await dragSelect(page, ".pop .pop-t")).replace(/\s+/g, " ");
+        assert.ok(got2.includes(want2), `${w}: popover line above first tall .fd-s not selectable: got ${JSON.stringify(got2)} want ${JSON.stringify(want2)}`);
+        const want2Below = await page.locator(".pop .fd-sym li:nth-child(2) .fd-m").evaluate(el => el.textContent.trim());
+        const got2Below = (await dragSelect(page, ".pop .fd-sym li:nth-child(2) .fd-m")).replace(/\s+/g, " ");
+        assert.ok(got2Below.includes(want2Below), `${w}: popover line below first tall .fd-s not selectable: got ${JSON.stringify(got2Below)} want ${JSON.stringify(want2Below)}`);
+        assert.deepEqual(errs, [], `${w}: page errors`);
+        await ctx.close();
+      }
+    });
+    await step("F resize 1280 scrolled -> 390 -> 1280: scrolled/clipped match a fresh page at the same scroll position", async () => {
+      const cls = p => p.evaluate(() => {
+        const fi = document.querySelector("#freezeIn");
+        return {
+          scrolled: document.documentElement.classList.contains("scrolled"),
+          clipped: document.querySelector("#freeze").classList.contains("clipped"),
+          y: scrollY,
+          fi: fi.scrollTop
+        };
+      });
+      const freshAt = async (vp, pos) => {
+        const { ctx, page } = await fresh(browser, vp.width, vp.height);
+        await open(page, P_TALL.code);
+        await page.evaluate(([y, fi]) => {
+          scrollTo(0, y);
+          document.querySelector("#freezeIn").scrollTop = fi;
+        }, [pos.y, pos.fi]);
+        await raf(page);
+        const out = await cls(page);
+        await ctx.close();
+        return out;
+      };
+      const { page, ctx, errs } = await fresh(browser, 1280, 800);
+      await open(page, P_TALL.code);
+      const max = await page.evaluate(() => {
+        const fi = document.querySelector("#freezeIn");
+        return fi.scrollHeight - fi.clientHeight;
+      });
+      assert.ok(max > 4, `1280 column does not scroll: max ${max}`);
+      await page.evaluate(() => {
+        const fi = document.querySelector("#freezeIn");
+        fi.scrollTop = Math.floor((fi.scrollHeight - fi.clientHeight) / 2);
+      });
+      await raf(page);
+      let a = await cls(page);
+      let f = await freshAt({ width: 1280, height: 800 }, a);
+      assert.deepEqual({ s: a.scrolled, c: a.clipped }, { s: f.scrolled, c: f.clipped }, `1280 start: actual ${JSON.stringify(a)} fresh ${JSON.stringify(f)}`);
+      assert.deepEqual([a.scrolled, a.clipped], [true, true], `1280 start not scrolled+clipped: ${JSON.stringify(a)}`);
+      for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+        await page.setViewportSize(vp);
+        await raf(page);
+        await raf(page);
+        a = await cls(page);
+        f = await freshAt(vp, a);
+        assert.deepEqual({ s: a.scrolled, c: a.clipped }, { s: f.scrolled, c: f.clipped }, `${vp.width}: actual ${JSON.stringify(a)} fresh ${JSON.stringify(f)}`);
+      }
+      assert.deepEqual(errs, [], "page errors");
+      await ctx.close();
     });
   } finally { await browser.close(); }
 } finally { srv.kill(); }
