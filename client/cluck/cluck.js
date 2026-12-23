@@ -822,8 +822,14 @@ function clDrag(el) {
     const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx") ? inset - bd.scrollTop : 0;
     setBodyInset(0);
     if (low <= 0) return;
-    el.classList.add("cl-glue"); const room = parseFloat(getComputedStyle(bd, "::before").height) || 0; el.classList.remove("cl-glue");
-    setKeep(Math.max(0, Math.min(low, room)));
+    setKeep(Math.max(0, Math.min(low, freeRoom())));
+  };
+  const freeRoom = () => { el.classList.add("cl-glue"); const h = parseFloat(getComputedStyle(bd, "::before").height) || 0; el.classList.remove("cl-glue"); return h; };
+  cl.keepFit = () => {                                                       // at full: the keyboard, a turn or more text takes the free room, so the hold gives way (clMore runs on each such change)
+    if (!keep) return;
+    const was = keep, st = bd.scrollTop;
+    setKeep(0); setKeep(Math.min(was, freeRoom()));
+    bd.scrollTop = Math.max(0, st - (was - keep));
   };
   const setBodyInset = n => {
     if (n === inset) return;
@@ -915,7 +921,7 @@ function clDrag(el) {
     el.classList.add("cl-flat");   // glass off only while the sheet moves
     el.dataset.state = "moving";
     targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
-    if (bridge.reduceMQ.matches) { settle(to); return; }
+    if (bridge.reduceMQ.matches) { if (!send) dropInset(); settle(to); return; }
     send ? setBodyInset(0) : dropInset();   // motion drops the rest scroll spacer; only the transforms draw each frame (a send pins its question itself)
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
@@ -1577,6 +1583,7 @@ function clMore(late) {
   if (!cl) return;
   const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)") || cl.el.querySelector(".cl-bd");
   if (!bd) return;
+  cl.keepFit?.();
   bd.classList.toggle("above", cl.open && bd.scrollTop > 8);              // UIP7: text under the header fades too
   const cs = getComputedStyle(bd);
   /* pin: never fade the pinned question at the top edge. The top mask spans 2.5rem from the reading top
