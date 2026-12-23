@@ -654,14 +654,17 @@ function init() {
   /* done marks (docs/design/DONE.md, variant A): one X per wrong try, a tick for correct, at the row's right edge.
      Crossed out + greyed only when it can't be answered any more (correct, or out of tries); still a link. */
   const ico = (id, cls) => `<svg class="ico ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  /* ui-v7: the x and the tick of the approved list mock (line 2.25); flag off keeps the sprite */
+  const MARK = { "mk-x": "M7 7l10 10M17 7L7 17", "mk-ok": "M5 13l4 4L19 7" };
+  const markIco = (id, cls) => v7 ? `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${MARK[cls]}" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ico(id, cls);
   const maxTriesOf = p => p ? (p.tries ?? (p.type === "proof" ? 3 : p.type === "mc" && !p.grid && (p.choices || []).length === 2 ? 1 : 2)) : 2;
   function marks(rec, p) {
     const multi = p?.type === "multi";
     const oneLeft = v7 && rec && rec.done === "open" && !multi && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
     const left = oneLeft ? `<span class="mk-left" aria-hidden="true">1 left</span>` : "";
-    if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${ico("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
+    if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${markIco("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
     if (!rec || (!rec.x && rec.done === "open")) return { html: "", gone: false, say: "" };
-    const html = `<span class="mk" aria-hidden="true">${left}${ico("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? ico("i-ok", "mk-ok") : ""}</span>`;
+    const html = `<span class="mk" aria-hidden="true">${left}${markIco("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? markIco("i-ok", "mk-ok") : ""}</span>`;
     const say = triesSay(rec, maxTriesOf(p), multi);
     return { html, gone: rec.done !== "open", say };
   }

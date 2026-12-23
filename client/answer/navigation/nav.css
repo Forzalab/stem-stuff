@@ -297,8 +297,10 @@ html.ui-v7 #qlist.qlist .mk .mk-x { color: var(--wrong); }
 html.ui-v7 #qlist.qlist .mk .mk-ok { color: var(--correct); }
 html.ui-v7 #qlist.qlist .mk-back { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist .mk-left {
-  color: var(--ink); font-size: var(--t-xs); font-weight: 600; line-height: 1; white-space: nowrap; margin-right: var(--s1);
+  color: var(--ink); font-size: .8rem; font-weight: 400; line-height: 1.5; white-space: nowrap; margin-right: .25rem;
 }
+html.ui-v7 #qlist.qlist a.gone .mk { opacity: 1; }   /* done rows: only the words are dim, the marks keep their colour */
+@supports (corner-shape: round) { html.ui-v7.ql-open #entry .code-box.code-box { corner-shape: round; } }   /* list open: plain round corners, like every other part of the panel */
 
 /* done rows: dim ink, no strike */
 html.ui-v7 #qlist.qlist a.gone .qt,

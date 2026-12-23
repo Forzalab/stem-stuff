@@ -159,6 +159,8 @@ const inspect = page => page.evaluate(() => {
       titleAttr: a.getAttribute("title"), label: a.getAttribute("aria-label"),
       mk: mk ? { r: R(mk).r, l: R(mk).l, rect: R(mk), text: mk.textContent } : null,
       mkLeft: mkLeft ? { text: mkLeft.textContent, color: cs(mkLeft).color, inMk: !!a.querySelector(".mk .mk-left"), rect: R(mkLeft) } : null,
+      mkOp: mk ? cs(mk).opacity : null, mkLeftFont: mkLeft ? [cs(mkLeft).fontWeight, cs(mkLeft).fontSize] : null,
+      mkLines: mk ? [...mk.querySelectorAll(".mk-x, .mk-ok")].map(i => { const p = i.querySelector("path"); return p ? cs(p).strokeWidth + " " + p.getAttribute("d") : "sprite"; }) : [],
       ok: a.querySelector(".mk-ok") ? cs(a.querySelector(".mk-ok")).color : null,
       x: a.querySelector(".mk-x") ? cs(a.querySelector(".mk-x")).color : null,
       nX: a.querySelectorAll(".mk-x").length, nOk: a.querySelectorAll(".mk-ok").length };
@@ -203,7 +205,7 @@ const inspect = page => page.evaluate(() => {
     codeTextColor: codeInput ? cs(codeInput).color : null, codePhColor: codeInput ? getComputedStyle(codeInput, "::placeholder").color : null,
     pasteColor: paste ? cs(paste).color : null, pasteIco: pasteIco ? { ...R(pasteIco), color: cs(pasteIco).color } : null,
     uploadDirectEntry: !!upload && !!entry && upload.parentElement === entry, uploadInCodeBox: !!upload?.closest(".code-box"),
-    codeBox: R(codeBox), codeBoxBg: cbCs?.backgroundColor, codeBoxRadius: cbCs?.borderTopLeftRadius, codeBoxBorder: bw(codeBox), codeBoxShadow: cbCs?.boxShadow, codeBoxPadLeft: cbCs ? cbCs.paddingLeft : null,
+    codeBox: R(codeBox), codeBoxBg: cbCs?.backgroundColor, codeBoxRadius: cbCs?.borderTopLeftRadius, codeBoxBorder: bw(codeBox), codeBoxShadow: cbCs?.boxShadow, codeBoxCorner: cbCs?.cornerShape, codeBoxPadLeft: cbCs ? cbCs.paddingLeft : null,
     qg: R(qg), qgHidden: qg ? qg.hidden : null, qgDisplay: qg ? qgCs.display : null, qgBg: qgCs?.backgroundColor, qgRadius: qgCs?.borderTopLeftRadius, qgPad: qgCs ? [qgCs.paddingTop, qgCs.paddingRight, qgCs.paddingBottom, qgCs.paddingLeft] : null, qgGap: qgCs ? qgCs.columnGap : null, qgBorder: bw(qg), qgScroll: qg ? [qg.scrollWidth, qg.clientWidth] : null, qgFlex: qgCs ? [qgCs.flexGrow, qgCs.flexShrink, qgCs.flexBasis] : null, qgMinW: qgCs?.minWidth, qgH: qgCs?.height,
     tabs, nTabs: tabs.length,
     olRect: R(ol), olStyleQnw: ol.style.getPropertyValue("--qn-w"), olCols: olCs.gridTemplateColumns, olColGap: olCs.columnGap, olRowGap: olCs.rowGap, olPad: olCs.padding, olDisplay: olCs.display,
@@ -559,6 +561,10 @@ try {
       assert.equal(leftRow.mkLeft.inMk, true, '"1 left" is not inside .mk');
       assert.equal(leftRow.mkLeft.color, BRIGHT, `"1 left" colour ${leftRow.mkLeft.color} != bright ${BRIGHT}`);
       assert.ok(leftRow.mkLeft.rect.w > 0 && leftRow.mkLeft.rect.h > 0, '"1 left" is not visible');
+      for (const r of s.rows.filter(r => r.mk)) assert.equal(r.mkOp, "1", `${r.href}: marks are faded (${r.mkOp}), the mock has full strength`);
+      assert.deepEqual(leftRow.mkLines, ["2.25px M7 7l10 10M17 7L7 17"], "the x is not the mock's drawing"); assert.deepEqual(okRow.mkLines, ["2.25px M5 13l4 4L19 7"], "the tick is not the mock's drawing");
+      assert.deepEqual(leftRow.mkLeftFont, ["400", `${.8 * s.rootFs}px`], '"1 left" is not the mock\'s small text');
+      assert.equal(s.codeBoxCorner, "superellipse(1)", "code box corners are not plain round");
       assert.equal(leftRow.gone, false, "A002 (one try left) is .gone");
       assert.equal(leftRow.qt.color, BRIGHT, "A002 (open) title is not bright");
       assert.equal(leftRow.nX, 1, "A002 should show one X");
