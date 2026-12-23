@@ -1,77 +1,29 @@
-# CI-LOOSEN AC1.4: stress ONE spec under CPU load. Dispatch only (never on PR/push), e.g. spec=flow n=60.
-# LANES run-all.sh processes side by side (like a tests.yml block) + 2 `yes` CPU hogs; each lane runs its share of the n repeats.
-# A repeat is bad if it fails OR passes only on the in-job retry (run-all.sh prints `FLAKY <spec>`): n/n clean = pass.
-# A BAD repeat prints its attempt-1 log (failing step + TRACE) and keeps logs/<lane>-<rep>/ in the stress-logs-<spec> artifact.
+# THROWAWAY: picture + measure job for a side branch. Never merge this branch.
 name: stress
 on:
   workflow_dispatch:
-    inputs:
-      spec:
-        description: "One .pw spec name as run-all.sh --list prints it"
-        default: flow
-      n:
-        description: "Total repeats (split over 3 lanes)"
-        default: "60"
-      youtube:
-        description: "PW_YOUTUBE=1: real YouTube, no stub (A/B arm vs the default stub)"
-        type: boolean
-        default: false
-      jev:
-        description: "PW_JEV=1: Jev on in every spec (live dice; A/B arm vs the default Jev off)"
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
-  stress:
+  shots:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      SPEC: ${{ inputs.spec }}
-      N: ${{ inputs.n }}
-      LANES: 3
-      PW_YOUTUBE: ${{ inputs.youtube && '1' || '' }}
-      PW_JEV: ${{ inputs.jev && '1' || '' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip }
       - uses: actions/setup-node@v7
         with: { node-version: "22", cache: npm, cache-dependency-path: tests/package-lock.json }
-      - name: playwright install (chromium)
-        run: tools/operations/ci-install.sh
-      - name: stress
+      - run: tools/operations/ci-install.sh
+      - name: shots
         shell: bash
         run: |
-          set -uo pipefail
-          [[ "$SPEC" =~ ^[A-Za-z0-9@._-]+$ && "$N" =~ ^[0-9]+$ ]] || { echo "bad input"; exit 2; }
-          yes >/dev/null & yes >/dev/null &   # 2 CPU hogs
-          per=$(( (N + LANES - 1) / LANES ))
-          lane() {   # lane $1: repeats (l-1)*per+1 .. min(l*per, N)
-            local l=$1 r
-            for r in $(seq 1 "$per"); do
-              [ $(( (l - 1) * per + r )) -le "$N" ] || break
-              if SPECS="$SPEC" FLAKY_FILE="flaky-$l.txt" LOG_DIR="logs/$l-$r" tests/run-all.sh >"run-$l-$r.log" 2>&1 && ! grep -q '^FLAKY ' "run-$l-$r.log"; then
-                echo "ok $l/$r"; rm -rf "logs/$l-$r"   # clean repeat: drop its logs, keep the artifact small
-              else
-                echo "BAD $l/$r"; cat "run-$l-$r.log"
-                f=$(ls "logs/$l-$r"/*.try1.log 2>/dev/null | head -1)   # retry-pass BAD: attempt 1 holds the failing step + TRACE
-                [ -n "$f" ] && { echo "--- try1 $l/$r: $f"; cat "$f"; }
-              fi
-            done
-          }
-          pids=""
-          for l in $(seq 1 "$LANES"); do lane "$l" >"lane-$l.out" 2>&1 & pids="$pids $!"; done
-          wait $pids
-          cat lane-*.out
-          ok=$(cat lane-*.out | grep -cE '^ok [0-9]+/[0-9]+$' || true)   # only the lane's own "ok l/r" rows: a BAD repeat's log holds run-all's "ok   <spec> 12.3 s" row when the spec is jailed, and that was counted as clean
-          echo "stress $SPEC: $ok/$N clean"
-          [ "$ok" -eq "$N" ]
-      - name: upload BAD repeat logs   # STRESS COUNT LIED follow-up: logs/<lane>-<rep>/ (spec log, *.try1.log, serve.log) of BAD repeats only
-        if: always()
+          mkdir -p out; git worktree add -q /tmp/main origin/main
+          set +e
+          node bench/shots.mjs cluck . out/pics /tmp/main >out/shots.log 2>&1; a=$?
+          node tests/caret.pw.mjs 8871 >out/caret.log 2>&1; b=$?; node tests/cluck-pin.smoke.mjs 8872 >out/pin.log 2>&1 || b=1; node tests/chat-stages.smoke.mjs 8873 >out/stages.log 2>&1 || b=1
+          tail -n 60 out/*.log; exit $((a + b))
+      - if: always()
         uses: actions/upload-artifact@v7
-        with:
-          name: stress-logs-${{ inputs.spec }}
-          path: logs
-          if-no-files-found: ignore
-          retention-days: 7
+        with: { name: out, path: out, retention-days: 3 }
