@@ -480,7 +480,7 @@ const WCARET = '<span class="wcaret" aria-hidden="true"></span>';
 /* the caret follows the words (Tony, Nov 4): it sits inline at the end of the last line that has text, never on a line of its own; no text yet = no caret */
 function wishBody(el, html, caret) {
   el.innerHTML = html;
-  if (!caret || (V7() && !bridge.sideMQ.matches)) return;   // phone v7: the stage/thinking line is the only wait sign (no caret)
+  if (!caret || V7()) return;   // v7, phone and desktop: the stage/thinking line is the only wait sign (no caret; mock 8, Tony Dec 23)
   const hosts = [...el.querySelectorAll(".wl:not(.wgap):not(.wlist), li")].filter(e => !e.closest(".wfig, .wtbl") && e.textContent.trim());
   hosts.at(-1)?.insertAdjacentHTML("beforeend", WCARET);
 }
@@ -562,7 +562,7 @@ function wishType(el, s) {
       s.pos = bridge.reduceMQ.matches ? s.text.length : (s.pos || 0) + dt * WISH_CPS / 1000;   // TQ-6033A8: monotonic time cursor at WISH_CPS, never clamped to the last shown word end (one word per frame was a refresh-rate bug)
       s.shown = Math.max(s.shown, wishCut(s.text, s.pos, s.done));
       const end = s.done && s.shown >= s.text.length;
-      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); if (!end) wishFade(el); clMore(); clPinFit(); drawn = s.shown; }
+      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); if (!end) wishFade(el); clMore(); clPinFit(); if (s.shown > 0) s.first?.(); drawn = s.shown; }
       end ? res() : requestAnimationFrame(f);
     };
     requestAnimationFrame(f);
@@ -575,7 +575,7 @@ function wishFrame(now) {
   wishRaf = 0;
   const x = $("#cluck .wtext"), w = wish;
   if (!x || !w || !w.open) return;
-  if (!w.at) w.at = now + (w.shown ? 0 : WISH_DOTS);
+  if (!w.at) w.at = now + (w.shown || V7() ? 0 : WISH_DOTS);              // v7: the first word starts when it arrives, no extra wait (mock 8)
   const t = w.text;
   if (w.stg?.seen) w.stg.paint(); else x.parentElement.querySelector(":scope > .stg")?.remove();   // a stale row list from another question never stays
   if (w.done && !t && (w.failed || w.capped)) {                           // nothing came: say so in the sheet (the chip sits under it on a phone)
@@ -613,6 +613,7 @@ function wishFrame(now) {
     x.querySelector(".wlost .wretry")?.addEventListener("click", e => { e.stopPropagation(); wishRetry(w); wishDraw(); });
     wishFigs(x);
     if (!end) wishFade(x); clMore(); clPinFit();
+    if (V7() && w.shown > 0) w.stg?.quiet();                              // mock 8: the think line goes quiet in the frame of the first word
     w.drawn = w.shown; w.ended = end;
     clWait();                                                             // T1: first content painted: the wheel is done
   }
@@ -1870,7 +1871,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   if (!phone) scrollReply();                                                // Q5: desktop keeps the send scrollReply, no pin
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
-  const ty = { text: "", pos: 0, shown: 0, done: false };
+  const ty = { text: "", pos: 0, shown: 0, done: false, first: () => { if (V7()) stg.quiet(); } };   // mock 8: first word drawn = the think line goes quiet
   const flag = skipMode ? clPinFlagSend(me, box, re, ty) : null;
   const pinP = flag ? flag.gate : (phone ? clPinStart(me, v7Phone) : Promise.resolve());
   if (standRes) pinP.then(standRes, standRes);

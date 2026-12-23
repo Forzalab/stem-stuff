@@ -1,5 +1,6 @@
 // Nov 4 (Tony): the Cluck reply caret follows the WORDS: inline right after the last streamed word on its line box; no status slug ("Thinking…", "Drawing…", wait lines)
-// ever; nothing (no caret) before the first word; caret gone when the reply ends. Real serve.py + a fake Claude, at 393 and 1280.   node tests/caret.pw.mjs [port]
+// ever; nothing (no caret) before the first word; caret gone when the reply ends. ui-v7 (393 and 1280, mock 8, Tony Dec 23): no caret at all; the think line goes quiet in the frame
+// of the first word, stays on its y until 2 s after the reply, and the desktop panel box never changes. Real serve.py + a fake Claude, at 393 and 1280.   node tests/caret.pw.mjs [port]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -69,6 +70,8 @@ async function wishV7(page) {
   await page.goto(BASE + "/?ui=v7#CALC1_FS1"); await opened(page, "CALC1_FS1");
   await page.click('#q .opt[data-id="a"]'); await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 }); await page.click("#mcGo");
   await page.waitForFunction(() => window.__drill && window.__drill.state.tries.length > 0, null, { timeout: 5000 }); await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .wtext"), null, { timeout: 6000 });
+  await page.evaluate(() => { window.__m8 = []; const tick = () => { const cl = document.querySelector("#cluck"), tx = cl?.querySelector("#clTabEP > .msg > .stg .stg-tx"), x = cl?.querySelector("#clTabEP > .msg .wtext"), c = cl?.getBoundingClientRect();
+    if (tx && x) window.__m8.push({ t: performance.now(), y: tx.getBoundingClientRect().top, run: tx.classList.contains("stg-run"), says: tx.textContent, words: x.textContent.trim().length, typing: x.classList.contains("wrun"), rest: !["moving", "dragging"].includes(cl.dataset.state || ""), box: [c.x, c.y, c.width, c.height].map(v => +v.toFixed(1)).join() }); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await page.evaluate(() => { window.__v7 = { typing: 0, think: 0 }; const tick = () => { const x = document.querySelector("#cluck .wtext"), w = (x?.textContent || "").trim(); if (w && x.classList.contains("wrun")) { window.__v7.typing++; if (document.querySelector("#cluck .stg .stg-tx")) window.__v7.think++; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
@@ -108,9 +111,8 @@ const init = () => {
 };
 const final = page => page.waitForFunction(() => /try once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 20000 });
 try {
-  for (const [w, h] of [[393, 800], [1280, 800]]) {
-    const v7 = w < 700;
-    await step(`${w}: ${v7 ? "phone v7: 0 carets in every frame, thinking line on while words type" : "the caret follows the words inline; no slugs; no caret before the first word; gone at the end"}`, async () => {
+  for (const [w, h, v7] of [[393, 800, true], [1280, 800, false], [1280, 800, true]]) {
+    await step(`${w}: ${v7 ? "v7: 0 carets in every frame, thinking line on while words type" : "the caret follows the words inline; no slugs; no caret before the first word; gone at the end"}`, async () => {
       reaskMode = "good";
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: w < 700, isMobile: w < 700, serviceWorkers: "block", reducedMotion: "no-preference" });
       await ctx.addInitScript(init); if (v7) await ctx.addInitScript(() => { try { localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
@@ -122,7 +124,7 @@ try {
         await (await page.$("#cluck")).screenshot({ path: join(process.env.SHOT, `caret-${w}.png`) });
       }
       await page.waitForFunction(() => /stored energy/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
-      if (v7) assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 0, "phone v7: 0 carets while the figure is pending"); else assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 1, "one caret while the figure is pending");
+      if (v7) assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 0, "v7: 0 carets while the figure is pending"); else assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 1, "one caret while the figure is pending");
       const gap = await page.evaluate(() => { const rows = [...document.querySelectorAll("#cluck .stg .stg-line")], q = document.querySelector("#cluck .cl-quack");
         return rows.length && q ? q.getBoundingClientRect().top - rows.at(-1).getBoundingClientRect().bottom : null; });
       assert.ok(gap === null || gap >= 11.5, "a gap (>= --s3, 12px) between the last stage row and the reply opener (Tony, Nov 4): " + gap);
@@ -130,9 +132,20 @@ try {
       const S = await page.evaluate(() => ({ ...window.__s, bad: window.__bad }));
       assert.deepEqual(S.bad, [], "violations");
       assert.ok(S.empty > 5, "frames before the first word were seen empty: " + S.empty);
-      if (v7) { const V = await page.evaluate(() => window.__v7); assert.equal(S.withCaret, 0, "phone v7: 0 carets in every frame: " + S.withCaret); assert.ok(V.typing > 10 && V.think === V.typing, `phone v7: thinking line on while words type: ${V.think}/${V.typing}`); }
+      if (v7) { const V = await page.evaluate(() => window.__v7); assert.equal(S.withCaret, 0, "v7: 0 carets in every frame: " + S.withCaret); assert.ok(V.typing > 10 && V.think === V.typing, `v7: thinking line on while words type: ${V.think}/${V.typing}`); }
       else assert.ok(S.withCaret > 20, "the caret was checked on many frames: " + S.withCaret);
       assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 0, "caret gone after the reply ends");
+      if (v7) {
+        await page.waitForFunction(() => { const e = window.__m8.findLast(f => f.typing); return !!e && performance.now() - e.t > 2100; }, null, { timeout: 8000 });
+        const M = await page.evaluate(() => window.__m8), iw = M.findIndex(f => f.words > 0), iq = M.findIndex(f => !f.run), rest = M.slice(M.findIndex(f => f.rest));
+        const gapMs = M[iw].t - M[iq].t, ys = rest.map(f => f.y), move = Math.max(...ys.map(y => Math.abs(y - ys[0]))), boxes = new Set(M.map(f => f.box));
+        const steps = rest.filter((f, i) => i && Math.abs(f.y - rest[i - 1].y) > 0.5).map(f => `${Math.round(f.t - M[iw].t)}ms:${f.y.toFixed(1)}`);
+        console.log(`     mock 8 @${w}: quiet to first word ${gapMs.toFixed(0)} ms, line says "${M[iw].says}", line moves ${move.toFixed(1)} px ${steps.slice(0, 12).join(" ")}, panel boxes ${boxes.size}`);
+        assert.ok(Math.abs(gapMs) <= 100, `the words follow the quiet line at once: ${gapMs.toFixed(0)} ms`);
+        assert.ok(!M[iw].run && /^Drafted/.test(M[iw].says), "the line reads its done text with the first word: " + M[iw].says);
+        assert.ok(move <= 1, `the think line stays on its y (1 px) until 2 s after the reply: ${move.toFixed(1)} px, ${steps.slice(0, 12).join(" ")}`);
+        if (w > 700) assert.equal(boxes.size, 1, "the desktop panel box never changes: " + [...boxes].join(" | "));
+      }
       assert.deepEqual(errs, []);
       await ctx.close();
     });

@@ -172,7 +172,7 @@ async function runScenario(sc, expNorm) {
         const ep = document.getElementById("clTabEP");
         if (!ep) return;
         const r = ep.querySelector(".cl-thread .wtext.wreply");
-        if (!r || !r.textContent.trim() || !ep.querySelector(".cl-thread .stg-tx.stg-run")) return;   // first word while the thinking line still runs (the old caret window)
+        if (!r || !r.textContent.trim() || !ep.querySelector('.cl-thread .stg-line[data-state="run"]')) return;   // first word while the thinking line still runs (the old caret window)
         const bd = ep.parentElement && ep.parentElement.classList.contains("cl-bd") ? ep.parentElement : document.querySelector("#cluck > .cl-bd");
         if (!bd) return;
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
