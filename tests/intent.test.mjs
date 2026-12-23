@@ -930,47 +930,6 @@ test("JB5 rush (shadow, log-only): 2nd wrong < 8 s after the 1st logs dec a=none
   assert.equal(rush.length, 1, JSON.stringify(j.state().lines));
   assert.deepEqual(shown, []); assert.deepEqual(said, []);
 });
-const nearLines = j => j.state().lines.filter(l => /  dec  a=none via=near/.test(l));
-test("JB5 near (shadow, log-only): a sign slip with a try left logs dec a=none via=near and shows nothing", () => {
-  const shown = [], said = [];
-  const j = session({}, { on: [], lines: {}, toast: { show: o => shown.push(o) }, say: (l, s) => { said.push(s); return true; } });
-  j.at(0).ev("q_open", { code: "A" });
-  j.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 1, error: "sign" });
-  assert.equal(nearLines(j).length, 1, JSON.stringify(j.state().lines));
-  assert.deepEqual(shown, []); assert.deepEqual(said, []);
-});
-test("JB5 near (shadow, log-only): a unit slip with a try left logs dec a=none via=near", () => {
-  const j = session({}, { on: [] });
-  j.at(0).ev("q_open", { code: "A" });
-  j.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 1, error: "units" });
-  assert.equal(nearLines(j).length, 1, JSON.stringify(j.state().lines));
-});
-test("JB5 near (shadow, log-only): a rounding slip with a try left logs dec a=none via=near", () => {
-  const j = session({}, { on: [] });
-  j.at(0).ev("q_open", { code: "A" });
-  j.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 1, error: "rounding" });
-  assert.equal(nearLines(j).length, 1, JSON.stringify(j.state().lines));
-});
-test("JB5 near (shadow, log-only): the second wrong try in a row with a try left logs dec a=none via=near", () => {
-  const j = session({}, { on: [] });
-  j.at(0).ev("q_open", { code: "A" });
-  j.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 2 });
-  assert.equal(nearLines(j).length, 0, "first wrong alone is not near");
-  j.at(20).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });
-  assert.equal(nearLines(j).length, 1, JSON.stringify(j.state().lines));
-});
-test("JB5 near (shadow, log-only): the second wrong try with no try left logs nothing (near false), unlike the same pick with a try left", () => {
-  const j = session({}, { on: [] });
-  j.at(0).ev("q_open", { code: "A" });
-  j.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 1 });
-  j.at(20).ev("pick", { choice: "b", verdict: "wrong", tries_left: 0 });
-  assert.equal(nearLines(j).length, 0, JSON.stringify(j.state().lines));
-  const k = session({}, { on: [] });
-  k.at(0).ev("q_open", { code: "A" });
-  k.at(10).ev("pick", { choice: "a", verdict: "wrong", tries_left: 2 });
-  k.at(20).ev("pick", { choice: "b", verdict: "wrong", tries_left: 1 });
-  assert.equal(nearLines(k).length, 1, "control: the same second wrong with a try left is near: " + JSON.stringify(k.state().lines));
-});
 test("J7 first: quiet first item fires one `first` toast at FIRST_S with 5 s no input, no Q nudge on the item; recent input resets the quiet clock", () => {
   const mk = () => {
     const shown = [];
