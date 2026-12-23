@@ -1303,10 +1303,11 @@ html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
 html:not(.side) #cluck.cl-flat .cl-bd { -webkit-mask-image: none; mask-image: none; }   /* TQ-F3239E: no body mask repaint while the phone sheet moves; the fade returns at rest */
 html:not(.side) .cl.cl-live .cl-bd { display: flex; flex-direction: column; }   /* TQ-3DF127: the body is pinned by the same counter-transform as the ask bar; --cl-bt is a leading flex spacer (its rest scroll reservation), and ::before grows to take free space so a short reply sits at the bottom (content pinned to the screen bottom) */
 html:not(.side) .cl.cl-live .cl-bd > * { flex: none; }
-html:not(.side) .cl.cl-live .cl-bd::before { content: ""; flex: 1 0 var(--cl-bt, 0px); }
+html:not(.side) .cl.cl-live .cl-bd::before { content: ""; flex: 1 0 calc(var(--cl-bt, 0px) + var(--cl-keep, 0px)); }
 html:not(.side) .cl.cl-live.cl-idle .cl-bd::before { flex-grow: 0; }   /* idle: the greeting + starters begin under the header; the rest spacer stays its reserved height */
 html:not(.side) .cl.cl-live .cl-bd:has(.stg-tx.stg-run)::before { flex-grow: 0; }   /* G1: only while the wait status line is running does the reply grow DOWN from its fixed top y; after it finishes the normal bottom pin returns, except in a pinned chat turn (.cl-pin, next rule), which keeps 0 until clPinReset */
 html.ui-v7:not(.side) .cl.cl-live .cl-bd:has(.stg-tx)::before { flex-grow: 0; }   /* mock 8: the line goes quiet at the first word and must not move then, nor when the reply ends */
+html.ui-v7:not(.side) .cl.cl-live.cl-glue .cl-bd:has(.stg-tx)::before { flex-grow: 1; }   /* cluck.js dropInset reads the free room of a bottom-glued reply with it; never on screen */
 html:not(.side) .cl.cl-live.cl-pin .cl-bd::before { flex-grow: 0; }   /* cluck-pin (Q4): a pinned chat turn grows down from the pinned question; the trailing .cl-pin-rs spare block holds the bottom stop */
 .cl-pin-rs { flex: none; height: 0; pointer-events: none; }   /* cluck-pin spare-room block, last child of #clTabEP (R4); height set in rem by cluck.js */
 .cl.cl-pin .cl-bd.above.qtop { --ft: 0px; }   /* A1 review: a pinned question sits 0.4em under the header; while it overlaps the top fade band the pin turns the top fade off (the question stays opaque; the fade returns once the question scrolls away, bottom fade still guards the bar/verify) */

@@ -813,9 +813,22 @@ function clDrag(el) {
   /* rest-only scroll reservation: the body box stays full-height (no ResizeObserver churn while
      dragging); --cl-bt is the leading flex spacer that keeps the body's top content below the
      header at a stop. Expanded for motion so per-frame drawing stays transforms only. */
+  /* mock 8: under ui-v7 a reply stays top aligned (its think line never moves), so ::before no longer grows and dropping the rest spacer
+     would throw a short reply up behind the header. --cl-keep holds it where it is on the screen for the move and at full, never more
+     than the free room a bottom-glued reply has there (a long reply: 0, as before). */
+  let keep = 0;
+  const setKeep = n => { if (n === keep) return; keep = n; n ? bd.style.setProperty("--cl-keep", n + "px") : bd.style.removeProperty("--cl-keep"); };
+  const dropInset = () => {
+    const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx") ? inset - bd.scrollTop : 0;
+    setBodyInset(0);
+    if (low <= 0) return;
+    el.classList.add("cl-glue"); const room = parseFloat(getComputedStyle(bd, "::before").height) || 0; el.classList.remove("cl-glue");
+    setKeep(Math.max(0, Math.min(low, room)));
+  };
   const setBodyInset = n => {
     if (n === inset) return;
-    const st = Math.max(0, bd.scrollTop + n - inset);
+    const st = Math.max(0, bd.scrollTop + n - inset - (n > 0 ? keep : 0));
+    if (n > 0) setKeep(0);                                                   // the dock's own spacer carries the reply again
     inset = n;
     bd.style.setProperty("--cl-bt", n + "px");
     bd.scrollTop = st;
@@ -896,14 +909,14 @@ function clDrag(el) {
     layout(to);
     atRest();
   };
-  const go = (to, v0 = 0) => {
+  const go = (to, v0 = 0, send = false) => {
     cancelAnimationFrame(raf); raf = 0;
     cancelAnimationFrame(flatFrame); flatFrame = 0;   // a pending glass restore must not land mid-move
     el.classList.add("cl-flat");   // glass off only while the sheet moves
     el.dataset.state = "moving";
     targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
     if (bridge.reduceMQ.matches) { settle(to); return; }
-    setBodyInset(0);   // motion drops the rest scroll spacer; only the transforms draw each frame
+    send ? setBodyInset(0) : dropInset();   // motion drops the rest scroll spacer; only the transforms draw each frame (a send pins its question itself)
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
     const step = now => {
@@ -944,7 +957,7 @@ function clDrag(el) {
     el.classList.remove("cl-live", "cl-flat");
     fitDirty = false;   // the live classes are gone: no deferred fit lands until the next sheetIn refits
     el.style.removeProperty("transform"); el.style.removeProperty("--cl-h");
-    ft.style.removeProperty("transform"); bd.style.removeProperty("transform"); bd.style.removeProperty("--cl-bt");
+    ft.style.removeProperty("transform"); bd.style.removeProperty("transform"); bd.style.removeProperty("--cl-bt"); setKeep(0);
     el.style.removeProperty("--rr"); el.style.removeProperty("--pp"); cl.dim.style.removeProperty("--da"); rrShown = NaN;
     grab.setAttribute("aria-label", "Expand Cluck to full screen");
   };
@@ -981,7 +994,7 @@ function clDrag(el) {
   };
   cl.sheetFull = () => {                       // pinfix AC1: send from the half stop -> full stop by the sheet's own transform move; false when already full
     if (!phone() || !cl.open || !resting() || full) return false;
-    go(0);
+    go(0, 0, true);
     return true;
   };
   const begin = gesture => {
@@ -989,7 +1002,7 @@ function clDrag(el) {
     drag = gesture;
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat");   // drag start: the perf reason it exists
-    setBodyInset(0);   // the drag body is full-height; transforms clip the top edge per frame
+    dropInset();   // the drag body is full-height; transforms clip the top edge per frame
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
     drag.body = gesture.top != null; drag.scroll0 = gesture.top || 0; drag.phase2 = false;   // a body drag's phase 2 hands its extra travel to the body
     el.dataset.state = "dragging";
