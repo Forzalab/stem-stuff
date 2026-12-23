@@ -115,6 +115,9 @@ test("pinned-look CSS maps to the smokes shards (smokes@1 pin; inputbox-static i
   }
   assert.match(affected(pinned[0]), /^smokes@2$/m, "strip.css also selects the current inputbox-static shard (smokes@2)");
   assert.match(affected(pinned[1]), /^smokes@2$/m, "verdict-v7.css also selects the current inputbox-static shard (smokes@2)");
+  // verdict-draw.smoke reads both files too. Its part moves with every new smoke (dealt by sorted position), so ask for the part, never write its number here.
+  const part = execFileSync("node", ["tests/smokes.pw.mjs", "--part", "verdict-draw.smoke.mjs"], { cwd: ROOT, encoding: "utf8" }).trim();
+  for (const f of pinned.slice(0, 2)) assert.match(affected(f), new RegExp(`^smokes@${part}$`, "m"), `${f} must select smokes@${part}, the part that runs verdict-draw.smoke.mjs: fix its row in tests/handmaps/hand.tsv`);
   assert.match(affected(pinned[2]), /^smokes@3$/m, "keyf-glass.css selects its own smoke shard (smokes@3)");
   // must-not-catch: an unrelated mapped CSS must not pull the inputbox smoke in.
   const unrelated = ["client", "answer", "navigation", "nav"].join("/") + ".css";
