@@ -33,6 +33,9 @@ export const CASES = [
   { id: "Mindmap-fan-long-rest", K: "Mindmap", src: "mindmap\n  root((First law))\n    Heat\n      Q in\n    Work done by the gas while the piston moves up very slowly ok\n      W by gas\n      W on gas\n", alt: "Study map", e: [] },
   { id: "Mindmap-fan-long-asked", K: "Mindmap", src: "mindmap\n  root((First law))\n    Heat\n      Q in\n    Work done by the gas while the piston moves up very slowly ok\n      W by gas\n      W on gas\n", alt: "Study map", e: ["Heat"] },
   { id: "Mindmap-fan-long-next", K: "Mindmap", src: "mindmap\n  root((First law))\n    Heat\n      Q in\n    Work done by the gas while the piston moves up very slowly ok\n      W by gas\n      W on gas\n", alt: "Study map", e: ["Heat", "Work done by the gas while the piston moves up very slowly ok"] },
+  { id: "Mindmap-fan-words-rest", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: [] },
+  { id: "Mindmap-fan-words-asked", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: ["Equilibrium constant"] },
+  { id: "Mindmap-fan-words-next", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: ["Equilibrium constant", "Thermodynamics"] },
   { id: "Pie", K: "Pie", src: "pie\n  \"Units\" : 55\n  \"Sign\" : 30\n  \"Moles\" : 15\n", alt: "Points lost by mistake", e: ["Units"] },
   { id: "Timeline", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: ["1850"] } ];
 const PY = `

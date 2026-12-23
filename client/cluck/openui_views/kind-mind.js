@@ -44,23 +44,30 @@ function frame(root, tw, twName) {
 
 // FAN (Tony, Dec 23): root left, branches in ONE column in source order, leaves in the next column beside their branch. Lines live only in the empty space between two columns, so no line can cross a box or a word.
 function fan(root, tw) {
-  const GAP = 28, MAXGAP = 64, CAP = 96, B = root.children, leaves = B.flatMap(b => b.children), cols = [[root], B, leaves].filter(c => c.length);
+  const GAP = 28, MINGAP = 16, MAXGAP = 64, CAP = 96, IN = 24, B = root.children, leaves = B.flatMap(b => b.children), add = a => a.reduce((p, q) => p + q, 0);
   if (!B.length) { root.lines = wrapWords(root.label, 260 - PAD, tw); Object.assign(root, { w: Math.max(128, Math.ceil(Math.max(...root.lines.map(tw)) + PAD)), h: root.lines.length * LH + 28, x: 210 }); root.y = root.h / 2 + 2; return { H: root.h + 4, edges: [] }; }
+  // Whole words first (fan.js of the mock pack): when three columns can not hold their longest words with gaps of 16, the leaves go UNDER their branch, IN to the right (two columns)
+  const own = c => Math.max(...c.map(n => tw(n.label))) + PAD, long = c => Math.max(...c.flatMap(n => n.label.trim().split(/\s+/)).map(tw)) + PAD;
+  const three = [[root], B, leaves].filter(c => c.length), under = leaves.length > 0 && add(three.map(long)) + MINGAP * (three.length - 1) > W, cols = under ? [[root], B] : three, n1 = cols.length - 1;
+  const nat = cols.map(own), word = cols.map(long); if (under) { nat[1] = Math.max(nat[1], own(leaves) + IN); word[1] = Math.max(word[1], long(leaves) + IN); }
   // widths: what the words need; when that is too wide only the widest columns shrink, all to one cap (never under CAP)
-  const nat = cols.map(c => Math.max(...c.map(n => tw(n.label))) + PAD), room = W - GAP * (cols.length - 1), sum = c => nat.reduce((a, w) => a + Math.min(w, c), 0);
-  let cap = Math.max(...nat); while (sum(cap) > room && cap > CAP) cap -= 1;
-  const w = nat.map(v => Math.ceil(Math.min(v, cap))), used = w.reduce((a, b) => a + b, 0), G = Math.min(MAXGAP, (W - used) / (cols.length - 1)), X = []; let x = (W - used - G * (cols.length - 1)) / 2;
+  const room = W - GAP * n1, capped = c => nat.map(v => Math.min(v, c)); let cap = Math.max(...nat); while (add(capped(cap)) > room && cap > CAP) cap -= 1;
+  // a column gets at least its longest word, paid by the free room, then by the wider columns, then by the gap (28 down to 16). A word is cut only when two columns are too wide as well
+  const wide = c => nat.map((v, i) => Math.max(Math.min(word[i], v), Math.min(v, c))); let c2 = cap; while (add(wide(c2)) > room && c2 > 60) c2 -= 1;
+  const w = (add(wide(c2)) <= W - MINGAP * n1 ? wide(c2) : capped(cap)).map(v => Math.ceil(v)), G = Math.min(MAXGAP, (W - add(w)) / n1), X = []; let x = (W - add(w) - G * n1) / 2;
   for (const v of w) { X.push(x); x += v + G; }
-  const box = (n, c, pad) => { n.lines = wrapWords(n.label, w[c] - PAD + .5, tw); n.tw = Math.max(...n.lines.map(tw)); n.leaf = c === 2; n.w = n.leaf ? Math.min(w[c], Math.ceil(n.tw) + PAD) : w[c]; n.x = r2(X[c] + n.w / 2); n.h = n.lines.length * LH + pad; };
+  const box = (n, c, pad) => { const u = under && c === 2, max = u ? w[1] - IN : w[c]; n.lines = wrapWords(n.label, max - PAD + .5, tw); n.tw = Math.max(...n.lines.map(tw)); n.leaf = c === 2; n.w = n.leaf ? Math.min(max, Math.ceil(n.tw) + PAD) : max; n.x = r2((u ? X[1] + IN : X[c]) + n.w / 2); n.h = n.lines.length * LH + pad; };
   box(root, 0, 28); let y = 2;
   for (const b of B) {
     const K = b.children; box(b, 1, 20); K.forEach(k => box(k, 2, 16));
-    const kh = K.reduce((a, k) => a + k.h, 0) + 4 * Math.max(0, K.length - 1), h = Math.max(b.h, kh); b.y = r2(y + h / 2);
-    let q = b.y - kh / 2; for (const k of K) { k.y = r2(q + k.h / 2); q += k.h + 4; } y += h + 16;
+    const stack = q => { for (const k of K) { k.y = r2(q + k.h / 2); q += k.h + 4; } return q; };
+    if (under) { b.y = r2(y + b.h / 2); y = stack(y + b.h + 4) + 12; continue; }
+    const kh = add(K.map(k => k.h)) + 4 * Math.max(0, K.length - 1), h = Math.max(b.h, kh); b.y = r2(y + h / 2); stack(b.y - kh / 2); y += h + 16;
   }
   const mid = (B[0].y + B.at(-1).y) / 2, up = Math.max(0, root.h / 2 + 2 - mid); if (up) for (const n of [...B, ...leaves]) n.y = r2(n.y + up); root.y = r2(mid + up);
   const edges = [], link = (a, b) => { const x0 = r2(a.x + a.w / 2), xb = r2(b.x - b.w / 2), m = r2((x0 + b.x - b.w / 2) / 2); edges.push({ from: a.key, to: b.key, d: `M${x0} ${a.y}C${m} ${a.y} ${m} ${b.y} ${xb} ${b.y}` + (b.leaf ? `L${r2(b.x - b.tw / 2 - 9)} ${b.y}` : "") }); };
-  for (const b of B) { link(root, b); b.children.forEach(k => link(b, k)); }
+  const x0 = r2(X[1] + 12), corner = (b, k) => edges.push({ from: b.key, to: k.key, d: `M${x0} ${r2(b.y + b.h / 2)}V${r2(k.y - 10)}Q${x0} ${k.y} ${r2(x0 + 10)} ${k.y}H${r2(k.x - k.tw / 2 - 9)}` });
+  for (const b of B) { link(root, b); b.children.forEach(k => under ? corner(b, k) : link(b, k)); }
   return { H: r2(Math.max(y - 14 + up, root.y + root.h / 2 + 2)), edges };
 }
 

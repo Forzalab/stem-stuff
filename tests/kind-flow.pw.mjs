@@ -306,9 +306,9 @@ try {
     });
     await step(`${width}: AC3 no emphasis locked drawings = 0 amber`, async () => {
       for (let i = 0; i < 2; i++) {
-        assert.deepEqual(await page.evaluate(p => window.__render(p), progs[10 + i]), []);
+        assert.deepEqual(await page.evaluate(p => window.__render(p), progs[all.length - 2 + i]), []);
         await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
-        const m = await page.evaluate(measureFigure); assert.equal(m.amber, 0); assert.equal(m.patterns, 0); assert.deepEqual(m.amberTexts, []); assert.deepEqual(await page.evaluate(toneAudit), [], `${width} rest ${i} tone`);
+        const m = await page.evaluate(measureFigure); assert.equal(m.alt, Object.values(locked)[i].alt, "the locked drawing"); assert.equal(m.amber, 0); assert.equal(m.patterns, 0); assert.deepEqual(m.amberTexts, []); assert.deepEqual(await page.evaluate(toneAudit), [], `${width} rest ${i} tone`);
       }
     });
     await step(`${width}: AC6 way look (flow + state): pattern near, amber one, white way lines/words, asked lines`, async () => {

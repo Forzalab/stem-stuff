@@ -511,12 +511,13 @@ export function nameWords(doc, lines, x, y, lineH, state, quiet = TOK.w) {
 // a word on a line: bright on the way, one step quieter at rest, a helper word (--fig2-d) while a part is picked
 export const lineWord = (doc, s, x, y, way, any, anchor) => label(doc, s, x, y, { size: 17, weight: way ? WP : WQ, fill: way ? TOK.w : any ? TOK.d : TOK.m, anchor, cls: "kf-word" });
 export const boxWords = (doc, b, way, any) => b.lines.map((s, k) => lineWord(doc, s, b.side === "end" ? b.x + b.w : b.x, b.y + 16.3 + k * ELH, way, any, b.side));
+const TILE = 10;   // side of one pattern tile in drawing units (they grow with the figure); the dark bar is 0.4 of it
 export function patternDef(doc, kind) {
   let n = 1, id = "kf-p-" + kind + "-1";
   while (doc.getElementById(id)) id = "kf-p-" + kind + "-" + (++n);
-  const defs = E(doc, "defs"), pat = E(doc, "pattern", { id, width: 10, height: 10, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-45)" });
-  pat.appendChild(E(doc, "rect", { width: 10, height: 10, fill: TOK.two }));
-  pat.appendChild(E(doc, "rect", { y: 3, width: 10, height: 4, fill: TOK.twoD }));
+  const defs = E(doc, "defs"), pat = E(doc, "pattern", { id, width: TILE, height: TILE, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-45)" });
+  pat.appendChild(E(doc, "rect", { width: TILE, height: TILE, fill: TOK.two }));
+  pat.appendChild(E(doc, "rect", { y: 0.3 * TILE, width: TILE, height: 0.4 * TILE, fill: TOK.twoD }));
   defs.appendChild(pat); return { defs, id };
 }
 export function pickTwo(items, emphasis) {
