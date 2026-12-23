@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 262" role="img" aria-label="Flowchart-rest">
 <path d="M146,86L146,114" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M151.97,106.61L146,114L140.03,106.61" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="160" y="105" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" fill="#cfc6ba">yes</text>
+<text x="160" y="105" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#cfc6ba">yes</text>
 <path d="M146,170L146,206" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M151.97,198.61L146,206L140.03,198.61" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M260,42L344,42Q356,42 356,54L356,114" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M361.97,106.61L356,114L350.03,106.61" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="300" y="33" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" text-anchor="middle" fill="#cfc6ba">no</text>
+<text x="300" y="33" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" text-anchor="middle" fill="#cfc6ba">no</text>
 <path d="M356,170L356,224Q356,236 344,236L241,236" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M248.39,241.97L241,236L248.39,230.03" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M146 7L251 42L146 77L41 42Z" fill="#33291f" stroke="#33291f" stroke-width="8" stroke-linejoin="round"/>
-<text x="146" y="48.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">T constant?</text>
+<text x="146" y="48.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">T constant?</text>
 <rect x="58" y="120" width="176" height="44" rx="14" fill="#33291f"/>
-<text x="146" y="148.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">ΔU = 0</text>
+<text x="146" y="148.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">ΔU = 0</text>
 <rect x="296" y="120" width="120" height="44" rx="14" fill="#33291f"/>
-<text x="356" y="148.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Find ΔU</text>
+<text x="356" y="148.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Find ΔU</text>
 <rect x="58" y="212" width="176" height="48" rx="14" fill="#33291f"/>
-<text x="146" y="242.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Q = W</text>
+<text x="146" y="242.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Q = W</text>
 </svg>

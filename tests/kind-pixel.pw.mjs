@@ -1,7 +1,7 @@
 // KIND-PIXEL: mock ref-<Case>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
 // kind-*.js), 21rem wide, root 16/32 px, 2x, rules from fix-2026-12-22/check/pixel.mjs (>3 flat / >40 edge wrong, 0 allowed).
 // Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts. Also checks the fig2 token mirror line in app.css.
-// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash|plainsecond|edge]
+// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --onepx | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash|plainsecond|edge]
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -25,6 +25,8 @@ const FAULTS = {
   plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#2f470f"', 'fill="#3d571a"')],
   edge: ["Flowchart-asked", s => s.replace(/(<rect[^>]*fill="#ffa63e"[^>]*)(\/>)/, '$1 stroke="#f3ece3" stroke-width="2"$2')],
 };
+// one wrong pixel in the picture itself (not in a ref): proves the limit really is 0
+const ONEPX = process.argv.includes("--onepx");
 const argv = process.argv.slice(2), SELF = argv.includes("--self"), FI = argv.indexOf("--fault"), FAULT = FI >= 0 ? argv[FI + 1] : null;
 if (FAULT && !FAULTS[FAULT]) { console.error("unknown fault:", FAULT, "use", Object.keys(FAULTS).join(" | ")); process.exit(2); }
 const KI = argv.indexOf("--kinds");
@@ -89,16 +91,21 @@ async function shot(page, html, r, mock) {
   return { png, w: q.width, h: q.height };
 }
 async function diffPng(page, A, B) {
-  return page.evaluate(async ({ a, b }) => {
+  return page.evaluate(async ({ a, b, onepx }) => {
     const L = async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); return i; };
     const x = await L(a), y = await L(b), W = Math.max(x.width, y.width), H = Math.max(x.height, y.height);
     const G = i => { const c = new OffscreenCanvas(W, H).getContext("2d"); c.fillStyle = "rgb(255, 0, 255)"; c.fillRect(0, 0, W, H); c.drawImage(i, 0, 0); return c.getImageData(0, 0, W, H).data; };
-    const P = G(x), Q = G(y); let n = 0;
+    const P = G(x), Q = G(y); let n = 0; if (onepx) { const at = (Math.floor(H / 2) * W + 2) * 4; Q[at] = P[at] > 127 ? 0 : 255; }
     const edge = (S, X, Y, c) => { let lo = 255, hi = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = X + i, v = Y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = S[(v * W + u) * 4 + c]; if (z < lo) lo = z; if (z > hi) hi = z; } return hi - lo > 40; };
     for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) for (let c = 0; c < 3; c++) { const d = Math.abs(P[(Y * W + X) * 4 + c] - Q[(Y * W + X) * 4 + c]); if (d > 3 && (d > 40 || !edge(P, X, Y, c))) { n++; break; } }
     return n;
-  }, { a: A.png, b: B.png });
+  }, { a: A.png, b: B.png, onepx: ONEPX });
 }
+// every ref has a case and every case a ref: a drawing without its other half is never skipped silently
+const refIds = fs.readdirSync(FIX).filter(f => /^ref-.+\.svg$/.test(f)).map(f => f.slice(4, -4)), caseIds = CASES.map(c => c.id);
+const noCase = refIds.filter(i => !caseIds.includes(i)), noRef = caseIds.filter(i => !refIds.includes(i)), twice = caseIds.filter((c, i) => caseIds.indexOf(c) !== i), pairOk = !noCase.length && !noRef.length && !twice.length;
+process.stdout.write(`${pairOk ? "PASS" : "FAIL"} refs and cases: ${refIds.length} refs, ${caseIds.length} cases${noCase.length ? ", ref without a case: " + noCase.join(",") : ""}${noRef.length ? ", case without a ref: " + noRef.join(",") : ""}${twice.length ? ", case twice: " + twice.join(",") : ""}\n`);
+if (!pairOk) process.exit(1);
 await startServer(); const browser = await launchBrowser(pw, { args: ["--no-sandbox"] }); let failures = 0;
 try {
   const figCss = fs.readFileSync(path.join(ROOT, "client/cluck/openui_views/figstyle.css"), "utf8");

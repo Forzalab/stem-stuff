@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 200" role="img" aria-label="Mindmap-fan-210-rest">
+<path d="M75.5 109.5C107.5 109.5 107.5 42 139.5 42" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232.5 42C264.5 42 264.5 21 296.5 21L303.69 21" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232.5 42C264.5 42 264.5 63 296.5 63L303.97 63" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M75.5 109.5C107.5 109.5 107.5 119 139.5 119" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232.5 119C264.5 119 264.5 119 296.5 119L303.94 119" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M75.5 109.5C107.5 109.5 107.5 177 139.5 177" fill="none" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="11.5" y="84.5" width="64" height="50" rx="14" fill="#33291f"/>
+<text x="43.5" y="115.8" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Gas</text>
+<rect x="139.5" y="21" width="93" height="42" rx="14" fill="#33291f"/>
+<text x="186" y="48.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Heat</text>
+<text x="329" y="27.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Q in</text>
+<text x="336.5" y="69.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Q out</text>
+<rect x="139.5" y="98" width="93" height="42" rx="14" fill="#33291f"/>
+<text x="186" y="125.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Work</text>
+<text x="352.5" y="125.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">W by gas</text>
+<rect x="139.5" y="156" width="93" height="42" rx="14" fill="#33291f"/>
+<text x="186" y="183.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Energy</text>
+</svg>

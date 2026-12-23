@@ -1,8 +1,8 @@
 // kind-seq.js — Sequence drawing, Dec 23 mock look: named pills, dotted life lines, lines between actors,
 // open arrow heads, one amber (asked), one pattern (next to it), white way messages. Canvas 420 units wide.
-import { E, label, wire, head, softPath, arrowPath, wrapByWidth, measureText, pickTwo, patternDef, awaitFonts, r2, TOK } from "./kind-layout.js";
+import { E, nameWords, lineWord, WP, CORNER, wire, head, softPath, arrowPath, wrapByWidth, measureText, pickTwo, patternDef, awaitFonts, r2, TOK } from "./kind-layout.js";
 
-const W = 420, PILL_W = 116, PILL_H = 44, LINE_STEP = 28, PILL_LS = 28, ROW_STEP = 48, MSG0 = 96, LIFE_GAP = 10, SELF_DROP = 22, WORD_GAP = 4.0, ASC17 = 17.2, DESC17 = 5.1, MIN_SEG = 20.1;
+const W = 420, PILL_W = 116, PILL_H = 44, LINE_STEP = 28, PILL_LS = 28, ROW_STEP = 48, MSG0 = 96, LIFE_GAP = 10, SELF_DROP = 22, WORD_GAP = 4.3, ASC17 = 17.2, DESC17 = 5.1, MIN_SEG = 20.1;
 
 export default async function drawSeq(data, host, emphasis) {
   if (!data || typeof data !== "object" || data.kind !== "sequence" || !Array.isArray(data.actors) || !Array.isArray(data.messages)) return null;
@@ -19,7 +19,7 @@ export default async function drawSeq(data, host, emphasis) {
   await awaitFonts(host);
   const doc = host.ownerDocument, { one, near } = pickTwo(actors, emphasis);
   const n = actors.length, cxOf = n === 1 ? [W / 2] : actors.map((_, i) => 60 + i * 300 / (n - 1));
-  const wrapped = actors.map(a => wrapByWidth(doc, a.label, 18, 560, PILL_W - 16));
+  const wrapped = actors.map(a => wrapByWidth(doc, a.label, 18, WP, PILL_W - 16));
   const pillH = PILL_H + (Math.max(...wrapped.map(x => x.length)) - 1) * PILL_LS, lifeTop = pillH + LIFE_GAP;
   const msg0 = lifeTop + 42;
   const buildRows = start => {
@@ -28,7 +28,7 @@ export default async function drawSeq(data, host, emphasis) {
       const m = msgs[i], fi = ids.get(m.from), ti = ids.get(m.to), xf = cxOf[fi], xt = cxOf[ti];
       const self = fi === ti, dir = self ? (xf + 24 <= W - 10 ? 1 : -1) : (xt >= xf ? 1 : -1), dotted = m.type === "dotted";
       const maxW = self ? Math.max(60, Math.min(160, dir > 0 ? W - 8 - xf : xf - 8)) : Math.max(60, Math.abs(xt - xf) - 12);
-      const lines = m.text ? wrapByWidth(doc, m.text, 17, 450, maxW) : [];
+      const lines = m.text ? wrapByWidth(doc, m.text, 17, WP, maxW) : [];
       let y = i === 0 ? start : cursor;
       const top = y - 10 - Math.max(0, lines.length - 1) * LINE_STEP - 13, minTop = prevBottom + 16;
       if (top < minTop) y += minTop - top;
@@ -40,7 +40,7 @@ export default async function drawSeq(data, host, emphasis) {
   };
   const labelCentre = r => {
     if (!r.self) return (r.xf + r.xt) / 2;
-    const lw = r.lines.length ? Math.max(...r.lines.map(l => measureText(doc, l, 17, r.way ? 650 : 450))) : 0;
+    const lw = r.lines.length ? Math.max(...r.lines.map(l => measureText(doc, l, 17, WP))) : 0;
     return Math.max(6 + lw / 2, Math.min(W - 6 - lw / 2, r.xf + r.dir * 26));
   };
   const gapsOf = rows => {
@@ -48,7 +48,7 @@ export default async function drawSeq(data, host, emphasis) {
     for (const r of rows) {
       const cx = labelCentre(r);
       r.lines.forEach((line, i) => {
-        const lw = measureText(doc, line, 17, r.way ? 650 : 450), x1 = cx - lw / 2, x2 = cx + lw / 2;
+        const lw = measureText(doc, line, 17, WP), x1 = cx - lw / 2, x2 = cx + lw / 2;
         const base = r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, y0 = base - ASC17 - WORD_GAP, y1 = base + DESC17 + WORD_GAP;
         for (let ai = 0; ai < n; ai++) if (cxOf[ai] > x1 && cxOf[ai] < x2) gaps[ai].push([y0, y1]);
       });
@@ -94,20 +94,20 @@ export default async function drawSeq(data, host, emphasis) {
       svg.appendChild(wire(doc, softPath(P), color, dash));
       svg.appendChild(head(doc, arrowPath(P), color));
       const lx = labelCentre(r);
-      r.lines.forEach((line, i) => svg.appendChild(label(doc, line, lx, r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, { size: 17, weight: r.way ? 650 : 450, fill: r.way ? TOK.w : TOK.m, anchor: "middle", cls: "kf-word" })));
+      r.lines.forEach((line, i) => svg.appendChild(lineWord(doc, line, lx, r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, r.way, one != null, "middle")));
     } else {
       const x0 = r.xf + (r.dir > 0 ? 5 : -5), x1 = r.xt + (r.dir > 0 ? -5 : 5), P = [[x0, r.y], [x1, r.y]];
       svg.appendChild(wire(doc, `M${r2(x0)},${r2(r.y)}L${r2(x1)},${r2(r.y)}`, color, dash));
       svg.appendChild(head(doc, arrowPath(P), color));
       const cx = (r.xf + r.xt) / 2;
-      r.lines.forEach((line, i) => svg.appendChild(label(doc, line, cx, r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, { size: 17, weight: r.way ? 650 : 450, fill: r.way ? TOK.w : TOK.m, anchor: "middle", cls: "kf-word" })));
+      r.lines.forEach((line, i) => svg.appendChild(lineWord(doc, line, cx, r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, r.way, one != null, "middle")));
     }
   }
   actors.forEach((a, ai) => {
     const x = cxOf[ai], on = a.id === one, nr = a.id === near;
     const fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box, lines = wrapped[ai];
-    svg.appendChild(E(doc, "rect", { x: r2(x - PILL_W / 2), y: 0, width: PILL_W, height: pillH, rx: 14, fill }));
-    lines.forEach((line, i) => svg.appendChild(label(doc, line, x, pillH / 2 + 6.3 + (i - (lines.length - 1) / 2) * PILL_LS, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" })));
+    svg.appendChild(E(doc, "rect", { x: r2(x - PILL_W / 2), y: 0, width: PILL_W, height: pillH, rx: CORNER, fill }));
+    svg.append(...nameWords(doc, lines, x, pillH / 2, PILL_LS, on ? "one" : nr ? "near" : ""));
   });
   svg._figW = W;
   return svg;

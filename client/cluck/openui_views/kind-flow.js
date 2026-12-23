@@ -1,6 +1,6 @@
 // kind-flow.js — Flowchart drawing, Dec 23 mock look: diamond and boxes rx14, soft wires with open arrow heads,
 // one amber (asked), one pattern (next to it), white way edges. Text nodes only; null = alt fallback.
-import { layout, E, measureText, softPath, arrowPath, wire, head, label, patternDef, pickTwo, wayEdges, awaitFonts, r2, TOK } from "./kind-layout.js";
+import { layout, E, measureText, softPath, arrowPath, wire, head, nameWords, lineWord, boxWords, WP, CORNER, patternDef, pickTwo, wayEdges, awaitFonts, r2, TOK } from "./kind-layout.js";
 
 const W = 420;
 
@@ -17,11 +17,11 @@ function tryRefFrame(data, doc, scene) {
   if (!has(u.id, q.id) || !has(f.id, q.id) || inc(d.id).length || inc(u.id).length !== 1 || inc(f.id).length !== 1 || out(u.id).length !== 1 || out(f.id).length !== 1 || inc(q.id).length !== 2 || out(q.id).length) return null;
   if (new Set([d.id, u.id, f.id, q.id]).size !== 4) return null;
   const spec = [{ n: d, x: 146, y: 42, w: 210, h: 70 }, { n: u, x: 146, y: 142, w: 176, h: 44 }, { n: f, x: 356, y: 142, w: 120, h: 44 }, { n: q, x: 146, y: 236, w: 176, h: 48 }];
-  for (const s of spec) if (/[\n\r]/.test(s.n.label) || measureText(doc, s.n.label, 18, 560) > s.w - (s.n === d ? 30 : 20)) return null;
+  for (const s of spec) if (/[\n\r]/.test(s.n.label) || measureText(doc, s.n.label, 18, WP) > s.w - (s.n === d ? 30 : 20)) return null;
   const eIdx = (a, b) => data.edges.findIndex(e => e.from === a && e.to === b), eL = (a, b) => (data.edges[eIdx(a, b)] || {}).label || "";
   const du = eL(d.id, u.id), df = eL(d.id, f.id);
   if (eL(u.id, q.id) || eL(f.id, q.id)) return null;
-  if ([du, df].some(s => /[\n\r]/.test(s) || measureText(doc, s, 17, 450) > 120)) return null;
+  if ([du, df].some(s => /[\n\r]/.test(s) || measureText(doc, s, 17, WP) > 120)) return null;
   return {
     H: 262,
     nodes: spec.map(s => ({ ...s, shape: s.n.shape })),
@@ -38,14 +38,14 @@ function nodeMark(doc, n, on, nr, pid) {
   const fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box, g = E(doc, "g");
   if (n.shape === "diamond") {
     g.appendChild(E(doc, "path", { d: `M${r2(n.x)} ${r2(n.y - n.h / 2)}L${r2(n.x + n.w / 2)} ${r2(n.y)}L${r2(n.x)} ${r2(n.y + n.h / 2)}L${r2(n.x - n.w / 2)} ${r2(n.y)}Z`, fill, stroke: fill, "stroke-width": 8, "stroke-linejoin": "round" }));
-  } else g.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.y - n.h / 2), width: n.w, height: n.h, rx: 14, fill }));
+  } else g.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.y - n.h / 2), width: n.w, height: n.h, rx: CORNER, fill }));
   return g;
 }
 
 export default async function drawFlow(data, host, emphasis) {
-  const scene = layout(data, "flowchart", emphasis); if (!scene) return null;
   await awaitFonts(host);
-  const doc = host.ownerDocument, { one, near } = pickTwo(data.nodes, emphasis), way = one != null && near != null ? wayEdges(data.nodes, data.edges, near, one) : new Set();
+  const doc = host.ownerDocument, scene = layout(data, "flowchart", doc); if (!scene) return null;
+  const { one, near } = pickTwo(data.nodes, emphasis), way = one != null && near != null ? wayEdges(data.nodes, data.edges, near, one) : new Set();
   const ref = tryRefFrame(data, doc, scene);
   const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${ref ? ref.H : scene.h}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "flowchart" });
   let pid = null;
@@ -55,24 +55,24 @@ export default async function drawFlow(data, host, emphasis) {
       const isWay = way.has(e.raw), color = isWay ? TOK.w : one != null ? TOK.line : TOK.m;
       svg.appendChild(wire(doc, softPath(e.pts), color));
       svg.appendChild(head(doc, arrowPath(e.pts), color));
-      if (e.label) svg.appendChild(label(doc, e.label, e.lx, e.ly, { size: 17, weight: isWay ? 650 : 450, fill: isWay ? TOK.w : TOK.m, anchor: e.anchor, cls: "kf-word" }));
+      if (e.label) svg.appendChild(lineWord(doc, e.label, e.lx, e.ly, isWay, one != null, e.anchor));
     }
     for (const n of ref.nodes) {
       const on = n.n.id === one, nr = n.n.id === near;
       svg.appendChild(nodeMark(doc, n, on, nr, pid));
-      svg.appendChild(label(doc, n.n.label, n.x, n.y + 6.3, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" }));
+      svg.append(...nameWords(doc, [n.n.label], n.x, n.y, 26, on ? "one" : nr ? "near" : ""));
     }
   } else {
     scene.edges.forEach((e, i) => {
       const isWay = way.has(i), color = isWay ? TOK.w : one != null ? TOK.line : TOK.m;
       svg.appendChild(wire(doc, softPath(e.pts), color, e.style === "dotted" ? "8 8" : null));
       if (e.arrow !== false) svg.appendChild(head(doc, arrowPath(e.pts), color));
-      if (e.labelBox) e.labelBox.lines.forEach((line, k) => svg.appendChild(label(doc, line, e.labelBox.x, e.labelBox.y + 16.3 + k * 20, { size: 17, weight: isWay ? 650 : 450, fill: isWay ? TOK.w : TOK.m, cls: "kf-word" })));
+      if (e.labelBox) svg.append(...boxWords(doc, e.labelBox, isWay, one != null));
     });
     for (const n of scene.nodes) {
       const on = n.id === one, nr = n.id === near;
       svg.appendChild(nodeMark(doc, { x: n.cx, y: n.cy, w: n.w, h: n.h, shape: n.shape }, on, nr, pid));
-      n.lines.forEach((line, k) => svg.appendChild(label(doc, line, n.cx, n.cy + 6.3 + (k - (n.lines.length - 1) / 2) * 26, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" })));
+      svg.append(...nameWords(doc, n.lines, n.cx, n.cy, 26, on ? "one" : nr ? "near" : ""));
     }
   }
   svg._figW = W; return svg;

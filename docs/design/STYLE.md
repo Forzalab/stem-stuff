@@ -60,7 +60,7 @@ Source: unified v5 (brain `chat-redesign-2026-10-13/unified-v5/TOKENS.md` = roun
 | `--wrong` #eb596e | wrong | X glyph, a wrong row's 1px ring, the strike on a wrong choice, used try pips, list X marks, the entry error line. `--wrong-rim` #d14a5f: only the typed box's 1px dashed edge | hover, delete buttons, emphasis, a fill under a row (soft verdict wash below) |
 | `--muted` | locked / waiting | lock icon (in the answer box when out of tries), checking | (see table above) |
 
-**Olive in diagrams.** Olive #3d571a in Cluck diagrams means "second part", never "right" (`--correct`).
+**Olive in diagrams.** Olive #3d571a in Cluck diagrams means "second part", never "right" (`--correct`). Boxes in every diagram kind have one corner, 14 units: no oval, no pill (Tony, Dec 23). Words have three weights: 530 quiet, 620 name, 700 picked.
 
 **Soft verdict fills** (Tony, Nov 2: "less red saturation for the fill, the green too"): `--wrong-fill` #28191a and `--correct-fill` #14221c (OKLCH lightness kept, chroma halved). The only fills under a box or row: the answer bar's verdict wash (strip PR-B) and the sugar kept row. Never under text that needs more than their 10:1, never on a large area.
 

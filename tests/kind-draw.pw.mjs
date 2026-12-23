@@ -15,7 +15,7 @@ const BASE = `http://127.0.0.1:${port}`, TMP = join(ROOT, ".scratch", "kind-draw
 const srv = spawn("python3", [join(ROOT, "server/http_server/serve.py"), String(port)], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, `tries-${process.pid}.json`), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 const ALLPROGS = gatePrograms(), RUN = CASES.filter((c, i) => CASES.findIndex(x => x.K === c.K) === i), PROGS = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), BODY = p => "Here it is:\n```openui\n" + p + "\n```\n";
-const FONT_RE = /(space-grotesk-latin-var|geist-mono-latin-400-normal)\.woff2/;
+const FONT_RE = /(space-grotesk-latin-var|geist-mono-latin-wght-normal)\.woff2/;
 const init = ctx => ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch {} });
 const P = [{ code: "KDR_MCQ", title: "Practice, Question 1", type: "mc", how: "Pick one", wish: true, body: [{ type: "text", md: "A ball drops from rest. Which is true?" }], choices: ["a", "b", "c", "d"].map(id => ({ id, md: `Choice ${id.toUpperCase()}, a sentence about the ball` })) }];
 async function openReply(browser, prog, o = {}) {
@@ -131,7 +131,7 @@ try {
     const f = fresh["Flowchart-rest"]; assert.ok(f && f.box, "fresh box");
     const counts = k => f.box.fonts.filter(u => u.includes(k)).length;
     assert.equal(counts("space-grotesk-latin-var"), 1, "Space Grotesk requests " + counts("space-grotesk-latin-var"));
-    assert.equal(counts("geist-mono-latin-400-normal"), 1, "Geist Mono requests " + counts("geist-mono-latin-400-normal"));
+    assert.equal(counts("geist-mono-latin-wght-normal"), 1, "Geist Mono requests " + counts("geist-mono-latin-wght-normal"));
     for (const mode of ["abort", "stall"]) {
       const r = await openReply(browser, BODY(PROGS[0]), { fonts: mode }); await wrongAsk(r.page);
       await r.page.waitForSelector("#cluck .wtext .vw-fig svg", { timeout: 10000 });

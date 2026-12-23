@@ -1,26 +1,21 @@
 // kind-layout.js — deterministic shared layout for Mermaid flowchart/state data + shared SVG text helpers (no library).
+// Word levels (WQ/WN/WP), code words in Geist Mono, the halo writer and all width measuring live here once, for all 4 kinds.
 // 20 units = 1rem; canvas 420 units wide (21rem), max 640 tall (32rem). Returns a scene or null (alt stays).
 export const NS = "http://www.w3.org/2000/svg";
 export const E = (doc, tag, attrs = {}) => { const el = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, String(v)); return el; };
 export const TXT = (doc, attrs, s) => { const el = E(doc, "text", attrs); el.textContent = String(s); return el; };
-export const nodeTexts = (doc, n, lit, dark) => n.lines.map((line, i) => TXT(doc, { class: "kf-text" + (dark ? " on-light" : ""), x: n.cx, y: n.cy + (i - (n.lines.length - 1) / 2) * (n.fs * 1.25), "font-size": n.fs, "font-weight": lit ? 700 : 530, "text-anchor": "middle", "dominant-baseline": "central" }, line));
-export const edgeText = (doc, e) => e.labelBox ? e.labelBox.lines.map((line, i) => TXT(doc, { class: "kf-text kf-elabel", x: e.labelBox.x, y: e.labelBox.y + 8 + i * 20, "font-size": 16, "font-weight": 530, "text-anchor": "start", "dominant-baseline": "central" }, line)) : [];
-const W = 420, MAXH = 640, M = 8, TOP = 20, VGAP = 66, STATE_GAP = 68, MARK_GAP = 42, GAPX = 28, EDGE_GAP = 6, FS = 18, EFS = 16, LH = 26, ELH = 20, PADX = 16, PADY = 11, STEM_LEG = 21, TEXT_H = 21.3;
-function charW(ch) {
-  if (ch === " ") return 0.30; if ("ilI1.,:;'|!".includes(ch)) return 0.34; if ("mwMWΔΩ".includes(ch)) return 0.88;
-  if (ch >= "A" && ch <= "Z") return 0.68; return ch >= "0" && ch <= "9" ? 0.62 : 0.58;
-}
-export function textW(s, fs = FS) { let u = 0; for (const ch of String(s)) u += charW(ch); return u * fs * 1.06; }
-export function wrapLabel(label, fs = FS, maxLine = 200) {
-  const s = String(label ?? ""); if (!s || textW(s, fs) <= maxLine) return [s];
+const W = 420, MAXH = 640, M = 8, TOP = 20, VGAP = 66, STATE_GAP = 68, MARK_GAP = 42, GAPX = 28, EDGE_GAP = 6, FS = 18, EFS = 17, LH = 26, ELH = 20, PADX = 16, PADY = 11, STEM_LEG = 21, TEXT_H = 21.3;
+// balanced wrap for the general Flowchart / State layout; tw(text) = measured width of that text
+function wrapLabel(label, tw, maxLine) {
+  const s = String(label ?? ""); if (!s || tw(s) <= maxLine) return [s];
   let at = -1, score = Infinity;
   for (let i = 0; i < s.length; i++) if (s[i] === " ") {
     const a = s.slice(0, i), b = s.slice(i + 1); if (!a || !b || !b.trim()) continue;
-    const sc = Math.max(textW(a, fs), textW(b, fs)); if (sc < score) { score = sc; at = i; }
+    const sc = Math.max(tw(a), tw(b)); if (sc < score) { score = sc; at = i; }
   }
-  if (at >= 0) return [...wrapLabel(s.slice(0, at), fs, maxLine), ...wrapLabel(s.slice(at + 1), fs, maxLine)];
+  if (at >= 0) return [...wrapLabel(s.slice(0, at), tw, maxLine), ...wrapLabel(s.slice(at + 1), tw, maxLine)];
   const out = []; let chunk = "";
-  for (const ch of s) { if (chunk && textW(chunk + ch, fs) > maxLine) { out.push(chunk); chunk = ch; } else chunk += ch; }
+  for (const ch of s) { if (chunk && tw(chunk + ch) > maxLine) { out.push(chunk); chunk = ch; } else chunk += ch; }
   if (chunk) out.push(chunk);
   return out.length ? out : [s];
 }
@@ -49,14 +44,14 @@ function simplify(pts) {
   return out;
 }
 const pathD = pts => pts.map((p, i) => `${i ? "L" : "M"}${round2(p[0])} ${round2(p[1])}`).join(" ");
-function sizeNode(n, kind) {
+function sizeNode(n, kind, tw18, maxLine) {
   if (n.isMark) { const w = 28; return { ...n, w, h: n.type === "start" ? 17.2 : w, lines: [], fs: FS }; }
-  const lines = wrapLabel(n.label, FS, 260), tw = Math.max(...lines.map(l => textW(l, FS))), blockH = (lines.length - 1) * LH + FS, shape = kind === "flowchart" ? n.shape : "rect";
-  let w, h, r = 0;
-  if (shape === "circle") { r = Math.ceil(Math.hypot(tw / 2 + 6, blockH / 2 + 6)); w = h = 2 * r; }
-  else if (shape === "diamond") { const R = 3, pad = 0.125 * FS, b = (tw / 2) / R + blockH / 2 + pad * Math.hypot(1 / R, 1); w = Math.ceil(2 * R * b); h = Math.ceil(2 * b); }
-  else { w = Math.ceil(Math.max(56, tw + 2 * PADX)); h = Math.ceil(Math.max(kind === "state" ? 48 : 44, blockH + 2 * PADY)); r = shape === "stadium" ? h / 2 : shape === "round" ? 16 : kind === "state" ? 14 : 10; }
-  return { ...n, shape, w, h, r, lines, fs: FS, tw };
+  const word = Math.max(...n.label.split(/\s+/).map(tw18)), lines = wrapLabel(n.label, tw18, Math.max(maxLine, Math.min(260, word))), tw = Math.max(...lines.map(tw18)), blockH = (lines.length - 1) * LH + FS, shape = kind === "flowchart" ? n.shape : "rect";
+  let w, h;
+  if (shape === "circle") w = h = 2 * Math.ceil(Math.hypot(tw / 2 + 6, blockH / 2 + 6));
+  else if (shape === "diamond") { const R = 3, pad = 0.125 * FS, b = (tw / 2) / R + ((lines.length - 1) * LH + 23) / 2 + pad * Math.hypot(1 / R, 1); w = Math.ceil(2 * R * b); h = Math.ceil(2 * b); }
+  else { w = Math.ceil(Math.max(56, tw + 2 * PADX)); h = Math.ceil(Math.max(kind === "state" ? 48 : 44, blockH + 2 * PADY)); }
+  return { ...n, shape, w, h, lines, fs: FS, tw };
 }
 function heapPush(h, v) { h.push(v); let i = h.length - 1; while (i) { const p = (i - 1) >> 1; if (h[p][0] <= v[0]) break; h[i] = h[p]; i = p; } h[i] = v; }
 function heapPop(h) {
@@ -285,8 +280,15 @@ function rectDist(a, b) {
   const dx = Math.max(b.x - a.x - a.w, a.x - b.x - b.w, 0), dy = Math.max(b.y - a.y - a.h, a.y - b.y - b.h, 0);
   return Math.hypot(dx, dy);
 }
-export function layout(data, kind, emphasis) {
+// call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
+// A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
+export function layout(data, kind, doc) {
+  for (const maxLine of [260, 180, 120]) { const scene = place(data, kind, doc, maxLine); if (scene) return scene; }
+  return null;
+}
+function place(data, kind, doc, maxLine) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
+  const tw18 = s => measureText(doc, s, FS, WP), twE = s => measureText(doc, s, EFS, WP);
   const nodes = [], byId = new Map(), shapes = ["rect", "round", "diamond", "circle", "stadium", "other"]; let plain = 0;
   for (const raw of data.nodes) {
     if (!raw || typeof raw !== "object") return null;
@@ -294,7 +296,7 @@ export function layout(data, kind, emphasis) {
     const type = kind === "state" && ["start", "end", "plain"].includes(raw.type) ? raw.type : "plain", isMark = kind === "state" && (type === "start" || type === "end");
     if (!isMark) plain++;
     const shape = kind === "flowchart" ? (shapes.includes(raw.shape) ? raw.shape : "other") : "rect", label = isMark ? "" : typeof raw.label === "string" ? raw.label : raw.label == null ? "" : String(raw.label);
-    if (!isMark && !label) return null; const n = sizeNode({ id, label, type, shape, isMark }, kind); nodes.push(n); byId.set(id, n);
+    if (!isMark && !label) return null; const n = sizeNode({ id, label, type, shape, isMark }, kind, tw18, maxLine); nodes.push(n); byId.set(id, n);
   }
   if (kind === "state" && plain > 6) return null;
   const edges = [];
@@ -303,7 +305,7 @@ export function layout(data, kind, emphasis) {
     const a = byId.get(String(raw.from)), b = byId.get(String(raw.to)); if (!a || !b) return null;
     edges.push({ a, b, from: a.id, to: b.id, label: typeof raw.label === "string" ? raw.label : "", style: raw.style, arrow: raw.arrow });
   }
-  const fan = new Map(nodes.map(n => [n.id, 0])), litId = pickEmphasis(nodes, emphasis);
+  const fan = new Map(nodes.map(n => [n.id, 0]));
   for (const e of edges) if (e.from !== e.to) fan.set(e.from, fan.get(e.from) + 1);
   for (const n of nodes) if (n.shape !== "diamond" && fan.get(n.id) > 1) n.w = Math.max(n.w, 20 + (fan.get(n.id) - 1) * 11);
   const adj = new Map(nodes.map(n => [n.id, []])); edges.forEach((e, i) => { if (e.from !== e.to) adj.get(e.from).push(i); });
@@ -388,12 +390,16 @@ export function layout(data, kind, emphasis) {
   const anchorAt = (n, side, off) => {
     let x = n.cx, y = n.cy, nx = 0, ny = 0;
     if (side === "bottom") { y += n.h / 2; ny = 1; x += off; } else if (side === "top") { y -= n.h / 2; ny = -1; x += off; } else if (side === "right") { x += n.w / 2; nx = 1; y += off; } else { x -= n.w / 2; nx = -1; y += off; }
-    if (n.shape === "circle" && off) { const rr = Math.sqrt(Math.max(0, (n.w / 2) ** 2 - off * off)); if (side === "top" || side === "bottom") { x = n.cx + off; y = n.cy + ny * rr; } else { x = n.cx + nx * rr; y = n.cy + off; } }
     x += nx * EDGE_GAP; y += ny * EDGE_GAP;
     return [[x, y], [nx, ny]];
   };
   for (const e of edges) {
     if (e.routeKind === "self") { e.avoid = new Set([...outBy.get(e.a.id).map(o => o.ss), ...inBy.get(e.a.id).map(o => o.ds)]); continue; }
+    // two columns a few units apart: one end slides along its box, so the line is straight instead of a jog under 20 (which has no route)
+    if (e.ss === "bottom" && e.ds === "top" && !e.stem) {
+      const d = e.b.cx + e.doff - e.a.cx - e.soff, slides = (n, off) => !n.isMark && n.shape !== "diamond" && Math.abs(off) <= n.w / 2 - CORNER;
+      if (Math.abs(d) > 0.01 && Math.abs(d) < 20) { if (slides(e.a, e.soff + d)) e.soff += d; else if (slides(e.b, e.doff - d)) e.doff -= d; }
+    }
     const [[sx, sy], [snx, sny]] = anchorAt(e.a, e.ss, e.soff), [[tx, ty], [tnx, tny]] = anchorAt(e.b, e.ds, e.doff);
     e.anchors = [[sx, sy], [tx, ty]]; e.stubs = [e.stem || [sx + snx * 6, sy + sny * 6], [tx + tnx * 20, ty + tny * 20]];
   }
@@ -408,43 +414,53 @@ export function layout(data, kind, emphasis) {
   }
   for (const e of edges) {
     if (!e.label) { e.labelBox = null; continue; }
-    const lines = wrapLabel(e.label, EFS, 120), lw = Math.max(...lines.map(l => textW(l, EFS))), lh = (lines.length - 1) * ELH + TEXT_H, cand = [];
-    for (const [a, b] of segsOf(e.pts)) {
+    const lines = wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(twE)), lh = (lines.length - 1) * ELH + TEXT_H, cand = [];
+    const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back") legs.sort((p, q) => segLen(q) - segLen(p));   // a back line: beside its long leg first
+    for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
       const vertical = Math.abs(dx) < 0.01, horizontal = Math.abs(dy) < 0.01; if (!vertical && !horizontal) continue;
       const ts = L >= 60 ? [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85] : L >= 36 ? [0.5, 0.35, 0.65, 0.25, 0.75] : L >= 20 ? [0.5, 0.3, 0.7] : [0.5];
       for (const gap of [10, 14, 18, 24, 32]) for (const t of ts) {
         const px = a[0] + dx * t, py = a[1] + dy * t;
-        if (vertical) cand.push({ x: px + gap, y: py - lh / 2, w: lw, h: lh }, { x: px - gap - lw, y: py - lh / 2, w: lw, h: lh });
+        if (vertical) cand.push({ x: px + gap, y: py - lh / 2, w: lw, h: lh }, { x: px - gap - lw, y: py - lh / 2, w: lw, h: lh, side: "end" });
         else cand.push({ x: px - lw / 2, y: py - gap - lh, w: lw, h: lh }, { x: px - lw / 2, y: py + gap, w: lw, h: lh });
       }
     }
-    const placed = edges.filter(x => x.labelBox).map(x => x.labelBox), obs = edges.flatMap(o => [...segsOf(o.pts), ...headSegs(o)]);
-    let box = null, best = Infinity;
+    const placed = edges.filter(x => x.labelBox).map(x => x.labelBox), marksOf = o => [...segsOf(o.pts), ...headSegs(o)], obs = edges.flatMap(marksOf), mine = marksOf(e), others = edges.filter(o => o !== e).flatMap(marksOf);
+    const nearest = (segs, r) => Math.min(Infinity, ...segs.map(g => segRectDist(g[0], g[1], r)));
+    let box = null, best = Infinity, spare = null, gain = -Infinity;
     for (const b of cand) {
       if (b.x < 4 || b.y < 4 || b.x + b.w > W - 6 || b.y + b.h > H - 4) continue;
       const cb = { x: b.x - 1, y: b.y - 1, w: b.w + 5, h: b.h + 3 };
       if (nodes.some(n => rectDist(cb, { x: n.cx - n.w / 2, y: n.cy - n.h / 2, w: n.w, h: n.h }) < 3)) continue;
       if (placed.some(p => rectDist(cb, p) < 4 || rectHit(cb, p))) continue;
       if (obs.some(seg => segRectDist(seg[0], seg[1], cb) < 6.4)) continue;
+      const lead = nearest(others, b) - nearest(mine, b); if (lead < 1) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }
-    if (!box) return null; e.labelBox = { ...box, lines };
+    box ||= spare; if (!box) return null; e.labelBox = { ...box, lines };
   }
-  return { w: W, h: H, nodes, edges, litId };
+  return { w: W, h: H, nodes, edges };
 }
 
 /* == shared mock marks (Dec 23 look): tokens, measured words, soft wires, open heads, pattern, two-way pick == */
 export const FONT = '"Space Grotesk", sans-serif';
-export const TOK = { box: "var(--fig2-box)", line: "var(--fig2-line)", two: "var(--fig2-two)", twoD: "var(--fig2-two-d)", twoW: "var(--fig2-two-w)", w: "var(--fig2-w)", m: "var(--fig2-m)", ink: "var(--fig2-ink)", acc: "var(--fig2-acc)", panel: "var(--fig2-panel)" };
+export const TOK = { box: "var(--fig2-box)", line: "var(--fig2-line)", two: "var(--fig2-two)", twoD: "var(--fig2-two-d)", twoW: "var(--fig2-two-w)", w: "var(--fig2-w)", m: "var(--fig2-m)", d: "var(--fig2-d)", ink: "var(--fig2-ink)", acc: "var(--fig2-acc)", panel: "var(--fig2-panel)" };
 export const r2 = v => +Number(v).toFixed(2);
+// WORD LEVELS (Tony, Dec 23): the only place that holds the weights. quiet word, name, picked name / word of the way
+export const WQ = 530, WN = 620, WP = 700;
+// ONE corner for every box of every kind, whatever shape the source asks for (Tony, Dec 23: no oval, no pill). Only the decision diamond and the State rings differ
+export const CORNER = 14;
+// CODE RULE (Tony, Dec 23): in Space Grotesk () closes into a zero, so a word with a call or an empty pair is always Geist Mono; drawn (label) and measured (measureText) by this one rule
+const faceOf = s => /\w\(.*\)|\(\)|\[\]|\{\}/.test(s) ? '"Geist Mono"' : FONT;
 const TWC = new WeakMap();
 export function measureText(doc, s, size, weight) {   // geometricPrecision: Chrome 141 else rounds a width to whole px, newer Chrome does not
   let cache = TWC.get(doc); if (!cache) { cache = new Map(); TWC.set(doc, cache); }
-  const key = weight + "|" + size + "|" + s, hit = cache.get(key); if (hit != null) return hit;
+  const font = weight + " " + size + "px " + faceOf(String(s)); let ready = true; try { ready = doc.fonts.check(font); } catch { /* no FontFaceSet */ }
+  const key = ready + "|" + font + "|" + s, hit = cache.get(key); if (hit != null) return hit;   // a width of the stand-in font is never kept for the real one
   let w = 0;
-  try { const cv = doc.createElement("canvas"), cx = cv.getContext("2d"); cx.font = weight + " " + size + 'px "Space Grotesk", sans-serif'; cx.textRendering = "geometricPrecision"; w = cx.measureText(String(s)).width; } catch { w = String(s).length * size * 0.56; }
+  try { const cv = doc.createElement("canvas"), cx = cv.getContext("2d"); cx.font = font; cx.textRendering = "geometricPrecision"; w = cx.measureText(String(s)).width; } catch { w = String(s).length * size * 0.56; }
   cache.set(key, w); return w;
 }
 export function wrapByWidth(doc, s, size, weight, maxW) {
@@ -481,11 +497,20 @@ export function wire(doc, d, color, dash) {
 export function head(doc, d, color) {
   const el = E(doc, "path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", style: "" }); el.setAttribute("class", "kf-arrow"); return el;
 }
-export function label(doc, s, x, y, o = {}) {
-  const attrs = { x: r2(x), y: r2(y), "font-family": FONT, "font-size": o.size ?? 18, "font-weight": o.weight ?? 560, fill: o.fill ?? TOK.w };
+function label(doc, s, x, y, o) {
+  const attrs = { x: r2(x), y: r2(y), "font-family": faceOf(String(s)), "font-size": o.size, "font-weight": o.weight, fill: o.fill, "paint-order": o.halo && "stroke", stroke: o.halo, "stroke-width": o.halo && 3, "stroke-linejoin": o.halo && "round" };
   if (o.anchor && o.anchor !== "start") attrs["text-anchor"] = o.anchor;
-  const el = E(doc, "text", attrs); el.setAttribute("class", o.cls || "kf-label"); el.textContent = String(s); return el;
+  const el = E(doc, "text", attrs); el.setAttribute("class", o.cls); el.textContent = String(s); return el;
 }
+// the ONE writer of a word on a patterned part: always with the halo in the ground colour of the pattern
+const patternWord = (doc, s, x, y) => label(doc, s, x, y, { size: 18, weight: WP, fill: TOK.twoW, halo: TOK.two, anchor: "middle", cls: "kf-name" });
+// name lines of a part, centred on (x, y). state "one" = asked, "near" = second, else quiet; quiet = tone of a quiet name (leaves dim, boxes do not)
+export function nameWords(doc, lines, x, y, lineH, state, quiet = TOK.w) {
+  return lines.map((s, i) => { const by = y + 6.3 + (i - (lines.length - 1) / 2) * lineH; return state === "near" ? patternWord(doc, s, x, by) : label(doc, s, x, by, { size: 18, weight: state === "one" ? WP : WN, fill: state === "one" ? TOK.ink : quiet, anchor: "middle", cls: "kf-name" }); });
+}
+// a word on a line: bright on the way, one step quieter at rest, a helper word (--fig2-d) while a part is picked
+export const lineWord = (doc, s, x, y, way, any, anchor) => label(doc, s, x, y, { size: 17, weight: way ? WP : WQ, fill: way ? TOK.w : any ? TOK.d : TOK.m, anchor, cls: "kf-word" });
+export const boxWords = (doc, b, way, any) => b.lines.map((s, k) => lineWord(doc, s, b.side === "end" ? b.x + b.w : b.x, b.y + 16.3 + k * ELH, way, any, b.side));
 export function patternDef(doc, kind) {
   let n = 1, id = "kf-p-" + kind + "-1";
   while (doc.getElementById(id)) id = "kf-p-" + kind + "-" + (++n);

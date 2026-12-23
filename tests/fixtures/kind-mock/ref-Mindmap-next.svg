@@ -2,18 +2,18 @@
 <defs><pattern id="Mindmap-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
 <path d="M210,100L210,64" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M210,150L210,186" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M160 43C119.61500000000001 43 119.61500000000001 22 79.23 22" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M160 43C119.63 43 119.63 22 79.26 22" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M260 43C296.735 43 296.735 22 333.47 22" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M160 207C131.265 207 131.265 228 102.53 228" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M260 207C288.855 207 288.855 228 317.71 228" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="146" y="100" width="128" height="50" rx="25" fill="url(#Mindmap-next-p1)"/>
-<text x="210" y="131.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#f3ece3">First law</text>
-<rect x="160" y="22" width="100" height="42" rx="21" fill="#33291f"/>
-<text x="210" y="49.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Heat</text>
-<rect x="160" y="186" width="100" height="42" rx="21" fill="#ffa63e"/>
-<text x="210" y="213.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#16110d">Work</text>
-<text x="54" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#cfc6ba">Q in</text>
-<text x="366" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#cfc6ba">Q out</text>
-<text x="54" y="234.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#cfc6ba">W by gas</text>
-<text x="366" y="234.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#cfc6ba">W on gas</text>
+<path d="M160 207C131.275 207 131.275 228 102.55 228" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M260 207C288.84000000000003 207 288.84000000000003 228 317.68 228" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="146" y="100" width="128" height="50" rx="14" fill="url(#Mindmap-next-p1)"/>
+<text x="210" y="131.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">First law</text>
+<rect x="160" y="22" width="100" height="42" rx="14" fill="#33291f"/>
+<text x="210" y="49.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Heat</text>
+<rect x="160" y="186" width="100" height="42" rx="14" fill="#ffa63e"/>
+<text x="210" y="213.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Work</text>
+<text x="54" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Q in</text>
+<text x="366" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Q out</text>
+<text x="54" y="234.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">W by gas</text>
+<text x="366" y="234.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">W on gas</text>
 </svg>

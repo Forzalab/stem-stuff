@@ -83,7 +83,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 
 
 ## Tests
-- Closest unit: tests/offline.test.mjs (sw.js routing), tests/run-all.test.mjs, tests/handmaps.test.mjs, tests/ci-*.test.mjs, tests/test_ci_all_job.py, tests/test_vercel.py, tests/test_ship.py, tests/test_bundle.py, tests/test_codemap_fix.py, tests/test_client_paths.py, tests/darkreader-lock.test.mjs, tests/lint-tags.test.mjs. tests/kind-pixel.pw.mjs (weight 30) and tests/kind-draw.pw.mjs (weight 27) are in run-all with tags and tests/weights.json entries.
+- Closest unit: tests/offline.test.mjs (sw.js routing), tests/run-all.test.mjs, tests/handmaps.test.mjs, tests/ci-*.test.mjs, tests/test_ci_all_job.py, tests/test_vercel.py, tests/test_ship.py, tests/test_bundle.py, tests/test_codemap_fix.py, tests/test_client_paths.py, tests/darkreader-lock.test.mjs, tests/lint-tags.test.mjs. tests/kind-pixel.pw.mjs (weight 16) and tests/kind-draw.pw.mjs (weight 41) are in run-all with tags and tests/weights.json entries.
 - Closest PW: tests/update.pw.mjs (new SW version bar), tests/splash.pw.mjs.
 - Slow invariants: `node --test tests/invariants.slow.mjs`.
 - Harness/Seam: node / python / bash scripts with fixture repos or `--self-test` (blast-radius; blast-scour with a fake API reply).

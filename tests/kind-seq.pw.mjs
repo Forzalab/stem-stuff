@@ -8,7 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
 import { parseDiagram } from "../api/_mermaid/parse.mjs";
-import { measureGeometry } from "./fixtures/kind-mock/geometry.mjs";
+import { measureGeometry, measureRules, measurePlaces, plantFault } from "./fixtures/kind-mock/geometry.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), SHOTS = join(ROOT, ".scratch");
 const FIX = {
@@ -232,8 +232,8 @@ try {
       assert.deepEqual(lives.map(l => [l.d, l.stroke, l.dash]), [["M60,54L60,258", "rgb(138, 125, 112)", "0 8"], ["M210,54L210,258", "rgb(138, 125, 112)", "0 8"], ["M360,54L360,258", "rgb(138, 125, 112)", "0 8"]]);
       assert.deepEqual(msgLines.map(l => [l.d, l.dash, l.stroke]), [["M65,96L205,96", "", "rgb(138, 125, 112)"], ["M215,144L355,144", "", "rgb(138, 125, 112)"], ["M355,192L215,192", "8 8", "rgb(138, 125, 112)"], ["M205,240L65,240", "8 8", "rgb(138, 125, 112)"]]); assert.deepEqual(heads.map(h => [h.stroke, h.sw]), [["rgb(138, 125, 112)", 2], ["rgb(138, 125, 112)", 2], ["rgb(138, 125, 112)", 2], ["rgb(138, 125, 112)", 2]]);
       for (const t of m.texts) { assert.equal(t.spacing, ""); assert.ok(t.family.includes("Space Grotesk")); } const byText = Object.fromEntries(m.texts.map(t => [t.text, t]));
-      assert.deepEqual([byText.Student.fs, byText.Student.weight, byText.Student.fill], [18, "560", "rgb(243, 236, 227)"]); assert.deepEqual([byText.Cluck.fs, byText.Cluck.weight, byText.Cluck.fill], [18, "650", "rgb(22, 17, 13)"]);
-      assert.deepEqual([byText.Grader.fs, byText.Grader.weight, byText.Grader.fill], [18, "560", "rgb(243, 236, 227)"]); assert.deepEqual([byText.Answer.fs, byText.Answer.weight, byText.Answer.fill], [17, "450", "rgb(207, 198, 186)"]);
+      assert.deepEqual([byText.Student.fs, byText.Student.weight, byText.Student.fill], [18, "620", "rgb(243, 236, 227)"]); assert.deepEqual([byText.Cluck.fs, byText.Cluck.weight, byText.Cluck.fill], [18, "700", "rgb(22, 17, 13)"]);
+      assert.deepEqual([byText.Grader.fs, byText.Grader.weight, byText.Grader.fill], [18, "620", "rgb(243, 236, 227)"]); assert.deepEqual([byText.Answer.fs, byText.Answer.weight, byText.Answer.fill], [17, "530", "rgb(159, 147, 134)"]);
       assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 1); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-seq-${width}.png`) });
     });
     await step(`${width}: Sequence next look: pattern, amber, white way messages, dim lines`, async () => {
@@ -243,9 +243,9 @@ try {
       assert.deepEqual(rects.map(r => r.bbox.x), [2, 152, 302]); assert.equal(rects[0].fill, "rgb(51, 41, 31)"); assert.ok(/^url\(/.test(rects[1].fill), rects[1].fill); assert.equal(rects[2].fill, "rgb(255, 166, 62)");
       const W = "rgb(243, 236, 227)", LINE = "rgb(138, 125, 112)";
       assert.deepEqual(msg.map(l => [l.d, l.dash, l.stroke]), [["M65,96L205,96", "", LINE], ["M215,144L355,144", "", W], ["M355,192L215,192", "8 8", W], ["M205,240L65,240", "8 8", LINE]]); assert.deepEqual(heads.map(h => h.stroke), [LINE, W, W, LINE]);
-      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "560"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight, byText.Cluck.fillAttr], ["rgb(243, 236, 227)", "650", "var(--fig2-two-w)"]);
-      assert.deepEqual([byText.Grader.fill, byText.Grader.weight, byText.Grader.fillAttr], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual([byText.Answer.fill, byText.Answer.weight], ["rgb(207, 198, 186)", "450"]);
-      assert.deepEqual([byText["Check step 4"].fill, byText["Check step 4"].weight], [W, "650"]); assert.deepEqual([byText["Sign wrong"].fill, byText["Sign wrong"].weight], [W, "650"]); assert.deepEqual([byText.Explain.fill, byText.Explain.weight], ["rgb(207, 198, 186)", "450"]);
+      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "620"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight, byText.Cluck.fillAttr], ["rgb(243, 236, 227)", "700", "var(--fig2-two-w)"]);
+      assert.deepEqual([byText.Grader.fill, byText.Grader.weight, byText.Grader.fillAttr], ["rgb(22, 17, 13)", "700", "var(--fig2-ink)"]); assert.deepEqual([byText.Answer.fill, byText.Answer.weight], ["rgb(159, 147, 134)", "530"]);
+      assert.deepEqual([byText["Check step 4"].fill, byText["Check step 4"].weight], [W, "700"]); assert.deepEqual([byText["Sign wrong"].fill, byText["Sign wrong"].weight], [W, "700"]); assert.deepEqual([byText.Explain.fill, byText.Explain.weight], ["rgb(159, 147, 134)", "530"]);
     });
     await step(`${width}: AC6 way hard: reversed actors, two messages both ways, no messages`, async () => {
       const data = parseDiagram(FIX.locked.sequence.source); assert.equal(data.ok, true); await render(programOf("Sequence reversed.", data, ["Cluck", "Grader"]));
@@ -254,13 +254,13 @@ try {
       const rects = m.shapes.filter(s => s.tag === "rect" && s.bbox.w === 116), wires = m.shapes.filter(s => s.cls.includes("kf-wire")), msg = wires.filter(s => s.dash !== "0 8"), heads = m.shapes.filter(s => s.cls.includes("kf-arrow"));
       assert.equal(rects.length, 3); assert.equal(rects[0].fill, "rgb(51, 41, 31)"); assert.equal(rects[1].fill, ACC); assert.ok(/^url\(/.test(rects[2].fill), rects[2].fill);
       assert.deepEqual(msg.map(l => [l.d, l.stroke]), [["M65,96L205,96", LINE], ["M215,144L355,144", W], ["M355,192L215,192", W], ["M205,240L65,240", LINE]]); assert.deepEqual(heads.map(h => h.stroke), [LINE, W, W, LINE]);
-      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "560"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight, byText.Cluck.fillAttr], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]);
-      assert.deepEqual([byText.Grader.fill, byText.Grader.weight, byText.Grader.fillAttr], ["rgb(243, 236, 227)", "650", "var(--fig2-two-w)"]); assert.deepEqual([byText["Check step 4"].fill, byText["Sign wrong"].fill], [W, W]);
+      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "620"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight, byText.Cluck.fillAttr], ["rgb(22, 17, 13)", "700", "var(--fig2-ink)"]);
+      assert.deepEqual([byText.Grader.fill, byText.Grader.weight, byText.Grader.fillAttr], ["rgb(243, 236, 227)", "700", "var(--fig2-two-w)"]); assert.deepEqual([byText["Check step 4"].fill, byText["Sign wrong"].fill], [W, W]);
       const none = { ok: true, v: 1, kind: "sequence", actors: [{ id: "a", label: "Ana" }, { id: "b", label: "Ben" }], messages: [] }; await render(programOf("No messages.", none, ["Ben", "Ana"]));
       m = await page.evaluate(measureFigure); assert.equal(m.patterns, 1); clean(m, "seq no messages");
       const r2 = m.shapes.filter(s => s.tag === "rect" && s.bbox.w === 116), w2 = m.shapes.filter(s => s.cls.includes("kf-wire")), h2 = m.shapes.filter(s => s.cls.includes("kf-arrow"));
       assert.equal(r2.length, 2); assert.ok(/^url\(/.test(r2[0].fill) && r2[1].fill === ACC, r2.map(r => r.fill).join("|")); assert.equal(w2.length, 2); assert.ok(w2.every(x => x.dash === "0 8" && x.stroke === LINE)); assert.equal(h2.length, 0);
-      const t2 = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([t2.Ana.fill, t2.Ana.weight, t2.Ana.fillAttr, t2.Ben.fill, t2.Ben.weight], ["rgb(243, 236, 227)", "650", "var(--fig2-two-w)", "rgb(22, 17, 13)", "650"]);
+      const t2 = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([t2.Ana.fill, t2.Ana.weight, t2.Ana.fillAttr, t2.Ben.fill, t2.Ben.weight], ["rgb(243, 236, 227)", "700", "var(--fig2-two-w)", "rgb(22, 17, 13)", "700"]);
     });
     await step(`${width}: Pie mock look through gate`, async () => {
       const spec = FIX.locked.pie; await render(progs[1]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.equal(m.title, ""); clean(m, "locked pie"); assert.deepEqual(m.viewBox, [420, 248]);
@@ -278,10 +278,27 @@ try {
       assert.equal(got.texts.length, base.texts.length, `${spec.kind} text count`);
       assert.notDeepEqual(got.texts, base.texts, `${spec.kind} text differs`);
     });
+    await step(`${width}: code word grade() is drawn and measured in Geist Mono`, async () => {
+      const data = { ok: true, v: 1, kind: "sequence", actors: ["Ana", "Ben", "Cleo"].map(l => ({ id: l, label: l })), messages: [{ from: "Ana", to: "Cleo", text: "grade()", type: "solid" }] }; await render(programOf("A call.", data, []));
+      const r = await page.evaluate(async () => { const svg = document.querySelector(".vw-fig svg"), t = [...svg.querySelectorAll("text")].find(e => e.textContent === "grade()"), L = await import("/client/cluck/openui_views/kind-layout.js"), b = t.getBBox(), exact = (t.style.textRendering = "geometricPrecision", t.getComputedTextLength()), back = t.removeAttribute("style"), cut = [...svg.querySelectorAll(".kf-wire")][1].getAttribute("d").match(/[\d.]+/g).map(Number); return { fam: t.getAttribute("font-family"), drawn: exact, measured: L.measureText(document, "grade()", 17, L.WQ), grotesk: L.measureText(document, "grade", 17, L.WQ) + 2 * L.measureText(document, "(", 17, L.WQ), top: b.y, bottom: b.y + b.height, cut }; });
+      assert.equal(r.fam, '"Geist Mono"'); assert.ok(Math.abs(r.drawn - r.measured) < .1 && r.measured - r.grotesk > 8, `drawn ${r.drawn} measured ${r.measured} Space Grotesk ${r.grotesk}`);   // read without the screen rounding of the letter widths
+      assert.ok(r.cut.length === 8 && r.cut[3] <= r.top - 3.9 + .5 && r.cut[5] >= r.bottom + 3.9 - .5, `middle life line is cut around the word ${JSON.stringify(r)}`); assert.deepEqual((await page.evaluate(measureGeometry)).wordClose, []); assert.deepEqual(await page.evaluate(measureRules), []);
+    });
     await step(`${width}: AC1b Sequence B geometry`, async () => {
       const idx = FIX.samples.findIndex(s => s.name === "Sequence B: three actors six messages"), prog = progs[2 + idx];
       await render(prog); const g = await page.evaluate(measureGeometry);
       assert.deepEqual(g.wordClose, [], `Sequence B words <4 from line/head: ${g.wordClose}`); assert.deepEqual(g.shortLegs, [], `Sequence B short line legs: ${g.shortLegs}`);
+    });
+    await step(`${width}: rules in rest and picked: corner, halo, brightness, fonts, overlaps; nothing moves when picked; planted faults are red`, async () => {
+      const draw = async (spec, data, emp) => { assert.deepEqual(await page.evaluate(p => window.__render(p), programOf(spec.alt, data, emp)), [], spec.name); await page.waitForSelector(".vw-fig svg", { timeout: 10000 }); return page.evaluate(measurePlaces); };
+      let n = 0, last = null;
+      for (const spec of [FIX.locked.sequence, ...FIX.samples.filter(s => s.kind === "sequence")]) {
+        const data = parseDiagram(spec.source); assert.equal(data.ok, true, spec.name); const labels = data.actors.map(x => x.label), once = labels.filter(l => labels.indexOf(l) === labels.lastIndexOf(l));
+        const rest = await draw(spec, data, []); assert.deepEqual(await page.evaluate(measureRules), [], `${spec.name} rest`); assert.deepEqual(await draw(spec, data, []), rest, `${spec.name} drawn twice`);
+        for (const emp of [[once[0]], [once.at(-1), once[0]], [once[0], once[1]]]) if (emp.every(l => l && l.length <= 64) && new Set(emp).size === emp.length) { assert.deepEqual(await draw(spec, data, emp), rest, `${spec.name} moved when ${emp} is picked`); assert.deepEqual(await page.evaluate(measureRules), [], `${spec.name} ${emp}`); n++; if (emp.length === 2 && labels.length > 2) last = [spec, data, emp]; }
+      }
+      assert.ok(n >= 12, `${n} picked drawings`);
+      for (const [fault, want] of [["pill", /^corner/], ["halo", /^no halo/], ["bright", /^same brightness/]]) { await draw(...last); await page.evaluate(plantFault, fault); const got = await page.evaluate(measureRules); assert.ok(got.some(x => want.test(x)), `planted ${fault} not found: ${got}`); }
     });
     await step(`${width}: AC4 long samples (${FIX.samples.length})`, async () => {
       for (let j = 0; j < FIX.samples.length; j++) {
