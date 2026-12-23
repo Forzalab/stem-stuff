@@ -564,7 +564,7 @@ try {
       for (const r of s.rows.filter(r => r.mk)) assert.equal(r.mkOp, "1", `${r.href}: marks are faded (${r.mkOp}), the mock has full strength`);
       assert.deepEqual(leftRow.mkLines, ["2.25px M7 7l10 10M17 7L7 17"], "the x is not the mock's drawing"); assert.deepEqual(okRow.mkLines, ["2.25px M5 13l4 4L19 7"], "the tick is not the mock's drawing");
       assert.deepEqual(leftRow.mkLeftFont, ["400", `${.8 * s.rootFs}px`], '"1 left" is not the mock\'s small text');
-      assert.equal(s.codeBoxCorner, "superellipse(1)", "code box corners are not plain round");
+      assert.ok(["round", "superellipse(1)"].includes(s.codeBoxCorner), "code box corners are not plain round: " + s.codeBoxCorner);   // one value, two spellings: Chromium 141 (CI) prints round, newer ones superellipse(1)
       assert.equal(leftRow.gone, false, "A002 (one try left) is .gone");
       assert.equal(leftRow.qt.color, BRIGHT, "A002 (open) title is not bright");
       assert.equal(leftRow.nX, 1, "A002 should show one X");
