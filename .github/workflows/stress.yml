@@ -8,7 +8,7 @@ jobs:
   shots:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { job: [pin1, pin2, pin3, lagnew, lagmain, dragnew, dragmain] } }
+    strategy: { fail-fast: false, matrix: { job: [drag1, drag2, pin1, pin2, pin3, carets, smnew, smold] } }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -22,9 +22,10 @@ jobs:
         run: |
           mkdir -p out; git worktree add -q /tmp/main origin/main
           set +e
+          [ ${{ matrix.job }} = smold ] && git checkout -q a66ccebd -- client
           bad=0; yes >/dev/null & yes >/dev/null &
           case ${{ matrix.job }} in *main) cp -r tests/node_modules /tmp/main/tests/; cd /tmp/main ;; esac
-          case ${{ matrix.job }} in pin*) f=tests/cluck-pin.smoke.mjs; n=3 ;; lag*) f=tests/sheet-lag.smoke.mjs; n=8 ;; drag*) f=tests/cluck-drag.pw.mjs; n=8 ;; esac
+          case ${{ matrix.job }} in pin*) f=tests/cluck-pin.smoke.mjs; n=3 ;; lag*) f=tests/sheet-lag.smoke.mjs; n=8 ;; drag*) f=tests/cluck-drag.pw.mjs; n=4 ;; sm*) f=tests/send-morph.pw.mjs; n=8 ;; carets) f=tests/caret.pw.mjs; n=3 ;; esac
           for k in $(seq $n); do node $f $((8870+k)) >r.log 2>&1 && echo "RUN $k ok" || { bad=$((bad+1)); echo "RUN $k RED"; grep -A4 "^FAIL" r.log | head -20; }; done
           echo "SUM ${{ matrix.job }} red $bad of $n"; exit 0
       - if: always()
