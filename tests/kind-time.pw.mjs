@@ -46,6 +46,10 @@ mkdirSync(SHOTS, { recursive: true });
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 
+// same commands, each number within 0.1 unit: Chrome 141 and newer differ by up to 0.06 in a word width; kind-pixel holds the drawing to 0 wrong pixels
+const samePaths = (got, want) => { const cut = d => d.replace(/-?\d+(\.\d+)?/g, "#"), num = d => (d.match(/-?\d+(\.\d+)?/g) || []).map(Number);
+  assert.deepEqual(got.map(cut), want.map(cut)); got.forEach((d, i) => num(d).forEach((v, j) => assert.ok(Math.abs(v - num(want[i])[j]) <= 0.1, `${d} against ${want[i]}`))); };
+
 const PY = `
 import json, sys
 sys.path.insert(0, "tests"); sys.path.insert(0, "server")
@@ -262,7 +266,7 @@ try {
       const spec = FIX.locked.mindmap; await render(progs[1]); const m = await page.evaluate(measureFigure); assert.deepEqual([m.alt, m.role, m.title], [spec.alt, "img", ""]); clean(m, "locked mind map"); assert.deepEqual(m.viewBox, [420, 250]);
       const rects = m.shapes.filter(s => s.tag === "rect" && /^25$|^21$/.test(s.rx)), paths = m.shapes.filter(s => s.tag === "path"), circles = m.shapes.filter(s => s.tag === "circle");
       assert.equal(circles.length, 0); assert.deepEqual(rects.map(r => [r.bbox.x, r.bbox.y, r.bbox.w, r.bbox.h, r.rx, r.fill]), [[146, 100, 128, 50, "25", "rgb(255, 166, 62)"], [160, 22, 100, 42, "21", "rgb(51, 41, 31)"], [160, 186, 100, 42, "21", "rgb(51, 41, 31)"]]);
-      assert.deepEqual(paths.map(p => p.d), ["M210,100L210,64", "M210,150L210,186", "M160 43C119.61500000000001 43 119.61500000000001 22 79.23 22", "M260 43C296.735 43 296.735 22 333.47 22", "M160 207C131.265 207 131.265 228 102.53 228", "M260 207C288.855 207 288.855 228 317.71 228"]);
+      samePaths(paths.map(p => p.d), ["M210,100L210,64", "M210,150L210,186", "M160 43C119.61500000000001 43 119.61500000000001 22 79.23 22", "M260 43C296.735 43 296.735 22 333.47 22", "M160 207C131.265 207 131.265 228 102.53 228", "M260 207C288.855 207 288.855 228 317.71 228"]);
       assert.deepEqual(paths.map(p => [p.stroke, p.sw, p.fill]), Array.from({ length: 6 }, () => ["rgb(138, 125, 112)", 2, "none"]));
       const byText = Object.fromEntries(m.texts.map(t => [t.text, t]));
       for (const [txt, fs, wt, ax, ay, fill] of [["First law", 18, "650", 210, 131.3, "rgb(22, 17, 13)"], ["Heat", 18, "560", 210, 49.3, "rgb(243, 236, 227)"], ["Work", 18, "560", 210, 213.3, "rgb(243, 236, 227)"], ["Q in", 18, "560", 54, 28.3, "rgb(207, 198, 186)"], ["Q out", 18, "560", 366, 28.3, "rgb(207, 198, 186)"], ["W by gas", 18, "560", 54, 234.3, "rgb(207, 198, 186)"], ["W on gas", 18, "560", 366, 234.3, "rgb(207, 198, 186)"]]) { const t = byText[txt]; assert.ok(t, `${txt} missing`); assert.deepEqual([t.fs, t.weight, t.ax, t.ay, t.fill, t.spacing, t.anchor], [fs, wt, ax, ay, fill, "", "middle"], txt); assert.ok(t.family.includes("Space Grotesk")); }
@@ -281,7 +285,7 @@ try {
       const nr = Object.fromEntries(next.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(nr["First law"], [W, "650", "var(--fig2-two-w)"]); assert.deepEqual(nr["Work"], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual(nr["Heat"], [W, "560", "var(--fig2-w)"]); assert.deepEqual(nr["Q in"], [M, "560", "var(--fig2-m)"]);
       const leaf = await audit(["Work", "W by gas"], "leaf"); assert.equal(leaf.patterns, 1); assert.deepEqual(leaf.rects.map(r => r.slice(0, 5)), [["146", "100", "128", "50", "25"], ["160", "22", "100", "42", "21"], ["160", "186", "100", "42", "21"], ["2", "209", "104", "38", "14"]]);
       assert.ok(/^url\(/.test(leaf.rects[3][5]), "near leaf box pattern"); assert.equal(leaf.rects[2][6], ACC);
-      assert.deepEqual(leaf.wires.map(w => w[1]), [LINE, LINE, LINE, LINE, W, LINE]); assert.equal(leaf.wires[4][0], "M160 207C131.265 207 131.265 228 102.53 228");
+      assert.deepEqual(leaf.wires.map(w => w[1]), [LINE, LINE, LINE, LINE, W, LINE]); samePaths([leaf.wires[4][0]], ["M160 207C131.265 207 131.265 228 102.53 228"]);
       const nl = Object.fromEntries(leaf.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(nl["Work"], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual(nl["W by gas"], [W, "650", "var(--fig2-two-w)"]); assert.deepEqual(nl["Q in"], [M, "560", "var(--fig2-m)"]);
       const rev = await audit(["First law", "Work"], "reversed"); assert.equal(rev.patterns, 1); assert.ok(/^url\(/.test(rev.rects[2][5]) && rev.rects[1][6] === BOX && rev.rects[0][6] === ACC, "mind reversed fills");
       assert.deepEqual(rev.wires.map(w => w[1]), [LINE, W, LINE, LINE, LINE, LINE], "mind reversed way");

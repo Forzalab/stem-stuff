@@ -440,11 +440,11 @@ export const FONT = '"Space Grotesk", sans-serif';
 export const TOK = { box: "var(--fig2-box)", line: "var(--fig2-line)", two: "var(--fig2-two)", twoD: "var(--fig2-two-d)", twoW: "var(--fig2-two-w)", w: "var(--fig2-w)", m: "var(--fig2-m)", ink: "var(--fig2-ink)", acc: "var(--fig2-acc)", panel: "var(--fig2-panel)" };
 export const r2 = v => +Number(v).toFixed(2);
 const TWC = new WeakMap();
-export function measureText(doc, s, size, weight) {
+export function measureText(doc, s, size, weight) {   // geometricPrecision: Chrome 141 else rounds a width to whole px, newer Chrome does not
   let cache = TWC.get(doc); if (!cache) { cache = new Map(); TWC.set(doc, cache); }
   const key = weight + "|" + size + "|" + s, hit = cache.get(key); if (hit != null) return hit;
   let w = 0;
-  try { const cv = doc.createElement("canvas"), cx = cv.getContext("2d"); cx.font = weight + " " + size + 'px "Space Grotesk", sans-serif'; w = cx.measureText(String(s)).width; } catch { w = String(s).length * size * 0.56; }
+  try { const cv = doc.createElement("canvas"), cx = cv.getContext("2d"); cx.font = weight + " " + size + 'px "Space Grotesk", sans-serif'; cx.textRendering = "geometricPrecision"; w = cx.measureText(String(s)).width; } catch { w = String(s).length * size * 0.56; }
   cache.set(key, w); return w;
 }
 export function wrapByWidth(doc, s, size, weight, maxW) {
