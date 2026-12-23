@@ -98,10 +98,9 @@ test("--report prints a median and the ALL files", () => {
   assert.match(out, /^all \(\d+\): .*index\.html/m);
 });
 
-test("pinned-look CSS maps to the smokes shards (smokes@1 pin; inputbox-static is smokes@2, keyf-glass smoke is smokes@3)", () => {
-  // E-CI-14: parked pin said "smokes@1 (the inputbox-static shard)", but tests/smokes.pw.mjs:11 PIN puts
-  // inputbox-static in smokes@2 (SMOKES_SHARD=2/4) and keyf-glass.smoke.mjs in smokes@3; explicit hand.tsv
-  // rows keep the smokes@1 pin and add the actual current shard so a pinned-look regression runs.
+test("pinned-look CSS maps to the smokes that read it, by name (the part is looked up)", () => {
+  // hand.tsv names the smoke (verdict-draw.smoke.mjs), run-all.sh --affected asks smokes.pw.mjs --part for its part: parts are dealt by
+  // sorted position, so a written smokes@N goes stale with every new smoke (#932: three rows were). smokes@1 stays as the old pin (E-CI-14).
   // Stems, not literal file names: a literal name here would let gen-auto edge (a) add the file to the map under test.
   const pinned = [
     ["client", "answer", "answer_strip", "strip"].join("/") + ".css",
@@ -113,12 +112,14 @@ test("pinned-look CSS maps to the smokes shards (smokes@1 pin; inputbox-static i
     assert.match(out, /^smokes@1$/m, `${f} must select smokes@1`);
     assert.doesNotMatch(out, /^unmapped:/m, `${f} must be mapped in hand.tsv`);
   }
-  assert.match(affected(pinned[0]), /^smokes@2$/m, "strip.css also selects the current inputbox-static shard (smokes@2)");
-  assert.match(affected(pinned[1]), /^smokes@2$/m, "verdict-v7.css also selects the current inputbox-static shard (smokes@2)");
-  // verdict-draw.smoke reads both files too. Its part moves with every new smoke (dealt by sorted position), so ask for the part, never write its number here.
-  const part = execFileSync("node", ["tests/smokes.pw.mjs", "--part", "verdict-draw.smoke.mjs"], { cwd: ROOT, encoding: "utf8" }).trim();
-  for (const f of pinned.slice(0, 2)) assert.match(affected(f), new RegExp(`^smokes@${part}$`, "m"), `${f} must select smokes@${part}, the part that runs verdict-draw.smoke.mjs: fix its row in tests/handmaps/hand.tsv`);
-  assert.match(affected(pinned[2]), /^smokes@3$/m, "keyf-glass.css selects its own smoke shard (smokes@3)");
+  const rows = readFileSync(path.join(ROOT, "tests/handmaps/hand.tsv"), "utf8");
+  assert.doesNotMatch(rows, /smokes@[2-9]/, "hand.tsv: name the smoke (x.smoke.mjs), not its part");
+  const part = (smoke) => execFileSync("node", ["tests/smokes.pw.mjs", "--part", smoke], { cwd: ROOT, encoding: "utf8" }).trim();
+  const reads = [["inputbox-static", "verdict-draw", "verdict-morph"], ["inputbox-static", "verdict-draw", "verdict-morph"], ["ask-glass", "keyf-glass"]];
+  pinned.forEach((f, i) => {
+    const out = affected(f);
+    for (const s of reads[i]) assert.match(out, new RegExp(`^smokes@${part(s + ".smoke.mjs")}$`, "m"), `${f} must select the part that runs ${s}.smoke.mjs`);
+  });
   // must-not-catch: an unrelated mapped CSS must not pull the inputbox smoke in.
   const unrelated = ["client", "answer", "navigation", "nav"].join("/") + ".css";
   assert.doesNotMatch(affected(unrelated), /^smokes@1$/m, `${unrelated} must not select smokes@1`);

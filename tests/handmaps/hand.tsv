@@ -1,8 +1,8 @@
 index.html	ALL
 sw.js	ALL
-client/answer/answer_strip/strip.css	smokes@1 smokes@2 smokes@3
-client/answer/answer_strip/verdict-v7.css	smokes@1 smokes@2 smokes@3
-client/answer/keyf_glass/keyf-glass.css	smokes@1 smokes@3
+client/answer/answer_strip/strip.css	smokes@1 inputbox-static.smoke.mjs verdict-draw.smoke.mjs verdict-morph.smoke.mjs
+client/answer/answer_strip/verdict-v7.css	smokes@1 inputbox-static.smoke.mjs verdict-draw.smoke.mjs verdict-morph.smoke.mjs
+client/answer/keyf_glass/keyf-glass.css	smokes@1 ask-glass.smoke.mjs keyf-glass.smoke.mjs
 client/answer/drill_core/app.js	incident
 client/calc/coach/calc-coach.js	incident
 client/calc/model_picker/calc-pick.js	incident
