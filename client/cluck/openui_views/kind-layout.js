@@ -18,8 +18,11 @@ export function wrapLabel(label, fs = FS, maxLine = 200) {
     const a = s.slice(0, i), b = s.slice(i + 1); if (!a || !b || !b.trim()) continue;
     const sc = Math.max(textW(a, fs), textW(b, fs)); if (sc < score) { score = sc; at = i; }
   }
-  if (at >= 0) return [s.slice(0, at), s.slice(at + 1)];
-  const mid = Math.ceil(s.length / 2); return [s.slice(0, mid), s.slice(mid)];
+  if (at >= 0) return [...wrapLabel(s.slice(0, at), fs, maxLine), ...wrapLabel(s.slice(at + 1), fs, maxLine)];
+  const out = []; let chunk = "";
+  for (const ch of s) { if (chunk && textW(chunk + ch, fs) > maxLine) { out.push(chunk); chunk = ch; } else chunk += ch; }
+  if (chunk) out.push(chunk);
+  return out.length ? out : [s];
 }
 export function pickEmphasis(nodes, emphasis) {
   const list = Array.isArray(emphasis) ? emphasis : typeof emphasis === "string" ? [emphasis] : [];
@@ -47,7 +50,7 @@ function simplify(pts) {
 }
 const pathD = pts => pts.map((p, i) => `${i ? "L" : "M"}${round2(p[0])} ${round2(p[1])}`).join(" ");
 function sizeNode(n, kind) {
-  if (n.isMark) { const w = n.type === "end" ? 24 : 20; return { ...n, w, h: w, lines: [], fs: FS }; }
+  if (n.isMark) { const w = 28; return { ...n, w, h: w, lines: [], fs: FS }; }
   const lines = wrapLabel(n.label, FS, 260), tw = Math.max(...lines.map(l => textW(l, FS))), blockH = (lines.length - 1) * LH + FS, shape = kind === "flowchart" ? n.shape : "rect";
   let w, h, r = 0;
   if (shape === "circle") { r = Math.ceil(Math.hypot(tw / 2 + 6, blockH / 2 + 6)); w = h = 2 * r; }
@@ -61,7 +64,7 @@ function heapPop(h) {
   if (h.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= h.length) break; if (c + 1 < h.length && h[c + 1][0] < h[c][0]) c++; if (h[c][0] >= last[0]) break; h[i] = h[c]; i = c; } h[i] = last; }
   return top;
 }
-function routeEdge(edge, nodes, W, H) {
+function routeEdge(edge, nodes, W, H, avoid = []) {
   const clear = 4, xs = new Set([clear, W - clear, W / 2]), ys = new Set([clear, H - clear]);
   for (const n of nodes) {
     const l = n.cx - n.w / 2, r = n.cx + n.w / 2, t = n.cy - n.h / 2, b = n.cy + n.h / 2;
@@ -80,6 +83,24 @@ function routeEdge(edge, nodes, W, H) {
     return false;
   };
   if (blocked(sx, sy) || blocked(gx, gy)) return null;
+  const nearPen = (p, q) => {
+    let pen = 0;
+    for (const [a, b] of avoid) {
+      const pv = Math.abs(p[0] - q[0]) < 0.01, av = Math.abs(a[0] - b[0]) < 0.01;
+      if (pv && av) {
+        if (Math.abs(p[0] - a[0]) < 11) { const lo = Math.max(Math.min(p[1], q[1]), Math.min(a[1], b[1])), hi = Math.min(Math.max(p[1], q[1]), Math.max(a[1], b[1])); if (hi - lo > 1) pen += 600; }
+      } else if (!pv && !av) {
+        if (Math.abs(p[1] - a[1]) < 11) { const lo = Math.max(Math.min(p[0], q[0]), Math.min(a[0], b[0])), hi = Math.min(Math.max(p[0], q[0]), Math.max(a[0], b[0])); if (hi - lo > 1) pen += 600; }
+      } else if (pv) {
+        const x = p[0], yl = Math.min(p[1], q[1]), yh = Math.max(p[1], q[1]), y = a[1], xl = Math.min(a[0], b[0]), xh = Math.max(a[0], b[0]);
+        if (x > xl - 10 && x < xh + 10 && y > yl - 10 && y < yh + 10) pen += 400;
+      } else {
+        const y = p[1], xl = Math.min(p[0], q[0]), xh = Math.max(p[0], q[0]), x = a[0], yl = Math.min(a[1], b[1]), yh = Math.max(a[1], b[1]);
+        if (y > yl - 10 && y < yh + 10 && x > xl - 10 && x < xh + 10) pen += 400;
+      }
+    }
+    return pen;
+  };
   const st = (ix, iy, ax) => (iy * nx + ix) * 2 + ax, g = new Float64Array(nx * ny * 2).fill(Infinity), prev = new Int32Array(nx * ny * 2).fill(-1), heap = [];
   for (let ax = 0; ax < 2; ax++) { const s = st(sx, sy, ax), g0 = ax ? 0.1 : 0; g[s] = g0; heapPush(heap, [g0, s]); }
   const goal = [st(gx, gy, 0), st(gx, gy, 1)], dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]];
@@ -89,7 +110,7 @@ function routeEdge(edge, nodes, W, H) {
     const ax = cur & 1, cell = cur >> 1, cx = cell % nx, cy = (cell / nx) | 0, x = X[cx], y = Y[cy];
     for (const [dx, dy, nax] of dirs) {
       const jx = cx + dx, jy = cy + dy; if (jx < 0 || jx >= nx || jy < 0 || jy >= ny || blocked(jx, jy)) continue;
-      const ns = st(jx, jy, nax), ng = g[cur] + Math.hypot(X[jx] - x, Y[jy] - y) + (ax === nax ? 0 : 18);
+      const ns = st(jx, jy, nax), ng = g[cur] + Math.hypot(X[jx] - x, Y[jy] - y) + (ax === nax ? 0 : 18) + nearPen([x, y], [X[jx], Y[jy]]);
       if (ng < g[ns]) { g[ns] = ng; prev[ns] = cur; heapPush(heap, [ng, ns]); }
     }
   }
@@ -109,15 +130,17 @@ function sideLoop(node, nodes, W, avoid) {
   return [[x, cy - d], [X, cy - d], [X, cy + d], [x, cy + d]];
 }
 export function layout(data, kind, emphasis) {
-  if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > 6) return null;
-  const nodes = [], byId = new Map(), shapes = ["rect", "round", "diamond", "circle", "stadium", "other"];
+  if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
+  const nodes = [], byId = new Map(), shapes = ["rect", "round", "diamond", "circle", "stadium", "other"]; let plain = 0;
   for (const raw of data.nodes) {
     if (!raw || typeof raw !== "object") return null;
     const id = typeof raw.id === "string" ? raw.id : raw.id == null ? "" : String(raw.id); if (!id || byId.has(id)) return null;
     const type = kind === "state" && ["start", "end", "plain"].includes(raw.type) ? raw.type : "plain", isMark = kind === "state" && (type === "start" || type === "end");
+    if (!isMark) plain++;
     const shape = kind === "flowchart" ? (shapes.includes(raw.shape) ? raw.shape : "other") : "rect", label = isMark ? "" : typeof raw.label === "string" ? raw.label : raw.label == null ? "" : String(raw.label);
     if (!isMark && !label) return null; const n = sizeNode({ id, label, type, shape, isMark }, kind); nodes.push(n); byId.set(id, n);
   }
+  if (kind === "state" && plain > 6) return null;
   const edges = [];
   for (const raw of data.edges) {
     if (!raw || typeof raw !== "object") return null;
@@ -137,6 +160,8 @@ export function layout(data, kind, emphasis) {
   while (q.length) { const id = q.shift(); for (const i of out.get(id)) { const e = edges[i]; rank.set(e.to, Math.max(rank.get(e.to), rank.get(id) + 1)); indeg.set(e.to, indeg.get(e.to) - 1); if (!indeg.get(e.to)) q.push(e.to); } }
   const maxRank = Math.max(0, ...nodes.map(n => rank.get(n.id))), layers = Array.from({ length: maxRank + 1 }, () => []);
   for (const n of nodes) { layers[rank.get(n.id)].push(n); if (n.w > W - 2 * M) return null; }
+  const live = layers.filter(l => l.length), lhOf = l => Math.max(...l.map(n => n.h)), sumLh = live.reduce((s, l) => s + lhOf(l), 0);
+  const gapY = live.length > 1 ? clamp(Math.floor((MAXH - 2 * TOP - sumLh) / (live.length - 1)), 18, VGAP) : VGAP;
   let cursor = TOP;
   for (let r = 0; r <= maxRank; r++) {
     const layer = layers[r]; if (!layer.length) continue;
@@ -151,9 +176,9 @@ export function layout(data, kind, emphasis) {
     if (last > W - M) { const shift = last - (W - M); if (pos[0].x - shift >= M) for (const p of pos) p.x -= shift; else { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } } }
     if (!anyParent && pos.length > 1) { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } }
     for (const p of pos) { p.n.x = p.x; p.n.cx = p.x + p.n.w / 2; }
-    const lh = Math.max(...layer.map(n => n.h)); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + VGAP;
+    const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + gapY;
   }
-  const H = Math.ceil(cursor - VGAP + TOP); if (H > MAXH) return null;
+  const H = Math.ceil(TOP + sumLh + gapY * Math.max(0, live.length - 1) + TOP); if (H > MAXH) return null;
   const backDir = W - Math.max(...nodes.map(n => n.cx + n.w / 2)) >= Math.min(...nodes.map(n => n.cx - n.w / 2)) ? 1 : -1;
   for (const e of edges) e.routeKind = e.from === e.to ? "self" : rank.get(e.to) > rank.get(e.from) ? "fwd" : "back";
   const outBy = new Map(nodes.map(n => [n.id, []])), inBy = new Map(nodes.map(n => [n.id, []]));
@@ -194,9 +219,10 @@ export function layout(data, kind, emphasis) {
     const [[sx, sy], [snx, sny]] = anchorAt(e.a, e.ss, e.soff), [[tx, ty], [tnx, tny]] = anchorAt(e.b, e.ds, e.doff);
     e.anchors = [[sx, sy], [tx, ty]]; e.stubs = [e.stem || [sx + snx * 6, sy + sny * 6], [tx + tnx * 20, ty + tny * 20]];
   }
+  const routed = [];
   for (const e of edges) {
-    const pts = e.routeKind === "self" ? sideLoop(e.a, nodes, W, e.avoid) : routeEdge(e, nodes, W, H); if (!pts) return null;
-    e.pts = simplify(pts); e.d = pathD(e.pts);
+    const pts = e.routeKind === "self" ? sideLoop(e.a, nodes, W, e.avoid) : routeEdge(e, nodes, W, H, routed); if (!pts) return null;
+    e.pts = simplify(pts); e.d = pathD(e.pts); routed.push(...segsOf(e.pts));
     const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L };
   }
   for (const e of edges) {
@@ -224,3 +250,112 @@ export function layout(data, kind, emphasis) {
   }
   return { w: W, h: H, nodes, edges, litId };
 }
+
+/* == shared mock marks (Dec 23 look): tokens, measured words, soft wires, open heads, pattern, two-way pick == */
+export const FONT = '"Space Grotesk", sans-serif';
+export const TOK = { box: "var(--fig2-box)", line: "var(--fig2-line)", two: "var(--fig2-two)", twoD: "var(--fig2-two-d)", w: "var(--fig2-w)", m: "var(--fig2-m)", ink: "var(--fig2-ink)", acc: "var(--fig2-acc)", panel: "var(--fig2-panel)" };
+export const r2 = v => +Number(v).toFixed(2);
+const TWC = new WeakMap();
+export function measureText(doc, s, size, weight) {
+  let cache = TWC.get(doc); if (!cache) { cache = new Map(); TWC.set(doc, cache); }
+  const key = weight + "|" + size + "|" + s, hit = cache.get(key); if (hit != null) return hit;
+  let w = 0;
+  try { const cv = doc.createElement("canvas"), cx = cv.getContext("2d"); cx.font = weight + " " + size + 'px "Space Grotesk", sans-serif'; w = cx.measureText(String(s)).width; } catch { w = String(s).length * size * 0.56; }
+  cache.set(key, w); return w;
+}
+export function wrapByWidth(doc, s, size, weight, maxW) {
+  const words = String(s ?? "").trim().split(/\s+/).filter(Boolean), out = [];
+  if (!words.length) return [];
+  let cur = "";
+  const push = w => { if (cur) { out.push(cur); cur = ""; } const chars = [...w]; let chunk = ""; for (const ch of chars) { if (chunk && measureText(doc, chunk + ch, size, weight) > maxW) { out.push(chunk); chunk = ch; } else chunk += ch; } cur = chunk; };
+  for (const w of words) {
+    if (measureText(doc, w, size, weight) > maxW) { push(w); continue; }
+    const cand = cur ? cur + " " + w : w;
+    if (cur && measureText(doc, cand, size, weight) > maxW) { out.push(cur); cur = w; } else cur = cand;
+  }
+  if (cur) out.push(cur);
+  return out.length ? out : [String(s)];
+}
+export function softPath(P, r = 12) {
+  let d = `M${P[0]}`;
+  for (let i = 1; i < P.length - 1; i++) {
+    const [a, b, c] = [P[i - 1], P[i], P[i + 1]], L = (u, v) => Math.hypot(v[0] - u[0], v[1] - u[1]);
+    const k = Math.min(r, L(a, b) / 2, L(b, c) / 2), q = (u, v, t) => [r2(u[0] + (v[0] - u[0]) * t / L(u, v)), r2(u[1] + (v[1] - u[1]) * t / L(u, v))];
+    d += `L${q(b, a, k)}Q${b} ${q(b, c, k)}`;
+  }
+  return d + `L${P.at(-1)}`;
+}
+export function arrowPath(P) {
+  const [a, b] = [P.at(-2), P.at(-1)], t = Math.atan2(b[1] - a[1], b[0] - a[0]), q = o => [r2(b[0] - Math.cos(t + o) * 9.5), r2(b[1] - Math.sin(t + o) * 9.5)];
+  return `M${q(.68)}L${b}L${q(-.68)}`;
+}
+export function wire(doc, d, color, dash) {
+  const attrs = { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", style: "" };
+  if (dash) attrs["stroke-dasharray"] = dash;
+  const el = E(doc, "path", attrs); el.setAttribute("class", "kf-wire"); return el;
+}
+export function head(doc, d, color) {
+  const el = E(doc, "path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", style: "" }); el.setAttribute("class", "kf-arrow"); return el;
+}
+export function label(doc, s, x, y, o = {}) {
+  const attrs = { x: r2(x), y: r2(y), "font-family": FONT, "font-size": o.size ?? 18, "font-weight": o.weight ?? 560, fill: o.fill ?? TOK.w };
+  if (o.anchor && o.anchor !== "start") attrs["text-anchor"] = o.anchor;
+  const el = E(doc, "text", attrs); el.setAttribute("class", o.cls || "kf-label"); el.textContent = String(s); return el;
+}
+export function patternDef(doc, kind) {
+  let n = 1, id = "kf-p-" + kind + "-1";
+  while (doc.getElementById(id)) id = "kf-p-" + kind + "-" + (++n);
+  const defs = E(doc, "defs"), pat = E(doc, "pattern", { id, width: 10, height: 10, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-45)" });
+  pat.appendChild(E(doc, "rect", { width: 10, height: 10, fill: TOK.two }));
+  pat.appendChild(E(doc, "rect", { y: 3, width: 10, height: 4, fill: TOK.twoD }));
+  defs.appendChild(pat); return { defs, id };
+}
+export function pickTwo(items, emphasis) {
+  const list = Array.isArray(emphasis) ? emphasis : typeof emphasis === "string" ? [emphasis] : [], out = [];
+  for (const raw of list) {
+    if (typeof raw !== "string" || !raw) continue;
+    const id = items.filter(n => n.id === raw), lab = items.filter(n => n.label === raw), hit = id.length === 1 ? id[0] : lab.length === 1 ? lab[0] : null;
+    if (hit && !out.includes(hit.id)) out.push(hit.id);
+    if (out.length === 2) break;
+  }
+  return { one: out[0] ?? null, near: out[1] ?? null };
+}
+export function wayEdges(nodes, edges, nearId, oneId) {
+  if (nearId == null || oneId == null || nearId === oneId) return new Set();
+  const ids = new Set(nodes.map(n => n.id));
+  if (!ids.has(nearId) || !ids.has(oneId)) return new Set();
+  const adj = new Map(nodes.map(n => [n.id, []]));
+  edges.forEach((e, i) => { if (e.from !== e.to && adj.has(e.from)) adj.get(e.from).push({ i, to: e.to }); });
+  const path = (from, to) => {
+    const prev = new Map([[from, null]]), q = [from];
+    for (let qi = 0; qi < q.length; qi++) {
+      const u = q[qi];
+      for (const { i, to: v } of adj.get(u) || []) {
+        if (prev.has(v)) continue;
+        prev.set(v, { u, i });
+        if (v === to) { const out = new Set(); let at = to; while (prev.get(at)) { const p = prev.get(at); out.add(p.i); at = p.u; } return out; }
+        q.push(v);
+      }
+    }
+    return null;
+  };
+  return path(nearId, oneId) || path(oneId, nearId) || new Set();
+}
+export function treePathEdges(edges, nearId, oneId) {
+  if (nearId == null || oneId == null || nearId === oneId) return new Set();
+  const par = new Map([[nearId, null]]), q = [nearId], adj = new Map();
+  edges.forEach((e, i) => {
+    if (!adj.has(e.from)) adj.set(e.from, []); if (!adj.has(e.to)) adj.set(e.to, []);
+    adj.get(e.from).push({ to: e.to, i }); adj.get(e.to).push({ to: e.from, i });
+  });
+  let hit = false;
+  for (let qi = 0; qi < q.length && !hit; qi++) {
+    const u = q[qi];
+    for (const { to: v, i } of adj.get(u) || []) { if (par.has(v)) continue; par.set(v, { u, i }); if (v === oneId) { hit = true; break; } q.push(v); }
+  }
+  if (!par.has(oneId)) return new Set();
+  const out = new Set(); let at = oneId;
+  while (par.get(at)) { const p = par.get(at); out.add(p.i); at = p.u; }
+  return out;
+}
+export async function awaitFonts(host) { try { if (host && host.__kfFonts && typeof host.__kfFonts.then === "function") await host.__kfFonts; } catch { /* ignore */ } }

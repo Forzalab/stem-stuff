@@ -1,7 +1,7 @@
-// KIND-PIXEL: mock ref-<Kind>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
+// KIND-PIXEL: mock ref-<Case>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
 // kind-*.js), 21rem wide, root 16/32 px, 2x, rules from fix-2026-12-22/check/pixel.mjs (>3 flat / >40 edge wrong, 0 allowed).
-// RED until part 3. NOT in run-all.sh/CI now: job KFIXC turns it on. Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts.
-// Usage: node tests/kind-pixel.check.mjs [--kinds Sequence,Pie,Timeline,Mindmap] [--self | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash]
+// Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts. Also checks the fig2 token mirror line in app.css.
+// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash|plainsecond|edge]
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -17,9 +17,11 @@ const V = { k: "#120e0b", panel: "#1e1813", w: "#f3ece3", m: "#cfc6ba", d: "#9f9
 const VARS = Object.entries(V).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).join(";");
 const { CASES, gatePrograms } = await import("./fixtures/kind-mock/cases.mjs");
 const FAULTS = {
-  line2to3: ["Mindmap", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence", s => s.replaceAll('rx="14"', 'rx="9"')],
+  line2to3: ["Mindmap-rest", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence-rest", s => s.replaceAll('rx="14"', 'rx="9"')],
   dot2: ["Timeline", s => s.replace('<circle cx="62"', '<circle cx="64"')], othergrey: ["Timeline", s => s.replace('fill="var(--m)"', 'fill="var(--d)"')],
-  text25to24: ["Timeline", s => s.replaceAll('font-size="25"', 'font-size="24"')], otherdash: ["Sequence", s => s.replaceAll('stroke-dasharray="10 8"', 'stroke-dasharray="2 9"')],
+  text25to24: ["Timeline", s => s.replaceAll('font-size="25"', 'font-size="24"')], otherdash: ["Sequence-rest", s => s.replaceAll('stroke-dasharray="8 8"', 'stroke-dasharray="2 9"')],
+  plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#952d04"', 'fill="#ae3806"')],
+  edge: ["Flowchart-asked", s => s.replace(/(<rect[^>]*fill="#ffa63e"[^>]*)(\/>)/, '$1 stroke="#f3ece3" stroke-width="2"$2')],
 };
 const argv = process.argv.slice(2), SELF = argv.includes("--self"), FI = argv.indexOf("--fault"), FAULT = FI >= 0 ? argv[FI + 1] : null;
 if (FAULT && !FAULTS[FAULT]) { console.error("unknown fault:", FAULT, "use", Object.keys(FAULTS).join(" | ")); process.exit(2); }
@@ -27,9 +29,9 @@ const KI = argv.indexOf("--kinds");
 let KINDS = null;
 if (KI >= 0) {
   const raw = argv[KI + 1];
-  if (raw == null || !raw.trim() || raw.startsWith("--")) { console.error("empty --kinds, use: " + CASES.map(c => c.K).join(",")); process.exit(2); }
+  if (raw == null || !raw.trim() || raw.startsWith("--")) { console.error("empty --kinds, use: " + [...new Set(CASES.map(c => c.K))].join(",")); process.exit(2); }
   const names = raw.split(",").map(s => s.trim());
-  if (names.some(n => !n) || names.some(n => !CASES.some(c => c.K === n))) { console.error("unknown kind in --kinds, use: " + CASES.map(c => c.K).join(",")); process.exit(2); }
+  if (names.some(n => !n) || names.some(n => !CASES.some(c => c.K === n))) { console.error("unknown kind in --kinds, use: " + [...new Set(CASES.map(c => c.K))].join(",")); process.exit(2); }
   KINDS = new Set(names);
 }
 const RUN = KINDS ? CASES.filter(c => KINDS.has(c.K)) : CASES;
@@ -39,8 +41,9 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 import { render } from "/client/cluck/openui_views/views.js"; window.__ready = true;
 window.__render = p => { const m = document.getElementById("mount"); m.replaceChildren(); return render(p, m, {}).errors.map(e => String(e.message || e)); };</script></body></html>`;
 const MIME = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html" };
-const refText = K => fs.readFileSync(path.join(FIX, `ref-${K}.svg`), "utf8");
-const faulted = (K, id) => { const f = FAULTS[id]; if (!f || f[0] !== K) return refText(K); const out = f[1](refText(K)); if (out === refText(K)) throw new Error(`fault ${id} did not change ref-${K}.svg`); return out; };
+const refText = id => fs.readFileSync(path.join(FIX, `ref-${id}.svg`), "utf8");
+const faulted = (id, fault) => { const f = FAULTS[fault]; if (!f || f[0] !== id) return refText(id); const out = f[1](refText(id)); if (out === refText(id)) throw new Error(`fault ${fault} did not change ref-${id}.svg`); return out; };
+function figTokens(css) { const out = {}; for (const m of String(css).matchAll(/(--fig2-[a-z0-9-]+)\s*:\s*([^;}\n]+)/g)) out[m[1]] = m[2].trim(); return out; }
 let srv, BASE;
 async function startServer() {
   let port; do { port = await freePort(); } while (port < 8900); BASE = `http://127.0.0.1:${port}`;
@@ -61,8 +64,8 @@ async function buildSvgs(browser, cases, progs) {
   for (let i = 0; i < cases.length; i++) {
     const c = cases[i], bad = await page.evaluate(p => window.__render(p), progs[i]); if (bad.length) throw new Error(`${c.K}: render error ${bad.join("; ")}`);
     await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
-    out[c.K] = await page.evaluate(() => document.querySelector(".vw-fig svg").outerHTML);
-    if (errs.length) throw new Error(`${c.K}: page error ${errs.join(" | ")}`);
+    out[c.id] = await page.evaluate(() => document.querySelector(".vw-fig svg").outerHTML);
+    if (errs.length) throw new Error(`${c.id}: page error ${errs.join(" | ")}`);
   }
   await ctx.close(); return out;
 }
@@ -96,16 +99,21 @@ async function diffPng(page, A, B) {
 }
 await startServer(); const browser = await launchBrowser(pw, { args: ["--no-sandbox"] }); let failures = 0;
 try {
+  const figCss = fs.readFileSync(path.join(ROOT, "client/cluck/openui_views/figstyle.css"), "utf8");
+  const appCss = fs.readFileSync(path.join(ROOT, "client/answer/drill_core/app.css"), "utf8");
+  const mirrorLine = appCss.split("\n").find(l => l.includes("A7 figure style base tokens") === false && l.startsWith(":root, .fig, .vw {") && l.includes("--fig2-")) || "";
+  const srcTok = figTokens(figCss), mirTok = figTokens(mirrorLine);
+  const tokBad = Object.keys(mirTok).filter(k => srcTok[k] !== mirTok[k]);
+  const tokOk = Object.keys(mirTok).length > 0 && tokBad.length === 0; if (!tokOk) failures++;
+  process.stdout.write(`${tokOk ? "PASS" : "FAIL"} fig2 token mirror: ${Object.keys(mirTok).length} tokens in app.css mirror line${tokBad.length ? " mismatch " + tokBad.join(",") : ""}\n`);
   const ALLPROGS = gatePrograms(), progs = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), build = SELF || FAULT ? null : await buildSvgs(browser, RUN, progs), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);
-  const mockAtk = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/client/vendor/fonts/atkinson.css")}`);
   const buildPage = SELF || FAULT ? null : await makePage(browser, `<style>body{margin:0;background:${V.panel}}</style>${BUILD_CSS.map(cssLink).join("")}`), diffPage = await sandbox(browser);
   for (const c of RUN) {
-    const mockPage = c.K === "Flowchart" || c.K === "State" ? mockAtk : mockV6;
     for (const r of [16, 32]) {
-      const AHtml = FAULT ? faulted(c.K, FAULT) : refText(c.K), A = await shot(mockPage, AHtml, r, true);
-      const B = SELF || FAULT ? await shot(mockPage, FAULT ? refText(c.K) : AHtml, r, true) : await shot(buildPage, build[c.K], r, false);
+      const AHtml = FAULT ? faulted(c.id, FAULT) : refText(c.id), A = await shot(mockV6, AHtml, r, true);
+      const B = SELF || FAULT ? await shot(mockV6, FAULT ? refText(c.id) : AHtml, r, true) : await shot(buildPage, build[c.id], r, false);
       const n = await diffPng(diffPage, A, B), size = Math.abs(A.w - B.w) < .6 && Math.abs(A.h - B.h) < .6, ok = !n && size; if (!ok) failures++;
-      process.stdout.write(`${ok ? "PASS" : "FAIL"} ${c.K} root ${r}px: ${n} wrong pixels, size mock ${A.w.toFixed(1)}x${A.h.toFixed(1)} ${SELF || FAULT ? "mock" : "build"} ${B.w.toFixed(1)}x${B.h.toFixed(1)}\n`);
+      process.stdout.write(`${ok ? "PASS" : "FAIL"} ${c.id} root ${r}px: ${n} wrong pixels, size mock ${A.w.toFixed(1)}x${A.h.toFixed(1)} ${SELF || FAULT ? "mock" : "build"} ${B.w.toFixed(1)}x${B.h.toFixed(1)}\n`);
     }
   }
 } finally { await browser.close(); srv?.close(); }

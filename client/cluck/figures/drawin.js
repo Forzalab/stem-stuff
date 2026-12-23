@@ -185,6 +185,7 @@ function diagramMotion(svg, host, anims, restores, isOver, win, doc) {
     const kids = [...svg.children], list = kids.length === 1 && String(kids[0].tagName).toLowerCase() === "g" ? [...kids[0].children] : kids;
     for (const el of list) {
       const tag = String(el.tagName).toLowerCase(), txt = el.textContent || "";
+      if (tag === "defs") continue;
       if (tag === "text" && !el.children.length && /\S\s+\S/.test(txt)) {
         const orig = [...el.childNodes]; undo.push(() => el.replaceChildren(...orig));
         el.replaceChildren();

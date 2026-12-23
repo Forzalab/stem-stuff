@@ -336,6 +336,8 @@ tags() {
     calc-toast) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
     cram-cta-off) echo "@layout @real-time" ;;   # CRAM-CTA-OFF, own server
     kind-flow) echo "@layout @real-time" ;;   # TQ-63D9B9
+    kind-draw) echo "@layout @real-time" ;;
+    kind-pixel) echo "@layout @real-time" ;;
     kind-seq) echo "@layout @real-time" ;;   # TQ-63D9B9
     kind-time) echo "@layout @real-time" ;;
     toast-gap) echo "@layout @real-time" ;;   # TOAST-GAP, own server

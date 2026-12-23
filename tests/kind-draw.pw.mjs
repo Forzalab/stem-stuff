@@ -14,7 +14,7 @@ let port; do { port = await freePort(); } while (port < 8900);
 const BASE = `http://127.0.0.1:${port}`, TMP = join(ROOT, ".scratch", "kind-draw-tmp"); mkdirSync(TMP, { recursive: true });
 const srv = spawn("python3", [join(ROOT, "server/http_server/serve.py"), String(port)], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_TRIES: join(TMP, `tries-${process.pid}.json`), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
-const PROGS = gatePrograms(), BODY = p => "Here it is:\n```openui\n" + p + "\n```\n";
+const ALLPROGS = gatePrograms(), RUN = CASES.filter((c, i) => CASES.findIndex(x => x.K === c.K) === i), PROGS = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), BODY = p => "Here it is:\n```openui\n" + p + "\n```\n";
 const FONT_RE = /(space-grotesk-latin-var|geist-mono-latin-400-normal)\.woff2/;
 const init = ctx => ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch {} });
 const P = [{ code: "KDR_MCQ", title: "Practice, Question 1", type: "mc", how: "Pick one", wish: true, body: [{ type: "text", md: "A ball drops from rest. Which is true?" }], choices: ["a", "b", "c", "d"].map(id => ({ id, md: `Choice ${id.toUpperCase()}, a sentence about the ball` })) }];
@@ -59,33 +59,33 @@ async function step(name, fn) { try { const x = await fn(); console.log("ok  ", 
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 try {
   const fresh = {};
-  for (let i = 0; i < CASES.length; i++) await step(`fresh ${CASES[i].K} through cluck.js: >0 running animations, final svg clean`, async () => {
+  for (let i = 0; i < RUN.length; i++) await step(`fresh ${RUN[i].id} through cluck.js: >0 running animations, final svg clean`, async () => {
     const { ctx, page, box } = await openReply(browser, BODY(PROGS[i]));
     await wrongAsk(page); const m = await waitFig(page, { running: true });
-    assert.ok(m && m.running > 0, `fresh ${CASES[i].K}: ${m ? m.running : 0} running animations`);
+    assert.ok(m && m.running > 0, `fresh ${RUN[i].id}: ${m ? m.running : 0} running animations`);
     const before = m.html;
     await page.waitForFunction(() => { const h = document.querySelector("#cluck .wtext .vw-fig"); return h && h.getAnimations && h.getAnimations({ subtree: true }).length === 0; }, null, { timeout: 8000 });
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const end = await fig(page); assert.equal(end.inline, 0, `${CASES[i].K}: transient motion DOM left (${end.inline})`);
+    const end = await fig(page); assert.equal(end.inline, 0, `${RUN[i].id}: transient motion DOM left (${end.inline})`);
     const again = await page.evaluate(async () => { const D = await import("/client/cluck/figures/drawin.js"); return D.drawIn(document.querySelector("#cluck .wtext"), { fresh: true }).total; });
     const after = await fig(page);
-    assert.equal(again, 0, `${CASES[i].K}: the same reply drawn again ${again}`);
-    assert.equal(after.running, 0, `${CASES[i].K}: same reply drawn again has running animations`);
-    fresh[CASES[i].K] = { end, before, page, ctx, box };
+    assert.equal(again, 0, `${RUN[i].id}: the same reply drawn again ${again}`);
+    assert.equal(after.running, 0, `${RUN[i].id}: same reply drawn again has running animations`);
+    fresh[RUN[i].id] = { end, before, page, ctx, box };
     return { running: m.running, finalHtmlLen: end.html.length };
   });
   await step("AC4: after draw-in svg byte-equal to no-motion svg (no data-drawn)", async () => {
-    for (const c of CASES) {
-      const f = fresh[c.K]; assert.ok(f, `${c.K}: no fresh run`);
+    for (const c of RUN) {
+      const f = fresh[c.id]; assert.ok(f, `${c.id}: no fresh run`);
       const stat = await f.page.evaluate(async prog => {
         const V = await import("/client/cluck/openui_views/views.js");
         const h = document.createElement("div"); h.className = "wtext"; h.style.cssText = "position:fixed;left:-9999px;top:0;width:500px"; document.body.append(h);
         V.render(prog, h, {}); for (let i = 0; i < 200 && !h.querySelector(".vw-fig svg"); i++) await new Promise(r => setTimeout(r, 10));
         const svg = h.querySelector(".vw-fig svg"); const out = svg ? svg.outerHTML.replace(/ data-drawn=""/g, "").replace(/kp-gap-\d+/g, "kp-gap-N") : "";
         h.remove(); return out;
-      }, PROGS[CASES.indexOf(c)]);
-      assert.ok(stat.length > 50, `${c.K}: static svg missing`);
-      assert.equal(f.end.html, stat, `${c.K}: final svg differs from static (transient split/dash/class/style left)`);
+      }, PROGS[RUN.indexOf(c)]);
+      assert.ok(stat.length > 50, `${c.id}: static svg missing`);
+      assert.equal(f.end.html, stat, `${c.id}: final svg differs from static (transient split/dash/class/style left)`);
     }
   });
   for (const [name, o] of [["reduced motion", { reduced: true }], ["hidden page", { hidden: true }]]) await step(`fresh Flowchart ${name}: 0 running animations`, async () => {
@@ -128,7 +128,7 @@ try {
     await page.goto(BASE + "/#BANK_KIND1"); await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "KDR_MCQ", null, { timeout: 10000 });
     await page.waitForFunction(() => !document.querySelector("#qnav").hidden, null, { timeout: 8000 });
     assert.deepEqual(box.fonts, [], "no Diagram page requested fonts: " + box.fonts.join(",")); await ctx.close();
-    const f = fresh.Flowchart; assert.ok(f && f.box, "fresh box");
+    const f = fresh["Flowchart-rest"]; assert.ok(f && f.box, "fresh box");
     const counts = k => f.box.fonts.filter(u => u.includes(k)).length;
     assert.equal(counts("space-grotesk-latin-var"), 1, "Space Grotesk requests " + counts("space-grotesk-latin-var"));
     assert.equal(counts("geist-mono-latin-400-normal"), 1, "Geist Mono requests " + counts("geist-mono-latin-400-normal"));

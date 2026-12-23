@@ -1,52 +1,25 @@
-// kind-mind.js — Mindmap drawing ported from spur-cluck-v6.html draw.mindmap (mock line 357): root pill with
-// branches above/below, curved connectors to leaf dots, fixed 19/22 corner radii, boxes growing to 200 units
-// for their longest word, leaves moved inward to keep whole words. Mock-shaped maps (one branch up, one down,
-// all text on one line, content fitting 248) keep root y 124 and height 248; all else is cropped to 14 units. Null = alt fallback.
-import { E, pickEmphasis } from "./kind-layout.js";
-import { V6C, v6Text, v6Bold, v6Path, v6Line, v6Dot, v6Box, v6Wrap, v6WordW } from "./views.js";
+// kind-mind.js — Mindmap drawing, Dec 23 mock look: named pills for root/branches, bare leaf words in a box only when emphasized, curved connectors, one amber (asked), one pattern (next to it), white tree-path way.
+import { E, label, wire, measureText, wrapByWidth, patternDef, treePathEdges, awaitFonts, r2, TOK } from "./kind-layout.js";
 
-const W = 420, MAX_NODES = 7, MAX_W = 200, PAD = 12;
-const ROOT_MIN_W = 136, BR_MIN_W = 118, ROOT_MIN_H = 44, BR_MIN_H = 38, ROOT_RX = 22, BR_RX = 19;
-const ROOT_LH = 32, BR_LH = 27, LEAF_LH = 27, LEAF_MAX_OFFSET = 112;
-const K = "#120e0b"; // mock spur-cluck-v6.html line 6: --k
-const G = "#8a7d70"; // mock spur-cluck-v6.html line 6: --g
+const W = 420, MAX_NODES = 7, PAD = 16, MAX_PILL = 220, LEAF_LH = 28, LH = 28;
 
 function readTree(data) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.kind !== "mindmap") return null;
-  const seen = new Set();
-  let count = 0;
+  const seen = new Set(); let count = 0;
   const walk = raw => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || seen.has(raw)) return null;
     seen.add(raw);
     if (++count > MAX_NODES) return null;
     if (typeof raw.label !== "string" || !raw.label.trim() || !Array.isArray(raw.children)) return null;
     const node = { label: raw.label, children: [] };
-    for (const ch of raw.children) {
-      const c = walk(ch);
-      if (!c) return null;
-      node.children.push(c);
-    }
+    for (const ch of raw.children) { const c = walk(ch); if (!c) return null; node.children.push(c); }
     return node;
   };
   return walk(data.root);
 }
-function wordsOf(label) {
-  return String(label).trim().split(/\s+/).filter(Boolean);
-}
-function sizeNode(n, isRoot) {
-  const fs = isRoot ? 20 : 16, minW = isRoot ? ROOT_MIN_W : BR_MIN_W, minH = isRoot ? ROOT_MIN_H : BR_MIN_H;
-  const rx = isRoot ? ROOT_RX : BR_RX, lh = isRoot ? ROOT_LH : BR_LH, textOff = isRoot ? 7 : 6;
-  const maxWord = Math.max(...wordsOf(n.label).map(w => v6WordW(w, fs)));
-  const w = Math.min(MAX_W, Math.max(minW, Math.ceil(maxWord + 2 * PAD)));
-  const lines = v6Wrap(n.label, fs, Math.max(8, w - 2 * PAD));
-  n.w = w;
-  n.h = minH + (lines.length - 1) * lh;
-  n.rx = rx;
-  n.fs = fs;
-  n.lh = lh;
-  n.textOff = textOff;
-  n.lines = lines;
-}
+const wordsOf = s => String(s).trim().split(/\s+/).filter(Boolean);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
 function rootSideXs(m) {
   if (m === 1) return [210];
   if (m === 2) return [139, 281];
@@ -54,114 +27,89 @@ function rootSideXs(m) {
   return Array.from({ length: m }, (_, i) => 68 + i * (284 / (m - 1)));
 }
 function packCenters(widths, center, preferred) {
-  const m = widths.length;
-  if (!m) return [];
-  if (m === 1) return [Math.max(widths[0] / 2 + 4, Math.min(W - widths[0] / 2 - 4, center))];
+  const m = widths.length; if (!m) return [];
+  if (m === 1) return [clamp(center, widths[0] / 2 + 4, W - widths[0] / 2 - 4)];
   const pref = Array.from({ length: m }, (_, i) => center - (m - 1) * preferred / 2 + i * preferred);
-  const fits = pref.every((x, i) => {
-    if (x - widths[i] / 2 < 4 || x + widths[i] / 2 > W - 4) return false;
-    if (i === 0) return true;
-    return x - widths[i] / 2 - (pref[i - 1] + widths[i - 1] / 2) >= 4;
-  });
+  const fits = pref.every((x, i) => x - widths[i] / 2 >= 4 && x + widths[i] / 2 <= W - 4 && (i === 0 || x - widths[i] / 2 - (pref[i - 1] + widths[i - 1] / 2) >= 4));
   if (fits) return pref;
   for (const gap of [8, 4]) {
     const total = widths.reduce((a, b) => a + b, 0) + gap * (m - 1);
-    if (total <= W - 8) {
-      const start = Math.max(4, Math.min(W - 4 - total, center - total / 2));
-      let x = start;
-      return widths.map(w => {
-        const c = x + w / 2;
-        x += w + gap;
-        return c;
-      });
-    }
+    if (total <= W - 8) { let x = clamp(center - total / 2, 4, W - 4 - total); return widths.map(w => { const c = x + w / 2; x += w + gap; return c; }); }
   }
-  return widths.map((w, i) => Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, pref[i])));
+  return widths.map((w, i) => clamp(pref[i], w / 2 + 4, W - w / 2 - 4));
 }
-function drawMind(data, host, emphasis) {
-  const root = readTree(data);
-  if (!root) return null;
-  const all = [];
-  const sizeAll = (n, depth) => {
-    n.depth = depth;
-    sizeNode(n, depth === 0);
-    all.push(n);
-    for (const c of n.children) sizeAll(c, depth + 1);
-  };
-  sizeAll(root, 0);
-  const litLabel = pickEmphasis(all.map(n => ({ id: n.label, label: n.label })), emphasis);
+
+function sizePill(doc, n, isRoot) {
+  const minW = isRoot ? 128 : 100, minH = isRoot ? 50 : 42, rx = isRoot ? 25 : 21, tw = measureText(doc, n.label, 18, 560); n.tw = tw; n.rx = rx;
+  if (tw + 2 * PAD <= MAX_PILL) { n.w = Math.max(minW, Math.ceil(tw + 2 * PAD)); n.lines = [n.label]; } else { n.w = MAX_PILL; n.lines = wrapByWidth(doc, n.label, 18, 560, n.w - 2 * PAD); }
+  n.h = minH + (n.lines.length - 1) * LH;
+}
+
+function tryRefFrame(doc, root, nodes, one, near) {
+  const bs = root.children; if (bs.length !== 2 || !bs.every(b => b.children.length === 2 && b.children.every(c => c.children.length === 0))) return null;
+  const rootPos = [210, 125], bPos = [[210, 43], [210, 207]], lPos = [[54, 22], [366, 22], [54, 228], [366, 228]];
+  for (const n of nodes) n.tw = measureText(doc, n.label, 18, 560); const rootW = Math.max(128, Math.ceil(root.tw + 2 * PAD)), bWs = bs.map(b => Math.max(100, Math.ceil(b.tw + 2 * PAD)));
+  if (rootW > W || bWs.some(w => w > W)) return null;
+  const leaves = bs.flatMap(b => b.children), leafTw = leaves.map(n => n.tw);
+  for (let i = 0; i < 4; i++) {
+    const left = i % 2 === 0, tw = leafTw[i], box = leaves[i].key === one || leaves[i].key === near, boxW = Math.max(104, Math.ceil(tw + 24));
+    if (box && boxW > (left ? 108 : 108)) return null; if (!box && (left ? lPos[i][0] - tw / 2 < 4 : lPos[i][0] + tw / 2 > W - 4)) return null;
+  }
+  for (const j of [0, 2]) {
+    const lTw = leafTw[j], rTw = leafTw[j + 1], lBox = leaves[j].key === one || leaves[j].key === near, rBox = leaves[j + 1].key === one || leaves[j + 1].key === near;
+    const lEdge = lBox ? Math.max(104, Math.ceil(lTw + 24)) / 2 : lTw / 2, rEdge = rBox ? Math.max(104, Math.ceil(rTw + 24)) / 2 : rTw / 2;
+    if (lPos[j][0] + lEdge + 4 > lPos[j + 1][0] - rEdge) return null;
+  }
+  root.x = rootPos[0]; root.y = rootPos[1]; root.w = rootW; root.h = 50; root.rx = 25; root.lines = [root.label];
+  bs.forEach((b, i) => { b.x = bPos[i][0]; b.y = bPos[i][1]; b.w = bWs[i]; b.h = 42; b.rx = 21; b.lines = [b.label]; });
+  leaves.forEach((lf, i) => { lf.x = lPos[i][0]; lf.y = lPos[i][1]; lf.lw = leafTw[i]; lf.w = Math.max(104, Math.ceil(leafTw[i] + 24)); lf.h = 38; lf.rx = 14; lf.lines = [lf.label]; lf.leaf = true; });
+  return { H: 250, frame: true };
+}
+
+function layoutGeneral(doc, root, nodes, one, near) {
+  for (const n of nodes) if (n === root || n.children.length) sizePill(doc, n, n === root);
   let minY = Infinity, maxY = -Infinity;
-  const addY = (a, b) => {
-    if (a < minY) minY = a;
-    if (b > maxY) maxY = b;
-  };
-  const leaves = [], edges = [], pills = [], rootBranches = [];
-  const addLeafText = ys => {
-    for (const base of ys) addY(base - 16, base + 5);
-  };
-  const placeLeaves = (parent, list, dir) => {
-    if (!list.length) return parent.h / 2;
-    const maxWord = Math.max(...list.map(ch => Math.max(...wordsOf(ch.label).map(w => v6WordW(w, 16)))));
-    const baseRoom = Math.min(parent.x - 15, W - 15 - parent.x);
-    const offset = Math.min(LEAF_MAX_OFFSET, Math.max(0, baseRoom - maxWord));
+  const addY = (a, b) => { if (a < minY) minY = a; if (b > maxY) maxY = b; };
+  root.x = 210; root.y = 0; addY(-root.h / 2, root.h / 2);
+  const placeLeaves = (parent, leafKids, dir) => {
+    if (!leafKids.length) return parent.h / 2;
+    const off = Math.max(24, Math.min(112, Math.min(parent.x - 70, W - 70 - parent.x)));
     const rows = [];
-    list.forEach((child, seq) => {
-      const side = seq % 2 ? 1 : -1, row = Math.floor(seq / 2), x = parent.x + side * offset;
-      const maxW = side < 0 ? x - 11 - 4 : W - 4 - (x + 11);
-      const lines = v6Wrap(child.label, 16, Math.max(8, maxW));
-      (rows[row] = rows[row] || []).push({ child, side, x, lines });
+    leafKids.forEach((child, seq) => {
+      const side = seq % 2 ? 1 : -1, row = Math.floor(seq / 2), x = clamp(parent.x + side * off, 54, W - 54);
+      const edgeW = side < 0 ? 2 * (x - 16) : 2 * (W - 16 - x), centerW = 2 * Math.max(20, Math.abs(x - parent.x) - 12);
+      const maxW = Math.max(36, Math.min(edgeW, centerW)), lines = wrapByWidth(doc, child.label, 18, 560, maxW);
+      (rows[row] = rows[row] || []).push({ child, side, x, lines, lw: Math.max(...lines.map(l => measureText(doc, l, 18, 560))) });
     });
     let edge = parent.y + dir * (parent.h / 2);
     rows.forEach((row, r) => {
-      const gap = r === 0 ? 21 : 18;
-      let half = 11;
-      for (const item of row) half = Math.max(half, 11 + (item.lines.length - 1) / 2 * LEAF_LH);
+      const gap = r === 0 ? 21 : 18, half = Math.max(19, ...row.map(it => 19 + (it.lines.length - 1) * LEAF_LH / 2));
       const y = edge + dir * (gap + half);
       edge = y + dir * half;
-      for (const item of row) {
-        const textX = item.x + (item.side < 0 ? -11 : 11), anchor = item.side < 0 ? "end" : "start";
-        const ys = item.lines.map((_, i) => y + 5 + (i - (item.lines.length - 1) / 2) * LEAF_LH);
-        addY(y - 5, y + 5);
-        addLeafText(ys);
-        leaves.push({ parent, child: item.child, x: item.x, y, side: item.side, dir, lines: item.lines, textX, anchor, ys });
+      for (const it of row) {
+        const c = it.child; c.x = it.x; c.y = y; c.lines = it.lines; c.leaf = true; c.lw = it.lw;
+        c.h = 38 + (it.lines.length - 1) * LEAF_LH; c.w = Math.max(104, Math.ceil(it.lw + 24)); addY(y - half, y + half);
       }
     });
     return Math.abs(edge - parent.y);
   };
   const placeInternal = (n, x, y, dir, parent, isRootChild) => {
-    n.x = x;
-    n.y = y;
-    pills.push(n);
-    addY(y - n.h / 2, y + n.h / 2);
-    if (isRootChild) rootBranches.push(n);
-    if (parent && !isRootChild) edges.push({ x1: parent.x, y1: parent.y, x2: x, y2: y, color: G });
+    n.x = x; n.y = y; addY(y - n.h / 2, y + n.h / 2);
     const leafKids = n.children.filter(c => !c.children.length), intKids = n.children.filter(c => c.children.length);
     const reach = placeLeaves(n, leafKids, dir);
     if (intKids.length) {
       const xs = packCenters(intKids.map(c => c.w), x, 132);
-      intKids.forEach((c, i) => {
-        const cy = y + dir * (reach + 18 + c.h / 2);
-        placeInternal(c, xs[i], cy, dir, n, false);
-      });
+      intKids.forEach((c, i) => { const cy = y + dir * (reach + 18 + c.h / 2); placeInternal(c, xs[i], cy, dir, n, false); });
     }
   };
   const rootLeaf = (child, cx, dir) => {
-    const maxWord = Math.max(...wordsOf(child.label).map(w => v6WordW(w, 16)));
-    let x = cx;
-    const maxX = W - 15 - maxWord;
-    if (x > maxX) x = Math.max(8, maxX);
-    const maxW = W - 4 - (x + 11);
-    const lines = v6Wrap(child.label, 16, Math.max(8, maxW));
-    const dist = root.h / 2 + Math.max(32, 21 + (lines.length - 1) / 2 * LEAF_LH);
-    const y = dir * dist;
-    const ys = lines.map((_, i) => y + 5 + (i - (lines.length - 1) / 2) * LEAF_LH);
-    addY(y - 5, y + 5);
-    addLeafText(ys);
-    leaves.push({ parent: root, child, x, y, side: 1, dir, lines, textX: x + 11, anchor: "start", ys });
+    const x = clamp(cx, 54, W - 54), maxW = Math.max(36, sideMaxW(x));
+    const lines = wrapByWidth(doc, child.label, 18, 560, maxW), lw = Math.max(...lines.map(l => measureText(doc, l, 18, 560)));
+    const h = 38 + (lines.length - 1) * LEAF_LH, half = h / 2, y = dir * (root.h / 2 + 21 + half);
+    child.x = x; child.y = y; child.lines = lines; child.leaf = true; child.lw = lw; child.h = h; child.w = Math.max(104, Math.ceil(lw + 24)); addY(y - half, y + half);
+    return { parent: root, child, x, y, side: x < root.x ? -1 : x > root.x ? 1 : 0, dir, lines };
   };
-  root.x = 210;
-  root.y = 0;
-  addY(-root.h / 2, root.h / 2);
+  function sideMaxW(x) { return Math.max(36, Math.min(2 * (x - 16), 2 * (W - 16 - x))); }
   const upper = [], lower = [];
   root.children.forEach((c, i) => (i % 2 === 0 ? upper : lower).push(c));
   for (const [list, dir] of [[upper, -1], [lower, 1]]) {
@@ -169,50 +117,57 @@ function drawMind(data, host, emphasis) {
     const allInternal = list.every(c => c.children.length);
     const xs = allInternal ? packCenters(list.map(c => c.w), 210, 142) : rootSideXs(list.length);
     list.forEach((c, i) => {
-      if (c.children.length) {
-        const cy = dir * (root.h / 2 + 9 + c.h / 2);
-        placeInternal(c, xs[i], cy, dir, root, true);
-      } else rootLeaf(c, xs[i], dir);
+      if (c.children.length) { const cy = dir * (root.h / 2 + 18 + c.h / 2); placeInternal(c, xs[i], cy, dir, root, true); } else rootLeaf(c, xs[i], dir);
     });
   }
-  const mockFrame = root.children.length === 2 && rootBranches.length === 2 &&
-    ((rootBranches[0].y < 0 && rootBranches[1].y > 0) || (rootBranches[0].y > 0 && rootBranches[1].y < 0)) &&
-    all.every(n => n.lines.length === 1) && leaves.every(lf => lf.lines.length === 1) &&
-    minY >= -124 && maxY <= 124;
-  const rootY = mockFrame ? 124 : -minY + 14;
-  const H = mockFrame ? 248 : Math.ceil(maxY - minY + 28);
-  const doc = host.ownerDocument;
-  const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "mindmap" });
-  for (const lf of leaves) {
-    const parentY = lf.parent.y + rootY, leafY = lf.y + rootY, parentX = lf.parent.x;
-    svg.appendChild(v6Path(doc, `M${parentX} ${parentY}C${lf.x} ${parentY} ${parentX} ${leafY} ${lf.x} ${leafY}`, lf.dir < 0 ? V6C.M : G, 2));
-    svg.appendChild(v6Dot(doc, lf.x, leafY, 5, litLabel != null && lf.child.label === litLabel ? V6C.W : V6C.M));
-    lf.lines.forEach((line, i) => svg.appendChild(v6Text(doc, lf.textX, lf.ys[i] + rootY, line, 16, V6C.W, lf.anchor)));
-  }
-  if (rootBranches.length === 2 && rootBranches[0].x === rootBranches[1].x) {
-    const a = rootBranches[0], b = rootBranches[1], yA = a.y + rootY, yB = b.y + rootY;
-    svg.appendChild(v6Line(doc, a.x, Math.min(yA, yB), a.x, Math.max(yA, yB), G, 2));
-  } else {
-    for (const b of rootBranches) svg.appendChild(v6Line(doc, 210, rootY, b.x, b.y + rootY, G, 2));
-  }
-  for (const e of edges) svg.appendChild(v6Line(doc, e.x1, e.y1 + rootY, e.x2, e.y2 + rootY, e.color, 2));
-  for (const n of pills) {
-    const lit = litLabel != null && n.label === litLabel, fill = lit ? V6C.W : V6C.F, tx = n.x, ty = n.y + rootY;
-    svg.appendChild(v6Box(doc, tx - n.w / 2, ty - n.h / 2, n.w, n.h, n.rx, fill));
-    n.lines.forEach((line, i) => {
-      const y = ty + n.textOff + (i - (n.lines.length - 1) / 2) * n.lh;
-      svg.appendChild(v6Text(doc, tx, y, line, n.fs, lit ? K : V6C.W, "middle", false, lit ? 700 : 530));
-    });
-  }
-  const rootLit = litLabel != null && root.label === litLabel;
-  svg.appendChild(v6Box(doc, 210 - root.w / 2, rootY - root.h / 2, root.w, root.h, root.rx, rootLit ? V6C.W : V6C.F));
-  root.lines.forEach((line, i) => {
-    const y = rootY + root.textOff + (i - (root.lines.length - 1) / 2) * root.lh;
-    if (root.lines.length === 1) svg.appendChild(v6Bold(doc, 210, y, line, root.fs, rootLit ? K : V6C.W));
-    else svg.appendChild(v6Text(doc, 210, y, line, root.fs, rootLit ? K : V6C.W, "middle", false, 700));
-  });
-  svg._figW = W;
-  return svg;
+  const rootY = -minY + 14, H = Math.ceil(maxY - minY + 28);
+  return { H, rootY, frame: false };
 }
 
-export default drawMind;
+export default async function drawMind(data, host, emphasis) {
+  const root = readTree(data); if (!root) return null;
+  await awaitFonts(host);
+  const doc = host.ownerDocument, nodes = [];
+  const prep = (n, depth, parent) => { n.key = "n" + nodes.length; n.depth = depth; n.parent = parent; nodes.push(n); n.children.forEach(c => prep(c, depth + 1, n)); }; prep(root, 0, null);
+  const list = Array.isArray(emphasis) ? emphasis : typeof emphasis === "string" ? [emphasis] : [], picked = [];
+  for (const raw of list) {
+    if (typeof raw !== "string" || !raw) continue;
+    const hit = nodes.filter(n => n.label === raw); if (hit.length === 1 && !picked.includes(hit[0].key)) picked.push(hit[0].key);
+    if (picked.length === 2) break;
+  }
+  const one = picked[0] ?? null, near = picked[1] ?? null;
+  const ref = tryRefFrame(doc, root, nodes, one, near) || layoutGeneral(doc, root, nodes, one, near);
+  const rootY = ref.rootY ?? 0, H = ref.H; for (const n of nodes) n.ay = n.y + rootY;
+  const edges = []; for (const p of nodes) for (const c of p.children) edges.push({ from: p.key, to: c.key, parent: p, child: c, isLeaf: !c.children.length });
+  const way = one != null && near != null ? treePathEdges(edges, near, one) : new Set();
+  const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "mindmap" });
+  let pid = null; if (near != null) { const p = patternDef(doc, "mindmap"); svg.appendChild(p.defs); pid = p.id; }
+  const blocked = one != null;
+  edges.forEach((e, ei) => {
+    const p = e.parent, c = e.child, color = way.has(ei) ? TOK.w : blocked ? TOK.line : TOK.m;
+    if (e.isLeaf) {
+      const tw = c.lw ?? measureText(doc, c.label, 18, 560), side = c.x < p.x ? -1 : c.x > p.x ? 1 : 0;
+      if (side === 0) {
+        const y0 = p.y + Math.sign(c.y - p.y) * p.h / 2, y1 = c.y - Math.sign(c.y - p.y) * (c.h ? c.h / 2 : 10); svg.appendChild(wire(doc, `M${r2(p.x)},${r2(y0 + rootY)}L${r2(p.x)},${r2(y1 + rootY)}`, color));
+      } else {
+        const x0 = side < 0 ? p.x - p.w / 2 : p.x + p.w / 2, y0 = p.y + rootY, x1 = r2(c.x - side * (tw / 2 + 9)), y1 = c.y + rootY; svg.appendChild(wire(doc, `M${x0} ${y0}C${(x0 + x1) / 2} ${y0} ${(x0 + x1) / 2} ${y1} ${x1} ${y1}`, color));
+      }
+    } else {
+      const dx = c.x - p.x, dy = c.y - p.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+      const dist = (n, sx, sy) => Math.min(Math.abs(ux) > 1e-6 ? (n.w / 2) / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? (n.h / 2) / Math.abs(uy) : Infinity), d1 = dist(p, ux, uy), d2 = dist(c, -ux, -uy);
+      const x1 = p.x + ux * d1, y1 = p.y + uy * d1 + rootY, x2 = c.x - ux * d2, y2 = c.y - uy * d2 + rootY; svg.appendChild(wire(doc, `M${r2(x1)},${r2(y1)}L${r2(x2)},${r2(y2)}`, color));
+    }
+  });
+  const pills = nodes.filter(n => !n.leaf), leaves = nodes.filter(n => n.leaf);
+  for (const n of pills) {
+    const on = n.key === one, nr = n.key === near, fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box;
+    svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.ay - n.h / 2), width: n.w, height: n.h, rx: n.rx, fill }));
+    n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LH, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+  }
+  for (const n of leaves) {
+    const on = n.key === one, nr = n.key === near, showBox = on || nr;
+    if (showBox) { const fill = on ? TOK.acc : `url(#${pid})`; svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.ay - n.h / 2), width: n.w, height: n.h, rx: 14, fill })); }
+    const fill = on ? TOK.ink : nr ? TOK.w : blocked ? TOK.m : TOK.w, weight = on || nr ? 650 : 560; n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LEAF_LH, { size: 18, weight, fill, anchor: "middle", cls: "kf-name" })));
+  }
+  svg._figW = W; return svg;
+}

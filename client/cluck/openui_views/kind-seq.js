@@ -1,16 +1,10 @@
-// kind-seq.js — Sequence drawing ported from spur-cluck-v6.html draw.sequence + darken (mock lines 76, 349).
-// 20 units = 1rem, canvas 420 wide. Pills 104x38 rx14, life lines 1 unit quiet grey dash 1 7, reply dash 10 8.
-// Wrapped rows reserve their lines above the arrow; height follows the last arrow + 18. Null = alt fallback.
-import { E, textW, pickEmphasis } from "./kind-layout.js";
-import { V6C, v6Text, v6Path, v6Line, v6Wrap } from "./views.js";
+// kind-seq.js — Sequence drawing, Dec 23 mock look: named pills, dotted life lines, lines between actors,
+// open arrow heads, one amber (asked), one pattern (next to it), white way messages. Canvas 420 units wide.
+import { E, label, wire, head, softPath, arrowPath, wrapByWidth, measureText, pickTwo, patternDef, awaitFonts, r2, TOK } from "./kind-layout.js";
 
-const W = 420, TOP = 6, PILL_W = 104, PILL_MIN_H = 38, LIFE_TOP_GAP = 7, MSG_TOP_GAP = 45;
-const ROW_STEP = 47, LINE_STEP = 28, LOOPW = 24, LOOPH = 14;
-const K = "#120e0b"; // mock spur-cluck-v6.html line 6: --k
-const G = "#8a7d70"; // mock spur-cluck-v6.html line 6: --g
-const arrowPath = (x, y, dir) => `M${x - dir * 7} ${y - 6}l${dir * 7} 6 ${-dir * 7} 6`;
+const W = 420, PILL_W = 116, PILL_H = 44, LINE_STEP = 28, PILL_LS = 28, ROW_STEP = 48, MSG0 = 96, LIFE_GAP = 10;
 
-export default function drawSeq(data, host, emphasis) {
+export default async function drawSeq(data, host, emphasis) {
   if (!data || typeof data !== "object" || data.kind !== "sequence" || !Array.isArray(data.actors) || !Array.isArray(data.messages)) return null;
   const actors = data.actors, msgs = data.messages;
   if (actors.length < 1 || actors.length > 3 || msgs.length > 6) return null;
@@ -22,50 +16,58 @@ export default function drawSeq(data, host, emphasis) {
   for (const m of msgs) {
     if (!m || typeof m !== "object" || !ids.has(m.from) || !ids.has(m.to) || typeof m.text !== "string" || (m.type != null && typeof m.type !== "string")) return null;
   }
-  const litId = pickEmphasis(actors, emphasis), n = actors.length;
-  const centers = n === 1 ? [W / 2] : actors.map((_, i) => 62 + i * (296 / (n - 1)));
-  const wrapped = actors.map(a => v6Wrap(a.label, 16, PILL_W - 20));
-  const ah = Math.max(PILL_MIN_H, ...wrapped.map(lines => PILL_MIN_H + (lines.length - 1) * LINE_STEP));
-  const nodes = actors.map((a, i) => ({ id: a.id, lines: wrapped[i], cx: centers[i], lit: a.id === litId }));
-  const lifeTop = TOP + ah + LIFE_TOP_GAP;
-  let cursor = TOP + ah + MSG_TOP_GAP, lastArrowY = TOP + ah;
+  await awaitFonts(host);
+  const doc = host.ownerDocument, { one, near } = pickTwo(actors, emphasis);
+  const n = actors.length, cxOf = n === 1 ? [W / 2] : actors.map((_, i) => 60 + i * 300 / (n - 1));
+  const wrapped = actors.map(a => wrapByWidth(doc, a.label, 18, 560, PILL_W - 16));
+  const pillH = PILL_H + (Math.max(...wrapped.map(x => x.length)) - 1) * PILL_LS, lifeTop = pillH + LIFE_GAP;
+  const msg0 = lifeTop + 42;
   const rows = [];
-  for (const m of msgs) {
-    const fi = ids.get(m.from), ti = ids.get(m.to), xf = nodes[fi].cx, xt = nodes[ti].cx;
-    const self = fi === ti, dotted = m.type === "dotted";
-    const dir = self ? (xf + LOOPW <= W - 4 ? 1 : -1) : (xt >= xf ? 1 : -1);
-    const span = self ? 120 : Math.max(40, Math.abs(xt - xf) - 8);
-    const lines = m.text ? v6Wrap(m.text, 16, span) : [];
-    const above = Math.max(0, lines.length - 1) * LINE_STEP;
-    const y = cursor + above;
-    const lw = lines.length ? Math.max(...lines.map(l => textW(l, 16))) : 0;
-    let cx = self ? xf + dir * LOOPW / 2 : (xf + xt) / 2;
-    cx = Math.max(26 + lw / 2, Math.min(W - 26 - lw / 2, cx));
-    rows.push({ xf, xt, self, dotted, dir, lines, cx, y });
-    lastArrowY = self ? y + LOOPH : y;
-    cursor = y + ROW_STEP + (self ? LOOPH : 0);
+  let cursor = msg0, prevBottom = pillH;
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i], fi = ids.get(m.from), ti = ids.get(m.to), xf = cxOf[fi], xt = cxOf[ti];
+    const self = fi === ti, dir = self ? (xf + 24 <= W - 10 ? 1 : -1) : (xt >= xf ? 1 : -1), dotted = m.type === "dotted";
+    const maxW = self ? Math.max(60, Math.min(160, dir > 0 ? W - 8 - xf : xf - 8)) : Math.max(60, Math.abs(xt - xf) - 12);
+    const lines = m.text ? wrapByWidth(doc, m.text, 17, 450, maxW) : [];
+    let y = i === 0 ? msg0 : cursor;
+    const top = y - 10 - Math.max(0, lines.length - 1) * LINE_STEP - 13, minTop = prevBottom + 16;
+    if (top < minTop) y += minTop - top;
+    const way = one != null && near != null && ((m.from === one && m.to === near) || (m.from === near && m.to === one));
+    rows.push({ m, xf, xt, self, dir, dotted, lines, y, way, fi, ti });
+    prevBottom = y + (self ? 14 : 0); cursor = y + ROW_STEP + (self ? 14 : 0);
   }
-  const H = Math.ceil(rows.length ? lastArrowY + 18 : Math.max(248, lifeTop + 18));
-  const doc = host.ownerDocument;
+  const lastBottom = rows.length ? rows.at(-1).y + (rows.at(-1).self ? 14 : 0) : lifeTop;
+  const H = Math.max(262, lastBottom + 22);
   const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "sequence" });
-  nodes.forEach((nd, ai) => {
-    const tone = nd.lit ? V6C.A : V6C.F, tfill = nd.lit ? K : V6C.W;
-    svg.appendChild(E(doc, "rect", { class: "v6-pill", "data-actor": ai, x: nd.cx - PILL_W / 2, y: TOP, width: PILL_W, height: ah, rx: 14, fill: tone }));
-    nd.lines.forEach((line, i) => svg.appendChild(v6Text(doc, nd.cx, TOP + ah / 2 + 6 + (i - (nd.lines.length - 1) / 2) * LINE_STEP, line, 16, tfill)));
-    svg.appendChild(v6Path(doc, `M${nd.cx} ${lifeTop}L${nd.cx} ${H - 9}`, G, 1, "1 7"));
+  let pid = null;
+  if (near != null) { const p = patternDef(doc, "sequence"); svg.appendChild(p.defs); pid = p.id; }
+  actors.forEach((a, ai) => {
+    const x = cxOf[ai];
+    svg.appendChild(wire(doc, `M${r2(x)},${r2(lifeTop)}L${r2(x)},${r2(H - 4)}`, TOK.line, "0 8"));
   });
   for (const r of rows) {
+    const color = r.way ? TOK.w : one != null ? TOK.line : TOK.m, dash = r.dotted ? "8 8" : null;
     if (r.self) {
-      const x = r.xf, xo = x + r.dir * LOOPW, y1 = r.y + LOOPH;
-      const d = `M${x} ${r.y}L${xo} ${r.y}L${xo} ${y1}L${x} ${y1}`;
-      svg.appendChild(v6Path(doc, d, V6C.M, 2, r.dotted ? "10 8" : ""));
-      svg.appendChild(v6Path(doc, arrowPath(x, y1, -r.dir), V6C.M, 2));
+      const x = r.xf, xo = x + r.dir * 24, y1 = r.y + 14, P = [[x, r.y], [xo, r.y], [xo, y1], [x, y1]];
+      svg.appendChild(wire(doc, softPath(P), color, dash));
+      svg.appendChild(head(doc, arrowPath(P), color));
+      const lw = r.lines.length ? Math.max(...r.lines.map(l => measureText(doc, l, 17, 450))) : 0;
+      const lx = Math.max(6 + lw / 2, Math.min(W - 6 - lw / 2, x + r.dir * 26));
+      r.lines.forEach((line, i) => svg.appendChild(label(doc, line, lx, r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, { size: 17, weight: r.way ? 650 : 450, fill: r.way ? TOK.w : TOK.m, anchor: "middle", cls: "kf-word" })));
     } else {
-      svg.appendChild(v6Line(doc, r.xf, r.y, r.xt, r.y, V6C.M, 2, r.dotted ? "10 8" : ""));
-      svg.appendChild(v6Path(doc, arrowPath(r.xt, r.y, r.dir), V6C.M, 2));
+      const x0 = r.xf + (r.dir > 0 ? 5 : -5), x1 = r.xt + (r.dir > 0 ? -5 : 5), P = [[x0, r.y], [x1, r.y]];
+      svg.appendChild(wire(doc, `M${r2(x0)},${r2(r.y)}L${r2(x1)},${r2(r.y)}`, color, dash));
+      svg.appendChild(head(doc, arrowPath(P), color));
+      const cx = (r.xf + r.xt) / 2;
+      r.lines.forEach((line, i) => svg.appendChild(label(doc, line, cx, r.y - 10 - (r.lines.length - 1 - i) * LINE_STEP, { size: 17, weight: r.way ? 650 : 450, fill: r.way ? TOK.w : TOK.m, anchor: "middle", cls: "kf-word" })));
     }
-    r.lines.forEach((line, i) => svg.appendChild(v6Text(doc, r.cx, r.y - 11 - (r.lines.length - 1 - i) * LINE_STEP, line, 16, V6C.W)));
   }
+  actors.forEach((a, ai) => {
+    const x = cxOf[ai], on = a.id === one, nr = a.id === near;
+    const fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box, lines = wrapped[ai];
+    svg.appendChild(E(doc, "rect", { x: r2(x - PILL_W / 2), y: 0, width: PILL_W, height: pillH, rx: 14, fill }));
+    lines.forEach((line, i) => svg.appendChild(label(doc, line, x, pillH / 2 + 6.3 + (i - (lines.length - 1) / 2) * PILL_LS, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+  });
   svg._figW = W;
   return svg;
 }

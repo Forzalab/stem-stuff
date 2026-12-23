@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 262" role="img" aria-label="Sequence-asked">
+<path d="M60,54L60,258" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 8"/>
+<path d="M210,54L210,258" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 8"/>
+<path d="M360,54L360,258" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 8"/>
+<path d="M65,96L205,96" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M197.61,90.03L205,96L197.61,101.97" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="135" y="86" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" text-anchor="middle" fill="#cfc6ba">Answer</text>
+<path d="M215,144L355,144" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M347.61,138.03L355,144L347.61,149.97" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="285" y="134" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" text-anchor="middle" fill="#cfc6ba">Check step 4</text>
+<path d="M355,192L215,192" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 8"/>
+<path d="M222.39,197.97L215,192L222.39,186.03" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="285" y="182" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" text-anchor="middle" fill="#cfc6ba">Sign wrong</text>
+<path d="M205,240L65,240" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 8"/>
+<path d="M72.39,245.97L65,240L72.39,234.03" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="135" y="230" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="450" text-anchor="middle" fill="#cfc6ba">Explain</text>
+<rect x="2" y="0" width="116" height="44" rx="14" fill="#4b291c"/>
+<text x="60" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Student</text>
+<rect x="152" y="0" width="116" height="44" rx="14" fill="#4b291c"/>
+<text x="210" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Cluck</text>
+<rect x="302" y="0" width="116" height="44" rx="14" fill="#ffa63e"/>
+<text x="360" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#16110d">Grader</text>
+</svg>
