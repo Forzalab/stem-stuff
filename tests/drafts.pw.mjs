@@ -10,7 +10,7 @@ import { writeFileSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipRetryWait } from "./lib/clock.mjs";
+import { jump, skipRetryWait } from "./lib/clock.mjs";
 import { serverUp } from "./lib/boot.mjs";
 const require = createRequire(import.meta.url);
 let pw;
@@ -62,6 +62,8 @@ async function openBank(page, ui) {
 }
 const arrow = async (page, sel) => { const c = await cur(page); await page.$eval(sel, b => b.click()); await moved(page, c); };
 const draftVal = (page, key) => page.evaluate(k => { try { const o = JSON.parse(localStorage.getItem(k)); return o && typeof o.v === "string" ? o.v : null; } catch { return null; } }, key);
+const draftObj = (page, key) => page.evaluate(k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, key);
+const doneSaved = (page, code) => page.waitForFunction(c => new Promise(ok => { const o = indexedDB.open("stem-stuff", 2); o.onerror = () => ok(false); o.onsuccess = () => { const db = o.result, q = db.transaction("done", "readonly").objectStore("done").get("s:" + c); q.onsuccess = () => { db.close(); ok(!!q.result); }; q.onerror = () => { db.close(); ok(false); }; }; }), code, { timeout: 8000 });
 const draftKeys = page => page.evaluate(() => { try { return Object.keys(localStorage).filter(k => k.startsWith("stem-draft-")).sort(); } catch { return []; } });
 async function submitTyped(page, until) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
@@ -239,6 +241,101 @@ try {
     });
 
     await step(`${ui}: no page errors`, async () => assert.deepEqual(errors, []));
+    await ctx.close();
+  }
+
+  for (const ui of ["v7", "off"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 }, serviceWorkers: "block" });
+    await ctx.addInitScript(() => {
+      try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch {}
+      window.__draftInputs = 0; document.addEventListener("input", e => { if (!e.isTrusted) window.__draftInputs++; }, true);
+    });
+    await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
+    const page = await ctx.newPage();
+    await page.clock.install();
+    const errors = []; page.on("pageerror", e => errors.push(String(e)));
+    await openBank(page, ui);
+    await step(`${ui} AC1 num new text after a wrong try wins on Next/Prev; marks = typing over the miss`, async () => {
+      await openCode(page, "CALC1_DRN1");
+      await page.fill("#ans", "3"); await submitTyped(page, "#ff.bad"); await skipRetryWait(page);
+      await page.fill("#ans", "12");
+      const snap = () => page.evaluate(() => { const f = document.querySelector("#ff"), g = document.querySelector("#ansGo"); return { bad: f.classList.contains("bad"), vk: f.querySelector(".vk")?.dataset.v || null, k: g.className, dis: g.disabled, hid: g.hidden, hint: (document.querySelector("#fb")?.textContent.trim() || "").replace(/^(?:qu+a+c+k[!.~?]?(?:\s+qu+a+c+k[!.~?]?)*)\s+\S+\s*/i, "") }; });
+      const live = await snap(); await arrow(page, "#qnext"); await arrow(page, "#qprev");
+      assert.equal(await cur(page), "CALC1_DRN1"); assert.equal(await page.$eval("#ans", e => e.value), "12", "new text restored by Next/Prev");
+      assert.deepEqual(await snap(), live, "red mark, hint and Check after return = typing over the wrong answer");
+    });
+    await step(`${ui} AC2 num new text wins on reload twice; one input event; n stays the persisted try count`, async () => {
+      await openCode(page, "CALC1_DRN2");
+      await page.fill("#ans", "4"); await submitTyped(page, "#ff.bad"); await skipRetryWait(page);
+      await page.fill("#ans", "5");
+      await page.reload(); await opened(page, "CALC1_DRN2");
+      assert.equal(await page.$eval("#ans", e => e.value), "5", "new text restored by reload"); assert.equal(await page.evaluate(() => window.__draftInputs), 1, "one synthetic input event");
+      let d = await draftObj(page, "stem-draft-CALC1_DRN2"); assert.equal(d.v, "5"); assert.equal(d.n, 1);
+      await page.reload(); await opened(page, "CALC1_DRN2");
+      assert.equal(await page.$eval("#ans", e => e.value), "5", "second reload still restores it"); assert.equal(await page.evaluate(() => window.__draftInputs), 1, "still one input event");
+      d = await draftObj(page, "stem-draft-CALC1_DRN2"); assert.equal(d.v, "5"); assert.equal(d.n, 1);
+    });
+    await step(`${ui} AC3 multi new text wins for one part; other part keeps its own draft`, async () => {
+      await openCode(page, "CALC1_DRM1");
+      await page.fill('#q .part[data-i="0"] .ans', "9"); await submitPart(page, 0, '#q .part[data-i="0"] .ff.bad');
+      await page.fill('#q .part[data-i="0"] .ans', "10"); await page.fill('#q .part[data-i="1"] .ans', "20");
+      await arrow(page, "#qnext"); await arrow(page, "#qprev");
+      assert.deepEqual(await partVals(page), ["10", "20"], "part 0 new text, part 1 own draft after Next/Prev");
+      await page.reload(); await opened(page, "CALC1_DRM1");
+      assert.deepEqual(await partVals(page), ["10", "20"], "part 0 new text, part 1 own draft after reload");
+    });
+    await step(`${ui} AC4 text, expr and proof new text wins on reload`, async () => {
+      const cases = [["CALC1_DRT1", "nope", "yes indeed"], ["CALC1_DRX1", "x+2", "x+1+0"], ["CALC1_DRP1", "NOBASE proof", "Base case n = 1."]];
+      for (const [code, wrong, good] of cases) {
+        await openCode(page, code);
+        if (code === "CALC1_DRP1") {
+          await page.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ verdict: "wrong", triesLeft: 2, gen: 0, hint: "Try the base case." }) }));
+          await page.route("**/state/CALC1_DRP1", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ wrong: 1, done: false, gen: 0 }) }));
+        }
+        await page.fill("#ans", wrong); await submitTyped(page, code === "CALC1_DRP1" ? null : "#ff.bad");
+        if (code === "CALC1_DRP1") await page.unroute("**/check"); else await skipRetryWait(page);
+        await page.fill("#ans", good); await doneSaved(page, code);
+        await page.reload(); await opened(page, code);
+        assert.equal(await page.$eval("#ans", e => e.value), good, `${code} new text restored`); if (code === "CALC1_DRP1") await page.unroute("**/state/CALC1_DRP1");
+      }
+    });
+    await step(`${ui} AC7/AC5 text typed in the 10 s wait returns and keeps the deadline; sending it clears the draft`, async () => {
+      await openCode(page, "CALC1_DRW1");
+      await page.fill("#ans", "9"); await submitTyped(page, "#ff.bad");
+      const until = await page.evaluate(() => window.__drill.state.wait?.until); assert.equal(typeof until, "number", "wait started");
+      await page.fill("#ans", "8");
+      await page.reload(); await opened(page, "CALC1_DRW1");
+      assert.equal(await page.$eval("#ans", e => e.value), "8", "text typed during the wait restored");
+      assert.equal(await page.evaluate(() => window.__drill.state.wait?.until), until, "wait keeps its old deadline"); assert.equal(await page.evaluate(() => window.__draftInputs), 1, "one input event");
+      const left = await page.evaluate(u => u - Date.now(), until);
+      assert.ok(left > 1000, `deadline still ahead: ${left}`);
+      await jump(page, "fastForward", left - 1000);
+      assert.equal(await page.evaluate(() => !!window.__drill.state.wait), true, "still waiting 1 s before the old deadline");
+      await jump(page, "fastForward", 1100);
+      assert.equal(await page.evaluate(() => !!window.__drill.state.wait), false, "wait ended at the old deadline");
+      await submitTyped(page, "#q.closed");
+      assert.equal(await draftVal(page, "stem-draft-CALC1_DRW1"), null, "sending the new text clears the draft");
+      await page.reload(); await opened(page, "CALC1_DRW1");
+      assert.equal(await page.$eval("#ans", e => e.value), "8", "closed shows the submitted answer");
+      assert.equal(await draftVal(page, "stem-draft-CALC1_DRW1"), null, "no old draft after coming back");
+    });
+    await step(`${ui} AC6 equal/stale draft loses with no input event; a pending try does not change n`, async () => {
+      await openCode(page, "CALC1_DRC1");
+      await page.fill("#ans", " 5 "); await submitTyped(page, "#ff.bad"); await skipRetryWait(page);
+      await page.fill("#ans", " 5 "); await page.reload(); await opened(page, "CALC1_DRC1");
+      assert.equal(await page.$eval("#ans", e => e.value), "5", "last answer shows when draft equals it after trim"); assert.equal(await page.evaluate(() => window.__draftInputs), 0, "no input event when last answer wins");
+      await page.evaluate(() => { try { localStorage.setItem("stem-draft-CALC1_DRC1", JSON.stringify({ v: "6", t: Date.now(), r: 0, n: 0 })); } catch {} });
+      await page.reload(); await opened(page, "CALC1_DRC1");
+      assert.equal(await page.$eval("#ans", e => e.value), "5", "last answer shows over a draft saved before the last try"); assert.equal(await page.evaluate(() => window.__draftInputs), 0, "no input event for a stale draft");
+      await page.route("**/check", r => r.abort());
+      await page.fill("#ans", "6"); await page.$eval("#ansGo", b => b.click());
+      await page.waitForFunction(() => window.__drill.state.tries.length === 2 && window.__drill.state.tries.at(-1).v === "pending", null, { timeout: 8000 });
+      await page.unroute("**/check"); await page.reload(); await opened(page, "CALC1_DRC1");
+      assert.equal(await page.$eval("#ans", e => e.value), "6", "draft wins though a pending try was in the list");
+      assert.equal(await page.evaluate(() => window.__draftInputs), 1, "one input event for the winning draft");
+      const d = await draftObj(page, "stem-draft-CALC1_DRC1"); assert.equal(d.v, "6"); assert.equal(d.n, 1);
+    });
+    await step(`${ui}: no page errors in new draft cases`, async () => assert.deepEqual(errors, []));
     await ctx.close();
   }
 

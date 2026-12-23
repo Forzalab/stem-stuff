@@ -825,18 +825,19 @@ let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, 
 const DRAFT_P = "stem-draft-", DRAFT_TTL = 7 * 864e5, DRAFT_MAX = 24;
 const draftKey = (code, part) => DRAFT_P + code + (part == null ? "" : "#" + part);
 const draftRound = code => { try { const r = window.stemRedo?.get?.(); return r && r.codes.includes(code) ? r.n : 0; } catch { return 0; } };
+const draftN = (tries, part) => (tries || []).filter(t => (part == null || t.part === part) && (t.v === "correct" || t.v === "wrong")).length;   // tries that survive a reload: saveDone's filter
 function draftGet(code, part) {
   try {
     const k = draftKey(code, part), o = JSON.parse(localStorage.getItem(k));
     if (!o) return null;
     if (typeof o.v !== "string" || typeof o.t !== "number" || Date.now() - o.t >= DRAFT_TTL || (o.r || 0) !== draftRound(code)) { localStorage.removeItem(k); return null; }
-    return o.v;
+    return o;
   } catch { return null; }
 }
 function draftPut(code, part, v) {
   if (!code) return;
   try {
-    const k = draftKey(code, part), now = Date.now(), text = String(v ?? "");
+    const k = draftKey(code, part), now = Date.now(), text = String(v ?? ""), n = draftN(S?.code === code ? S.tries : null, part);
     if (!text) { localStorage.removeItem(k); return; }
     const rest = [];
     for (const x of Object.keys(localStorage)) {
@@ -846,7 +847,7 @@ function draftPut(code, part, v) {
     }
     rest.sort((a, b) => a[1] - b[1]);
     for (let i = 0; i <= rest.length - DRAFT_MAX; i++) localStorage.removeItem(rest[i][0]);
-    localStorage.setItem(k, JSON.stringify({ v: text, t: now, r: draftRound(code) }));
+    localStorage.setItem(k, JSON.stringify({ v: text, t: now, r: draftRound(code), n }));
   } catch { /* blocked or full */ }
 }
 function draftClear(code, part) {
@@ -860,20 +861,23 @@ function draftRestore() {
   if (!S || !S.prob) return;
   const p = S.prob, code = S.code;
   if (S.finished) { draftClear(code); return; }
-  const put = (inp, part) => {
-    if (!inp || inp.value.trim()) return;
-    const d = draftGet(code, part);
-    if (d != null) { inp.value = d; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+  const put = (inp, part, last) => {
+    if (!inp) return;
+    const d = draftGet(code, part); if (!d) return;
+    const text = last && typeof last.a === "string" ? last.a : null;
+    if (text == null) { if (inp.value.trim()) return; }
+    else if (typeof d.n !== "number" || d.n !== draftN(S.tries, part) || d.v.trim() === text.trim()) return;
+    inp.value = d.v;
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
   };
   if (p.type === "multi") {
     p.parts.forEach((_, i) => {
       if (S.parts?.[i]?.shut) { draftClear(code, i); return; }
       const last = S.tries.filter(t => t.part === i).pop();
-      if (!last || typeof last.a !== "string") put(partEls(i).inp, i);   // a submitted/last answer wins
+      put(partEls(i).inp, i, last);   // a submitted/last answer wins unless a matching newer draft
     });
   } else if (p.type !== "mc") {
-    const last = S.tries[S.tries.length - 1];
-    if (!last || typeof last.a !== "string") put($("#ans"), null);
+    put($("#ans"), null, S.tries[S.tries.length - 1]);
   }
 }
 /* one problem source: the open bank already holds every question (the same public view the server sends), so it answers at
