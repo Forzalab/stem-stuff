@@ -112,6 +112,57 @@ try {
     await page.click(".cc-go"); await page.waitForSelector(".cc-try"); assert.match(await page.textContent(".cc-tt"), /Try it on yours/);
     assert.equal(await noH(page), true); await ctx.close();
   });
+  await step("panel footer (Back/Next) never overlaps lesson/LCD at 360x740 or 640x360 across scroll; content scrolls and stays reachable; no sideways scroll", async () => {
+    const measure = page => page.evaluate(() => {
+      const rect = e => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+      const ft = document.querySelector(".cc-ft"), fr = rect(ft);
+      const hit = (a, b) => { const x = Math.min(a.r, b.r) - Math.max(a.l, b.l), y = Math.min(a.b, b.b) - Math.max(a.t, b.t); return x > 0.01 && y > 0.01 ? `${x.toFixed(2)}x${y.toFixed(2)}` : ""; };
+      const hits = [];
+      for (const sel of [".cc-say", ".cc-sub", ".cc-lcd", ".cc-pad", ".cc-note", ".cc-try", ".cc-card", ".cc-count", ".cc-bar", ".cc-model", ".cc-tag"])
+        for (const el of document.querySelectorAll(sel)) {
+          if (ft.contains(el) || el.closest(".cc-ft")) continue;
+          const h = hit(fr, rect(el)); if (h) hits.push(`${sel}:${h}`);
+        }
+      const lcd = document.querySelector(".cc-lcd"), lr = lcd ? rect(lcd) : null;
+      return {
+        y: window.scrollY, max: document.documentElement.scrollHeight - innerHeight, vh: innerHeight,
+        hits, ftPos: getComputedStyle(ft).position,
+        ft: { t: +fr.t.toFixed(2), b: +fr.b.toFixed(2) },
+        lcd: lr ? { t: +lr.t.toFixed(2), b: +lr.b.toFixed(2), hit: hit(fr, lr) } : null,
+      };
+    });
+    const scrollAt = async (page, y) => {
+      await page.evaluate(y => window.scrollTo(0, y), y);
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      return measure(page);
+    };
+    const problems = [];
+    for (const [w, h] of [[360, 740], [640, 360]]) {
+      const tag = `${w}x${h}`;
+      const { ctx, page } = await fresh({}, undefined, { reducedMotion: "reduce", viewport: { width: w, height: h } });
+      await page.goto(BASE + "/calc.html?model=ti36xpro&routine=R1");
+      await page.waitForSelector(".cc-say"); await page.waitForSelector(".cc-lcd"); await page.waitForSelector(".cc-ft");
+      const m0 = await scrollAt(page, 0);
+      if (m0.y !== 0) problems.push(`${tag}: scroll 0 landed at ${m0.y}`);
+      if (m0.hits.length) problems.push(`${tag} scroll 0 (footer ${m0.ftPos}): footer covers ${m0.hits.join(", ")}`);
+      const m500 = await scrollAt(page, 500);
+      if (m500.hits.length) problems.push(`${tag} scroll 500 (actual ${m500.y}, footer ${m500.ftPos}): footer covers ${m500.hits.join(", ")}`);
+      if (!(m500.max > 0)) problems.push(`${tag}: lesson page does not scroll (${m500.max})`);
+      const mmax = await scrollAt(page, m500.max);
+      if (mmax.y < m500.max - 1) problems.push(`${tag}: did not reach max scroll ${m500.max} (at ${mmax.y})`);
+      if (mmax.hits.length) problems.push(`${tag} max scroll ${mmax.y} (footer ${mmax.ftPos}): footer covers ${mmax.hits.join(", ")}`);
+      if (!(mmax.ft.t >= -0.5 && mmax.ft.b <= h + 0.5)) problems.push(`${tag} max scroll: footer not fully in viewport ${JSON.stringify(mmax.ft)} of ${h}`);
+      if (await noH(page) !== true) problems.push(`${tag}: sideways scroll`);
+      await page.evaluate(() => document.querySelector(".cc-lcd").scrollIntoView({ block: "center" }));
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const ml = await measure(page);
+      if (!(ml.lcd && ml.lcd.t >= -0.5 && ml.lcd.b <= h + 0.5)) problems.push(`${tag}: LCD not reachable in viewport ${JSON.stringify(ml.lcd)}`);
+      else if (ml.lcd.hit) problems.push(`${tag}: footer covers LCD ${ml.lcd.hit} after scrollIntoView`);
+      if (ml.hits.length) problems.push(`${tag} after scrollIntoView LCD: footer covers ${ml.hits.join(", ")}`);
+      await ctx.close();
+    }
+    assert.deepEqual(problems, [], "\n" + problems.join("\n"));
+  });
   await step("panel: a model Calc Coach does not have says check your manual", async () => {
     const { ctx, page } = await fresh();
     await page.goto(BASE + "/calc.html?model=nomodel&routine=R1"); await page.waitForSelector(".cc-note");
