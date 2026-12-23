@@ -334,7 +334,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 /* RE-ENTRY GUARD (Tony Nov 17: coming back to the tab, a stray tap landed on Check and spent a try; TQ-1474E5): REST is a full
    1.5 s invisible guard on every return to visible, every device (visibilitychange only; bfcache pageshow keeps buttons live,
    reload.pw "(b)"). While REST is on, TOUCH pointerdown/click on the answer controls (Check / send arrows, MC choices, code box Go)
-   are swallowed; mouse and pen pass, first non-touch pointerdown clears the dim; keyboard detail-0 clicks pass. DIM: html.reentry
+   are swallowed; mouse and pen pass, first non-touch pointerdown clears the dim; keyboard clicks pass. DIM: html.reentry
    only when touchGuard() says touch. Detection: the last real pointerdown's pointerType (mouse/pen clears, touch
    arms), falling back to the primary pointer (pointer: coarse) on a touch device before its first tap. Never any-pointer: coarse, which
    is also true on a hybrid touchscreen laptop whose primary pointer is a mouse. */
@@ -351,7 +351,9 @@ const reentry = () => {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reentry(); });
 for (const t of ["pointerdown", "click"]) document.addEventListener(t, e => {
   if (!restOn) return;
-  if (t === "click" ? e.detail === 0 || lastPtr !== "touch" : e.pointerType !== "touch") return;
+  /* a click says what made it: pointerType "touch" / "mouse", "" = keyboard. detail is no proof of a keyboard: Chrome 141 gives a first finger tap detail 0.
+     An engine whose click has no pointerType: the old rule */
+  if (t === "click" && e.pointerType === undefined ? e.detail === 0 || lastPtr !== "touch" : e.pointerType !== "touch") return;
   if (e.target.closest?.("#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo")) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 async function copyText(text) {
