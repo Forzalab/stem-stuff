@@ -330,3 +330,44 @@ html.ui-v7 .vmark-live[data-v="i-x"] svg path + path, html.ui-v7 svg.vmark-live[
   html.ui-v7 .vmark-live { animation: none; }
   html.ui-v7 .vmark-live svg path, html.ui-v7 svg.vmark-live path { animation: none; stroke-dashoffset: 0; }
 }
+
+/* == §key-c1 == C1 KEY PLACEMENT (submit key visual, TQ-4DFBCC): the MC key in the beside / tile placements (data-key on .choices;
+   app.js moves .chk.key-slot into the tile or the picked/wrong .ch.key-host). Dimensions, radius, arrow + leaving states only:
+   the skin, glyph, spinner, verdict, focus and reduced-motion rules in §key above still apply unchanged. */
+/* the key fills its 4rem slot in both new placements: full height, tile radius (1rem), no border; face --chip from §key */
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > :is(#mcGo, .nx),
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot > :is(#mcGo, .nx) {
+  width: 100%; min-width: 0; max-width: none; height: 100%; min-height: 4rem; align-self: stretch; flex: 1 1 auto;
+  border: 0; border-radius: 1rem;
+}
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="tile"] > .chk.key-slot > :is(#mcGo, .nx),
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="beside"] .ch > .chk.key-slot > :is(#mcGo, .nx) {
+  min-height: 4.5rem;
+}
+/* KEYFIX (Dec 22): the single-choice flow key corners match the mock: beside / tile keys plain round 1rem;
+   the below key keeps the mock's 1.5625rem radius (25px even when --r-k is 1) and is plain round too; pick-all keeps its squircle. */
+@supports (corner-shape: superellipse(2)) {
+  html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > :is(#mcGo, .nx) { corner-shape: round; }
+}
+html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) > .chk.key-slot > :is(#mcGo, .nx) { border-radius: 1.5625rem; }
+/* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px + --mc-dim when the tile key waits (mock stroke-width 2 / --dim) in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
+html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go { width: 1.5rem; height: 1.5rem; }
+html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go path { stroke-width: 2; }
+html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow:not(.all)[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { color: var(--mc-dim); }
+/* beside: letting go fades the key out in place inside the old tile for 200ms (app.js .key-leaving), then returns it below */
+html.ui-v7 #freezeIn #q .choices.bento.flow .ch > .chk.key-slot.key-leaving { opacity: 0; pointer-events: none; }
+/* beside: on pick the key face is immediately --chip; only the arrow fades in (.16s ease-out, .06s delay) */
+@keyframes c1-arrow-in { from { opacity: 0; } to { opacity: 1; } }
+html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .chk.key-slot:not(.key-leaving) > #mcGo .ib1-go {
+  animation: c1-arrow-in .16s ease-out .06s both;
+}
+/* tile: before pick the key is a plain tile (--sheet, like the answers; overrides the :disabled opacity .35 from §key) with the arrow at .45;
+   a pick lights its face to --chip and the arrow to 1 (mock .m .key). Checking / verdict states keep the §key face. */
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled { opacity: 1; }
+html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { background: var(--sheet); }
+html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo .ib1-go { opacity: 1; transition: opacity .2s ease-out; }
+html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled .ib1-go { opacity: .45; }
+@media (prefers-reduced-motion: reduce) {
+  html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .chk.key-slot:not(.key-leaving) > #mcGo .ib1-go { animation: none; }
+  html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo .ib1-go { transition: none; }
+}

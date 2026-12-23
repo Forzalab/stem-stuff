@@ -8,6 +8,7 @@
 // No network, no GitHub: every function is pure.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { attemptOf, attemptColor, shouldRetry, machineFailures, isVerdict } from "../tools/operations/ci-retry.mjs";
 import { pickGreen } from "../tools/operations/ci-gate.mjs";
 
@@ -108,16 +109,32 @@ const FOUND = { name: "blast-scour", log: `${T}blast-scour: BLOCKED, 6 problem(s
 const LABEL = { name: "live-ok", log: `${T}##[error]live-ok: PR is labelled visual and has no live-ok-tony label.\n` };
 const MAP = { name: "blast-scour", log: `${T}codemap-gate: RED: 4 code file(s)\n` };
 const ALL = { name: "all", log: `${T}blast-scour=failure\n` };
-const DOWN = { name: "blast-scour", log: `${FOUND.log}${T}##[error]scour unavailable (see the scour step)\n` };
+const STOP = { name: "blast-scour", log: `${T}##[error]blast-scour STOPPED (see the scour step). A rerun or a box-seat scour spends the same plan, so do neither\n` };
+const DOWN = { name: "blast-scour", log: `${FOUND.log}${T}##[error]scour unavailable (see the scour step; fallback = manual box-seat r1/r2/r3 DeepSeek scour, then Tony's scour-ok-tony tag)\n` };
 const DIED = { name: "webkit", log: `${T}npm ERR! network\n` };
 const again = (...jobs) => shouldRetry(RED, jobs.map(j => j.log).join("\n"), machineFailures(jobs).length);
 
 test("retry: review findings, a codemap red and a missing label are verdicts: no rerun", () => {
-  for (const jobs of [[FOUND, ALL], [LABEL, ALL], [MAP, ALL], [FOUND, LABEL, ALL]]) assert.equal(again(...jobs), false, jobs.map(j => j.name).join("+"));
+  for (const jobs of [[FOUND, ALL], [STOP, ALL], [LABEL, ALL], [MAP, ALL], [FOUND, LABEL, ALL]]) assert.equal(again(...jobs), false, jobs.map(j => j.name).join("+"));
 });
 test("retry: a machine failure still reruns, also next to a verdict", () => {
   for (const jobs of [[DOWN, ALL], [DIED, ALL], [FOUND, DIED, ALL], [ALL], [{ name: "blast-scour", log: "" }, ALL]]) assert.equal(again(...jobs), true, jobs.map(j => j.name).join("+"));
 });
 test("retry: the echoed step source is not a verdict", () => {
   assert.equal(isVerdict(`${T}\u001b[36;1mrun: echo "blast-scour: BLOCKED, 1 problem"\u001b[0m\n`), false);
+});
+
+test("AC5 retry: raw blast-scour: STOPPED line is a verdict; scour unavailable stays a machine failure", () => {
+  const rawStop = { name: "blast-scour", log: `${T}blast-scour: STOPPED, diff needs 31 pieces, over the 30-piece limit (SCOUR_MAX_CHUNKS). Do not review it elsewhere: the box seats spend the same plan\n` }, rawDown = { name: "blast-scour", log: `${T}blast-scour: scour unavailable: fallback = manual box-seat\n` };
+  assert.deepEqual([isVerdict(rawStop.log), machineFailures([rawStop, ALL]).length, again(rawStop, ALL), isVerdict(rawDown.log), machineFailures([rawDown, ALL]).length, again(rawDown, ALL)], [true, 0, false, false, 1, true]);
+});
+
+test("retry: raw blast-scour: scour unavailable is unfinished; ::error::blast-scour: STOPPED is final", () => {
+  const rawDown = `${T}blast-scour: scour unavailable: fallback = manual\n`, rawStop = `${T}blast-scour: STOPPED, diff needs 31 pieces\n`, low = `${T}::error::blast-scour: STOPPED, x\n`, downJob = { name: "blast-scour", log: rawDown }, stopJob = { name: "blast-scour", log: rawStop + rawDown }, lowJob = { name: "blast-scour", log: low };
+  assert.deepEqual([isVerdict(rawDown), isVerdict(rawStop + rawDown), isVerdict(rawStop), isVerdict(low), isVerdict(low + rawDown)], [false, false, true, true, false]);
+  assert.deepEqual([machineFailures([downJob, ALL]).length, again(stopJob, ALL), again(lowJob, ALL)], [1, true, false]);
+});
+test("AC6 ci-all-verdict blast-scour failure gives the STOPPED no-rerun/no-box-seat advice", () => {
+  const sh = fs.readFileSync(new URL("../tools/operations/ci-all-verdict.sh", import.meta.url), "utf8");
+  assert.match(sh, /STOPPED: A rerun or a box-seat scour spends the same plan, so do neither/);
 });
