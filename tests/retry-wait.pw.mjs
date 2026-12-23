@@ -50,6 +50,7 @@ async function mk(b, { diet = false, reduced = false, v7 = false, w = 390, h = 8
   // the server saw the first wrong too, but only once a check was answered (a state with a wrong at open would start the wait before the first click)
   await page.route("**/state/*", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ wrong: page.checks > 0 && r.request().url().endsWith("/" + page.sc) ? 1 : 0, done: false, gen: 0 }) }));
   await page.route("**/check", r => { page.checks++; r.fulfill({ contentType: "application/json", body: JSON.stringify(page.q.shift() || WRONG0) }); });
+  await page.route("**/explain", r => r.fulfill({ contentType: "text/plain; charset=utf-8", body: "ok" }));   // CI's shared server has no key: a real /explain is a 503 = a console error
   return page;
 }
 async function open(page, code, q = "") {
