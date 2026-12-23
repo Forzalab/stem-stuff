@@ -5,7 +5,7 @@ export const E = (doc, tag, attrs = {}) => { const el = doc.createElementNS(NS, 
 export const TXT = (doc, attrs, s) => { const el = E(doc, "text", attrs); el.textContent = String(s); return el; };
 export const nodeTexts = (doc, n, lit, dark) => n.lines.map((line, i) => TXT(doc, { class: "kf-text" + (dark ? " on-light" : ""), x: n.cx, y: n.cy + (i - (n.lines.length - 1) / 2) * (n.fs * 1.25), "font-size": n.fs, "font-weight": lit ? 700 : 530, "text-anchor": "middle", "dominant-baseline": "central" }, line));
 export const edgeText = (doc, e) => e.labelBox ? e.labelBox.lines.map((line, i) => TXT(doc, { class: "kf-text kf-elabel", x: e.labelBox.x, y: e.labelBox.y + 8 + i * 20, "font-size": 16, "font-weight": 530, "text-anchor": "start", "dominant-baseline": "central" }, line)) : [];
-const W = 420, MAXH = 640, M = 8, TOP = 20, VGAP = 48, STATE_GAP = 68, MARK_GAP = 42, GAPX = 28, EDGE_GAP = 6, FS = 18, EFS = 16, LH = 26, ELH = 20, PADX = 16, PADY = 11;
+const W = 420, MAXH = 640, M = 8, TOP = 20, VGAP = 66, STATE_GAP = 68, MARK_GAP = 42, GAPX = 28, EDGE_GAP = 6, FS = 18, EFS = 16, LH = 26, ELH = 20, PADX = 16, PADY = 11, STEM_LEG = 21, TEXT_H = 21.3;
 function charW(ch) {
   if (ch === " ") return 0.30; if ("ilI1.,:;'|!".includes(ch)) return 0.34; if ("mwMWΔΩ".includes(ch)) return 0.88;
   if (ch >= "A" && ch <= "Z") return 0.68; return ch >= "0" && ch <= "9" ? 0.62 : 0.58;
@@ -119,15 +119,171 @@ function routeEdge(edge, nodes, W, H, avoid = []) {
   cells.reverse(); const pts = simplify([edge.anchors[0], ...cells, edge.anchors[1]]); return pts.length >= 2 ? pts : null;
 }
 function sideLoop(node, nodes, W, avoid) {
-  const l = node.cx - node.w / 2, r = node.cx + node.w / 2, cy = node.cy, d = Math.min(10, node.h * 0.22);
+  const l = node.cx - node.w / 2, r = node.cx + node.w / 2, cy = node.cy, d = 10, LOOP = 40;
   const free = dir => {
-    const x0 = dir > 0 ? r : l, x1 = x0 + dir * 28; if (x1 < 4 || x1 > W - 4) return false;
+    const x0 = dir > 0 ? r : l, x1 = x0 + dir * LOOP; if (x1 < 4 || x1 > W - 4) return false;
     return !nodes.some(n => n !== node && n.cy + n.h / 2 > cy - d - 2 && n.cy - n.h / 2 < cy + d + 2 && (dir > 0 ? n.cx - n.w / 2 > x0 - 1 && n.cx - n.w / 2 < x1 + 2 : n.cx + n.w / 2 < x0 + 1 && n.cx + n.w / 2 > x1 - 2));
   };
   const pref = W - 4 - r >= l - 4 ? [1, -1] : [-1, 1], dir = pref.filter(d => !avoid || !avoid.has(d > 0 ? "right" : "left")).find(free) || pref.find(free);
-  if (!dir) return null; const x = dir > 0 ? r : l, X = x + dir * 28;
-  if (node.shape === "diamond") { const b = cy + node.h / 2 + 26; return [[x + dir * EDGE_GAP, cy], [X, cy], [X, b], [node.cx, b], [node.cx, cy + node.h / 2 + EDGE_GAP]]; }
+  if (!dir) return null; const x = dir > 0 ? r : l, X = x + dir * LOOP;
+  if (node.shape === "diamond") { const b = cy + node.h / 2 + 40; return [[x + dir * EDGE_GAP, cy], [X, cy], [X, b], [node.cx, b], [node.cx, cy + node.h / 2 + EDGE_GAP]]; }
   return [[x + dir * EDGE_GAP, cy - d], [X, cy - d], [X, cy + d], [x + dir * EDGE_GAP, cy + d]];
+}
+function placeFlowX(nodes, layers, rank, edges, W, M, GAPX) {
+  const byId = new Map(nodes.map(n => [n.id, n])), kids = new Map(nodes.map(n => [n.id, []])), pars = new Map(nodes.map(n => [n.id, []]));
+  edges.forEach((e, i) => {
+    if (e.from === e.to) return; const p = byId.get(e.from), c = byId.get(e.to); if (!p || !c || rank.get(c.id) !== rank.get(p.id) + 1) return;
+    if (!kids.get(p.id).includes(c.id)) kids.get(p.id).push(c.id); pars.get(c.id).push({ p, i });
+  });
+  const cols = [], order = [], colOf = new Map(), cons = [];
+  const newCol = n => { const id = cols.length, c = { nodes: [n], min: 0, max: W }; cols.push(c); colOf.set(n.id, id); return id; };
+  for (const layer of layers) for (const n of layer) {
+    if (!layer.length) continue;
+    const ps = pars.get(n.id).sort((a, b) => a.i - b.i);
+    if (!ps.length) { if (!colOf.has(n.id)) order.push(newCol(n)); continue; }
+    const p = ps[0].p, pc = colOf.get(p.id), j = kids.get(p.id).indexOf(n.id);
+    if (j === 0) { colOf.set(n.id, pc); cols[pc].nodes.push(n); continue; }
+    const cc = newCol(n), right = j % 2 === 1, pi = order.indexOf(pc);
+    order.splice(right ? pi + 1 : pi, 0, cc);
+    const sep = p.shape === "diamond" ? p.w / 2 + 6 + 20 : 20;
+    cons.push(right ? { a: pc, b: cc, gap: sep } : { a: cc, b: pc, gap: sep });
+  }
+  for (const layer of layers) {
+    if (layer.length < 2) continue;
+    const seq = layer.slice().sort((a, b) => order.indexOf(colOf.get(a.id)) - order.indexOf(colOf.get(b.id)));
+    for (let i = 1; i < seq.length; i++) {
+      const a = seq[i - 1], b = seq[i]; if (a === b) continue;
+      const ca = colOf.get(a.id), cb = colOf.get(b.id); if (ca === cb) continue;
+      cons.push({ a: ca, b: cb, gap: a.w / 2 + GAPX + b.w / 2 });
+    }
+  }
+  for (const c of cols) {
+    const half = Math.max(...c.nodes.map(n => n.w / 2)); c.min = M + half; c.max = W - M - half; if (c.min > c.max) return false;
+  }
+  const X = cols.map(c => clamp(W / 2, c.min, c.max));
+  for (let it = 0; it < 500; it++) {
+    let moved = false;
+    for (const c of cons) {
+      let d = c.gap - (X[c.b] - X[c.a]); if (d <= 1e-6) continue;
+      const ma = Math.min(d / 2, X[c.a] - cols[c.a].min), mb = Math.min(d / 2, cols[c.b].max - X[c.b]);
+      X[c.a] -= ma; X[c.b] += mb; let rem = d - ma - mb;
+      const ra = Math.min(rem, X[c.a] - cols[c.a].min); X[c.a] -= ra; rem -= ra;
+      const rb = Math.min(rem, cols[c.b].max - X[c.b]); X[c.b] += rb; rem -= rb;
+      if (ma + mb + ra + rb > 1e-9) moved = true;
+      if (rem > 1e-5) return false;
+    }
+    if (!moved) break;
+  }
+  for (const c of cons) if (X[c.b] - X[c.a] < c.gap - 1e-4) return false;
+  let lo = Infinity, hi = -Infinity;
+  cols.forEach((c, i) => { for (const n of c.nodes) { lo = Math.min(lo, X[i] - n.w / 2); hi = Math.max(hi, X[i] + n.w / 2); } });
+  const sl = Math.max(...cols.map((c, i) => c.min - X[i])), sh = Math.min(...cols.map((c, i) => c.max - X[i]));
+  const shift = clamp(W / 2 - (lo + hi) / 2, sl, sh);
+  for (const n of nodes) { n.cx = X[colOf.get(n.id)] + shift; n.x = n.cx - n.w / 2; }
+  return true;
+}
+const ORTHO_MIN = 20 - 1e-3, TAIL_MIN = 31;
+function routeValid(pts, nodes, W, H) {
+  const p = simplify(pts); if (p.length < 2) return null;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], dx = b[0] - a[0], dy = b[1] - a[1];
+    if (Math.abs(dx) > 0.01 && Math.abs(dy) > 0.01) return null;
+    const len = Math.hypot(dx, dy);
+    if (len < ORTHO_MIN || (i === p.length - 1 && p.length > 2 && len < TAIL_MIN)) return null;
+    if (Math.min(a[0], b[0]) < 0.01 || Math.max(a[0], b[0]) > W - 0.01 || Math.min(a[1], b[1]) < 0.01 || Math.max(a[1], b[1]) > H - 0.01) return null;
+    const x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]), y1 = Math.min(a[1], b[1]), y2 = Math.max(a[1], b[1]);
+    for (const n of nodes) {
+      const l = n.cx - n.w / 2, r = n.cx + n.w / 2, t = n.cy - n.h / 2, bo = n.cy + n.h / 2;
+      if (x2 > l - 1 && x1 < r + 1 && y2 > t - 1 && y1 < bo + 1) return null;
+    }
+  }
+  return p;
+}
+function topPaths(P, T, fromSide) {
+  const [sx, sy] = P, [tx, ty] = T, dx = tx - sx, dy = ty - sy, adx = Math.abs(dx), out = [];
+  if (adx < 0.01 && Math.abs(dy) > 0.01) { out.push([[sx, sy], [tx, ty]]); return out; }
+  if (fromSide) {
+    if (dy >= ORTHO_MIN && adx >= ORTHO_MIN) out.push([[sx, sy], [tx, sy], [tx, ty]]);
+    if (dy >= 51 && adx >= ORTHO_MIN) out.push([[sx, sy], [sx, sy + 20], [tx, sy + 20], [tx, ty]]);
+    return out;
+  }
+  if (dy >= 51 && adx >= ORTHO_MIN) out.push([[sx, sy], [sx, sy + 20], [tx, sy + 20], [tx, ty]]);
+  if (dy >= TAIL_MIN && adx >= ORTHO_MIN) out.push([[sx, sy], [tx, sy], [tx, ty]]);
+  return out;
+}
+function sidePaths(P, T, ds, lanes) {
+  const [sx, sy] = P, [tx, ty] = T, dir = ds === "right" ? 1 : -1, out = [];
+  const outDist = dir > 0 ? sx - tx : tx - sx, ady = Math.abs(ty - sy);
+  if (ady < 0.01 && outDist >= ORTHO_MIN) out.push([[sx, sy], [tx, ty]]);
+  if (ady >= ORTHO_MIN && outDist >= TAIL_MIN) out.push([[sx, sy], [sx, ty], [tx, ty]]);
+  const local = dir > 0 ? Math.max(sx, tx) + 32 : Math.min(sx, tx) - 32, outer = dir > 0 ? lanes.right : lanes.left;
+  if (ady >= ORTHO_MIN) {
+    out.push([[sx, sy], [local, sy], [local, ty], [tx, ty]]);
+    if (Math.abs(outer - local) > 0.01) out.push([[sx, sy], [outer, sy], [outer, ty], [tx, ty]]);
+  }
+  return out;
+}
+function routeOrtho(e, nodes, W, H, lanes) {
+  const S = e.anchors[0], T = e.anchors[1], ss = e.ss, ds = e.ds, cands = [];
+  const add = raw => { const p = routeValid(raw, nodes, W, H); if (p) cands.push(p); };
+  if (e.routeKind === "back" && (ss === "left" || ss === "right")) {
+    const [sx, sy] = S, [tx, ty] = T, dir = ss === "right" ? 1 : -1;
+    if (ds === ss) {
+      const lane = dir > 0 ? lanes.right : lanes.left;
+      add([[sx, sy], [lane, sy], [lane, ty], [tx, ty]]);
+      const local = dir > 0 ? Math.max(sx, tx) + 32 : Math.min(sx, tx) - 32;
+      if (Math.abs(local - lane) > 0.01) add([[sx, sy], [local, sy], [local, ty], [tx, ty]]);
+    }
+    return cands[0] || null;
+  }
+  const fromSide = ss === "left" || ss === "right";
+  const starts = [];
+  if (e.stem && ss === "bottom" && e.routeKind === "fwd") starts.push({ prefix: [S], P: e.stem, spine: true });
+  starts.push({ prefix: [], P: S, spine: false });
+  for (const st of starts) {
+    const P = st.P;
+    if (ds === "top") {
+      const paths = topPaths(P, T, fromSide && !st.spine);
+      // shared stems prefer the horizontal branch at the stem over a centred 3-leg elbow
+      const ordered = st.spine ? [...paths].sort((a, b) => a.length - b.length) : paths;
+      for (const path of ordered) add([...st.prefix, ...path]);
+    } else if (ds === "left" || ds === "right") {
+      for (const path of sidePaths(P, T, ds, lanes)) add([...st.prefix, ...path]);
+    }
+    if (cands.length) break;
+  }
+  return cands[0] || null;
+}
+function ptSegDist(px, py, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L2));
+  return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+}
+function ptRectDist(px, py, r) {
+  const dx = Math.max(r.x - px, 0, px - (r.x + r.w)), dy = Math.max(r.y - py, 0, py - (r.y + r.h));
+  return Math.hypot(dx, dy);
+}
+function segHitsRect(a, b, r) {
+  let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, q] of [[-dx, a[0] - r.x], [dx, r.x + r.w - a[0]], [-dy, a[1] - r.y], [dy, r.y + r.h - a[1]]]) {
+    if (Math.abs(p) < 1e-9) { if (q < 0) return false; }
+    else { const t = q / p; if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; } }
+  }
+  return true;
+}
+function segRectDist(a, b, r) {
+  if (segHitsRect(a, b, r)) return 0;
+  let d = Math.min(ptRectDist(a[0], a[1], r), ptRectDist(b[0], b[1], r));
+  for (const [x, y] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) d = Math.min(d, ptSegDist(x, y, a, b));
+  return d;
+}
+function headSegs(e) {
+  const P = e.pts; if (!P || P.length < 2) return [];
+  const a = P.at(-2), b = P.at(-1), t = Math.atan2(b[1] - a[1], b[0] - a[0]), q = o => [b[0] - Math.cos(t + o) * 9.5, b[1] - Math.sin(t + o) * 9.5];
+  return [[q(.68), b], [b, q(-.68)]];
+}
+function rectDist(a, b) {
+  const dx = Math.max(b.x - a.x - a.w, a.x - b.x - b.w, 0), dy = Math.max(b.y - a.y - a.h, a.y - b.y - b.h, 0);
+  return Math.hypot(dx, dy);
 }
 export function layout(data, kind, emphasis) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
@@ -162,27 +318,44 @@ export function layout(data, kind, emphasis) {
   for (const n of nodes) { layers[rank.get(n.id)].push(n); if (n.w > W - 2 * M) return null; }
   const live = layers.filter(l => l.length), lhOf = l => Math.max(...l.map(n => n.h)), sumLh = live.reduce((s, l) => s + lhOf(l), 0);
   const rawGaps = live.slice(1).map((l, i) => kind === "state" ? (live[i].every(n => n.isMark) || l.every(n => n.isMark) ? MARK_GAP : STATE_GAP) : VGAP);
-  const room = MAXH - 2 * TOP - sumLh, wantSum = rawGaps.reduce((s, g) => s + g, 0), fitGap = rawGaps.length ? Math.max(18, Math.floor(room / rawGaps.length)) : VGAP;
+  const room = MAXH - 2 * TOP - sumLh, wantSum = rawGaps.reduce((s, g) => s + g, 0), fitGap = rawGaps.length ? Math.max(kind === "state" ? 18 : 34, Math.floor(room / rawGaps.length)) : VGAP;
   const gaps = rawGaps.map(g => wantSum > room ? Math.min(g, fitGap) : g);
-  let cursor = TOP, liveAt = 0;
-  for (let r = 0; r <= maxRank; r++) {
-    const layer = layers[r]; if (!layer.length) continue;
-    const pos = []; let prevRight = -Infinity, anyParent = false;
-    for (const n of layer) {
-      const ps = dagIdx.filter(i => edges[i].to === n.id).map(i => edges[i].a).filter(p => p.x != null); if (ps.length) anyParent = true;
-      const cx = ps.length ? Math.min(...ps.map(p => p.cx)) : W / 2; let x = clamp(cx - n.w / 2, M, W - M - n.w); if (prevRight > -Infinity && x < prevRight + GAPX) x = prevRight + GAPX;
-      pos.push({ n, x }); prevRight = x + n.w;
+  const hasBack = edges.some(e => { const r1 = rank.get(e.from), r2 = rank.get(e.to); return e.from !== e.to && r2 <= r1; });
+  const hasSelf = edges.some(e => e.from === e.to);
+  if (kind === "flowchart") {
+    const margin = Math.max(M, hasSelf ? 46 : hasBack ? 44 : M);
+    if (!placeFlowX(nodes, layers, rank, edges, W, margin, GAPX)) return null;
+  } else {
+    let cursor = TOP, liveAt = 0;
+    for (let r = 0; r <= maxRank; r++) {
+      const layer = layers[r]; if (!layer.length) continue;
+      const pos = []; let prevRight = -Infinity, anyParent = false;
+      for (const n of layer) {
+        const ps = dagIdx.filter(i => edges[i].to === n.id).map(i => edges[i].a).filter(p => p.x != null); if (ps.length) anyParent = true;
+        const cx = ps.length ? Math.min(...ps.map(p => p.cx)) : W / 2; let x = clamp(cx - n.w / 2, M, W - M - n.w); if (prevRight > -Infinity && x < prevRight + GAPX) x = prevRight + GAPX;
+        pos.push({ n, x }); prevRight = x + n.w;
+      }
+      const total = pos.reduce((s, p) => s + p.n.w, 0) + GAPX * (pos.length - 1); if (total > W - 2 * M) return null;
+      const last = pos.at(-1).x + pos.at(-1).n.w;
+      if (last > W - M) { const shift = last - (W - M); if (pos[0].x - shift >= M) for (const p of pos) p.x -= shift; else { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } } }
+      if (!anyParent && pos.length > 1) { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } }
+      for (const p of pos) { p.n.x = p.x; p.n.cx = p.x + p.n.w / 2; }
+      const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + (gaps[liveAt++] ?? 0);
     }
-    const total = pos.reduce((s, p) => s + p.n.w, 0) + GAPX * (pos.length - 1); if (total > W - 2 * M) return null;
-    const last = pos.at(-1).x + pos.at(-1).n.w;
-    if (last > W - M) { const shift = last - (W - M); if (pos[0].x - shift >= M) for (const p of pos) p.x -= shift; else { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } } }
-    if (!anyParent && pos.length > 1) { let x = (W - total) / 2; for (const p of pos) { p.x = x; x += p.n.w + GAPX; } }
-    for (const p of pos) { p.n.x = p.x; p.n.cx = p.x + p.n.w / 2; }
-    const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + (gaps[liveAt++] ?? 0);
+  }
+  if (kind === "flowchart") {
+    let cursor = TOP, liveAt = 0;
+    for (let r = 0; r <= maxRank; r++) {
+      const layer = layers[r]; if (!layer.length) continue;
+      const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + (gaps[liveAt++] ?? 0);
+    }
   }
   const H = Math.ceil(TOP + sumLh + gaps.reduce((s, g) => s + g, 0) + TOP); if (H > MAXH) return null;
-  const backDir = W - Math.max(...nodes.map(n => n.cx + n.w / 2)) >= Math.min(...nodes.map(n => n.cx - n.w / 2)) ? 1 : -1;
   for (const e of edges) e.routeKind = e.from === e.to ? "self" : rank.get(e.to) > rank.get(e.from) ? "fwd" : "back";
+  const maxRight = Math.max(...nodes.map(n => n.cx + n.w / 2)) + EDGE_GAP, minLeft = Math.min(...nodes.map(n => n.cx - n.w / 2)) - EDGE_GAP;
+  const lanes = { right: maxRight + 32, left: minLeft - 32 };
+  const roomR = (W - 4) - lanes.right, roomL = lanes.left - 4;
+  const backDir = roomR >= roomL && roomR >= 0 ? 1 : roomL >= 0 ? -1 : roomR >= roomL ? 1 : -1;
   const outBy = new Map(nodes.map(n => [n.id, []])), inBy = new Map(nodes.map(n => [n.id, []]));
   for (const e of edges) if (e.from !== e.to) { outBy.get(e.from).push(e); inBy.get(e.to).push(e); }
   for (const n of nodes) {
@@ -190,8 +363,10 @@ export function layout(data, kind, emphasis) {
     if (kind === "flowchart" && n.shape === "diamond") os.forEach((e, i) => { e.ss = i === 0 ? "bottom" : os.length === 2 && i === 1 ? (e.b.cx < n.cx ? "left" : "right") : i === 1 ? "right" : i === 2 ? "left" : ["bottom", "right", "left"][i % 3]; e.soff = 0; });
     else {
       const fw = os.filter(e => e.routeKind === "fwd").map((e, i) => ({ e, i })).sort((a, b) => (a.e.b.cx - b.e.b.cx) || (a.i - b.i));
-      const share = fw.length > 1;   // state + plain flowchart nodes: one stem, then split (diamonds keep their corner rule)
-      fw.forEach(({ e }) => { e.ss = "bottom"; e.soff = 0; if (share) e.stem = [n.cx, n.cy + n.h / 2 + 16]; });
+      const share = fw.length > 1;
+      const anchorY = n.cy + n.h / 2 + EDGE_GAP, fitsStem = fw.every(({ e }) => e.b.cy - e.b.h / 2 - EDGE_GAP - anchorY >= STEM_LEG + ORTHO_MIN);
+      fw.forEach(({ e }) => { e.ss = "bottom"; e.soff = 0; if (share && fitsStem) e.stem = [n.cx, anchorY + STEM_LEG]; });
+      if (share && !fitsStem) fw.slice(1).forEach(({ e }) => { e.ss = e.b.cx < n.cx ? "left" : "right"; e.soff = 0; });
       for (const e of os.filter(e => e.routeKind === "back")) { e.ss = backDir > 0 ? "right" : "left"; e.soff = 0; }
     }
     const used = { top: 0, bottom: 0, left: 0, right: 0 }; let topUsed = false;
@@ -204,7 +379,7 @@ export function layout(data, kind, emphasis) {
     }
     for (const side of ["top", "bottom", "left", "right"]) {
       const list = inBy.get(n.id).filter(e => e.ds === side); if (!list.length) continue;
-      const horiz = side === "top" || side === "bottom", room = (horiz ? n.w : n.h) - 20, gap = list.length > 1 && n.shape !== "diamond" ? Math.max(0, Math.min(20, room / (list.length - 1))) : 0;
+      const horiz = side === "top" || side === "bottom", roomS = (horiz ? n.w : n.h) - 20, gap = list.length > 1 && n.shape !== "diamond" ? Math.max(0, Math.min(20, roomS / (list.length - 1))) : 0;
       list.sort((a, b) => (horiz ? a.a.cx - b.a.cx : a.a.cy - b.a.cy) || edges.indexOf(a) - edges.indexOf(b)); list.forEach((e, i) => { e.doff = gap ? (i - (list.length - 1) / 2) * gap : 0; });
     }
     const bos = outBy.get(n.id).filter(e => e.routeKind === "back");
@@ -224,28 +399,34 @@ export function layout(data, kind, emphasis) {
   }
   const routed = [];
   for (const e of edges) {
-    const pts = e.routeKind === "self" ? sideLoop(e.a, nodes, W, e.avoid) : routeEdge(e, nodes, W, H, routed); if (!pts) return null;
+    let pts = null;
+    if (e.routeKind === "self") pts = sideLoop(e.a, nodes, W, e.avoid);
+    else pts = routeOrtho(e, nodes, W, H, lanes);
+    if (!pts) return null;
     e.pts = simplify(pts); e.d = pathD(e.pts); routed.push(...segsOf(e.pts));
     const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L };
   }
   for (const e of edges) {
     if (!e.label) { e.labelBox = null; continue; }
-    const lines = wrapLabel(e.label, EFS, 120), lw = Math.max(...lines.map(l => textW(l, EFS))), lh = (lines.length - 1) * ELH + EFS, cand = [];
+    const lines = wrapLabel(e.label, EFS, 120), lw = Math.max(...lines.map(l => textW(l, EFS))), lh = (lines.length - 1) * ELH + TEXT_H, cand = [];
     for (const [a, b] of segsOf(e.pts)) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
       const vertical = Math.abs(dx) < 0.01, horizontal = Math.abs(dy) < 0.01; if (!vertical && !horizontal) continue;
-      for (const t of (L >= 36 ? [0.5, 0.35, 0.65, 0.22, 0.78] : [0.5])) {
-        const px = a[0] + dx * t, py = a[1] + dy * t, gap = 0.325 * EFS;
+      const ts = L >= 60 ? [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85] : L >= 36 ? [0.5, 0.35, 0.65, 0.25, 0.75] : L >= 20 ? [0.5, 0.3, 0.7] : [0.5];
+      for (const gap of [10, 14, 18, 24, 32]) for (const t of ts) {
+        const px = a[0] + dx * t, py = a[1] + dy * t;
         if (vertical) cand.push({ x: px + gap, y: py - lh / 2, w: lw, h: lh }, { x: px - gap - lw, y: py - lh / 2, w: lw, h: lh });
         else cand.push({ x: px - lw / 2, y: py - gap - lh, w: lw, h: lh }, { x: px - lw / 2, y: py + gap, w: lw, h: lh });
       }
     }
-    const placed = edges.filter(x => x.labelBox).map(x => x.labelBox); let box = null, best = Infinity;
+    const placed = edges.filter(x => x.labelBox).map(x => x.labelBox), obs = edges.flatMap(o => [...segsOf(o.pts), ...headSegs(o)]);
+    let box = null, best = Infinity;
     for (const b of cand) {
-      if (b.x < 4 || b.y < 4 || b.x + b.w > W - 4 || b.y + b.h > H - 4) continue;
-      if (nodes.some(n => rectHit(b, { x: n.cx - n.w / 2 - 2, y: n.cy - n.h / 2 - 2, w: n.w + 4, h: n.h + 4 }))) continue;
-      if (edges.some(o => segsOf(o.pts).some(seg => segNearRect(seg, b, 2.2)))) continue;
-      if (placed.some(p => rectHit({ x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 }, p))) continue;
+      if (b.x < 4 || b.y < 4 || b.x + b.w > W - 6 || b.y + b.h > H - 4) continue;
+      const cb = { x: b.x - 1, y: b.y - 1, w: b.w + 5, h: b.h + 3 };
+      if (nodes.some(n => rectDist(cb, { x: n.cx - n.w / 2, y: n.cy - n.h / 2, w: n.w, h: n.h }) < 3)) continue;
+      if (placed.some(p => rectDist(cb, p) < 4 || rectHit(cb, p))) continue;
+      if (obs.some(seg => segRectDist(seg[0], seg[1], cb) < 6.4)) continue;
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }
@@ -256,7 +437,7 @@ export function layout(data, kind, emphasis) {
 
 /* == shared mock marks (Dec 23 look): tokens, measured words, soft wires, open heads, pattern, two-way pick == */
 export const FONT = '"Space Grotesk", sans-serif';
-export const TOK = { box: "var(--fig2-box)", line: "var(--fig2-line)", two: "var(--fig2-two)", twoD: "var(--fig2-two-d)", w: "var(--fig2-w)", m: "var(--fig2-m)", ink: "var(--fig2-ink)", acc: "var(--fig2-acc)", panel: "var(--fig2-panel)" };
+export const TOK = { box: "var(--fig2-box)", line: "var(--fig2-line)", two: "var(--fig2-two)", twoD: "var(--fig2-two-d)", twoW: "var(--fig2-two-w)", w: "var(--fig2-w)", m: "var(--fig2-m)", ink: "var(--fig2-ink)", acc: "var(--fig2-acc)", panel: "var(--fig2-panel)" };
 export const r2 = v => +Number(v).toFixed(2);
 const TWC = new WeakMap();
 export function measureText(doc, s, size, weight) {

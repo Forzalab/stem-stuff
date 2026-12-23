@@ -13,14 +13,16 @@ const { launchBrowser } = await import("./pw-browser.mjs");
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), FIX = path.join(ROOT, "tests/fixtures/kind-mock");
-const V = { k: "#120e0b", panel: "#1e1813", w: "#f3ece3", m: "#cfc6ba", d: "#9f9386", g: "#8a7d70", f: "#33291f", acc: "#ffa63e", ink: "#16110d" };
+const hexOf = (r, g, b) => "#" + [r, g, b].map(n => n.toString(16).padStart(2, "0")).join("");
+const cssTok = figTokens(fs.readFileSync(path.join(ROOT, "client/cluck/openui_views/figstyle.css"), "utf8"));
+const V = Object.fromEntries(["k", "panel", "w", "m", "d", "g", "f", "acc", "ink"].map(k => [k, cssTok["--fig2-" + k]]));
 const VARS = Object.entries(V).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).join(";");
 const { CASES, gatePrograms } = await import("./fixtures/kind-mock/cases.mjs");
 const FAULTS = {
   line2to3: ["Mindmap-rest", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence-rest", s => s.replaceAll('rx="14"', 'rx="9"')],
   dot2: ["Timeline", s => s.replace('<circle cx="62"', '<circle cx="64"')], othergrey: ["Timeline", s => s.replace('fill="var(--m)"', 'fill="var(--d)"')],
   text25to24: ["Timeline", s => s.replaceAll('font-size="25"', 'font-size="24"')], otherdash: ["Sequence-rest", s => s.replaceAll('stroke-dasharray="8 8"', 'stroke-dasharray="2 9"')],
-  plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#b0a597"', 'fill="#cfc6ba"')],
+  plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#2f470f"', 'fill="#3d571a"')],
   edge: ["Flowchart-asked", s => s.replace(/(<rect[^>]*fill="#ffa63e"[^>]*)(\/>)/, '$1 stroke="#f3ece3" stroke-width="2"$2')],
 };
 const argv = process.argv.slice(2), SELF = argv.includes("--self"), FI = argv.indexOf("--fault"), FAULT = FI >= 0 ? argv[FI + 1] : null;
@@ -90,7 +92,7 @@ async function diffPng(page, A, B) {
   return page.evaluate(async ({ a, b }) => {
     const L = async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); return i; };
     const x = await L(a), y = await L(b), W = Math.max(x.width, y.width), H = Math.max(x.height, y.height);
-    const G = i => { const c = new OffscreenCanvas(W, H).getContext("2d"); c.fillStyle = "#f0f"; c.fillRect(0, 0, W, H); c.drawImage(i, 0, 0); return c.getImageData(0, 0, W, H).data; };
+    const G = i => { const c = new OffscreenCanvas(W, H).getContext("2d"); c.fillStyle = "rgb(255, 0, 255)"; c.fillRect(0, 0, W, H); c.drawImage(i, 0, 0); return c.getImageData(0, 0, W, H).data; };
     const P = G(x), Q = G(y); let n = 0;
     const edge = (S, X, Y, c) => { let lo = 255, hi = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = X + i, v = Y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = S[(v * W + u) * 4 + c]; if (z < lo) lo = z; if (z > hi) hi = z; } return hi - lo > 40; };
     for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) for (let c = 0; c < 3; c++) { const d = Math.abs(P[(Y * W + X) * 4 + c] - Q[(Y * W + X) * 4 + c]); if (d > 3 && (d > 40 || !edge(P, X, Y, c))) { n++; break; } }
@@ -106,16 +108,19 @@ try {
   const tokBad = Object.keys(mirTok).filter(k => srcTok[k] !== mirTok[k]);
   const tokOk = Object.keys(mirTok).length > 0 && tokBad.length === 0; if (!tokOk) failures++;
   process.stdout.write(`${tokOk ? "PASS" : "FAIL"} fig2 token mirror: ${Object.keys(mirTok).length} tokens in app.css mirror line${tokBad.length ? " mismatch " + tokBad.join(",") : ""}\n`);
-  const wantTok = { "--fig2-two": "#cfc6ba", "--fig2-two-d": "#b0a597", "--fig2-box": "#33291f", "--fig2-acc": "#ffa63e", "--fig2-line": "#8a7d70", "--fig2-ink": "#16110d" };
+  const wantTok = { "--fig2-two": hexOf(61, 87, 26), "--fig2-two-d": hexOf(47, 71, 15), "--fig2-two-w": hexOf(243, 236, 227), "--fig2-box": hexOf(51, 41, 31), "--fig2-acc": hexOf(255, 166, 62), "--fig2-line": hexOf(138, 125, 112), "--fig2-ink": hexOf(22, 17, 13) };
   const valBad = Object.entries(wantTok).filter(([k, v]) => srcTok[k] !== v || mirTok[k] !== v).map(([k]) => k);
   if (valBad.length) failures++;
   process.stdout.write(`${valBad.length ? "FAIL" : "PASS"} fig2 token values: ${Object.keys(wantTok).length} final colours in both token lines${valBad.length ? " mismatch " + valBad.join(",") : ""}\n`);
   const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => { const p = path.join(dir, e.name); return e.isDirectory() ? walk(p) : [p]; });
   const clientFiles = walk(path.join(ROOT, "client"));
-  const twoDLines = clientFiles.flatMap(f => fs.readFileSync(f, "utf8").split("\n").filter(l => /#b0a597/i.test(l)).map(l => ({ file: path.relative(ROOT, f), line: l })));
-  const twoDOk = twoDLines.length === 2 && new Set(twoDLines.map(x => x.file)).size === 2 && twoDLines.every(x => x.line.includes("--fig2-two-d"));
-  if (!twoDOk) failures++;
-  process.stdout.write(`${twoDOk ? "PASS" : "FAIL"} #b0a597 only in the two --fig2-two-d token lines${twoDOk ? "" : " " + JSON.stringify(twoDLines)}\n`);
+  const oliveChecks = [["--fig2-two", wantTok["--fig2-two"]], ["--fig2-two-d", wantTok["--fig2-two-d"]]];
+  const oliveOk = oliveChecks.every(([tok, hex]) => {
+    const hits = clientFiles.flatMap(f => fs.readFileSync(f, "utf8").split("\n").filter(l => l.toLowerCase().includes(hex)).map(l => ({ file: path.relative(ROOT, f), line: l })));
+    return hits.length === 2 && new Set(hits.map(x => x.file)).size === 2 && hits.every(x => x.line.includes(tok));
+  });
+  if (!oliveOk) failures++;
+  process.stdout.write(`${oliveOk ? "PASS" : "FAIL"} fig2 olive tokens only in the two --fig2-two and --fig2-two-d token lines\n`);
   const kindFiles = clientFiles.filter(f => /\/openui_views\/kind-(layout|flow|state|seq|mind)\.js$/.test(f)), kindHex = kindFiles.flatMap(f => [...fs.readFileSync(f, "utf8").matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => path.basename(f) + ":" + m[0]));
   const kindTokOk = kindFiles.length === 5 && kindFiles.every(f => /TOK\.|var\(--fig2-/.test(fs.readFileSync(f, "utf8"))) && kindHex.length === 0;
   if (!kindTokOk) failures++;

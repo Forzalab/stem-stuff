@@ -8,6 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
 import { parseDiagram } from "../api/_mermaid/parse.mjs";
+import { measureGeometry } from "./fixtures/kind-mock/geometry.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), SHOTS = join(ROOT, ".scratch");
 const FIX = {
@@ -83,7 +84,7 @@ function measureFigureOld() {
     if (!bg) for (let n = t.el; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
     if (!fg || !bg || ratio(fg, bg) < 4.5) badContrast.push(`${t.text}:${fg && bg ? ratio(fg, bg).toFixed(2) : "?"}`);
   }
-  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
+  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:var(--fig2-acc)"; fig.append(probe);
   const acc = cs(probe).backgroundColor; probe.remove();
   const amber = shapes.filter(s => s.fill === acc).length, litClass = svg.querySelectorAll(".kf-shape.lit").length;
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect(), vb = svg.viewBox.baseVal;
@@ -135,6 +136,7 @@ FIX.locked.pie = { name: "Pie", kind: "pie", source: "pie\n  \"Units\" : 55\n  \
 FIX.samples.push({ name: "seq long actor and message", kind: "sequence", source: "sequenceDiagram\n  participant A as Very long actor name\n  participant B as Bob\n  A->>B: A long message that wraps across several lines between the two actors", alt: "Long actor and long message.", emphasis: [], long: "A long message that wraps across several lines between the two actors" }, { name: "pie long labels", kind: "pie", source: "pie\n  \"Units and prefix slips\" : 10\n  \"Sign and unit errors\" : 20\n  \"Moles and balancing\" : 70", alt: "Three long slice names.", emphasis: [] });
 FIX.samples.push({ name: "seq course words message", kind: "sequence", source: "sequenceDiagram\n  participant Ana\n  participant Ben\n  Ana->>Ben: Thermodynamics links equilibrium constant and stoichiometry\n  Ben-->>Ana: check the signs", alt: "Course words in a message.", emphasis: [] }, { name: "pie course words", kind: "pie", source: "pie\n  \"Thermodynamics\" : 40\n  \"Equilibrium constant\" : 30\n  \"Stoichiometry\" : 30", alt: "Course words in a pie.", emphasis: [] });
 FIX.samples.push({"name": "seq largest", "kind": "sequence", "source": "sequenceDiagram\n  participant Ana\n  participant Ben\n  participant Cal\n  Ana->>Ben: alpha\n  Ben->>Cal: beta\n  Cal-->>Ben: gamma\n  Ben-->>Ana: delta\n  Ana->>Cal: epsilon\n  Cal-->>Ana: zeta", "alt": "Three actors and six messages.", "emphasis": []},{"name": "seq sixty letter name", "kind": "sequence", "source": "sequenceDiagram\n  participant A as Thermodynamics equilibrium constant and stoichiometry entropy work\n  participant B as Ben\n  A->>B: Thermodynamics equilibrium constant and stoichiometry entropy work", "alt": "A sixty letter actor and message.", "emphasis": [], "long": "Thermodynamics equilibrium constant and stoichiometry entropy work"},{"name": "seq no path", "kind": "sequence", "source": "sequenceDiagram\n  participant Ana\n  participant Ben", "alt": "Two actors with no messages between them.", "emphasis": []});
+FIX.samples.push({ name: "Sequence B: three actors six messages", kind: "sequence", source: "sequenceDiagram\n  participant A as Ana\n  participant B as Ben\n  participant C as Cleo\n  A->>B: Open file\n  B->>C: Check result\n  C-->>B: Mark error\n  B->>A: Ask fix\n  A->>C: Send update\n  C-->>A: Confirm done\n", alt: "Three actors and six messages with crossing words.", emphasis: [] });
 const MOCK_MUTATED = [
   { kind: "sequence", base: 0, alt: FIX.locked.sequence.alt, source: "sequenceDiagram\n  participant S as Tuvefou\n  participant C as Dmvdl\n  participant G as Hsbefs\n  S->>C: Botxfs\n  C->>G: Difdl tufq 5\n  G-->>C: Tjho xspoh\n  C-->>S: Fyqmbjo\n", emphasis: ["Dmvdl"] },
   { kind: "pie", base: 1, alt: FIX.locked.pie.alt, source: "pie\n  \"Vojut\" : 55\n  \"Tjho\" : 30\n  \"Npmft\" : 15\n", emphasis: ["Vojut"] }
@@ -151,7 +153,7 @@ function measureFigure() {
   const fig = document.querySelector(".vw-fig"), svg = fig?.querySelector("svg"); if (!svg) return { missing: "fallback", alt: fig?.getAttribute("aria-label"), cap: fig?.querySelector("figcaption")?.textContent };
   const cs = el => getComputedStyle(el), vb = svg.viewBox.baseVal, shapeEls = [...svg.querySelectorAll("rect,circle,path")];
   const shapes = shapeEls.map((el, i) => { const b = el.getBBox(); return { el, i, tag: el.tagName.toLowerCase(), cls: el.getAttribute("class") || "", fill: cs(el).fill, stroke: cs(el).stroke, sw: parseFloat(cs(el).strokeWidth), dash: el.getAttribute("stroke-dasharray") || "", rx: el.getAttribute("rx") || "", bbox: { x: b.x, y: b.y, w: b.width, h: b.height }, d: el.getAttribute("d") || "" }; });
-  const filled = shapes.filter(s => s.fill && s.fill !== "none" && s.fill !== "rgba(0, 0, 0, 0)"), texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height, fs: +el.getAttribute("font-size"), family: cs(el).fontFamily, weight: cs(el).fontWeight, spacing: el.getAttribute("letter-spacing") || "", fill: cs(el).fill, anchor: el.getAttribute("text-anchor") || "start" }; });
+  const filled = shapes.filter(s => s.fill && s.fill !== "none" && s.fill !== "rgba(0, 0, 0, 0)"), texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height, fs: +el.getAttribute("font-size"), family: cs(el).fontFamily, weight: cs(el).fontWeight, spacing: el.getAttribute("letter-spacing") || "", fill: cs(el).fill, fillAttr: el.getAttribute("fill") || "", anchor: el.getAttribute("text-anchor") || "start" }; });
   const ov = (a, b, tol = .15) => Math.max(a.x, b.x) < Math.min(a.x + a.w, b.x + b.w) - tol && Math.max(a.y, b.y) < Math.min(a.y + a.h, b.y + b.h) - tol, parse = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ""); return m ? { r: +m[1].split(/[,\s/]+/)[0], g: +m[1].split(/[,\s/]+/)[1], b: +m[1].split(/[,\s/]+/)[2] } : null; };
   const lum = c => { const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); }, ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
   const textOverlaps = [], wordsOutside = [], badContrast = [], shortFont = [];
@@ -159,7 +161,7 @@ function measureFigure() {
   for (const t of texts) {
     if (t.fs < 16) shortFont.push(`${t.text}:${t.fs}`); if (t.x < -.6 || t.y < -.6 || t.x + t.w > vb.width + .6 || t.y + t.h > vb.height + .6) wordsOutside.push(t.text);
     const fg = parse(t.fill), p = new DOMPoint(t.x + t.w / 2, t.y + t.h / 2); let bg = null;
-    for (const s of filled) if (!s.el.closest("defs") && (s.tag === "rect" || s.tag === "circle")) { try { if (s.el.isPointInFill(p)) { bg = /^url/.test(s.fill) ? { r: 176, g: 165, b: 151 } : parse(s.fill); break; } } catch {} }
+    for (const s of filled) if (!s.el.closest("defs") && (s.tag === "rect" || s.tag === "circle")) { try { if (s.el.isPointInFill(p)) { bg = /^url/.test(s.fill) ? { r: 61, g: 87, b: 26 } : parse(s.fill); break; } } catch {} }
     if (!bg) for (let n = fig; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
     if (!fg || !bg || ratio(fg, bg) < 4.5) badContrast.push(`${t.text}:${fg && bg ? ratio(fg, bg).toFixed(2) : "?"}`);
   }
@@ -241,8 +243,8 @@ try {
       assert.deepEqual(rects.map(r => r.bbox.x), [2, 152, 302]); assert.equal(rects[0].fill, "rgb(51, 41, 31)"); assert.ok(/^url\(/.test(rects[1].fill), rects[1].fill); assert.equal(rects[2].fill, "rgb(255, 166, 62)");
       const W = "rgb(243, 236, 227)", LINE = "rgb(138, 125, 112)";
       assert.deepEqual(msg.map(l => [l.d, l.dash, l.stroke]), [["M65,96L205,96", "", LINE], ["M215,144L355,144", "", W], ["M355,192L215,192", "8 8", W], ["M205,240L65,240", "8 8", LINE]]); assert.deepEqual(heads.map(h => h.stroke), [LINE, W, W, LINE]);
-      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "560"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight], ["rgb(22, 17, 13)", "650"]);
-      assert.deepEqual([byText.Grader.fill, byText.Grader.weight], ["rgb(22, 17, 13)", "650"]); assert.deepEqual([byText.Answer.fill, byText.Answer.weight], ["rgb(207, 198, 186)", "450"]);
+      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "560"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight, byText.Cluck.fillAttr], ["rgb(243, 236, 227)", "650", "var(--fig2-two-w)"]);
+      assert.deepEqual([byText.Grader.fill, byText.Grader.weight, byText.Grader.fillAttr], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual([byText.Answer.fill, byText.Answer.weight], ["rgb(207, 198, 186)", "450"]);
       assert.deepEqual([byText["Check step 4"].fill, byText["Check step 4"].weight], [W, "650"]); assert.deepEqual([byText["Sign wrong"].fill, byText["Sign wrong"].weight], [W, "650"]); assert.deepEqual([byText.Explain.fill, byText.Explain.weight], ["rgb(207, 198, 186)", "450"]);
     });
     await step(`${width}: AC6 way hard: reversed actors, two messages both ways, no messages`, async () => {
@@ -252,13 +254,13 @@ try {
       const rects = m.shapes.filter(s => s.tag === "rect" && s.bbox.w === 116), wires = m.shapes.filter(s => s.cls.includes("kf-wire")), msg = wires.filter(s => s.dash !== "0 8"), heads = m.shapes.filter(s => s.cls.includes("kf-arrow"));
       assert.equal(rects.length, 3); assert.equal(rects[0].fill, "rgb(51, 41, 31)"); assert.equal(rects[1].fill, ACC); assert.ok(/^url\(/.test(rects[2].fill), rects[2].fill);
       assert.deepEqual(msg.map(l => [l.d, l.stroke]), [["M65,96L205,96", LINE], ["M215,144L355,144", W], ["M355,192L215,192", W], ["M205,240L65,240", LINE]]); assert.deepEqual(heads.map(h => h.stroke), [LINE, W, W, LINE]);
-      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "560"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight], ["rgb(22, 17, 13)", "650"]);
-      assert.deepEqual([byText.Grader.fill, byText.Grader.weight], ["rgb(22, 17, 13)", "650"]); assert.deepEqual([byText["Check step 4"].fill, byText["Sign wrong"].fill], [W, W]);
+      const byText = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([byText.Student.fill, byText.Student.weight], ["rgb(243, 236, 227)", "560"]); assert.deepEqual([byText.Cluck.fill, byText.Cluck.weight, byText.Cluck.fillAttr], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]);
+      assert.deepEqual([byText.Grader.fill, byText.Grader.weight, byText.Grader.fillAttr], ["rgb(243, 236, 227)", "650", "var(--fig2-two-w)"]); assert.deepEqual([byText["Check step 4"].fill, byText["Sign wrong"].fill], [W, W]);
       const none = { ok: true, v: 1, kind: "sequence", actors: [{ id: "a", label: "Ana" }, { id: "b", label: "Ben" }], messages: [] }; await render(programOf("No messages.", none, ["Ben", "Ana"]));
       m = await page.evaluate(measureFigure); assert.equal(m.patterns, 1); clean(m, "seq no messages");
       const r2 = m.shapes.filter(s => s.tag === "rect" && s.bbox.w === 116), w2 = m.shapes.filter(s => s.cls.includes("kf-wire")), h2 = m.shapes.filter(s => s.cls.includes("kf-arrow"));
       assert.equal(r2.length, 2); assert.ok(/^url\(/.test(r2[0].fill) && r2[1].fill === ACC, r2.map(r => r.fill).join("|")); assert.equal(w2.length, 2); assert.ok(w2.every(x => x.dash === "0 8" && x.stroke === LINE)); assert.equal(h2.length, 0);
-      const t2 = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([t2.Ana.fill, t2.Ana.weight, t2.Ben.fill, t2.Ben.weight], ["rgb(22, 17, 13)", "650", "rgb(22, 17, 13)", "650"]);
+      const t2 = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([t2.Ana.fill, t2.Ana.weight, t2.Ana.fillAttr, t2.Ben.fill, t2.Ben.weight], ["rgb(243, 236, 227)", "650", "var(--fig2-two-w)", "rgb(22, 17, 13)", "650"]);
     });
     await step(`${width}: Pie mock look through gate`, async () => {
       const spec = FIX.locked.pie; await render(progs[1]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.equal(m.title, ""); clean(m, "locked pie"); assert.deepEqual(m.viewBox, [420, 248]);
@@ -276,9 +278,15 @@ try {
       assert.equal(got.texts.length, base.texts.length, `${spec.kind} text count`);
       assert.notDeepEqual(got.texts, base.texts, `${spec.kind} text differs`);
     });
+    await step(`${width}: AC1b Sequence B geometry`, async () => {
+      const idx = FIX.samples.findIndex(s => s.name === "Sequence B: three actors six messages"), prog = progs[2 + idx];
+      await render(prog); const g = await page.evaluate(measureGeometry);
+      assert.deepEqual(g.wordClose, [], `Sequence B words <4 from line/head: ${g.wordClose}`); assert.deepEqual(g.shortLegs, [], `Sequence B short line legs: ${g.shortLegs}`);
+    });
     await step(`${width}: AC4 long samples (${FIX.samples.length})`, async () => {
       for (let j = 0; j < FIX.samples.length; j++) {
         const spec = FIX.samples[j], why = `${spec.name}@${width}`; await render(progs[2 + j]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt, why); assert.equal(m.role, "img", why); assert.ok(m.texts.length > 0, why); clean(m, why);
+        if (spec.kind === "sequence") { const g = await page.evaluate(measureGeometry); assert.deepEqual(g.wordClose, [], `${why} words <4 from line/head: ${g.wordClose}`); assert.deepEqual(g.shortLegs, [], `${why} short line legs: ${g.shortLegs}`); }
         const sc = await page.evaluate(async () => { const ls = [...document.querySelectorAll(".vw-fig svg text")]; document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = ls.map(t => t.getBoundingClientRect().width); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = ls.map(t => t.getBoundingClientRect().width); return { a, b }; });
         const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); const ratio = sc.b.reduce((x, y) => x + y, 0) / sc.a.reduce((x, y) => x + y, 0); assert.ok(sc.a.length > 0 && sc.a.every(w => w > 0) && ratio >= 1.9, `${why} growth ${ratio.toFixed(3)}`); assert.deepEqual([m32.textOverlaps, m32.wordsOutside, m32.badContrast, m32.shortFont], [[], [], [], []], `${why} at 32px`);
         const parsed = parseDiagram(spec.source); assert.equal(parsed.ok, true, why);

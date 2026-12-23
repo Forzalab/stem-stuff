@@ -96,7 +96,7 @@ function measureFigureOld() {
     if (!bg) for (let n = t.el; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
     if (!fg || !bg || ratio(fg, bg) < 4.5) badContrast.push(`${t.text}:${fg && bg ? ratio(fg, bg).toFixed(2) : "?"}`);
   }
-  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
+  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:var(--fig2-acc)"; fig.append(probe);
   const acc = cs(probe).backgroundColor; probe.remove();
   const amber = shapes.filter(s => s.fill === acc).length, litClass = svg.querySelectorAll(".kf-shape.lit").length;
   const sr = svg.getBoundingClientRect(), fr = fig.getBoundingClientRect(), vb = svg.viewBox.baseVal;
@@ -168,7 +168,7 @@ function measureFigure() {
   for (const t of texts) {
     if (t.fs < 16) shortFont.push(`${t.text}:${t.fs}`); if (t.x < -.6 || t.y < -.6 || t.x + t.w > vb.width + .6 || t.y + t.h > vb.height + .6) wordsOutside.push(t.text);
     const fg = parse(t.fill), p = new DOMPoint(t.x + t.w / 2, t.y + t.h / 2); let bg = null;
-    for (const s of filled) if (s.tag === "rect" || s.tag === "circle") { try { if (s.el.isPointInFill(p)) { bg = /^url/.test(s.fill) ? { r: 176, g: 165, b: 151 } : parse(s.fill); break; } } catch {} }
+    for (const s of filled) if (s.tag === "rect" || s.tag === "circle") { try { if (s.el.isPointInFill(p)) { bg = /^url/.test(s.fill) ? { r: 61, g: 87, b: 26 } : parse(s.fill); break; } } catch {} }
     if (!bg) for (let n = fig; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
     if (!fg || !bg || ratio(fg, bg) < 4.5) badContrast.push(`${t.text}:${fg && bg ? ratio(fg, bg).toFixed(2) : "?"}`);
   }
@@ -273,19 +273,19 @@ try {
       const W = "rgb(243, 236, 227)", LINE = "rgb(138, 125, 112)", M = "rgb(207, 198, 186)", ACC = "rgb(255, 166, 62)", BOX = "rgb(51, 41, 31)";
       const audit = async (emp, kind) => {
         await render(programOf("Mind.", data, emp)); const m = await page.evaluate(measureFigure); clean(m, `mind ${kind}`);
-        return page.evaluate(() => { const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el); return { patterns: svg.querySelectorAll("defs pattern").length, rects: [...svg.querySelectorAll("rect")].filter(el => !el.closest("defs")).map(el => [el.getAttribute("x"), el.getAttribute("y"), el.getAttribute("width"), el.getAttribute("height"), el.getAttribute("rx"), el.getAttribute("fill"), cs(el).fill]), wires: [...svg.querySelectorAll(".kf-wire")].map(el => [el.getAttribute("d"), cs(el).stroke]), names: [...svg.querySelectorAll(".kf-name")].map(el => [el.textContent, cs(el).fill, cs(el).fontWeight]) }; });
+        return page.evaluate(() => { const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el); return { patterns: svg.querySelectorAll("defs pattern").length, rects: [...svg.querySelectorAll("rect")].filter(el => !el.closest("defs")).map(el => [el.getAttribute("x"), el.getAttribute("y"), el.getAttribute("width"), el.getAttribute("height"), el.getAttribute("rx"), el.getAttribute("fill"), cs(el).fill]), wires: [...svg.querySelectorAll(".kf-wire")].map(el => [el.getAttribute("d"), cs(el).stroke]), names: [...svg.querySelectorAll(".kf-name")].map(el => [el.textContent, cs(el).fill, cs(el).fontWeight, el.getAttribute("fill") || ""]) }; });
       };
       const next = await audit(["Work", "First law"], "next"); assert.equal(next.patterns, 1); assert.deepEqual(next.rects.map(r => r.slice(0, 5)), [["146", "100", "128", "50", "25"], ["160", "22", "100", "42", "21"], ["160", "186", "100", "42", "21"]]);
       assert.ok(/^url\(/.test(next.rects[0][5]) && next.rects[0][6].startsWith("url("), "near root pattern"); assert.equal(next.rects[1][6], BOX); assert.equal(next.rects[2][6], ACC);
       assert.deepEqual(next.wires.map(w => w[1]), [LINE, W, LINE, LINE, LINE, LINE]); assert.equal(next.wires[1][0], "M210,150L210,186");
-      const nr = Object.fromEntries(next.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(nr["First law"], ["rgb(22, 17, 13)", "650"]); assert.deepEqual(nr["Work"], ["rgb(22, 17, 13)", "650"]); assert.deepEqual(nr["Heat"], [W, "560"]); assert.deepEqual(nr["Q in"], [M, "560"]);
+      const nr = Object.fromEntries(next.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(nr["First law"], [W, "650", "var(--fig2-two-w)"]); assert.deepEqual(nr["Work"], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual(nr["Heat"], [W, "560", "var(--fig2-w)"]); assert.deepEqual(nr["Q in"], [M, "560", "var(--fig2-m)"]);
       const leaf = await audit(["Work", "W by gas"], "leaf"); assert.equal(leaf.patterns, 1); assert.deepEqual(leaf.rects.map(r => r.slice(0, 5)), [["146", "100", "128", "50", "25"], ["160", "22", "100", "42", "21"], ["160", "186", "100", "42", "21"], ["2", "209", "104", "38", "14"]]);
       assert.ok(/^url\(/.test(leaf.rects[3][5]), "near leaf box pattern"); assert.equal(leaf.rects[2][6], ACC);
       assert.deepEqual(leaf.wires.map(w => w[1]), [LINE, LINE, LINE, LINE, W, LINE]); assert.equal(leaf.wires[4][0], "M160 207C131.265 207 131.265 228 102.53 228");
-      const nl = Object.fromEntries(leaf.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(nl["Work"], ["rgb(22, 17, 13)", "650"]); assert.deepEqual(nl["W by gas"], ["rgb(22, 17, 13)", "650"]); assert.deepEqual(nl["Q in"], [M, "560"]);
+      const nl = Object.fromEntries(leaf.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(nl["Work"], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual(nl["W by gas"], [W, "650", "var(--fig2-two-w)"]); assert.deepEqual(nl["Q in"], [M, "560", "var(--fig2-m)"]);
       const rev = await audit(["First law", "Work"], "reversed"); assert.equal(rev.patterns, 1); assert.ok(/^url\(/.test(rev.rects[2][5]) && rev.rects[1][6] === BOX && rev.rects[0][6] === ACC, "mind reversed fills");
       assert.deepEqual(rev.wires.map(w => w[1]), [LINE, W, LINE, LINE, LINE, LINE], "mind reversed way");
-      const rv = Object.fromEntries(rev.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(rv["First law"], ["rgb(22, 17, 13)", "650"]); assert.deepEqual(rv["Work"], ["rgb(22, 17, 13)", "650"]); assert.deepEqual(rv["Heat"], [W, "560"]); assert.deepEqual(rv["Q in"], [M, "560"]);
+      const rv = Object.fromEntries(rev.names.map(n => [n[0], n.slice(1)])); assert.deepEqual(rv["First law"], ["rgb(22, 17, 13)", "650", "var(--fig2-ink)"]); assert.deepEqual(rv["Work"], [W, "650", "var(--fig2-two-w)"]); assert.deepEqual(rv["Heat"], [W, "560", "var(--fig2-w)"]); assert.deepEqual(rv["Q in"], [M, "560", "var(--fig2-m)"]);
     });
     for (const spec of MOCK_MUTATED) await step(`${width}: ${spec.kind} mock frame survives same-length words/numbers`, async () => {
       const mutated = parseDiagram(spec.source); assert.equal(mutated.ok, true, spec.kind);

@@ -60,7 +60,7 @@ export default async function drawFlow(data, host, emphasis) {
     for (const n of ref.nodes) {
       const on = n.n.id === one, nr = n.n.id === near;
       svg.appendChild(nodeMark(doc, n, on, nr, pid));
-      svg.appendChild(label(doc, n.n.label, n.x, n.y + 6.3, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" }));
+      svg.appendChild(label(doc, n.n.label, n.x, n.y + 6.3, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" }));
     }
   } else {
     scene.edges.forEach((e, i) => {
@@ -72,7 +72,7 @@ export default async function drawFlow(data, host, emphasis) {
     for (const n of scene.nodes) {
       const on = n.id === one, nr = n.id === near;
       svg.appendChild(nodeMark(doc, { x: n.cx, y: n.cy, w: n.w, h: n.h, shape: n.shape }, on, nr, pid));
-      n.lines.forEach((line, k) => svg.appendChild(label(doc, line, n.cx, n.cy + 6.3 + (k - (n.lines.length - 1) / 2) * 26, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+      n.lines.forEach((line, k) => svg.appendChild(label(doc, line, n.cx, n.cy + 6.3 + (k - (n.lines.length - 1) / 2) * 26, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" })));
     }
   }
   svg._figW = W; return svg;

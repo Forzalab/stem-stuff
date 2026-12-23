@@ -162,12 +162,12 @@ export default async function drawMind(data, host, emphasis) {
   for (const n of pills) {
     const on = n.key === one, nr = n.key === near, fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box;
     svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.ay - n.h / 2), width: n.w, height: n.h, rx: n.rx, fill }));
-    n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LH, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+    n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LH, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" })));
   }
   for (const n of leaves) {
     const on = n.key === one, nr = n.key === near, showBox = on || nr;
     if (showBox) { const fill = on ? TOK.acc : `url(#${pid})`; svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.ay - n.h / 2), width: n.w, height: n.h, rx: 14, fill })); }
-    const fill = on || nr ? TOK.ink : blocked ? TOK.m : TOK.w, weight = on || nr ? 650 : 560; n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LEAF_LH, { size: 18, weight, fill, anchor: "middle", cls: "kf-name" })));
+    const fill = on ? TOK.ink : nr ? TOK.twoW : blocked ? TOK.m : TOK.w, weight = on || nr ? 650 : 560; n.lines.forEach((line, i) => svg.appendChild(label(doc, line, n.x, n.ay + 6.3 + (i - (n.lines.length - 1) / 2) * LEAF_LH, { size: 18, weight, fill, anchor: "middle", cls: "kf-name" })));
   }
   svg._figW = W; return svg;
 }

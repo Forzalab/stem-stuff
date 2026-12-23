@@ -68,7 +68,7 @@ export default async function drawState(data, host, emphasis) {
       if (n.type === "start" || n.type === "end") { svg.appendChild(drawRing(doc, n)); continue; }
       const on = n.id === one, nr = n.id === near, fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box;
       svg.appendChild(E(doc, "rect", { x: r2(n.x - n.w / 2), y: r2(n.y - n.h / 2), width: n.w, height: n.h, rx: 14, fill }));
-      svg.appendChild(label(doc, n.label, n.x, n.y + 6.3, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" }));
+      svg.appendChild(label(doc, n.label, n.x, n.y + 6.3, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" }));
     }
   } else {
     scene.edges.forEach((e, i) => {
@@ -81,7 +81,7 @@ export default async function drawState(data, host, emphasis) {
       if (n.isMark) { svg.appendChild(drawRing(doc, { x: n.cx, y: n.cy, type: n.type })); continue; }
       const on = n.id === one, nr = n.id === near, fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box;
       svg.appendChild(E(doc, "rect", { x: r2(n.cx - n.w / 2), y: r2(n.cy - n.h / 2), width: n.w, height: n.h, rx: 14, fill }));
-      n.lines.forEach((line, k) => svg.appendChild(label(doc, line, n.cx, n.cy + 6.3 + (k - (n.lines.length - 1) / 2) * 26, { size: 18, weight: on || nr ? 650 : 560, fill: on || nr ? TOK.ink : TOK.w, anchor: "middle", cls: "kf-name" })));
+      n.lines.forEach((line, k) => svg.appendChild(label(doc, line, n.cx, n.cy + 6.3 + (k - (n.lines.length - 1) / 2) * 26, { size: 18, weight: on || nr ? 650 : 560, fill: on ? TOK.ink : nr ? TOK.twoW : TOK.w, anchor: "middle", cls: "kf-name" })));
     }
   }
   svg._figW = W; return svg;

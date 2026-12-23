@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 262" role="img" aria-label="Sequence-next">
-<defs><pattern id="Sequence-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#cfc6ba"/><rect y="3" width="10" height="4" fill="#b0a597"/></pattern></defs>
+<defs><pattern id="Sequence-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
 <path d="M60,54L60,258" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 8"/>
 <path d="M210,54L210,258" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 8"/>
 <path d="M360,54L360,258" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 8"/>
@@ -18,7 +18,7 @@
 <rect x="2" y="0" width="116" height="44" rx="14" fill="#33291f"/>
 <text x="60" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="560" text-anchor="middle" fill="#f3ece3">Student</text>
 <rect x="152" y="0" width="116" height="44" rx="14" fill="url(#Sequence-next-p1)"/>
-<text x="210" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#16110d">Cluck</text>
+<text x="210" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#f3ece3">Cluck</text>
 <rect x="302" y="0" width="116" height="44" rx="14" fill="#ffa63e"/>
 <text x="360" y="28.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="650" text-anchor="middle" fill="#16110d">Grader</text>
 </svg>

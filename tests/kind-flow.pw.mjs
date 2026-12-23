@@ -10,10 +10,12 @@ import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
 import { parseDiagram } from "../api/_mermaid/parse.mjs";
 import { pickTwo, wayEdges, treePathEdges } from "../client/cluck/openui_views/kind-layout.js";
+import { measureGeometry } from "./fixtures/kind-mock/geometry.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), SHOTS = join(ROOT, ".scratch");
 const locked = {"flowchart":{"name":"Flowchart","source":"flowchart TD\n  T{T constant?}\n  U[ΔU = 0]\n  Q[Q = W]\n  F[Find ΔU]\n  T -->|yes| U\n  U --> Q\n  T -->|no| F\n  F --> Q\n","alt":"Which equation fits this process?","emphasis":["Q = W"],"words":["T constant?","yes","ΔU = 0","Q = W","no","Find ΔU"],"amber":"Q = W"},"state":{"name":"State","source":"stateDiagram-v2\n  [*] --> Trying\n  Trying --> Checking\n  Checking --> Solved: right\n  Solved --> [*]\n  state \"Cluck unlocks\" as C\n  Checking --> C: wrong\n","alt":"When does Cluck open?","emphasis":["Cluck unlocks"],"words":["Trying","Checking","right","Solved","wrong","Cluck unlocks"],"amber":"Cluck unlocks"}};
 const samples = [{"name":"one node","source":"flowchart TD\n  A[Start]\n","alt":"One node.","emphasis":[]},{"name":"chain of six","source":"flowchart TD\n  A[One] --> B[Two] --> C[Three] --> D[Four] --> E[Five] --> F[Six]\n","alt":"A chain of six steps.","emphasis":[]},{"name":"branches join","source":"flowchart TD\n  A{Start} --> B[Left]\n  A --> C[Right]\n  B --> D[Join]\n  C --> D\n","alt":"Two branches join.","emphasis":[]},{"name":"loop back","source":"flowchart TD\n  A[Start] --> B[Check]\n  B --> C[Next]\n  C -->|back| B\n","alt":"A loop goes back.","emphasis":[]},{"name":"two edges","source":"flowchart TD\n  A[Start] --> B[End]\n  A -->|again| B\n","alt":"Two edges between the same nodes.","emphasis":[]},{"name":"self loop","source":"flowchart TD\n  A[Idle] --> B[Work]\n  B -->|retry| B\n  B --> A\n","alt":"A self loop and a return.","emphasis":[]},{"name":"long label","source":"flowchart TD\n  A[This label has exactly forty characters.] --> B[End]\n","alt":"A long wrapped label.","emphasis":[]},{"name":"no edge labels","source":"flowchart TD\n  A[Start] --> B[Middle] --> C[End]\n","alt":"No edge labels.","emphasis":[]},{"name":"six node graph","source":"flowchart TD\n  A[Alpha] --> B[Beta]\n  A --> C[Gamma]\n  B --> D[Delta]\n  C --> D\n  D --> E[Epsilon]\n  E --> F[Zeta]\n  A --> F\n","alt":"Six connected nodes.","emphasis":[]},{"name":"back from last","source":"flowchart TD\n  A[Alpha] --> B[Beta] --> C[Gamma] --> D[Delta]\n  D -->|again| A\n","alt":"A loop back to the start.","emphasis":[]},{"name":"sixty letter name","source":"flowchart TD\n  A[Thermodynamics equilibrium constant and stoichiometry entropy work] --> B[End]\n","alt":"A sixty letter name.","emphasis":[]},{"name":"no path","source":"flowchart TD\n  A[Alpha] --> B[Beta]\n  C[Gamma] --> D[Delta]\n","alt":"Two parts with no path between them.","emphasis":[]},{"name":"state largest","source":"stateDiagram-v2\n  [*] --> A\n  A --> B\n  B --> C\n  C --> D\n  D --> E\n  E --> F\n  F --> [*]\n","alt":"Six states in order with start and end.","emphasis":[]},{"name":"state loop back","source":"stateDiagram-v2\n  [*] --> A\n  A --> B\n  B --> C\n  C --> B\n  C --> [*]\n","alt":"A state goes back up.","emphasis":[]},{"name":"state sixty letter name","source":"stateDiagram-v2\n  [*] --> S\n  state \"Thermodynamics equilibrium constant and stoichiometry entropy work\" as S\n  S --> [*]\n","alt":"A sixty letter state name.","emphasis":[]},{"name":"state no path","source":"stateDiagram-v2\n  [*] --> Alpha\n  Alpha --> Beta\n  Gamma --> Delta\n  Delta --> [*]\n","alt":"Two state parts with no path between them.","emphasis":[]}];
+samples.push({name:"Flowchart B: diamond and two ends",source:"flowchart TD\n  D{Check both sides?} -->|left| B[Add mass]\n  D -->|right| C[Drop heat]\n  B --> E1[Write balance]\n  C --> E2[Check units]\n",alt:"A diamond with two ends.",emphasis:[]});
 const legacy = [{"name":"text and callout","reply":"Here is a view:\n```openui\nroot = View([t, c])\nt = Text(\"Try once more.\")\nc = Callout(\"Hint\", \"Check the sign.\")\n```\n","program":"root = View([t, c])\nt = Text(\"Try once more.\")\nc = Callout(\"Hint\", \"Check the sign.\")","sha256":"8820cc85bc62f44a031622915e01740044c341f51111a065e867e2be3b8ec6a7"},{"name":"geometry","reply":"Here is a figure:\n```openui\nroot = View([g])\ng = Geometry(\"A 0,0; B 3,0; C 3,4\", [\"seg(A,B)\", \"seg(B,C)\", \"seg(C,A)\", \"right(B,A,C)\"], \"A right triangle.\")\n```\n","program":"root = View([g])\ng = Geometry(\"A 0,0; B 3,0; C 3,4\", [\"seg(A,B)\", \"seg(B,C)\", \"seg(C,A)\", \"right(B,A,C)\"], \"A right triangle.\")","sha256":"c74c9b152c1280e138dc1d72dc30313f35420604292b0c8fc65fca7ceec4aec2"},{"name":"plain text view","reply":"plain view:\n```openui\nroot = View([t])\nt = Text(\"Plain reply.\")\n```\n","program":"root = View([t])\nt = Text(\"Plain reply.\")","sha256":"27135335032c9698a01a2f948054fa5b6ecd71349b97a28a213a1ac8fd97cc4d"}];
 mkdirSync(SHOTS, { recursive: true });
 const require = createRequire(import.meta.url);
@@ -126,13 +128,13 @@ function measureFigure() {
   const lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
   const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   const bgOf = el => { for (let n = el; n && n.nodeType === 1; n = n.parentElement) if (getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)") { const c = parse(getComputedStyle(n).backgroundColor); if (c) return c; } return { r: 23, g: 19, b: 15 }; };
-  const fillColors = el => { const raw = getComputedStyle(el).fill; if (/^url/.test(raw)) return [{ r: 207, g: 198, b: 186 }, { r: 176, g: 165, b: 151 }]; const c = parse(raw); return c ? [c] : null; };
+  const fillColors = el => { const raw = getComputedStyle(el).fill; if (/^url/.test(raw)) return [{ r: 61, g: 87, b: 26 }, { r: 47, g: 71, b: 15 }]; const c = parse(raw); return c ? [c] : null; };
   const badContrast = [];
   for (const t of texts) { const fg = parse(getComputedStyle(t.el).fill), bgs = t.inNode && t.grp ? fillColors(t.grp) : [bgOf(t.el)], ratio = fg && bgs ? Math.min(...bgs.map(bg => contrast(fg, bg))) : 0; if (!(ratio >= 4.5)) badContrast.push(`${t.text}:${ratio.toFixed(2)}`); }
-  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:#ffa63e"; fig.append(probe);
+  const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;background-color:var(--fig2-acc)"; fig.append(probe);
   const acc = getComputedStyle(probe).backgroundColor; probe.remove();
   const amberEls = shapes.filter(s => getComputedStyle(s.el).fill === acc).map(s => s.el), amberTexts = texts.filter(t => t.inNode && amberEls.includes(t.grp)).map(t => t.text);
-  const tails = [], minTail = [];
+  const flowKind = svg.getAttribute("data-kind") === "flowchart", tailLimit = flowKind ? 20 : 10, tails = [], minTail = [];
   for (const { el, wire } of headEls) {
     const w = wires[wire]; let tail = 0;
     if (w.samples.length >= 2) {
@@ -140,7 +142,7 @@ function measureFigure() {
       while (j > 0) { const dx = w.samples[j][0] - w.samples[j - 1][0], dy = w.samples[j][1] - w.samples[j - 1][1], a = Math.atan2(dy, dx); let diff = Math.abs(a - ang); if (diff > Math.PI) diff = 2 * Math.PI - diff; if (diff > 0.15) break; j--; }
       tail = (n - 1 - j) * (w.L / (n - 1));
     }
-    tails.push(+tail.toFixed(2)); if (tail < 10 - 0.01) minTail.push(`${wire}:${tail.toFixed(1)}`);
+    tails.push(+tail.toFixed(2)); if (tail < tailLimit - 0.01) minTail.push(`${wire}:${tail.toFixed(1)}`);
   }
   const stems = [];
   for (let i = 0; i < wires.length; i++) for (let j = i + 1; j < wires.length; j++) if (shareFirst(i, j)) {
@@ -160,8 +162,10 @@ window.__render = p => { const m = document.getElementById("mount"); m.replaceCh
 </script></body></html>`;
 
 function toneAudit() {
-  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], C = { box: "rgb(51, 41, 31)", line: "rgb(138, 125, 112)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)" };
+  const svg = document.querySelector(".vw-fig svg"), cs = el => getComputedStyle(el), out = [], C = { box: "rgb(51, 41, 31)", line: "rgb(138, 125, 112)", w: "rgb(243, 236, 227)", m: "rgb(207, 198, 186)", ink: "rgb(22, 17, 13)", acc: "rgb(255, 166, 62)", panel: "rgb(30, 24, 19)", two: "rgb(61, 87, 26)", twoD: "rgb(47, 71, 15)", twoW: "rgb(243, 236, 227)" };
   const shapes = [...svg.querySelectorAll("rect,path,circle")].filter(el => !el.closest("defs")), nodeShapes = shapes.filter(el => { const tag = el.tagName.toLowerCase(); return tag !== "circle" && !el.classList.contains("kf-wire") && !el.classList.contains("kf-arrow"); });
+  const patRects = [...svg.querySelectorAll("defs pattern rect")];
+  if (patRects.length && (patRects.length !== 2 || cs(patRects[0]).fill !== C.two || cs(patRects[1]).fill !== C.twoD)) out.push("pattern colours " + patRects.map(r => cs(r).fill).join("/"));
   const amber = nodeShapes.filter(el => cs(el).fill === C.acc), near = nodeShapes.filter(el => /^url/.test(cs(el).fill)), any = amber.length > 0 || near.length > 0;
   const texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { el, text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height, cls: el.getAttribute("class") || "" }; });
   const shapeFor = t => nodeShapes.find(el => { try { return el.isPointInFill(new DOMPoint(t.x + t.w / 2, t.y + t.h / 2)); } catch { return false; } });
@@ -181,7 +185,7 @@ function toneAudit() {
     const s = cs(t.el);
     if (t.cls.includes("kf-name")) { const sh = shapeFor(t); if (!sh) { out.push(`name without shape ${t.text}`); continue; } const fillAttr = sh.getAttribute("fill") || "", wt = s.fontWeight;
       if (fillAttr === "var(--fig2-box)") { if (s.fill !== C.w || wt !== "560") out.push(`box name ${t.text} ${s.fill}/${wt}`); } else if (fillAttr === "var(--fig2-acc)") { if (s.fill !== C.ink || wt !== "650") out.push(`acc name ${t.text} ${s.fill}/${wt}`); }
-      else if (/^url\(/.test(fillAttr)) { if (s.fill !== C.ink || wt !== "650") out.push(`near name ${t.text} ${s.fill}/${wt}`); } else out.push("name shape fill " + fillAttr); }
+      else if (/^url\(/.test(fillAttr)) { if (s.fill !== C.twoW || wt !== "650" || t.el.getAttribute("fill") !== "var(--fig2-two-w)") out.push(`near name ${t.text} ${s.fill}/${wt}/${t.el.getAttribute("fill")}`); } else out.push("name shape fill " + fillAttr); }
     else if (t.cls.includes("kf-word")) {
       if (s.fill === C.w) { if (!any) out.push("w word without emphasis"); if (s.fontWeight !== "650") out.push(`way word weight ${t.text} ${s.fontWeight}`); }
       else if (s.fill === C.m) { if (s.fontWeight !== "450") out.push(`word weight ${t.text} ${s.fontWeight}`); } else out.push(`word fill ${t.text} ${s.fill}`);
@@ -237,7 +241,7 @@ try {
         const m = await page.evaluate(measureFigure);
         assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.deepEqual([...m.texts].sort(), [...spec.words].sort());
         assert.equal(m.amber, 1); assert.equal(m.patterns, 0); assert.deepEqual(m.amberTexts, [spec.amber]);
-        assert.deepEqual(m.badContrast, []); assert.deepEqual(m.textOverlaps, []); assert.deepEqual(m.textEdge, []); assert.deepEqual(m.throughNode, []); assert.deepEqual(m.throughLabel, []); assert.deepEqual(m.edgeClose, []); assert.deepEqual(m.headNear, []); assert.deepEqual(m.diamondLeaves, []); assert.deepEqual(m.minTail, []); assert.ok(m.tailMin >= 9.99, `tailMin ${m.tailMin}`);
+        assert.deepEqual(m.badContrast, []); assert.deepEqual(m.textOverlaps, []); assert.deepEqual(m.textEdge, []); assert.deepEqual(m.throughNode, []); assert.deepEqual(m.throughLabel, []); assert.deepEqual(m.edgeClose, []); assert.deepEqual(m.headNear, []); assert.deepEqual(m.diamondLeaves, []); assert.deepEqual(m.minTail, []); assert.ok(m.tailMin >= (i === 0 ? 19.99 : 9.99), `tailMin ${m.tailMin}`);
         assert.deepEqual(await page.evaluate(toneAudit), [], `${width} locked ${spec.name} tone`); lineOk(await lineGrow(page), `${width} locked ${spec.name}`);
         assert.ok(m.svgWidth <= m.figWidth + 0.6 && m.scrollW <= m.clientW + 1);
         if (i === 0) { const cs = await page.evaluate(() => ["T constant?", "ΔU = 0", "Q = W"].map(t => { const svg = document.querySelector(".vw-fig svg"), tx = [...svg.querySelectorAll("text")].find(n => n.textContent === t), b = tx.getBBox(), mx = b.x + b.width / 2, my = b.y + b.height / 2, sh = [...svg.querySelectorAll("rect,path")].filter(e => !e.closest("defs") && !e.classList.contains("kf-wire") && !e.classList.contains("kf-arrow")).find(e => { try { return e.isPointInFill(new DOMPoint(mx, my)); } catch { return false; } }), sb = sh.getBBox(); return sb.x + sb.width / 2; })); assert.ok(cs.every(x => Math.abs(x - cs[0]) < 0.01), `diamond main column ${cs}`); }
@@ -245,14 +249,22 @@ try {
       }
       assert.deepEqual(errs, []);
     });
+    await step(`${width}: AC1b Flowchart B geometry`, async () => {
+      const idx = samples.findIndex(s => s.name === "Flowchart B: diamond and two ends"), prog = progs[2 + idx];
+      assert.deepEqual(await page.evaluate(p => window.__render(p), prog), []); await page.waitForSelector(".vw-fig svg", { timeout: 10000 }); await page.evaluate(() => document.fonts.ready);
+      const g = await page.evaluate(measureGeometry);
+      assert.deepEqual(g.wordClose, [], `Flowchart B words <4 from line/head: ${g.wordClose}`); assert.deepEqual(g.shortLegs, [], `Flowchart B short line legs: ${g.shortLegs}`);
+      const rule = await page.evaluate(() => { const svg = document.querySelector(".vw-fig svg"), shapes = [...svg.querySelectorAll("rect,path")].filter(el => !el.closest("defs") && !el.classList.contains("kf-wire") && !el.classList.contains("kf-arrow")), node = label => { const tx = [...svg.querySelectorAll("text.kf-name")].find(el => el.textContent === label), b = tx.getBBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2, sh = shapes.find(el => { try { return el.isPointInFill(new DOMPoint(cx, cy)); } catch { return false; } }), sb = sh.getBBox(); return { cx: sb.x + sb.width / 2, cy: sb.y + sb.height / 2, w: sb.width, h: sb.height }; }, wires = [...svg.querySelectorAll("path.kf-wire")].map(el => { const L = el.getTotalLength(), n = Math.max(2, Math.ceil(L / 0.5)), pts = []; for (let k = 0; k <= n; k++) { const q = el.getPointAtLength(L * k / n); pts.push([q.x, q.y]); } return pts; }), D = node("Check both sides?"), B = node("Add mass"), C = node("Drop heat"), E1 = node("Write balance"), E2 = node("Check units"), straight = (a, b) => wires.some(pts => pts.every(p => Math.abs(p[0] - pts[0][0]) < 0.01) && Math.abs(pts[0][0] - a.cx) < 0.01 && Math.abs(pts[0][1] - (a.cy + a.h / 2 + 6)) < 1 && Math.abs(pts.at(-1)[1] - (b.cy - b.h / 2 - 6)) < 1), side = wires.some(pts => pts.length > 2 && Math.abs(pts[0][0] - (D.cx + D.w / 2 + 6)) < 0.01 && Math.abs(pts[0][1] - D.cy) < 0.01 && Math.abs(pts.at(-1)[0] - C.cx) < 0.01 && Math.abs(pts.at(-1)[1] - (C.cy - C.h / 2 - 6)) < 1); return { same: [Math.abs(B.cx - D.cx) < 0.01, Math.abs(E1.cx - B.cx) < 0.01, Math.abs(E2.cx - C.cx) < 0.01], straight: [straight(D, B), straight(B, E1), straight(C, E2)], side }; }); assert.deepEqual(rule, { same: [true, true, true], straight: [true, true, true], side: true }, "Flowchart B unary centred/straight + diamond first bottom/second side");
+    });
     await step(`${width}: AC2/AC3/AC4 ${samples.length} samples: geometry, contrast, 0 amber, 1.9x growth, no overlap`, async () => {
       for (let j = 0; j < samples.length; j++) {
         const spec = samples[j], program = progs[2 + j], why = `${spec.name}@${width}`;
         assert.deepEqual(await page.evaluate(p => window.__render(p), program), [], why);
         await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
-        const m = await page.evaluate(measureFigure);
+        const m = await page.evaluate(measureFigure), g = await page.evaluate(measureGeometry);
         assert.equal(m.alt, spec.alt, why); assert.ok(m.texts.length > 0, why); assert.equal(m.amber, 0, why);
-        assert.deepEqual(m.badContrast, [], `${why}: ${m.badContrast}`); assert.deepEqual(m.textOverlaps, [], `${why} overlaps`); assert.deepEqual(m.textEdge, [], `${why} textEdge`); assert.deepEqual(m.throughNode, [], `${why} throughNode`); assert.deepEqual(m.throughLabel, [], `${why} throughLabel`); assert.deepEqual(m.edgeClose, [], `${why} edgeClose`); assert.deepEqual(m.headNear, [], `${why} headNear`); assert.deepEqual(m.diamondLeaves, [], `${why} diamond`); assert.deepEqual(m.minTail, [], `${why} tail`); assert.ok(m.tailMin >= 9.99, `${why} tailMin ${m.tailMin}`);
+        assert.deepEqual(g.wordClose, [], `${why} words <4 from line/head: ${g.wordClose}`); assert.deepEqual(g.shortLegs, [], `${why} short line legs: ${g.shortLegs}`);
+        assert.deepEqual(m.badContrast, [], `${why}: ${m.badContrast}`); assert.deepEqual(m.textOverlaps, [], `${why} overlaps`); assert.deepEqual(m.textEdge, [], `${why} textEdge`); assert.deepEqual(m.throughNode, [], `${why} throughNode`); assert.deepEqual(m.throughLabel, [], `${why} throughLabel`); assert.deepEqual(m.edgeClose, [], `${why} edgeClose`); assert.deepEqual(m.headNear, [], `${why} headNear`); assert.deepEqual(m.diamondLeaves, [], `${why} diamond`); assert.deepEqual(m.minTail, [], `${why} tail`); assert.ok(m.tailMin >= 19.99, `${why} tailMin ${m.tailMin}`);
         assert.ok(m.svgWidth <= m.figWidth + 0.6 && m.scrollW <= m.clientW + 1 && m.docW <= m.winW + 1, `${why}: width`);
         if (spec.name === "long label") assert.ok(m.texts.length >= 3, "long label wrapped");
         const sc = await page.evaluate(async () => {
