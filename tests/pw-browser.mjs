@@ -37,6 +37,7 @@ const YT_ROUTE = /youtube|ytimg|googlevideo/;
 /* an aborted iframe lands on an opaque chrome-error page, where scripts reading localStorage throw "Access is denied" (mc-bento pageerror):
    a frame gets an empty page from the youtube origin instead; scripts/images/media are aborted */
 const ytStub = r => r.request().resourceType() === "document" ? r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><body></body>" }) : r.abort();
+export const blockYouTube = async ctx => { if (!YOUTUBE) await ctx.route(YT_ROUTE, ytStub); };   // for raw-launch specs: the same YouTube route on a context (last-added route runs first); PW_YOUTUBE=1 keeps the real YouTube here too
 const FALLBACK = process.env.PW_FORCE_FALLBACK === "1";
 const INIT = `(() => { const s = CSS.supports.bind(CSS), no = /^(text-box-trim|text-box-edge|text-box|field-sizing)\\b/;
   CSS.supports = function (a, b) { return no.test(String(a).trim()) ? false : b === undefined ? s(a) : s(a, b); }; })();`;
