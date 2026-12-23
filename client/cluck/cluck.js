@@ -993,7 +993,14 @@ function clDrag(el) {
     go(vh);
   };
   cl.sheetFull = () => {                       // pinfix AC1: send from the half stop -> full stop by the sheet's own transform move; false when already full
-    if (!phone() || !cl.open || !resting() || full) return false;
+    if (!phone() || !cl.open || full) return false;
+    if (!resting()) {                                                        // sent while the sheet still rises (no 900 ms wait any more): take over from where it is, or the question would fly to a full sheet that never comes
+      if (!rise) return false;
+      const top = el.getBoundingClientRect().top;
+      rise.onfinish = null; rise.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
+      peek = parseFloat(el.style.getPropertyValue("--cl-top")) || 0; pos = Math.min(vh, Math.max(0, top)); paint();
+      clMore(true); bridge.layoutFreeze();
+    }
     go(0, 0, true);
     return true;
   };
