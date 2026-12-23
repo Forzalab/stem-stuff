@@ -8,6 +8,7 @@ jobs:
   shots:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { job: [shots, pin, pinold, caret] } }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -21,9 +22,13 @@ jobs:
         run: |
           mkdir -p out; git worktree add -q /tmp/main origin/main
           set +e
-          node bench/shots.mjs cluck . out/pics /tmp/main >out/shots.log 2>&1; a=$?
-          node tests/caret.pw.mjs 8871 >out/caret.log 2>&1; b=$?; node tests/cluck-pin.smoke.mjs 8872 >out/pin.log 2>&1 || b=1; node tests/chat-stages.smoke.mjs 8873 >out/stages.log 2>&1 || b=1
-          tail -n 60 out/*.log; exit $((a + b))
+          case ${{ matrix.job }} in
+            shots) node bench/shots.mjs cluck . out/pics /tmp/main >out/a.log 2>&1 ;;
+            pin) node tests/cluck-pin.smoke.mjs 8871 >out/a.log 2>&1 ;;
+            pinold) git checkout -q origin/park/n22/pinfix -- client && node tests/cluck-pin.smoke.mjs 8871 >out/a.log 2>&1 ;;
+            caret) node tests/caret.pw.mjs 8872 >out/a.log 2>&1 && node tests/chat-stages.smoke.mjs 8873 >>out/a.log 2>&1 && node tests/cluck-more.pw.mjs 8874 >>out/a.log 2>&1 ;;
+          esac
+          rc=$?; grep -vE "^ +-[0-9]+ +p[0-9]" out/a.log | head -c 30000; exit $rc
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: out, path: out, retention-days: 3 }
+        with: { name: 'out-${{ matrix.job }}', path: out, retention-days: 3 }
