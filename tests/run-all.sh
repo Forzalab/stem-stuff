@@ -241,6 +241,7 @@ weight() {
     progbar-wave) echo 30 ;;
     depth) echo 25 ;;   # DEPTH 1 ui-v7 light-from-above: lit tops, well + gate, own server (estimate until CI timing)   # PROGBAR P5 v9d bar DOM/CSS behind html.ui-v7: flag off untouched, flag on geometry + states, own server (estimate until CI timing)
     c4a-qlist) echo 90 ;;   # C4a question list: rows, groups, one-row header, phone panel, 390 + 1100..1440, own server (estimate until CI timing)
+    drafts) echo 60 ;;   # TQ-6E8B73 answer drafts: typed / multi / proof survive Next, Prev and reload, own server (estimate until CI timing)
     c1-key) echo 100 ;;   # C1 key placement smoke (submit key visual): beside/tile/below geometry, 0px move, spinner/Next, 390+1280, own serve.py
     mc-bento) echo 35 ;;   # MC-BENTO ui-v7 mosaic layout + state by fill, no borders; flag off unchanged, own server (estimate until CI timing)
     mc-hint-fold) echo 10 ;;   # MC-HINT-FOLD (Nov 23): a wrong 7-option MC tap at 390x844 scrolls the trap hint into view; own server
@@ -328,6 +329,7 @@ tags() {
     c1-key) echo "@layout @real-time" ;;   # C1 key placement: beside/tile/below geometry + motion at 390 / 1280, own server
     mc-bento) echo "@layout @real-time" ;;   # MC-BENTO layout spans at 768+ widths + PHONE-FILL justified rows at 390 / 360, own server
     c4a-qlist) echo "@layout @real-time" ;;   # C4a question list geometry at 390 / 1100 / 1280 / 1440, own server
+    drafts) echo "@logic @real-time" ;;   # TQ-6E8B73 answer drafts, own server
     mc-hint-fold) echo "@layout @real-time" ;;   # MC-HINT-FOLD: the trap hint under the tiles, scrolled into view at 390x844
     toast-calc) echo "@layout @real-time" ;;   # BUG-TOAST-CALC, own server
     calc-toast) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
@@ -543,6 +545,7 @@ if [ "${#specs[@]}" -gt 0 ]; then
       # bank|choose-all|done|katex-wrap|update|nav-stable|easy|choose-all-spam|rewards|blind|redo|blink-fx|reveal|next-reset|livefig|codeblock|cluck-more) run "$name" node "$f" "$(free_port)" ;;
       toast-gap) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" "$TMP/shots" ;;   # TOAST-GAP: own server, shots into the run TMP
       c4a-qlist) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # C4a: own server
+      drafts) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # TQ-6E8B73: own server
       toast-outside) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # BUG-TOAST-DISMISS: own server
       *) if srv_gate "$name"; then run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "http://127.0.0.1:$PORT" "$TMP/shots"
          else echo "FAIL $name 0.0 s"; echo "     shared server dead (see SERVER DEAD above)"; fails=$((fails + 1)); fi ;;

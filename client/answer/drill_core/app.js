@@ -755,7 +755,7 @@ window.stemRedo = {
     /* T41: drop the "r:" record only when it is an older showing's. Prev / Next back to this showing (a step through an r = 0 item
        cleared the redo key on the way) keeps its own round's work; saveDone tags the record with its round */
     const st = doneStore(), rec = st && st.doneGet(code);
-    if (rec && rec.round !== n) st.doneDrop(code);
+    if (rec && rec.round !== n) { st.doneDrop(code); draftClear(code); }
   },
   clear() { try { localStorage.removeItem(REDO); } catch { /* blocked */ } }
 };
@@ -819,6 +819,63 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
+/* answer drafts (TQ-6E8B73): one localStorage key per question code + part, this browser only (stem-draft-<code>, stem-draft-<code>#<part>),
+   7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Restored on load only when there is no submitted/last
+   answer and the box is open; cleared when graded final, closed/read-only, reset, or the round changes. */
+const DRAFT_P = "stem-draft-", DRAFT_TTL = 7 * 864e5, DRAFT_MAX = 24;
+const draftKey = (code, part) => DRAFT_P + code + (part == null ? "" : "#" + part);
+const draftRound = code => { try { const r = window.stemRedo?.get?.(); return r && r.codes.includes(code) ? r.n : 0; } catch { return 0; } };
+function draftGet(code, part) {
+  try {
+    const k = draftKey(code, part), o = JSON.parse(localStorage.getItem(k));
+    if (!o) return null;
+    if (typeof o.v !== "string" || typeof o.t !== "number" || Date.now() - o.t >= DRAFT_TTL || (o.r || 0) !== draftRound(code)) { localStorage.removeItem(k); return null; }
+    return o.v;
+  } catch { return null; }
+}
+function draftPut(code, part, v) {
+  if (!code) return;
+  try {
+    const k = draftKey(code, part), now = Date.now(), text = String(v ?? "");
+    if (!text) { localStorage.removeItem(k); return; }
+    const rest = [];
+    for (const x of Object.keys(localStorage)) {
+      if (!x.startsWith(DRAFT_P) || x === k) continue;
+      let o = null; try { o = JSON.parse(localStorage.getItem(x)); } catch { /* broken entry */ }
+      if (!o || typeof o.t !== "number" || now - o.t >= DRAFT_TTL) localStorage.removeItem(x); else rest.push([x, o.t]);
+    }
+    rest.sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i <= rest.length - DRAFT_MAX; i++) localStorage.removeItem(rest[i][0]);
+    localStorage.setItem(k, JSON.stringify({ v: text, t: now, r: draftRound(code) }));
+  } catch { /* blocked or full */ }
+}
+function draftClear(code, part) {
+  if (!code) return;
+  try {
+    if (part != null) { localStorage.removeItem(draftKey(code, part)); return; }
+    for (const k of Object.keys(localStorage)) if (k === DRAFT_P + code || k.startsWith(DRAFT_P + code + "#")) localStorage.removeItem(k);
+  } catch { /* blocked */ }
+}
+function draftRestore() {
+  if (!S || !S.prob) return;
+  const p = S.prob, code = S.code;
+  if (S.finished) { draftClear(code); return; }
+  const put = (inp, part) => {
+    if (!inp || inp.value.trim()) return;
+    const d = draftGet(code, part);
+    if (d != null) { inp.value = d; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+  };
+  if (p.type === "multi") {
+    p.parts.forEach((_, i) => {
+      if (S.parts?.[i]?.shut) { draftClear(code, i); return; }
+      const last = S.tries.filter(t => t.part === i).pop();
+      if (!last || typeof last.a !== "string") put(partEls(i).inp, i);   // a submitted/last answer wins
+    });
+  } else if (p.type !== "mc") {
+    const last = S.tries[S.tries.length - 1];
+    if (!last || typeof last.a !== "string") put($("#ans"), null);
+  }
+}
 /* one problem source: the open bank already holds every question (the same public view the server sends), so it answers at
    once; p/CODE.json still goes out in the background (the server's resume pointer for this browser). Else the network
    (offline.js answers it for an uploaded file). docs/design/NAV.md */
@@ -875,6 +932,7 @@ async function load(code) {
   render();
   window.stemT?.("q_open", { code, bank: bank ? bank.code : null, type: prob.type, mode: modeOf(), tries: maxTries(prob) });   // telemetry (docs/design/plans/TELEMETRY.md)
   if (rec) paint(rec);
+  draftRestore();
   window.stemLockHelp?.resume(code);   // LOCK-HELP: a stored lock offer for this item shows again after a reload / when the student returns
   if (!off()) syncServer(S);
   dispatchEvent(new CustomEvent("drill:problem", { detail: { code } }));   // nav.js (docs/design/NAV.md)
@@ -1910,6 +1968,7 @@ function wireFF() {
   const ins = [...document.querySelectorAll("#q .ans")], go = $("#ansGo"), pv = $("#preview"), mathy = /^(num|expr)$/.test(S.prob.type);
   for (const inp of ins) {
     inp.addEventListener("input", () => {
+      draftPut(S.code, null, inp.value);
       go.disabled = ins.some(x => !x.value.trim());
       keyReset(go);
       const ff = $("#ff"); if (ff.classList.contains("bad")) { ff.classList.remove("bad"); go.hidden = false; }
@@ -2112,6 +2171,7 @@ function wireProof() {
   const fade = () => { const t = sc.scrollTop; sc.classList.toggle("pf-t", t > 1); sc.classList.toggle("pf-b", t + sc.clientHeight < sc.scrollHeight - 1); };   // ICK4-FADE: verdict-v7.css §proof-v7
   sc.addEventListener("scroll", fade, { passive: true }); inp.addEventListener("input", fade); new ResizeObserver(fade).observe(sc);
   inp.addEventListener("input", () => {
+    draftPut(S.code, null, inp.value);
     go.disabled = !inp.value.trim();
     keyReset(go);
     proofLen(inp.value);
@@ -2181,7 +2241,7 @@ function wireParts() {
   S.prob.parts.forEach((_, i) => {
     const { inp, go, box } = partEls(i);
     partKey(i);
-    inp.addEventListener("input", () => { partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
+    inp.addEventListener("input", () => { draftPut(S.code, i, inp.value); partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
     inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitPart(i); } });   // Enter submits THIS box
     go.addEventListener("click", () => submitPart(i));
   });
@@ -2190,6 +2250,7 @@ function wireParts() {
 function shutPart(i, ok) {
   const { box, inp, go } = partEls(i);
   S.parts[i].shut = true; S.parts[i].ok = ok;
+  draftClear(S.code, i);
   box.classList.remove("bad"); box.classList.add("shut"); box.classList.toggle("ok", ok); box.classList.toggle("done", ok);
   for (const x of [inp, go]) { x.disabled = true; x.setAttribute("aria-disabled", "true"); }
   go.hidden = true;                                                            // a shut part's key leaves; its box mark carries the verdict
@@ -2381,6 +2442,7 @@ function repaint(rec) {
   Object.assign(S, { tries: [], hints: [], triesLeft: maxTries(S.prob), finished: false, selected: null });
   renderQuestion(); $("#fb").innerHTML = "";
   if (rec) paint(rec);
+  draftRestore();
   bridge.layoutFreeze();
 }
 /* server mode: the server is the source of truth for tries, the record is a display cache. Per unit:
@@ -2403,6 +2465,7 @@ async function syncServer(mine) {
       if (su.gen > (u.gen || 0)) {                             // Tony reset it by hand
         us[i] = { ...freshUnit(), gen: su.gen }; shown = true;
         tries = tries.filter(t => !mineOf(t)); hints = hints.filter(t => !mineOf(t));
+        draftClear(mine.code, p.type === "multi" ? i : null);
       }
     } else if (u.gen !== su.gen) { u.gen = su.gen; quiet = true; }
   });
@@ -2462,6 +2525,7 @@ function pbFeed() {
 }
 function finish() {
   S.finished = true; cancelWait();
+  draftClear(S.code);
   pbFeed();
   $("#q").classList.add("closed");
   $("#q").classList.toggle("solved", isSolved(S));   // right: the Key formulas box goes (Tony Nov 13: "no one would need it anymore")
