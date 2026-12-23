@@ -36,7 +36,7 @@
 .cc-tag { margin: 0; color: var(--cc-muted); font-size: var(--t-xs); font-style: italic; }
 @keyframes cc-pulse { 50% { box-shadow: 0 0 0 2px transparent; } }
 @media (prefers-reduced-motion: reduce) { .cc-cap:last-child { animation: none; } }
-.cc-ft { position: sticky; bottom: 0; display: flex; gap: var(--s3); padding: var(--s3) 0; margin-top: auto; background: var(--cc-bg); }
+.cc-ft { display: flex; gap: var(--s3); padding: var(--s3) 0; margin-top: auto; background: var(--cc-bg); }   /* in-flow: a sticky bottom bar covered the lesson/LCD at 360x740 and 640x360 (TQ-3DF4B2) */
 .cc-btn { flex: 1; min-height: 48px; padding: 0 var(--s4); font: inherit; font-weight: var(--w-em); color: var(--cc-ink); background: var(--cc-card); border: 1px solid var(--cc-line); border-radius: 10px; cursor: pointer; }
 .cc-btn.cc-go { background: var(--cc-act); border-color: var(--cc-act); color: var(--cc-act-ink); }
 .cc-try { padding: var(--s4); background: var(--cc-card); border: 1px solid var(--cc-hi); border-radius: 12px; display: grid; gap: var(--s2); } .cc-tt { margin: 0; font-size: var(--t-lg); }

@@ -52,6 +52,7 @@ not a bank and is never dropped. To move a bank up, follow design/BANK-MIGRATION
 | `20261119` | a human `title` on every problem: 2 to 6 words, `$math$` allowed, not a slug (see the `title` row). Older banks only warn (stderr), so no deploy goes red for them. | `node tools/bank_tools/schema-check.mjs` | none yet |
 | `20261123` | a `starter` on every problem (see the `starter` row): the one chip Cluck shows before the first try. Older banks only warn (stderr), so no deploy goes red for them. | `node tools/bank_tools/schema-check.mjs` | none yet |
 | `20261207` | the `twin` key on every problem, `twin_topic` on every twin, at most 3 twins per template, no two linked-less mc items with the same key (see "Twins"). Older banks are unchanged. | `python3 tools/bank_tools/bankcheck.py` (B-TWIN), `node tools/bank_tools/schema-check.mjs` | none yet |
+| `20261222` | every wrong tap has its own reason: wrong mc choices (including pick all) have a non-empty `wrong[].hint`; wrong repair options and `why` chips have a `miss` line; no filler or copied line in one group (see "Reasons for wrong taps"). Older banks are unchanged. | `node tools/bank_tools/schema-check.mjs` | none yet |
 
 ## Content rule (Tony, standing)
 - MINIMAL. Textbook language. State the givens and the ask, nothing else.
@@ -1926,24 +1927,53 @@ Five per-item fields, all optional, top level next to `saccharine`. The `problem
   "steps": [
     { "id": "given", "label": "Name the unknown", "kind": "pick", "opts": [{ "id": "a", "md": "$v_f$" }, { "id": "b", "md": "$m_2$" }], "ok": "a",
       "miss": { "b": "You already know $m_2$. Read the stem again." } },
-    { "id": "sheet", "label": "Which line on the sheet?", "kind": "sheet", "pool": ["MOM_CONS", "KE", "IMPULSE"], "ok": "MOM_CONS" },
+    { "id": "sheet", "label": "Which line on the sheet?", "kind": "sheet", "pool": ["MOM_CONS", "KE", "IMPULSE"], "ok": "MOM_CONS",
+      "miss": { "KE": "KE is energy, not momentum. These carts stick, so you need momentum conservation.", "IMPULSE": "Impulse is force times time. You need the total momentum before and after." } },
     { "id": "signs", "label": "Set the signs", "kind": "fill", "tex": "v_f=\\frac{m_1v_1 \\,▢\\, m_2v_2}{m_1+m_2}", "opts": ["+", "−", "×"], "ok": "−",
-      "fam": "sign", "why": { "q": "Why a minus here?", "opts": ["the carts move opposite ways", "momentum is always negative", "a minus means slowing down"], "ok": 0 } },
+      "miss": { "+": "Adding both momenta as positive ignores that the carts move opposite ways. Give the second a minus.", "×": "Multiplying the terms is not momentum conservation. Add the momenta with the right signs." },
+      "fam": "sign", "why": { "q": "Why a minus here?", "opts": ["the carts move opposite ways", "momentum is always negative", "a minus means slowing down"], "ok": 0,
+        "miss": { "1": "Momentum is not always negative. Here the minus comes from the second cart's opposite direction.", "2": "A minus does not mean slowing down. It records which way the second cart moves." } } },
     { "id": "answer", "label": "Final answer", "kind": "num", "ok": "4/3", "tol": 0.02 }
   ],
   "alt": { "steps": [
     { "id": "units", "label": "Units of momentum", "kind": "pick", "opts": [{ "id": "a", "md": "$\\text{kg·m/s}$" }, { "id": "b", "md": "$\\text{kg·m/s}^2$" }], "ok": "a",
-      "why": { "q": "Why these units?", "opts": ["mass times speed", "mass times acceleration", "force times time squared"], "ok": 0 } },
-    { "id": "sanity", "label": "Faster or slower than the first cart?", "kind": "pick", "opts": [{ "id": "a", "md": "slower" }, { "id": "b", "md": "faster" }], "ok": "a" },
+      "miss": { "b": "That is the unit of force. Momentum is mass times speed, so no square on the seconds." },
+      "why": { "q": "Why these units?", "opts": ["mass times speed", "mass times acceleration", "force times time squared"], "ok": 0,
+        "miss": { "1": "Mass times acceleration is force. Momentum uses speed, not acceleration.", "2": "Force times time squared is not momentum. Force times time is impulse." } } },
+    { "id": "sanity", "label": "Faster or slower than the first cart?", "kind": "pick", "opts": [{ "id": "a", "md": "slower" }, { "id": "b", "md": "faster" }], "ok": "a",
+      "miss": { "b": "The second cart moves opposite ways, so its momentum subtracts. The result is slower than the first cart." } },
     { "id": "answer", "label": "Final answer", "kind": "num", "ok": "4/3", "tol": 0.02 }
   ] }
 }
 ```
 - `steps` = the ladder shown after a miss; `alt` = the other representation (units/sanity check or a diagram) shown after a twin miss, never the same ladder twice. Both follow the step rules.
-- A step: `id` (`a-z0-9_`, unique in its ladder), `label` (≤ 60 chars, **no digits**: twins share the ladder), `kind`, `ok`, and per kind: `pick` → `opts` 2–4 `{ id, md }`, `ok` = an opt id; `sheet` → `pool` 2–4 formula-sheet.json row ids, `ok` in `pool`; `fill` → `tex` (LaTeX, no `$`, exactly one `▢`) + `opts` 2–4 chip strings, `ok` = one of them; `num` → `ok` a math.js value, optional `tol`. Optional `miss`: wrong opt → one fixed line.
+- A step: `id` (`a-z0-9_`, unique in its ladder), `label` (≤ 60 chars, **no digits**: twins share the ladder), `kind`, `ok`, and per kind: `pick` → `opts` 2–4 `{ id, md }`, `ok` = an opt id; `sheet` → `pool` 2–4 formula-sheet.json row ids, `ok` in `pool`; `fill` → `tex` (LaTeX, no `$`, exactly one `▢`) + `opts` 2–4 chip strings, `ok` = one of them; `num` → `ok` a math.js value, optional `tol`. `miss`: wrong opt → one fixed line. Required for every wrong option from `v` 20261222 (see "Reasons for wrong taps"); optional before it.
 - **3–5 steps; the last `id` is `answer`.** Only `answer` may leave out `ok` (and a `pick` answer its `opts`): then the item's own key (`correct` / `answer`) and choices grade it, which is how a twin reuses its template's ladder.
 - `fam`: the slip family (`slips.mjs` `FAMILIES`) or `wrong` error type this step catches; a miss in that family blanks this step. Every `fam` step has a `why`.
-- `why`: `{ "q", "opts": [3 chips], "ok": index }`, the principle prompt; distractors come from that family's misconceptions and are human-checked. Optional `miss`: wrong chip index (`"0"`..`"2"`) → one fixed line, shown in the welcome instead of the generic hint. Every ladder has at least one `why` (a ladder with no `fam` carries it on the step that asks "which principle?").
+- `why`: `{ "q", "opts": [3 chips], "ok": index }`, the principle prompt; distractors come from that family's misconceptions and are human-checked. `miss`: wrong chip index (`"0"`..`"2"`) → one fixed line, shown in every ladder (`repair.js` `tryWhy`) instead of the generic hint. Required for every wrong chip from `v` 20261222; optional before it. Every ladder has at least one `why` (a ladder with no `fam` carries it on the step that asks "which principle?").
+
+### Reasons for wrong taps
+
+From `v` 20261222 every wrong option a student can tap has its own reason; older banks are unchanged. A tap is:
+- an `mc` item or an `mc` part of a `multi` whose `correct` is one letter: every choice that is not `correct` has a `wrong[]` entry with that `choice` and a non-empty `hint`. Mc pick all (including `grid: true`) follows the same rule for every choice not in `correct`; the single `miss` string is already required by the schema.
+- a repair step (`repair.steps` or `repair.alt.steps`) of kind `pick`, `fill` or `sheet`: every option (`opts` ids or strings; `pool` for `sheet`) that is not `ok` has `miss[option]`. A final `answer` step with no `opts` uses the item's own choices and is skipped; `num` and `expr` steps are typed, not tapped, and are skipped.
+- a `why` of any step: every index that is not `ok` has `why.miss["<index>"]`.
+
+`node tools/bank_tools/schema-check.mjs` fails a `v >= 20261222` bank on a missing line, a filler line, or a copied line. A line is filler when, after trimming, stripping one leading and one trailing `QUACK.` or `QUACK!` (any case), collapsing spaces and lowering case, it has fewer than 5 words or matches one of these whole lines (final `.` or `!` optional): `try again`, `not quite`, `look again`, `read it again`, `check your work`, `good try, read the question once more`, or `try again` followed only by `please`. A copied line is the same normalised line used for two wrong options of the same group (one question's choices, one step, one why); the later option fails. One fault per tap, first match wins: missing, then filler, then copy.
+
+How to write one:
+1. Say what went wrong with THIS option (the slip), in words a 12 year old reads.
+2. Then the next move or the right idea.
+3. One or two short sentences, at most 160 characters in step and `why` lines. Do not give the final answer.
+4. Kind and a bit funny is fine (Cluck is a duck: `QUACK.`). Never blame the student.
+5. Never filler: "Try again" is not a reason.
+
+Two carts example (the `repair` above):
+- Good (`given` option `b`): "You already know $m_2$ from the stem. The question asks for the final speed $v_f$."
+- Good (`signs` option `+`): "The carts move opposite ways, so the second momentum is negative. Put a minus before $m_2v_2$."
+- Bad (`signs` option `×`): "QUACK. Try again." It names no slip and gives no next move.
+
+Example bank: BANK_P4X in the brain repo.
 
 ## Twins
 
