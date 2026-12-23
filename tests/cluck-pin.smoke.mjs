@@ -834,6 +834,24 @@ for (const [name, act] of Object.entries(F4)) await step(`F4 ${name}: the flight
     assert.ok(ok, `the reply never came: ${JSON.stringify(st)}`); assert.deepEqual(errs, [], "page errors: " + errs.join("; "));
   } finally { await ctx.close().catch(() => {}); }
 });
+/* ---- desktop keeps main's end scroll; the pin never follows the thread to the desktop width ---- */
+for (const from of ["desktop", "phone, then desktop width"]) await step(`${from}: the finished reply ends above the ask bar, no pin left at 1280`, async () => {
+  const phone = from !== "desktop", ctx = await browser.newContext({ viewport: phone ? VP : { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch, long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the work.`).join("\n") + "\nEndk."; window.fetch = (u, o) => { const m = /(^|\/)(explain|chat)$/.exec(String(u)); return m ? Promise.resolve(new Response(m[2] === "chat" ? long : "First text. Done.", { status: 200, headers: { "content-type": "text/plain" } })) : f0(u, o); }; }, { code: CODE });
+  const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
+  try {
+    await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    await page.click('#q .opt[data-id="b"]'); await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 }); await page.click("#mcGo");
+    await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 }); await page.evaluate(() => window.stemClOpen("explain", null));
+    const ready = () => page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"), b = document.querySelector("#cluck .cl-ft .ask .send"); return !!t && !t.disabled && !!b && !document.querySelector("#cluck .wrun") && /Done\./.test(document.querySelector("#cluck .wtext")?.textContent || ""); }, null, { timeout: 15000 });
+    const ask = async n => { const t = page.locator("#cluck .cl-ft .ask textarea"); await t.fill("Why is the work negative?"); await t.press("Enter"); await page.waitForFunction(n => { const r = [...document.querySelectorAll("#clTabEP .cl-thread .wreply")]; return r.length === n && /Endk\./.test(r.at(-1).textContent) && !document.querySelector("body > .ag-fly") && !document.querySelector("#cluck .cl-thread > .msg:last-child .stg-line[data-state=run]"); }, n, { timeout: 25000 }); };
+    await ready(); await ask(1);
+    if (phone) { assert.ok(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), "the phone turn is pinned"); await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForFunction(() => document.documentElement.classList.contains("side"), null, { timeout: 5000 }); await ready(); await ask(2); }
+    const m = await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const cl = document.getElementById("cluck"), bd = document.querySelector("#clTabEP").parentElement; r({ pin: cl.classList.contains("cl-pin"), spare: document.querySelector("#clTabEP > .cl-pin-rs").getBoundingClientRect().height, over: +([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1).getBoundingClientRect().bottom - (bd.getBoundingClientRect().bottom - parseFloat(getComputedStyle(bd).paddingBottom))).toFixed(1) }); }))));
+    console.log(`     ${from}: ${JSON.stringify(m)}`);
+    assert.equal(m.pin, false, "a pin at 1280"); assert.equal(m.spare, 0, "spare room at 1280"); assert.ok(m.over <= 1, "the last line lies behind the ask bar: " + m.over + " px"); assert.deepEqual(errs, []);
+  } finally { await ctx.close().catch(() => {}); }
+});
 await browser.close().catch(() => {});
 kill();
 console.log(failures ? `${failures} FAIL` : "all ok");
