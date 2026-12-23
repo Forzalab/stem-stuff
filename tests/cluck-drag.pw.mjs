@@ -530,6 +530,16 @@ await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply 
   const sheetMove = Math.abs(after.top - during.top);
   const releaseMove = Math.max(...after.lines.map((l, i) => Math.abs(l.t - during.lines[i].t)));
   assert.ok(releaseMove <= sheetMove + 1, `release moved a reply line ${releaseMove.toFixed(1)}px vs sheet ${sheetMove.toFixed(1)}px: ${JSON.stringify({ during: during.lines.map(l => l.t), after: after.lines.map(l => l.t), duringTop: during.top, afterTop: after.top })}`);
+  /* raise it to full, then take room away (the keyboard): the held reply gives way and stays above the ask bar */
+  if (after.state === "peek") await page.locator("#cluck .cl-grab").focus().then(() => page.keyboard.press("Enter"));
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const vp = page.viewportSize(); await page.setViewportSize({ width: vp.width, height: vp.height - 320 });
+  await page.waitForFunction(h => document.getElementById("cluck").getBoundingClientRect().bottom <= h + 1, vp.height - 320, { timeout: 4000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const small = await sheetSample(page);
+  console.log(`     full, 320px less room: last line ${small.lines.at(-1).b}, ask bar ${small.askTop}, first line ${small.lines[0].t}`);
+  assert.ok(small.lines.at(-1).b <= small.askTop + 0.5, "the reply slid under the ask bar when the room shrank: " + JSON.stringify({ line: small.lines.at(-1), askTop: small.askTop }));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
