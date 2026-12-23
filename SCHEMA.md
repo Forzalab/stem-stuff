@@ -1953,6 +1953,16 @@ Five per-item fields, all optional, top level next to `saccharine`. The `problem
 - `fam`: the slip family (`slips.mjs` `FAMILIES`) or `wrong` error type this step catches; a miss in that family blanks this step. Every `fam` step has a `why`.
 - `why`: `{ "q", "opts": [3 chips], "ok": index }`, the principle prompt; distractors come from that family's misconceptions and are human-checked. `miss`: wrong chip index (`"0"`..`"2"`) → one fixed line, shown in every ladder (`repair.js` `tryWhy`) instead of the generic hint. Required for every wrong chip from `v` 20261222; optional before it. Every ladder has at least one `why` (a ladder with no `fam` carries it on the step that asks "which principle?").
 
+**Reach the key before the answer.** This rule holds for `steps` and `alt.steps`; it is advice for writers, not a code check.
+
+Before the last `answer` step, the whole stack of solved lines plus the stem must make the key reachable: starting from the last solved line, one algebra step or one number plug-in gives the key, using only symbols the ladder or the stem names.
+A law, a formula, or a link between two symbols that no line names is a new idea, so the key is not reachable.
+
+Test it with a second reader who sees only the stem and the solved lines: if they get the key without a new idea, it passes.
+
+- Bad example (ZJ8's physics, in symbols): the solved lines give $W_g=mg(d+x)\sin\theta$, height $L\sin\theta$ and $d=L-x$; the five choices are look-alike formulas for $d$, but no line links $L$ to $k$, $m$ and $g$.
+- Good example: add $\frac{kx^2}{2}=mgL\sin\theta$; then $L=kx^2/(2mg\sin\theta)$ and $d=L-x$ give the key.
+
 ### Reasons for wrong taps
 
 From `v` 20261222 every wrong option a student can tap has its own reason; older banks are unchanged. A tap is:
