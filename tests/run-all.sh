@@ -247,7 +247,7 @@ weight() {
     toast-calc) echo 35 ;;   # BUG-TOAST-CALC: toast rect vs #q cards at 1280 + 390, own server (estimate until CI timing)
     cluck-btn) echo 45 ;;   # CLUCK-BTN (ui-v7) smoke, own server (estimate until CI timing)
     qcard) echo 30 ;;   # QCARD-SWISS v2 (ui-v7) smoke, own server (estimate until CI timing)
-    verdict-card) echo 40 ;;   # VERDICT-CARD (ui-v7) smoke, own server (estimate until CI timing)
+    verdict-card) echo 130 ;;   # VERDICT-CARD (ui-v7) smoke, own server; 50 steps, local 277 to 312 s on a busy box (CI estimate until its timing; 44.7 s with the old steps)
     calc-toast) echo 30 ;;   # CALC-TOAST: calc card -> toast (ui-v7), own server (estimate until CI timing)
     cram-cta-off) echo 15 ;;   # CRAM-CTA-OFF, own server
     toast-gap) echo 25 ;;   # DUCK-V8-TOAST / TOAST-GAP: row toast geometry at 390 + 1366 + flag-off, own server (estimate until CI timing)

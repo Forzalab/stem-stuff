@@ -38,9 +38,14 @@ const GL = {
 };
 const U = () => { const r = parseFloat(getComputedStyle(document.documentElement).fontSize); return Number.isFinite(r) && r > 0 ? r / 16 : 1; };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NUM_RE = /^([+\-\u2212\u2013])?((?:\d+(?:\.\d*)?|\.\d+)(?:\/(?:\d+(?:\.\d*)?|\.\d+)|[eE][+\-]?\d+)?)$/;
+const numHTML = v => { const t = String(v == null ? '' : v).trim(), m = NUM_RE.exec(t); if (!m) return esc(t); return (m[1] && /[-\u2212\u2013]/.test(m[1]) ? '\u2212' : (m[1] || '')) + esc(m[2]); };
+const unitOf = (p, part) => p.type === 'multi' && part != null ? String(p.parts?.[part]?.unit ?? '') : String(p.unit ?? '');
+const unitHTML = u => esc(String(u == null ? '' : u)).replace(/\^(-?\d+)/g, '<sup>$1</sup>');
+const signBadge = sign => `<span class="vc-bad" role="img" aria-label="${sign}"><svg viewBox="0 0 24 24"><path d="${sign === 'minus' ? 'M3 12h18' : 'M12 3v18M3 12h18'}"/></svg></span>`;
 const one = s => `<div class="vc-one"><span>${s.one || ''}</span></div>`;
-const parts = s => s.parts ? `<div class="vc-parts">${s.parts.map((p, i) => `<i class="${i === s.badPart ? 'vc-x' : 'vc-okp'}"><svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${i === s.badPart ? GL.x : GL.right}</svg>${p}</i>`).join('')}</div>` : '';
-const H = s => s.hint ? `<div class="vc-hint">${s.hint}</div>` : `<div class="vc-hero">${s.k === 'pending' ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u">${s.unit || ''}</span></div>`;
+const parts = s => { if (!s.parts) return ''; const gl = st => st === 'x' ? GL.x : st === 'ok' ? GL.right : '', cl = st => st === 'x' ? 'vc-x' : st === 'ok' ? 'vc-okp' : 'vc-none'; return `<div class="vc-parts">${s.parts.map((p, i) => { const st = s.status ? (s.status[i] || 'none') : (i === s.badPart ? 'x' : 'ok'), g = gl(st); return `<i class="${cl(st)}">${g ? `<svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${g}</svg>` : ''}${p}</i>`; }).join('')}</div>`; };
+const H = s => { if (s.hint) return `<div class="vc-hint">${s.hint}</div>`; const u = s.unit || '', ub = /class="[^"]*\bvc-bad\b/.test(u); return `<div class="vc-hero">${s.k === 'pending' ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u${ub ? ' vc-ub' : ''}">${u}</span></div>`; };
 const duck = s => `<svg class="vc-dk" viewBox="0 0 104 104" aria-hidden="true"><g class="vc-dk-all"><ellipse class="f" cx="46" cy="76" rx="38" ry="25"/><path class="ch" d="M84 76a38 25 0 0 1-19 21.6C58 90 56 76 60 60c10 1 20 6 24 16z"/><path class="w" d="M22 74q16 14 34 0"/><g class="vc-dk-head"><path class="cl2" d="M42 54q20 16 41 3"/><circle class="f hd" cx="62" cy="40" r="25"/><path class="q" d="M84 36l18 6-18 8z"/><g class="vc-dk-eye">${EYES[s.eye] || EYES.x}</g></g></g></svg>`;
 const track = () => {
   const y = i => i * RH + RH / 2, n = STEPS.length;
@@ -226,6 +231,12 @@ export function mountStream(scroller, opts = {}) {
     syncSlots();
     ST = null;
   }
+  function remove(slot) {
+    if (!slot) return;
+    slot.remove();
+    syncSlots();
+    refresh();
+  }
   const onScroll = () => {
     if (!ST || ST.stream !== scroller || RAF) return;
     RAF = requestAnimationFrame(() => { RAF = 0; update(); });
@@ -234,7 +245,7 @@ export function mountStream(scroller, opts = {}) {
   addEventListener('resize', refresh);
   document.fonts?.ready.then(refresh).catch(() => {});
   refresh();
-  return { add, refresh, clear, update, slots: slotList, get st() { return ST; } };
+  return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }
 
 /* flag: default ON (Tony 2026-12-21); ?vc=0 turns it off and remembers, ?vc=1 turns it back on (same pattern as fx.js stem-ui) */
@@ -251,14 +262,32 @@ export function flagOn() {
 function maxTriesOf(p) {
   return p.tries ?? (p.type === 'proof' ? 3 : p.type === 'mc' && !p.grid && (p.choices || []).filter(c => !c.hidden).length === 2 ? 1 : 2);
 }
-function stateFromTry(S, last, triesLeft) {
+const partKey = x => x.part ?? null;
+function hintEntry(S, tr) {
+  const hs = Array.isArray(S.hints) ? S.hints : [];
+  return hs.find(h => h && h.t === tr.t && partKey(h) === partKey(tr));
+}
+function errorKind(S, i, tr, tries) {
+  const own = hintEntry(S, tr);
+  if (own && own.kind) return own.kind;
+  const raw = String(tr.a == null ? '' : tr.a).trim();
+  if (!raw) return '';
+  for (let j = i - 1; j >= 0; j--) {
+    const p = tries[j];
+    if (!p || (p.v !== 'wrong' && p.v !== 'locked') || partKey(p) !== partKey(tr) || String(p.a == null ? '' : p.a).trim() !== raw) continue;
+    const h = hintEntry(S, p);
+    if (h && h.kind) return h.kind;
+  }
+  return '';
+}
+function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.tries) {
   const prob = S.prob;
   if (!last) return null;
   if (last.v === 'correct') {
-    return { id: 'right', k: 'right', h: esc(last.a), unit: esc(prob.unit || ''), one: 'You got it <b>right</b>', eye: 'happy' };
+    return { id: 'right', k: 'right', h: numHTML(last.a), unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
   }
   if (last.v === 'wrong' || last.v === 'locked') {
-    if (triesLeft === 0) return { id: 'last', k: 'out', h: esc(last.a), unit: esc(prob.unit || ''), one: 'No <b>tries</b> left', eye: 'flat' };
+    if (triesLeft === 0) return { id: 'last', k: 'out', h: numHTML(last.a), unit: unitHTML(unitOf(prob, last.part)), one: 'No <b>tries</b> left', eye: 'flat' };
     if (prob.type === 'mc') {
       const choice = (prob.choices || []).find(c => c.id === last.c);
       const idx = (prob.choices || []).findIndex(c => c.id === last.c);
@@ -269,12 +298,28 @@ function stateFromTry(S, last, triesLeft) {
       return { id: 'mc', k: 'wrong', hint: esc(String(hint).replace(/^QUACK\.?\s*/i, '')), one: `You picked <b>${esc(letter)}${text ? ' · ' + esc(text) : ''}</b>`, eye: 'x' };
     }
     if (prob.type === 'multi' && last.part != null) {
-      const n = (S.parts || prob.parts || []).length || 1;
-      const right = (S.parts || []).filter(p => p.ok).length;
-      const letter = String.fromCharCode(97 + (last.part || 0));
-      return { id: 'parts', k: 'wrong', h: `${right}<span class="vc-u">of ${n}</span>`, unit: '', one: `Check your <b>part ${letter}</b>`, eye: 'look', parts: Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i)), badPart: last.part };
+      const n = (prob.parts || S.parts || []).length || 1, status = Array.from({ length: n }, (_, p) => {
+        let st = 'none';
+        for (let j = 0; j <= i && j < tries.length; j++) {
+          const t = tries[j];
+          if (t.part == null || +t.part !== p) continue;
+          if (t.v === 'correct') st = 'ok'; else if (t.v === 'wrong' || t.v === 'locked') st = 'x';
+        }
+        return st;
+      });
+      const right = status.filter(x => x === 'ok').length, letter = String.fromCharCode(97 + (last.part || 0));
+      return { id: 'wrong', k: 'wrong', h: `${right}<span class="vc-u">of ${n}</span>`, unit: '', one: `Check your <b>part ${letter}</b>`, eye: 'look', parts: Array.from({ length: n }, (_, p) => String.fromCharCode(97 + p)), status };
     }
-    return { id: 'wrong', k: 'wrong', h: esc(last.a), unit: esc(prob.unit || ''), one: 'Check your <b>answer</b>', eye: 'x' };
+    const raw = String(last.a == null ? '' : last.a).trim(), kind = errorKind(S, i, last, tries), unit = unitOf(prob, null);
+    if (kind === 'sign') {
+      const m = NUM_RE.exec(raw);
+      if (m) return { id: 'wrong', k: 'wrong', h: `${signBadge(m[1] && /[-\u2212\u2013]/.test(m[1]) ? 'minus' : 'plus')}${esc(m[2])}`, unit: unitHTML(unit), one: 'Check your <b>sign</b>', eye: 'x' };
+      return { id: 'wrong', k: 'wrong', h: esc(raw), unit: unitHTML(unit), one: 'Check your <b>sign</b>', eye: 'x' };
+    }
+    if (kind === 'units' || kind === 'unit') {
+      return { id: 'wrong', k: 'wrong', h: numHTML(last.a), unit: unit ? `<span class="vc-bad">${unitHTML(unit)}</span>` : '', one: 'Check your <b>unit</b>', eye: 'x' };
+    }
+    return { id: 'wrong', k: 'wrong', h: numHTML(last.a), unit: unitHTML(unit), one: 'Check your <b>answer</b>', eye: 'x' };
   }
   return null;
 }
@@ -286,7 +331,7 @@ function statesFromDrill() {
   return S.tries.map((t, i) => {
     if (S.prob.type !== 'multi' && (t.v === 'wrong' || t.v === 'locked')) wrong++;
     const left = i === last ? S.triesLeft : S.prob.type === 'multi' ? max : Math.max(0, max - wrong);
-    return stateFromTry(S, t, left);
+    return stateFromTry(S, t, left, i, S.tries);
   });
 }
 
@@ -304,21 +349,21 @@ export function initApp() {
     const b = e.target && e.target.closest && e.target.closest('#cluckBtn.cb-inbox');
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
-  let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0;
+  let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0, pend = null, cycleOn = false, pendDone = false;
   /* First try's card sits right after the pane's first .msg reply; later cards go after
      the earlier try groups and before their own try's .cl-thread[data-k] (so a card
      mounting after the chat paint does not move any turn, and cards stay direct children
      of #clTabEP for mountStream's sticky slots / clHist's fold / clReset's clears). */
-  const addCard = (st, s, i) => {
-    const flow = document.querySelector('#cluck #clTabEP'), k = i + 1;
+  const placeOpts = i => {
+    const flow = document.querySelector('#cluck #clTabEP'), k = i + 1, o = { zi: ++zi };
     if (i === 0) {
       const first = flow?.querySelector(':scope > .msg'), th0 = flow?.querySelector(':scope > .cl-thread');
       const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
-      st.add(s, { zi: ++zi, ...(moved ? { before: th0 } : first ? { after: first } : {}) });
-      return;
+      if (moved) o.before = th0; else if (first) o.after = first;
+      return o;
     }
     const own = flow?.querySelector(`:scope > .cl-thread[data-k="${k}"]`);
-    if (own) { st.add(s, { zi: ++zi, before: own }); return; }
+    if (own) { o.before = own; return o; }
     let after = null, n = 0;
     for (const el of flow ? flow.children : []) {
       if (el.classList.contains('vc-slot')) { n++; if (n < k) after = el; else break; }
@@ -327,8 +372,10 @@ export function initApp() {
         if (g < k) after = el; else if (g > k) break;
       }
     }
-    st.add(s, { zi: ++zi, ...(after ? { after } : {}) });
+    if (after) o.after = after;
+    return o;
   };
+  const addCard = (st, s, i) => st.add(s, placeOpts(i));
   const ensure = () => {
     if (stream) return stream;
     // Mount in the reply pane #clTabEP, not .cl-thread (what Cluck's idle->wish/new-question reset
@@ -348,19 +395,61 @@ export function initApp() {
   const syncCards = () => {
     const S = window.__drill && window.__drill.state;
     if (!S || !S.prob) return;
-    if (S.code !== syncedCode) { syncedCode = S.code; syncedN = 0; pending = []; if (stream) stream.clear(); }
+    if (S.code !== syncedCode) { syncedCode = S.code; syncedN = 0; pending = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); }
     const tries = Array.isArray(S.tries) ? S.tries : [];
-    if (tries.length < syncedN) { syncedN = 0; pending = []; if (stream) stream.clear(); }
+    if (tries.length < syncedN) { syncedN = 0; pending = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); }
     if (tries.length === syncedN) return;
     const fresh = statesFromDrill().slice(syncedN), base = syncedN;
     syncedN = tries.length;
     const st = ensure();
-    fresh.forEach((s, j) => { if (!s) return; const i = base + j; if (st) addCard(st, s, i); else pending.push({ s, i }); });
+    fresh.forEach((s, j) => {
+      if (!s) return; const i = base + j;
+      if (pend && pend.code === S.code && pend.i === i && pend.slot.isConnected) {
+        const slot = pend.slot; pend = null; slot.replaceChildren(createCard(s)); if (stream) stream.refresh(); return;
+      }
+      if (pend && pend.code === S.code && pend.i === i) removePend();
+      if (st) addCard(st, s, i); else pending.push({ s, i });
+    });
   };
-  new MutationObserver(() => ensure()).observe(document.body, { childList: true, subtree: true });
-  addEventListener('drill:answer', () => syncCards());
-  addEventListener('drill:problem', () => { pending = []; syncedN = 0; if (stream) stream.clear(); syncCards(); });
+  const panelOpen = () => { try { if (typeof window.stemCluckOpen === 'function') return !!window.stemCluckOpen(); } catch { /* other build */ } const el = document.querySelector('#cluck'); return !!el && !el.hidden; };
+  const pendingState = () => {
+    const S = window.__drill && window.__drill.state; if (!S || !S.prob) return null;
+    const p = S.prob; if (p.type === 'proof' || p.type === 'mc' || p.fix || document.querySelector('#q .ff.fix')) return null;
+    let v = '', part = null;
+    if (p.type === 'multi') {
+      const row = document.querySelector('#q .mparts .part.g-on'); if (!row) return null;
+      const i = Number(row.dataset.i), u = p.parts?.[i]; if (!u) return null;
+      if (!['num', 'expr', 'text'].includes(u.type || 'num')) return null;
+      const el = row.querySelector('.ff .ans'); if (!el) return null;
+      v = String(el.value == null ? '' : el.value).trim(); part = i;
+    } else if (['num', 'expr', 'text'].includes(p.type)) {
+      const el = document.querySelector('#ff .ans'); if (!el) return null;
+      v = String(el.value == null ? '' : el.value).trim();
+    } else return null;
+    if (!v) return null;
+    return { id: 'pending', k: 'pending', h: numHTML(v), unit: unitHTML(unitOf(p, part)), one: '<b>Checking</b> your answer<span class="vc-el" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>', eye: 'look' };
+  };
+  function removePend() {
+    if (!pend) return; const slot = pend.slot; pend = null;
+    if (stream) stream.remove(slot); else slot?.remove();
+  }
+  function syncPending() {
+    const on = document.documentElement.classList.contains('grading');
+    if (on !== cycleOn) { cycleOn = on; removePend(); pendDone = false; }
+    if (!on) { removePend(); return; }
+    if (pendDone || pend || !panelOpen()) return;
+    const st = ensure(); if (!st) return;
+    const state = pendingState(); if (!state) return;
+    const S = window.__drill && window.__drill.state; if (!S || !S.prob) return;
+    const i = Array.isArray(S.tries) ? S.tries.length : 0;
+    pend = { slot: addCard(st, state, i), i, code: S.code };
+  }
+  new MutationObserver(() => { ensure(); syncPending(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+  new MutationObserver(() => syncPending()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('drill:answer', () => { if (document.documentElement.classList.contains('grading')) { cycleOn = true; pendDone = true; } syncCards(); });
+  addEventListener('drill:problem', () => { pending = []; syncedN = 0; pendDone = false; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); syncCards(); });
   ensure();
   syncCards();
+  syncPending();
 }
 initApp();

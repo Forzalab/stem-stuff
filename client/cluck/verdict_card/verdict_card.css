@@ -35,6 +35,7 @@
 .vc-hero > .vc-bad { display: inline-flex; align-items: center; justify-content: center; height: 1.8125rem; padding: 0 .375rem; line-height: 1; align-self: flex-end; margin-bottom: var(--db, .46875rem); }
 .vc-hero > .vc-bad svg { width: 1.1875rem; height: 1.1875rem; fill: none; stroke: currentColor; stroke-width: 5.6; }
 .vc-hero .vc-u .vc-bad { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.8125rem; padding: 0 .375rem .0625rem .4375rem; margin: 0; font-weight: 700; line-height: 1; }
+.vc-hero > .vc-u.vc-ub { align-self: flex-end; margin-bottom: var(--db, .46875rem); }
 .vc-hint { font: 600 1.25rem/1.5rem var(--vc-f); color: var(--vc-w); margin-top: .5rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vc-k-pending .vc-hero { color: var(--vc-b); }
 .vc-el i { font-style: normal; }
@@ -46,6 +47,7 @@
 .vc-parts i.vc-okp { background: var(--vc-okg); color: var(--vc-b); font-weight: 600; }
 .vc-parts i.vc-okp svg { color: var(--vc-ok); }
 .vc-parts i.vc-x { background: var(--vc-nog); color: var(--vc-b); font-weight: 600; }
+.vc-parts i.vc-none { background: var(--vc-paper); }
 .vc-parts i.vc-x svg { color: var(--vc-wrong); }
 
 /* duck: the mock's drawn mallard (new state set TQ-2FB1C9 is LATER) */
