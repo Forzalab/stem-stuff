@@ -1,8 +1,9 @@
 // KIND-TOUCH: two pie parts that touch never have the same look, in any state (Tony, Dec 23: "note that for our C/I testcase").
 // Real views.js + kind-pie.js, 2 to 5 parts: rest, each part asked, each pair (asked i, second j). Look = marks + turn of the pattern, or the
 // solid colour; two solid colours closer than 3 : 1 count as the same. Also: all gaps of a pie equal, a thin part stays visible, and two pies
-// on one page (drawn one after the other AND at the same moment) each use only their own patterns.
-// Usage: node tests/kind-touch.pw.mjs [--fault samecolour | --fault sameid]   (a fault is planted in the page after the drawing: must be red)
+// on one page (drawn one after the other AND at the same moment) each use only their own patterns; the space between the marks of a pattern at
+// 390 (4 px or more, two pinned exceptions); hard samples at 390 and 1280: no overlap, nothing sideways, "%" only when the values add up to 100.
+// Usage: node tests/kind-touch.pw.mjs [--fault samecolour | sameid | overlap | tightmarks]   (a fault is planted in the page after the drawing: must be red)
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -14,7 +15,7 @@ const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FI = process.argv.indexOf("--fault"), FAULT = FI >= 0 ? process.argv[FI + 1] : null;
-if (FI >= 0 && !["samecolour", "sameid"].includes(FAULT)) { console.error("unknown fault, use samecolour | sameid"); process.exit(2); }
+if (FI >= 0 && !["samecolour", "sameid", "overlap", "tightmarks"].includes(FAULT)) { console.error("unknown fault, use samecolour | sameid | overlap | tightmarks"); process.exit(2); }
 const NAMES = ["Units", "Sign", "Moles", "Vector", "Rounding"], VALUES = { 2: [70, 30], 3: [55, 30, 15], 4: [45, 30, 15, 10], 5: [40, 25, 15, 12, 8] };
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/client/answer/drill_core/app.css"><link rel="stylesheet" href="/client/cluck/openui_views/views.css">
@@ -22,6 +23,14 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 import { render } from "/client/cluck/openui_views/views.js"; import drawPie from "/client/cluck/openui_views/kind-pie.js"; window.__draw = drawPie;
 window.__render = p => { const m = document.getElementById("mount"); m.replaceChildren(); return render(p, m, {}).errors.map(e => String(e.message || e)); }; window.__ready = true;</script></body></html>`;
 const MIME = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json" };
+const S = (name, slices, ...picks) => ({ name, data: { ok: true, v: 1, kind: "pie", title: "", slices: slices.map(([label, value]) => ({ label, value })) }, picks: [[], ...picks] });
+const WORDS = ["The wrong unit was used in the last line", "Sign of the work term was turned around!", "Moles were not balanced before the ratio", "Vector parts were added like plain length", "Rounding was done much too early in step."], ONEWORD = NAMES.map((_, i) => "ABCDE"[i] + "bcdefghijklmnopqrstuvwxyzabcdefghijklmno");
+const HARD = [
+  S("one part", [["All", 100]], ["All"]), S("one part, value 1", [["All", 1]], ["All"]), S("96 1 1 1 1", [["Large", 96], ["A", 1], ["B", 1], ["C", 1], ["D", 1]], ["A"], ["Large", "A"], ["B", "Large"]),
+  S("sum 60", [["Units", 30], ["Sign", 20], ["Moles", 10]], ["Units"], ["Units", "Sign"]), S("decimals", [["Units", 33.3], ["Sign", 33.3], ["Moles", 33.4]], ["Moles", "Units"]),
+  S("names of 40 letters", WORDS.map((l, i) => [l, VALUES[5][i]]), [WORDS[0], WORDS[1]]), S("words of 40 letters", ONEWORD.map((l, i) => [l, VALUES[5][i]]), [ONEWORD[0], ONEWORD[1]]),
+  S("two equal names", [["Same", 40], ["Same", 35], ["Other", 25]], ["Same"], ["Same", "Other"]), S("course words", [["Thermodynamics", 40], ["Equilibrium constant", 30], ["Electrochemistry", 30]], ["Thermodynamics", "Electrochemistry"]),
+  S("long values", [["Units", 1234567], ["Sign", 2345678], ["Moles", 98765]], ["Units", "Sign"]), S("code words", [["grade()", 70], ["check(step)", 30]], ["grade()", "check(step)"]) ];
 
 let fails = 0;
 const say = (ok, text) => { if (!ok) fails++; process.stdout.write(`${ok ? "PASS" : "FAIL"} ${text}\n`); };
@@ -50,6 +59,28 @@ function readGaps() {
   }
   const rim = ring(85.5);
   return { gaps: out, thin: Math.min(...parts.map((_, i) => rim.filter(v => v === i).length / N * 2 * Math.PI * 85.5)) };
+}
+// space between two marks of one pattern, smallest per look, in px as drawn here
+function readMarks() {
+  const svg = document.querySelector(".vw-fig svg"), scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+  return [...svg.querySelectorAll("pattern")].map(pat => {
+    const v = (e, k) => +e.getAttribute(k), tw = v(pat, "width"), th = v(pat, "height"), marks = []; let min = Infinity;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const e of [...pat.children].slice(1)) marks.push(e.tagName === "circle" ? { x: v(e, "cx") + i * tw, y: v(e, "cy") + j * th, w: 0, h: 0, r: v(e, "r") } : { x: v(e, "x") + i * tw, y: v(e, "y") + j * th, w: v(e, "width"), h: v(e, "height"), r: 0 });
+    marks.forEach((a, i) => marks.slice(i + 1).forEach(b => { const d = Math.hypot(Math.max(a.x - b.x - b.w, b.x - a.x - a.w, 0), Math.max(a.y - b.y - b.h, b.y - a.y - a.h, 0)) - a.r - b.r; if (d > .01) min = Math.min(min, d); }));   // 0 = one line or dash that goes on in the next tile
+    return +(min * scale).toFixed(2);
+  });
+}
+function readWords() {
+  const svg = document.querySelector(".vw-fig svg"), vb = svg.viewBox.baseVal, cx = +svg.dataset.cx, cy = +svg.dataset.cy, bad = [], all = sel => [...svg.querySelectorAll(sel)], hit = (a, b) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > .3 && Math.min(a.b, b.b) - Math.max(a.y, b.y) > .3;
+  const words = all("text").map(e => { const b = e.getBBox(), f = +e.getAttribute("font-size"), y = +e.getAttribute("y"), s = getComputedStyle(e); return { t: e.textContent, c: e.getAttribute("class"), x: b.x, r: b.x + b.width, y: y - f * .74, b: y + (e.getAttribute("class") === "kf-num" ? 0 : f * .22), fs: f, fill: s.fill, weight: s.fontWeight, stroke: s.stroke }; });   // y to b = the ink of the line; digits do not go under it
+  const box = (e, t) => { const b = e.getBBox(); return { t, x: b.x, y: b.y, r: b.x + b.width, b: b.y + b.height }; }, swatches = all(".kf-swatch").map(e => box(e, "swatch")), plates = all(".kf-plate").map(e => box(e, "plate")), far = w => Math.hypot(Math.max(w.x - cx, cx - w.r, 0), Math.max(w.y - cy, cy - w.b, 0));
+  [...words, ...swatches].forEach((a, i, list) => { if (a.x < -.5 || a.y < -.5 || a.r > vb.width + .5 || a.b > vb.height + .5) bad.push("outside: " + a.t); for (const b of list.slice(i + 1)) if (hit(a, b)) bad.push(`${a.t} over ${b.t}`); });
+  for (const w of words) {
+    if ((/kf-(name|value)/.test(w.c) || (w.c === "kf-num" && Math.hypot((w.x + w.r) / 2 - cx, w.b - 6 - cy) > 86)) && far(w) < 86) bad.push("on the ring: " + w.t);
+    if (w.c === "kf-hole" && Math.hypot((w.r - w.x) / 2, 0) > 38) bad.push("wider than the hole: " + w.t);
+    if (w.c === "kf-num") for (const p of plates) if (hit(w, p) && (w.x < p.x + 1 || w.r > p.r - 1)) bad.push("wider than its plate: " + w.t);
+  }
+  return { bad, words: words.map(({ t, c, fs, fill, weight, stroke }) => ({ t, c, fs, fill, weight, stroke })), away: words.filter(w => w.c === "kf-num" && far(w) >= 86).map(w => w.t), wide: document.documentElement.scrollWidth - innerWidth, alt: document.querySelector(".vw-fig").getAttribute("aria-label") };
 }
 
 const port = await freePort(), BASE = `http://127.0.0.1:${port}`;
@@ -89,6 +120,42 @@ try {
     await draw([pie(values), st.map(i => NAMES[i])]);
     const { gaps, thin } = await page.evaluate(readGaps), lo = Math.min(...gaps), hi = Math.max(...gaps), small = Math.min(...values) < 3.5;
     say(gaps.length === values.length * 3 && hi - lo <= .35 && (small ? lo > .5 : lo >= 3 && hi <= 6) && thin >= 1, `gaps of ${values.join(" ")} [${st}]: ${gaps.length}, ${lo.toFixed(2)} to ${hi.toFixed(2)}, thinnest part ${thin.toFixed(2)} on the rim`);
+  }
+
+  /* == space between the marks at 390: 4 px or more. Two dot looks of the locked mock are tighter (BRIEF-6 AC3, corrected Dec 23); a third one is red == */
+  const tight = new Set(), seen = [];
+  for (const n of [2, 3, 4, 5]) {
+    await draw([pie(VALUES[n]), []]); if (FAULT === "tightmarks") await page.evaluate(() => document.querySelectorAll(".vw-fig pattern[width='18'] rect[rx]").forEach(r => r.setAttribute("width", "15")));
+    const gaps = await page.evaluate(readMarks); seen.push(...gaps); for (const g of gaps) if (g < 4) tight.add(g);
+  }
+  const got = [...tight].sort((a, b) => a - b), pinned = [2.56, 2.84];
+  say(seen.length === 28 && seen.every(Number.isFinite) && got.length === 2 && got.every((g, i) => Math.abs(g - pinned[i]) <= .015), `space between marks at 390: ${seen.length} patterns, under 4 px: ${got.join(", ")} (pinned ${pinned.join(", ")})`);
+
+  /* == hard samples == */
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const { name, data, picks } of HARD) {
+      const bad = [], values = data.slices.map(s => s.value), full = values.reduce((a, v) => a + Math.round(v * 10), 0) === 1000, given = values.map(v => v + (full ? "%" : "")); let sizes = "";
+      for (const pick of picks) {
+        await draw([data, pick]); if (FAULT === "overlap") await page.evaluate(() => { const v = document.querySelector(".kf-value"); v.setAttribute("x", +document.querySelector(".kf-name").getAttribute("x") + 30); });
+        const r = await page.evaluate(readWords), said = c => r.words.filter(w => w.c === c), one = pick.find(p => data.slices.filter(s => s.label === p).length === 1); bad.push(...r.bad.map(b => `[${pick}] ${b}`));
+        if (r.wide > 0) bad.push(`[${pick}] ${r.wide} px sideways`); if (r.alt !== "A pie.") bad.push("alt text " + r.alt);
+        if (said("kf-value").map(w => w.t).join() !== given.join() || said("kf-num").some(w => !given.includes(w.t)) || (!full && r.words.some(w => w.t.includes("%")))) bad.push(`[${pick}] numbers ${r.words.map(w => w.t)}`);
+        if (said("kf-hole").map(w => w.t).join() !== (one ? given[data.slices.findIndex(s => s.label === one)] : "")) bad.push(`[${pick}] hole ${said("kf-hole").map(w => w.t)}`);
+        sizes = said("kf-name")[0].fs;
+        // the second part is too thin for its number: outside the ring, white, bold, no halo (it stands on the panel)
+        if (name === "96 1 1 1 1" && pick.join() === "Large,A") { const [w] = said("kf-num"); if (said("kf-num").length !== 1 || r.away.join() !== "1%" || w.fill !== "rgb(243, 236, 227)" || w.weight !== "700" || w.stroke !== "none") bad.push("second number outside " + JSON.stringify(w)); }
+      }
+      say(!bad.length, `${width} ${name}: ${picks.length} states, names ${sizes}${bad.length ? ": " + bad.slice(0, 4).join(" | ") : ""}`);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  /* == a value so long that no name fits beside it: the figure gives its alt text == */
+  if (!FAULT) {
+    const long = v => page.evaluate(async p => { window.__render(p); for (let i = 0; i < 100; i++) { await new Promise(r => setTimeout(r, 10)); if (document.querySelector(".vw-fig svg")) break; } const f = document.querySelector(".vw-fig"); return { svg: !!f.querySelector("svg"), text: f.textContent }; }, program([[{ ok: true, v: 1, kind: "pie", title: "", slices: [{ label: "Units", value: v }, { label: "Sign", value: 1 }] }, []]]));
+    const short = await long(123456789012345), tooLong = await long(1.2e29);
+    say(short.svg && !tooLong.svg && tooLong.text === "A pie.", `value of 15 digits is drawn: ${short.svg}, value of 30 digits gives the text: "${tooLong.text}"`);
   }
 
   /* == two pies on one page == */

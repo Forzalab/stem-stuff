@@ -46,7 +46,7 @@ const fig = page => page.evaluate(() => {
   const svg = h.querySelector("svg"); if (!svg) return null;
   const as = h.getAnimations ? h.getAnimations({ subtree: true }) : [];
   return { n: as.length, running: as.filter(a => a.playState === "running").length, total: document.getAnimations().length,
-    html: svg.outerHTML.replace(/ data-drawn=""/g, "").replace(/kp-gap-\d+/g, "kp-gap-N"), inline: [...svg.querySelectorAll("*")].filter(e => e.style.strokeDashoffset || e.style.strokeDasharray || e.getAttribute("pathLength") || e.classList.contains("it") || e.classList.contains("ln") || e.tagName === "tspan").length };
+    html: svg.outerHTML.replace(/ data-drawn=""/g, "").replace(/kf-p-pie-\d+-/g, "kf-p-pie-N-"), inline: [...svg.querySelectorAll("*")].filter(e => e.style.strokeDashoffset || e.style.strokeDasharray || e.getAttribute("pathLength") || e.classList.contains("it") || e.classList.contains("ln") || e.tagName === "tspan").length };
 });
 const waitFig = async (page, o = {}) => {
   await page.waitForSelector("#cluck .wtext .vw-fig svg", { timeout: 10000 });
@@ -81,7 +81,7 @@ try {
         const V = await import("/client/cluck/openui_views/views.js");
         const h = document.createElement("div"); h.className = "wtext"; h.style.cssText = "position:fixed;left:-9999px;top:0;width:500px"; document.body.append(h);
         V.render(prog, h, {}); for (let i = 0; i < 200 && !h.querySelector(".vw-fig svg"); i++) await new Promise(r => setTimeout(r, 10));
-        const svg = h.querySelector(".vw-fig svg"); const out = svg ? svg.outerHTML.replace(/ data-drawn=""/g, "").replace(/kp-gap-\d+/g, "kp-gap-N") : "";
+        const svg = h.querySelector(".vw-fig svg"); const out = svg ? svg.outerHTML.replace(/ data-drawn=""/g, "").replace(/kf-p-pie-\d+-/g, "kf-p-pie-N-") : "";
         h.remove(); return out;
       }, PROGS[RUN.indexOf(c)]);
       assert.ok(stat.length > 50, `${c.id}: static svg missing`);

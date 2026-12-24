@@ -146,7 +146,7 @@ function svgFrame() {
   const svg = document.querySelector(".vw-fig svg"), vb = svg.viewBox.baseVal;
   return {
     viewBox: [vb.x, vb.y, vb.width, vb.height],
-    marks: [...svg.querySelectorAll("*")].map(el => ({ tag: el.tagName.toLowerCase(), attrs: Object.fromEntries([...el.attributes].map(a => [a.name, a.value])) })),
+    marks: [...svg.querySelectorAll("*")].map(el => ({ tag: el.tagName.toLowerCase(), attrs: Object.fromEntries([...el.attributes].map(a => [a.name, a.value.replace(/kf-p-pie-\d+-/g, "kf-p-pie-N-")])) })),   // a pie has new pattern ids in each drawing
     texts: [...svg.querySelectorAll("text")].map(t => t.textContent)
   };
 }
@@ -154,13 +154,14 @@ function measureFigure() {
   const fig = document.querySelector(".vw-fig"), svg = fig?.querySelector("svg"); if (!svg) return { missing: "fallback", alt: fig?.getAttribute("aria-label"), cap: fig?.querySelector("figcaption")?.textContent };
   const cs = el => getComputedStyle(el), vb = svg.viewBox.baseVal, shapeEls = [...svg.querySelectorAll("rect,circle,path")];
   const shapes = shapeEls.map((el, i) => { const b = el.getBBox(); return { el, i, tag: el.tagName.toLowerCase(), cls: el.getAttribute("class") || "", fill: cs(el).fill, stroke: cs(el).stroke, sw: parseFloat(cs(el).strokeWidth), dash: el.getAttribute("stroke-dasharray") || "", rx: el.getAttribute("rx") || "", bbox: { x: b.x, y: b.y, w: b.width, h: b.height }, d: el.getAttribute("d") || "" }; });
-  const filled = shapes.filter(s => s.fill && s.fill !== "none" && s.fill !== "rgba(0, 0, 0, 0)"), texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height, fs: +el.getAttribute("font-size"), family: cs(el).fontFamily, weight: cs(el).fontWeight, spacing: el.getAttribute("letter-spacing") || "", fill: cs(el).fill, fillAttr: el.getAttribute("fill") || "", anchor: el.getAttribute("text-anchor") || "start" }; });
+  const filled = shapes.filter(s => s.fill && s.fill !== "none" && s.fill !== "rgba(0, 0, 0, 0)"), texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { text: el.textContent, cls: el.getAttribute("class") || "", at: +el.getAttribute("y"), x: b.x, y: b.y, w: b.width, h: b.height, fs: +el.getAttribute("font-size"), family: cs(el).fontFamily, weight: cs(el).fontWeight, spacing: el.getAttribute("letter-spacing") || "", fill: cs(el).fill, fillAttr: el.getAttribute("fill") || "", anchor: el.getAttribute("text-anchor") || "start" }; });
   const ov = (a, b, tol = .15) => Math.max(a.x, b.x) < Math.min(a.x + a.w, b.x + b.w) - tol && Math.max(a.y, b.y) < Math.min(a.y + a.h, b.y + b.h) - tol, parse = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ""); return m ? { r: +m[1].split(/[,\s/]+/)[0], g: +m[1].split(/[,\s/]+/)[1], b: +m[1].split(/[,\s/]+/)[2] } : null; };
   const lum = c => { const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); }, ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
   const textOverlaps = [], wordsOutside = [], badContrast = [], shortFont = [];
-  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (ov(texts[i], texts[j])) textOverlaps.push([texts[i].text, texts[j].text]);
+  const pie = svg.dataset.kind === "pie", sameName = (a, b) => pie && a.cls === "kf-name" && b.cls === "kf-name" && Math.abs(b.at - a.at) >= 20.9;   // lines of one pie name are 21 apart, their font boxes 23 high
+  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (ov(texts[i], texts[j]) && !sameName(texts[i], texts[j])) textOverlaps.push([texts[i].text, texts[j].text]);
   for (const t of texts) {
-    if (t.fs < 16) shortFont.push(`${t.text}:${t.fs}`); if (t.x < -.6 || t.y < -.6 || t.x + t.w > vb.width + .6 || t.y + t.h > vb.height + .6) wordsOutside.push(t.text);
+    if (t.fs < (pie ? 15 : 16)) shortFont.push(`${t.text}:${t.fs}`); if (t.x < -.6 || t.y < -.6 || t.x + t.w > vb.width + .6 || t.y + t.h > vb.height + .6) wordsOutside.push(t.text);
     const fg = parse(t.fill), p = new DOMPoint(t.x + t.w / 2, t.y + t.h / 2); let bg = null;
     for (const s of filled) if (!s.el.closest("defs") && (s.tag === "rect" || s.tag === "circle")) { try { if (s.el.isPointInFill(p)) { bg = /^url/.test(s.fill) ? { r: 61, g: 87, b: 26 } : parse(s.fill); break; } } catch {} }
     if (!bg) for (let n = fig; n && n.nodeType === 1; n = n.parentElement) { const raw = cs(n).backgroundColor, c = parse(raw); if (c && raw !== "rgba(0, 0, 0, 0)") { bg = c; break; } }
@@ -171,8 +172,8 @@ function measureFigure() {
 }
 function auditFigure({ words, pieRing, kind }) {
   const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), vb = svg.viewBox.baseVal;
-  const texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(); return { el, text: el.textContent, x: b.x, y: b.y, w: b.width, h: b.height }; });
-  const shapes = [...svg.querySelectorAll("rect,circle,path")].map(el => { const b = el.getBBox(); return { el, tag: el.tagName.toLowerCase(), x: b.x, y: b.y, w: b.width, h: b.height, d: el.getAttribute("d") || "" }; });
+  const texts = [...svg.querySelectorAll("text")].map(el => { const b = el.getBBox(), fs = +el.getAttribute("font-size"), at = +el.getAttribute("y"); return { el, cls: el.getAttribute("class"), text: el.textContent, x: b.x, y: pieRing ? at - fs * .74 : b.y, w: b.width, h: pieRing ? fs * (el.getAttribute("class") === "kf-num" ? .74 : .96) : b.height }; });   // pie: the ink of the line (digits do not go under it), its lines are 21 apart
+  const shapes = [...svg.querySelectorAll("rect,circle,path")].filter(el => !el.closest("defs")).map(el => { const b = el.getBBox(); return { el, tag: el.tagName.toLowerCase(), x: b.x, y: b.y, w: b.width, h: b.height, d: el.getAttribute("d") || "" }; });
   const tokens = texts.flatMap(t => String(t.text).trim().split(/\s+/).filter(Boolean));
   const broken = [];
   for (const w of words) {
@@ -185,14 +186,13 @@ function auditFigure({ words, pieRing, kind }) {
   }
   const near = (a, b, gap = 4) => !(a.x + a.w + gap <= b.x || b.x + b.w + gap <= a.x || a.y + a.h + gap <= b.y || b.y + b.h + gap <= a.y);
   const collisions = [], holeBad = [], edgeBad = [];
-  const boxes = shapes.filter(s => s.tag === "rect"), circles = shapes.filter(s => s.tag === "circle"), rings = pieRing ? shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)) : [];
+  const boxes = shapes.filter(s => s.tag === "rect"), circles = shapes.filter(s => s.tag === "circle"), RO = 86, RI = 38, pcx = +svg.dataset.cx, pcy = +svg.dataset.cy, free = pieRing ? 0 : 4;   // a pie number ends at 418.5 of 420, as in the refs
   for (let i = 0; i < texts.length; i++) {
     const t = texts[i];
-    if (t.x < 4 || t.y < 4 || t.x + t.w > vb.width - 4 || t.y + t.h > vb.height - 4) edgeBad.push(t.text);
-    for (let j = i + 1; j < texts.length; j++) { if (kind === "timeline" && t.el.getAttribute("x") === texts[j].el.getAttribute("x")) continue; if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]); }
-    const holeCx = boxes.some(b => Math.abs(b.w - 16) < 0.1 && Math.abs(b.x - 24) < 0.1) ? 210 : 136;
-    if (pieRing && Math.hypot(t.x + t.w / 2 - holeCx, t.y + t.h / 2 - 124) < 72) {
-      for (const [cx, cy] of [[t.x, t.y], [t.x + t.w, t.y], [t.x, t.y + t.h], [t.x + t.w, t.y + t.h]]) if (Math.hypot(cx - holeCx, cy - 124) > 66) holeBad.push(t.text);
+    if (t.x < free || t.y < free || t.x + t.w > vb.width - free || t.y + t.h > vb.height - free) edgeBad.push(t.text);
+    for (let j = i + 1; j < texts.length; j++) { if ((kind === "timeline" || pieRing) && t.el.getAttribute("x") === texts[j].el.getAttribute("x")) continue; if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]); }
+    if (pieRing && t.cls === "kf-hole") {
+      for (const x of [t.x, t.x + t.w]) if (Math.hypot(x - pcx, t.y + t.h / 2 - pcy) > RI) holeBad.push(t.text);
       continue;
     }
     let own = null;
@@ -202,7 +202,7 @@ function auditFigure({ words, pieRing, kind }) {
       for (const b of boxes) if (b !== own && near(t, b, 4)) collisions.push([t.text, "box", "box"]);
     } else for (const b of boxes) if (near(t, b, 4)) collisions.push([t.text, "box", "box"]);
     for (const c of circles) if (near(t, c, 4)) collisions.push([t.text, "circle", "station"]);
-    for (const r of rings) if (near(t, r, 4)) collisions.push([t.text, "ring", "ring"]);
+    if (pieRing && !own && Math.hypot(Math.max(t.x - pcx, pcx - t.x - t.w, 0), Math.max(t.y - pcy, pcy - t.y - t.h, 0)) < RO) collisions.push([t.text, "ring", "ring"]);
   }
   let minY = Infinity, maxY = -Infinity;
   for (const s of shapes) { minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y + s.h); }
@@ -264,11 +264,13 @@ try {
       const t2 = Object.fromEntries(m.texts.map(t => [t.text, t])); assert.deepEqual([t2.Ana.fill, t2.Ana.weight, t2.Ana.fillAttr, t2.Ben.fill, t2.Ben.weight], ["rgb(243, 236, 227)", "700", "var(--fig2-two-w)", "rgb(22, 17, 13)", "700"]);
     });
     await step(`${width}: Pie mock look through gate`, async () => {
-      const spec = FIX.locked.pie; await render(progs[1]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.equal(m.title, ""); clean(m, "locked pie"); assert.deepEqual(m.viewBox, [420, 248]);
-      const slices = m.shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)), ticks = m.shapes.filter(s => s.tag === "path" && s.sw <= 2 && /^M/.test(s.d) && !/A/.test(s.d) && s.fill === "none"); assert.deepEqual(slices.map(s => s.fill), ["rgb(255, 166, 62)", "rgb(159, 147, 134)", "rgb(138, 125, 112)"]); for (const s of slices) assert.ok(/A109 109 0 [01] 1 /.test(s.d) && /L.*A72 72 0 [01] 0 /.test(s.d)); assert.equal(ticks.length, 40); assert.ok(ticks.some(t => t.sw === 2) && ticks.some(t => t.sw === 1));
-      const big = m.texts.find(t => t.fs === 39), hl = m.texts.find(t => t.fs === 20 && t.text === "Units"), labels = m.texts.filter(t => t.fs === 18 && t.family.includes("Space Grotesk")).sort((a, b) => a.y - b.y), nums = m.texts.filter(t => t.fs === 18 && t.family.includes("Geist Mono")).sort((a, b) => a.y - b.y), sw = m.shapes.filter(s => s.tag === "rect" && s.bbox.w === 16).sort((a, b) => a.bbox.y - b.bbox.y);
-      assert.deepEqual([big.text, big.weight, big.spacing, hl.fill], ["55%", "700", "-0.014em", "rgb(207, 198, 186)"]); assert.deepEqual(labels.map(t => t.text), spec.labels); assert.deepEqual(nums.map(t => t.text), spec.values); assert.ok(nums.every(t => Math.abs(t.x + t.w - 405) < .6)); assert.ok(Math.abs(nums[1].y - nums[0].y - 55) < .6 && Math.abs(nums[2].y - nums[1].y - 55) < .6);
-      assert.deepEqual(sw.map(s => [s.fill, s.bbox.x, s.bbox.y]), [["rgb(255, 166, 62)", 269, 63], ["rgb(159, 147, 134)", 269, 118], ["rgb(138, 125, 112)", 269, 173]]); assert.equal(m.shapes.filter(s => s.tag === "path" && s.fill === "rgb(255, 166, 62)").length, 1); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-pie-${width}.png`) });
+      const spec = FIX.locked.pie; await render(progs[1]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt); assert.equal(m.role, "img"); assert.equal(m.title, ""); clean(m, "locked pie"); assert.deepEqual(m.viewBox, [420, 216]);
+      const of = cls => m.shapes.filter(s => s.cls === cls), said = cls => m.texts.filter(t => t.cls === cls), W = "rgb(243, 236, 227)", M = "rgb(207, 198, 186)", D = "rgb(159, 147, 134)", AMBER = "rgb(255, 166, 62)";
+      const slices = of("kf-part"); assert.equal(slices.length, 3); for (const s of slices) assert.ok(/A81 81 0 [01] 1 /.test(s.d) && /L.*A43 43 0 [01] 0 /.test(s.d) && s.sw === 10 && s.stroke === s.fill, s.d);
+      const [big] = said("kf-hole"), names = said("kf-name"), nums = said("kf-value"), sw = of("kf-swatch");
+      assert.deepEqual([big.text, big.fs, big.weight, big.spacing, big.fill], ["55%", 30, "700", "-0.6", W]); assert.deepEqual(names.map(t => [t.text, t.fs, t.weight, t.fill]), [["Units", 18, "700", W], ["Sign", 18, "620", M], ["Moles", 18, "620", M]]); assert.deepEqual(nums.map(t => [t.text, t.fs, t.weight, t.fill]), [["55%", 18, "700", W], ["30%", 18, "620", D], ["15%", 18, "620", D]]);
+      assert.ok(names.every(t => t.family.includes("Space Grotesk")) && nums.every(t => t.family.includes("Geist Mono") && Math.abs(t.x + t.w - 418.5) < .6)); assert.deepEqual(names.map(t => t.at), [80.5, 114.5, 148.5]); assert.deepEqual(said("kf-num").map(t => [t.text, t.weight, t.fill]), [["30%", "530", D], ["15%", "530", D]]);
+      assert.deepEqual(sw.map(s => [s.bbox.x, s.bbox.y, s.bbox.w, s.bbox.h].map(v => +v.toFixed(1))), [[218, 64, 28, 20], [218, 98, 28, 20], [218, 132, 28, 20]]); for (const set of [slices, sw]) assert.deepEqual(set.map(s => s.fill === AMBER || /^url\(/.test(s.fill) && "pattern"), [true, "pattern", "pattern"]); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-pie-${width}.png`) });
     });
     for (const spec of MOCK_MUTATED) await step(`${width}: ${spec.kind} mock frame survives same-length words/numbers`, async () => {
       const mutated = parseDiagram(spec.source); assert.equal(mutated.ok, true, spec.kind);
@@ -325,14 +327,17 @@ try {
         const a = await page.evaluate(auditFigure, { words: specWords(spec.kind, parsed), pieRing: spec.kind === "pie", kind: spec.kind });
         assert.deepEqual(a.broken, [], `${why} broken words`); assert.deepEqual(a.collisions, [], `${why} collisions`); assert.deepEqual(a.holeBad, [], `${why} hole corners`); assert.deepEqual(a.edgeBad, [], `${why} edge (4 free)`); assert.ok(a.emptyTop <= 40 && a.emptyBottom <= 40, `${why} empty space top ${a.emptyTop} bottom ${a.emptyBottom}`);
         if (spec.kind === "sequence") { assert.equal(m.shapes.filter(s => s.tag === "rect").length, parsed.actors.length, `${why} pills`); for (const msg of parsed.messages) for (const word of msg.text.split(/\s+/)) assert.ok(m.texts.some(t => t.text.includes(word)), `${why} word ${word}`); if (spec.long) assert.ok(m.texts.filter(t => spec.long.split(/\s+/).some(w => t.text.includes(w))).length >= 2, `${why} wraps`); }
-        else { assert.equal(m.shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)).length, parsed.slices.length, `${why} slices`); if (spec.equal) assert.deepEqual(m.shapes.filter(s => s.tag === "path" && /A109 109/.test(s.d)).map(s => (s.d.match(/A/g) || []).length), [2, 2], `${why} equal arcs`); }
+        else { assert.equal(m.shapes.filter(s => s.cls === "kf-part").length, parsed.slices.length, `${why} slices`); if (spec.equal) assert.deepEqual(m.shapes.filter(s => s.cls === "kf-part").map(s => (s.d.match(/A/g) || []).length), [2, 2], `${why} equal arcs`); }
       }
       assert.deepEqual(errs, []);
     });
     await step(`${width}: AC5 percent exact 100 only`, async () => {
       const data = vals => ({ ok: true, v: 1, kind: "pie", title: "", slices: vals.map((value, i) => ({ label: "S" + i, value })) });
       for (const [vals, want] of [[[55, 30, 15], ["55%", "30%", "15%"]], [[50, 30], ["50", "30"]], [[55.5, 44.5], ["55.5%", "44.5%"]]]) {
-        await render(programOf("Percent.", data(vals))); const m = await page.evaluate(measureFigure), texts = m.texts.map(t => t.text), big = m.texts.find(t => t.fs === 39).text; for (const w of want) assert.ok(texts.includes(w), `${vals} missing ${w}: ${texts}`); assert.equal(big, want[0]); if (!want[0].endsWith("%")) assert.ok(texts.every(t => !t.includes("%")), `${vals} no percent`); clean(m, `percent ${vals}`);
+        for (const pick of [null, ["S0"]]) {
+          await render(programOf("Percent.", data(vals), pick)); const m = await page.evaluate(measureFigure), said = cls => m.texts.filter(t => t.cls === cls).map(t => t.text); assert.deepEqual(said("kf-value"), want); assert.deepEqual(said("kf-hole"), pick ? [want[0]] : [], `${vals} hole ${pick}`);
+          if (!want[0].endsWith("%")) assert.ok(m.texts.every(t => !t.text.includes("%")), `${vals} no percent`); clean(m, `percent ${vals} ${pick}`);
+        }
       }
     });
     await step(`${width}: A2 title outside svg only with data.title`, async () => {
@@ -340,19 +345,17 @@ try {
       const r = await page.evaluate(() => { const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), t = fig.querySelector(".kf-title"), cs = t && getComputedStyle(t); return { title: t?.textContent, inSvg: !!svg.querySelector(".kf-title"), before: t && svg ? !!(t.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING) : false, fs: cs?.fontSize, color: cs?.color, display: cs?.display, figText: fig.textContent, svgText: svg.textContent }; });
       assert.deepEqual([r.title, r.inSvg, r.before, r.display, r.color], ["Trips by mode", false, true, "block", "rgb(207, 198, 186)"]); assert.ok(Math.abs(parseFloat(r.fs) - parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize))) < .05); assert.equal(r.svgText.includes("Trips by mode"), false); assert.equal(r.figText.includes("Points lost by mistake"), false); assert.equal(r.figText.includes("Pie chart"), false); await render(progs[0]); assert.equal(await page.evaluate(() => document.querySelectorAll(".vw-fig .kf-title").length), 0);
     });
-    await step(`${width}: pie grey fills/gap`, async () => {
-      await render(progs[1]); const r = await page.evaluate(() => {
-        const norm = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), cs = el => getComputedStyle(el), slices = [...svg.querySelectorAll("path")].filter(p => /A109 109/.test(p.getAttribute("d") || "")), fills = slices.map(s => cs(s).fill), parse = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ""); return { r: +m[1].split(/[,\s/]+/)[0], g: +m[1].split(/[,\s/]+/)[1], b: +m[1].split(/[,\s/]+/)[2] }; }, lum = c => { const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); }, ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-        let ground = "rgba(0, 0, 0, 0)"; for (let n = fig; n; n = n.parentElement) { const raw = cs(n).backgroundColor; if (raw && raw !== "rgba(0, 0, 0, 0)") { ground = raw; break; } }
-        const ends = slices.map(s => /^M([-\d.]+),([-\d.]+)A109 109 0 [01] 1 ([-\d.]+),([-\d.]+)/.exec(s.getAttribute("d"))), ang = (x, y) => Math.atan2(y - 124, x - 136);
-        return { fills, contrast: fills.map(f => ratio(parse(f), parse(ground))), gap: Math.abs(norm(ang(+ends[1][1], +ends[1][2]) - ang(+ends[0][3], +ends[0][4]))) };
+    await step(`${width}: pie warm grey patterns at rest`, async () => {   // the gaps are checked in kind-touch.pw.mjs
+      await render(programOf("Rest.", parseDiagram(FIX.locked.pie.source))); const r = await page.evaluate(() => {
+        const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), cs = el => getComputedStyle(el); let ground = "rgba(0, 0, 0, 0)"; for (let n = fig; n; n = n.parentElement) { const raw = cs(n).backgroundColor; if (raw && raw !== "rgba(0, 0, 0, 0)") { ground = raw; break; } }
+        return { ground, marks: [...svg.querySelectorAll(".kf-part")].map(p => { const id = /url\(["']?#([^"')]+)/.exec(cs(p).fill)?.[1], pat = id && svg.querySelector("#" + id); return pat ? cs(pat.children[1]).fill : null; }) };
       });
-      assert.ok(r.fills[0] !== r.fills[1] && r.fills[1] !== r.fills[2]); assert.ok(r.contrast.every(c => c >= 3), JSON.stringify(r)); assert.ok(r.gap > .02 && r.gap < .08, `gap ${r.gap}`);
+      const contrast = r.marks.map(f => contrastOf(f, r.ground)); assert.equal(r.marks.length, 3); assert.equal(new Set(r.marks).size, 3); assert.ok(contrast.every(c => c >= 3), JSON.stringify([r, contrast]));
     });
     await step(`${width}: amber rule`, async () => {
-      const seqData = parseDiagram(FIX.locked.sequence.source), pieData = parseDiagram(FIX.locked.pie.source); await render(programOf("No emphasis.", seqData, [])); let m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.tag === "rect" && s.fill === "rgb(255, 166, 62)").length, 0); await render(programOf("No emphasis.", pieData, [])); m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.tag === "path" && s.fill === "rgb(255, 166, 62)").length, 1);
+      const seqData = parseDiagram(FIX.locked.sequence.source), pieData = parseDiagram(FIX.locked.pie.source); await render(programOf("No emphasis.", seqData, [])); let m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.tag === "rect" && s.fill === "rgb(255, 166, 62)").length, 0); await render(programOf("No emphasis.", pieData, [])); m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0);
       const dupPie = { ok: true, v: 1, kind: "pie", title: "", slices: [{ label: "Same", value: 1 }, { label: "Same", value: 2 }, { label: "Other", value: 3 }] };
-      for (const [emp, lit] of [[["Same"], 0], [["Other"], 2], [["Nope"], 0], [["Nope", "Other"], 2], [["Other", "Other"], 2]]) { await render(programOf("Dup pie.", dupPie, emp)); assert.equal(await page.evaluate(() => [...document.querySelectorAll(".vw-fig svg path")].filter(p => /A109 109/.test(p.getAttribute("d") || "")).findIndex(p => getComputedStyle(p).fill === "rgb(255, 166, 62)")), lit, `pie ${emp}`); }
+      for (const [emp, lit] of [[["Same"], null], [["Other"], 2], [["Nope"], null], [["Nope", "Other"], 2], [["Other", "Other"], 2]]) { await render(programOf("Dup pie.", dupPie, emp)); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".vw-fig svg *")].filter(e => !e.closest("defs") && getComputedStyle(e).fill === "rgb(255, 166, 62)").map(e => [e.getAttribute("class"), +e.dataset.part])), lit == null ? [] : [["kf-part", lit], ["kf-swatch", lit]], `pie ${emp}`); }
       const dupSeq = { ok: true, v: 1, kind: "sequence", actors: [{ id: "n0", label: "Same" }, { id: "n1", label: "Same" }, { id: "n2", label: "Other" }], messages: [{ from: "n0", to: "n2", text: "hi", type: "solid" }] };
       for (const [emp, want] of [[["Same"], 0], [["n2"], 1], [["Other"], 1], [["n1"], 1], [["Nope"], 0]]) { await render(programOf("Dup sequence.", dupSeq, emp)); assert.equal(await page.evaluate(() => document.querySelectorAll('.vw-fig svg rect[fill="var(--fig2-acc)"]').length), want, `seq ${emp}`); }
     });

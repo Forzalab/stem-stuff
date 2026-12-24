@@ -36,7 +36,16 @@ export const CASES = [
   { id: "Mindmap-fan-words-rest", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: [] },
   { id: "Mindmap-fan-words-asked", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: ["Equilibrium constant"] },
   { id: "Mindmap-fan-words-next", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: ["Equilibrium constant", "Thermodynamics"] },
-  { id: "Pie", K: "Pie", src: "pie\n  \"Units\" : 55\n  \"Sign\" : 30\n  \"Moles\" : 15\n", alt: "Points lost by mistake", e: ["Units"] },
+  { id: "Pie-5-rest", K: "Pie", src: "pie\n  \"Units\" : 40\n  \"Sign\" : 25\n  \"Moles\" : 15\n  \"Vector\" : 12\n  \"Rounding\" : 8\n", alt: "Points lost by mistake", e: [] },
+  { id: "Pie-5-asked", K: "Pie", src: "pie\n  \"Units\" : 40\n  \"Sign\" : 25\n  \"Moles\" : 15\n  \"Vector\" : 12\n  \"Rounding\" : 8\n", alt: "Points lost by mistake", e: ["Units"] },
+  { id: "Pie-5-touch", K: "Pie", src: "pie\n  \"Units\" : 40\n  \"Sign\" : 25\n  \"Moles\" : 15\n  \"Vector\" : 12\n  \"Rounding\" : 8\n", alt: "Points lost by mistake", e: ["Units", "Sign"] },
+  { id: "Pie-5-apart", K: "Pie", src: "pie\n  \"Units\" : 40\n  \"Sign\" : 25\n  \"Moles\" : 15\n  \"Vector\" : 12\n  \"Rounding\" : 8\n", alt: "Points lost by mistake", e: ["Units", "Moles"] },
+  { id: "Pie-5-small", K: "Pie", src: "pie\n  \"Units\" : 40\n  \"Sign\" : 25\n  \"Moles\" : 15\n  \"Vector\" : 12\n  \"Rounding\" : 8\n", alt: "Points lost by mistake", e: ["Rounding", "Units"] },
+  { id: "Pie-4-rest", K: "Pie", src: "pie\n  \"Units\" : 45\n  \"Sign\" : 30\n  \"Moles\" : 15\n  \"Vector\" : 10\n", alt: "Points lost by mistake", e: [] },
+  { id: "Pie-3-rest", K: "Pie", src: "pie\n  \"Units\" : 55\n  \"Sign\" : 30\n  \"Moles\" : 15\n", alt: "Points lost by mistake", e: [] },
+  { id: "Pie-3-touch", K: "Pie", src: "pie\n  \"Units\" : 55\n  \"Sign\" : 30\n  \"Moles\" : 15\n", alt: "Points lost by mistake", e: ["Moles", "Units"] },
+  { id: "Pie-2-rest", K: "Pie", src: "pie\n  \"Right\" : 70\n  \"Wrong\" : 30\n", alt: "Right and wrong", e: [] },
+  { id: "Pie-2-touch", K: "Pie", src: "pie\n  \"Right\" : 70\n  \"Wrong\" : 30\n", alt: "Right and wrong", e: ["Wrong", "Right"] },
   { id: "Timeline-look-3", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: [] },
   { id: "Timeline-one-3", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: ["1850"] },
   { id: "Timeline-together-3", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: ["1824","1850"] },
@@ -50,7 +59,7 @@ const PY = `
 import json, sys
 sys.path.insert(0, "tests"); sys.path.insert(0, "server")
 from cluck_reply_checks import livefig, views_gate
-ctx = livefig.context("KIND1", "A ladder leans on a wall. How long is the ladder? 55 30 0 4 15 1824 1843 1850 1877 1900 1906", "", [5.0])
+ctx = livefig.context("KIND1", "A ladder leans on a wall. How long is the ladder? 55 30 0 4 15 40 25 12 8 45 10 70 1824 1843 1850 1877 1900 1906", "", [5.0])
 out = []
 for it in json.load(sys.stdin):
     f = views_gate.Fence(ctx); b = "root = View([d])\\nd = Diagram(" + json.dumps(it["source"]) + ", " + json.dumps(it["alt"]) + ", " + json.dumps(it.get("emphasis") or []) + ")"; r = "Here it is:\\n\`\`\`openui\\n" + b + "\\n\`\`\`\\n"; out.append({"text": "".join(f.feed(r[i:i+53]) for i in range(0, len(r), 53)) + f.end(), "log": f.log})

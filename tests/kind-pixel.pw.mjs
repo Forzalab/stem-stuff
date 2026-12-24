@@ -1,7 +1,7 @@
 // KIND-PIXEL: mock ref-<Case>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
 // kind-*.js), 21rem wide, root 16/32 px, 2x, rules from fix-2026-12-22/check/pixel.mjs (>3 flat / >40 edge wrong, 0 allowed).
 // Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts. Also checks the fig2 token mirror line in app.css.
-// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --onepx | --fault line2to3|radius14to9|dot2|othergrey|text24to23|thickline|otherdash|plainsecond|edge]
+// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --onepx | --fault line2to3|radius14to9|dot2|othergrey|text24to23|thickline|otherdash|plainsecond|edge|piemark]
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -23,6 +23,7 @@ const FAULTS = {
   dot2: ["Timeline-look-3", s => s.replaceAll('translate(126 18)', 'translate(128 18)')], othergrey: ["Timeline-look-3", s => s.replace('fill="#cfc6ba"', 'fill="#9f9386"')],
   text24to23: ["Timeline-look-3", s => s.replaceAll('font-size="24"', 'font-size="23"')], thickline: ["Timeline-look-3", s => s.replace(/(<path d="M126 [^>]*stroke=")#8a7d70(" stroke-width=")1\.4"/, '$1#ffa63e$219"')], otherdash: ["Sequence-rest", s => s.replaceAll('stroke-dasharray="8 8"', 'stroke-dasharray="2 9"')],
   plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#2f470f"', 'fill="#3d571a"')],
+  piemark: ["Pie-5-rest", s => s.replace('height="7.8"', 'height="6"')],
   edge: ["Flowchart-asked", s => s.replace(/(<rect[^>]*fill="#ffa63e"[^>]*)(\/>)/, '$1 stroke="#f3ece3" stroke-width="2"$2')],
 };
 // one wrong pixel in the picture itself (not in a ref): proves the limit really is 0
@@ -106,7 +107,7 @@ const refIds = fs.readdirSync(FIX).filter(f => /^ref-.+\.svg$/.test(f)).map(f =>
 const noCase = refIds.filter(i => !caseIds.includes(i)), noRef = caseIds.filter(i => !refIds.includes(i)), twice = caseIds.filter((c, i) => caseIds.indexOf(c) !== i), pairOk = !noCase.length && !noRef.length && !twice.length;
 process.stdout.write(`${pairOk ? "PASS" : "FAIL"} refs and cases: ${refIds.length} refs, ${caseIds.length} cases${noCase.length ? ", ref without a case: " + noCase.join(",") : ""}${noRef.length ? ", case without a ref: " + noRef.join(",") : ""}${twice.length ? ", case twice: " + twice.join(",") : ""}\n`);
 // the number of refs per kind is pinned: a ref deleted together with its case is red. A new ref changes its number here on purpose
-const PINNED = { Flowchart: 3, State: 3, Sequence: 3, Mindmap: 26, Timeline: 9, Pie: 1 }, kindOf = id => id.split("-")[0], counted = {}; for (const i of refIds) counted[kindOf(i)] = (counted[kindOf(i)] || 0) + 1;
+const PINNED = { Flowchart: 3, State: 3, Sequence: 3, Mindmap: 26, Timeline: 9, Pie: 10 }, kindOf = id => id.split("-")[0], counted = {}; for (const i of refIds) counted[kindOf(i)] = (counted[kindOf(i)] || 0) + 1;
 const wrongN = [...new Set([...Object.keys(PINNED), ...Object.keys(counted)])].filter(k => PINNED[k] !== counted[k]);
 process.stdout.write(`${wrongN.length ? "FAIL" : "PASS"} number of refs per kind${wrongN.map(k => ` ${k}: ${counted[k] || 0}, pinned ${PINNED[k] || 0}`).join(",")}\n`);
 if (!pairOk || wrongN.length) process.exit(1);
@@ -132,8 +133,8 @@ try {
   });
   if (!oliveOk) failures++;
   process.stdout.write(`${oliveOk ? "PASS" : "FAIL"} fig2 olive tokens only in the two --fig2-two and --fig2-two-d token lines\n`);
-  const kindFiles = clientFiles.filter(f => /\/openui_views\/kind-(layout|flow|state|seq|mind|time)\.js$/.test(f)), kindHex = kindFiles.flatMap(f => [...fs.readFileSync(f, "utf8").matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => path.basename(f) + ":" + m[0]));
-  const kindTokOk = kindFiles.length === 6 && kindFiles.every(f => /TOK\.|var\(--fig2-/.test(fs.readFileSync(f, "utf8"))) && kindHex.length === 0;
+  const kindFiles = clientFiles.filter(f => /\/openui_views\/kind-(layout|flow|state|seq|mind|time|pie)\.js$/.test(f)), kindHex = kindFiles.flatMap(f => [...fs.readFileSync(f, "utf8").matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => path.basename(f) + ":" + m[0]));
+  const kindTokOk = kindFiles.length === 7 && kindFiles.every(f => /TOK\.|var\(--fig2-/.test(fs.readFileSync(f, "utf8"))) && kindHex.length === 0;
   if (!kindTokOk) failures++;
   process.stdout.write(`${kindTokOk ? "PASS" : "FAIL"} kind files use --fig2 tokens and hold no hex (${kindFiles.length} files)${kindHex.length ? " " + kindHex.join(",") : ""}\n`);
   const ALLPROGS = gatePrograms(), progs = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), build = SELF || FAULT ? null : await buildSvgs(browser, RUN, progs), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);
