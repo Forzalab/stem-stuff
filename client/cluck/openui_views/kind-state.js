@@ -81,7 +81,7 @@ export default async function drawState(data, host, emphasis) {
       if (n.isMark) { svg.appendChild(drawRing(doc, { x: n.cx, y: n.cy, type: n.type })); continue; }
       const on = n.id === one, nr = n.id === near, fill = on ? TOK.acc : nr ? `url(#${pid})` : TOK.box;
       svg.appendChild(E(doc, "rect", { x: r2(n.cx - n.w / 2), y: r2(n.cy - n.h / 2), width: n.w, height: n.h, rx: CORNER, fill }));
-      svg.append(...nameWords(doc, n.lines, n.cx, n.cy, 26, on ? "one" : nr ? "near" : ""));
+      svg.append(...nameWords(doc, n.lines, n.cx, n.cy, 26, on ? "one" : nr ? "near" : "", TOK.w, n.fs));
     }
   }
   svg._figW = W; return svg;

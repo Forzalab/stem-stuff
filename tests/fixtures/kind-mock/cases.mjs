@@ -56,6 +56,25 @@ for it in json.load(sys.stdin):
     f = views_gate.Fence(ctx); b = "root = View([d])\\nd = Diagram(" + json.dumps(it["source"]) + ", " + json.dumps(it["alt"]) + ", " + json.dumps(it.get("emphasis") or []) + ")"; r = "Here it is:\\n\`\`\`openui\\n" + b + "\\n\`\`\`\\n"; out.append({"text": "".join(f.feed(r[i:i+53]) for i in range(0, len(r), 53)) + f.end(), "log": f.log})
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 `;
+// Graphs without a reference svg (not in CASES): long words and side lines that were drawn wrong once (brief point 4b).
+export const RED = [
+  { kind: "sequence", name: "two long actors", src: "sequenceDiagram\n  participant A as Phosphofructokinase\n  participant B as Thermodynamics\n  A->>B: phosphorylation\n  B-->>A: activation energy\n", picks: ["Thermodynamics", "Phosphofructokinase"] },
+  { kind: "sequence", name: "three long actors", src: "sequenceDiagram\n  participant A as Stoichiometry\n  participant B as Thermodynamics\n  participant C as Equilibrium\n  A->>B: moles\n  B->>C: energy\n", picks: ["Thermodynamics", "Stoichiometry"] },
+  { kind: "sequence", name: "one long actor, two short", src: "sequenceDiagram\n  participant A as Heat\n  participant B as Boil\n  participant C as Phosphofructokinase\n  C->>A: catalyst\n  A-->>C: yes\n  B->>C: melt\n", picks: ["Phosphofructokinase", "Heat"] },
+  { kind: "sequence", name: "long message", src: "sequenceDiagram\n  participant A as Ana\n  participant B as Ben\n  participant C as Cy\n  A->>B: electronegativity\n  B->>C: ok\n", picks: ["Ana", "Ben"] },
+  { kind: "sequence", name: "message over a life line", src: "sequenceDiagram\n  participant A as Thermodynamics\n  participant B as Ben\n  participant C as Cy\n  A->>B: electronegativity\n  B->>C: phosphofructokinase\n  C->>C: tetraiodophenolphthalein\n", picks: ["Ben", "Cy"] },
+  { kind: "flowchart", name: "long label", src: "flowchart TD\n  A[Bond] -->|electronegativity| B[Polar]\n", picks: ["Polar", "Bond"] },
+  { kind: "state", name: "long labels both ways", src: "stateDiagram-v2\n  [*] --> Wait\n  Wait --> Ready: ok\n  Ready --> Wait: electronegativity\n", picks: ["Ready", "Wait"] },
+  { kind: "flowchart", name: "two lines skip", src: "flowchart TD\n  A[Start] --> B[Heat]\n  B --> C[Melt]\n  C --> D[Boil]\n  A --> D\n  A --> C\n", picks: ["Boil", "Start"] },
+  { kind: "flowchart", name: "side lines overlap", src: "flowchart TD\n  A[Read] --> B[Plan]\n  B --> C[Solve]\n  C --> D[Check]\n  A --> C\n  B --> D\n", picks: ["Check", "Read"] },
+  { kind: "flowchart", name: "three overlap, one crossing stays", src: "flowchart TD\n  A[One] --> B[Two]\n  B --> C[Three]\n  C --> D[Four]\n  D --> E[Five]\n  E --> F[Six]\n  A --> D\n  B --> E\n  C --> F\n", picks: ["Six", "One"] },
+  { kind: "flowchart", name: "in and out at a diamond", src: "flowchart TD\n  A[Guess] --> B{Small x?}\n  B -->|yes| C[Report]\n  B -->|no| A\n  C -->|again| B\n", picks: ["Guess", "Report"] },
+  { kind: "state", name: "freeze and condense", src: "stateDiagram-v2\n  [*] --> Solid\n  Solid --> Liquid: melt\n  Liquid --> Gas: boil\n  Gas --> Liquid: condense\n  Liquid --> Solid: freeze\n", picks: ["Liquid", "Gas"] },
+  { kind: "state", name: "stop and again", src: "stateDiagram-v2\n  Idle --> Work\n  Work --> Rest\n  Rest --> Work: again\n  Work --> Idle: stop\n", picks: ["Idle", "Work"] },
+];
+const mindWords = n => [n.label, ...n.children.flatMap(mindWords)];
+// every word a parsed source brings, for measureRepair
+export const namesOf = d => d.kind === "sequence" ? [...d.actors.map(a => a.label), ...d.messages.map(m => m.text)] : d.kind === "mindmap" ? mindWords(d.root) : [...d.nodes.map(n => n.label), ...d.edges.map(e => e.label)];
 export function gatePrograms() { const items = CASES.map(c => ({ kind: "diagram", source: c.src, alt: c.alt, emphasis: c.e })), r = spawnSync("python3", ["-c", PY], { cwd: ROOT, input: JSON.stringify(items), encoding: "utf8", env: { ...process.env, STEM_TODAY: "2026-10-23", FIG_DIAGRAM: "1" } });
   if (r.status !== 0) throw new Error(`gate failed: ${r.stderr || r.stdout}`);
   const rows = JSON.parse(r.stdout), out = rows.map(x => (/```openui\n([\s\S]*?)\n```/.exec(x.text) || [])[1] || "");

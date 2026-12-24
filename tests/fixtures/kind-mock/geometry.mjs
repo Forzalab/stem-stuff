@@ -97,3 +97,49 @@ export const plantFault = name => {
   if (name === "bright") svg.querySelectorAll(".kf-name").forEach(t => t.setAttribute("fill", "var(--fig2-d)"));
   if (name === "moved") { const r = rects.at(-1); r.setAttribute("x", +r.getAttribute("x") - 60); r.setAttribute("y", +r.getAttribute("y") - 30); }
 };
+// REPAIR RULES (brief point 4b), one line per fault, [] = clean. names = every name, message and label of the source.
+// a: a row ends or starts inside a source word. b: two parallel runs nearer than 12, or more crossings than the best order of the side lines has
+// (every side and order is tried here, on its own), or a crossing within 12 of a head or a word. c: a line starts inside the arrow head of another line.
+export function measureRepair(names) {
+  const svg = document.querySelector(".vw-fig svg"); if (!svg) return ["no drawing"];
+  const out = [], split = s => String(s).trim().split(/\s+/).filter(Boolean), sorted = a => a.flatMap(split).sort();
+  const want = sorted(names), got = sorted([...svg.querySelectorAll("text")].map(t => t.textContent)), left = want.slice(), extra = got.filter(w => { const i = left.indexOf(w); if (i < 0) return true; left.splice(i, 1); return false; });
+  for (const w of extra) out.push(`a cut: ${w}`); if (!extra.length) for (const w of left) out.push(`a missing: ${w}`);
+  const poly = d => { const n = d.match(/[MLQ]|-?\d*\.?\d+/g) || [], P = []; let c = "", i = 0; while (i < n.length) { if (/[MLQ]/.test(n[i])) c = n[i++]; if (c === "Q") { P.push([+n[i], +n[i + 1]]); i += 4; } else { P.push([+n[i], +n[i + 1]]); i += 2; } } return tidy(P); };
+  const eq = (a, b) => Math.abs(a - b) < .03, same = (p, q) => eq(p[0], q[0]) && eq(p[1], q[1]);
+  function tidy(P) { const o = []; for (const p of P) { if (o.length && same(o.at(-1), p)) continue; if (o.length > 1 && ((eq(o.at(-1)[0], p[0]) && eq(o.at(-2)[0], p[0])) || (eq(o.at(-1)[1], p[1]) && eq(o.at(-2)[1], p[1])))) o.pop(); o.push(p); } return o; }
+  const marks = [...svg.querySelectorAll(".kf-wire,.kf-arrow")].filter(el => el.getAttribute("stroke-dasharray") !== "0 8"), lines = [];
+  for (const el of marks) if (el.classList.contains("kf-wire")) lines.push({ P: poly(el.getAttribute("d")), arrow: false }); else lines.at(-1).arrow = true;
+  const segs = P => P.slice(1).map((b, k) => [P[k], b]), vert = s => eq(s[0][0], s[1][0]), lo = Math.min, hi = Math.max;
+  // the bit two lines of one box share exactly at their start is no fault: both are looked at from the point where they part
+  const part = (A, B) => { if (!same(A[0], B[0])) return [A, B]; let a = A.slice(), b = B.slice(); for (;;) { if (a.length < 2 || b.length < 2) return [a, b]; const u = [a[1][0] - a[0][0], a[1][1] - a[0][1]], v = [b[1][0] - b[0][0], b[1][1] - b[0][1]], lu = Math.hypot(...u), lv = Math.hypot(...v); if ((u[0] * v[0] + u[1] * v[1]) / (lu * lv) < .999) return [a, b]; if (eq(lu, lv)) { a = a.slice(1); b = b.slice(1); } else if (lu < lv) { b = [a[1], ...b.slice(1)]; a = a.slice(1); } else { a = [b[1], ...a.slice(1)]; b = b.slice(1); } } };
+  const crosses = (A, B) => { const [a, b] = part(A, B), r = []; for (const s of segs(a)) for (const t of segs(b)) { if (vert(s) === vert(t)) continue; const [v, h] = vert(s) ? [s, t] : [t, s], x = v[0][0], y = h[0][1]; if (x > lo(h[0][0], h[1][0]) - .5 && x < hi(h[0][0], h[1][0]) + .5 && y > lo(v[0][1], v[1][1]) - .5 && y < hi(v[0][1], v[1][1]) + .5 && !(same(a[0], b[0]) && same([x, y], a[0]))) r.push([x, y]); } return r; };
+  const all = L => { const r = []; L.forEach((a, i) => L.slice(i + 1).forEach(b => r.push(...crosses(a, b)))); return r; };
+  lines.forEach((l, i) => lines.slice(i + 1).forEach((m, k) => { const [a, b] = part(l.P, m.P); for (const s of segs(a)) for (const t of segs(b)) if (vert(s) === vert(t)) { const o = vert(s) ? 0 : 1, d = Math.abs(s[0][o] - t[0][o]), run = lo(hi(s[0][1 - o], s[1][1 - o]), hi(t[0][1 - o], t[1][1 - o])) - hi(lo(s[0][1 - o], s[1][1 - o]), lo(t[0][1 - o], t[1][1 - o])); if (d < 12 - .02 && run > 1) out.push(`b near: line ${i} and ${i + 1 + k}, ${d.toFixed(1)} apart for ${run.toFixed(0)}`); } }));
+  lines.forEach((l, i) => lines.forEach((m, k) => { if (i === k || !m.arrow) return; const T = m.P.at(-1), p = m.P.at(-2), L = Math.hypot(T[0] - p[0], T[1] - p[1]), u = [(T[0] - p[0]) / L, (T[1] - p[1]) / L], d = [T[0] - l.P[0][0], T[1] - l.P[0][1]], along = d[0] * u[0] + d[1] * u[1], off = Math.abs(d[0] * u[1] - d[1] * u[0]); if (along > -1 && along < 9.5 && off < 7) out.push(`c start of line ${i} in the head of ${k}`); }));
+  const X = all(lines.map(l => l.P)); if (!X.length || svg.getAttribute("data-kind") === "sequence") return out;
+  const boxes = [...svg.querySelectorAll("rect,path,circle")].filter(el => !el.closest("defs") && !el.classList.contains("kf-wire") && !el.classList.contains("kf-arrow")).map(el => { const b = el.getBBox(); return { x: b.x, y: b.y, r: b.x + b.width, b: b.y + b.height, cy: b.y + b.height / 2 }; });
+  const home = p => boxes.map(b => [Math.hypot(hi(b.x - p[0], 0, p[0] - b.r), hi(b.y - p[1], 0, p[1] - b.b)), b]).sort((a, b) => a[0] - b[0])[0][1];
+  const isSide = P => { const n = P.length; return n > 3 && !vert([P[n - 2], P[n - 1]]) && vert([P[n - 3], P[n - 2]]) && !vert([P[n - 4], P[n - 3]]) && (P[n - 1][0] - P[n - 2][0]) * (P[n - 3][0] - P[n - 4][0]) < 0; };
+  const side = lines.filter(l => isSide(l.P)).map(l => ({ P: l.P, stem: l.P.length > 4 || !eq(l.P[0][1], home(l.P[0]).cy) && l.P[0][1] > home(l.P[0]).b, A: home(l.P[0]), B: home(l.P.at(-1)) })), rest = lines.filter(l => !isSide(l.P)).map(l => l.P), maxR = hi(...boxes.map(b => b.r)), minL = lo(...boxes.map(b => b.x));
+  let best = side.length > 6 ? 0 : X.length;
+  const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p]));
+  if (side.length && side.length <= 6) for (const order of perms(side)) for (let bits = 0; bits < 1 << side.length && best; bits++) {
+    const ends = [], L = order.map((s, k) => { const right = !(bits >> k & 1), x = right ? maxR + 38 + 14 * k : minL - 38 - 14 * k, at = (b, y) => [right ? b.r + 6 : b.x - 6, y], P = s.stem ? [...s.P.slice(0, -3), [x, s.P.at(-4)[1]], [x, s.B.cy], at(s.B, s.B.cy)] : [at(s.A, s.A.cy), [x, s.A.cy], [x, s.B.cy], at(s.B, s.B.cy)]; const up = s.B.cy < s.A.cy; if (!s.stem) ends.push({ b: s.A, right, up, k, P, i: [0, 1] }); ends.push({ b: s.B, right, up: !up, k, P, i: [P.length - 2, P.length - 1] }); return P; });
+    for (const e of ends) { const g = ends.filter(o => o.b === e.b && o.right === e.right).sort((p, q) => q.up - p.up || (p.up ? p.k - q.k : q.k - p.k)), y = e.b.cy + (g.indexOf(e) - (g.length - 1) / 2) * 14; for (const i of e.i) e.P[i] = [e.P[i][0], y]; }
+    const hit = L.some(P => segs(P).some(([a, b]) => boxes.some(q => hi(a[0], b[0]) > q.x + 1 && lo(a[0], b[0]) < q.r - 1 && hi(a[1], b[1]) > q.y + 1 && lo(a[1], b[1]) < q.b - 1)));
+    if (!hit) best = lo(best, all([...L, ...rest]).length);
+  }
+  if (X.length > best) out.push(`b cross: ${X.length} crossings, ${best} are possible`);
+  const words = [...svg.querySelectorAll("text")].map(t => t.getBBox());
+  for (const [x, y] of X) { if (lines.some(l => l.arrow && Math.hypot(l.P.at(-1)[0] - x, l.P.at(-1)[1] - y) < 12)) out.push("b cross: near an arrow head"); if (words.some(w => Math.hypot(hi(w.x - x, 0, x - w.x - w.width), hi(w.y - y, 0, y - w.y - w.height)) < 12)) out.push("b cross: near a word"); }
+  return out;
+}
+// planted faults for measureRepair: "cut" splits a word in two rows, "near" puts a second line 5 beside the first, "start" starts a line in the head of the first
+export const plantRepair = name => {
+  const svg = document.querySelector(".vw-fig svg"), put = (el, at) => { at.after(el); return el; };
+  if (name === "cut") { const t = [...svg.querySelectorAll("text")].find(x => x.textContent.length > 4), b = put(t.cloneNode(true), t); b.textContent = t.textContent.slice(3); t.textContent = t.textContent.slice(0, 3); return; }
+  const w = svg.querySelector('.kf-wire:not([stroke-dasharray="0 8"])'), a = w.nextElementSibling, n = w.getAttribute("d").match(/-?\d*\.?\d+/g).map(Number), end = n.slice(-2), v = Math.abs(n[0] - n[2]) < .1, c = put(w.cloneNode(true), a);
+  if (name === "near") c.setAttribute("d", v ? `M${n[0] + 5},${n[1]}L${n[0] + 5},${n[3]}` : `M${n[0]},${n[1] + 5}L${n[2]},${n[1] + 5}`);
+  if (name === "start") c.setAttribute("d", v ? `M${end}L${end[0] + 40},${end[1]}` : `M${end}L${end[0]},${end[1] + 40}`);
+};

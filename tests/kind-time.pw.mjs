@@ -7,7 +7,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
-import { measureRules, measurePlaces, plantFault } from "./fixtures/kind-mock/geometry.mjs";
+import { measureRules, measurePlaces, plantFault, measureRepair, plantRepair } from "./fixtures/kind-mock/geometry.mjs";
+import { CASES, namesOf } from "./fixtures/kind-mock/cases.mjs";
 import { parseDiagram } from "../api/_mermaid/parse.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), SHOTS = join(ROOT, ".scratch");
@@ -382,6 +383,11 @@ try {
       }
       assert.ok(n >= 20, `${n} picked drawings`);
       for (const [fault, want] of [["pill", /^corner/], ["halo", /^no halo/], ["moved", /line through|over/]]) { await draw(...last); await page.evaluate(plantFault, fault); const got = await page.evaluate(measureRules); assert.ok(got.some(x => want.test(x)), `planted ${fault} not found: ${got}`); }
+    });
+    await step(`${width}: Mindmap whole words: every row holds whole words of the source; a planted cut is red`, async () => {
+      const cut = async data => (await page.evaluate(measureRepair, namesOf(data))).filter(f => /^a /.test(f)), bad = []; let last = null;
+      for (const spec of [...CASES.filter(c => c.K === "Mindmap" && c.id.endsWith("rest")).map(c => ({ name: c.id, source: c.src })), ...FIX.samples.filter(s => s.kind === "mindmap" && !s.chain)]) { const data = parseDiagram(spec.source); await render(programOf("Whole words.", data, [])); bad.push(...(await cut(data)).map(f => `${spec.name}: ${f}`)); last = data; }
+      assert.deepEqual(bad, []); await page.evaluate(plantRepair, "cut"); assert.ok((await cut(last)).length, "planted cut not found");
     });
     await step(`${width}: AC4 long samples (${FIX.samples.length})`, async () => {
       for (let j = 0; j < FIX.samples.length; j++) {

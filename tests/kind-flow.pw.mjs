@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
 import { parseDiagram } from "../api/_mermaid/parse.mjs";
 import { pickTwo, wayEdges, treePathEdges } from "../client/cluck/openui_views/kind-layout.js";
-import { measureGeometry, measureRules, measurePlaces, plantFault } from "./fixtures/kind-mock/geometry.mjs";
+import { measureGeometry, measureRules, measurePlaces, plantFault, measureRepair, plantRepair } from "./fixtures/kind-mock/geometry.mjs";
+import { RED, namesOf } from "./fixtures/kind-mock/cases.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), SHOTS = join(ROOT, ".scratch");
 const locked = {"flowchart":{"name":"Flowchart","source":"flowchart TD\n  T{T constant?}\n  U[ΔU = 0]\n  Q[Q = W]\n  F[Find ΔU]\n  T -->|yes| U\n  U --> Q\n  T -->|no| F\n  F --> Q\n","alt":"Which equation fits this process?","emphasis":["Q = W"],"words":["T constant?","yes","ΔU = 0","Q = W","no","Find ΔU"],"amber":"Q = W"},"state":{"name":"State","source":"stateDiagram-v2\n  [*] --> Trying\n  Trying --> Checking\n  Checking --> Solved: right\n  Solved --> [*]\n  state \"Cluck unlocks\" as C\n  Checking --> C: wrong\n","alt":"When does Cluck open?","emphasis":["Cluck unlocks"],"words":["Trying","Checking","right","Solved","wrong","Cluck unlocks"],"amber":"Cluck unlocks"}};
@@ -276,6 +277,20 @@ try {
       }
       assert.ok(n >= 40, `${n} picked drawings`);
       for (const [fault, want] of [["pill", /^corner/], ["halo", /^no halo/], ["bright", /^same brightness/], ["moved", /box over box|word wider/]]) { await draw(...last); await page.evaluate(plantFault, fault); const got = await page.evaluate(measureRules); assert.ok(got.some(x => want.test(x)), `planted ${fault} not found: ${got}`); }
+    });
+    await step(`${width}: repair rules: whole words, side lines 12 apart without a needless crossing, no start in an arrow head; planted faults are red`, async () => {
+      const draw = async (data, emp, why) => { assert.deepEqual(await page.evaluate(p => window.__render(p), programOf("Repair.", data, emp)), [], why); await page.waitForSelector(".vw-fig svg", { timeout: 10000 }); await page.evaluate(() => document.fonts.ready); }, bad = [];
+      let last = null;
+      for (const spec of RED.filter(r => ["flowchart", "state"].includes(r.kind))) {
+        const data = parseDiagram(spec.src); assert.equal(data.ok, true, spec.name); let rest = null;
+        for (const emp of [[], spec.picks.slice(0, 1), spec.picks]) {
+          const why = `${spec.name} ${emp.length} picked`; await draw(data, emp, why); const faults = [...await page.evaluate(measureRepair, namesOf(data)), ...await page.evaluate(measureRules)], g = await page.evaluate(measureGeometry); bad.push(...[...faults, ...g.wordClose, ...g.shortLegs, ...g.wordOwn].map(f => `${why}: ${f}`));
+          const place = await page.evaluate(measurePlaces); rest ||= place; assert.deepEqual(place, rest, `${why} moved`);
+        }
+        last = data;
+      }
+      assert.deepEqual(bad, []);
+      for (const [fault, want] of [["cut", /^a cut/], ["near", /^b near/], ["start", /^c start/]]) { await draw(last, [], fault); await page.evaluate(plantRepair, fault); const got = await page.evaluate(measureRepair, namesOf(last)); assert.ok(got.some(x => want.test(x)), `planted ${fault} not found: ${got}`); }
     });
     await step(`${width}: AC2/AC3/AC4 ${samples.length} samples: geometry, contrast, 0 amber, 1.9x growth, no overlap`, async () => {
       for (let j = 0; j < samples.length; j++) {

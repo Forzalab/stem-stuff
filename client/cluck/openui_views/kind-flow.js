@@ -72,7 +72,7 @@ export default async function drawFlow(data, host, emphasis) {
     for (const n of scene.nodes) {
       const on = n.id === one, nr = n.id === near;
       svg.appendChild(nodeMark(doc, { x: n.cx, y: n.cy, w: n.w, h: n.h, shape: n.shape }, on, nr, pid));
-      svg.append(...nameWords(doc, n.lines, n.cx, n.cy, 26, on ? "one" : nr ? "near" : ""));
+      svg.append(...nameWords(doc, n.lines, n.cx, n.cy, 26, on ? "one" : nr ? "near" : "", TOK.w, n.fs));
     }
   }
   svg._figW = W; return svg;
