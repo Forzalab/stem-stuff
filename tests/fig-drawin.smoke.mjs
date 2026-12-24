@@ -140,7 +140,7 @@ const diffPx = (a, b) => {
 };
 const shotOf = async (page, i) => pngOf(await page.screenshot({ clip: await page.evaluate(i => window.__dw[i].box, i) }));
 
-/** Render at a forced scale: Geometry 600/200 px on its 281-unit viewBox (~2.13x/~0.71x; natural rem box ~225 px at a 16 px root), Doodle 240/72 px on 120 units (2x/0.6x); the caller screenshots and starts the pen. */
+/** Render at a forced scale: Geometry 600/200 px on its 281-unit viewBox (~2.13x/~0.71x), Doodle 240/72 px on 120 units (2x/0.6x); the caller screenshots and starts the pen. */
 const mountSized = (page, src, wide, doodle) => page.evaluate(async ({ src, wide, doodle }) => {
   const V = await import("/client/cluck/openui_views/views.js");
   const W = wide ? 600 : 200;

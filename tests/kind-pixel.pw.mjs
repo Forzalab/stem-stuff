@@ -18,6 +18,7 @@ const cssTok = figTokens(fs.readFileSync(path.join(ROOT, "client/cluck/openui_vi
 const V = Object.fromEntries(["k", "panel", "w", "m", "d", "g", "f", "acc", "ink"].map(k => [k, cssTok["--fig2-" + k]]));
 const VARS = Object.entries(V).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).join(";");
 const { CASES, gatePrograms } = await import("./fixtures/kind-mock/cases.mjs");
+const { pixelDiff } = await import("./fixtures/kind-mock/geometry.mjs");
 const FAULTS = {
   line2to3: ["Mindmap-rest", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence-rest", s => s.replaceAll('rx="14"', 'rx="9"')],
   dot2: ["Timeline-look-3", s => s.replaceAll('translate(126 18)', 'translate(128 18)')], othergrey: ["Timeline-look-3", s => s.replace('fill="#cfc6ba"', 'fill="#9f9386"')],
@@ -92,15 +93,7 @@ async function shot(page, html, r, mock) {
   return { png, w: q.width, h: q.height };
 }
 async function diffPng(page, A, B) {
-  return page.evaluate(async ({ a, b, onepx }) => {
-    const L = async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); return i; };
-    const x = await L(a), y = await L(b), W = Math.max(x.width, y.width), H = Math.max(x.height, y.height);
-    const G = i => { const c = new OffscreenCanvas(W, H).getContext("2d"); c.fillStyle = "rgb(255, 0, 255)"; c.fillRect(0, 0, W, H); c.drawImage(i, 0, 0); return c.getImageData(0, 0, W, H).data; };
-    const P = G(x), Q = G(y); let n = 0; if (onepx) { const at = (Math.floor(H / 2) * W + 2) * 4; Q[at] = P[at] > 127 ? 0 : 255; }
-    const edge = (S, X, Y, c) => { let lo = 255, hi = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = X + i, v = Y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = S[(v * W + u) * 4 + c]; if (z < lo) lo = z; if (z > hi) hi = z; } return hi - lo > 40; };
-    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) for (let c = 0; c < 3; c++) { const d = Math.abs(P[(Y * W + X) * 4 + c] - Q[(Y * W + X) * 4 + c]); if (d > 3 && (d > 40 || !edge(P, X, Y, c))) { n++; break; } }
-    return n;
-  }, { a: A.png, b: B.png, onepx: ONEPX });
+  return page.evaluate(pixelDiff, { a: A.png, b: B.png, onepx: ONEPX });
 }
 // every ref has a case and every case a ref: a drawing without its other half is never skipped silently
 const refIds = fs.readdirSync(FIX).filter(f => /^ref-.+\.svg$/.test(f)).map(f => f.slice(4, -4)), caseIds = CASES.map(c => c.id);

@@ -515,7 +515,8 @@ html.ui-v7 .p .md .tbl-tex .katex { font-size: 1em; }
 
 .fig { position: relative; width: 100%; margin: var(--s2) 0; }
 .fig svg { display: block; overflow: visible; }
-.fig svg * { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.fig svg *:where(:not(.kf-svg *)) { vector-effect: non-scaling-stroke; }   /* a Mermaid Diagram's lines scale with its drawing; :where keeps the weight of the rule */
+.fig svg * { stroke-linecap: round; stroke-linejoin: round; }
 /* FIGURE shade steps (W157, Tony's amendment: figures only; app chrome never reads these). Per hue (the figure palette: ink c1 c2 c3 muted + ok bad mark)
    three Tailwind-style steps --fig-<hue>-1|2|3: 1 = the hue's own token (so a mark with no layer is drawn exactly as before), 2 / 3 = real,
    less-dim shades computed by tools/client_generators/layer_steps.mjs on the figure bg (--body): label text >= 4.5:1 (WCAG 1.4.3, so strokes pass 1.4.11's 3:1),

@@ -252,7 +252,7 @@ weight() {
     cram-cta-off) echo 15 ;;   # CRAM-CTA-OFF, own server
     kind-flow) echo 10 ;;   # TQ-63D9B9 flowchart + state drawings, own page, local run ~4 s
     kind-seq) echo 12 ;;   # sequence + pie drawings, own page
-    kind-draw) echo 60 ;;   # every kind drawn, own page
+    kind-draw) echo 72 ;;   # every kind drawn, own page
     kind-pixel) echo 16 ;;   # drawings next to their saved pictures, own page
     kind-time) echo 92 ;;   # timeline + mindmap drawings, own page
     toast-gap) echo 25 ;;   # DUCK-V8-TOAST / TOAST-GAP: row toast geometry at 390 + 1366 + flag-off, own server (estimate until CI timing)

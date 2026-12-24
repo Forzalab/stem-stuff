@@ -4,10 +4,12 @@ import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { freePort, serverUp } from "./lib/boot.mjs";
 import { CASES, gatePrograms, ROOT } from "./fixtures/kind-mock/cases.mjs";
+import { pixelDiff } from "./fixtures/kind-mock/geometry.mjs";
+import { settled } from "./lib/wait.mjs";
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 let port; do { port = await freePort(); } while (port < 8900);
@@ -19,7 +21,7 @@ const FONT_RE = /(space-grotesk-latin-var|geist-mono-latin-wght-normal)\.woff2/;
 const init = ctx => ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch {} });
 const P = [{ code: "KDR_MCQ", title: "Practice, Question 1", type: "mc", how: "Pick one", wish: true, body: [{ type: "text", md: "A ball drops from rest. Which is true?" }], choices: ["a", "b", "c", "d"].map(id => ({ id, md: `Choice ${id.toUpperCase()}, a sentence about the ball` })) }];
 async function openReply(browser, prog, o = {}) {
-  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.width ? 844 : 900 }, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
+  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || (o.width ? 844 : 900) }, deviceScaleFactor: o.dsf || 1, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
   await init(ctx); if (o.hidden) await ctx.addInitScript(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
   const box = { asks: 0, fonts: [], kinds: [], stalled: [] }, page = await ctx.newPage();
   page.on("request", r => { if (FONT_RE.test(r.url())) box.fonts.push(r.url()); if (/\/kind-[\w-]+\.js|v6-diagram\.css/.test(r.url())) box.kinds.push(r.url()); });
@@ -100,6 +102,25 @@ try {
     }
     assert.equal(Object.keys(seen).length, 6); const bad = Object.entries(seen).filter(([, m]) => m.wide !== want || m.side > 0 || m.page > 0 || !m.shape || m.cut.length);
     assert.deepEqual(bad.map(([k, m]) => `${k} ${JSON.stringify(m)}`), []); return Object.fromEntries(Object.entries(seen).map(([k, m]) => [k, `${m.wide}/${m.column}`]));
+  });
+  await step("real reply at 390: the drawing in the message = the locked reference, all six kinds, 0 wrong pixels", async () => {
+    const pics = ["Flowchart-next", "State-next", "Sequence-next", "Mindmap-next", "Timeline-together-6", "Pie-5-touch"], got = {}, sand = await (await browser.newContext()).newPage();
+    const tok = Object.fromEntries([...readFileSync(join(ROOT, "client/cluck/openui_views/figstyle.css"), "utf8").matchAll(/--fig2-([a-z0-9-]+)\s*:\s*([^;}\n]+)/g)].map(m => [m[1], m[2].trim()]));
+    const mock = await (await browser.newContext({ viewport: { width: 390, height: 1500 }, deviceScaleFactor: 2 })).newPage();
+    await mock.setContent(`<style>${readFileSync(join(ROOT, "tests/fixtures/kind-mock/fonts.css"), "utf8")}</style><style>:root{${Object.entries(tok).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).join(";")}}body{margin:0;background:${tok.panel}}svg{display:block;width:21rem;height:auto}</style><div id="stage"></div>`, { waitUntil: "load" });
+    const cut = async (page, sel) => { const b = await page.locator(sel).boundingBox(); return { w: b.width, h: b.height, png: (await page.screenshot({ clip: { x: b.x, y: b.y, width: Math.ceil(b.width), height: Math.ceil(b.height) } })).toString("base64") }; };
+    for (const id of pics) {
+      const { ctx, page } = await openReply(browser, BODY(ALLPROGS[CASES.findIndex(c => c.id === id)]), { reduced: true, width: 390, height: 1500, dsf: 2 }); await wrongAsk(page); await waitFig(page); await settled(page, "#cluck"); await page.evaluate(() => document.fonts.ready.then(() => 0));
+      // the drawing stays where it is, all rules of the app apply. For the shot only: the sheet's scroll fade (mask) off, everything else invisible, the figure on a whole pixel
+      await page.evaluate(panel => {
+        const v = document.querySelector("#cluck .wtext .vw-fig svg"), f = v.closest(".vw-fig"); for (let e = f; e; e = e.parentElement) { e.style.setProperty("mask", "none", "important"); e.style.setProperty("overflow", "visible", "important"); }
+        document.head.append(Object.assign(document.createElement("style"), { textContent: `*,*::before,*::after{visibility:hidden!important}#cluck .wtext .vw-fig svg,#cluck .wtext .vw-fig svg *{visibility:visible!important}#cluck .wtext .vw-fig svg{background:${panel}!important}` }));
+        const b = v.getBoundingClientRect(); f.style.position = "relative"; f.style.left = Math.ceil(b.left) - b.left + "px"; f.style.top = Math.ceil(b.top) - b.top + "px"; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }, tok.panel);
+      const ref = readFileSync(join(ROOT, "tests/fixtures/kind-mock", `ref-${id}.svg`), "utf8"); await mock.evaluate(async h => { document.getElementById("stage").innerHTML = h; const F = await Promise.all([...document.fonts].map(f => f.load())); if (!F.length) throw new Error("no reference fonts"); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, ref);
+      const A = await cut(mock, "svg"), B = await cut(page, "#cluck .wtext .vw-fig svg"); got[id] = Math.abs(A.w - B.w) < .6 && Math.abs(A.h - B.h) < .6 ? await sand.evaluate(pixelDiff, { a: A.png, b: B.png }) : `size ${B.w}x${B.h} for ${A.w}x${A.h}`; await ctx.close();
+    }
+    await sand.context().close(); await mock.context().close(); assert.deepEqual(got, Object.fromEntries(pics.map(id => [id, 0]))); return got;
   });
   const TL = RUN.findIndex(c => c.K === "Timeline");
   for (const [kind, i, name, o] of [["Flowchart", 0, "reduced motion", { reduced: true }], ["Flowchart", 0, "hidden page", { hidden: true }], ["Timeline", TL, "reduced motion", { reduced: true }]]) await step(`fresh ${kind} ${name}: 0 running animations`, async () => {

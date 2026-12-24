@@ -359,7 +359,7 @@ const layerNo = v => (+v === 2 || +v === 3 ? +v : 1);
 export const TONES = ["ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark", ...AUTO_HUES];
 const toneOf = v => { if (!TONES.includes(v)) throw Object.assign(new Error(`tone "${String(v).slice(0, 12)}"`), { code: "bad-value" }); return v; };
 const lyc = (n, tone) => (tone ? ` tn-${tone}` : "") + (n > 1 ? ` ly${n}` : "");
-/** Unitless viewBox width (SVG user units) -> the CSS box width formula in views.css; no-op in the minimal test DOM. */
+/** A Diagram's viewBox width -> its box width in views.css (svg[data-kind]); no-op in the minimal test DOM. */
 const setFigW = (el, w) => { el.style?.setProperty?.("--fig-w", String(w)); };
 function drawGraph(doc, g, st = {}) {
   const nodes = { ...g.marks, ...(st.nodes || {}) }, emarks = st.edges || {}, tags = st.tags || {}, elab = st.labels || {};
@@ -376,18 +376,16 @@ function drawGraph(doc, g, st = {}) {
     if (e.dir) kids.push(h(doc, "polygon", { class: `hd ${m}`, points: `${tx},${ty} ${bx - uy * 7},${by + ux * 7} ${bx + uy * 7},${by - ux * 7}` }));
     if (elab[e.key]) {
       const mx = (sx + tx) / 2, my = (sy + ty) / 2;
-      kids.push(h(doc, "text", { class: `el ${m}`, x: mx - uy * 18, y: my + ux * 18 + (Math.abs(uy) < 0.2 ? 24 : 5), "font-size": 16 }, elab[e.key]));
+      kids.push(h(doc, "text", { class: `el ${m}`, x: mx - uy * 18, y: my + ux * 18 + (Math.abs(uy) < 0.2 ? 24 : 5) }, elab[e.key]));
     }
   }
   for (const [id, [x, y]] of Object.entries(g.pos)) {
     const m = nodes[id] || "idle", k = /^k(\d)$/.exec(m);
     kids.push(h(doc, "g", { class: `${k ? "cm" : "nd"} ${m}${lyc(g.layer[id], g.tone[id])}` }, h(doc, "circle", { cx: x, cy: y, r: R }),
-      h(doc, "text", { x, y, "font-size": 20 }, k ? k[1] : id), tags[id] != null && h(doc, "text", { class: "tg", x, y: y + R + 14, "font-size": 16 }, tags[id])));
+      h(doc, "text", { x, y }, k ? k[1] : id), tags[id] != null && h(doc, "text", { class: "tg", x, y: y + R + 14 }, tags[id])));
   }
-  for (const [x, t] of g.cols) kids.push(h(doc, "text", { class: "col", x, y: Hh - 8, "font-size": 16 }, t));
-  const svg = h(doc, "svg", { viewBox: `0 0 ${W} ${Hh}`, "aria-hidden": "true", focusable: "false" }, kids);
-  svg._figW = W;
-  return svg;
+  for (const [x, t] of g.cols) kids.push(h(doc, "text", { class: "col", x, y: Hh - 8 }, t));
+  return h(doc, "svg", { viewBox: `0 0 ${W} ${Hh}`, "aria-hidden": "true", focusable: "false" }, kids);
 }
 // Geometry: named points "A 0,0; B 3,0" (y up, 1:1 scale) and marks seg(A,B) circle(O,r) right(at,from,to) dim(from,to,label[,left|right])
 // angle(at,from,to[,label]) arrow(from,to[,label]) label(at,text) poly(A,B,C,...[,label][,fill]) rect(A,B[,label][,fill]) (stepper iteration 2:
@@ -463,7 +461,7 @@ export function geoModel(p, opt = {}) {
    label on its normal, an angle label on the bisector just outside the arc), then the other sides, outer rings with a leader line,
    then a free spot; scored by overlap with texts already placed and the strokes drawn. Text widths are estimated (GEO_EM per char:
    the figure is built before it is in the page). A text left on a stroke gets class knock (a halo in the card's colour). */
-/* the font = .gm-t at 18 viewBox units (SVG font-size attr below, W113 vet); the estimate was still 14 there, so labels drew wider than placed and
+/* the font = views.css .gm-t (1.125rem = 18 user units, W113 vet); the estimate was still 14 there, so labels drew wider than placed and
    crossed strokes on firefox (geomarks, CI red at ec817d1). GEO_CLEAR (W340 mc-a, "farther out, balanced"): a label keeps this far from
    every stroke and dot when it can (~10 px at 390, ~12 px at 1440 at the usual scale); a dim / arrow label goes out on its normal. */
 const GEO_FONT = 18, GEO_EM = 0.6 * GEO_FONT, GEO_LH = 22, GEO_ASC = 17, GEO_CLEAR = 14, GEO_PAD = 90;   // GEO_PAD: room around the drawing a label may use
@@ -581,7 +579,7 @@ function drawGeometry(doc, g, t, opt = {}) {
   if (opt.names !== false) for (const [id, p] of Object.entries(g.pts)) kids.push(h(doc, "g", { class: "gm-pt", "data-pt": id }, h(doc, "circle", { cx: X(p), cy: Y(p), r: 2.5 })));
   for (const q of placed) {
     const x = +(q.box[0] + q.box[2] / 2).toFixed(2), y = +(q.box[1] + (q.box[3] - GEO_LH) / 2 + GEO_ASC).toFixed(2);
-    kids.push(h(doc, "text", { class: q.cls + (q.knock ? " knock" : "") + lycOf(layerOf[q.id]), x, y, "font-size": GEO_FONT, "data-slot": q.slot, "data-at": q.vertex, "data-m": q.id }, q.text));   // data-at: an angle label's vertex
+    kids.push(h(doc, "text", { class: q.cls + (q.knock ? " knock" : "") + lycOf(layerOf[q.id]), x, y, "data-slot": q.slot, "data-at": q.vertex, "data-m": q.id }, q.text));   // data-at: an angle label's vertex
   }
   // the viewBox = the drawing + every placed label (+ a margin): a label is placed where it reads best, the frame follows it, centred
   const bx = [...segs.flatMap(s => s.pts), ...dots.flatMap(d => [[d.box[0], d.box[1]], [d.box[0] + d.box[2], d.box[1] + d.box[3]]]),
@@ -590,7 +588,6 @@ function drawGeometry(doc, g, t, opt = {}) {
   const vw = Math.max(...bx.map(p => p[0])) + m - vx0, vh = Math.max(...bx.map(p => p[1])) + m - vy0;
   const svg = h(doc, "svg", { viewBox: `${vx0.toFixed(1)} ${vy0.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`, "aria-hidden": "true", focusable: "false" }, kids);
   svg._findings = [...new Set(findings.map(f => f.id))].sort();
-  svg._figW = vw;
   return svg;
 }
 const SAMPLE_NODE = new Set(["cur", "done", "front", "rec", "idle"]);
@@ -630,20 +627,13 @@ register("Tug", (p, c) => table(c.doc, TUG_HEAD, (p.rows || []).map(r => {
 /* Flip is gone (Nov 26, Tony: "remove the cross tick flipcard in cluck"): an old cached reply that still holds a Flip draws as a plain Table (step | you did | the fix), never a failed statement */
 const FLIP_HEAD = ["step", "you did", "the fix"];
 register("Flip", (p, c) => table(c.doc, FLIP_HEAD, (p.rows || []).filter(r => Array.isArray(r) && r.length === 3)));
-register("Graph", (p, c) => {
-  const svg = drawGraph(c.doc, graphModel(p));
-  const wrap = c.h("div", { class: "vw-fig", role: "img", "aria-label": "figure" }, svg);
-  setFigW(wrap, svg._figW);
-  return wrap;
-});
+register("Graph", (p, c) => c.h("div", { class: "vw-fig", role: "img", "aria-label": "figure" }, drawGraph(c.doc, graphModel(p))));
 /* a finding (I-ANG-*) nothing fixed: the figure never draws (W340 §2; the U7 ladder): the statement fails, the chat shows its static image
    or alt text. Clean: data-fig-findings="" (codes only, shotqa / geomarks read it) */
 register("Geometry", (p, c) => {
   const svg = drawGeometry(c.doc, geoModel(p), c.t);
   if (svg._findings.length) throw Object.assign(new Error(`figure findings: ${svg._findings.join(" ")}`), { code: "fig-finding", findings: svg._findings });
-  const wrap = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.alt || "figure", "data-fig-findings": "" }, svg);
-  setFigW(wrap, svg._figW);
-  return wrap;
+  return c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.alt || "figure", "data-fig-findings": "" }, svg);
 });
 /** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
 export const diagram = {};
@@ -910,7 +900,6 @@ register("Steps", (p, c) => {
       const svg = drawGeometry(c.doc, wide, c.t, { names: false });
       if (svg._findings.length) throw new Error("findings");
       anchor = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.fig.props.alt || "figure", "data-fig-findings": "" }, svg);
-      setFigW(anchor, svg._figW);
     } catch { gm = null; }
   }
   if (!g && !anchor && p.fig) anchor = c.render(p.fig);                  // Doodle (or a Geometry that did not draw): its own error boundary
@@ -951,12 +940,8 @@ register("Steps", (p, c) => {
   let root = null;
   const show = () => {
     const s = steps[st.i], nodes = Object.fromEntries(pairs(s.nodes));
-    if (g) {
-      const svg = drawGraph(c.doc, g, { nodes, edges: Object.fromEntries(pairs(s.edges)), tags: Object.fromEntries(pairs(s.tags)),
-        labels: Object.fromEntries((s.labels || []).map(t => { const i = t.indexOf(":"); return [t.slice(0, i), t.slice(i + 1)]; })) });
-      fig.replaceChildren(svg);
-      setFigW(fig, svg._figW);
-    }
+    if (g) fig.replaceChildren(drawGraph(c.doc, g, { nodes, edges: Object.fromEntries(pairs(s.edges)), tags: Object.fromEntries(pairs(s.tags)),
+      labels: Object.fromEntries((s.labels || []).map(t => { const i = t.indexOf(":"); return [t.slice(0, i), t.slice(i + 1)]; })) }));
     if (geo) {
       const L = litMarks(geo, s.lit, ptNames), H = litMarks(geo, s.hide, ptNames), say = sayMap(s.say);
       for (const el of marked) {

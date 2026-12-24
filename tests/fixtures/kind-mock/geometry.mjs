@@ -143,3 +143,13 @@ export const plantRepair = name => {
   if (name === "near") c.setAttribute("d", v ? `M${n[0] + 5},${n[1]}L${n[0] + 5},${n[3]}` : `M${n[0]},${n[1] + 5}L${n[2]},${n[1] + 5}`);
   if (name === "start") c.setAttribute("d", v ? `M${end}L${end[0] + 40},${end[1]}` : `M${end}L${end[0]},${end[1] + 40}`);
 };
+// runs in the page: number of wrong pixels between two png pictures (base64). Wrong = more than 3 apart, at an edge more than 40. kind-pixel and kind-draw
+export async function pixelDiff({ a, b, onepx }) {
+  const L = async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); return i; };
+  const x = await L(a), y = await L(b), W = Math.max(x.width, y.width), H = Math.max(x.height, y.height);
+  const G = i => { const c = new OffscreenCanvas(W, H).getContext("2d"); c.fillStyle = "rgb(255, 0, 255)"; c.fillRect(0, 0, W, H); c.drawImage(i, 0, 0); return c.getImageData(0, 0, W, H).data; };
+  const P = G(x), Q = G(y); let n = 0; if (onepx) { const at = (Math.floor(H / 2) * W + 2) * 4; Q[at] = P[at] > 127 ? 0 : 255; }
+  const edge = (S, X, Y, c) => { let lo = 255, hi = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = X + i, v = Y + j; if (u < 0 || v < 0 || u >= W || v >= H) continue; const z = S[(v * W + u) * 4 + c]; if (z < lo) lo = z; if (z > hi) hi = z; } return hi - lo > 40; };
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) for (let c = 0; c < 3; c++) { const d = Math.abs(P[(Y * W + X) * 4 + c] - Q[(Y * W + X) * 4 + c]); if (d > 3 && (d > 40 || !edge(P, X, Y, c))) { n++; break; } }
+  return n;
+}

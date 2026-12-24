@@ -7,8 +7,8 @@
 //     constants in figure drawing code/CSS declarations (border-radius radii follow tests/views-style.test.mjs).
 //  2. Playwright on a LOCAL serve.py build: renders the nonvisual fixture tests/fixtures/figure-relative.json,
 //     sets the root font size to 200%, and asserts a diagram label's height ratio >= 1.9 at 1280 and 390.
-//     The allow-list is tests/fixtures/figure-relative.allowlist.json (currently empty, TODO row TQ-453EB3);
-//     anything that fails turns the job RED.
+//     The allow-list is tests/fixtures/figure-relative.allowlist.json (Geometry and Graph as on main, TODO row TQ-453EB3);
+//     anything else that fails turns the job RED.
 //  3. Gallery contrast (TQ-4DD714): opens figure-gallery.html and asserts every rendered SVG text/fill pair
 //     and gallery chrome text has >= 4.5:1 WCAG contrast at 1280x900 and 390x844.
 //
