@@ -306,7 +306,7 @@ try {
     await step(`${width}: repair rules: whole words, side lines 12 apart without a needless crossing, no start in an arrow head; planted faults are red`, async () => {
       const draw = async (data, emp, why) => { assert.deepEqual(await page.evaluate(p => window.__render(p), programOf("Repair.", data, emp)), [], why); await page.waitForSelector(".vw-fig svg", { timeout: 10000 }); await page.evaluate(() => document.fonts.ready); }, bad = [];
       let last = null;
-      for (const spec of RED.filter(r => ["sequence"].includes(r.kind))) {
+      for (const spec of [...RED.filter(r => ["sequence"].includes(r.kind)), { name: "word that just fits stays 4 from its arrow head", src: "sequenceDiagram\n  participant A as Ana\n  participant B as Ben\n  participant C as Cy\n  B->>A: phosphorylation\n", picks: ["Ana", "Ben"] }]) {
         const data = parseDiagram(spec.src); assert.equal(data.ok, true, spec.name); let rest = null;
         for (const emp of [[], spec.picks.slice(0, 1), spec.picks]) {
           const why = `${spec.name} ${emp.length} picked`; await draw(data, emp, why); const faults = [...await page.evaluate(measureRepair, namesOf(data)), ...await page.evaluate(measureRules)], g = await page.evaluate(measureGeometry); bad.push(...[...faults, ...g.wordClose, ...g.shortLegs, ...g.wordOwn].map(f => `${why}: ${f}`));

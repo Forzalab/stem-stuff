@@ -201,6 +201,8 @@
 /* v6 mock title: spur-cluck-v6.html caption template line 117 + .caption span CSS line 32 (it is data.title, never the kind name). */
 .vw-fig.kf-v6 > .kf-title { display: block; font-size: 1rem; color: var(--fig2-m); margin-top: .35rem; margin-bottom: 1.2rem; padding-left: .3rem; }
 .vw-fig .kf-svg { overflow: visible; }
+/* A diagram shrinks with a narrow column (320 on a 360 phone) down to 19.5rem, the height follows. Under 15rem the text is enlarged (200%): full width again, it scrolls */
+.vw-fig svg[data-kind] { width: max(clamp(19.5rem, 100%, var(--fig-w, 420) / 20 * 1rem), min(var(--fig-w, 420) / 20 * 1rem, (15rem - 100%) * 999)); }
 .vw-fig .kf-shape.plain { fill: var(--fig2-f); }
 .vw-fig .kf-shape.given { fill: var(--fig2-m); }
 .vw-fig .kf-shape.lit { fill: var(--fig2-acc); }

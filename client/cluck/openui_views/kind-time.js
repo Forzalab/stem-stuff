@@ -9,6 +9,7 @@ const W = 420, MONO = '"Geist Mono"', REACH = 112, EVEN = 64, STOP_X = 126, TEXT
 const YEAR = 24, NAME = 20, MORE = 17, NAME_LH = 23, MORE_LH = 21, YEAR_LH = 32, COL_GAP = 16, MIN_COL = 150, EDGE = 4, MORE_EDGE = 8;   // free on the right. Chrome 141 draws a line up to 3.5% wider than it measures; names have more air, they are measured at 700
 const LINES = 5, LINE_GAP = 4.5, LINE_W = 1.4, MIN_GAP = 62, DISC = 12, RING = 6.1, RING_W = 5, BIG = 1.6;
 const PLATE_PAD = 8, PLATE_H = 32, PLATE_UP = 24.4, PLATE_R = 10, STACK_PAD = 5, STACK_TOP = 27, STACK_DROP = 8, STACK_FIRST = 4, MANY = 9, MAX_STOPS = 16;
+const FREE = 4, UP = 13, DOWN = 3, MONO_UP = 1.005, NAME_DOWN = 0.292;   // "n years": its letters reach 13 over and 3 under the line; font box of Geist Mono over the line, of Space Grotesk under it (em)
 
 /* == words: measured widths, breaks between words; "-" only inside a word that is wider than the column == */
 const monoW = (s, size) => [...s].length * size * 0.6;   // Geist Mono: 0.60 em per letter
@@ -32,10 +33,10 @@ function wrap(text, max, width) {
   return out;
 }
 
-/* == years: 3 or 4 digits, or 1 to 4 digits with BC; "c." in front allowed. There is no year 0 == */
-function yearOf(label) {
+/* == years: 3 or 4 digits, or 1 to 4 digits with BC, or 1 to 4 digits beside another label with BC; "c." in front allowed. There is no year 0 == */
+function yearOf(label, besideBC) {
   const m = /^\s*(?:c\.?\s*)?(\d{1,4})\s*(BC)?\s*$/i.exec(label);
-  return !m || (!m[2] && m[1].length < 3) ? NaN : m[2] ? -m[1] : +m[1];
+  return !m || (!m[2] && !besideBC && m[1].length < 3) ? NaN : m[2] ? -m[1] : +m[1];
 }
 const between = (a, b) => b - a - (a < 0 && b > 0 ? 1 : 0);
 const yearsText = n => n + (n === 1 ? " year" : " years");
@@ -91,7 +92,7 @@ export default async function drawTime(data, host, emphasis) {
   if (!valid(data)) return null;
   await awaitFonts(host);
   const doc = host.ownerDocument, periods = data.periods, n = periods.length, { one, near } = picked(periods, emphasis), { rows, stack, nameX } = layoutRows(doc, periods);
-  const years = periods.map(p => yearOf(p.label)), real = years.every((y, i) => !Number.isNaN(y) && (!i || y >= years[i - 1])), told = real && n < MANY;
+  const besideBC = periods.some(p => yearOf(p.label) < 0), years = periods.map(p => yearOf(p.label, besideBC)), real = years.every((y, i) => !Number.isNaN(y) && (!i || y >= years[i - 1])), told = real && n < MANY;
   const gaps = years.slice(1).map((y, i) => between(years[i], y)), longest = Math.max(...(real ? gaps : []), 1);
   const Y = [Math.max(18, rows[0].h / 2 + 2 + (stack ? STACK_FIRST : 0))], parts = [];
   for (let i = 1; i < n; i++) {
@@ -106,13 +107,22 @@ export default async function drawTime(data, host, emphasis) {
   if (n > 1) for (let k = 0; k < LINES; k++) svg.appendChild(E(doc, "path", { d: trackPath(parts, STOP_X, Y[0], (k - (LINES - 1) / 2) * LINE_GAP), fill: "none", stroke: TOK.line, "stroke-width": LINE_W, class: "kf-track" }));
 
   const lo = near != null ? Math.min(one, near) : -1, hi = near != null ? Math.max(one, near) : -1;
-  const gapY = i => (Y[i] + rows[i].h / 2 + Y[i + 1] - rows[i + 1].h / 2) / 2 + 5.8;
+  const baseOf = i => stack ? Y[i] - rows[i].h / 2 + 19 : Y[i] + 8.4, isOn = i => i === one || i === near;
+  // "n years" stands in the middle of its gap. Its letters nearer than 4 to the plate of a picked stop below: it moves up to the middle of its room,
+  // between 4 under the lowest mark of the stop above (year, plate, name or detail) and 4 over the plate. No room for both: it stays
+  const gapY = i => {
+    const mid = (Y[i] + rows[i].h / 2 + Y[i + 1] - rows[i + 1].h / 2) / 2 + 5.8, low = baseOf(i + 1) - PLATE_UP - FREE - DOWN;
+    if (!isOn(i + 1) || mid <= low) return mid;
+    const { label, names, more, h } = rows[i], year = baseOf(i) + (label.length - 1) * YEAR_LH, text = names.length + more.length ? Y[i] + h / 2 - (stack ? 10 : 5) + (more.length ? MORE : NAME) * NAME_DOWN + MORE * MONO_UP : 0;
+    const high = Math.max(text, year + (isOn(i) ? PLATE_H - PLATE_UP : YEAR * 0.16) + UP) + FREE;
+    return high <= low ? (high + low) / 2 : mid;
+  };
   if (told) {
     gaps.forEach((g, i) => { if (i < lo || i >= hi) write(yearsText(g), TEXT_X, gapY(i), MORE, WQ, TOK.d, "kf-word", true); });
     if (near != null) write(yearsText(between(years[lo], years[hi])), TEXT_X, gapY(hi - lo > 1 ? lo + ((hi - lo) >> 1) : lo), MORE, WN, TOK.w, "kf-name", true);
   }
   rows.forEach((row, i) => {
-    const on = i === one || i === near, fill = i === one ? TOK.acc : pattern, dim = one != null && !on && !(i > lo && i < hi), top = Y[i] - row.h / 2, base = stack ? top + 19 : Y[i] + 8.4;
+    const on = i === one || i === near, fill = i === one ? TOK.acc : pattern, dim = one != null && !on && !(i > lo && i < hi), top = Y[i] - row.h / 2, base = baseOf(i);
     if (on) svg.appendChild(E(doc, "rect", { x: TEXT_X - PLATE_PAD, y: r2(base - PLATE_UP), width: r2(Math.max(...row.label.map(s => monoW(s, YEAR))) + 2 * PLATE_PAD + (stack ? STACK_PAD : 0)), height: PLATE_H + (row.label.length - 1) * YEAR_LH, rx: PLATE_R, fill, class: "kf-plate" }));
     row.label.forEach((s, k) => {
       const y = base + k * YEAR_LH;

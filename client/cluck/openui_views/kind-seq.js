@@ -65,8 +65,8 @@ export default async function drawSeq(data, host, emphasis) {
       const self = fi === ti, dir = self ? (xf + 24 <= W - 10 ? 1 : -1) : (xt >= xf ? 1 : -1), dotted = m.type === "dotted";
       const maxW = cols.limit(m);
       const lines = m.text ? wrapByWidth(doc, m.text, word, WP, maxW) : [];
-      // a long word reaches over its own arrow head: it stands a little higher
-      const over = air && !self && lines.length && Math.max(...lines.map(l => measureText(doc, l, word, WP) + 0.4 * l.length)) > Math.abs(xt - xf) - 34, up = over ? 16 : 10;
+      // a word nearer than 4 to its own arrow head stands a little higher. In today's columns (air 0) that begins 34.5 under the gap, measured in Chrome 141, and only the row beside the head counts
+      const reach = Math.max(0, ...(air ? lines : lines.slice(-1)).map(l => measureText(doc, l, word, WP) + (air && 0.4 * l.length))), up = !self && reach > Math.abs(xt - xf) - (air ? 34 : 34.5) ? 16 : 10;
       let y = i === 0 ? start : cursor;
       const top = y - up - Math.max(0, lines.length - 1) * LINE_STEP - 13, minTop = prevBottom + 16;
       if (top < minTop) y += minTop - top;

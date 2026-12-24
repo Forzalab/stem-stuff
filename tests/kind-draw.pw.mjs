@@ -19,7 +19,7 @@ const FONT_RE = /(space-grotesk-latin-var|geist-mono-latin-wght-normal)\.woff2/;
 const init = ctx => ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch {} });
 const P = [{ code: "KDR_MCQ", title: "Practice, Question 1", type: "mc", how: "Pick one", wish: true, body: [{ type: "text", md: "A ball drops from rest. Which is true?" }], choices: ["a", "b", "c", "d"].map(id => ({ id, md: `Choice ${id.toUpperCase()}, a sentence about the ball` })) }];
 async function openReply(browser, prog, o = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
+  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.width ? 844 : 900 }, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
   await init(ctx); if (o.hidden) await ctx.addInitScript(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
   const box = { asks: 0, fonts: [], stalled: [] }, page = await ctx.newPage();
   page.on("request", r => { if (FONT_RE.test(r.url())) box.fonts.push(r.url()); });
@@ -87,6 +87,19 @@ try {
       assert.ok(stat.length > 50, `${c.id}: static svg missing`);
       assert.equal(f.end.html, stat, `${c.id}: final svg differs from static (transient split/dash/class/style left)`);
     }
+  });
+  for (const [width, want] of [[360, 320], [390, 336]]) await step(`real sheet on a ${width} phone: all six kinds ${want} wide, 0 px sideways, no word cut by the edge`, async () => {
+    const seen = {};
+    for (let i = 0; i < RUN.length; i++) {
+      const { ctx, page } = await openReply(browser, BODY(PROGS[i]), { reduced: true, width }); await wrongAsk(page); await waitFig(page);
+      seen[RUN[i].K] = await page.evaluate(() => {
+        const h = document.querySelector("#cluck .wtext .vw-fig"), svg = h.querySelector("svg"), b = svg.getBoundingClientRect(), f = h.getBoundingClientRect(), v = svg.viewBox.baseVal;
+        return { column: Math.round(h.clientWidth * 10) / 10, wide: Math.round(b.width * 10) / 10, side: h.scrollWidth - h.clientWidth, page: document.documentElement.scrollWidth - innerWidth, shape: Math.abs(b.height / b.width - v.height / v.width) < .01,
+          cut: [...svg.querySelectorAll("text")].filter(t => { const r = t.getBoundingClientRect(); return r.left < f.left - .5 || r.right > f.right + .5; }).map(t => t.textContent) };
+      }); await ctx.close();
+    }
+    assert.equal(Object.keys(seen).length, 6); const bad = Object.entries(seen).filter(([, m]) => m.wide !== want || m.side > 0 || m.page > 0 || !m.shape || m.cut.length);
+    assert.deepEqual(bad.map(([k, m]) => `${k} ${JSON.stringify(m)}`), []); return Object.fromEntries(Object.entries(seen).map(([k, m]) => [k, `${m.wide}/${m.column}`]));
   });
   const TL = RUN.findIndex(c => c.K === "Timeline");
   for (const [kind, i, name, o] of [["Flowchart", 0, "reduced motion", { reduced: true }], ["Flowchart", 0, "hidden page", { hidden: true }], ["Timeline", TL, "reduced motion", { reduced: true }]]) await step(`fresh ${kind} ${name}: 0 running animations`, async () => {
