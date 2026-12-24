@@ -77,7 +77,7 @@ for (const [label, type] of [["chromium", pw.chromium], ["firefox", pw.firefox],
   }
   for (const [width, height] of SIZES) {
     const ctx = await b.newContext({ viewport: { width, height }, serviceWorkers: "block", deviceScaleFactor: SHOTS ? 2 : 1 });
-    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
+    await ctx.addInitScript(() => { window.__stemDice = () => 0.99; /* JEV-DET: fixed dice */ try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
     const page = await ctx.newPage();
     const errs = []; page.on("pageerror", e => errs.push(String(e)));

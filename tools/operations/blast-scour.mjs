@@ -356,6 +356,28 @@ export function packText(pack) {
   return t;
 }
 
+// Cut pieces: changes (one hunk = one change) whose text is not whole in `texts` = what the prompts really held. Lines are used up one by one, so a
+// lost "+}" is not hidden by the "+}" of another change; a line longer than a piece may come in parts (each part repeats the +/-/space sign).
+// It reads the diff on its own, not through unitsOf(), so a cut made there is seen too. -> { code, docs }, one file name per cut change.
+export function cutPieces(diff, texts, show = (b) => b) {
+  const have = new Map(), code = [], docs = [];
+  for (const t of texts) for (const l of t.split("\n")) if (l) have.set(l, (have.get(l) || 0) + 1);
+  const use = (l) => { const n = have.get(l) || 0; if (n) have.set(l, n - 1); return n > 0; };
+  const sent = (line) => {
+    for (let rest = line; !use(rest);) {
+      let part = ""; for (const [l, n] of have) if (n && l.length > Math.max(1, part.length) && rest.startsWith(l)) part = l;
+      if (!part) return false;
+      use(part); rest = line[0] + rest.slice(part.length);
+    }
+    return true;
+  };
+  for (const raw of diff.split(/^(?=diff --git )/m).filter(Boolean)) {
+    const { newPath } = diffPaths(raw.split(/^(?=@@ )/m)[0]);
+    for (const h of show(raw).split(/^(?=@@ )/m).filter(x => x.startsWith("@@ "))) if (h.split("\n").slice(1).filter(l => l && !sent(l)).length) (/\.md$/i.test(newPath) ? docs : code).push(newPath);
+  }
+  return { code, docs };
+}
+
 // Names and sizes a diff text removes ("-" lines, plus the file's own name when it is deleted or renamed).
 const WORD = /[A-Za-z_$][\w$-]{3,}|\d+(?:\.\d+)?(?:px|rem|em|ms|vh|vw)\b/g;
 export function goneWords({ head, body, file }, headText) {
@@ -823,6 +845,7 @@ export async function scour(ctx) {
   const existing = [...ex.items, ...verifyItems(parseJsonl(ctx.openText).items.filter(i => i.source === "llm" && i.status === "open" && !onFile.has(i.id)), ctx.readFile).kept];
   const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
   let raw = [], unavailable = "", stopped = false, failedChunk = 0, finishedChunks = 0, packs = [];
+  const prompted = [];   // the diff text of each piece, taken from the message the model gets
   const units = unitsOf(ctx.diff, max, shownBlock), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
   for (const u of units) u.gone = goneWords(u, ctx.readFile(u.newFile || u.file));
   const lines = ctx.grep ? ctx.grep([...new Set(units.flatMap(u => u.gone))]) : [], byWord = new Map();
@@ -847,7 +870,8 @@ export async function scour(ctx) {
       for (const [n, pack] of packs.entries()) {
         const files = [...new Set(pack.flatMap(unitPaths))], t0 = clock();
         try {
-          const r = await scourChunk({ chunk: packText(pack), users: [...new Set(pack.flatMap(u => u.users))], fileList: ctx.fileList, known, diffFiles: files, readFile: ctx.readFile, api: ctx.api, sleep: ctx.sleep, log,
+          const api = (m) => { prompted[n] ??= m[1].content.split("\nDiff chunk:\n").slice(1).join("\nDiff chunk:\n"); return ctx.api(m); };
+          const r = await scourChunk({ chunk: packText(pack), users: [...new Set(pack.flatMap(u => u.users))], fileList: ctx.fileList, known, diffFiles: files, readFile: ctx.readFile, api, sleep: ctx.sleep, log,
             codemap: codemapPages({ files, fileList: ctx.fileList, readFile: ctx.readFile }) });
           log(`scour: chunk ${n + 1}/${packs.length}: rung=${r.rung} model=${ctx.model} s=${r.secs.toFixed(1)} items=${r.items.length}${r.dropped.length ? ` (${r.dropped.length} dropped: ${r.dropped.slice(0, 3).join("; ")})` : ""}`);
           raw.push(...r.items); finishedChunks++;
@@ -860,6 +884,11 @@ export async function scour(ctx) {
         }
       }
     } catch (e) { unavailable = scrubError(e); }
+    if (stopped || prompted.length < packs.length) log("scour: cut pieces: not counted, the run stopped before every piece was sent");
+    else {
+      const cut = cutPieces(ctx.diff, [...prompted, ...units.filter(u => u.read).map(u => u.body)], shownBlock);
+      log(`scour: cut pieces: ${cut.code.length}${cut.code.length ? ` (${[...new Set(cut.code)].join(", ")})` : ""}${cut.docs.length ? `; docs not sent whole: ${cut.docs.length}` : ""}`);
+    }
     if (dead.length && !unavailable) { stopped = true; unavailable = `${dead.length} piece(s) failed ${MAX_FAILS} paid calls and are not sent again until they change, split the change in ${[...new Set(dead.map(u => u.file))].join(", ")}`; }
   } else log("scour: no unread code: LLM pass skipped");
   let override = null;
