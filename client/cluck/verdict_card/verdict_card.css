@@ -183,7 +183,6 @@
   .vc-el i:nth-child(3) { animation: vc-el3 1.5s linear infinite; }
   .vc-sw { background: linear-gradient(100deg, var(--vc-b) 35%, var(--vc-swp) 50%, var(--vc-b) 65%) 0 0/300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vc-sweep 1.8s linear infinite; }
   .vc-k-pending .vc-dk-eye { animation: vc-peek 3.6s ease-in-out infinite; }
-  .vc-parts .vc-x { animation: vc-breathe 2.8s ease-in-out 2; }
 }
 @keyframes vc-bob { 50% { transform: translateY(-.125rem); } }
 @keyframes vc-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
@@ -213,7 +212,7 @@ html:not(.side) #cluck.cl-live.vc-slots.vc-wview .cl-bd::before { flex-shrink: 0
    .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause only the card's finite animations while
    an answer's reward is busy (html.fx-busy); the looping duck/eye/caret animations have infinite
    end time, so fx.js never waited on them and they must keep running. */
-html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-parts .vc-x, .vc-k-right .vc-dk-all) { animation-play-state: paused !important; }
+html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-k-right .vc-dk-all) { animation-play-state: paused !important; }
 
 /* Verdict card on: the card carries the try verdict, so hide Cluck's plain try status line (.cl-st)
    with its rules; folded history lines (button.cl-st-b) stay as their reply toggle. thMark/history

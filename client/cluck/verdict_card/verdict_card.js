@@ -323,16 +323,23 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
   }
   return null;
 }
+/* Tries left of the try's own part (or single question) right after try i; the card only asks "0 or not".
+   Not S.triesLeft: that is the last graded part's number, and a restored multi never sets it.
+   A closed part takes no more answers, so a wrong try with a later one had at least 1 left. The last one: the app's own
+   record (app.js saveDone: x = wrong tries used, a repeated answer costs none). No record: count the different wrong answers. */
+function triesLeftAfter(S, i) {
+  const t = S.tries[i], graded = x => x.v === 'correct' || x.v === 'wrong' || x.v === 'locked', own = x => graded(x) && partKey(x) === partKey(t);
+  if (t.v === 'locked') return 0;
+  if (S.tries.slice(i + 1).some(own)) return 1;
+  const max = maxTriesOf(S.prob), rec = window.stemOffline?.doneGet?.(S.code), u = rec?.units?.[t.part ?? 0];
+  if (u) return u.done === 'out' ? 0 : Math.max(0, max - u.x);
+  const wrong = new Set(S.tries.slice(0, i + 1).filter(x => own(x) && x.v === 'wrong').map(x => JSON.stringify([typeof x.a === 'string' ? x.a.trim() : x.a, x.c, x.f])));
+  return Math.max(0, max - wrong.size);
+}
 function statesFromDrill() {
   const S = window.__drill && window.__drill.state;
   if (!S || !S.prob || !Array.isArray(S.tries) || !S.tries.length) return [];
-  const max = maxTriesOf(S.prob), last = S.tries.length - 1;
-  let wrong = 0;
-  return S.tries.map((t, i) => {
-    if (S.prob.type !== 'multi' && (t.v === 'wrong' || t.v === 'locked')) wrong++;
-    const left = i === last ? S.triesLeft : S.prob.type === 'multi' ? max : Math.max(0, max - wrong);
-    return stateFromTry(S, t, left, i, S.tries);
-  });
+  return S.tries.map((t, i) => stateFromTry(S, t, triesLeftAfter(S, i), i, S.tries));
 }
 
 let appStarted = false;

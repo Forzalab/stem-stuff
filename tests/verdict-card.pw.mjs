@@ -42,7 +42,8 @@ const unit = { code: "PHYS_UNIT", title: "Unit", type: "num", answer: "42", tol:
 const unk = { code: "PHYS_UNK", title: "Unknown", type: "num", answer: "42", tol: 0.01, tries: 3, body: [{ type: "text", md: "ZEBRA unknown probe." }], wrong: [{ match: "7", error: "spin", hint: "QUACK. The answer is 42." }, { match: "8", hint: "QUACK. No reason." }], saccharine: { title: "Unknown", key: "Answer: 42" } }; const rep = { ...sig, code: "PHYS_REP", title: "Repeat", wrong: [{ match: "12.6", error: "sign", hint: "QUACK. Sign." }], saccharine: { title: "Repeat", key: "Answer: -12.6" } };
 const check = { code: "PHYS_CHECK", title: "Check", type: "num", answer: "-12.6", tol: 0.01, unit: "kJ", how: "Number only, in kJ.", body: [{ type: "text", md: "ZEBRA check probe." }], saccharine: { title: "Check", key: "Answer: -12.6" } }; const mc = { code: "PHYS_MCC", title: "Choice", type: "mc", correct: "a", how: "Choose one.", body: [{ type: "text", md: "ZEBRA choice probe." }], choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), wrong: [{ choice: "b", error: "x", hint: "QUACK. Not b." }], saccharine: { title: "Choice", key: "Answer: a" } };
 const multi = { code: "PHYS_MULTI", title: "Parts", type: "multi", tries: 3, body: [{ type: "text", md: "ZEBRA parts probe." }], saccharine: { title: "Parts", key: "a 42, b 7, c 3" }, parts: [{ label: "a", prompt: "Part a.", type: "num", answer: "42", tol: 0.01, unit: "m" }, { label: "b", prompt: "Part b.", type: "num", answer: "7", tol: 0.01, unit: "m" }, { label: "c", prompt: "Part c.", type: "num", answer: "3", tol: 0.01, unit: "m" }] };
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi] }));
+const multi2 = { ...multi, code: "PHYS_MULTI2", title: "Parts two tries", tries: 2 };
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
@@ -634,11 +635,42 @@ try {
     try { await answerSeq(page, "12.6", 1); await cluckOpen(page); await waitCards(page, 1); let cs = await cards(page); assert.equal(cs[0].title, "Check your sign"); assert.equal(cs[0].badge, "plus"); assert.equal(cs[0].val, "12.6");
       await skipRetryWait(page); const f = page.locator("#ff :is(input, textarea)").first(); await f.fill("12.60"); await f.press("Enter"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 8000 }); await waitCards(page, 2); cs = await cards(page); assert.equal(cs[1].title, "Check your answer"); assert.equal(cs[1].badge, ""); assert.equal(cs[1].val, "12.60"); await skipRetryWait(page); await f.fill("12.6"); await f.press("Enter"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 3, null, { timeout: 8000 }); await waitCards(page, 3); cs = await cards(page); assert.equal(cs[2].title, "Check your sign"); assert.equal(cs[2].badge, "plus"); assert.equal(cs[2].val, "12.6"); await reloadCode(page, "PHYS_REP", 3); await cluckOpen(page); await waitCards(page, 3); cs = await cards(page); assert.deepEqual(cs.map(c => [c.title, c.badge, c.val]), [["Check your sign", "plus", "12.6"], ["Check your answer", "", "12.60"], ["Check your sign", "plus", "12.6"]]); } finally { await ctx.close(); }
   });
-  await step("390 card on: AC4 parts: per-try statuses (unanswered paper no glyph, right tick, wrong X), count, bold part, right no parts row; reload", async () => {
-    const { ctx, page } = await seqPage(390, null, "#PHYS_MULTI");
+  for (const w of [390, 1280]) await step(`${w} card on: AC4 parts: per-try statuses (unanswered paper no glyph, right tick, wrong X), count, bold part, right no parts row; reload`, async () => {
+    const { ctx, page } = await seqPage(w, null, "#PHYS_MULTI");
     try { const part = async (i, v, n) => { const inp = page.locator(`#q .part[data-i="${i}"] .ans`); await inp.fill(v); await inp.press("Enter"); await page.waitForFunction(n => window.__drill?.state?.tries?.length === n, n, { timeout: 8000 }); };
       await part(0, "1", 1); await cluckOpen(page); await waitCards(page, 1); let c = (await cards(page))[0]; assert.equal(c.id, "wrong"); assert.equal(c.title, "Check your part a"); assert.equal(c.bold, "a"); assert.equal(c.val.replace(/\s+/g, ""), "0of3"); assert.deepEqual(c.parts.map(p => p.cls), ["vc-x", "vc-none", "vc-none"]); assert.deepEqual(c.parts.map(p => p.svg), [true, false, false]); await skipRetryWait(page); await part(1, "2", 2); await waitCards(page, 2); let cs = await cards(page); c = cs[1]; assert.equal(c.title, "Check your part b"); assert.equal(c.bold, "b"); assert.equal(c.val.replace(/\s+/g, ""), "0of3"); assert.deepEqual(c.parts.map(p => p.cls), ["vc-x", "vc-x", "vc-none"]); assert.deepEqual(c.parts.map(p => p.svg), [true, true, false]); await skipRetryWait(page); await part(2, "3", 3); await waitCards(page, 3); cs = await cards(page); c = cs[2]; assert.equal(c.id, "right"); assert.equal(c.title, "You got it right"); assert.equal(c.bold, "right"); assert.equal(c.hasParts, false); assert.equal(c.val, "3"); assert.equal(c.unit, "m"); assert.equal(c.badgeCount, 0); await skipRetryWait(page); await part(1, "2", 4); await waitCards(page, 4); cs = await cards(page); c = cs[3]; assert.equal(c.title, "Check your part b"); assert.equal(c.bold, "b"); assert.equal(c.val.replace(/\s+/g, ""), "1of3"); assert.deepEqual(c.parts.map(p => p.cls), ["vc-x", "vc-x", "vc-okp"]); assert.deepEqual(c.parts.map(p => p.svg), [true, true, true]); await reloadCode(page, "PHYS_MULTI", 4); await cluckOpen(page); await waitCards(page, 4); cs = await cards(page); assert.deepEqual(cs.map(c => [c.id, c.hasParts, c.title, c.bold, c.val.replace(/\s+/g, ""), c.unit, c.parts.map(p => p.cls).join(",")]), [
         ["wrong", true, "Check your part a", "a", "0of3", "", "vc-x,vc-none,vc-none"], ["wrong", true, "Check your part b", "b", "0of3", "", "vc-x,vc-x,vc-none"], ["right", false, "You got it right", "right", "3", "m", ""], ["wrong", true, "Check your part b", "b", "1of3", "", "vc-x,vc-x,vc-okp"]]); } finally { await ctx.close(); }
+  });
+  /* tries left of a part: every card says the same live and after a reload. seq = [part, answer]; part null = a single question */
+  const face = c => [c.title, c.val.replace(/\s+/g, ""), c.parts.map(p => p.cls.replace("vc-", "")).join(",")].filter(Boolean).join(" | ");
+  const A = "Check your part a", B = "Check your part b", OUT = "No tries left", OK = "You got it right";
+  for (const [name, code, seq, want] of [
+    ["b wrong, b wrong, a right", "PHYS_MULTI2", [[1, "1"], [1, "2"], [0, "42"]], [B + " | 0of3 | none,x,none", OUT + " | 2", OK + " | 42"]],
+    ["b wrong, b wrong", "PHYS_MULTI2", [[1, "1"], [1, "2"]], [B + " | 0of3 | none,x,none", OUT + " | 2"]],
+    ["guard: b wrong, a wrong, b right", "PHYS_MULTI2", [[1, "1"], [0, "2"], [1, "7"]], [B + " | 0of3 | none,x,none", A + " | 0of3 | x,x,none", OK + " | 7"]],
+    ["guard: b 9, b 9 again (no try used), a right", "PHYS_MULTI2", [[1, "9"], [1, "9"], [0, "42"]], [B + " | 0of3 | none,x,none", B + " | 0of3 | none,x,none", OK + " | 42"]],
+    ["single: 5, 5 again (no try used), right", "PHYS_CHECK", [[null, "5"], [null, "5"], [null, "-12.6"]], ["Check your answer | 5", "Check your answer | 5", OK + " | \u221212.6"]],
+  ]) await step(`390 card on: tries left, live = after a reload: ${name}`, async () => {
+    const { ctx, page } = await seqPage(390, null, "#" + code);
+    try {
+      for (const [i, [part, v]] of seq.entries()) {
+        await skipRetryWait(page);
+        const inp = page.locator(part == null ? "#ff :is(input, textarea)" : `#q .part[data-i="${part}"] .ans`).first(); await inp.fill(v); await inp.press("Enter");
+        await page.waitForFunction(n => window.__drill?.state?.tries?.length === n, i + 1, { timeout: 8000 });
+        if (!i) await cluckOpen(page);
+        await waitCards(page, i + 1);
+      }
+      assert.deepEqual((await cards(page)).map(face), want, "live");
+      await reloadCode(page, code, seq.length); await cluckOpen(page); await waitCards(page, seq.length);
+      assert.deepEqual((await cards(page)).map(face), want, "after a reload");
+    } finally { await ctx.close(); }
+  });
+  await step("390 card on: the chip of the wrong part does not pulse (mock: animation none)", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_MULTI2");
+    try {
+      const inp = page.locator('#q .part[data-i="1"] .ans'); await inp.fill("1"); await inp.press("Enter"); await cluckOpen(page); await waitCards(page, 1);
+      assert.deepEqual(await page.evaluate(() => ({ motion: matchMedia("(prefers-reduced-motion: no-preference)").matches, anim: getComputedStyle(window.__live.one("#cluck .vc-parts .vc-x")).animationName })), { motion: true, anim: "none" });
+    } finally { await ctx.close(); }
   });
   await step("390 card on: AC5 unit chip sits on the bottom of the digits within 1px (class, not :has)", async () => {
     const { ctx, page } = await seqPage(390, null, "#PHYS_UNIT");
