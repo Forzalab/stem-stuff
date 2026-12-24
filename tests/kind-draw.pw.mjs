@@ -105,22 +105,27 @@ try {
   });
   await step("real reply at 390: the drawing in the message = the locked reference, all six kinds, 0 wrong pixels", async () => {
     const pics = ["Flowchart-next", "State-next", "Sequence-next", "Mindmap-next", "Timeline-together-6", "Pie-5-touch"], got = {}, sand = await (await browser.newContext()).newPage();
-    const tok = Object.fromEntries([...readFileSync(join(ROOT, "client/cluck/openui_views/figstyle.css"), "utf8").matchAll(/--fig2-([a-z0-9-]+)\s*:\s*([^;}\n]+)/g)].map(m => [m[1], m[2].trim()]));
-    const mock = await (await browser.newContext({ viewport: { width: 390, height: 1500 }, deviceScaleFactor: 2 })).newPage();
-    await mock.setContent(`<style>${readFileSync(join(ROOT, "tests/fixtures/kind-mock/fonts.css"), "utf8")}</style><style>:root{${Object.entries(tok).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).join(";")}}body{margin:0;background:${tok.panel}}svg{display:block;width:21rem;height:auto}</style><div id="stage"></div>`, { waitUntil: "load" });
-    const cut = async (page, sel) => { const b = await page.locator(sel).boundingBox(); return { w: b.width, h: b.height, png: (await page.screenshot({ clip: { x: b.x, y: b.y, width: Math.ceil(b.width), height: Math.ceil(b.height) } })).toString("base64") }; };
+    const font = readFileSync(join(ROOT, "tests/fixtures/kind-mock/fonts.css"), "utf8");
     for (const id of pics) {
       const { ctx, page } = await openReply(browser, BODY(ALLPROGS[CASES.findIndex(c => c.id === id)]), { reduced: true, width: 390, height: 1500, dsf: 2 }); await wrongAsk(page); await waitFig(page); await settled(page, "#cluck"); await page.evaluate(() => document.fonts.ready.then(() => 0));
       // the drawing stays where it is, all rules of the app apply. For the shot only: the sheet's scroll fade (mask) off, everything else invisible, the figure on a whole pixel
-      await page.evaluate(panel => {
+      const b = await page.evaluate(async () => {
         const v = document.querySelector("#cluck .wtext .vw-fig svg"), f = v.closest(".vw-fig"); for (let e = f; e; e = e.parentElement) { e.style.setProperty("mask", "none", "important"); e.style.setProperty("overflow", "visible", "important"); }
-        document.head.append(Object.assign(document.createElement("style"), { textContent: `*,*::before,*::after{visibility:hidden!important}#cluck .wtext .vw-fig svg,#cluck .wtext .vw-fig svg *{visibility:visible!important}#cluck .wtext .vw-fig svg{background:${panel}!important}` }));
-        const b = v.getBoundingClientRect(); f.style.position = "relative"; f.style.left = Math.ceil(b.left) - b.left + "px"; f.style.top = Math.ceil(b.top) - b.top + "px"; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      }, tok.panel);
-      const ref = readFileSync(join(ROOT, "tests/fixtures/kind-mock", `ref-${id}.svg`), "utf8"); await mock.evaluate(async h => { document.getElementById("stage").innerHTML = h; const F = await Promise.all([...document.fonts].map(f => f.load())); if (!F.length) throw new Error("no reference fonts"); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, ref);
-      const A = await cut(mock, "svg"), B = await cut(page, "#cluck .wtext .vw-fig svg"); got[id] = Math.abs(A.w - B.w) < .6 && Math.abs(A.h - B.h) < .6 ? await sand.evaluate(pixelDiff, { a: A.png, b: B.png }) : `size ${B.w}x${B.h} for ${A.w}x${A.h}`; await ctx.close();
+        document.head.append(Object.assign(document.createElement("style"), { textContent: "*,*::before,*::after{visibility:hidden!important}#cluck .wtext .vw-fig,#cluck .wtext .vw-fig svg,#cluck .wtext .vw-fig svg *{visibility:visible!important}" }));
+        const a = v.getBoundingClientRect(); f.style.position = "relative"; f.style.left = Math.ceil(a.left) - a.left + "px"; f.style.top = Math.ceil(a.top) - a.top + "px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const { x, y, width: w, height: h } = v.getBoundingClientRect(); return { x, y, w, h };
+      });
+      const shot = async () => (await page.screenshot({ clip: { x: b.x, y: b.y, width: Math.ceil(b.w), height: Math.ceil(b.h) } })).toString("base64"), build = await shot();
+      // the reference at the same place in the same message, so both get the same text smoothing (CI has rgb sub-pixel text). A shadow root keeps the app's rules off it
+      const a = await page.evaluate(async ({ svg, font, w, h }) => {
+        const had = document.fonts.size, want = font.split("@font-face").length - 1; document.head.append(Object.assign(document.createElement("style"), { textContent: font })); const v = document.querySelector("#cluck .wtext .vw-fig svg"), host = document.createElement("div"); host.style.cssText = `display:block;width:${w}px;height:${h}px`;
+        host.attachShadow({ mode: "open" }).innerHTML = "<style>:host{all:initial}svg{display:block;width:100%;height:auto;visibility:visible;overflow:visible}</style>" + svg; v.after(host); v.style.setProperty("display", "none", "important");
+        const F = [...document.fonts], got = F.length - had; await Promise.all(F.map(f => f.load().catch(() => 0))); const lost = F.filter(f => f.status !== "loaded").map(f => f.family); if (!want || got !== want || lost.length) throw new Error(`reference fonts: ${got} of ${want} found, not loaded: ${lost.join(", ")}`); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const r = host.shadowRoot.querySelector("svg").getBoundingClientRect(), W = 21 * parseFloat(getComputedStyle(document.documentElement).fontSize); return { box: [r.x, r.y, r.width, r.height], w: W, h: r.height * W / r.width };   // w, h = the reference at 21rem
+      }, { svg: readFileSync(join(ROOT, "tests/fixtures/kind-mock", `ref-${id}.svg`), "utf8"), font, w: b.w, h: b.h });
+      assert.ok([b.x, b.y, b.w, b.h].every((n, k) => Math.abs(n - a.box[k]) <= .01), `${id}: the reference box ${a.box} is not the box of the build ${[b.x, b.y, b.w, b.h]}`); got[id] = Math.abs(a.w - b.w) < .6 && Math.abs(a.h - b.h) < .6 ? await sand.evaluate(pixelDiff, { a: await shot(), b: build }) : `size ${b.w}x${b.h} for ${a.w}x${a.h}`; await ctx.close();
     }
-    await sand.context().close(); await mock.context().close(); assert.deepEqual(got, Object.fromEntries(pics.map(id => [id, 0]))); return got;
+    await sand.context().close(); assert.deepEqual(got, Object.fromEntries(pics.map(id => [id, 0]))); return got;
   });
   const TL = RUN.findIndex(c => c.K === "Timeline");
   for (const [kind, i, name, o] of [["Flowchart", 0, "reduced motion", { reduced: true }], ["Flowchart", 0, "hidden page", { hidden: true }], ["Timeline", TL, "reduced motion", { reduced: true }]]) await step(`fresh ${kind} ${name}: 0 running animations`, async () => {
