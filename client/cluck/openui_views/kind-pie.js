@@ -1,17 +1,17 @@
-// kind-pie.js — Pie drawing ported from spur-cluck-v6.html draw.pie (mock line 393): 40 rim ticks,
-// hole number + name, and a swatch list. Right-hand list at x=269 (mock) only when every name fits two
-// lines with whole words; otherwise the ring is centred at x=210 and the list runs full width under it.
-// 20 units = 1rem, canvas 420 wide. Null = alt fallback.
-import { E } from "./kind-layout.js";
-import { V6C, v6Text, v6Bold, v6Line, v6Box, v6Wrap, v6WordW } from "./views.js";
+// kind-pie.js: Pie drawing, Dec 23 2026 look (mock pie3.js, patternPie): works without colour. Ring left, legend right: [pattern] name, number.
+// Each part has its own mark x size x turn; two looks differ in 2 of the 3 or more, parts that touch always in the mark. Rest = no accent.
+// First name in `emphasis` = solid amber, its number stands in the hole. Second name = its own marks in olive. Quiet parts = warm greys.
+// LAW: all gaps of one pie are equal, no part moves. "%" only when the given values add up to 100 exactly, else the values as given.
+// A name too wide for its column: all names 18 down to 15, then the legend goes under the ring. Canvas 420 units wide. Null = alt fallback.
+import { E, FONT, TOK, WQ, WN, WP, lineWord, nameWords, measureText, pickTwo, awaitFonts, r2 } from "./kind-layout.js";
+import { v6WordW } from "./views.js";
 
-const W = 420, CX_RIGHT = 136, CY = 124, R_OUT = 109, R_IN = 72, TICK_IN = 114, TICK_OUT = 117, TICK_MAJOR = 122;
-const G = "#8a7d70"; // mock spur-cluck-v6.html line 6: --g
-const LIST_TOP = 63, LIST_STEP = 55, LIST_LINE_STEP = 30, HOLE_LINE_STEP = 31, UNDER_TOP = CY + TICK_MAJOR + 24;
+const W = 420, RO = 86, RI = 38, RING_H = 2 * RO + 44, RING_X = 107, ROUND = 5, GAP = 5, TURN = 2 * Math.PI, MONO = '"Geist Mono"';
+const SIDE_X = 218, UNDER_X = 1.5, SW_W = 28, SW_H = 20, SW_R = 5, NAME_DX = SW_W + 10, NUM_X = W - 1.5, LINE_H = 21, ROW_GAP = 13, UNDER_GAP = 8, NAME = 18, NAME_MIN = 15, MIN_COL = 60;
+const COL_GAP = 3, DRAW_ROOM = 7;   // free between name and number, 10 as in the mock. Chrome 141 draws a line up to 7 units wider than it measures
+const NUM = 17, PLATE_H = 22, PLATE_R = 7, HOLE_MIN = 16;
 
-function compass(x, y, r, i, n = 100) {
-  return [x + Math.sin(i * 2 * Math.PI / n) * r, y - Math.cos(i * 2 * Math.PI / n) * r];
-}
+/* == numbers: as the reply gives them == */
 function plain(v) {
   const s = String(v);
   if (!/e/i.test(s)) return s;
@@ -31,152 +31,137 @@ function sumIs100(values) {
   }
   return sum === 100n * 10n ** BigInt(maxD);
 }
-function pickLit(slices, emphasis) {
-  const list = Array.isArray(emphasis) ? emphasis : typeof emphasis === "string" ? [emphasis] : [];
-  for (const raw of list) {
-    if (typeof raw !== "string" || !raw) continue;
-    const hits = slices.map((s, i) => ({ s, i })).filter(x => x.s.label === raw);
-    if (hits.length === 1) return hits[0].i;
-  }
-  return 0;
+
+/* == words: measured at the picked weight, so nothing moves when a part is picked; "-" only in a word wider than the full width == */
+const monoW = (s, size) => [...s].length * size * 0.6;   // Geist Mono: 0.60 em per letter
+function textW(doc, s, size) {
+  let ready = true; try { ready = doc.fonts.check(`${WP} 1em ${FONT}`); } catch { /* no FontFaceSet */ }
+  return ready ? measureText(doc, s, size, WP) : v6WordW(s, size);
 }
-function greyTones(n, lit) {
-  const greys = [];
-  for (let i = 0; i < n; i++) if (i !== lit) greys.push(i);
-  const m = greys.length;
-  if (!m) return [];
-  const adj = Array.from({ length: n }, () => []);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    if (i !== lit && j !== lit) {
-      adj[i].push(j);
-      adj[j].push(i);
+const wordsOf = s => s.trim().split(/\s+/);
+function wrap(text, max, width) {
+  const out = []; let line = "";
+  for (const word of wordsOf(text)) {
+    let rest = [...word];
+    while (width(rest.join("")) > max && rest.length > 1) {
+      let n = rest.length - 1; while (n > 1 && width(rest.slice(0, n).join("") + "-") > max) n--;
+      if (line) { out.push(line); line = ""; }
+      out.push(rest.slice(0, n).join("") + "-"); rest = rest.slice(n);
     }
+    const w = rest.join(""), both = line ? line + " " + w : w;
+    if (width(both) <= max || !line) line = both; else { out.push(line); line = w; }
   }
-  let best = null, bestScore = -1;
-  for (let mask = 0; mask < (1 << m); mask++) {
-    const col = new Map();
-    let ok = true;
-    greys.forEach((idx, k) => col.set(idx, (mask >> k) & 1));
-    for (const i of greys) for (const j of adj[i]) if (col.get(i) === col.get(j)) ok = false;
-    if (!ok) continue;
-    let score = 0;
-    greys.forEach((idx, k) => { if (col.get(idx) === (k % 2)) score++; });
-    if (score > bestScore) {
-      bestScore = score;
-      best = col;
-    }
-  }
-  if (!best) {
-    best = new Map();
-    greys.forEach((idx, k) => best.set(idx, k % 2));
-  }
-  return greys.map(idx => ({ idx, tone: best.get(idx) ? G : V6C.D }));
+  if (line) out.push(line);
+  return out;
 }
-const numWOf = num => [...num].length * 18 * 0.62;
-const rawW = (s, fs, mono = false) => v6WordW(s, fs, mono) / 1.03;
-function cornersFit(baselines, fs, widths, cx) {
-  for (let i = 0; i < baselines.length; i++) {
-    const half = widths[i] / 2, top = baselines[i] - fs, bottom = baselines[i] + fs * 0.3;
-    for (const x of [cx - half, cx + half]) for (const y of [top, bottom]) {
-      if (Math.hypot(x - cx, y - CY) > 65.5) return false;
-    }
-  }
-  return true;
+function legendOf(doc, slices, nums) {
+  const col = (i, x, size) => NUM_X - monoW(nums[i], size) - COL_GAP - DRAW_ROOM - x - NAME_DX, width = size => s => textW(doc, s, size);
+  const place = (x, size) => ({ x, size, lines: slices.map((s, i) => wrap(s.label, col(i, x, size), width(size))) });
+  for (let size = NAME; size >= NAME_MIN; size--) if (slices.every((s, i) => col(i, SIDE_X, size) >= MIN_COL && wordsOf(s.label).every(w => textW(doc, w, size) <= col(i, SIDE_X, size)))) return place(SIDE_X, size);
+  return slices.every((_, i) => col(i, UNDER_X, NAME) >= MIN_COL) ? { ...place(UNDER_X, NAME), under: true } : null;
 }
-function holeNumSize(num, baseY, cx) {
-  for (let size = 39; size >= 16; size--) {
-    if (cornersFit([baseY], size, [rawW(num, size)], cx)) return size;
-  }
-  return 16;
+
+/* == looks: [mark, size, turn]. mark 0 line, 1 dot, 2 dash; turn = (mark + size) mod 3 == */
+const LOOKS = [[0, 0], [1, 1], [2, 2], [0, 1], [1, 2], [2, 0], [0, 2], [1, 0], [2, 1]].map(([m, z]) => [m, z, (m + z) % 3]), TILE = 13, WEIGHT = [7.8, 6, 4.2];
+const lookAt = (i, n) => LOOKS[n > 1 && n % 3 === 1 && i === n - 1 ? 7 : i % 9];   // the last part touches the first: never the same mark
+function patternOf(doc, id, [m, z, t], at, ground, mark) {
+  const w = WEIGHT[z], y = (TILE - w) / 2, a = w + 3.8;
+  const bar = (x, top, width, rx) => E(doc, "rect", { x: r2(x), y: r2(top), width: r2(width), height: r2(w), rx, fill: mark }), dot = (x, cy) => E(doc, "circle", { cx: r2(x), cy: r2(cy), r: r2(w / 2 + 0.3), fill: mark });
+  const turn = m === 0 ? [-45, 90, 45][t] : m === 2 ? [90, 0, -45][t] : 0;
+  const [tw, th, ...marks] = m === 0 ? [TILE, TILE, bar(0, y, TILE)]
+    : m === 2 ? [18, TILE * 2, bar(2.7, y, 12.6, 1), bar(-6.3, y + TILE, 12.6, 1), bar(11.7, y + TILE, 12.6, 1)]
+    : t === 0 ? [TILE, TILE, dot(TILE / 2, TILE / 2)] : t === 1 ? [TILE * 1.3, TILE * 1.3, dot(TILE * 0.325, TILE * 0.325), dot(TILE * 0.975, TILE * 0.975)] : [a, TILE, dot(a / 2, TILE / 2)];
+  const pat = E(doc, "pattern", { id, width: r2(tw), height: r2(th), patternUnits: "userSpaceOnUse", patternTransform: `translate(${r2(at[0])} ${r2(at[1])})${turn ? ` rotate(${turn})` : ""}` });
+  pat.append(E(doc, "rect", { x: 0, y: 0, width: r2(tw), height: r2(th), fill: ground }), ...marks);
+  return pat;
 }
-function holeLayout(label, num, cx) {
-  let lines = v6Wrap(label, 20, 112);
-  if (lines.length > 2) lines = [];
-  let shift = lines.length === 2 ? 20 : 0;
-  let baseNum = 131 - shift, numSize = holeNumSize(num, baseNum, cx);
-  if (lines.length) {
-    const base = lines.map((_, i) => 167 - shift + i * HOLE_LINE_STEP);
-    const widths = lines.map(line => rawW(line, 20));
-    const gap = base[0] - 20 - (baseNum + numSize * 0.3);
-    if (!cornersFit(base, 20, widths, cx) || gap < 4) {
-      lines = [];
-      shift = 0;
-      baseNum = 131;
-      numSize = holeNumSize(num, baseNum, cx);
-    }
-  }
-  return { lines, shift, numSize };
+// new for each drawing, also for two that are drawn at the same moment: neither is on the page yet, so asking the page alone is not enough
+let drawn = 0;
+function newId(doc) { let id; do id = `kf-p-pie-${++drawn}`; while (doc.getElementById(id + "-0")); return id; }
+
+/* == quiet colours: warm greys by contrast to the panel, brightest = largest part == */
+const DARK = [30, 24, 19], LIGHT = [255, 246, 234], REST = [12.4, 3.2], CALM = [5.2, 3];   // DARK = --fig2-panel
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), css = c => `rgb(${c.map(v => Math.round(v)).join(", ")})`;
+const lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) + 0.05; };
+function grey(want) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (lum(mix(DARK, LIGHT, t)) / lum(DARK) < want) lo = t; else hi = t; }
+  return mix(DARK, LIGHT, hi);
 }
-function drawPie(data, host, emphasis) {
-  if (!data || typeof data !== "object" || data.kind !== "pie" || typeof data.title !== "string" || !Array.isArray(data.slices)) return null;
-  const slices = data.slices;
-  if (slices.length < 1 || slices.length > 5) return null;
-  let total = 0;
-  for (const s of slices) {
-    if (!s || typeof s !== "object" || typeof s.label !== "string" || !s.label.trim()) return null;
-    if (typeof s.value !== "number" || !Number.isFinite(s.value) || s.value <= 0) return null;
-    total += s.value;
-  }
-  if (!Number.isFinite(total) || total <= 0) return null;
-  const lit = pickLit(slices, emphasis), percent = sumIs100(slices.map(s => s.value));
-  const fmt = v => plain(v) + (percent ? "%" : "");
-  const tones = slices.map((_, i) => (i === lit ? V6C.W : null));
-  for (const g of greyTones(slices.length, lit)) tones[g.idx] = g.tone;
-  const nums = slices.map(s => fmt(s.value)), numWs = nums.map(numWOf);
-  const rightCols = numWs.map(nw => 405 - nw - 8 - 295);
-  const rightLines = slices.map((s, i) => v6Wrap(s.label, 18, Math.max(36, rightCols[i])));
-  const rightFits = slices.every((s, i) => {
-    const col = rightCols[i];
-    if (col <= 0 || rightLines[i].length > 2) return false;
-    return s.label.trim().split(/\s+/).every(word => v6WordW(word, 18) <= col);
-  });
-  const under = !rightFits;
-  const cx = under ? W / 2 : CX_RIGHT, cy = CY;
-  const pt = (r, i) => compass(cx, cy, r, i);
-  const doc = host.ownerDocument;
-  const svg = E(doc, "svg", { viewBox: `0 0 ${W} 248`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "pie" });
-  if (slices.length === 1) {
-    const d = `M${pt(R_OUT, 0)}A${R_OUT} ${R_OUT} 0 1 1 ${pt(R_OUT, 50)}A${R_OUT} ${R_OUT} 0 1 1 ${pt(R_OUT, 0)}Z ` +
-      `M${pt(R_IN, 0)}A${R_IN} ${R_IN} 0 1 0 ${pt(R_IN, 50)}A${R_IN} ${R_IN} 0 1 0 ${pt(R_IN, 0)}Z`;
-    svg.appendChild(E(doc, "path", { d, fill: V6C.A, "fill-rule": "evenodd" }));
-  } else {
-    const spans = [];
-    let cur = 0;
-    for (const s of slices) {
-      const span = s.value / total * 100;
-      spans.push({ a: cur, b: cur + span, span });
-      cur += span;
-    }
-    spans.forEach((g, i) => {
-      const gap = Math.min(0.35, g.span * 0.25), a = g.a + gap, b = g.b - gap, flag = (g.b - g.a) > 50 ? 1 : 0;
-      const d = `M${pt(R_OUT, a)}A${R_OUT} ${R_OUT} 0 ${flag} 1 ${pt(R_OUT, b)}` +
-        `L${pt(R_IN, b)}A${R_IN} ${R_IN} 0 ${flag} 0 ${pt(R_IN, a)}Z`;
-      svg.appendChild(E(doc, "path", { d, fill: tones[i] === V6C.W ? V6C.A : tones[i] }));
+
+/* == ring: parts with parallel edges; the round corner is a stroke of the same fill == */
+function partPath(cx, cy, a, b, gap) {
+  const mid = (a + b) / 2, half = (b - a) / 2, g = Math.min(gap / 2, half * RI * 0.61), rr = Math.max(0, Math.min(ROUND, (half * RI - g) * 0.6)), o = RO - rr, i = RI + rr;
+  if (half > Math.PI - 0.001) return { d: `M${cx} ${cy - o}A${o} ${o} 0 1 1 ${cx - 0.01} ${cy - o}ZM${cx} ${cy - i}A${i} ${i} 0 1 0 ${cx + 0.01} ${cy - i}Z`, stroke: rr * 2 };
+  const reach = r => Math.max(0.0005, half - Math.asin(Math.min(0.99, (g + rr) / r))), at = (r, t) => `${r2(cx + Math.sin(t) * r)} ${r2(cy - Math.cos(t) * r)}`, ho = reach(o), hi = reach(i);
+  return { d: `M${at(o, mid - ho)}A${r2(o)} ${r2(o)} 0 ${ho * 2 > Math.PI ? 1 : 0} 1 ${at(o, mid + ho)}L${at(i, mid + hi)}A${r2(i)} ${r2(i)} 0 ${hi * 2 > Math.PI ? 1 : 0} 0 ${at(i, mid - hi)}Z`, stroke: r2(rr * 2) };
+}
+// where the number of each part stands: on the part when plate and all fit, else outside the ring; null = no room, the legend has it
+function placeNumbers(nums, parts, cx, cy, maxX) {
+  const placed = [];
+  return parts.map(({ a, b }, i) => {
+    const w = monoW(nums[i], NUM), mid = (a + b) / 2, at = r => [cx + Math.sin(mid) * r, cy - Math.cos(mid) * r], [ix, iy] = at((RI + RO) / 2), half = w / 2 + 4;
+    const inside = parts.length === 1 ? ix - half > cx - RO && w + 8 < 2 * RO : [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].every(([u, v]) => {
+      const x = ix + u * half - cx, y = iy + v * PLATE_H / 2 - cy, q = Math.hypot(x, y); let t = Math.atan2(x, -y); if (t < 0) t += TURN;
+      return q > RI + 1 && q < RO - 1 && t > a + 3.5 / q && t < b - 3.5 / q;
     });
-  }
-  for (let i = 0; i < 40; i++) {
-    const rOut = i % 4 ? TICK_OUT : TICK_MAJOR;
-    svg.appendChild(v6Line(doc, ...pt(TICK_IN, i * 2.5), ...pt(rOut, i * 2.5), G, i % 4 ? 1 : 2));
-  }
-  const holeValue = fmt(slices[lit].value), hole = holeLayout(slices[lit].label, holeValue, cx);
-  svg.appendChild(v6Bold(doc, cx, 131 - hole.shift, holeValue, hole.numSize, V6C.W));
-  hole.lines.forEach((line, i) => svg.appendChild(v6Text(doc, cx, 167 - hole.shift + i * HOLE_LINE_STEP, line, 20, V6C.M)));
-  let y = under ? UNDER_TOP : LIST_TOP, H = 248;
-  for (let i = 0; i < slices.length; i++) {
-    const s = slices[i], tone = tones[i], num = nums[i];
-    const col = under ? 396 - numWs[i] - 8 - 50 : Math.max(36, rightCols[i]);
-    const lines = under ? v6Wrap(s.label, 18, Math.max(36, col)) : rightLines[i];
-    const swatchX = under ? 24 : 269, nameX = under ? 50 : 295, numX = under ? 396 : 405;
-    svg.appendChild(v6Box(doc, swatchX, y, 16, 16, 4, tone));
-    lines.forEach((line, k) => svg.appendChild(v6Text(doc, nameX, y + 15 + k * LIST_LINE_STEP, line, 18, V6C.W, "start")));
-    svg.appendChild(v6Text(doc, numX, y + 15, num, 18, V6C.W, "end", true));
-    H = Math.max(H, y + 15 + (lines.length - 1) * LIST_LINE_STEP + 12 + 30);
-    y += under ? 34 + (lines.length - 1) * LIST_LINE_STEP : Math.max(LIST_STEP, 18 + (lines.length - 1) * LIST_LINE_STEP + 17);
-  }
-  if (H !== 248) svg.setAttribute("viewBox", `0 0 ${W} ${Math.ceil(H)}`);
+    const [x, y] = inside ? [ix, iy] : at(RO + 9 + Math.abs(Math.sin(mid)) * (w / 2 - 4)), box = [x - w / 2 - 1.5, y - 9, x + w / 2 + 1.5, y + 9];
+    const offRing = Math.hypot(Math.max(Math.abs(x - cx) - w / 2, 0), Math.max(Math.abs(y - cy) - 6, 0)) > RO + 1;
+    if (!inside && !(offRing && box[0] > 1 && box[2] < maxX && !placed.some(q => box[0] < q[2] && q[0] < box[2] && box[1] < q[3] && q[1] < box[3]))) return null;
+    placed.push(box); return { x, y, inside, half };
+  });
+}
+function holeSize(doc, s) {
+  for (let size = s.length > 3 ? 24 : 30; size >= HOLE_MIN; size--) if (Math.hypot(textW(doc, s, size) / 2 + 1, size * 0.35) <= RI - 1) return size;
+  return null;
+}
+
+function valid(data) {
+  return !!data && typeof data === "object" && data.kind === "pie" && typeof data.title === "string" && Array.isArray(data.slices) && data.slices.length >= 1 && data.slices.length <= 5 &&
+    data.slices.every(s => s && typeof s === "object" && typeof s.label === "string" && s.label.trim() && typeof s.value === "number" && Number.isFinite(s.value) && s.value > 0) &&
+    Number.isFinite(data.slices.reduce((sum, s) => sum + s.value, 0));
+}
+
+export default async function drawPie(data, host, emphasis) {
+  if (!valid(data)) return null;
+  await awaitFonts(host);
+  const doc = host.ownerDocument, slices = data.slices, n = slices.length, sum = slices.reduce((t, s) => t + s.value, 0), unit = sumIs100(slices.map(s => s.value)) ? "%" : "", nums = slices.map(s => plain(s.value) + unit);
+  const legend = legendOf(doc, slices, nums); if (!legend) return null;
+  const { one, near } = pickTwo(slices.map((s, i) => ({ id: i, label: s.label })), emphasis), any = one != null, { x: LX, size, under } = legend;
+  const listH = legend.lines.reduce((h, l) => h + l.length * LINE_H + ROW_GAP, -ROW_GAP), H = under ? RING_H + UNDER_GAP + listH + 4 : Math.max(RING_H, listH + 8), cx = under ? W / 2 : RING_X, cy = under ? RING_H / 2 : H / 2;
+  let acc = 0; const parts = slices.map(s => { const a = acc * TURN; acc += s.value / sum; return { a, b: acc * TURN }; });
+  const gap = Math.min(GAP, Math.min(...parts.map(p => p.b - p.a)) * RI * 0.6), spots = placeNumbers(nums, parts, cx, cy, under ? W - 1 : SIDE_X - 6);
+  const rank = []; slices.map((_, i) => i).sort((a, b) => slices[b].value - slices[a].value || a - b).forEach((i, r) => { rank[i] = r; });
+  const [bright, dim] = any ? CALM : REST, tone = i => grey(bright * (dim / bright) ** (n > 1 ? rank[i] / (n - 1) : 0));
+
+  const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${r2(H)}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "pie", "data-cx": r2(cx), "data-cy": r2(cy) }), defs = svg.appendChild(E(doc, "defs")), id = newId(doc);
+  const put = (el, attrs) => { for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.appendChild(el); };
+  const write = (s, x, y, fs, weight, fill, cls, anchor, mono) => put(lineWord(doc, s, x, y, false, true, anchor), { "font-size": fs, "font-weight": weight, fill, class: cls, ...(mono && { "font-family": MONO }) });
+  const paint = (i, k, at) => {
+    if (i === one) return TOK.acc;
+    const c = tone(i), pid = `${id}-${k}`; defs.appendChild(i === near ? patternOf(doc, pid, lookAt(i, n), at, TOK.two, TOK.twoD) : patternOf(doc, pid, lookAt(i, n), at, css(mix(DARK, c, any ? 0.16 : 0.2)), css(c)));
+    return `url(#${pid})`;
+  };
+  let y = under ? RING_H + UNDER_GAP : (H - listH) / 2;
+  slices.forEach((_, i) => {
+    const on = i === one || i === near, spot = spots[i], num = nums[i], lines = legend.lines[i], ring = partPath(cx, cy, parts[i].a, parts[i].b, gap), fill = paint(i, 2 * i, [0, 0]);
+    svg.appendChild(E(doc, "path", { d: ring.d, fill, stroke: fill, "stroke-width": ring.stroke, "stroke-linejoin": "round", class: "kf-part", "data-part": i }));
+    if (spot && i !== one) {
+      const by = spot.y + 6;
+      if (i === near && spot.inside) put(nameWords(doc, [num], spot.x, by, LINE_H, "near")[0], { y: r2(by), "font-family": MONO, "font-size": NUM, class: "kf-num" });   // the one writer of a word on a pattern (halo)
+      else {
+        if (spot.inside) svg.appendChild(E(doc, "rect", { x: r2(spot.x - spot.half), y: r2(spot.y - PLATE_H / 2), width: r2(2 * spot.half), height: PLATE_H, rx: PLATE_R, fill: TOK.panel, class: "kf-plate" }));
+        write(num, spot.x, by, NUM, on ? WP : any ? WQ : WN, on ? TOK.twoW : any ? TOK.d : TOK.w, "kf-num", "middle", true);
+      }
+    }
+    lines.forEach((s, k) => write(s, LX + NAME_DX, y + 17 + k * LINE_H, size, on ? WP : WN, on || !any ? TOK.w : TOK.m, "kf-name"));
+    write(num, NUM_X, y + 17, size, on ? WP : WN, on ? TOK.w : any ? TOK.d : TOK.m, "kf-value", "end", true);
+    const top = y + 0.5, side = SW_H - 2 * SW_R, arc = (dx, dy) => `a${SW_R} ${SW_R} 0 0 1 ${dx} ${dy}`;
+    svg.appendChild(E(doc, "path", { d: `M${LX + SW_R} ${r2(top)}h${SW_W - 2 * SW_R}${arc(SW_R, SW_R)}v${side}${arc(-SW_R, SW_R)}h${2 * SW_R - SW_W}${arc(-SW_R, -SW_R)}v${-side}${arc(SW_R, -SW_R)}Z`, fill: paint(i, 2 * i + 1, [LX, top + 0.5]), class: "kf-swatch", "data-part": i }));
+    y += lines.length * LINE_H + ROW_GAP;
+  });
+  const hole = any ? holeSize(doc, nums[one]) : null;
+  if (hole) { write(nums[one], cx, cy + hole * 0.35, hole, WP, TOK.w, "kf-hole", "middle"); svg.lastChild.setAttribute("letter-spacing", r2(hole * -0.02)); }
   svg._figW = W;
   return svg;
 }
-
-export default drawPie;
