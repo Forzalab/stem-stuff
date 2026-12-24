@@ -32,6 +32,7 @@ const PROBS = [
     proof: { reference: "Base case $n=1$: $1=1(2)/2$. Assume for $k$; add $k+1$.", must: ["base case", "induction step"], hint: "QUACK. Start with n = 1." } },
   { code: "CALC1_DRW1", title: "Draft wrong", type: "num", body: txt("Type 7."), answer: "7" },
   { code: "CALC1_DRC1", title: "Draft correct", type: "num", body: txt("Type 4."), answer: "4" },
+  { code: "CALC1_DRQ1", title: "Draft choice", type: "mc", body: txt("Pick the even one."), choices: [{ id: "a", md: "2" }, { id: "b", md: "3" }, { id: "c", md: "5" }], correct: "a" },
 ];
 writeFileSync(join(banks, "BANK_DRB.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
@@ -419,6 +420,151 @@ try {
     await page.clock.install();
     const errors = []; page.on("pageerror", e => errors.push(String(e)));
     await step(`${ui} during a check, ${name}`, async () => { await openBank(page, ui); await run(page); assert.deepEqual(errors, []); });
+    await ctx.close();
+  }
+
+  /* An answer is being checked: (1) the student types more, the verdict is wrong: Check is on at once for the unsent text; (2) the student
+     leaves: the verdict lands on its own question, and coming back (before or after it lands) shows what a reload shows. Num, multi and mc use the
+     server's real reply (graded first, then held); proof is a fake reply (no grader here). `sent` = the /check bodies of this page */
+  const KIND = {
+    num: { code: "CALC1_DRN1", box: "#ans", go: "#ansGo", bad: "3", good: "4", more: "35" },
+    multi: { code: "CALC1_DRM1", box: '#q .part[data-i="0"] .ans', go: '#q .part[data-i="0"] .send', bad: "9", good: "1", more: "95" },
+    proof: { code: "CALC1_DRP1", box: "#ans", go: "#ansGo", bad: "First proof.", good: "First proof.", more: LONG },
+    mc: { code: "CALC1_DRQ1", go: "#mcGo" },
+  };
+  async function gate(page, proof) {   // proof: the fake reply for the proof question
+    const sent = [], opens = {}, waits = {};
+    await page.route("**/check", async r => {
+      const b = r.request().postDataJSON(), res = { contentType: "application/json", body: b.code === "CALC1_DRP1" ? JSON.stringify(proof) : await (await r.fetch()).text() };
+      const g = new Promise(ok => { opens[b.code] = ok; }); sent.push(b); waits[b.code]?.();
+      await g; await r.fulfill(res).catch(() => {});   // a reloaded page has dropped the request
+    });
+    if (proof) await page.route("**/state/CALC1_DRP1", r => { const n = sent.some(b => b.code === "CALC1_DRP1"); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ wrong: n ? 3 - proof.triesLeft : 0, done: n && proof.verdict === "correct", gen: 0 }) }); });
+    const grading = on => page.waitForFunction(v => document.documentElement.classList.contains("grading") === v, on, { timeout: 8000 });
+    return { sent,
+      /* more: typed right after the tap (v7: strip.js makes a num / multi box read-only once html.grading is on, 150 ms after it) */
+      send: async (sel, box, more) => { const n = sent.length, code = await cur(page), got = new Promise(ok => { waits[code] = ok; }); await page.evaluate(([s, i, v]) => { document.querySelector(s).click(); const e = i && document.querySelector(i); if (e) { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); } }, [sel, box, more]); await got; assert.equal(sent.length, n + 1); await grading(true); },
+      land: async code => { opens[code](); await grading(false); } };
+  }
+  const look = page => page.evaluate(() => {
+    const S = window.__drill.state, txt = e => (e?.textContent || "").replace(/\s+/g, " ").trim().replace(/^(?:qu+a+c+k[!.~?]?(?:\s+qu+a+c+k[!.~?]?)*)\s+\S+\s*/i, "");
+    return { tries: S.tries.map(t => [t.part ?? null, t.a, t.v]), left: S.triesLeft, finished: S.finished, closed: document.querySelector("#q").classList.contains("closed"), next: !!document.querySelector("#q .nx"), hint: !!txt(document.querySelector("#fb")),
+      box: [...document.querySelectorAll("#q .ff")].map(f => ({ cls: [...f.classList].filter(c => /^(ok|bad|done|lock|shut)$/.test(c)).sort().join(" "), v: f.querySelector(".ans")?.value, off: f.querySelector(".ans")?.disabled, key: f.querySelector(".send")?.disabled, keyHid: f.querySelector(".send")?.hidden, mark: f.querySelector(".vk")?.dataset.v || null })),
+      opt: [...document.querySelectorAll("#q .opt")].map(o => [o.disabled, /\bright\b/.test(o.className), /\bwrong\b/.test(o.className)]) };
+  });
+  const elsewhere = page => page.evaluate(() => ({ code: window.__drill.state.code, tries: window.__drill.state.tries.length, vals: [...document.querySelectorAll("#q .ans")].map(x => x.value), marks: document.querySelectorAll("#q .vk, #q .bad, #q .ok, #q .closed, #q .nx").length, fb: document.querySelector("#fb").textContent, toast: document.querySelector(".stem-toast, #toast")?.textContent || "", focus: document.activeElement?.id || document.activeElement?.tagName }));
+  async function asAfterReload(page, code, tries) {
+    const now = await look(page); assert.equal(now.tries.length, tries, "tries on the page");
+    await doneSaved(page, code); await page.reload(); await opened(page, code);
+    assert.deepEqual(now, await look(page), "coming back shows what a reload shows");
+  }
+  const proofReply = right => right ? { verdict: "correct", triesLeft: 3, gen: 0 } : WRONG;
+  const flight = {};
+  for (const kind of ["num", "multi", "proof"]) {
+    const K = KIND[kind];
+    flight[`1 ${kind}: more text typed, wrong verdict: Check is on at once and sends the whole text once`] = async page => {
+      await openCode(page, K.code); const g = await gate(page, WRONG);
+      await page.fill(K.box, K.bad); await g.send(K.go, K.box, K.more); await g.land(K.code);
+      const key = await page.$eval(K.go, b => ({ disabled: b.disabled, hidden: b.hidden, cls: b.className }));
+      assert.equal(key.disabled, false, "Check is on"); assert.equal(key.hidden, false, "Check is shown"); assert.doesNotMatch(key.cls, /k-(wait|bad)/, "Check is not dimmed");
+      assert.equal(await page.$eval(K.box, e => e.value), K.more);
+      await skipRetryWait(page); await g.send(K.go);
+      assert.equal(g.sent.length, 2, "one tap, one check"); assert.equal(g.sent[1].answer, K.more, "the whole text"); await g.land(K.code);
+      assert.equal(await page.evaluate(() => window.__drill.state.tries.length), 2);
+    };
+    flight[`1 ${kind}: same text as judged: Check stays as it is today`] = async (page, ui) => {
+      await openCode(page, K.code); const g = await gate(page, WRONG);
+      await page.fill(K.box, K.bad); await g.send(K.go); await g.land(K.code);
+      const key = await page.$eval(K.go, b => ({ disabled: b.disabled, hidden: b.hidden }));
+      assert.deepEqual(key, ui === "v7" ? { disabled: true, hidden: false } : { disabled: false, hidden: kind === "multi" }, "as before the change");
+    };
+    flight[`1 ${kind}: more text typed: the 10 s wait is what it is after any wrong answer`] = async page => {
+      await openCode(page, K.code); const g = await gate(page, WRONG);
+      await page.fill(K.box, K.bad); await g.send(K.go, K.box, K.more); await g.land(K.code);
+      const wait = () => page.evaluate(() => window.__drill.state.wait?.until ?? null), until = await wait();
+      if (kind !== "num") { assert.equal(until, null, "multi parts and proofs have no wait"); return; }
+      const blocked = async () => {   // a tap and Enter: setBusy marks a live check in the same task
+        const live = await page.evaluate(([go, box]) => { document.querySelector(go).click(); document.querySelector(box).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return document.documentElement.hasAttribute("data-check-live") || document.querySelector(go).getAttribute("aria-disabled") !== "true"; }, [K.go, K.box]);
+        assert.equal(live, false, "no check starts during the wait"); assert.equal(await wait(), until, "same deadline"); assert.equal(g.sent.length, 1, "nothing sent");
+      };
+      const span = await page.evaluate(() => window.__drill.state.wait.until - window.__drill.state.wait.t0); assert.equal(span, 10000, "10 s");
+      await page.waitForFunction(() => !document.documentElement.hasAttribute("data-check-live"));
+      await blocked();
+      await jump(page, "fastForward", await page.evaluate(u => u - Date.now() - 2000, until)); await blocked();
+      await skipRetryWait(page); assert.equal(await wait(), null); await g.send(K.go);
+      assert.equal(g.sent[1].answer, K.more, "after the wait the whole text goes"); await g.land(K.code);
+    };
+    for (const right of [true, false]) for (const when of ["before", "after"])
+      flight[`2 ${kind}: Next during the check, ${right ? "right" : "wrong"}, back ${when} the verdict`] = async page => {
+        await openCode(page, K.code); const g = await gate(page, proofReply(right));
+        await page.fill(K.box, right ? K.good : K.bad); await g.send(K.go, right ? null : K.box, K.more);
+        await arrow(page, "#qnext");
+        if (when === "after") { const was = await elsewhere(page); await g.land(K.code); assert.deepEqual(await elsewhere(page), was, "nothing on the other question moves"); }
+        await arrow(page, "#qprev"); assert.equal(await cur(page), K.code);
+        if (when === "before") await g.land(K.code);
+        await page.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 3000 }).catch(() => {});
+        assert.equal(await page.$eval(K.box, e => e.value), right ? K.good : K.more, "the box"); assert.equal(await page.$eval(K.box, e => e.disabled), right, "open only when wrong");
+        if (right) assert.equal(await draftVal(page, `stem-draft-${K.code}${kind === "multi" ? "#0" : ""}`), null, "a sent answer is no draft");
+        else assert.equal(await page.$eval(K.go, b => b.disabled), false, "Check is on for the unsent text");
+        await asAfterReload(page, K.code, 1); assert.equal(g.sent.length, 1, "one check");
+      };
+  }
+  for (const when of ["before", "after"]) flight[`2 mc: Next during the check, right, back ${when} the verdict`] = async page => {
+    await openCode(page, KIND.mc.code); const g = await gate(page);
+    await page.$eval('#q .opt[data-id="a"]', b => b.click()); await g.send(await page.$eval("#q", q => [...q.querySelectorAll("#mcGo, .ch .send")].some(b => b.id === "mcGo")) ? "#mcGo" : '#q .ch[data-id="a"] .send');
+    await arrow(page, "#qprev");
+    if (when === "after") await g.land(KIND.mc.code);
+    await openCode(page, KIND.mc.code);
+    if (when === "before") await g.land(KIND.mc.code);
+    await asAfterReload(page, KIND.mc.code, 1);
+  };
+  Object.assign(flight, {
+    "3 Next, Next, Previous twice while the check runs": async page => {
+      const K = KIND.num; await openCode(page, K.code); const g = await gate(page);
+      await page.fill(K.box, K.bad); await g.send(K.go); await arrow(page, "#qnext"); await arrow(page, "#qnext"); await arrow(page, "#qprev"); await g.land(K.code); await arrow(page, "#qprev");
+      assert.equal(await cur(page), K.code); await asAfterReload(page, K.code, 1);
+    },
+    "3 a second question answered while the first check runs: each verdict on its own question": async page => {
+      const A = KIND.num, B = KIND.multi; await openCode(page, A.code); const g = await gate(page);
+      await page.fill(A.box, A.bad); await g.send(A.go); await openCode(page, B.code); await page.fill(B.box, B.good); await page.$eval(B.go, b => b.click());
+      assert.equal(g.sent.length, 1, "one check at a time: the page holds the second tap"); await g.land(A.code);
+      assert.equal((await look(page)).tries.length, 0); await g.send(B.go); await openCode(page, A.code); await g.land(B.code);
+      await asAfterReload(page, A.code, 1); await openCode(page, B.code); await asAfterReload(page, B.code, 1);
+    },
+    "3 offline while the check runs, after Next: no try, the text is back": async page => {
+      const K = KIND.num; await openCode(page, K.code); const h = await hold(page, null);
+      await page.fill(K.box, K.bad); await page.$eval(K.go, b => b.click()); await h.sent; await arrow(page, "#qnext"); await arrow(page, "#qprev");
+      await page.waitForFunction(() => document.documentElement.classList.contains("grading")); h.release().catch(() => {});
+      await page.waitForFunction(() => !document.documentElement.classList.contains("grading"));
+      const l = await look(page); assert.equal(l.tries.length, 0); assert.equal(l.box[0].v, K.bad); assert.equal(l.box[0].key, false, "Check is on");
+    },
+    "3 reload while the check runs: the server's count": async page => {
+      const K = KIND.num; await openCode(page, K.code); const g = await gate(page);
+      await page.fill(K.box, K.bad); await g.send(K.go); await page.reload(); await opened(page, K.code);
+      await page.waitForFunction(() => window.__drill.state.triesLeft === 1, null, { timeout: 8000 });
+    },
+    "3 the last try is used up while away": async page => {
+      const K = KIND.num; await openCode(page, K.code); const g = await gate(page);
+      await page.fill(K.box, K.bad); await g.send(K.go); await g.land(K.code); await skipRetryWait(page);
+      await page.fill(K.box, "8"); await g.send(K.go); await arrow(page, "#qnext"); await g.land(K.code); await arrow(page, "#qprev");
+      assert.equal((await look(page)).closed, true); assert.equal(await draftVal(page, "stem-draft-" + K.code), null); await asAfterReload(page, K.code, 2);
+    },
+    "3 a redo round left during its check: its verdict stays out of the main record": async page => {
+      const K = KIND.num; await openCode(page, "CALC1_DRN2"); await page.evaluate(c => window.stemRedo.set(c, 101), K.code); await openCode(page, K.code); const g = await gate(page);
+      await page.fill(K.box, K.good); await g.send(K.go); assert.equal(g.sent[0].round, 101); await page.evaluate(() => window.stemRedo.clear()); await openCode(page, "CALC1_DRN2"); await g.land(K.code);
+      assert.equal(await page.evaluate(c => window.stemOffline.doneGet(c), K.code), null);
+    },
+  });
+  const ONLY = process.env.DRAFTS_ONLY && new RegExp(process.env.DRAFTS_ONLY);   // one case while debugging
+  for (const [ui, width, height] of [["v7", 390, 844], ["v7", 1280, 900], ["off", 390, 844]]) for (const [name, run] of Object.entries(flight)) {
+    if (ONLY && !ONLY.test(`${ui} ${width} ${name}`)) continue;
+    const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch {} });
+    await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
+    const page = await ctx.newPage();
+    await page.clock.install();
+    const errors = []; page.on("pageerror", e => errors.push(String(e)));
+    await step(`${ui} ${width} in flight ${name}`, async () => { await openBank(page, ui); await run(page, ui); assert.deepEqual(errors, []); });
     await ctx.close();
   }
 

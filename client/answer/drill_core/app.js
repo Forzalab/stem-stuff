@@ -179,7 +179,7 @@ function keyGlyph(b, name) {
 }
 function keyReset(b) {
   if (!b) return;
-  clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
+  clearTimeout(b._kNow); clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
@@ -196,7 +196,8 @@ function keyVerdict(b, v, src) {
   if (v === "bad" && !b.classList.contains("nx")) b.disabled = true;   // T17b-1: the .nx is a nav key, not the retry Check: a finished item has no next edit to re-arm it
   const swap = () => { if (!KEY_CSS_D) { b.classList.add("k-swap"); clearTimeout(b._kSpin); b._kSpin = setTimeout(() => b.classList.remove("k-swap"), 220); } };
   /* grading is removed one task after feedback(): stage after it, so the busy rules never fight the verdict */
-  setTimeout(() => {
+  clearTimeout(b._kNow);
+  b._kNow = setTimeout(() => {
     if (spinning && KEY_CSS_D && a) {
       b.classList.add("k-stop", "k-spin"); if (s) s.style.rotate = a + "deg";
       void b.getBoundingClientRect();
@@ -379,6 +380,7 @@ let checkSlow = 0;
 async function check(code, answer, st) {   // st: the proof Check's stage tracker (stages.js)
   const off = window.stemOffline;
   if (off && off.has(code)) return gradeLocal(modeView(off.get(code), modeOf()), answer);   // an upload: the same mode view the server uses
+  if (S?.code === code) S.round = draftRound(code);   // lateVerdict(): the round this check belongs to
   const t0 = Date.now(), tp = traceparent(), slow = checkSlow;
   let inc = null;
   checkSlow = 0;
@@ -852,10 +854,12 @@ function draftPut(code, part, v) {
     localStorage.setItem(k, JSON.stringify({ v: text, t: now, r: draftRound(code), n }));
   } catch { /* blocked or full */ }
 }
-/* a wrong verdict just added a try: text typed while the check ran is newer than the sent answer, so it is saved again with the new count (TQ-51FD39) */
+/* a wrong verdict was just painted, but the student typed on while the check ran: the box holds text that was never judged. It counts as an edit now:
+   one input event saves the draft with the new count (TQ-51FD39), clears the marks and turns Check on */
 function draftCarry(sent, part) {
   const inp = part == null ? $("#ans") : partEls(part).inp;
-  if (typeof sent === "string" && inp?.value.trim() && inp.value.trim() !== sent.trim()) draftPut(S.code, part, inp.value);
+  if (S.finished || S.parts?.[part]?.shut || !inp?.value.trim() || inp.value.trim() === sent.trim()) return;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function draftClear(code, part) {
   if (!code) return;
@@ -1904,7 +1908,7 @@ async function submitMC() {
   dropCheck(); setBusy(true); waitSubmitted();
   let r;
   try { r = await check(S.code, { choice: c.id }); } finally { setBusy(false); }
-  if (S !== mine) return;                                   // another problem opened meanwhile
+  if (S !== mine) return lateVerdict(mine, { a: c.md, c: c.id, l: o.dataset.l }, r);   // another problem opened meanwhile
   if (r.verdict === "timeout") {                            // not a try: the choice stays picked, retry resends it
     if (r.inc) queueCheck(submitMC, () => S === mine && S.selected === c.id, -1);   // BUG-C: re-send once when the network returns
     feedback(r); return;
@@ -1941,14 +1945,15 @@ async function submitAll() {
   dropCheck(); setBusy(true);
   let r;
   try { r = await check(S.code, { choices: c, ...(S.prob.fix ? { fixes: f } : {}) }); } finally { setBusy(false); }
-  if (S !== mine) return;
+  const tick = c.map(id => mine.prob.choices.find(x => x.id === id).md);
+  const tried = { a: mine.prob.fix ? { tick, fix: Object.fromEntries(xs.map(o => [o.dataset.l, f[o.dataset.id]])) } : tick, c, l: on.map(o => o.dataset.l),
+    ...(mine.prob.fix ? { f } : {}), ...(r.struck ? { s: r.struck } : {}), ...(r.fixWrong ? { w: r.fixWrong } : {}), ...(r.kept ? { k: r.kept } : {}) };
+  if (S !== mine) return lateVerdict(mine, tried, r);
   if (r.verdict === "timeout") {                            // not a try: the ticks stay, retry resends them
     if (r.inc) queueCheck(submitAll, still, -1);            // BUG-C: re-send once when the network returns
     feedback(r); return;
   }
-  const tick = c.map(id => S.prob.choices.find(x => x.id === id).md);
-  if (r.verdict !== "invalid") record({ a: S.prob.fix ? { tick, fix: Object.fromEntries(xs.map(o => [o.dataset.l, f[o.dataset.id]])) } : tick, c, l: on.map(o => o.dataset.l),
-    ...(S.prob.fix ? { f } : {}), ...(r.struck ? { s: r.struck } : {}), ...(r.fixWrong ? { w: r.fixWrong } : {}), ...(r.kept ? { k: r.kept } : {}) }, r);
+  if (r.verdict !== "invalid") record(tried, r);
   if (r.verdict === "correct") {
     for (const o of on) { o.classList.remove("kept"); o.classList.add("right"); glyph(o, "i-ok"); }   // no pop: Next is the one motion (T17b-1); kept turns right in place
     rightRest(on);
@@ -2104,7 +2109,7 @@ async function submitFF() {
   vmark($("#ff"), null);   // a new verdict replaces the old mark, never stacks on it
   try {
     const mine = S, r = await check(S.code, { answer: vals[0] });
-    if (S !== mine) return;
+    if (S !== mine) return lateVerdict(mine, { a: t }, r);
     const still = () => S === mine && [...document.querySelectorAll("#q .ans")].map(x => x.value.trim()).join(" , ") === t;
     if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
       if (r.inc) queueCheck(submitFF, still, -1);           // BUG-C: re-send once when the network returns
@@ -2120,6 +2125,7 @@ async function submitFF() {
     else if (r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0)) finish();
     if (r.verdict === "pending" && r.inc) queueCheck(submitFF, still, S.tries.length - 1);   // BUG-C: + the pending try record() just pushed
     feedback(r, t);
+    if (r.verdict === "wrong") draftCarry(t);
   } finally { setBusy(false); }
 }
 
@@ -2212,7 +2218,7 @@ async function submitProof() {
   try {
     const mine = S, host = () => (S === mine ? $("#stgp") : null), st = Stages.make({ host, cap: PROOF_TIMEOUT / 1000, initial: "read" });   // stages.js: the Check's real steps, live
     const r = await check(S.code, { answer: v }, st);
-    if (S !== mine) { st.stop(); return; }
+    if (S !== mine) { st.stop(); return lateVerdict(mine, { a: v }, r); }
     if (r.verdict === "busy" || r.verdict === "timeout" || r.verdict === "pending") {   // not a try: the text stays
       if (r.inc) queueCheck(submitProof, () => S === mine && inp.value === v, -1);   // BUG-C: offline/timeout only (a "busy" grader reply has no inc: its retry key is the path)
       proofWait(r); return;
@@ -2224,6 +2230,7 @@ async function submitProof() {
     if (r.verdict === "invalid") { $("#fb").innerHTML = `<p class="verdict bad">${icon("i-x")}<span>Write your answer here first (up to ${PROOF_MAX} letters).</span></p>`; bridge.layoutFreeze(); return; }
     feedback(r, "");
     if (r.verdict === "wrong" && r.triesLeft > 0) { const ff = $("#ff"); ff.classList.remove("bad"); vmark(ff, null); $("#ansGo").hidden = false; }   // the chips say what is wrong; the box stays open to edit, Check with it
+    if (r.verdict === "wrong") draftCarry(v);
   } finally { setBusy(false); }
 }
 /* the grader could not answer (no key, the hourly cap, a failure, an uploaded file): one wait line, with the S- code when there is one */
@@ -2295,7 +2302,7 @@ async function submitPart(i) {
   dropCheck(); setBusy(true, partEls(i).row);
   try {
     const mine = S, r = await check(S.code, { part: i, answer: v });
-    if (S !== mine) return;
+    if (S !== mine) return lateVerdict(mine, { a: v, part: i }, r);
     const still = () => S === mine && partEls(i).inp.value.trim() === v;
     if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
       if (r.inc) queueCheck(() => submitPart(i), still, -1);   // BUG-C: re-send once when the network returns
@@ -2310,6 +2317,7 @@ async function submitPart(i) {
     if (r.verdict === "correct") { shutPart(i, true); partFeedback(i, r, v); }
     else if (spent) { shutPart(i, false); partFeedback(i, r, v); const rv = reveal(r, i); if (rv) say(rv); }
     else partFeedback(i, r, v);
+    if (r.verdict === "wrong") draftCarry(v, i);
     if (mine.parts.every(x => x.shut)) { settle(); bridge.rewardMulti(mine); }
     else if (r.verdict === "correct" || spent) { const nxt = S.parts.findIndex(x => !x.shut); if (nxt >= 0 && [document.body, inp].includes(document.activeElement)) partEls(nxt).inp.focus(); }   // inp: Chromium 153 keeps focus on the just-disabled box until the next frame, 141 blurred at once (W100)
     bridge.layoutFreeze();
@@ -2331,7 +2339,6 @@ function record(a, r) {
   const t = Date.now();
   /* "pending" is not a server verdict; the payload schema allows it for pre-server tries (COPY-PAYLOAD.md) */
   S.tries.push({ t, ...a, v: r.verdict });
-  if (r.verdict === "wrong") draftCarry(a.a, a.part);
   window.stemT?.("pick", { code: S.code, choice: a.c ?? null, part: a.part ?? null, right: r.verdict === "correct", verdict: r.verdict, tries_left: r.triesLeft ?? null, error: r.error, collide: r.collide, families: r.families, typed: a.c == null && typeof a.a === "string" && S.prob.type !== "proof" ? a.a : null });   // W107: a proof never rides in telemetry   // telemetry (telemetry.js drops error + collide + families + typed: on device only, except Tony's own devices, T36)
   /* SLIP_TIE spot: the reply's `spot` (a place in the formula) shows instead of `hint` only when Jev's gate says so (intent.js spotOk:
      improving + nearly there). Asked once, after the pick line; Jev off (no stemJev) = the plain hint. hintOf(r) reads the result */
@@ -2363,18 +2370,36 @@ function wrapRec(us, tries, hints) {
   const done = us.every(u => u.done === "correct") ? "correct" : us.every(u => u.done !== "open") ? "out" : "open";
   return { v: 2, units: us, x, done, tries, hints };
 }
-function saveDone(r) {
+function saveDone(r, s = S) {   // s: another question's state (lateVerdict)
   const st = doneStore(); if (!st) return;
-  const p = S.prob, max = maxTries(p), i = p.type === "multi" ? r.part ?? 0 : 0, us = units(st.doneGet(S.code), p);
+  const p = s.prob, max = maxTries(p), i = p.type === "multi" ? r.part ?? 0 : 0, us = units(st.doneGet(s.code), p);
   const x = Math.max(0, max - (typeof r.triesLeft === "number" ? r.triesLeft : max)), u = us[i];
   Object.assign(u, { x, done: r.verdict === "correct" ? "correct" : x >= max ? "out" : "open" });
   if (r.verdict === "wrong") u.hint = hintOf(r) || null;               // the hint the student saw for their own wrong answer (spot or plain)
   if (typeof r.gen === "number") u.gen = r.gen;
-  if (off()) u.sigs = ((localState.get(p.type === "multi" ? `${S.code}#${i}` : S.code) || {}).wrong || []).slice();
-  const rec = wrapRec(us, S.tries.filter(t => t.v === "correct" || t.v === "wrong"), S.hints.slice());
-  if (window.stemRedo.has(S.code)) rec.round = window.stemRedo.get().n;   // a re-showing's record names its round (stemRedo.set, T41)
-  st.donePut(S.code, rec);
-  if (rec.done === "correct") doneExit(S);
+  if (st.has(s.code)) u.sigs = ((localState.get(p.type === "multi" ? `${s.code}#${i}` : s.code) || {}).wrong || []).slice();
+  const rec = wrapRec(us, s.tries.filter(t => t.v === "correct" || t.v === "wrong"), s.hints.slice());
+  if (window.stemRedo.has(s.code)) rec.round = window.stemRedo.get().n;   // a re-showing's record names its round (stemRedo.set, T41)
+  st.donePut(s.code, rec);
+  if (rec.done === "correct") doneExit(s);
+}
+/* the verdict of a question the student left while its check ran (S is another state by now). It goes to that question's own record and draft, silent:
+   no paint, toast, reward or queue move on the question that is open. The same question open again (left and back): repainted from the record,
+   as a reload shows it. A redo round that is over keeps its verdict out of the main record. */
+function lateVerdict(mine, a, r) {
+  const code = mine.code, st = doneStore(), wrong = r.verdict === "wrong", back = S?.code === code;
+  if (!st || draftRound(code) !== mine.round) return;
+  if (r.verdict === "locked" && back) syncServer(S);           // its answer comes after setBusy(false)
+  if (!wrong && r.verdict !== "correct") return;               // not a try: the text is still the draft
+  if (mockHold() && wrong) { r.triesLeft = 0; delete r.hint; delete r.spot; delete r.correct; }   // record(): one try
+  const t = Date.now(), n = draftN(mine.tries, a.part), d = draftGet(code, a.part);
+  mine.tries.push({ t, ...a, v: r.verdict });
+  if (wrong && r.hint && !r.repeat) mine.hints.push({ t, ...(a.part != null ? { part: a.part } : {}), n: mine.tries.filter(x => x.v === "wrong" && x.part === a.part).length, kind: r.error || "nudge" });
+  saveDone(r, mine);
+  if (wrong && d && d.n === n && d.v.trim() !== a.a.trim()) try { localStorage.setItem(draftKey(code, a.part), JSON.stringify({ ...d, n: n + 1 })); } catch { /* blocked */ }   // draftCarry(): typed after the tap
+  if (!back) return;
+  repaint(st.doneGet(code));
+  reveal(r, a.part);
 }
 /* all correct: nothing is left to type here, so after a beat to see the ticks the pad page and the keyboard step away and the
    question row (Next) comes back into view (Tony, Oct 3). Out of tries keeps the pad: the student may want to find the mistake. */
