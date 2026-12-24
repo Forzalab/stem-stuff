@@ -6,7 +6,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const UNIT = 20;
 export const TYPE = Object.freeze({ tick: 16, base: 20, h1: 25, h2: 31, h3: 39, h4: 49 });
-export const STROKE = Object.freeze({ guide: 1.875, connector: 3.125, lit: 3.75 });
+// chain / drop = the two Wardley lines of the v6 mock: solid 2, dotted 1.
+export const STROKE = Object.freeze({ guide: 1.875, connector: 3.125, lit: 3.75, chain: 2, drop: 1 });
+const DASH = Object.freeze({ guide: "0.1 6.5", drop: "1 7" });
 // Same 14 role names as views.js TONES (AUTO_HUES = sky, amber, orange, violet, pink, cyan).
 export const TONES = Object.freeze([
   "ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark",
@@ -19,6 +21,7 @@ const ANCHORS = new Set(["start", "middle", "end"]);
 const LAYERS = new Set([1, 2, 3]);
 const EDGE_KINDS = new Set(Object.keys(STROKE));
 const SHAPES = new Set(["rect", "square", "pill"]);
+const FACES = new Set(["text", "diagram"]);
 
 function badValue(message) {
   return Object.assign(new Error(message), { code: "bad-value" });
@@ -109,23 +112,32 @@ export function figSvg(doc, spec = {}) {
   return svg;
 }
 
-/** Text label; size is a TYPE key or number, written as a unitless font-size attribute. */
+/** Text label; size is a TYPE key or number, written as a unitless font-size attribute.
+    face "diagram" = mock text: Space Grotesk, y is the baseline, slightly tight from base size up. rotate = degrees around (x, y). */
 export function label(doc, spec = {}) {
   const units = resolveType(spec.size ?? "base");
   const weight = spec.weight ?? 530;
   if (!WEIGHTS.has(weight)) throw badValue(`weight ${String(weight).slice(0, 12)}`);
   const anchor = spec.anchor ?? "middle";
   if (!ANCHORS.has(anchor)) throw badValue(`anchor ${String(anchor).slice(0, 12)}`);
+  const face = spec.face ?? "text";
+  if (!FACES.has(face)) throw badValue(`face ${String(face).slice(0, 12)}`);
+  const mock = face === "diagram";
   const textEl = doc.createElementNS(SVG_NS, "text");
-  textEl.setAttribute("class", withRole(spec.knock ? "fig2-txt fig2-knock" : "fig2-txt", spec.role));
+  textEl.setAttribute("class", withRole(`fig2-txt${mock ? " fig2-dia" : ""}${spec.knock ? " fig2-knock" : ""}`, spec.role));
   const dataRole = roleData(spec.role);
   if (dataRole) textEl.setAttribute("data-role", dataRole);
-  textEl.setAttribute("x", String(requireNumber(spec.x ?? 0, "x")));
-  textEl.setAttribute("y", String(requireNumber(spec.y ?? 0, "y")));
+  const x = requireNumber(spec.x ?? 0, "x");
+  const y = requireNumber(spec.y ?? 0, "y");
+  const turn = requireNumber(spec.rotate ?? 0, "rotate");
+  textEl.setAttribute("x", String(turn ? 0 : x));
+  textEl.setAttribute("y", String(turn ? 0 : y));
+  if (turn) textEl.setAttribute("transform", `translate(${x} ${y}) rotate(${turn})`);
   textEl.setAttribute("font-size", String(units));
   textEl.setAttribute("font-weight", String(weight));
   textEl.setAttribute("text-anchor", anchor);
-  textEl.setAttribute("dominant-baseline", "central");
+  if (!mock) textEl.setAttribute("dominant-baseline", "central");
+  else if (units >= TYPE.base) textEl.setAttribute("letter-spacing", "-0.014em");
   textEl.textContent = String(spec.text ?? "");
   return textEl;
 }
@@ -164,6 +176,26 @@ export function node(doc, spec = {}) {
   return group;
 }
 
+/** Bead: a filled dot with a hole in the page ground (hole = 0.36 of the radius); no box, no label of its own. */
+export function bead(doc, spec = {}) {
+  const cx = requireNumber(spec.x, "x");
+  const cy = requireNumber(spec.y, "y");
+  const r = requireNumber(spec.r, "r");
+  const group = doc.createElementNS(SVG_NS, "g");
+  group.setAttribute("class", withRole("fig2-mark fig2-bead", spec.role));
+  const dataRole = roleData(spec.role);
+  if (dataRole) group.setAttribute("data-role", dataRole);
+  for (const [cls, radius] of [["fig2-bead-fill", r], ["fig2-bead-hole", r * 0.36]]) {
+    const dot = doc.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("class", cls);
+    dot.setAttribute("cx", String(cx));
+    dot.setAttribute("cy", String(cy));
+    dot.setAttribute("r", String(+radius.toFixed(2)));
+    group.appendChild(dot);
+  }
+  return group;
+}
+
 /** Filled diamond with centred label; neutral fill by default, role classes supported. */
 export function diamond(doc, spec = {}) {
   const cx = requireNumber(spec.cx, "cx");
@@ -196,7 +228,7 @@ export function diamond(doc, spec = {}) {
   return group;
 }
 
-/** Connector, lit edge or guide: stroke-width is a unitless SVG attribute from STROKE. */
+/** Connector, lit edge, guide, chain or drop: stroke-width is a unitless SVG attribute from STROKE. */
 export function edge(doc, spec = {}) {
   const x1 = requireNumber(spec.x1, "x1");
   const y1 = requireNumber(spec.y1, "y1");
@@ -234,8 +266,8 @@ export function edge(doc, spec = {}) {
   line.setAttribute("stroke-width", String(STROKE[kind]));
   line.setAttribute("stroke-linecap", "round");
   line.setAttribute("stroke-linejoin", "round");
-  if (kind === "guide" && spec.dashed !== false) {
-    line.setAttribute("stroke-dasharray", String(spec.dash ?? "0.1 6.5"));
+  if (DASH[kind] && spec.dashed !== false) {
+    line.setAttribute("stroke-dasharray", String(spec.dash ?? DASH[kind]));
   }
   group.appendChild(line);
   if (head) {

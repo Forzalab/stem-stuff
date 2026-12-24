@@ -10,6 +10,7 @@
 <title>Figure style gallery</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../../answer/drill_core/app.css">
+<link rel="stylesheet" href="../../vendor/fonts/v6-diagram.css">
 <link rel="stylesheet" href="figstyle.css">
 <script type="module" src="figure-gallery.js"></script>
 </head>
@@ -17,7 +18,6 @@
 <main class="fig2" id="gallery">
   <header class="fig2-gallery-head">
     <h1 class="fig2-gallery-title">Figure style gallery</h1>
-    <p class="fig2-gallery-lede">A7 style base: 20 viewBox units per rem, unitless SVG type and strokes, token roles only.</p>
   </header>
   <div class="fig2-gallery-list" id="figures"></div>
 </main>
@@ -25,76 +25,49 @@
 {
   "figures": [
     {
-      "id": "flow",
-      "title": "Flow",
-      "vbW": 420,
-      "vbH": 248,
-      "elements": [
-        { "type": "node", "x": 12, "y": 20, "w": 88, "h": 48, "label": "Request", "role": "tone=ink layer=1" },
-        { "type": "node", "x": 152, "y": 20, "w": 112, "h": 48, "label": "Validate", "role": "tone=c2 layer=2" },
-        { "type": "diamond", "cx": 208, "cy": 128, "w": 112, "h": 72, "label": "Valid?", "role": "tone=c2 layer=2" },
-        { "type": "node", "x": 8, "y": 104, "w": 108, "h": 48, "label": "Cache hit", "role": "tone=muted layer=3" },
-        { "type": "node", "x": 300, "y": 104, "w": 108, "h": 48, "label": "Unlocked", "role": "tone=c1 layer=1" },
-        { "type": "edge", "x1": 100, "y1": 44, "x2": 152, "y2": 44, "kind": "connector", "arrow": true, "label": "send", "lx": 126, "ly": 30, "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 208, "y1": 68, "x2": 208, "y2": 92, "kind": "connector", "arrow": true, "label": "ok?", "lx": 222, "ly": 78, "anchor": "start", "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 264, "y1": 128, "x2": 300, "y2": 128, "kind": "lit", "arrow": true, "label": "yes", "lx": 282, "ly": 114, "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 152, "y1": 128, "x2": 116, "y2": 128, "kind": "connector", "arrow": true, "label": "no", "lx": 134, "ly": 114, "role": "tone=muted layer=3" },
-        { "type": "label", "x": 12, "y": 226, "text": "flow: one amber outcome, neutral siblings", "size": "tick", "anchor": "start", "role": "tone=muted layer=3" }
-      ]
-    },
-    {
       "id": "state",
       "title": "State",
-      "vbW": 420,
-      "vbH": 344,
-      "elements": [
-        { "type": "node", "x": 12, "y": 20, "w": 68, "h": 68, "shape": "square", "label": "Start", "role": "tone=ink layer=1" },
-        { "type": "node", "x": 116, "y": 26, "w": 148, "h": 56, "label": "Draft", "role": "tone=ink layer=1" },
-        { "type": "node", "x": 116, "y": 132, "w": 148, "h": 56, "label": "Review", "role": "tone=c2 layer=2" },
-        { "type": "node", "x": 116, "y": 236, "w": 176, "h": 56, "label": "Cluck unlocks", "role": "tone=c1 layer=1" },
-        { "type": "node", "x": 336, "y": 230, "w": 68, "h": 68, "shape": "square", "label": "End", "role": "tone=ink layer=3" },
-        { "type": "edge", "x1": 80, "y1": 54, "x2": 116, "y2": 54, "kind": "connector", "arrow": true, "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 190, "y1": 82, "x2": 190, "y2": 132, "kind": "connector", "arrow": true, "label": "submit", "lx": 202, "ly": 107, "anchor": "start", "role": "tone=ink layer=2" },
-        { "type": "edge", "x1": 190, "y1": 188, "x2": 190, "y2": 236, "kind": "lit", "arrow": true, "label": "approve", "lx": 202, "ly": 212, "anchor": "start", "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 292, "y1": 264, "x2": 336, "y2": 264, "kind": "connector", "arrow": true, "label": "done", "lx": 314, "ly": 250, "role": "tone=ink layer=1" },
-        { "type": "label", "x": 12, "y": 322, "text": "state: v4 grammar, one amber state", "size": "tick", "anchor": "start", "role": "tone=muted layer=3" }
-      ]
+      "alt": "When does Cluck open?",
+      "case": "State-rest",
+      "source": "stateDiagram-v2\n  [*] --> Trying\n  Trying --> Checking\n  Checking --> Solved: right\n  Solved --> [*]\n  state \"Cluck unlocks\" as C\n  Checking --> C: wrong\n",
+      "data": {"ok": true, "v": 1, "kind": "state", "nodes": [{"id": "n0", "label": "", "type": "start"}, {"id": "n1", "label": "Trying", "type": "plain"}, {"id": "n2", "label": "Checking", "type": "plain"}, {"id": "n3", "label": "Solved", "type": "plain"}, {"id": "n4", "label": "", "type": "end"}, {"id": "n5", "label": "Cluck unlocks", "type": "plain"}], "edges": [{"from": "n0", "to": "n1", "label": ""}, {"from": "n1", "to": "n2", "label": ""}, {"from": "n2", "to": "n3", "label": "right"}, {"from": "n3", "to": "n4", "label": ""}, {"from": "n2", "to": "n5", "label": "wrong"}]}
+    },
+    {
+      "id": "flowchart",
+      "title": "Flowchart",
+      "alt": "Which equation fits this process?",
+      "case": "Flowchart-rest",
+      "source": "flowchart TD\n  T{T constant?}\n  U[ΔU = 0]\n  Q[Q = W]\n  F[Find ΔU]\n  T -->|yes| U\n  U --> Q\n  T -->|no| F\n  F --> Q\n",
+      "data": {"ok": true, "v": 1, "kind": "flowchart", "dir": "TB", "nodes": [{"id": "n0", "label": "T constant?", "shape": "diamond"}, {"id": "n1", "label": "ΔU = 0", "shape": "rect"}, {"id": "n2", "label": "Q = W", "shape": "rect"}, {"id": "n3", "label": "Find ΔU", "shape": "rect"}], "edges": [{"from": "n0", "to": "n1", "label": "yes", "style": "solid", "arrow": true}, {"from": "n1", "to": "n2", "label": "", "style": "solid", "arrow": true}, {"from": "n0", "to": "n3", "label": "no", "style": "solid", "arrow": true}, {"from": "n3", "to": "n2", "label": "", "style": "solid", "arrow": true}]}
     },
     {
       "id": "wardley",
-      "title": "Wardley",
-      "vbW": 400,
-      "vbH": 260,
+      "title": "Wardley map",
+      "alt": "Service dependencies",
+      "vbW": 420,
+      "vbH": 248,
       "elements": [
-        { "type": "edge", "x1": 24, "y1": 20, "x2": 24, "y2": 228, "kind": "guide", "role": "tone=muted layer=3" },
-        { "type": "edge", "x1": 24, "y1": 228, "x2": 388, "y2": 228, "kind": "guide", "role": "tone=muted layer=3" },
-        { "type": "node", "x": 40, "y": 150, "w": 72, "h": 36, "label": "User", "role": "tone=ink layer=1" },
-        { "type": "node", "x": 132, "y": 110, "w": 72, "h": 36, "label": "API", "role": "tone=c2 layer=2" },
-        { "type": "node", "x": 224, "y": 70, "w": 72, "h": 36, "label": "Queue", "role": "tone=muted layer=3" },
-        { "type": "node", "x": 316, "y": 30, "w": 72, "h": 36, "label": "Cluck", "role": "tone=c1 layer=1" },
-        { "type": "edge", "x1": 76, "y1": 186, "x2": 76, "y2": 228, "kind": "guide", "role": "tone=muted layer=3" },
-        { "type": "edge", "x1": 168, "y1": 146, "x2": 168, "y2": 228, "kind": "guide", "role": "tone=muted layer=3" },
-        { "type": "edge", "x1": 260, "y1": 106, "x2": 260, "y2": 228, "kind": "guide", "role": "tone=muted layer=3" },
-        { "type": "edge", "x1": 352, "y1": 66, "x2": 352, "y2": 228, "kind": "guide", "role": "tone=muted layer=3" },
-        { "type": "edge", "x1": 112, "y1": 168, "x2": 132, "y2": 128, "kind": "connector", "arrow": true, "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 204, "y1": 128, "x2": 224, "y2": 88, "kind": "connector", "arrow": true, "role": "tone=ink layer=1" },
-        { "type": "edge", "x1": 296, "y1": 88, "x2": 316, "y2": 48, "kind": "connector", "arrow": true, "role": "tone=ink layer=1" },
-        { "type": "label", "x": 24, "y": 246, "text": "wardley: guides 1.875u dotted, chain solid", "size": "tick", "anchor": "start", "role": "tone=muted layer=3" }
-      ]
-    },
-    {
-      "id": "types",
-      "title": "Types",
-      "vbW": 400,
-      "vbH": 320,
-      "elements": [
-        { "type": "label", "x": 24, "y": 64, "text": "49", "size": "h4", "weight": 700, "anchor": "start", "role": "tone=c1" },
-        { "type": "label", "x": 110, "y": 72, "text": "hero 49u", "size": "base", "weight": 530, "anchor": "start", "role": "tone=muted" },
-        { "type": "label", "x": 24, "y": 128, "text": "16 tick label", "size": "tick", "weight": 530, "anchor": "start", "role": "tone=muted" },
-        { "type": "label", "x": 24, "y": 160, "text": "20 base label", "size": "base", "weight": 530, "anchor": "start", "role": "tone=ink" },
-        { "type": "label", "x": 24, "y": 196, "text": "25 h1 label", "size": "h1", "weight": 530, "anchor": "start", "role": "tone=ink" },
-        { "type": "label", "x": 24, "y": 238, "text": "31 h2 label", "size": "h2", "weight": 530, "anchor": "start", "role": "tone=ink" },
-        { "type": "label", "x": 24, "y": 288, "text": "39 h3 label", "size": "h3", "weight": 530, "anchor": "start", "role": "tone=ink" }
+        {"type": "edge", "kind": "guide", "dashed": false, "x1": 43, "y1": 23, "x2": 43, "y2": 213},
+        {"type": "edge", "kind": "guide", "dashed": false, "x1": 43, "y1": 213, "x2": 405, "y2": 213},
+        {"type": "edge", "kind": "chain", "x1": 151.6, "y1": 32.5, "x2": 205.9, "y2": 76.2},
+        {"type": "edge", "kind": "chain", "x1": 205.9, "y1": 76.2, "x2": 278.3, "y2": 123.7},
+        {"type": "edge", "kind": "chain", "x1": 278.3, "y1": 123.7, "x2": 312, "y2": 184.5},
+        {"type": "edge", "kind": "drop", "x1": 151.6, "y1": 213, "x2": 151.6, "y2": 44.5},
+        {"type": "edge", "kind": "drop", "x1": 205.9, "y1": 213, "x2": 205.9, "y2": 88.2},
+        {"type": "edge", "kind": "drop", "x1": 278.3, "y1": 213, "x2": 278.3, "y2": 135.7},
+        {"type": "edge", "kind": "drop", "x1": 312, "y1": 213, "x2": 312, "y2": 196.5},
+        {"type": "bead", "x": 151.6, "y": 32.5, "r": 12, "role": "tone=c1 layer=1"},
+        {"type": "bead", "x": 205.9, "y": 76.2, "r": 9},
+        {"type": "bead", "x": 278.3, "y": 123.7, "r": 9},
+        {"type": "bead", "x": 312, "y": 184.5, "r": 9},
+        {"type": "label", "face": "diagram", "x": 173.6, "y": 27.5, "text": "Student", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 224.9, "y": 71.2, "text": "Cluck", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 297.3, "y": 118.7, "text": "Grader", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 331, "y": 179.5, "text": "Hosting", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 19, "y": 106, "rotate": -90, "text": "Visibility ↑", "size": "base", "role": "tone=c2 layer=1"},
+        {"type": "label", "face": "diagram", "x": 45, "y": 237, "text": "New", "size": "tick", "anchor": "start", "role": "tone=c2 layer=1"},
+        {"type": "label", "face": "diagram", "x": 222, "y": 237, "text": "Evolution →", "size": "tick"},
+        {"type": "label", "face": "diagram", "x": 410, "y": 237, "text": "Standard", "size": "tick", "anchor": "end", "role": "tone=c2 layer=1"}
       ]
     }
   ]

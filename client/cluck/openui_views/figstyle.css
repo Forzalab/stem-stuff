@@ -18,6 +18,7 @@
   --fig2-two-w: #f3ece3;
   --fig2-ink: #16110d;
   --fig2-font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --fig2-dia-font: "Space Grotesk", sans-serif;
   --fig2-s1: .25rem;
   --fig2-s2: .5rem;
   --fig2-s3: .75rem;
@@ -122,6 +123,12 @@
   dominant-baseline: central;
 }
 
+/* Text of a mock drawing: the font of the kind-*.js drawings, y = baseline. */
+.fig2 .fig2-dia {
+  font-family: var(--fig2-dia-font);
+  dominant-baseline: auto;
+}
+
 .fig2 .fig2-knock {
   fill: var(--fig2-ink);
 }
@@ -132,6 +139,16 @@
   stroke: none;
 }
 
+.fig2 .fig2-bead-fill {
+  fill: var(--fig2-fg, var(--fig2-m));
+  stroke: none;
+}
+
+.fig2 .fig2-bead-hole {
+  fill: var(--fig2-k);
+  stroke: none;
+}
+
 .fig2 .fig2-edge {
   fill: none;
   stroke: var(--fig2-fg, var(--fig2-m));
@@ -139,7 +156,8 @@
   stroke-linejoin: round;
 }
 
-.fig2 .fig2-edge-guide {
+.fig2 .fig2-edge-guide,
+.fig2 .fig2-edge-drop {
   stroke: var(--fig2-fg, var(--fig2-g));
 }
 
