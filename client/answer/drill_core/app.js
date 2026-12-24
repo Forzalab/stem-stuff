@@ -1092,6 +1092,7 @@ function welcomeQ(q) {
     try { localStorage.setItem(wlKey(), "1"); if (!unjudged) localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
     S.wl = null;
     window.stemCluckBtn?.sync();
+    queueMicrotask(() => bridge.clLockSync?.());                                  // TQ-E457CC: both endings, once S is final below: no drill:answer fires here, and on desktop the ask bar was built at boot, so read its lock again
     window.stemT?.("welcome_done", { code, bank: bank && bank.code, why_ok: !!d.why_ok, final_wrong: !!d.final_wrong });
     if (d.final_wrong) {                                                          // V3: end the welcome, unlock Cluck, leave the question answerable (not solved, grading untouched)
       S.finished = false;
@@ -1100,7 +1101,6 @@ function welcomeQ(q) {
       renderQuestion();
       bridge.layoutFreeze?.();
       window.stemCluckBtn?.sync();
-      bridge.clLockSync?.();                                                      // TQ-E457CC: no drill:answer fires here, and on desktop the ask bar was built at boot: read its lock again
       return;
     }
     S.finished = true;

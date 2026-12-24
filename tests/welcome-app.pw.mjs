@@ -348,6 +348,30 @@ try {
       await r.ctx.close();
     });
 
+  for (const [width, height] of [[1280, 800], [390, 844]])
+    await step(`${width}: a right final answer opens the ask bar with no reload`, async () => {
+      const r = await fresh({ "stem-ui": "v7" }, { width, height }), p = r.page;
+      await p.route(`**/repair/${WLC}/check`, x => x.fulfill({ json: { ok: true } }));
+      await p.route(/\/(explain|chat)$/, x => x.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: "A canned reply.\n" }));   // the phone's tap asks /explain after a right answer; a 503 (no key) would switch Cluck off
+      await p.goto(BASE + "/"); await anyOpen(p);
+      await p.waitForSelector('#q .rp-step[data-id="who"][data-state="active"]', { timeout: 4000 });
+      await act(p, '.rp-val-opts .rp-chip[data-v="a"]');
+      await p.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 4000 });
+      await act(p, '.rp-val-opts .rp-chip[data-v="PRESSURE"]');
+      await p.waitForSelector('#q .rp-step[data-id="split"][data-state="active"]', { timeout: 4000 });
+      await act(p, '.rp-val-opts .rp-chip[data-v="÷"]'); await act(p, '.rp-why .rp-chip[data-why="0"]');
+      await p.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"] .rp-in', { timeout: 4000 });
+      await p.fill('#q .rp-step[data-state="active"] .rp-in', "4"); await act(p, ".rp-check");
+      await p.waitForFunction(() => document.querySelectorAll("#q .wl .rp-step").length && !document.querySelector('#q .rp-step:not([data-state="done"])'), null, { timeout: 8000 });
+      if (width < 500) await p.click("#cluckBtn");
+      await p.waitForSelector(BAR, { state: "visible", timeout: 8000 });
+      await p.waitForFunction(sel => { const f = document.querySelector(sel); return !f.classList.contains("locked") && !f.querySelector("textarea").disabled; }, BAR, { timeout: 8000 })
+        .catch(async () => assert.fail("after a right final answer: " + JSON.stringify(await bar(p))));
+      assert.equal(await p.getAttribute(BAR + " textarea", "placeholder"), "Ask Cluck about a step");
+      assert.deepEqual(r.errs, [], "page errors: " + r.errs.join(" | "));
+      await r.ctx.close();
+    });
+
   await step("a returner (stem-noob-BANK_P2X, from before the welcome shipped) never sees it", async () => {
     const r = await fresh({ "stem-noob-BANK_P2X": "1" });
     await r.page.goto(BASE + "/"); await anyOpen(r.page);
