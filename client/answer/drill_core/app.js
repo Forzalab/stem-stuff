@@ -2384,8 +2384,8 @@ function saveDone(r, s = S) {   // s: another question's state (lateVerdict)
   if (rec.done === "correct") doneExit(s);
 }
 /* the verdict of a question the student left while its check ran (S is another state by now). It goes to that question's own record and draft, silent:
-   no paint, toast, reward or queue move on the question that is open. The same question open again (left and back): repainted from the record,
-   as a reload shows it. A redo round that is over keeps its verdict out of the main record. */
+   no paint, toast, reward or queue move on the question that is open. The same question open again (left and back): the verdict is painted
+   from the record into the page as it stands, never rebuilt, so focus, caret, newer text and a new pick stay. A redo round that is over keeps its verdict out of the main record. */
 function lateVerdict(mine, a, r) {
   const code = mine.code, st = doneStore(), wrong = r.verdict === "wrong", back = S?.code === code;
   if (!st || draftRound(code) !== mine.round) return;
@@ -2398,7 +2398,16 @@ function lateVerdict(mine, a, r) {
   saveDone(r, mine);
   if (wrong && d && d.n === n && d.v.trim() !== a.a.trim()) try { localStorage.setItem(draftKey(code, a.part), JSON.stringify({ ...d, n: n + 1 })); } catch { /* blocked */ }   // draftCarry(): typed after the tap
   if (!back) return;
-  repaint(st.doneGet(code));
+  const rec = st.doneGet(code), pv = $("#preview");
+  if (all(S.prob)) repaint(rec);                               // pick all: its ticks are toggles, painted on fresh rows only
+  else {
+    if (S.selected != null && (rec.done !== "open" || S.selected === a.c)) select(null);
+    if (pv) pv.innerHTML = "";
+    paint(rec, a.part);
+    if (S.selected != null) roving(opts().find(x => x.dataset.id === S.selected));
+    if (wrong && a.c == null) draftCarry(a.a, a.part);
+    bridge.layoutFreeze();
+  }
   reveal(r, a.part);
 }
 /* all correct: nothing is left to type here, so after a beat to see the ticks the pad page and the keyboard step away and the
@@ -2419,17 +2428,18 @@ function seedLocal(code, rec, p) {
 }
 /* show a record on the freshly rendered question: struck wrong choices, the student's right one, their last typed answer;
    closed = read-only. The right choice is never marked unless the student picked it. */
-function paint(rec) {
+function paint(rec, only) {   // only: just this part of a multi (lateVerdict)
   painting = true;                                          // a restore: Next shows still (no g-next-in), no focus, no nod
-  try { paintRec(rec); } finally { painting = false; }
+  try { paintRec(rec, only); } finally { painting = false; }
 }
-function paintRec(rec) {
+function paintRec(rec, only) {
   const p = S.prob, max = maxTries(p), us = units(rec, p);
   S.tries = (rec.tries || []).slice(); S.hints = (rec.hints || []).slice();
   if (p.type === "multi") {
     us.forEach((u, i) => {
+      if (only != null && i !== only) return;
       const last = S.tries.filter(t => t.part === i).pop(), { inp, go } = partEls(i);
-      if (last && typeof last.a === "string") { inp.value = last.a; go.hidden = u.done !== "open"; }
+      if (last && typeof last.a === "string") { if (u.done !== "open" || !inp.value) inp.value = last.a; go.hidden = u.done !== "open"; if (root.classList.contains("ui-v7")) { go.disabled = true; go.setAttribute("aria-disabled", "true"); } }   // text in an open box: typed since (lateVerdict); the judged text waits for an edit
       if (u.done !== "open") shutPart(i, u.done === "correct");
       if (u.done === "correct") partFeedback(i, { verdict: "correct" });
       else if (u.x > 0) { const r = { verdict: "wrong", triesLeft: Math.max(0, max - u.x), hint: u.hint || undefined }; partFeedback(i, r); }
@@ -2466,7 +2476,7 @@ function paintRec(rec) {
     const live = opts().find(x => !x.disabled); if (live) roving(live);
   } else {
     const last = S.tries[S.tries.length - 1], inp = $("#ans");
-    if (last && typeof last.a === "string" && inp) { inp.value = last.a; const go = $("#ansGo"); if (go) go.disabled = !inp.value.trim(); }
+    if (last && typeof last.a === "string" && inp) { if (u.done !== "open" || !inp.value) inp.value = last.a; const go = $("#ansGo"); if (go) go.disabled = !inp.value.trim(); }
     if (u.done === "correct") $("#ff").classList.add("ok", "done");
   }
   if (p.type === "mc") placeKey();

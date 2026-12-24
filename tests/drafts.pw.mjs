@@ -518,6 +518,39 @@ try {
     if (when === "before") await g.land(KIND.mc.code);
     await asAfterReload(page, KIND.mc.code, 1);
   };
+  /* back on the question before its verdict lands: the student is typing or picking, and the verdict must not take that away */
+  const caret = page => page.evaluate(() => { const e = document.activeElement; if (!e?.matches?.("#q .ans")) return e?.tagName || null; if (typeof e.selectionStart === "number") return e.selectionStart; const x = getSelection().getRangeAt(0), r = document.createRange(); r.selectNodeContents(e); r.setEnd(x.startContainer, x.startOffset); return r.toString().length; });
+  const typeIn = async (page, box, text) => { await page.fill(box, ""); await page.click(box); await page.keyboard.type(text); await page.keyboard.press("ArrowLeft"); assert.equal(await caret(page), text.length - 1); };
+  for (const right of [true, false]) flight[`4 multi: back before a ${right ? "right" : "wrong"} verdict on part a, typing in part b: focus, caret and text stay`] = async page => {
+    const K = KIND.multi, b = '#q .part[data-i="1"] .ans'; await openCode(page, K.code); const g = await gate(page);
+    await page.fill(K.box, right ? K.good : K.bad); await g.send(K.go); await arrow(page, "#qnext"); await arrow(page, "#qprev");
+    await typeIn(page, b, "207"); await page.evaluate(s => { window.__lost = 0; document.querySelector(s).addEventListener("blur", () => { window.__lost++; }); }, b);
+    await g.land(K.code);
+    assert.equal(await caret(page), 2, "focus and caret"); assert.equal(await page.evaluate(() => window.__lost), 0, "the box never loses focus (a phone keyboard stays up)");
+    assert.deepEqual(await partVals(page), [right ? K.good : K.bad, "207"]); const l = await look(page); assert.equal(l.box[0].mark, right ? "i-ok" : "i-x", "part a shows its verdict"); assert.equal(l.box[1].mark, null);
+    await page.keyboard.type("5"); assert.equal(await page.$eval(b, e => e.value), "2057", "typing goes on"); await asAfterReload(page, K.code, 1);
+  };
+  flight["4 mc: back before a wrong verdict: the pick made while waiting stays"] = async (page, ui) => {
+    const { code } = KIND.mc, opt = id => `#q .opt[data-id="${id}"]`, go = id => ui === "v7" ? "#mcGo" : `#q .ch[data-id="${id}"] .send`; await openCode(page, code); const g = await gate(page);
+    await page.click(opt("b")); await g.send(go("b")); await arrow(page, "#qprev"); await openCode(page, code); await page.click(opt("c")); await g.land(code);
+    assert.equal(await page.evaluate(() => window.__drill.state.selected), "c"); assert.equal(await page.$eval(opt("c"), o => o.getAttribute("aria-checked")), "true", "the pick stays"); assert.equal(await page.$eval(opt("b"), o => o.disabled && o.classList.contains("wrong")), true, "the judged choice is struck");
+    await skipRetryWait(page); await g.send(go("c")); assert.equal(g.sent[1].choice, "c"); await g.land(code); assert.equal((await look(page)).closed, true); await asAfterReload(page, code, 2);
+  };
+  flight["4 mc: back before a wrong verdict, the judged choice picked again: no pick is left on it"] = async (page, ui) => {
+    const { code } = KIND.mc, b = '#q .opt[data-id="b"]'; await openCode(page, code); const g = await gate(page);
+    await page.click(b); await g.send(ui === "v7" ? "#mcGo" : '#q .ch[data-id="b"] .send'); await arrow(page, "#qprev"); await openCode(page, code); await page.click(b); await g.land(code);
+    assert.equal(await page.evaluate(() => window.__drill.state.selected), null); assert.notEqual(await page.$eval(b, o => o.getAttribute("aria-checked")), "true"); await asAfterReload(page, code, 1);
+  };
+  for (const kind of ["num", "multi", "proof"]) for (const right of [true, false]) flight[`4 ${kind}: back before a ${right ? "right" : "wrong"} verdict, typing in the same box`] = async (page, ui) => {
+    const K = KIND[kind]; await openCode(page, K.code); const g = await gate(page, proofReply(right));
+    await page.fill(K.box, right ? K.good : K.bad); await g.send(K.go); await arrow(page, "#qnext"); await arrow(page, "#qprev");
+    if (kind === "num" && ui === "v7") { assert.equal(await page.$eval(K.box, e => e.readOnly), true, "v7: the box is read-only while a check runs"); return; }
+    await typeIn(page, K.box, K.more); await g.land(K.code);
+    if (right) { assert.equal(await page.$eval(K.box, e => e.value), K.good, "closed: the sent answer"); assert.equal(await page.$eval(K.box, e => e.disabled), true); await asAfterReload(page, K.code, 1); return; }
+    assert.equal(await page.$eval(K.box, e => e.value), K.more, "the newer text"); assert.equal(await caret(page), K.more.length - 1, "focus and caret");
+    assert.deepEqual(await page.$eval(K.go, b => [b.disabled, b.hidden, /k-(wait|bad)/.test(b.className)]), [false, false, false], "Check is on"); await asAfterReload(page, K.code, 1);
+    await skipRetryWait(page); await g.send(K.go); assert.equal(g.sent[1].answer, K.more); await g.land(K.code);
+  };
   Object.assign(flight, {
     "3 Next, Next, Previous twice while the check runs": async page => {
       const K = KIND.num; await openCode(page, K.code); const g = await gate(page);
