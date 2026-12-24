@@ -1458,7 +1458,7 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 .wtext u { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3.5px; text-decoration-color: var(--help-muted); }
 .wtext .wmath { margin-block: calc(20px - .62em); padding-block: .62em; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation; TQ-EC3CFA: .62em = worst measured ink overhang .569em (390/820 touch) + .05em spare */
 .wtext > .wl.wmath:first-child { margin-top: -.62em; }
-.wtext > .wl.wmath:last-child { margin-bottom: -.62em; }
+.wtext > .wl.wmath:last-child, .wtext .wsbody > .wmath:last-child { margin-bottom: -.62em; }
 .wtext .weq + .weq { margin-top: 12px; }                                   /* V3: 12 between stacked equations */
 .wtext .wmath.wans { background: none; border-color: transparent; padding: .62em 0; }
 .wtext .katex:has(.fbox) { display: inline-block; padding: 0 var(--s1); border-radius: 6px; background: var(--ai-ct); color: var(--help-on); }   /* the boxed answer (RM3): the container pair */
@@ -1478,6 +1478,12 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 .wtext .wstitle { font-weight: var(--w-em); color: var(--ai-text); }
 .wtext .wssub { font-size: var(--t-xs); color: var(--help-muted); }
 .wtext .wrule { margin: var(--s3) 0; border: 0; border-top: 1px solid var(--help-rule); }
+/* TQ-EC3CFA: the 20 around an equation comes from the equation alone (its .62em room does not collapse), so a neighbour gives up its own margin on that side. After the neighbours' own rules */
+.wtext :has(+ .wmath) { margin-bottom: 0; }
+.wtext .wl.wmath + :not(.wmath) { margin-top: 0; }
+/* .wtext clips too: an equation at its top or bottom edge gets the same .62em there, taken back outside. Not the peek: it is cut to 3 lines on purpose */
+.wtext:not(.cl-steps):has(> .wmath:first-child) { padding-top: .62em; margin-top: -.62em; }
+.wtext:not(.cl-steps):has(> .wmath:last-child, > .wstep:last-child > .wsbody > .wmath:last-child) { padding-bottom: .62em; margin-bottom: -.62em; }
 .wcaret { display: inline-block; width: .5em; margin-right: -.5em; height: 1.2em; vertical-align: text-bottom; background: var(--muted); animation: wblink 1s steps(2) infinite; }   /* margin-right -.5em: the caret never wraps alone onto a new line when the last word ends at the right edge (TYPE-B metrics hit this) */
 @keyframes wblink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wcaret, .cl .ask, .cl .ask::before { animation: none !important; } }

@@ -246,6 +246,35 @@ try {
         assert.deepEqual(errs, [], `${w}: page errors`); await ctx.close();
       }
     });
+    await step("G space around an equation in a reply is the same as with no room added; its ink stays inside .wtext", async () => {
+      // the reference = main's margins (ca257be0), room off; one real equation of the reply is cloned into each case
+      const OFF = `.wtext .wmath{margin:20px 0!important;padding-block:0!important}.wtext{padding-block:0!important;margin-block:0!important}.wtext.cl-steps{margin-top:12px!important}
+        .wtext .wl+.wl:not(.wgap,.wmath,.wlist,.wstep){margin-top:12px!important}.wtext .wlist{margin:var(--s2) 0!important}.wtext .wtbl{margin-bottom:var(--s3)!important}.wtext :is(.wrule,.wfig){margin:var(--s3) 0!important}.wtext .wstep{margin-top:var(--s3)!important}
+        .wtext.wtext>.wl:first-child{margin-top:0!important}.wtext.wtext>.wl:last-child,.wtext.wtext .wsbody>:last-child{margin-bottom:0!important}`;
+      for (const [w, h] of [[390, 844], [1280, 800]]) {
+        const { page, ctx, errs } = await fresh(browser, w, h);
+        await open(page, P_NUM.code); await page.fill("#ans", "7"); await page.press("#ans", "Enter"); await page.waitForSelector("#fb .cluck", { timeout: 5000 });
+        await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForSelector("#cluck .wtext .wmath .katex", { state: "visible", timeout: 8000 }); await settled(page, "#cluck");
+        const r = await page.evaluate(OFF => {
+          const eq = `<div class="wl wmath">${document.querySelector("#cluck .wtext .weq").outerHTML}</div>`, P = '<div class="wl">words</div>', st = b => `<div class="wl wstep"><span class="wnum">1</span><div class="wsbody"><div class="wstitle">t</div>${b}</div></div>`;
+          const near = { paragraph: P, "blank line": '<div class="wl wgap"></div>', list: '<ul class="wl wlist"><li>one</li></ul>', table: '<div class="wl wtbl"><table><tbody><tr><td>1</td></tr></tbody></table></div>', rule: '<hr class="wrule">', figure: '<div class="fig wfig"><svg width="100" height="50"></svg></div>', step: st(P) };
+          const cases = { "end of a step": P + st(P + eq) + st(eq) + P, "first in the reply": eq + P, "last in the reply": P + eq, "last in the last step": P + st(P + eq), "only one equation": eq };
+          for (const [k, x] of Object.entries(near)) cases[k] = P + x + eq + x + P;
+          const css = document.createElement("style"); css.textContent = OFF; const out = [];
+          for (const [k, html] of Object.entries(cases)) for (const cls of ["wtext", "wtext cl-steps"]) {
+            const host = document.createElement("div"); host.style.cssText = "position:absolute;left:0;top:0;width:340px"; host.innerHTML = `<p style="margin:0">before</p><div class="${cls}">${html}</div><p style="margin:0">after</p>`; document.body.append(host);
+            const box = host.children[1], top = host.getBoundingClientRect().top, read = () => [...host.querySelectorAll(".weq, .wl:not(.wmath), .wrule, .wfig, .wstitle, p")].map(e => e.getBoundingClientRect().top - top);
+            const cur = read(), b = box.getBoundingClientRect(); let cut = 0;
+            if (cls === "wtext") for (const e of box.querySelectorAll(".katex-html, .katex-html *")) { const q = e.getBoundingClientRect(); if (q.width && q.height) cut = Math.max(cut, b.top - q.top, q.bottom - b.bottom); }
+            document.head.append(css); const base = read(); css.remove(); host.remove();
+            out.push({ k: k + (cls === "wtext" ? "" : " (peek)"), moved: +Math.max(...cur.map((x, i) => Math.abs(x - base[i]))).toFixed(2), cut: +cut.toFixed(2) });
+          }
+          return out;
+        }, OFF);
+        const bad = r.filter(x => x.moved > 0.2 || x.cut > 0.25); assert.equal(r.length, 24); assert.deepEqual(bad, [], `${w}: ${bad.map(x => `${x.k} moved ${x.moved} cut ${x.cut}`).join("; ")}`);
+        assert.deepEqual(errs, [], `${w}: page errors`); await ctx.close();
+      }
+    });
     await step("B @320/@390: long display-math hint card stays in column and scrolls; inline probe logged only", async () => {
       for (const [w, h] of [[320, 800], [390, 844]]) {
         const { page, ctx, errs } = await fresh(browser, w, h, { check: b => b.answer === "8" ? { verdict: "wrong", triesLeft: 0, hint: INLINE_HINT } : { verdict: "wrong", triesLeft: 1, hint: DISPLAY_HINT } });
