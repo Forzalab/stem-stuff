@@ -2227,6 +2227,62 @@ class FigBridge(unittest.TestCase):
         self.assertEqual(out.strip(), "Words of the other arm.")
         self.assertEqual(self.ask_again([bad], bad)[0], "")                 # nothing at all: the caller's own empty-reply way
 
+    def test_a_lead_in_alone_goes_to_the_other_arm(self):
+        bad = self.oui(', "wedge(A,B)"').replace("[g, cap]", "[g]")
+        for first in (["Here is the ramp:\n", bad], ["Here is the ramp:\n\n", bad, bad], ["Here is ", "the ramp: "], ["Here:\n", bad, "And here:\n", bad]):
+            with self.subTest(first):
+                out, asks = self.ask_again(first, bad, other=["Words of the other arm.\n"])
+                self.assertEqual(out.strip(), "Words of the other arm.")
+                self.assertLessEqual(len(asks), 2)
+        self.assertEqual(self.ask_again(["Here is the ramp:\n", bad], bad)[0], "")
+        out, _ = self.ask_again(["Here is the ramp:\n", bad], self.oui(), other=["x"])       # its drawing came: the lead-in is fine
+        self.assertRegex(out, r"^Here is the ramp:\n+```openui")
+
+    def test_pre_try_cap_does_not_count_the_anchor_and_the_fill(self):
+        bad, good = "```fig\n{bad\n```\n", "\n```fig\n" + json.dumps(self.GOOD) + "\n```\n"
+        for name, parts, before in [("the anchor took a line's place", ["One.\n", bad, "Two.\nThree.\nFour.\n"], "One."),
+                                    ("over the limit: no anchor, no drawing", ["One.\n", "Two.\n", "Three.\n", bad, "Four.\n"], "Three.")]:
+            with self.subTest(name):
+                out = "".join(serve.v4_visible(iter(parts), True, ("", []), "T_FB", self.ctx(), lambda why: good, closed=False, free=True))
+                self.assertRegex(out, before + "\n+\u0005[^\u0006]*\u0006\n```fig\n[^\n]*\n```\n\u0007")      # in its place, whole
+                self.assertEqual(re.findall(r"^\w+\.", out, re.M), ["One.", "Two.", "Three."])        # the limit for real lines stays 3
+
+    def reask_at(self, chunks, step, age=0.0):
+        """fig_reask with a fake clock that goes on `step` s per chunk, the request `age` s old: (its answer, the calls)"""
+        now, calls, fig, hang = [1000.0], [], self.ctx(), serve.threading.Event()
+        fig.start = now[0] - age
+
+        def fake(*a, **k):
+            calls.append(1)
+            for t in chunks:
+                now[0] += step
+                if t is None:                                               # silent: no chunk ever comes
+                    hang.wait(5)
+                    return
+                yield t
+        try:
+            with unittest.mock.patch.object(serve.time, "monotonic", side_effect=lambda: now[0]), unittest.mock.patch.object(serve, "_claude_one", side_effect=fake):
+                return serve.fig_reask([], "Q", fig, "json", "T_FB"), len(calls)
+        finally:
+            hang.set()
+
+    def test_the_reask_has_a_total_time_limit(self):
+        good = "```fig\n" + json.dumps(self.GOOD) + "\n```"
+        half = [good[:40], good[40:]]
+        self.assertIn('"kind":"scene"', self.reask_at(half, 2)[0])
+        for name, chunks, step, age, calls in [("trickles past 15 s", [good[i:i + 20] for i in range(0, len(good), 20)], 2, 0, 1),
+                                               ("says nothing for 16 s", [None], 16, 0, 1), ("40 s old: 10 s left", half, 6, 40, 1),
+                                               ("50 s old: no ask", half, 0, 50, 0)]:
+            with self.subTest(name):
+                self.assertEqual(self.reask_at(chunks, step, age), ("", calls))
+
+    def test_the_request_start_counts_for_the_reask(self):
+        fig, bad = self.ctx(), "```fig\n{bad\n```\n"
+        with unittest.mock.patch.object(serve._trace, "t0", serve.time.time() - 51, create=True), unittest.mock.patch.object(serve, "_claude_one") as one:
+            out = "".join(serve.v4_visible(iter(["Words.\n", bad]), True, ("", []), "T_FB", fig, lambda why: serve.fig_reask([], "Q", fig, why, "T_FB")))
+        self.assertEqual(one.call_count, 0)
+        self.assertIn("Words.", out)
+
     def test_v4_stream_reasks_once_on_the_claude_arm_only(self):
         bad = ["Words.\n", "```fig\n{bad\n```\n", "End.\n"]
         v4 = {"arm": "claude", "code": "T_FB", "reveal": True, "facts": ("", []), "fig": self.ctx(), "bank": "B",

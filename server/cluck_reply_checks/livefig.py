@@ -162,6 +162,7 @@ class Ctx:
     def __init__(self, code, givens, answers, kinds=DEFAULT_KINDS, verts=(), drawn=False, spec=None):
         self.code, self.givens, self.answers, self.kinds, self.verts, self.drawn = code, givens, answers, kinds, set(verts), drawn
         self.asked = False                       # serve.fig_reask ran for this reply: v4_visible never asks a second time (also not on the other arm)
+        self.start = None                        # when the request began (time.monotonic(); serve.v4_visible sets it): the re-ask's time limit counts from it
         self.spec = spec                         # the topic figure spec ("heat", ...), from serve.fig_spec; None = the plain rules
 
 
@@ -535,8 +536,8 @@ def check(g, ctx, warn=None, text=""):
 
 
 def part_name(x):
-    """a part's name as the model wrote it, cut to a plain word (it goes into the log and the re-ask)"""
-    return re.sub(r"\W", "", str(x))[:24]
+    """a part's name as the model wrote it, cut to plain words (it goes into the log and the re-ask)"""
+    return re.sub(r"[^\w >-]", "", str(x)).strip()[:24]
 
 
 def ask_unknown(what, name, allowed):
@@ -545,11 +546,12 @@ def ask_unknown(what, name, allowed):
 
 
 def unknown_part(g):
-    """(what, name, allowed names) of the first mark or body shape SCHEMA.md does not know in a figure check() refused as "schema", else None"""
+    """(what, name, allowed names) of the first mark, body shape or mark colour SCHEMA.md does not know in a figure check() refused as "schema", else None"""
     s = schema()
     d = {"cartesian": "cmark", "scene": "smark"}.get(g.get("kind")) if isinstance(g, dict) else None
     if not s or not d or not isinstance(g.get("marks"), list):
         return None
+    colors = s["$defs"]["color"]["enum"]
     marks, shapes = s["$defs"][d]["properties"]["mark"]["enum"], s["$defs"]["s_body"]["properties"]["shape"]["enum"]
     for m in g["marks"]:
         if isinstance(m, dict) and isinstance(m.get("mark"), str):
@@ -557,6 +559,8 @@ def unknown_part(g):
                 return "mark", part_name(m["mark"]), KINDS[g["kind"]]
             if m["mark"] == "body" and isinstance(m.get("shape"), str) and m["shape"] not in shapes:
                 return "shape", part_name(m["shape"]), shapes
+            if isinstance(m.get("color"), str) and m["color"] not in colors:
+                return "color", part_name(m["color"]), colors
     return None
 
 
@@ -595,6 +599,7 @@ class Fence:
         # plain: words a dropped fence leaves behind (views_gate: a figure-less stepper's captions as numbered lines). They go out in the
         # fence's place; with a slot they wait (slot_plain) for the re-ask, and show only if it brings no figure
         self.plain, self.slot_plain = "", ""
+        self.words = 0                           # of `shown`: fences that drew nothing, plain words only (views_gate); shown == words: no drawing is out yet
         # ask_why: what the re-ask says about the last dropped fence ("" = its log code). A fence that is not ```fig leads with its language
         # ("openui:geo-point"), so the re-ask can use the same format; cut_why = the same for a fence that never closed
         self.ask_why, self.cut_why = "", ""
@@ -651,7 +656,7 @@ class Fence:
             self.ask_why = ""
             blk = self._block(m.group(1).lower(), m.group(2))
             plain, self.plain = self.plain, ""
-            if not blk and self.slot and not self.shown and self.log and self.log[-1].split(":")[0] not in ("ok", "off", "second", "views-off"):
+            if not blk and self.slot and self.shown == self.words and self.log and self.log[-1].split(":")[0] not in ("ok", "off", "second", "views-off"):
                 why = self.ask_why or self.log[-1].split(":")[0]
                 blk, self.slot, self.slot_why, self.slot_plain = self.slot, None, why, plain
             elif not blk:

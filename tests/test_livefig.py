@@ -93,6 +93,7 @@ class Gate(unittest.TestCase):
         body = next(m for m in g["marks"] if m["mark"] == "body")
         for bad, log, ask in [({**g, "marks": g["marks"] + [{"mark": "wedge", "at": [0, 0]}]}, "unknown-part:mark=wedge", '"wedge" is not a mark; the only ones are '),
                               ({**g, "marks": [{**body, "shape": "wedge"}] + g["marks"]}, "unknown-part:shape=wedge", '"wedge" is not a shape; the only ones are box, '),
+                              ({**g, "marks": [{**body, "color": "teal"}] + g["marks"]}, "unknown-part:color=teal", '"teal" is not a color; the only ones are '),
                               ({**g, "color": "red"}, "schema", None)]:
             f = livefig.Fence(ctx(), "<SLOT>")
             self.assertEqual(f.feed(fence(bad)).strip(), "<SLOT>")

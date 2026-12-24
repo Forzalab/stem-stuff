@@ -25,6 +25,9 @@ MARK_RE = re.compile(r"^\s*([a-z]+)\s*\((.*)\)\s*$")
 TONES = {"ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark", "sky", "amber", "orange", "violet", "pink", "cyan"}     # the figure palette (app.css --fig-<hue>-1..3); views.js TONES
 EMPH_RE = re.compile(r"^(layer|tone)\s*=\s*(\w+)$", re.I)
 WORDS = {"Text", "Callout", "Head"}             # plain words: what a drawing refused for an unknown part leaves behind
+HUE_RE = re.compile(r"^(?:tone|colou?r)\s*=\s*([\w# -]+)$", re.I)          # a mark's last argument that names a colour
+EDGE_RE = re.compile(r"^\s*(\w+)\s*[->]\s*(\w+)\s*$")                    # views.js graphModel: any other edge is not drawn
+VALUE_WHY = ("leak:", "not-given:", "number", "stage:")                    # refused for a value: the words stay, nobody asks
 _c = {}
 
 
@@ -247,23 +250,76 @@ def check_element(el, ctx):
     return None
 
 
-def unknown_parts(root, errors):
-    """{statement id: "<what>=<name>"} for each part we do not know: a component, a Geometry mark, a Doodle kind (first one per statement)"""
+def _unknown_names(body, stmts):
+    """(statement id, name) for each bare name (outside quotes) that is no component call and no statement of this program, and each line that is
+    no statement. oui.py skips all of these without an error"""
+    ids, raws = {sid for sid, _, _ in stmts}, {raw for _, _, raw in stmts}
+    for line in oui._split_source(oui.trim(oui.strip_comments(body))):
+        toks = oui.tokenize(line)
+        if line not in raws and any(t in ("ident", "type") for t, _ in toks):
+            yield "line", line.split("(")[0]
+    for sid, _, raw in stmts:
+        toks = oui.tokenize(raw)[2:]                       # after "id ="
+        for i, (t, v) in enumerate(toks[:-1]):
+            nxt = toks[i + 1][0]
+            # name=value, {key: value}, a.field: the parser's own errors; key.x, given.x: refs, the stage rule judges them
+            if t not in ("ident", "type") or v in ids or nxt in ("=", ":") or (i and toks[i - 1][0] == ".") or (nxt == "." and v in registry()["refs"]):
+                continue
+            if nxt != "(" or v not in catalog():
+                head = re.match(r"[^=]*=\s*([A-Za-z][\w -]*)\(", raw)
+                yield sid, head.group(1) if head and v in head.group(1) else v
+                break
+
+
+def _unknown_in(el):
+    """(what, name) of the first name in one element's own strings that the pen does not know, else None"""
+    name, p, states = el.get("typeName"), el.get("props") or {}, registry()["marks"]
+    pairs = lambda s: [x.rsplit(":", 1) for x in re.split(r"[\s,]+", str(s or "")) if ":" in x]   # noqa: E731
+    if name == "Geometry":
+        for s in p.get("marks") or []:
+            head = re.split(r"[(:,]", str(s))[0].strip()
+            if head and head not in GEO_MARKS:
+                return "Geometry mark", head
+            args = [a.strip() for a in str(s).strip().rstrip(")").split(",")[1:]]
+            while args and (EMPH_RE.match(args[-1]) or HUE_RE.match(args[-1])):
+                m = HUE_RE.match(args.pop())
+                if m and m.group(1).lower() not in TONES:
+                    return "tone", m.group(1)
+    elif name == "Graph":
+        nodes = {x.split()[0] for x in str(p.get("nodes") or "").split(",") if x.strip()}
+        for e in str(p.get("edges") or "").split(","):
+            m = EDGE_RE.match(e)
+            if e.strip() and not (m and {m.group(1), m.group(2)} <= nodes):
+                return "Graph edge", e
+        for _, v in pairs(p.get("tone")):
+            if v.lower() not in TONES:
+                return "tone", v
+    items = pairs(p.get("marks")) if name == "Graph" else pairs(p.get("nodes")) + pairs(p.get("edges")) if name == "Step" else \
+        [[None, (str(x).split() or [""])[0]] for x in p.get("items") or []] if name == "Legend" else []
+    return next((("state", v) for _, v in items if v not in states), None)
+
+
+def unknown_parts(body, stmts, root, errors):
+    """{statement id: "<what>=<name>"} for each part we do not know (first one per statement). Known names pass, every other name in a drawing is
+    unknown; words in quotes (labels, captions) are never names"""
     out = {}
+    for sid, name in _unknown_names(body, stmts):
+        out.setdefault(sid, "component=" + livefig.part_name(name))
     for e in errors:
-        if e.get("code") == "unknown-component":
-            out.setdefault(e.get("statementId"), "component=" + livefig.part_name(e.get("component")))
-        elif e.get("component") == "Doodle" and e.get("path") == "/kind" and (m := re.search(r'but got "(.*)"$', e.get("message") or "")):
+        if e.get("component") == "Doodle" and e.get("path") == "/kind" and (m := re.search(r'but got "(.*)"$', e.get("message") or "")):
             out.setdefault(e.get("statementId"), "Doodle kind=" + livefig.part_name(m.group(1)))
     for el in _elements(root, []):
-        name, sid = el.get("typeName"), el.get("statementId")
-        if (registry()["components"].get(name) or {}).get("ships") == "planned":
-            out.setdefault(sid, "component=" + livefig.part_name(name))
-        for s in ((el.get("props") or {}).get("marks") or []) if name == "Geometry" else []:
-            m = re.match(r"\s*([A-Za-z_]\w*)\s*\(", str(s))
-            if m and m.group(1) not in GEO_MARKS:
-                out.setdefault(sid, "Geometry mark=" + livefig.part_name(m.group(1)))
+        part = _unknown_in(el)
+        if part:
+            out.setdefault(el.get("statementId"), part[0] + "=" + livefig.part_name(part[1]))
     return out
+
+
+def drawing_lost(log, raw):
+    """True when a drawing was refused (gate's log codes) and not for a value (VALUE_WHY)"""
+    codes = [c.split(":", 1) for c in log if ":" in c and ":trim:" not in c]
+    head = lambda sid: (re.match(r"[^=]*=\s*(\w+)", raw.get(sid, "")) or [None, ""])[1]   # noqa: E731
+    return not any(why.startswith(VALUE_WHY) for _, why in codes) and any(head(sid) in CHAT - WORDS - {"View"} for sid, _ in codes)
 
 
 def words_only(fence):
@@ -277,7 +333,8 @@ def ask_reason(why):
     for w in why:
         if ":unknown-part:" in w:
             what, _, name = w.split(":unknown-part:")[1].partition("=")
-            return "openui:" + livefig.ask_unknown(what, name, {"component": CHAT, "Geometry mark": GEO_MARKS}.get(what) or registry()["doodles"])
+            return "openui:" + livefig.ask_unknown(what, name, {"component": CHAT, "Geometry mark": GEO_MARKS, "tone": TONES, "state": registry()["marks"],
+                                                                 "Graph edge": ("A-B", "A>B with named nodes"), "Doodle kind": registry()["doodles"]}[what])
     if any(w.endswith(":steps-nofig") for w in why):
         return "steps-nofig"
     codes = [w for w in why if ":trim:" not in w]
@@ -378,7 +435,7 @@ def gate(body, ctx):
     errs = {}
     for e in res["meta"]["errors"]:
         errs.setdefault(e.get("statementId"), e.get("code") or "schema")
-    unknown = unknown_parts(root, res["meta"]["errors"])
+    unknown = unknown_parts(body, stmts, root, res["meta"]["errors"])
     lost = [f"{sid}:unknown-part:{x}" for sid, x in unknown.items()]
     if "root" in errs:
         return None, lost or ["root"]
@@ -403,6 +460,8 @@ def gate(body, ctx):
     log += [f"{sid}:{code}" for sid, code in errs.items() if sid not in keep and not any(x.startswith(f"{sid}:") for x in log)]
     if not keep:
         return None, log + ["empty"]
+    if not unknown and all(k.get("typeName") in WORDS for k in kids if k["statementId"] in keep) and drawing_lost(log, raw):
+        log.append("no-drawing")                        # only words are left of a drawing: Fence asks once more
     used = {el.get("statementId") for k in kids if k["statementId"] in keep for el in _elements(k, [])}
     prog = _source([(sid, raw[sid]) for sid in ids if sid in used and sid != "root"], keep)
     again = oui.parse(prog, cat, "View")                # what goes out parses clean (proof the drop left nothing dangling)
@@ -424,13 +483,14 @@ class Fence(livefig.Fence):
         prog, why = gate(body, self.ctx)
         self.log.append("oui:" + ",".join(why))
         self.seen.append(("openui", body[:300], self.log[-1]))
-        unknown = any(":unknown-part:" in w for w in why)
+        unknown = any(":unknown-part:" in w for w in why) or why[-1] == "no-drawing"
         if unknown or any(w.endswith(":steps-nofig") for w in why):   # a figure-less stepper: its captions wait as plain lines (livefig.Fence.plain)
             self.plain = steps_plain(body)
-        if unknown and prog:                               # refused for a part we do not know: its plain words wait the same way
+        if unknown and prog:                               # refused, only words are left: they wait the same way
             self.plain += "\n```openui\n" + prog + "\n```\n"
         if unknown or prog is None:
             self.ask_why = ask_reason(why)
             return ""
         self.shown += 1
+        self.words += words_only(prog)
         return "\n```openui\n" + prog + "\n```\n"
