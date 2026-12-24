@@ -37,7 +37,7 @@ const welcome = {
   ] }
 };
 mkdirSync(BANKS);
-writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 20261022, problems: [num("PHYS_WA1", 1, 1), welcome, num("PHYS_WA2", 2, 1), num("PHYS_WB1", 3, 2)] }));
+writeFileSync(join(BANKS, "BANK_P2X.json"), JSON.stringify({ v: 20261022, problems: [num("PHYS_WA1", 1, 1), welcome, { ...num("PHYS_WA2", 2, 1), saccharine: { title: "Plain 2", key: "Tick: 4" } }, num("PHYS_WB1", 3, 2)] }));
 writeFileSync(join(BANKS, "BANK_OTH1.json"), JSON.stringify({ v: 20261022, problems: [1, 2].map(n => num(`CALC1_W0${n}`, n, 1)) }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({ v: 3, groups: [{ name: "Fluids", rows: [
   { id: "PRESSURE", tex: "P=\\frac{F}{A}" }, { id: "DENSITY", tex: "\\rho=\\frac{m}{V}" }] }] }));
@@ -309,6 +309,44 @@ try {
     assert.deepEqual(r.errs, [], "page errors: " + r.errs.join(" | "));
     await r.ctx.close();
   });
+
+  /* TQ-E457CC: the ask bar's lock around the welcome's end. Desktop builds the bar at boot (locked) and keeps it; the phone builds it at the tap on Ask Cluck.
+     The final answer's grade is faked: { ok: false } = a judged wrong one, abort = a network error (nobody judged it) */
+  const BAR = "#cluck .cl-ft .ask.ag";
+  const bar = page => page.evaluate(sel => { const f = document.querySelector(sel); return f && { locked: f.classList.contains("locked"), disabled: f.querySelector("textarea").disabled }; }, BAR);
+  for (const [width, height] of [[1280, 800], [390, 844]]) for (const judged of [true, false])
+    await step(`${width}: a wrong final answer ${judged ? "opens the ask bar with no reload, the next question locks it" : "nobody judged (network error) keeps the ask bar locked"}`, async () => {
+      const r = await fresh({ "stem-ui": "v7" }, { width, height }), p = r.page, phone = width < 500;
+      await p.route(`**/repair/${WLC}/check`, x => judged ? x.fulfill({ json: { ok: false } }) : x.abort());
+      await p.route(/\/(explain|chat)$/, x => x.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: "A canned reply.\n" }));
+      const openBar = async () => { if (phone) await p.click("#cluckBtn"); await p.waitForSelector(BAR, { state: "visible", timeout: 8000 }); };
+      await p.goto(BASE + "/"); await anyOpen(p);
+      await p.waitForSelector('#q .rp-step[data-id="who"][data-state="active"]', { timeout: 4000 });
+      await act(p, '.rp-val-opts .rp-chip[data-v="a"]');
+      await p.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 4000 });
+      await act(p, '.rp-val-opts .rp-chip[data-v="PRESSURE"]');
+      await p.waitForSelector('#q .rp-step[data-id="split"][data-state="active"]', { timeout: 4000 });
+      await act(p, '.rp-val-opts .rp-chip[data-v="÷"]'); await act(p, '.rp-why .rp-chip[data-why="0"]');
+      await p.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"] .rp-in', { timeout: 4000 });
+      if (!phone) { await openBar(); assert.deepEqual(await bar(p), { locked: true, disabled: true }, "guided steps done, no final answer yet"); }
+      else assert.equal(await p.getAttribute("#cluckBtn", "aria-disabled"), "true", "guided steps done, no final answer yet: no way to the bar");
+      await p.fill('#q .rp-step[data-state="active"] .rp-in', "0.25"); await act(p, ".rp-check");
+      await p.waitForSelector("#q #ans", { timeout: 8000 });
+      await openBar();
+      if (judged) {
+        await p.waitForFunction(sel => { const f = document.querySelector(sel); return !f.classList.contains("locked") && !f.querySelector("textarea").disabled; }, BAR, { timeout: 8000 })
+          .catch(async () => assert.fail("after one judged wrong final answer: " + JSON.stringify(await bar(p))));
+        await p.click(BAR + " textarea"); await p.keyboard.type("why?");
+        assert.equal(await p.inputValue(BAR + " textarea"), "why?", "the field takes text");
+        if (phone) { await p.evaluate(() => window.stemCluckClose()); await p.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 8000 }); }
+        await p.evaluate(() => { location.hash = "#PHYS_WA2"; }); await opened(p, "PHYS_WA2");
+        await openBar();
+        await p.waitForSelector(BAR + ".locked", { timeout: 8000 });
+      }
+      assert.deepEqual(await bar(p), { locked: true, disabled: true }, judged ? "the next question, no try yet" : "after a network error");
+      assert.deepEqual(r.errs, [], "page errors: " + r.errs.join(" | "));
+      await r.ctx.close();
+    });
 
   await step("a returner (stem-noob-BANK_P2X, from before the welcome shipped) never sees it", async () => {
     const r = await fresh({ "stem-noob-BANK_P2X": "1" });

@@ -1081,14 +1081,15 @@ function welcomeQ(q) {
   fcardGlassOff();
   $("#fcard")?.remove();                                                         // the Key formulas card would answer its sheet step
   const mine = S, code = S.code, saved = wlPosLoad(code);
+  let unjudged = false;                                                          // the last grade never came back (network, server error): repair.js still ends the welcome, but nobody judged that try
   const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
-    credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : null, () => null);   // no answer: a hint, never a dead tap
+    credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : null, () => null).then(r => { unjudged = !r; return r; });   // no answer: a hint, never a dead tap
   let w = null;
   const finishWelcome = d => {
     if (S !== mine) return;
     forceWelcome = false;
     window.stemToast?.clear();                                                    // the reward start line queued before Q1 is stale once Q1 is done; it would land on the freed foot after the answer row's key goes, one 8px slide outside the card (desk-layout 4_answer)
-    try { localStorage.setItem(wlKey(), "1"); localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
+    try { localStorage.setItem(wlKey(), "1"); if (!unjudged) localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
     S.wl = null;
     window.stemCluckBtn?.sync();
     window.stemT?.("welcome_done", { code, bank: bank && bank.code, why_ok: !!d.why_ok, final_wrong: !!d.final_wrong });
@@ -1099,6 +1100,7 @@ function welcomeQ(q) {
       renderQuestion();
       bridge.layoutFreeze?.();
       window.stemCluckBtn?.sync();
+      bridge.clLockSync?.();                                                      // TQ-E457CC: no drill:answer fires here, and on desktop the ask bar was built at boot: read its lock again
       return;
     }
     S.finished = true;

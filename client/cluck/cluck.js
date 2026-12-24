@@ -26,6 +26,7 @@ import { $, S, bank, bridge, cueRight, esc, frReq, icon, incHTML, maxTries, mock
 Object.defineProperties(bridge, {   // read (or set) from another part as bridge.<name> (split-app.mjs)
   cl: { get: () => cl, enumerable: true },   // let
   clClose: { get: () => clClose, enumerable: true },
+  clLockSync: { get: () => clLockSync, enumerable: true },
   clUserClose: { get: () => clUserClose, enumerable: true },
   clOpen: { get: () => clOpen, enumerable: true },
   qSeen: { get: () => qSeen, enumerable: true },
