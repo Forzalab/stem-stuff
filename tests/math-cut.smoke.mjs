@@ -24,6 +24,7 @@ const T_SUM = String.raw`\sum_{i=1}^{n}\dfrac{i^2}{n^{2^k}}`;
 const T_MAT = String.raw`\begin{pmatrix}\dfrac{a}{b}&\dfrac{c}{d}\\\dfrac{e}{f}&\dfrac{g}{h}\end{pmatrix}`;
 const LONG = Array(8).fill(`${T1}+${T2}+${T_SUM}+${T_MAT}`).join("+");
 const EXPLAIN = `$$${T1}$$\n\n$$${T2}$$\n\n$$${T_SUM}$$\n\n$$${T_MAT}$$\n`;
+const VIEW = 'root = View([g])\ng = Geometry("A 0,0; B 4,0; C 4,3", ["seg(A,B)", "seg(B,C)", "seg(A,C)", "right(B,A,C)"], "A made-up triangle.")';
 const WIDE_FLAT = Array(24).fill(String.raw`\alpha_i+\beta_i^2`).join("+");
 const DISPLAY_HINT = `$$${WIDE_FLAT}$$`;
 const INLINE_HINT = "Synthetic (" + "$" + Array(16).fill(String.raw`\alpha_i+\beta_i^2`).join("+") + "$" + ").";
@@ -38,8 +39,10 @@ const P_NUM = { code: "CALC1_MCT2", title: "Synthetic preview", type: "num", ans
 const P_TALL = { code: "CALC1_MCT3", title: "Synthetic tall column", type: "num", answer: "4",
   body: Array.from({ length: 16 }, (_, i) => ({ type: "text", md: `Synthetic paragraph ${i + 1}: the made-up question column scrolls under the title row.` })),
   saccharine: { title: "Synthetic tall column", key: "Answer: 4" } };
+const P_TALL_MC = { ...P_TALL, code: "CALC1_MCT5", title: "Synthetic tall tiles", type: "mc", answer: undefined, shuffle: false, correct: "a", choices: ["a", "b", "c"].map(id => ({ id, md: `Choice ${id}` })), wrong: [], saccharine: { title: "Synthetic tall tiles" } };
+const P_TALL_ALL = { ...P_TALL_MC, code: "CALC1_MCT6", title: "Synthetic tall set", pick: "all", correct: ["a", "c"], saccharine: { title: "Synthetic tall set" } };
 const P_POP2 = { code: "CALC1_MCT4", title: "Synthetic popover two", type: "num", answer: "4", body: [{ type: "text", md: `A made-up problem with another formula.\n\n$$${T2}$$` }], saccharine: { title: "Synthetic popover two", key: "Answer: 4", part: ["MCUT2"] } };
-writeFileSync(join(BANKS, "BANK_CUT.json"), JSON.stringify({ v: 20261022, problems: [P_MC, P_NUM, P_TALL, P_POP2] }));
+writeFileSync(join(BANKS, "BANK_CUT.json"), JSON.stringify({ v: 20261022, problems: [P_MC, P_NUM, P_TALL, P_POP2, P_TALL_MC, P_TALL_ALL] }));
 writeFileSync(join(BANKS, "formula-sheet.json"), JSON.stringify({
   v: 3,
   groups: [{
@@ -249,21 +252,22 @@ try {
     await step("G space around an equation in a reply is the same as with no room added; its ink stays inside .wtext", async () => {
       // the reference = main's margins (ca257be0), room off; one real equation of the reply is cloned into each case
       const OFF = `.wtext .wmath{margin:20px 0!important;padding-block:0!important}.wtext{padding-block:0!important;margin-block:0!important}.wtext.cl-steps{margin-top:12px!important}
-        .wtext .wl+.wl:not(.wgap,.wmath,.wlist,.wstep){margin-top:12px!important}.wtext .wlist{margin:var(--s2) 0!important}.wtext .wtbl{margin-bottom:var(--s3)!important}.wtext :is(.wrule,.wfig){margin:var(--s3) 0!important}.wtext .wstep{margin-top:var(--s3)!important}
+        .wtext .wl+.wl:not(.wgap,.wmath,.wlist,.wstep){margin-top:12px!important}.wtext .wlist{margin:var(--s2) 0!important}.wtext .wtbl{margin-bottom:var(--s3)!important}.wtext :is(.wrule,.wfig){margin:var(--s3) 0!important}.wtext .vw{margin-top:var(--s4)!important}.wtext .wstep{margin-top:var(--s3)!important}
         .wtext.wtext>.wl:first-child{margin-top:0!important}.wtext.wtext>.wl:last-child,.wtext.wtext .wsbody>:last-child{margin-bottom:0!important}`;
       for (const [w, h] of [[390, 844], [1280, 800]]) {
         const { page, ctx, errs } = await fresh(browser, w, h);
+        await page.route("**/explain", r => r.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: `$$${T1}$$\n\nWords.\n\n\`\`\`openui\n${VIEW}\n\`\`\`\n\nWords.` }));
         await open(page, P_NUM.code); await page.fill("#ans", "7"); await page.press("#ans", "Enter"); await page.waitForSelector("#fb .cluck", { timeout: 5000 });
-        await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForSelector("#cluck .wtext .wmath .katex", { state: "visible", timeout: 8000 }); await settled(page, "#cluck");
+        await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForSelector("#cluck .wtext .wmath .katex", { state: "visible", timeout: 8000 }); await page.waitForSelector("#cluck .wtext .wfig .vw svg", { timeout: 8000 }); await settled(page, "#cluck");
         const r = await page.evaluate(OFF => {
           const eq = `<div class="wl wmath">${document.querySelector("#cluck .wtext .weq").outerHTML}</div>`, P = '<div class="wl">words</div>', st = b => `<div class="wl wstep"><span class="wnum">1</span><div class="wsbody"><div class="wstitle">t</div>${b}</div></div>`;
-          const near = { paragraph: P, "blank line": '<div class="wl wgap"></div>', list: '<ul class="wl wlist"><li>one</li></ul>', table: '<div class="wl wtbl"><table><tbody><tr><td>1</td></tr></tbody></table></div>', rule: '<hr class="wrule">', figure: '<div class="fig wfig"><svg width="100" height="50"></svg></div>', step: st(P) };
+          const near = { paragraph: P, "blank line": '<div class="wl wgap"></div>', list: '<ul class="wl wlist"><li>one</li></ul>', table: '<div class="wl wtbl"><table><tbody><tr><td>1</td></tr></tbody></table></div>', rule: '<hr class="wrule">', figure: '<div class="fig wfig"><svg width="100" height="50"></svg></div>', "real view": document.querySelector("#cluck .wtext .wfig").outerHTML, step: st(P) };
           const cases = { "end of a step": P + st(P + eq) + st(eq) + P, "first in the reply": eq + P, "last in the reply": P + eq, "last in the last step": P + st(P + eq), "only one equation": eq };
           for (const [k, x] of Object.entries(near)) cases[k] = P + x + eq + x + P;
           const css = document.createElement("style"); css.textContent = OFF; const out = [];
           for (const [k, html] of Object.entries(cases)) for (const cls of ["wtext", "wtext cl-steps"]) {
             const host = document.createElement("div"); host.style.cssText = "position:absolute;left:0;top:0;width:340px"; host.innerHTML = `<p style="margin:0">before</p><div class="${cls}">${html}</div><p style="margin:0">after</p>`; document.body.append(host);
-            const box = host.children[1], top = host.getBoundingClientRect().top, read = () => [...host.querySelectorAll(".weq, .wl:not(.wmath), .wrule, .wfig, .wstitle, p")].map(e => e.getBoundingClientRect().top - top);
+            const box = host.children[1], top = host.getBoundingClientRect().top, read = () => [...host.querySelectorAll(".weq, .wl:not(.wmath), .wrule, .wfig > svg, .wfig .vw-slot, .wstitle, p")].map(e => e.getBoundingClientRect().top - top);
             const cur = read(), b = box.getBoundingClientRect(); let cut = 0;
             if (cls === "wtext") for (const e of box.querySelectorAll(".katex-html, .katex-html *")) { const q = e.getBoundingClientRect(); if (q.width && q.height) cut = Math.max(cut, b.top - q.top, q.bottom - b.bottom); }
             document.head.append(css); const base = read(); css.remove(); host.remove();
@@ -271,7 +275,7 @@ try {
           }
           return out;
         }, OFF);
-        const bad = r.filter(x => x.moved > 0.2 || x.cut > 0.25); assert.equal(r.length, 24); assert.deepEqual(bad, [], `${w}: ${bad.map(x => `${x.k} moved ${x.moved} cut ${x.cut}`).join("; ")}`);
+        const bad = r.filter(x => x.moved > 0.2 || x.cut > 0.25); assert.equal(r.length, 26); assert.deepEqual(bad, [], `${w}: ${bad.map(x => `${x.k} moved ${x.moved} cut ${x.cut}`).join("; ")}`);
         assert.deepEqual(errs, [], `${w}: page errors`); await ctx.close();
       }
     });
@@ -316,6 +320,27 @@ try {
       await h.page.fill("#ans", "5"); await h.page.press("#ans", "Enter"); await h.page.waitForSelector("#fb .cluck", { timeout: 5000 }); await raf(h.page);
       const gh = await geo(h.page); assert.ok(opaque(gh.color), `after Submit pointer left on column: thumb hidden ${JSON.stringify({ color: gh.color, scroller: gh.scroller })}`); assert.ok(gh.track.top >= gh.titleBottom - 0.5, `hover Submit scrollbar in title line ${JSON.stringify(gh.track)}`);
       assert.deepEqual(h.errs, []); await h.ctx.close();
+    });
+    await step("C mouse Submit: a visible bar stays when the pointer leaves, a hidden one stays hidden, pointer back in and out hides it", async () => {
+      const bad = [];
+      for (const [name, prob, key, seen] of [["typed answer", P_TALL, "#ansGo", true], ["choice tile", P_TALL_MC, "#mcGo", true], ["choose-all", P_TALL_ALL, "#mcGo", true], ["not visible before", P_TALL, "#ansGo", false]]) {
+        const { page, ctx, errs } = await fresh(browser, 1280, 800, { check: () => ({ verdict: "wrong", triesLeft: 1, hint: "Synthetic hint." }) }); await open(page, prob.code);
+        const shown = async () => { await raf(page); return opaque((await geo(page)).color); }, q = await page.locator("#freezeIn").boundingBox();
+        if (prob.type === "mc") await page.locator("#q .opt").nth(1).click(); else await page.fill("#ans", "5");
+        const graded = page.waitForResponse("**/check"); if (seen) await page.click(`#q ${key}`);
+        else { await page.evaluate(() => document.activeElement.blur()); await page.mouse.move(2, 2); assert.equal(await shown(), false, "bar visible before Submit"); await page.locator(`#q ${key}`).evaluate(e => e.click()); }
+        await graded; await page.waitForFunction(() => !document.documentElement.hasAttribute("data-check-live"), null, { timeout: 5000 }); await settled(page, "#freeze"); await page.mouse.move(2, 2);
+        const focus = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        if (await shown() !== seen) bad.push(`${name}: bar ${seen ? "gone" : "appeared"} after Submit, focus on ${focus}`);
+        if (name === "typed answer") {   // still kept here: another question starts without it
+          await open(page, P_POP2.code); await open(page, prob.code); await page.evaluate(() => document.activeElement.blur()); if (await shown()) bad.push("another question opened with the bar kept");
+        } else {
+          await page.mouse.move(q.x + 40, q.y + 60); if (!await shown()) bad.push(`${name}: no bar on hover`);
+          await page.mouse.move(2, 2); if (focus === "BODY" && await shown()) bad.push(`${name}: bar still there after the pointer came back and left`);
+        }
+        assert.deepEqual(errs, []); await ctx.close();
+      }
+      assert.deepEqual(bad, [], bad.join("; "));
     });
     await step("C modes: 820px touch dock-bottom and forced mt-r0 strip keep their layout", async () => {
       const t = await fresh(browser, 820, 800, { touch: true }); await open(t.page, P_TALL.code);

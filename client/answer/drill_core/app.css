@@ -162,11 +162,11 @@ html { scrollbar-width: none; }
 html { overflow-x: clip; }   /* fix-sheet-width (Tony Nov 12, Firefox phone): KaTeX's hidden MathML copy of a long choice (P3R #6, 433px at 412) still widened the page, and the fixed Cluck sheet (.cl, inset 0) stretched with it: its right corner fell off-screen. Every formula already scrolls in its own box; the page never scrolls sideways. clip (not hidden) keeps sticky + the window scroller. */
 html::-webkit-scrollbar { display: none; }
 body * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-@media (hover: hover) { body *:not(:hover):not(:focus-within) { scrollbar-color: transparent transparent; } }   /* Tony, Oct 18: the thumb shows only while the pointer is over the box or focus is in it */
+@media (hover: hover) { body *:not(:hover):not(:focus-within):where(:not([data-bar-kept])) { scrollbar-color: transparent transparent; } }   /* Tony, Oct 18: the thumb shows only while the pointer is over the box or focus is in it; Dec 4: a thumb that was there at Submit stays (app.js barKeep) */
 @supports not (scrollbar-color: red blue) {
   body ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
   body ::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--edge); }
-  @media (hover: hover) { body *:not(:hover):not(:focus-within)::-webkit-scrollbar-thumb { background: transparent; } }   /* the thumb shows only while the pointer is over the box */
+  @media (hover: hover) { body *:not(:hover):not(:focus-within):where(:not([data-bar-kept]))::-webkit-scrollbar-thumb { background: transparent; } }   /* the thumb shows only while the pointer is over the box */
 }
 body {
   margin: 0; min-height: 100vh; min-height: 100dvh;
@@ -1481,6 +1481,7 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 /* TQ-EC3CFA: the 20 around an equation comes from the equation alone (its .62em room does not collapse), so a neighbour gives up its own margin on that side. After the neighbours' own rules */
 .wtext :has(+ .wmath) { margin-bottom: 0; }
 .wtext .wl.wmath + :not(.wmath) { margin-top: 0; }
+.wtext .wmath + .wfig > .vw:first-child { margin-top: 0; }   /* a view's own top margin (views.css) would come through the figure's box */
 /* .wtext clips too: an equation at its top or bottom edge gets the same .62em there, taken back outside. Not the peek: it is cut to 3 lines on purpose */
 .wtext:not(.cl-steps):has(> .wmath:first-child) { padding-top: .62em; margin-top: -.62em; }
 .wtext:not(.cl-steps):has(> .wmath:last-child, > .wstep:last-child > .wsbody > .wmath:last-child) { padding-bottom: .62em; margin-bottom: -.62em; }

@@ -806,7 +806,13 @@ let busy = false;    // a grading request is out (MC and typed answers)
 /* the wait is shown (Tony, Nov 17: "no animation denoting it is waiting"): html.grading while a request is out, 150 ms late so an
    on-device grade (instant) never flashes it. app.css "grading wait" dims the Check button and spins a ring in it. One place: setBusy. */
 let busyT = 0, busyRow = null, liveEl = null, liveT = 0;
+/* TQ-1C49EC (Tony, Dec 4: "do not dismiss IF i leave it on THEN press submit"): the question column's thumb is there at Submit = it stays, also when
+   the verdict takes the key away (focus drops to body) and the pointer leaves. Until the pointer comes back in or a question opens (render). Every way to send passes setBusy */
+const barFree = () => $("#freezeIn").removeAttribute("data-bar-kept");
+const barKeep = () => { const f = $("#freezeIn"); if (matchMedia("(hover: hover)").matches && f.matches(":hover, :focus-within")) f.setAttribute("data-bar-kept", ""); };
+$("#freezeIn").addEventListener("pointerenter", barFree);
 function setBusy(v, row) {   // row: a multi-part item's own part (only its Check spins, not every part's)
+  if (v) barKeep();
   busy = v; clearTimeout(busyT); busyT = 0;
   const H = document.documentElement;
   if (busyRow) busyRow.classList.remove("g-on");
@@ -979,7 +985,7 @@ function render() {
   $("#fb").innerHTML = "";
   bridge.mountBox();
   window.CalcCoach?.onItem(bank && bank.code);                                   // Calc chip, cram strip + toast on BANK_P3X (calc-coach.js)
-  $("#freezeIn").scrollTop = 0;
+  $("#freezeIn").scrollTop = 0; barFree();
   scrollTo({ top: 0 });
   $("#pstripCode").textContent = code;
   lastEdit = null; bridge.padPeekText();
