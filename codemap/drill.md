@@ -52,7 +52,7 @@ nav.js sections (`grep -n '== §name ==' client/answer/navigation/nav.js`): §ba
 - app.js -[calls]-> toast.js:stemToast, telemetry.js:stemT, lockhelp.js:stemLockHelp, cluckbtn.js:stemCluckBtn, intent.js:stemJev | optional-chained globals
 - app.js -[writes]-> window.stemBank, stemCodes, stemHidden, stemLadder, stemRedo, stemBrainrotWanted, stemBrainrotWarm
 - app.js -[writes]-> event drill:problem, drill:answer, drill:bank, drill:pb, drill:note | the page event bus
-- app.js -[writes]-> localStorage stem-codes, stem-draft-<code>[#part] (half-typed answers: draftPut on input saves n = persisted correct/wrong tries for that part; draftRestore after paint restores a draft over a last text answer only when its n matches the saved tries and its text differs, else the last answer wins; 7 days, last 24; tests/drafts.pw.mjs), stem-keep, stem-nod, stem-ob*, stem-src
+- app.js -[writes]-> localStorage stem-codes, stem-draft-<code>[#part] (half-typed answers: draftPut on input saves n = persisted correct/wrong tries for that part; a wrong verdict saves text typed during its check again with the new n: draftCarry; draftRestore after paint restores a draft over a last text answer only when its n matches the saved tries and its text differs, else the last answer wins; 7 days, last 24; tests/drafts.pw.mjs), stem-keep, stem-nod, stem-ob*, stem-src
 - app.js:§grading -[mirrors]-> serve.py:grade, max_tries, signature, FIX_NUDGE, WRONG_MISS, PROOF_TRIES
 - nav.js -[calls]-> codes.mjs, shuffle.mjs, titles.mjs
 - nav.js -[reads]-> event drill:answer, drill:problem, drill:marks, drill:bank, drill:qlist, stem:layers

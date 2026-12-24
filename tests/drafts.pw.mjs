@@ -339,6 +339,89 @@ try {
     await ctx.close();
   }
 
+  /* TQ-51FD39: text typed while a check runs. A route holds /check until release(); every step has its own browser context */
+  const WRONG = { verdict: "wrong", triesLeft: 2, gen: 0, hint: "Try the base case." };
+  async function hold(page, reply) {   // reply null = offline (the request fails)
+    let seen, release;
+    const sent = new Promise(r => { seen = r; }), gate = new Promise(r => { release = r; });
+    await page.route("**/check", async r => { seen(); await gate; await (reply ? r.fulfill({ contentType: "application/json", body: JSON.stringify(reply) }) : r.abort()); });
+    return { sent, release: async () => { release(); await page.waitForFunction(() => !document.documentElement.classList.contains("grading") && (window.__drill.state.tries.length || document.querySelector("#fb .verdict.wait")), null, { timeout: 8000 }); } };
+  }
+  const val = page => page.$eval("#ans", e => e.value);
+  async function heldProof(page, reply, more, wrong) {   // send "First proof.", type `more` during the check, then the reply lands
+    await openCode(page, "CALC1_DRP1");
+    await page.route("**/state/CALC1_DRP1", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ wrong, done: reply?.verdict === "correct", gen: 0 }) }));
+    const h = await hold(page, reply);
+    await page.fill("#ans", "First proof.");
+    await page.$eval("#ansGo", b => b.click()); await h.sent;
+    if (more) await page.fill("#ans", more);
+    await h.release();
+  }
+  async function awayBack(page, code) { await arrow(page, "#qnext"); await arrow(page, "#qprev"); assert.equal(await cur(page), code); }
+  const LONG = "First proof. Base case n = 1 holds.";
+  const during = {
+    "proof: text typed during a check that ends wrong survives Next/Prev and reload": async page => {
+      await heldProof(page, WRONG, LONG, 1);
+      await awayBack(page, "CALC1_DRP1");
+      assert.equal(await val(page), LONG, "Next/Prev restores the longer text");
+      assert.equal((await draftObj(page, "stem-draft-CALC1_DRP1")).n, 1, "one try counted");
+      await doneSaved(page, "CALC1_DRP1"); await page.reload(); await opened(page, "CALC1_DRP1");
+      assert.equal(await val(page), LONG, "reload restores the longer text");
+    },
+    "proof: nothing typed during the check: the sent text shows as the last answer, never as a draft": async page => {
+      await heldProof(page, WRONG, null, 1);
+      assert.equal((await draftObj(page, "stem-draft-CALC1_DRP1")).n, 0, "the sent text stays the old draft");
+      await page.evaluate(() => { window.__draftInputs = 0; });
+      await awayBack(page, "CALC1_DRP1");
+      assert.equal(await val(page), "First proof."); assert.equal(await page.evaluate(() => window.__draftInputs), 0, "no draft restored after Next/Prev");
+      await doneSaved(page, "CALC1_DRP1"); await page.reload(); await opened(page, "CALC1_DRP1");
+      assert.equal(await val(page), "First proof."); assert.equal(await page.evaluate(() => window.__draftInputs), 0, "no draft restored after reload");
+    },
+    "proof: a right verdict closes the question; the text typed during the check is no draft": async page => {
+      await heldProof(page, { verdict: "correct", triesLeft: 3, gen: 0 }, LONG, 0);
+      await page.waitForSelector("#q.closed");
+      assert.equal(await draftVal(page, "stem-draft-CALC1_DRP1"), null, "right clears the draft");
+      await doneSaved(page, "CALC1_DRP1"); await page.reload(); await opened(page, "CALC1_DRP1");
+      assert.equal(await val(page), "First proof.", "closed shows the sent answer");
+      assert.equal(await draftVal(page, "stem-draft-CALC1_DRP1"), null, "still no draft");
+    },
+    "proof: an offline check keeps the longer text and counts no try": async page => {
+      await heldProof(page, null, LONG, 0);
+      const d = await draftObj(page, "stem-draft-CALC1_DRP1"); assert.equal(d.v, LONG); assert.equal(d.n, 0, "no try counted");
+      await awayBack(page, "CALC1_DRP1");
+      assert.equal(await val(page), LONG, "Next/Prev restores the longer text");
+      await page.reload(); await opened(page, "CALC1_DRP1");
+      assert.equal(await val(page), LONG, "reload restores the longer text");
+    },
+    "multi: text typed during the check of part a stays in its own part": async page => {
+      await openCode(page, "CALC1_DRM1");
+      const h = await hold(page, { verdict: "wrong", triesLeft: 1, gen: 0, part: 0 }), box = i => `#q .part[data-i="${i}"] .ans`;
+      await page.route("**/state/CALC1_DRM1", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ parts: [{ wrong: 1, done: false, gen: 0 }, { wrong: 0, done: false, gen: 0 }] }) }));
+      await page.fill(box(0), "9");
+      await page.$eval('#q .part[data-i="0"] .send', b => b.click()); await h.sent;
+      await page.fill(box(0), "95"); await page.fill(box(1), "20");
+      await h.release();
+      assert.equal((await draftObj(page, "stem-draft-CALC1_DRM1#0")).n, 1, "part a counts its try"); assert.equal((await draftObj(page, "stem-draft-CALC1_DRM1#1")).n, 0, "part b counts none");
+      await awayBack(page, "CALC1_DRM1");
+      assert.deepEqual(await partVals(page), ["95", "20"], "each part has its own text after Next/Prev");
+      await doneSaved(page, "CALC1_DRM1"); await page.reload(); await opened(page, "CALC1_DRM1");
+      assert.deepEqual(await partVals(page), ["95", "20"], "each part has its own text after reload");
+    },
+  };
+  for (const ui of ["v7", "off"]) for (const [name, run] of Object.entries(during)) {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 }, serviceWorkers: "block" });
+    await ctx.addInitScript(() => {
+      try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch {}
+      window.__draftInputs = 0; document.addEventListener("input", e => { if (!e.isTrusted) window.__draftInputs++; }, true);
+    });
+    await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
+    const page = await ctx.newPage();
+    await page.clock.install();
+    const errors = []; page.on("pageerror", e => errors.push(String(e)));
+    await step(`${ui} during a check, ${name}`, async () => { await openBank(page, ui); await run(page); assert.deepEqual(errors, []); });
+    await ctx.close();
+  }
+
   /* storage cap: newest 24 kept, oldest pruned */
   {
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 }, serviceWorkers: "block" });

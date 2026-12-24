@@ -820,8 +820,10 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
 /* answer drafts (TQ-6E8B73): one localStorage key per question code + part, this browser only (stem-draft-<code>, stem-draft-<code>#<part>),
-   7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Restored on load only when there is no submitted/last
-   answer and the box is open; cleared when graded final, closed/read-only, reset, or the round changes. */
+   7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Each draft carries n = the graded tries (wrong / correct)
+   of its part when it was saved. Restored on load into an open box that has no last answer, or over the last answer when n is still the try
+   count and the text differs from it (typed after that try; typed while its check ran: draftCarry). Cleared when emptied, graded final,
+   closed/read-only, reset, or the round changes. */
 const DRAFT_P = "stem-draft-", DRAFT_TTL = 7 * 864e5, DRAFT_MAX = 24;
 const draftKey = (code, part) => DRAFT_P + code + (part == null ? "" : "#" + part);
 const draftRound = code => { try { const r = window.stemRedo?.get?.(); return r && r.codes.includes(code) ? r.n : 0; } catch { return 0; } };
@@ -849,6 +851,11 @@ function draftPut(code, part, v) {
     for (let i = 0; i <= rest.length - DRAFT_MAX; i++) localStorage.removeItem(rest[i][0]);
     localStorage.setItem(k, JSON.stringify({ v: text, t: now, r: draftRound(code), n }));
   } catch { /* blocked or full */ }
+}
+/* a wrong verdict just added a try: text typed while the check ran is newer than the sent answer, so it is saved again with the new count (TQ-51FD39) */
+function draftCarry(sent, part) {
+  const inp = part == null ? $("#ans") : partEls(part).inp;
+  if (typeof sent === "string" && inp?.value.trim() && inp.value.trim() !== sent.trim()) draftPut(S.code, part, inp.value);
 }
 function draftClear(code, part) {
   if (!code) return;
@@ -2324,6 +2331,7 @@ function record(a, r) {
   const t = Date.now();
   /* "pending" is not a server verdict; the payload schema allows it for pre-server tries (COPY-PAYLOAD.md) */
   S.tries.push({ t, ...a, v: r.verdict });
+  if (r.verdict === "wrong") draftCarry(a.a, a.part);
   window.stemT?.("pick", { code: S.code, choice: a.c ?? null, part: a.part ?? null, right: r.verdict === "correct", verdict: r.verdict, tries_left: r.triesLeft ?? null, error: r.error, collide: r.collide, families: r.families, typed: a.c == null && typeof a.a === "string" && S.prob.type !== "proof" ? a.a : null });   // W107: a proof never rides in telemetry   // telemetry (telemetry.js drops error + collide + families + typed: on device only, except Tony's own devices, T36)
   /* SLIP_TIE spot: the reply's `spot` (a place in the formula) shows instead of `hint` only when Jev's gate says so (intent.js spotOk:
      improving + nearly there). Asked once, after the pick line; Jev off (no stemJev) = the plain hint. hintOf(r) reads the result */
