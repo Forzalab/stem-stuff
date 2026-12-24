@@ -3,7 +3,7 @@
 // solid colour; two solid colours closer than 3 : 1 count as the same. Also: all gaps of a pie equal, a thin part stays visible, and two pies
 // on one page (drawn one after the other AND at the same moment) each use only their own patterns; the space between the marks of a pattern at
 // 390 (4 px or more, two pinned exceptions); hard samples at 390 and 1280: no overlap, nothing sideways, "%" only when the values add up to 100.
-// Usage: node tests/kind-touch.pw.mjs [--fault samecolour | sameid | overlap | tightmarks]   (a fault is planted in the page after the drawing: must be red)
+// Usage: node tests/kind-touch.smoke.mjs [--fault samecolour | sameid | overlap | tightmarks]   (a fault is planted in the page after the drawing: must be red)
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
