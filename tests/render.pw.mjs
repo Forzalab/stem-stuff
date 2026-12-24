@@ -7,8 +7,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { skipRetryWait } from "./lib/clock.mjs";   // the second try waits 10 s (retry-wait.pw.mjs)
 import { settled, rectStable } from "./lib/wait.mjs";   // CI-ARCH D1: animations + 2 painted frames, not fixed 50-300 ms
+import { blockYouTube } from "./pw-browser.mjs";   // same YouTube block as every launchBrowser spec
 import { qNew, qPick, qShow } from "../client/pure_logic_modules/shuffle.mjs";
 const require = createRequire(import.meta.url);
+/* one page turn, one layout: a pair of Playwright boundingBox() calls are two CDP round-trips, so a reflow between them compares boxes that never coexisted */
+const rects = (page, sels) => page.evaluate(ss => ss.map(q => { const e = document.querySelector(q); return e && e.getClientRects().length ? e.getBoundingClientRect().toJSON() : null; }), sels);
 /* the code box: a bank keeps it with the list (Tony, Oct 5 clutter pass C2 / C8), a lone question as a label (C7), a phone strip in the bar */
 async function showCode(page) {
   for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) return; if (await page.isVisible(s)) await page.click(s); }
@@ -34,6 +37,7 @@ async function run(browserType, label, opts = {}) {
   catch (e) { console.log(`NOT COVERED ${label}: no browser (${e.message.split("\n")[0]})`); return; }   // run-all counts these lines
   for (const [vname, viewport] of Object.entries(VIEWS)) {
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: vname !== "desktop", isMobile: vname === "phone" && label === "chromium" });
+    await blockYouTube(ctx);   // no real player frame / gstatic / google responses (AC3; the 403 youtubei response was a red under CPU stress on a dev machine)
     /* every page load here starts with no uploaded bank: an upload now persists in IndexedDB (docs/design/RELOAD.md,
        tested in reload.pw.mjs), and these steps assume a fresh page shows server problems only */
     await ctx.addInitScript(() => { try { indexedDB.deleteDatabase("stem-stuff"); } catch { /* no idb */ } });
@@ -141,7 +145,7 @@ async function run(browserType, label, opts = {}) {
       /* the arrow's rect is read now and compared to the x's after the click: web fonts / late reflow after load nudge the field a few px for up to ~0.7 s (CI-only red, desktop), so wait until the arrow's box holds still */
       await page.waitForFunction(() => document.fonts.status === "loaded", null, { timeout: 8000 });
       await rectStable(page, "#ansGo");
-      const g = await go.boundingBox(), f = await page.locator("#ff").boundingBox();
+      const [g, f] = await rects(page, ["#ansGo", "#ff"]);
       assert.ok(g.x + g.width <= f.x + f.width && g.y >= f.y && g.y + g.height <= f.y + f.height + 0.5, "arrow not inside the field");
       const qH = (await page.locator("#q").boundingBox()).height;
       await go.click();
@@ -515,7 +519,7 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await arrows(), 1);
       assert.ok(await page.locator("#go0").isHidden() && await page.locator("#go1").isVisible());
       {
-        const g = await page.locator("#go1").boundingBox(), f = await page.locator("#q .part .ff").nth(1).boundingBox(), t = await boxes.nth(1).boundingBox();
+        const [g, f, t] = await rects(page, ["#go1", '#q .part[data-i="1"] .ff', '#q .part[data-i="1"] .ans']);
         assert.ok(g.x + g.width <= f.x + f.width && g.x >= f.x && g.y >= f.y && g.y + g.height <= f.y + f.height + 0.5, "arrow not inside its box");
         assert.ok(t.x + t.width <= g.x + 0.5, "the text field ends where the arrow begins (room reserved, text never under it)");
         assert.equal(await boxes.nth(1).evaluate(e => e.parentElement.contains(document.getElementById("go1"))), true);
