@@ -88,8 +88,9 @@ try {
       assert.equal(f.end.html, stat, `${c.id}: final svg differs from static (transient split/dash/class/style left)`);
     }
   });
-  for (const [name, o] of [["reduced motion", { reduced: true }], ["hidden page", { hidden: true }]]) await step(`fresh Flowchart ${name}: 0 running animations`, async () => {
-    const { ctx, page } = await openReply(browser, BODY(PROGS[0]), o);
+  const TL = RUN.findIndex(c => c.K === "Timeline");
+  for (const [kind, i, name, o] of [["Flowchart", 0, "reduced motion", { reduced: true }], ["Flowchart", 0, "hidden page", { hidden: true }], ["Timeline", TL, "reduced motion", { reduced: true }]]) await step(`fresh ${kind} ${name}: 0 running animations`, async () => {
+    const { ctx, page } = await openReply(browser, BODY(PROGS[i]), o);
     await wrongAsk(page); const m = await waitFig(page);
     assert.equal(m.running, 0, `${name}: ${m.running} running animations`); assert.equal(m.inline, 0, `${name}: dash left`); await ctx.close();
   });

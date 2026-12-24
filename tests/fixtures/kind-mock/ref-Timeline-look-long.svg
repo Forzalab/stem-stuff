@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300.5" role="img" aria-label="Timeline-look-long">
+<path d="M117 48A75.26 75.26 0 0 1 110.75 78.03A93.26 93.26 0 0 0 103 115.25A93.26 93.26 0 0 0 110.75 152.47A75.26 75.26 0 0 1 117 182.5A16 16 0 0 1 101 198.5L39 198.5A34 34 0 0 0 5 232.5A34 34 0 0 0 39 266.5L101 266.5A16 16 0 0 1 117 282.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M121.5 48A79.76 79.76 0 0 1 114.87 79.83A88.76 88.76 0 0 0 107.5 115.25A88.76 88.76 0 0 0 114.87 150.67A79.76 79.76 0 0 1 121.5 182.5A20.5 20.5 0 0 1 101 203L39 203A29.5 29.5 0 0 0 9.5 232.5A29.5 29.5 0 0 0 39 262L101 262A20.5 20.5 0 0 1 121.5 282.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M126 48A84.26 84.26 0 0 1 119 81.63A84.26 84.26 0 0 0 112 115.25A84.26 84.26 0 0 0 119 148.88A84.26 84.26 0 0 1 126 182.5A25 25 0 0 1 101 207.5L39 207.5A25 25 0 0 0 14 232.5A25 25 0 0 0 39 257.5L101 257.5A25 25 0 0 1 126 282.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M130.5 48A88.76 88.76 0 0 1 123.13 83.42A79.76 79.76 0 0 0 116.5 115.25A79.76 79.76 0 0 0 123.13 147.08A88.76 88.76 0 0 1 130.5 182.5A29.5 29.5 0 0 1 101 212L39 212A20.5 20.5 0 0 0 18.5 232.5A20.5 20.5 0 0 0 39 253L101 253A29.5 29.5 0 0 1 130.5 282.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M135 48A93.26 93.26 0 0 1 127.25 85.22A75.26 75.26 0 0 0 121 115.25A75.26 75.26 0 0 0 127.25 145.28A93.26 93.26 0 0 1 135 182.5A34 34 0 0 1 101 216.5L39 216.5A16 16 0 0 0 23 232.5A16 16 0 0 0 39 248.5L101 248.5A34 34 0 0 1 135 282.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<text x="158" y="116.8" font-family='"Geist Mono"' font-size="17" font-weight="530" fill="#9f9386">7 years</text>
+<text x="158" y="259.8" font-family='"Geist Mono"' font-size="17" font-weight="530" fill="#9f9386">56 years</text>
+<text x="158" y="56.4" font-family='"Geist Mono"' font-size="24" font-weight="530" fill="#cfc6ba">1843</text>
+<text x="231.6" y="20" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">Joule measures</text>
+<text x="231.6" y="43" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">the heat that</text>
+<text x="231.6" y="66" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">comes from falling</text>
+<text x="231.6" y="89" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">weights</text>
+<circle r="12" fill="#1e1813" transform="translate(126 48)"/>
+<circle r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5" transform="translate(126 48)"/>
+<text x="158" y="190.9" font-family='"Geist Mono"' font-size="24" font-weight="530" fill="#cfc6ba">1850</text>
+<text x="231.6" y="146" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">Clausius writes the</text>
+<text x="231.6" y="169" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">first law down</text>
+<text x="231.6" y="190" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#9f9386">energy of a closed</text>
+<text x="231.6" y="211" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#9f9386">system stays the</text>
+<text x="231.6" y="232" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#9f9386">same</text>
+<circle r="12" fill="#1e1813" transform="translate(126 182.5)"/>
+<circle r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5" transform="translate(126 182.5)"/>
+<text x="158" y="290.9" font-family='"Geist Mono"' font-size="24" font-weight="530" fill="#cfc6ba">1906</text>
+<text x="231.6" y="289" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">Nernst</text>
+<circle r="12" fill="#1e1813" transform="translate(126 282.5)"/>
+<circle r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5" transform="translate(126 282.5)"/>
+</svg>

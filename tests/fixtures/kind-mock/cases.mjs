@@ -37,12 +37,20 @@ export const CASES = [
   { id: "Mindmap-fan-words-asked", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: ["Equilibrium constant"] },
   { id: "Mindmap-fan-words-next", K: "Mindmap", src: "mindmap\n  root((Thermodynamics))\n    Equilibrium constant\n      Spontaneous reaction\n    Electrochemistry\n      Concentration cell\n", alt: "Study map", e: ["Equilibrium constant", "Thermodynamics"] },
   { id: "Pie", K: "Pie", src: "pie\n  \"Units\" : 55\n  \"Sign\" : 30\n  \"Moles\" : 15\n", alt: "Points lost by mistake", e: ["Units"] },
-  { id: "Timeline", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: ["1850"] } ];
+  { id: "Timeline-look-3", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: [] },
+  { id: "Timeline-one-3", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: ["1850"] },
+  { id: "Timeline-together-3", K: "Timeline", src: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", e: ["1824","1850"] },
+  { id: "Timeline-look-6", K: "Timeline", src: "timeline\n  1824 : Carnot : best engine\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n  1877 : Boltzmann : counts states\n  1900 : Planck : energy steps\n  1906 : Nernst : third law\n", alt: "Thermo milestones", e: [] },
+  { id: "Timeline-one-6", K: "Timeline", src: "timeline\n  1824 : Carnot : best engine\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n  1877 : Boltzmann : counts states\n  1900 : Planck : energy steps\n  1906 : Nernst : third law\n", alt: "Thermo milestones", e: ["1850"] },
+  { id: "Timeline-together-6", K: "Timeline", src: "timeline\n  1824 : Carnot : best engine\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n  1877 : Boltzmann : counts states\n  1900 : Planck : energy steps\n  1906 : Nernst : third law\n", alt: "Thermo milestones", e: ["1850","1824"] },
+  { id: "Timeline-look-words", K: "Timeline", src: "timeline\n  First : Read the graph\n  Then : Find the slope : rise over run\n  Next : Check the sign\n  Last : Write the units\n", alt: "Thermo milestones", e: [] },
+  { id: "Timeline-together-words", K: "Timeline", src: "timeline\n  First : Read the graph\n  Then : Find the slope : rise over run\n  Next : Check the sign\n  Last : Write the units\n", alt: "Thermo milestones", e: ["Then","Last"] },
+  { id: "Timeline-look-long", K: "Timeline", src: "timeline\n  1843 : Joule measures the heat that comes from falling weights\n  1850 : Clausius writes the first law down : energy of a closed system stays the same\n  1906 : Nernst\n", alt: "Thermo milestones", e: [] } ];
 const PY = `
 import json, sys
 sys.path.insert(0, "tests"); sys.path.insert(0, "server")
 from cluck_reply_checks import livefig, views_gate
-ctx = livefig.context("KIND1", "A ladder leans on a wall. How long is the ladder? 55 30 0 4 15 1824 1843 1850", "", [5.0])
+ctx = livefig.context("KIND1", "A ladder leans on a wall. How long is the ladder? 55 30 0 4 15 1824 1843 1850 1877 1900 1906", "", [5.0])
 out = []
 for it in json.load(sys.stdin):
     f = views_gate.Fence(ctx); b = "root = View([d])\\nd = Diagram(" + json.dumps(it["source"]) + ", " + json.dumps(it["alt"]) + ", " + json.dumps(it.get("emphasis") or []) + ")"; r = "Here it is:\\n\`\`\`openui\\n" + b + "\\n\`\`\`\\n"; out.append({"text": "".join(f.feed(r[i:i+53]) for i in range(0, len(r), 53)) + f.end(), "log": f.log})

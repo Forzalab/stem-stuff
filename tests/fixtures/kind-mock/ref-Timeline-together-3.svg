@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 189.5" role="img" aria-label="Timeline-together-3">
+<defs><pattern id="Timeline-together-3-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern>
+<pattern id="Timeline-together-3-p2" width="6.25" height="6.25" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="6.25" height="6.25" fill="#3d571a"/><rect y="1.875" width="6.25" height="2.5" fill="#2f470f"/></pattern></defs>
+<path d="M117 18A7.88 7.88 0 0 1 109.13 25.88L30.88 25.88A25.88 25.88 0 0 0 5 51.75A25.88 25.88 0 0 0 30.88 77.63L109.13 77.63A7.88 7.88 0 0 1 117 85.5A10.5 10.5 0 0 1 106.5 96L104.24 96A28.5 28.5 0 0 0 75.74 124.5A28.5 28.5 0 0 0 104.24 153L106.5 153A10.5 10.5 0 0 1 117 163.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M121.5 18A12.38 12.38 0 0 1 109.13 30.38L30.88 30.38A21.38 21.38 0 0 0 9.5 51.75A21.38 21.38 0 0 0 30.88 73.13L109.13 73.13A12.38 12.38 0 0 1 121.5 85.5A15 15 0 0 1 106.5 100.5L104.24 100.5A24 24 0 0 0 80.24 124.5A24 24 0 0 0 104.24 148.5L106.5 148.5A15 15 0 0 1 121.5 163.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M126 18A16.88 16.88 0 0 1 109.13 34.88L30.88 34.88A16.88 16.88 0 0 0 14 51.75A16.88 16.88 0 0 0 30.88 68.63L109.13 68.63A16.88 16.88 0 0 1 126 85.5A19.5 19.5 0 0 1 106.5 105L104.24 105A19.5 19.5 0 0 0 84.74 124.5A19.5 19.5 0 0 0 104.24 144L106.5 144A19.5 19.5 0 0 1 126 163.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M130.5 18A21.38 21.38 0 0 1 109.13 39.38L30.88 39.38A12.38 12.38 0 0 0 18.5 51.75A12.38 12.38 0 0 0 30.88 64.13L109.13 64.13A21.38 21.38 0 0 1 130.5 85.5A24 24 0 0 1 106.5 109.5L104.24 109.5A15 15 0 0 0 89.24 124.5A15 15 0 0 0 104.24 139.5L106.5 139.5A24 24 0 0 1 130.5 163.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M135 18A25.88 25.88 0 0 1 109.13 43.88L30.88 43.88A7.88 7.88 0 0 0 23 51.75A7.88 7.88 0 0 0 30.88 59.63L109.13 59.63A25.88 25.88 0 0 1 135 85.5A28.5 28.5 0 0 1 106.5 114L104.24 114A10.5 10.5 0 0 0 93.74 124.5A10.5 10.5 0 0 0 104.24 135L106.5 135A28.5 28.5 0 0 1 135 163.5" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<text x="158" y="130.3" font-family='"Geist Mono"' font-size="17" font-weight="620" fill="#f3ece3">26 years</text>
+<rect x="150" y="2" width="73.6" height="32" rx="10" fill="#ffa63e"/>
+<text x="158" y="26.4" font-family='"Geist Mono"' font-size="24" font-weight="700" fill="#16110d">1824</text>
+<text x="231.6" y="24.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="700" fill="#f3ece3">Carnot</text>
+<circle r="12" fill="#1e1813" transform="translate(126 18) matrix(1.6 0 0 1.6 0 0)"/>
+<circle r="6.1" fill="#ffa63e" stroke="#ffa63e" stroke-width="5" transform="translate(126 18) matrix(1.6 0 0 1.6 0 0)"/>
+<text x="158" y="93.9" font-family='"Geist Mono"' font-size="24" font-weight="530" fill="#cfc6ba">1843</text>
+<text x="231.6" y="81.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">Joule</text>
+<text x="231.6" y="102.5" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#9f9386">heat is work</text>
+<circle r="12" fill="#1e1813" transform="translate(126 85.5)"/>
+<circle r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5" transform="translate(126 85.5)"/>
+<rect x="150" y="147.5" width="73.6" height="32" rx="10" fill="url(#Timeline-together-3-p1)"/>
+<text x="158" y="171.9" font-family='"Geist Mono"' font-size="24" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" fill="#f3ece3">1850</text>
+<text x="231.6" y="159.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="700" fill="#f3ece3">Clausius</text>
+<text x="231.6" y="180.5" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#9f9386">first law</text>
+<circle r="12" fill="#1e1813" transform="translate(126 163.5) matrix(1.6 0 0 1.6 0 0)"/>
+<circle r="6.1" fill="url(#Timeline-together-3-p2)" stroke="url(#Timeline-together-3-p2)" stroke-width="5" transform="translate(126 163.5) matrix(1.6 0 0 1.6 0 0)"/>
+</svg>

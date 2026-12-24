@@ -3,7 +3,7 @@ import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
@@ -148,7 +148,7 @@ const server = spawn("python3", [join(ROOT, "server/http_server/serve.py"), Stri
 let failures = 0;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message || e).slice(0, 1200)); } }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-FIX.locked.timeline = { name: "Timeline", kind: "timeline", source: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", emphasis: ["1850"], words: ["1824", "Carnot", "1843", "Joule", "heat is work", "1850", "Clausius", "first law"] };
+FIX.locked.timeline = { name: "Timeline", kind: "timeline", source: "timeline\n  1824 : Carnot\n  1843 : Joule : heat is work\n  1850 : Clausius : first law\n", alt: "Thermo milestones", emphasis: ["1850"], words: ["1824", "Carnot", "1843", "Joule", "heat is work", "1850", "Clausius", "first law", "19 years", "7 years"] };
 FIX.locked.mindmap = { name: "Mind map", kind: "mindmap", source: "mindmap\n  root((First law))\n    Heat\n      Q in\n      Q out\n    Work\n      W by gas\n      W on gas\n", alt: "First law anatomy", emphasis: ["First law"] };
 FIX.samples.push({ name: "mindmap long labels", kind: "mindmap", source: "mindmap\n  First law of thermodynamics\n    Heat transfer and temperature\n      Energy added to the system\n      Energy removed from the system\n    Work done by the gas\n      Expansion work\n      Compression work\n", alt: "Long labels in a child map.", emphasis: [] });
 FIX.samples.push({ name: "timeline course words", kind: "timeline", source: "timeline\n  1824 : Thermodynamics\n  1843 : equilibrium constant\n  1850 : stoichiometry", alt: "Course words on a timeline.", emphasis: [] }, { name: "mindmap course words", kind: "mindmap", source: "mindmap\n  Thermodynamics\n    Equilibrium constant\n      Stoichiometry\n      Entropy change\n    Reaction rate\n      Activation energy\n", alt: "Course words in a mind map.", emphasis: [] });
@@ -165,7 +165,7 @@ function svgFrame() {
     texts: [...svg.querySelectorAll("text")].map(t => t.textContent)
   };
 }
-function measureFigure() {
+function measureFigure(stops = null) {   // stops = the texts of each Timeline stop, one list per stop
   const fig = document.querySelector(".vw-fig"), svg = fig?.querySelector("svg"); if (!svg) return { missing: "fallback", alt: fig?.getAttribute("aria-label"), cap: fig?.querySelector("figcaption")?.textContent };
   const cs = el => getComputedStyle(el), vb = svg.viewBox.baseVal, shapeEls = [...svg.querySelectorAll("rect,circle,path")];
   const shapes = shapeEls.map((el, i) => { const b = el.getBBox(); return { el, i, tag: el.tagName.toLowerCase(), fill: cs(el).fill, stroke: cs(el).stroke, sw: parseFloat(cs(el).strokeWidth), dash: el.getAttribute("stroke-dasharray") || "", rx: el.getAttribute("rx") || "", bbox: { x: b.x, y: b.y, w: b.width, h: b.height }, d: el.getAttribute("d") || "", cx: +el.getAttribute("cx"), cy: +el.getAttribute("cy"), r: +el.getAttribute("r") }; });
@@ -173,8 +173,15 @@ function measureFigure() {
   const ov = (a, b, tol = .15) => Math.max(a.x, b.x) < Math.min(a.x + a.w, b.x + b.w) - tol && Math.max(a.y, b.y) < Math.min(a.y + a.h, b.y + b.h) - tol, parse = s => { const m = /rgba?\(([^)]+)\)/.exec(s || ""); return m ? { r: +m[1].split(/[,\s/]+/)[0], g: +m[1].split(/[,\s/]+/)[1], b: +m[1].split(/[,\s/]+/)[2] } : null; };
   const lum = c => { const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); }, ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
   const twoLines = (a, b) => svg.getAttribute("data-kind") === "mindmap" && a.ax === b.ax && Math.abs(b.ay - a.ay - 22) < .01;   // lines of one name stand 22 apart in the mock (Mindmap-fan-long)
+  // Timeline, neighbours in ONE stop on the same x: two lines of one name exactly 23 apart, or a detail line exactly 21 under its name / the detail before it.
+  // Their font boxes touch in the refs, so the real letters are measured: 1 unit or more must be free between them. Every other pair is checked by its font box
+  const els = [...svg.querySelectorAll("text")], stopOf = el => { let k = 0; for (let p = el; (p = p.previousElementSibling);) if (p.classList.contains("kf-stop")) k++; return k; };
+  const ink = i => { const c = document.createElement("canvas").getContext("2d"), z = cs(els[i]); c.font = `${z.fontWeight} ${texts[i].fs}px ${z.fontFamily}`; c.textRendering = "geometricPrecision"; const m = c.measureText(texts[i].text); return [texts[i].ay - m.actualBoundingBoxAscent, texts[i].ay + m.actualBoundingBoxDescent]; };
+  const oneStop = (i, j) => { const a = texts[i], b = texts[j], ca = els[i].getAttribute("class"), cb = els[j].getAttribute("class"), dy = b.ay - a.ay; if (!stops || els[i].nextElementSibling !== els[j] || a.ax !== b.ax) return false;
+    const both = a.text.endsWith("-") ? a.text.slice(0, -1) + b.text.replace(/-$/, "") : a.text + " " + b.text.replace(/-$/, ""), oneName = () => (stops[stopOf(els[i])] || []).some(t => t.trim().replace(/\s+/g, " ").includes(both));
+    return (cb === "kf-name" ? ca === cb && Math.abs(dy - 23) <= .011 && oneName() : cb === "kf-word" && /^kf-(name|word)$/.test(ca) && Math.abs(dy - 21) <= .011) && ink(j)[0] - ink(i)[1] >= 1; };
   const textOverlaps = [], wordsOutside = [], badContrast = [], shortFont = [];
-  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (!(j === i + 1 && twoLines(texts[i], texts[j])) && ov(texts[i], texts[j])) textOverlaps.push([texts[i].text, texts[j].text]);
+  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (!(j === i + 1 && (twoLines(texts[i], texts[j]) || oneStop(i, j))) && ov(texts[i], texts[j])) textOverlaps.push([texts[i].text, texts[j].text]);
   for (const t of texts) {
     if (t.fs < 16) shortFont.push(`${t.text}:${t.fs}`); if (t.x < -.6 || t.y < -.6 || t.x + t.w > vb.width + .6 || t.y + t.h > vb.height + .6) wordsOutside.push(t.text);
     const fg = parse(t.fill), p = new DOMPoint(t.x + t.w / 2, t.y + t.h / 2); let bg = null;
@@ -205,7 +212,7 @@ function auditFigure({ words, pieRing, kind }) {
   for (let i = 0; i < texts.length; i++) {
     const t = texts[i];
     if (t.x < 4 || t.y < 4 || t.x + t.w > vb.width - 4 || t.y + t.h > vb.height - 4) edgeBad.push(t.text);
-    for (let j = i + 1; j < texts.length; j++) { if (kind === "timeline" && t.el.getAttribute("x") === texts[j].el.getAttribute("x")) continue; if (kind === "mindmap" && j === i + 1 && t.el.getAttribute("x") === texts[j].el.getAttribute("x") && Math.abs(texts[j].el.getAttribute("y") - t.el.getAttribute("y") - 22) < .01) continue; if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]); }
+    for (let j = i + 1; j < texts.length; j++) { if (kind === "mindmap" && j === i + 1 && t.el.getAttribute("x") === texts[j].el.getAttribute("x") && Math.abs(texts[j].el.getAttribute("y") - t.el.getAttribute("y") - 22) < .01) continue; if (near(t, texts[j], 4)) collisions.push([t.text, texts[j].text, "text"]); }
     const holeCx = boxes.some(b => Math.abs(b.w - 16) < 0.1 && Math.abs(b.x - 24) < 0.1) ? 210 : 136;
     if (pieRing && Math.hypot(t.x + t.w / 2 - holeCx, t.y + t.h / 2 - 124) < 72) {
       for (const [cx, cy] of [[t.x, t.y], [t.x + t.w, t.y], [t.x, t.y + t.h], [t.x + t.w, t.y + t.h]]) if (Math.hypot(cx - holeCx, cy - 124) > 66) holeBad.push(t.text);
@@ -226,12 +233,6 @@ function auditFigure({ words, pieRing, kind }) {
   return { broken, collisions, holeBad, edgeBad, emptyTop: minY, emptyBottom: vb.height - maxY };
 }
 function frame248(kind, parsed, m) {
-  if (kind === "timeline") {
-    if (parsed.periods.length !== 3 || m.viewBox[1] !== 248) return false;
-    const dots = m.shapes.filter(s => s.tag === "circle" && Math.abs(s.r - 4) < .01), xs = [...new Set(dots.map(d => d.cx))].sort((a, b) => a - b);
-    if (dots.length !== 3 || xs.join(",") !== "62,208,354" || !dots.every(d => Math.abs(d.cy - 134) < .01)) return false;
-    return xs.every(x => { const ts = m.texts.filter(t => Math.abs(t.ax - x) < .01); return ts.filter(t => t.fs === 25).length === 1 && ts.filter(t => t.fs === 17).length <= 1 && ts.filter(t => t.fs === 16).length <= 1; });
-  }
   if (kind === "mindmap") {
     const count = n => 1 + (n.children || []).reduce((a, c) => a + count(c), 0);
     if (m.viewBox[1] !== 250 || m.texts.length !== count(parsed.root)) return false;
@@ -246,10 +247,48 @@ function frame248(kind, parsed, m) {
 }
 function specWords(kind, parsed) {
   const out = [], add = (text, fs, mono = false) => String(text).split(/\s+/).filter(Boolean).forEach(w => out.push({ w, fs, mono }));
-  if (kind === "timeline") parsed.periods.forEach(p => { add(p.label, 25, true); p.events.forEach((e, i) => add(e, i === 0 ? 17 : 16)); });
-  else (function walk(n, d) { add(n.label, d === 0 ? 20 : 16); for (const c of n.children || []) walk(c, d + 1); })(parsed.root, 0);
+  (function walk(n, d) { add(n.label, d === 0 ? 20 : 16); for (const c of n.children || []) walk(c, d + 1); })(parsed.root, 0);
   return out;
 }
+const textsOf = data => data.periods.map(p => [p.label, ...p.events]);
+// rules of the Timeline on the real screen places (discs are placed by transform, getBBox does not see it). One line per fault, [] = clean
+function auditTimeline({ periods, on = 0 }) {
+  const svg = document.querySelector(".vw-fig svg"), out = [], cs = el => getComputedStyle(el), s0 = svg.getBoundingClientRect(), u = svg.viewBox.baseVal.width / s0.width, all = q => [...svg.querySelectorAll(q)];
+  const box = el => { const b = el.getBoundingClientRect(); return { x: (b.left - s0.left) * u, r: (b.right - s0.left) * u, y: (b.top - s0.top) * u, b: (b.bottom - s0.top) * u }; }, hit = (a, b, m) => a.x < b.r - m && b.x < a.r - m && a.y < b.b - m && b.y < a.b - m;
+  const words = all("text").map(el => ({ el, t: el.textContent, cls: el.getAttribute("class"), ...box(el) })), plates = all(".kf-plate").map(el => ({ el, ...box(el) })), discs = all(".kf-disc").map(box), track = all(".kf-track"), stops = all(".kf-stop"), n = periods.length;
+  if (stops.length !== n || discs.length !== n) out.push(`${stops.length} stops, ${discs.length} discs for ${n}`);
+  if (track.length !== (n > 1 ? 5 : 0)) out.push(`${track.length} lines`);
+  for (const t of track) if (cs(t).strokeWidth !== "1.4px" || cs(t).stroke !== "rgb(138, 125, 112)" || cs(t).fill !== "none") out.push(`track line ${cs(t).strokeWidth} ${cs(t).stroke}`);
+  if (plates.length !== on) out.push(`${plates.length} plates for ${on}`);
+  for (const p of plates) if (p.el.getAttribute("rx") !== "10") out.push(`plate corner ${p.el.getAttribute("rx")}`);
+  const pts = track.filter((t, i) => i % 4 === 0).flatMap(t => { const L = t.getTotalLength(); return Array.from({ length: Math.ceil(L / 8) + 1 }, (_, k) => t.getPointAtLength(Math.min(L, k * 8))); });
+  for (const w of words) {
+    const home = plates.find(p => w.cls === "kf-year" && (w.y + w.b) / 2 > p.y && (w.y + w.b) / 2 < p.b), s = cs(w.el), pat = home && home.el.getAttribute("fill").startsWith("url(");
+    if (pts.some(p => p.x > w.x - 1 && p.x < w.r + 1 && p.y > w.y - 1 && p.y < w.b + 1)) out.push(`word on the track: ${w.t}`);
+    if (discs.some(d => hit(w, d, 0))) out.push(`word on a stop: ${w.t}`);
+    for (const p of plates) if (p !== home && hit(w, p, .5)) out.push(`word on a plate: ${w.t}`);
+    if (home && (w.x < home.x + 2 || w.r > home.r - 2)) out.push(`year wider than its plate: ${w.t}`);
+    if (pat ? s.stroke !== cs(svg.querySelector("defs pattern rect")).fill || s.strokeWidth !== "3px" || !s.paintOrder.startsWith("stroke") || s.strokeLinejoin !== "round" : s.stroke !== "none") out.push(`${pat ? "no halo" : "outline"}: ${w.t}`);
+    const mono = w.cls === "kf-year" || /^\d+ years?$/.test(w.t) || /\w\(.*\)|\(\)|\[\]|\{\}/.test(w.t); if (mono !== s.fontFamily.includes("Geist Mono")) out.push(`font of ${w.t}: ${s.fontFamily}`);
+    if (!({ "kf-year": home ? ["700"] : ["530"], "kf-name": ["620", "700"], "kf-word": ["530"] }[w.cls] || []).includes(s.fontWeight)) out.push(`weight of ${w.t}: ${s.fontWeight}`);
+  }
+  const lum = f => { const v = f.match(/[\d.]+/g).slice(0, 3).map(c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2] + .05; };
+  for (const a of words) if (a.cls === "kf-name") for (const b of words) if (b.cls === "kf-word" && lum(cs(a.el).fill) / lum(cs(b.el).fill) < 1.4) out.push(`same brightness: ${a.t} | ${b.t}`);
+  // no word is missing; a word is cut with "-" only when it is wider than its column
+  const tokens = words.flatMap(w => w.t.split(/\s+/)), joined = words.map(w => w.t.replace(/-$/, "")).join(""), first = words.find(w => w.cls === "kf-name" && !/ years?$/.test(w.t)), col = first ? 420 - +first.el.getAttribute("x") - 4 : 0;
+  for (const p of periods) [p.label, ...p.events].forEach((t, i) => { for (const w of t.trim().split(/\s+/)) if (!tokens.includes(w)) {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", "text"); e.setAttribute("font-family", i ? "Space Grotesk" : "Geist Mono"); e.setAttribute("font-size", i ? (i > 1 ? 17 : 20) : 24); e.setAttribute("font-weight", i > 1 ? 530 : 700); e.textContent = w; svg.append(e); const wide = e.getBBox().width; e.remove();
+    if (wide <= (i ? col - (i > 1 ? 4 : 0) : 248) || !joined.includes(w)) out.push(`cut or missing word: ${w}`); } });
+  return out;
+}
+// reach of each loop, measured on the drawn middle line between two stops
+function loopReach() {
+  const mid = document.querySelectorAll(".vw-fig .kf-track")[2], Y = [...document.querySelectorAll(".vw-fig .kf-stop")].map(c => +/translate\(126 ([\d.]+)\)/.exec(c.getAttribute("transform"))[1]), L = mid.getTotalLength(), min = Y.slice(1).map(() => 126);
+  for (let q = 0; q <= L; q += 1) { const p = mid.getPointAtLength(q), i = Y.slice(1).findIndex(y => p.y <= y); if (i >= 0) min[i] = Math.min(min[i], p.x); }
+  return min.map(x => 126 - x);
+}
+const lawOk = (reach, years, why) => { const k = reach.map((v, i) => v / years[i]).filter((v, i) => years[i] > 0); assert.ok(Math.max(...k) / Math.min(...k) <= 1.01, `${why}: reach / years ${k.map(v => v.toFixed(3))}`); return k; };
+const AMBER = "rgb(255, 166, 62)", paint = m => [m.shapes.filter(s => s.fill === AMBER).length, m.shapes.filter(s => s.fill.startsWith("url(")).length];
 const clean = (m, why) => { assert.deepEqual([m.textOverlaps, m.wordsOutside, m.badContrast, m.shortFont], [[], [], [], []], `${why} geometry/contrast`); assert.ok(m.svgWidth <= m.figWidth + .6 && m.scrollW <= m.clientW + 1 && m.docW <= m.winW + 1, `${why} width`); assert.ok(m.viewBox[1] <= 2000.01, `${why} height ${m.viewBox[1]}`); };
 try {
   await serverUp(BASE);
@@ -259,14 +298,41 @@ try {
     const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: width < 500, isMobile: width < 500, serviceWorkers: "block" }), page = await ctx.newPage(), errs = []; page.on("pageerror", e => errs.push(String(e.message || e)));
     await page.route(BASE + "/__kind_test__.html", r => r.fulfill({ contentType: "text/html", body: PAGE })); await page.goto(BASE + "/__kind_test__.html"); await page.waitForFunction(() => window.__ready === true, null, { timeout: 10000 }); await page.evaluate(() => document.fonts.ready);
     const render = async p => { assert.deepEqual(await page.evaluate(x => window.__render(x), p), []); await page.waitForSelector(".vw-fig svg", { timeout: 10000 }); await page.evaluate(() => document.fonts.ready); };
-    await step(`${width}: Timeline mock look through gate`, async () => {
-      const spec = FIX.locked.timeline; await render(progs[0]); const m = await page.evaluate(measureFigure); assert.deepEqual([m.alt, m.role, m.title, m.titleInSvg], [spec.alt, "img", "", false]); assert.deepEqual([...m.texts.map(t => t.text)].sort(), [...spec.words].sort()); clean(m, "locked timeline"); assert.deepEqual(m.viewBox, [420, 248]);
-      const paths = m.shapes.filter(s => s.tag === "path"), rail = paths.filter(p => p.sw === 4), ticks = paths.filter(p => p.sw === 1), circ = m.shapes.filter(s => s.tag === "circle"), st = [62, 208, 354].map(x => circ.filter(c => c.cx === x && c.cy === 134).sort((a, b) => b.r - a.r));
-      assert.deepEqual([rail.length, rail[0].stroke, rail[0].d], [1, "rgb(138, 125, 112)", "M62 134L354 134"]); assert.equal(ticks.length, 21); assert.ok(ticks[0].d === "M62 117L62 130" && ticks[20].d === "M354 117L354 130");
-      assert.deepEqual(st.map(a => a.map(c => [c.r, c.fill])), [[[19, "rgb(51, 41, 31)"], [10, "rgb(159, 147, 134)"], [4, "rgb(18, 14, 11)"]], [[19, "rgb(51, 41, 31)"], [10, "rgb(207, 198, 186)"], [4, "rgb(18, 14, 11)"]], [[28, "rgb(51, 41, 31)"], [17, "rgb(255, 166, 62)"], [4, "rgb(18, 14, 11)"]]]);
-      const years = m.texts.filter(t => t.fs === 25), names = m.texts.filter(t => t.fs === 17), evs = m.texts.filter(t => t.fs === 16);
-      assert.deepEqual(years.map(t => [t.text, t.ax, t.ay, t.fill, t.family.includes("Geist Mono"), t.weight, t.spacing]), [["1824", 62, 80, "rgb(207, 198, 186)", true, "450", "0em"], ["1843", 208, 80, "rgb(207, 198, 186)", true, "450", "0em"], ["1850", 354, 80, "rgb(243, 236, 227)", true, "450", "0em"]]);
-      assert.deepEqual(names.map(t => [t.text, t.ax, t.ay, t.fill]), [["Carnot", 62, 190, "rgb(243, 236, 227)"], ["Joule", 208, 190, "rgb(243, 236, 227)"], ["Clausius", 354, 190, "rgb(243, 236, 227)"]]); assert.deepEqual(evs.map(t => [t.text, t.ax, t.ay, t.fill]), [["heat is work", 208, 212, "rgb(207, 198, 186)"], ["first law", 354, 212, "rgb(207, 198, 186)"]]); for (const t of [...names, ...evs]) assert.ok(t.family.includes("Space Grotesk") && t.weight === "530" && t.spacing === "0em"); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 1); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-time-${width}.png`) });
+    await step(`${width}: Timeline mock look through gate, places as in the ref`, async () => {
+      const spec = FIX.locked.timeline, data = parseDiagram(spec.source); await render(progs[0]); const m = await page.evaluate(measureFigure, textsOf(data)); assert.deepEqual([m.alt, m.role, m.title, m.titleInSvg], [spec.alt, "img", "", false]); assert.deepEqual(m.texts.map(t => t.text).sort(), [...spec.words].sort()); clean(m, "locked timeline");
+      const ref = await page.evaluate(src => { const d = new DOMParser().parseFromString(src, "image/svg+xml").documentElement, g = (e, ...k) => k.map(x => e.getAttribute(x)); return { view: d.getAttribute("viewBox"), paths: [...d.querySelectorAll("path")].map(p => p.getAttribute("d")), texts: [...d.querySelectorAll("text")].map(t => [t.textContent, ...g(t, "x", "y", "font-size", "font-weight")]), plates: [...d.querySelectorAll("rect")].map(p => g(p, "x", "y", "width", "height", "rx")) }; }, readFileSync(join(ROOT, "tests/fixtures/kind-mock/ref-Timeline-one-3.svg"), "utf8"));
+      const got = await page.evaluate(() => { const d = document.querySelector(".vw-fig svg"), g = (e, ...k) => k.map(x => e.getAttribute(x)); return { view: d.getAttribute("viewBox"), paths: [...d.querySelectorAll("path")].map(p => p.getAttribute("d")), texts: [...d.querySelectorAll("text")].map(t => [t.textContent, ...g(t, "x", "y", "font-size", "font-weight")]), plates: [...d.querySelectorAll("rect")].map(p => g(p, "x", "y", "width", "height", "rx")) }; });
+      assert.deepEqual(got, ref); assert.deepEqual(paint(m), [2, 0], "amber = one disc and one plate"); assert.deepEqual(await page.evaluate(auditTimeline, { periods: data.periods, on: 1 }), []); await page.locator(".vw-fig").screenshot({ path: join(SHOTS, `kind-time-${width}.png`) });
+    });
+    await step(`${width}: Timeline from data: 1, 2, 7, 12, 16 stops, long words, no years; law; planted faults are red`, async () => {
+      const mk = periods => ({ ok: true, v: 1, kind: "timeline", title: "", periods: periods.map(([label, ...events]) => ({ label, events })) }), run = (n, more) => mk(Array.from({ length: n }, (_, i) => [String(1500 + i * i * 7), `Stop number ${i + 1}`, ...(more ? ["a second line of words that wraps"] : [])]));
+      const draw = async (data, emp = null) => { await render(programOf("From data.", data, emp)); const m = await page.evaluate(measureFigure, textsOf(data)); return { m, faults: await page.evaluate(auditTimeline, { periods: data.periods, on: Array.isArray(emp) ? emp.length : 0 }) }; };
+      const SAMPLES = { "1 stop": run(1, true), "2 stops": run(2), "7 stops": run(7, true), "12 stops": run(12), "16 stops": run(16, true), "60 letter name": mk([["1843", SIXTY], ["1850", "Clausius", SIXTY], ["1906", "Nernst"]]), "labels 1 2 3": mk([["1", "Read"], ["2", "Solve"], ["3", "Check"]]),
+        "long labels": mk([["Industrial Revolution", "Steam engine", "coal and iron"], ["Enlightenment", "Reason"], ["1914-1918", "War"]]), "one 40 letter word": mk([["1843", "a" + "bcdefghij".repeat(4)], ["1850", "Clausius"]]), "long word beside a wide label": mk([["Spring", "Electroencephalography"], ["Summer", "Beta"]]), "17 letter label": mk([["Industrialisation", "Steam", "cold water and work is done on the piston"], ["1850", "Clausius"]]), "lines up to the edge": mk([["1843", "Joule", "on the piston until the pressure falls"], ["1850", "Clausius", "a second line of words that wraps"]]), "no names": mk([["1843"], ["1850", SIXTY, SIXTY], ["1906"]]), "code word": mk([["1843", "grade() runs"], ["1850", "check"]]) };
+      for (const [name, data] of Object.entries(SAMPLES)) {
+        const L = data.periods.map(p => p.label), rest = await draw(data), place = await page.evaluate(measurePlaces), texts = rest.m.texts.map(t => t.text), told = texts.filter(t => /^\d+ years?$/.test(t)).length; clean(rest.m, name); assert.deepEqual(rest.faults, [], name); assert.deepEqual(paint(rest.m), [0, 0], name);
+        const y = L.map(l => /^\d{3,4}$/.test(l) ? +l : NaN), real = y.every(v => v > 0); assert.equal(told, real && L.length < 9 ? L.length - 1 : 0, `${name}: years texts`);
+        if (L.length > 1) { const reach = await page.evaluate(loopReach); if (real) lawOk(reach, y.slice(1).map((v, i) => v - y[i]), name); else assert.ok(reach.every(v => Math.abs(v - 64) < .1), `${name}: equal loops ${reach}`); }
+        for (const emp of [[L[0]], [L.at(-1), L[0]], [L[0], L[1]]]) if (emp.every(Boolean) && new Set(emp).size === emp.length) {
+          const p = await draw(data, emp); clean(p.m, `${name} ${emp}`); assert.deepEqual(p.faults, [], `${name} ${emp}`); assert.deepEqual(paint(p.m), emp.length > 1 ? [2, 2] : [2, 0], `${name} ${emp}`);
+          const now = await page.evaluate(measurePlaces), still = w => w.filter(x => !/^\d+ years?\|/.test(x)); assert.deepEqual([now.view, still(now.words)], [place.view, still(place.words)], `${name}: moved when ${emp} is picked`);
+          if (emp.length > 1) assert.equal(p.m.texts.filter(t => /^\d+ years?$/.test(t.text) && t.weight === "620").length, real && L.length < 9 ? 1 : 0, `${name} ${emp}: sum text`);
+        }
+      }
+      const yearTexts = async (labels, emp) => (await draw(mk(labels.map(l => [l, "Name"])), emp)).m.texts.map(t => t.text).filter(t => / years?$/.test(t));
+      assert.deepEqual(await yearTexts(["44 BC", "14 BC", "100"]), ["30 years", "113 years"]); lawOk(await page.evaluate(loopReach), [30, 113], "over BC, no year 0"); assert.deepEqual(await yearTexts(["c. 1824", "1825"]), ["1 year"]); assert.deepEqual(await yearTexts(["1850", "1843"]), []); assert.deepEqual(await yearTexts(["1850", "c. 1850", "1860"]), ["0 years", "10 years"]);
+      const six = mk([["1824", "Carnot"], ["1843", "Joule"], ["1850", "Clausius"], ["1877", "Boltzmann"], ["1900", "Planck"]]), three = await draw(six, ["1850", "1824", "1900"]); assert.deepEqual(paint(three.m), [2, 0], "three names = the first one");
+      const look = async emp => { await draw(six, emp); return page.evaluate(() => { const c = document.querySelector(".vw-fig svg"), fills = [...c.querySelectorAll(".kf-plate,.kf-stop")].map(e => e.getAttribute("fill")); return { fills, at: [...c.children].filter(e => e.tagName !== "defs").map(e => [e.tagName, e.textContent, ...["x", "y", "d", "r", "transform", "width", "height", "font-size", "font-weight"].map(k => e.getAttribute(k))]) }; }); };
+      const ab = await look(["1824", "1877"]), ba = await look(["1877", "1824"]), swap = f => f === "var(--fig2-acc)" ? "P" : f.startsWith("url(") ? "var(--fig2-acc)" : f; assert.deepEqual(ba.at, ab.at, "other order, same places"); assert.deepEqual(ba.fills.map(f => f.startsWith("url(") ? "P" : f), ab.fills.map(swap), "other order, colours changed over");
+      const long = SAMPLES["60 letter name"], plant = async (change, emp) => { await draw(long, emp); await page.evaluate(change); return { m: await page.evaluate(measureFigure, textsOf(long)), faults: await page.evaluate(auditTimeline, { periods: long.periods, on: emp.length }) }; };
+      const red = [["name moved onto the next line", await plant(() => { const t = document.querySelectorAll(".vw-fig .kf-name"); t[1].setAttribute("y", +t[1].getAttribute("y") + 6); }, []), r => r.m.textOverlaps.length],
+        ["another text 23 under a name", await plant(() => { const t = document.querySelectorAll(".vw-fig .kf-name"); t[1].textContent = "Other words"; }, []), r => r.m.textOverlaps.length],
+        ["letters of a detail touch its name, 21 apart", await plant(() => { const t = [...document.querySelectorAll(".vw-fig .kf-word")].find(e => e.previousElementSibling.classList.contains("kf-name")); t.setAttribute("font-size", 30); }, []), r => r.m.textOverlaps.length],
+        ["word on the track", await plant(() => document.querySelectorAll(".vw-fig .kf-name").forEach(t => t.setAttribute("x", 100)), []), r => r.faults.some(x => /on the track|on a stop/.test(x))],
+        ["halo", await plant(() => document.querySelector(".vw-fig text[paint-order]").removeAttribute("stroke"), ["1843", "1850"]), r => r.faults.some(x => /^no halo/.test(x))],
+        ["brightness", await plant(() => document.querySelectorAll(".vw-fig .kf-name").forEach(t => t.setAttribute("fill", "var(--fig2-d)")), []), r => r.faults.some(x => /^same brightness/.test(x))],
+        ["thick line", await plant(() => document.querySelectorAll(".vw-fig .kf-track")[2].setAttribute("stroke-width", 19), []), r => r.faults.some(x => /^track line/.test(x))]];
+      for (const [name, r, found] of red) assert.ok(found(r), `planted fault not found: ${name}`);
     });
     await step(`${width}: Mindmap mock look through gate`, async () => {
       const spec = FIX.locked.mindmap; await render(progs[1]); const m = await page.evaluate(measureFigure); assert.deepEqual([m.alt, m.role, m.title], [spec.alt, "img", ""]); clean(m, "locked mind map"); assert.deepEqual(m.viewBox, [420, 250]);
@@ -321,14 +387,14 @@ try {
       for (let j = 0; j < FIX.samples.length; j++) {
         const spec = FIX.samples[j], why = `${spec.name}@${width}`;
         if (spec.chain) { assert.deepEqual(await page.evaluate(x => window.__render(x), progs[2 + j]), [], why); await page.waitForFunction(() => document.querySelector(".vw-fig .vw-cap"), null, { timeout: 10000 }); await page.evaluate(() => import("/client/cluck/openui_views/kind-mind.js").then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))); assert.deepEqual(await page.evaluate(() => [document.querySelector(".vw-fig .vw-cap")?.textContent, !!document.querySelector(".vw-fig svg")]), [spec.alt, false], `${why}: deeper than 3 levels = alt text, no drawing`); continue; }
-        await render(progs[2 + j]); const m = await page.evaluate(measureFigure); assert.equal(m.alt, spec.alt, why); assert.equal(m.role, "img", why); assert.ok(m.texts.length > 0, why); clean(m, why);
+        await render(progs[2 + j]); const stops = spec.kind === "timeline" ? textsOf(parseDiagram(spec.source)) : null, m = await page.evaluate(measureFigure, stops); assert.equal(m.alt, spec.alt, why); assert.equal(m.role, "img", why); assert.ok(m.texts.length > 0, why); clean(m, why);
         const sc = await page.evaluate(async () => { const ls = [...document.querySelectorAll(".vw-fig svg text")]; document.documentElement.style.fontSize = "16px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const a = ls.map(t => t.getBoundingClientRect().width); document.documentElement.style.fontSize = "32px"; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const b = ls.map(t => t.getBoundingClientRect().width); return { a, b }; });
-        const m32 = await page.evaluate(measureFigure); await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); const ratio = sc.b.reduce((x, y) => x + y, 0) / sc.a.reduce((x, y) => x + y, 0); assert.ok(sc.a.length > 0 && sc.a.every(w => w > 0) && ratio >= 1.9, `${why} growth ${ratio.toFixed(3)}`); assert.deepEqual([m32.textOverlaps, m32.wordsOutside, m32.badContrast, m32.shortFont], [[], [], [], []], `${why} at 32px`);
+        const m32 = await page.evaluate(measureFigure, stops); await page.evaluate(() => { document.documentElement.style.fontSize = ""; }); const ratio = sc.b.reduce((x, y) => x + y, 0) / sc.a.reduce((x, y) => x + y, 0); assert.ok(sc.a.length > 0 && sc.a.every(w => w > 0) && ratio >= 1.9, `${why} growth ${ratio.toFixed(3)}`); assert.deepEqual([m32.textOverlaps, m32.wordsOutside, m32.badContrast, m32.shortFont], [[], [], [], []], `${why} at 32px`);
         const parsed = parseDiagram(spec.source), joined = m.texts.map(t => t.text).join("").replace(/\s+/g, ""); assert.equal(parsed.ok, true, why);
+        if (spec.kind === "timeline") { assert.deepEqual(await page.evaluate(auditTimeline, { periods: parsed.periods }), [], why); assert.deepEqual(paint(m), [0, 0], `${why} no amber`); continue; }
         const a = await page.evaluate(auditFigure, { words: specWords(spec.kind, parsed), pieRing: false, kind: spec.kind });
         assert.deepEqual(a.broken, [], `${why} broken words`); assert.deepEqual(a.collisions, [], `${why} collisions`); assert.deepEqual(a.edgeBad, [], `${why} edge (4 free)`); assert.ok(frame248(spec.kind, parsed, m) || (a.emptyTop <= 40 && a.emptyBottom <= 40), `${why} empty space top ${a.emptyTop} bottom ${a.emptyBottom}`);
-        if (spec.kind === "timeline") { const paths = m.shapes.filter(s => s.tag === "path"), circ = m.shapes.filter(s => s.tag === "circle"); const rails = paths.filter(p => p.sw === 4).length, ticks = paths.filter(p => p.sw === 1).length, rowsY = new Set(circ.filter(c => c.r === 4).map(c => c.cy)); assert.equal(rails, rowsY.size, `${why} one ruler per row`); assert.equal(ticks, rails * 21, `${why} 21 ticks per ruler`); assert.equal(circ.length, parsed.periods.length * 3, `${why} stations`); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0, `${why} no amber`); for (const p of parsed.periods) { assert.ok(joined.includes(p.label.replace(/\s+/g, "")), `${why} period ${p.label}`); for (const ev of p.events) for (const w of ev.split(/\s+/)) assert.ok(joined.includes(w), `${why} word ${w}`); } if (spec.long) assert.ok(m.texts.some(t => spec.long.split(/\s+/).filter(w => w.length > 3).some(w => t.text.includes(w)))); }
-        else { const labels = []; (function flat(n) { labels.push(n.label); for (const c of n.children || []) flat(c); })(parsed.root); for (const label of labels) for (const w of label.split(/\s+/)) assert.ok(joined.includes(w), `${why} word ${w}`); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0, `${why} no amber`); assert.ok(m.shapes.some(s => s.tag === "rect" && s.rx === "14"), `${why} pills`); assert.equal(m.shapes.filter(s => s.tag === "circle").length, 0, `${why} no leaf dots`); if (labels.length >= 2) assert.ok(m.shapes.some(s => s.tag === "path" && /[LC]/.test(s.d || "")), `${why} connections`); }
+        { const labels = []; (function flat(n) { labels.push(n.label); for (const c of n.children || []) flat(c); })(parsed.root); for (const label of labels) for (const w of label.split(/\s+/)) assert.ok(joined.includes(w), `${why} word ${w}`); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, 0, `${why} no amber`); assert.ok(m.shapes.some(s => s.tag === "rect" && s.rx === "14"), `${why} pills`); assert.equal(m.shapes.filter(s => s.tag === "circle").length, 0, `${why} no leaf dots`); if (labels.length >= 2) assert.ok(m.shapes.some(s => s.tag === "path" && /[LC]/.test(s.d || "")), `${why} connections`); }
       }
       assert.deepEqual(errs, []);
     });
@@ -336,19 +402,14 @@ try {
       const ink = await page.evaluate(async () => { const o = {}; for (const f of ["Space Grotesk", "Geist Mono"]) { o[f] = []; for (const w of [530, 620, 700]) { await document.fonts.load(`${w} 40px "${f}"`); const x = Object.assign(document.createElement("canvas"), { width: 700, height: 70 }).getContext("2d"); x.font = `${w} 40px "${f}"`; x.fillText("Check 1824", 4, 50); const d = x.getImageData(0, 0, 700, 70).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; o[f].push(Math.round(s / 255)); } } return o; });
       for (const [f, v] of Object.entries(ink)) assert.ok(v[0] * 1.02 < v[1] && v[1] * 1.02 < v[2], `${f} ink ${v}`); console.log("     ink", JSON.stringify(ink));
     });
-    if (width === 390) await step("AC4 7 periods long names draw", async () => {
-      const periods = Array.from({ length: 7 }, (_, i) => ({ label: String(1800 + i * 20), events: ["Steam engine improvement", "Thermodynamics milestone " + (i + 1)] })); await render(programOf("Seven periods.", { ok: true, v: 1, kind: "timeline", title: "", periods })); const m = await page.evaluate(measureFigure); clean(m, "7 periods");
-      const circ = m.shapes.filter(s => s.tag === "circle"), rails = m.shapes.filter(s => s.tag === "path" && s.sw === 4), ticks = m.shapes.filter(s => s.tag === "path" && s.sw === 1), joined = m.texts.map(t => t.text).join("").replace(/\s+/g, ""); assert.equal(circ.length, 21); assert.ok(m.viewBox[1] > 248); assert.ok(rails.length >= 2 && ticks.length % 21 === 0); for (const p of periods) { assert.ok(joined.includes(p.label)); for (const w of "Thermodynamics milestone".split(" ")) assert.ok(joined.includes(w)); }
-      const a = await page.evaluate(auditFigure, { words: specWords("timeline", { periods }), pieRing: false, kind: "timeline" }); assert.deepEqual(a.broken, [], "7 periods broken"); assert.deepEqual(a.collisions, [], "7 periods collisions"); assert.deepEqual(a.edgeBad, [], "7 periods edge"); assert.ok(a.emptyTop <= 40 && a.emptyBottom <= 40, `7 periods empty ${a.emptyTop}/${a.emptyBottom}`);
-    });
     await step(`${width}: title outside svg only with data.title`, async () => {
       const data = { ok: true, v: 1, kind: "timeline", title: "Thermo milestones", periods: [{ label: "1824", events: ["Carnot"] }] }; await render(programOf("Who wrote the first law down?", data)); const r = await page.evaluate(() => { const fig = document.querySelector(".vw-fig"), svg = fig.querySelector("svg"), t = fig.querySelector(".kf-title"), cs = t && getComputedStyle(t); return { title: t?.textContent, inSvg: !!svg.querySelector(".kf-title"), before: t && svg ? !!(t.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING) : false, fs: cs?.fontSize, color: cs?.color, display: cs?.display, figText: fig.textContent, svgText: svg.textContent }; });
       assert.deepEqual([r.title, r.inSvg, r.before, r.display, r.color], ["Thermo milestones", false, true, "block", "rgb(207, 198, 186)"]); assert.ok(Math.abs(parseFloat(r.fs) - parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize))) < .05); assert.equal(r.svgText.includes("Thermo milestones"), false); assert.equal(r.figText.includes("Who wrote the first law down?"), false); assert.equal(r.figText.includes("Timeline"), false); await render(progs[1]); assert.equal(await page.evaluate(() => document.querySelectorAll(".vw-fig .kf-title").length), 0);
     });
     await step(`${width}: amber rule`, async () => {
       const tdata = parseDiagram(FIX.locked.timeline.source), mdata = parseDiagram(FIX.locked.mindmap.source);
-      for (const [data, alt, emp, want] of [[tdata, "T", ["1850"], 1], [tdata, "T", ["1843", "1850"], 1], [tdata, "T", ["Clausius"], 0], [tdata, "T", ["Nope"], 0], [mdata, "M", ["First law"], 1], [mdata, "M", ["W work out"], 0], [mdata, "M", ["Nope"], 0]]) { await render(programOf(alt, data, emp)); const m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, want, `${data.kind} ${emp}`); }
-      const dupT = { ok: true, v: 1, kind: "timeline", title: "", periods: [{ label: "Same", events: ["a"] }, { label: "Same", events: ["b"] }, { label: "Other", events: ["c"] }] }; for (const [e, want] of [[["Same"], 0], [["Other"], 1], [["Nope"], 0]]) { await render(programOf("Dup timeline.", dupT, e)); let m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, want, `timeline dup ${e}`); }
+      for (const [data, alt, emp, want] of [[tdata, "T", ["1850"], 2], [tdata, "T", ["1843", "1850"], 2], [tdata, "T", ["Clausius"], 0], [tdata, "T", ["Nope"], 0], [mdata, "M", ["First law"], 1], [mdata, "M", ["W work out"], 0], [mdata, "M", ["Nope"], 0]]) { await render(programOf(alt, data, emp)); const m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, want, `${data.kind} ${emp}`); }
+      const dupT = { ok: true, v: 1, kind: "timeline", title: "", periods: [{ label: "Same", events: ["a"] }, { label: "Same", events: ["b"] }, { label: "Other", events: ["c"] }] }; for (const [e, want] of [[["Same"], 0], [["Other"], 2], [["Nope"], 0]]) { await render(programOf("Dup timeline.", dupT, e)); let m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, want, `timeline dup ${e}`); }
       const dupM = { ok: true, v: 1, kind: "mindmap", root: { label: "Same", children: [{ label: "Same", children: [] }, { label: "Other", children: [] }] } }; for (const [e, want] of [[["Same"], 0], [["Other"], 1], [["Nope"], 0]]) { await render(programOf("Dup mind.", dupM, e)); let m = await page.evaluate(measureFigure); assert.equal(m.shapes.filter(s => s.fill === "rgb(255, 166, 62)").length, want, `mind dup ${e}`); }
       const ge = runGate([{ kind: "diagram", source: FIX.locked.timeline.source, alt: "Gate event emphasis.", emphasis: ["Clausius"] }], true)[0], gf = fenceOf(ge.text) || ""; assert.ok(/d = Diagram\("", "Gate event emphasis\.", null,/.test(gf));
     });

@@ -1,7 +1,7 @@
 // KIND-PIXEL: mock ref-<Case>.svg vs the build SVG from checked reply text through the real views.js path (gate -> Diagram -> lazy
 // kind-*.js), 21rem wide, root 16/32 px, 2x, rules from fix-2026-12-22/check/pixel.mjs (>3 flat / >40 edge wrong, 0 allowed).
 // Mock fonts tests/fixtures/kind-mock/fonts.css; build fonts client/vendor/fonts. Also checks the fig2 token mirror line in app.css.
-// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --onepx | --fault line2to3|radius14to9|dot2|othergrey|text25to24|otherdash|plainsecond|edge]
+// Usage: node tests/kind-pixel.pw.mjs [--kinds Flowchart,State,Sequence,Mindmap,Pie,Timeline] [--self | --onepx | --fault line2to3|radius14to9|dot2|othergrey|text24to23|thickline|otherdash|plainsecond|edge]
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -20,8 +20,8 @@ const VARS = Object.entries(V).map(([k, v]) => `--${k}:${v};--fig2-${k}:${v}`).j
 const { CASES, gatePrograms } = await import("./fixtures/kind-mock/cases.mjs");
 const FAULTS = {
   line2to3: ["Mindmap-rest", s => s.replace('stroke-width="2"', 'stroke-width="3"')], radius14to9: ["Sequence-rest", s => s.replaceAll('rx="14"', 'rx="9"')],
-  dot2: ["Timeline", s => s.replace('<circle cx="62"', '<circle cx="64"')], othergrey: ["Timeline", s => s.replace('fill="var(--m)"', 'fill="var(--d)"')],
-  text25to24: ["Timeline", s => s.replaceAll('font-size="25"', 'font-size="24"')], otherdash: ["Sequence-rest", s => s.replaceAll('stroke-dasharray="8 8"', 'stroke-dasharray="2 9"')],
+  dot2: ["Timeline-look-3", s => s.replaceAll('translate(126 18)', 'translate(128 18)')], othergrey: ["Timeline-look-3", s => s.replace('fill="#cfc6ba"', 'fill="#9f9386"')],
+  text24to23: ["Timeline-look-3", s => s.replaceAll('font-size="24"', 'font-size="23"')], thickline: ["Timeline-look-3", s => s.replace(/(<path d="M126 [^>]*stroke=")#8a7d70(" stroke-width=")1\.4"/, '$1#ffa63e$219"')], otherdash: ["Sequence-rest", s => s.replaceAll('stroke-dasharray="8 8"', 'stroke-dasharray="2 9"')],
   plainsecond: ["Flowchart-next", s => s.replaceAll('fill="#2f470f"', 'fill="#3d571a"')],
   edge: ["Flowchart-asked", s => s.replace(/(<rect[^>]*fill="#ffa63e"[^>]*)(\/>)/, '$1 stroke="#f3ece3" stroke-width="2"$2')],
 };
@@ -128,8 +128,8 @@ try {
   });
   if (!oliveOk) failures++;
   process.stdout.write(`${oliveOk ? "PASS" : "FAIL"} fig2 olive tokens only in the two --fig2-two and --fig2-two-d token lines\n`);
-  const kindFiles = clientFiles.filter(f => /\/openui_views\/kind-(layout|flow|state|seq|mind)\.js$/.test(f)), kindHex = kindFiles.flatMap(f => [...fs.readFileSync(f, "utf8").matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => path.basename(f) + ":" + m[0]));
-  const kindTokOk = kindFiles.length === 5 && kindFiles.every(f => /TOK\.|var\(--fig2-/.test(fs.readFileSync(f, "utf8"))) && kindHex.length === 0;
+  const kindFiles = clientFiles.filter(f => /\/openui_views\/kind-(layout|flow|state|seq|mind|time)\.js$/.test(f)), kindHex = kindFiles.flatMap(f => [...fs.readFileSync(f, "utf8").matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map(m => path.basename(f) + ":" + m[0]));
+  const kindTokOk = kindFiles.length === 6 && kindFiles.every(f => /TOK\.|var\(--fig2-/.test(fs.readFileSync(f, "utf8"))) && kindHex.length === 0;
   if (!kindTokOk) failures++;
   process.stdout.write(`${kindTokOk ? "PASS" : "FAIL"} kind files use --fig2 tokens and hold no hex (${kindFiles.length} files)${kindHex.length ? " " + kindHex.join(",") : ""}\n`);
   const ALLPROGS = gatePrograms(), progs = RUN.map(c => ALLPROGS[CASES.indexOf(c)]), build = SELF || FAULT ? null : await buildSvgs(browser, RUN, progs), mockV6 = await makePage(browser, `<style>:root{${VARS}}body{margin:0;background:${V.panel}}svg{display:block;width:21rem;height:auto}</style>${cssLink("/tests/fixtures/kind-mock/fonts.css")}`);

@@ -1,152 +1,132 @@
-// kind-time.js — Timeline drawing ported from spur-cluck-v6.html draw.timeline (mock line 339): one row of
-// stations per line, 21-tick ruler from the first to the last station place, years above, names/events below.
-// A row takes m stations only when every word fits its column; mock positions [62,208,354] are kept when they
-// fit, else columns are centred at width/m. Mock-shaped rows (3 mock places, one-line years/texts, at most one
-// second line) keep rail y 134 and height 248; all others are cut to 20 units top/bottom. Null = alt fallback.
-import { E, pickEmphasis } from "./kind-layout.js";
-import { V6C, v6Text, v6Line, v6Dot, v6Wrap, v6WordW } from "./views.js";
+// kind-time.js — Timeline drawing, Dec 23 mock look: one track of 5 thin lines from the first stop to the last, top to bottom.
+// LAW: a loop reaches out as far as the time between its two stops (labels that are not all years in rising order: equal loops).
+// Right of the track: year, name, details, "n years" in each gap. A long label stands above its name (stack). One picked stop = amber,
+// two = the second with the pattern and one text with the time between them. Canvas 420 units wide. Null = alt fallback.
+import { E, FONT, TOK, WQ, WN, WP, lineWord, nameWords, measureText, patternDef, pickTwo, awaitFonts, r2 } from "./kind-layout.js";
+import { v6WordW } from "./views.js";
 
-const W = 420, X0 = 62, X1 = 354, SPAN = X1 - X0, TICKS = 21, TOP_RAIL_Y = 134;
-const PLH = 38, NLH = 28, ELH = 27, EXTRA_GAP = 22, ROW_GAP = 18, PAD = 20;
-const G = "#8a7d70"; // mock spur-cluck-v6.html line 6: --g
-const K = "#120e0b"; // mock spur-cluck-v6.html line 6: --k
+const W = 420, MONO = '"Geist Mono"', REACH = 112, EVEN = 64, STOP_X = 126, TEXT_X = 158;   // EVEN = reach of each loop without years
+const YEAR = 24, NAME = 20, MORE = 17, NAME_LH = 23, MORE_LH = 21, YEAR_LH = 32, COL_GAP = 16, MIN_COL = 150, EDGE = 4, MORE_EDGE = 8;   // free on the right. Chrome 141 draws a line up to 3.5% wider than it measures; names have more air, they are measured at 700
+const LINES = 5, LINE_GAP = 4.5, LINE_W = 1.4, MIN_GAP = 62, DISC = 12, RING = 6.1, RING_W = 5, BIG = 1.6;
+const PLATE_PAD = 8, PLATE_H = 32, PLATE_UP = 24.4, PLATE_R = 10, STACK_PAD = 5, STACK_TOP = 27, STACK_DROP = 8, STACK_FIRST = 4, MANY = 9, MAX_STOPS = 16;
 
-function mockPositions(m) {
-  if (m === 1) return [208];
-  return Array.from({ length: m }, (_, i) => X0 + i * (SPAN / (m - 1)));
+/* == words: measured widths, breaks between words; "-" only inside a word that is wider than the column == */
+const monoW = (s, size) => [...s].length * size * 0.6;   // Geist Mono: 0.60 em per letter
+function textW(doc, s, size, weight) {
+  let ready = true; try { ready = doc.fonts.check(`${weight} 1em ${FONT}`); } catch { /* no FontFaceSet */ }
+  return ready ? measureText(doc, s, size, weight) : v6WordW(s, size);
 }
-function centerPositions(m) {
-  return Array.from({ length: m }, (_, i) => (i + 0.5) * W / m);
-}
-function widthsFor(xs) {
-  const m = xs.length;
-  return xs.map((x, i) => {
-    let w = Math.min(2 * (x - 4), 2 * (W - 4 - x));
-    if (i > 0) w = Math.min(w, x - xs[i - 1] - 4);
-    if (i < m - 1) w = Math.min(w, xs[i + 1] - x - 4);
-    return Math.max(0, w);
-  });
-}
-function wordsOf(p) {
-  const out = [[p.label.trim(), 25, true]];
-  if (p.events.length) out.push([p.events[0], 17, false]);
-  for (let i = 1; i < p.events.length; i++) out.push([p.events[i], 16, false]);
+function wrap(text, max, width) {
+  const out = []; let line = "";
+  for (const word of String(text).trim().split(/\s+/).filter(Boolean)) {
+    let rest = [...word];
+    while (width(rest.join("")) > max && rest.length > 1) {
+      let n = rest.length - 1; while (n > 1 && width(rest.slice(0, n).join("") + "-") > max) n--;
+      if (line) { out.push(line); line = ""; }
+      out.push(rest.slice(0, n).join("") + "-"); rest = rest.slice(n);
+    }
+    const w = rest.join(""), both = line ? line + " " + w : w;
+    if (width(both) <= max || !line) line = both; else { out.push(line); line = w; }
+  }
+  if (line) out.push(line);
   return out;
 }
-function fitsCols(periods, xs, widths, m) {
-  for (let k = 0; k < periods.length; k++) {
-    const width = widths[k % m];
-    for (const [text, fs, mono] of wordsOf(periods[k])) {
-      for (const word of text.split(/\s+/)) {
-        if (!word) continue;
-        const ww = v6WordW(word, fs, mono);
-        if (ww <= width) continue;
-        if (m === 1 && ww > 400) continue;
-        return false;
-      }
-    }
-  }
-  return true;
+
+/* == years: 3 or 4 digits, or 1 to 4 digits with BC; "c." in front allowed. There is no year 0 == */
+function yearOf(label) {
+  const m = /^\s*(?:c\.?\s*)?(\d{1,4})\s*(BC)?\s*$/i.exec(label);
+  return !m || (!m[2] && m[1].length < 3) ? NaN : m[2] ? -m[1] : +m[1];
 }
-function chooseLayout(periods) {
-  const n = periods.length;
-  for (let m = n; m >= 1; m--) {
-    const mp = mockPositions(m), mw = widthsFor(mp);
-    if (fitsCols(periods, mp, mw, m)) return { m, xs: mp, widths: mw, mock: true };
-    const cp = centerPositions(m), cw = widthsFor(cp);
-    if (fitsCols(periods, cp, cw, m)) return { m, xs: cp, widths: cw, mock: false };
-  }
-  const cp = centerPositions(1);
-  return { m: 1, xs: cp, widths: widthsFor(cp), mock: false };
+const between = (a, b) => b - a - (a < 0 && b > 0 ? 1 : 0);
+const yearsText = n => n + (n === 1 ? " year" : " years");
+
+/* == track: arcs and straights, so each line beside the middle one is exact == */
+const normal = f => [Math.sin(f), -Math.cos(f)];
+// one loop from a stop straight down to the next: small reach = a soft bow of 4 arcs, big reach = a full U
+function loopParts(h, reach) {
+  if (!(reach > 0)) return [{ line: h }];
+  const full = reach >= h / 2, t = full ? Math.PI / 2 : 2 * Math.atan(2 * reach / h), r = h / (4 * Math.sin(t)), s = full ? reach - h / 2 : 0;
+  return [{ r, t }, { line: s }, { r, t: -t }, { r, t: -t }, { line: s }, { r, t }].filter(p => p.r || p.line > 1e-6);
 }
-function belowOf(s) {
-  let bottom = 28;
-  if (s.nlines.length) {
-    const n = s.nlines.length, e = s.extraLines;
-    const last = e ? 56 + (Math.max(1, n) - 1) * NLH + EXTRA_GAP + (e - 1) * ELH : 56 + (n - 1) * NLH;
-    bottom = Math.max(bottom, last + 6);
+function trackPath(parts, x, y, off) {
+  let f = Math.PI / 2;
+  const at = () => { const [a, b] = normal(f); return r2(x + a * off) + " " + r2(y + b * off); };
+  let d = "M" + at();
+  for (const p of parts) {
+    if (p.line) { x += Math.cos(f) * p.line; y += Math.sin(f) * p.line; d += "L" + at(); continue; }
+    const q = Math.sign(p.t), [a, b] = normal(f), cx = x - a * p.r * q, cy = y - b * p.r * q;
+    f += p.t; const [c, e] = normal(f); x = cx + c * p.r * q; y = cy + e * p.r * q;
+    const r = r2(p.r + off * q); d += `A${r} ${r} 0 0 ${q > 0 ? 1 : 0} ${at()}`;
   }
-  return bottom;
+  return d;
 }
-function buildRows(periods, layout) {
-  const rows = [];
-  let at = 0;
-  while (at < periods.length) {
-    const len = Math.min(layout.m, periods.length - at), st = [];
-    let maxP = 1, maxBelow = 28;
-    for (let j = 0; j < len; j++) {
-      const p = periods[at + j], width = layout.widths[j];
-      const plines = v6Wrap(p.label.trim(), 25, width, true);
-      const name = p.events[0] || "", nlines = name ? v6Wrap(name, 17, width) : [];
-      const extras = p.events.slice(1).map(e => v6Wrap(e, 16, width));
-      const extraLines = extras.reduce((a, ls) => a + ls.length, 0);
-      const s = { p, x: layout.xs[j], width, plines, nlines, extras, extraLines };
-      s.below = belowOf(s);
-      maxP = Math.max(maxP, plines.length);
-      maxBelow = Math.max(maxBelow, s.below);
-      st.push(s);
-    }
-    rows.push({ st, topExtent: 79 + (maxP - 1) * PLH, below: maxBelow });
-    at += len;
-  }
-  return rows;
+
+/* == layout: one row per stop, years beside the names or (long labels) above them == */
+function layoutRows(doc, periods) {
+  const side = TEXT_X + Math.max(...periods.map(p => monoW(p.label.trim(), YEAR))) + COL_GAP, nameW = s => textW(doc, s, NAME, WP), moreW = s => textW(doc, s, MORE, WQ);
+  const cut = periods.some(p => p.events.some((e, i) => e.trim().split(/\s+/).some(w => (i ? moreW : nameW)(w) > W - side - (i ? MORE_EDGE : EDGE))));
+  const stack = W - side < MIN_COL || cut, nameX = stack ? TEXT_X : side, max = W - nameX - EDGE, moreMax = W - nameX - MORE_EDGE, labelMax = W - TEXT_X - PLATE_PAD - 1 - STACK_PAD;
+  const rows = periods.map(p => {
+    const label = stack ? wrap(p.label, labelMax, s => monoW(s, YEAR)) : [p.label.trim()], names = wrap(p.events[0] || "", max, nameW), more = p.events.slice(1).flatMap(e => wrap(e, moreMax, moreW));
+    const top = stack ? STACK_TOP + STACK_DROP + (label.length - 1) * YEAR_LH : 0;
+    return { label, names, more, top, h: Math.max(NAME_LH, top + names.length * NAME_LH + more.length * MORE_LH) };
+  });
+  return { rows, stack, nameX };
 }
-function drawTime(data, host, emphasis) {
-  if (!data || typeof data !== "object" || Array.isArray(data) || data.kind !== "timeline") return null;
-  if (typeof data.title !== "string" || !Array.isArray(data.periods)) return null;
-  const periods = data.periods;
-  if (periods.length < 1 || periods.length > 16) return null;
-  for (const p of periods) {
-    if (!p || typeof p !== "object" || Array.isArray(p) || typeof p.label !== "string" || !p.label.trim()) return null;
-    if (!Array.isArray(p.events) || p.events.length > 64) return null;
-    for (const e of p.events) if (typeof e !== "string" || !e.trim()) return null;
+
+function valid(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.kind !== "timeline" || typeof data.title !== "string" || !Array.isArray(data.periods)) return false;
+  if (data.periods.length < 1 || data.periods.length > MAX_STOPS) return false;
+  return data.periods.every(p => p && typeof p === "object" && !Array.isArray(p) && typeof p.label === "string" && p.label.trim() &&
+    Array.isArray(p.events) && p.events.length <= 64 && p.events.every(e => typeof e === "string" && e.trim()));
+}
+// 1 name = that stop; 2 = first and second; 3 or more = the first one. A name that fits no label or two labels does not count
+function picked(periods, emphasis) {
+  const fits = new Set([emphasis].flat().filter(t => periods.filter(p => p.label === t).length === 1));
+  const { one, near } = pickTwo(periods.map((p, i) => ({ id: i, label: p.label })), emphasis);
+  return { one, near: fits.size > 2 ? null : near };
+}
+
+export default async function drawTime(data, host, emphasis) {
+  if (!valid(data)) return null;
+  await awaitFonts(host);
+  const doc = host.ownerDocument, periods = data.periods, n = periods.length, { one, near } = picked(periods, emphasis), { rows, stack, nameX } = layoutRows(doc, periods);
+  const years = periods.map(p => yearOf(p.label)), real = years.every((y, i) => !Number.isNaN(y) && (!i || y >= years[i - 1])), told = real && n < MANY;
+  const gaps = years.slice(1).map((y, i) => between(years[i], y)), longest = Math.max(...(real ? gaps : []), 1);
+  const Y = [Math.max(18, rows[0].h / 2 + 2 + (stack ? STACK_FIRST : 0))], parts = [];
+  for (let i = 1; i < n; i++) {
+    const h = Math.max(MIN_GAP, (rows[i - 1].h + rows[i].h) / 2 + (told ? 34 : 16));
+    parts.push(...loopParts(h, real ? REACH * gaps[i - 1] / longest : EVEN)); Y.push(Y[i - 1] + h);
   }
-  const layout = chooseLayout(periods), rows = buildRows(periods, layout);
-  const mockFrame = rows.length === 1 && layout.m === 3 && layout.mock && periods.length === 3 &&
-    rows[0].st.every(s => s.plines.length === 1 && s.nlines.length <= 1 && s.extraLines <= 1);
-  let railY = mockFrame ? TOP_RAIL_Y : PAD + rows[0].topExtent;
-  for (let r = 0; r < rows.length; r++) {
-    rows[r].railY = railY;
-    if (r + 1 < rows.length) railY = railY + rows[r].below + ROW_GAP + rows[r + 1].topExtent;
+  const H = Y[n - 1] + Math.max(18, rows[n - 1].h / 2 + 4);
+  const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${r2(H)}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "timeline" });
+  const put = (el, attrs) => { for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.appendChild(el); };
+  const write = (s, x, y, size, weight, fill, cls, mono) => put(lineWord(doc, s, x, y, false, true), { "font-size": size, "font-weight": weight, fill, class: cls, ...(mono && { "font-family": MONO }) });
+  let pattern = null; if (near != null) { const p = patternDef(doc, "timeline"); svg.appendChild(p.defs); pattern = `url(#${p.id})`; }
+  if (n > 1) for (let k = 0; k < LINES; k++) svg.appendChild(E(doc, "path", { d: trackPath(parts, STOP_X, Y[0], (k - (LINES - 1) / 2) * LINE_GAP), fill: "none", stroke: TOK.line, "stroke-width": LINE_W, class: "kf-track" }));
+
+  const lo = near != null ? Math.min(one, near) : -1, hi = near != null ? Math.max(one, near) : -1;
+  const gapY = i => (Y[i] + rows[i].h / 2 + Y[i + 1] - rows[i + 1].h / 2) / 2 + 5.8;
+  if (told) {
+    gaps.forEach((g, i) => { if (i < lo || i >= hi) write(yearsText(g), TEXT_X, gapY(i), MORE, WQ, TOK.d, "kf-word", true); });
+    if (near != null) write(yearsText(between(years[lo], years[hi])), TEXT_X, gapY(hi - lo > 1 ? lo + ((hi - lo) >> 1) : lo), MORE, WN, TOK.w, "kf-name", true);
   }
-  const H = mockFrame ? 248 : Math.ceil(railY + rows.at(-1).below + PAD);
-  const litLabel = pickEmphasis(periods.map(p => ({ id: p.label, label: p.label })), emphasis);
-  let grey = 0;
-  for (const row of rows) {
-    for (const s of row.st) {
-      s.lit = litLabel != null && s.p.label === litLabel;
-      if (s.lit) s.tone = V6C.W;
-      else {
-        s.tone = grey ? V6C.M : V6C.D;
-        grey = 1 - grey;
-      }
-    }
-  }
-  const doc = host.ownerDocument;
-  const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "timeline" });
-  for (const row of rows) {
-    const y = row.railY, xFirst = layout.xs[0], xLast = layout.xs[layout.xs.length - 1], step = (xLast - xFirst) / (TICKS - 1);
-    for (let i = 0; i < TICKS; i++) {
-      const x = xFirst + i * step;
-      svg.appendChild(v6Line(doc, x, y - 17, x, y + (i % 5 ? -12 : -4), G, 1));
-    }
-    svg.appendChild(v6Line(doc, xFirst, y, xLast, y, G, 4));
-    for (const s of row.st) {
-      const lit = s.lit, tone = s.tone;
-      svg.appendChild(v6Dot(doc, s.x, y, lit ? 28 : 19, V6C.F));
-      svg.appendChild(v6Dot(doc, s.x, y, lit ? 17 : 10, tone));
-      svg.appendChild(v6Dot(doc, s.x, y, 4, K));
-      s.plines.forEach((line, i) => svg.appendChild(v6Text(doc, s.x, y - 54 - (s.plines.length - 1 - i) * PLH, line, 25, lit ? V6C.W : V6C.M, "middle", true)));
-      s.nlines.forEach((line, i) => svg.appendChild(v6Text(doc, s.x, y + 56 + i * NLH, line, 17, V6C.W)));
-      let ey = y + 56 + (Math.max(1, s.nlines.length) - 1) * NLH + EXTRA_GAP;
-      for (const ls of s.extras) for (const line of ls) {
-        svg.appendChild(v6Text(doc, s.x, ey, line, 16, V6C.M));
-        ey += ELH;
-      }
-    }
-  }
+  rows.forEach((row, i) => {
+    const on = i === one || i === near, fill = i === one ? TOK.acc : pattern, dim = one != null && !on && !(i > lo && i < hi), top = Y[i] - row.h / 2, base = stack ? top + 19 : Y[i] + 8.4;
+    if (on) svg.appendChild(E(doc, "rect", { x: TEXT_X - PLATE_PAD, y: r2(base - PLATE_UP), width: r2(Math.max(...row.label.map(s => monoW(s, YEAR))) + 2 * PLATE_PAD + (stack ? STACK_PAD : 0)), height: PLATE_H + (row.label.length - 1) * YEAR_LH, rx: PLATE_R, fill, class: "kf-plate" }));
+    row.label.forEach((s, k) => {
+      const y = base + k * YEAR_LH;
+      if (i !== near) { write(s, TEXT_X, y, YEAR, on ? WP : WQ, on ? TOK.ink : dim ? TOK.d : TOK.m, "kf-year", true); return; }
+      const el = nameWords(doc, [s], TEXT_X, y, YEAR_LH, "near")[0]; el.removeAttribute("text-anchor");   // the one writer of a word on a pattern (halo)
+      put(el, { y: r2(y), "font-family": MONO, "font-size": YEAR, class: "kf-year" });
+    });
+    let y = top + row.top - 5 - (stack ? 5 : 0);
+    for (const s of row.names) write(s, nameX, y += NAME_LH, NAME, on ? WP : WN, dim ? TOK.m : TOK.w, "kf-name");
+    for (const s of row.more) write(s, nameX, y += MORE_LH, MORE, WQ, TOK.d, "kf-word");
+    const k = on ? BIG : 1, transform = `translate(${STOP_X} ${r2(Y[i])})`;   // drawn at its real size, so the pattern keeps its tile
+    svg.appendChild(E(doc, "circle", { r: r2(DISC * k), fill: TOK.panel, transform, class: "kf-disc" }));
+    svg.appendChild(E(doc, "circle", { r: r2(RING * k), fill: on ? fill : TOK.panel, stroke: on ? fill : TOK.m, "stroke-width": RING_W * k, transform, class: "kf-stop" }));
+  });
   svg._figW = W;
   return svg;
 }
-
-export default drawTime;
