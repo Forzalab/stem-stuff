@@ -43,6 +43,8 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); }
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
+/* cases with a browser context of their own run two side by side: nearly all their time is the page boot */
+async function pairs(jobs) { const next = async () => { for (let j; (j = jobs.shift());) await j(); }; await Promise.all([next(), next()]); }
 const cur = page => page.evaluate(() => document.querySelector("#pcode")?.textContent || "");
 const opened = (page, code) => page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden
   && (!document.querySelector("#splash") || getComputedStyle(document.querySelector("#splash")).opacity === "0"), code, { timeout: 10000 });
@@ -409,7 +411,8 @@ try {
       assert.deepEqual(await partVals(page), ["95", "20"], "each part has its own text after reload");
     },
   };
-  for (const ui of ["v7", "off"]) for (const [name, run] of Object.entries(during)) {
+  const jobs = [];
+  for (const ui of ["v7", "off"]) for (const [name, run] of Object.entries(during)) jobs.push(async () => {
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 }, serviceWorkers: "block" });
     await ctx.addInitScript(() => {
       try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch {}
@@ -421,7 +424,7 @@ try {
     const errors = []; page.on("pageerror", e => errors.push(String(e)));
     await step(`${ui} during a check, ${name}`, async () => { await openBank(page, ui); await run(page); assert.deepEqual(errors, []); });
     await ctx.close();
-  }
+  });
 
   /* An answer is being checked: (1) the student types more, the verdict is wrong: Check is on at once for the unsent text; (2) the student
      leaves: the verdict lands on its own question, and coming back (before or after it lands) shows what a reload shows. Num, multi and mc use the
@@ -591,6 +594,7 @@ try {
   const ONLY = process.env.DRAFTS_ONLY && new RegExp(process.env.DRAFTS_ONLY);   // one case while debugging
   for (const [ui, width, height] of [["v7", 390, 844], ["v7", 1280, 900], ["off", 390, 844]]) for (const [name, run] of Object.entries(flight)) {
     if (ONLY && !ONLY.test(`${ui} ${width} ${name}`)) continue;
+    jobs.push(async () => {
     const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block" });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch {} });
     await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
@@ -599,7 +603,9 @@ try {
     const errors = []; page.on("pageerror", e => errors.push(String(e)));
     await step(`${ui} ${width} in flight ${name}`, async () => { await openBank(page, ui); await run(page, ui); assert.deepEqual(errors, []); });
     await ctx.close();
+    });
   }
+  await pairs(jobs);
 
   /* storage cap: newest 24 kept, oldest pruned */
   {

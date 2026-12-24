@@ -240,7 +240,7 @@ weight() {
     progbar-bar) echo 30 ;;
     progbar-wave) echo 30 ;;
     depth) echo 25 ;;   # DEPTH 1 ui-v7 light-from-above: lit tops, well + gate, own server (estimate until CI timing)   # PROGBAR P5 v9d bar DOM/CSS behind html.ui-v7: flag off untouched, flag on geometry + states, own server (estimate until CI timing)
-    drafts) echo 60 ;;   # TQ-6E8B73 answer drafts: typed / multi / proof survive Next, Prev and reload, own server (estimate until CI timing)
+    drafts) echo 151 ;;   # TQ-6E8B73 answer drafts: typed / multi / proof survive Next, Prev and reload, own server; 164 steps, local 151 s on Chrome 141 with the cases two at a time (194 s one by one)
     c1-key) echo 100 ;;   # C1 key placement smoke (submit key visual): beside/tile/below geometry, 0px move, spinner/Next, 390+1280, own serve.py
     mc-bento) echo 35 ;;   # MC-BENTO ui-v7 mosaic layout + state by fill, no borders; flag off unchanged, own server (estimate until CI timing)
     mc-hint-fold) echo 10 ;;   # MC-HINT-FOLD (Nov 23): a wrong 7-option MC tap at 390x844 scrolls the trap hint into view; own server
