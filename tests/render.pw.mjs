@@ -40,6 +40,7 @@ async function run(browserType, label, opts = {}) {
     await blockYouTube(ctx);   // no real player frame / gstatic / google responses (AC3; the 403 youtubei response was a red under CPU stress on a dev machine)
     /* every page load here starts with no uploaded bank: an upload now persists in IndexedDB (docs/design/RELOAD.md,
        tested in reload.pw.mjs), and these steps assume a fresh page shows server problems only */
+    await ctx.addInitScript(() => { window.__stemDice = () => 0.99; });   // JEV-DET: Jev stays on, its dice are fixed
     await ctx.addInitScript(() => { try { indexedDB.deleteDatabase("stem-stuff"); } catch { /* no idb */ } });
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("pinned")) { localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })); sessionStorage.setItem("pinned", "1"); } } catch { /* blocked */ } });   // a known queue salt (docs/design/plans/QUEUE.md)
     const page = await ctx.newPage();
