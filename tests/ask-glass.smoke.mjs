@@ -3,6 +3,7 @@
 //   (ii)  a bank item with `starter` shows ONE chip (the "Free" tag + its text) that sends POST /chat {starter:true} with history length 2, last entry = the text; no /explain before a try;
 //         an item without `starter` keeps the 3 generic chips
 //   (iii) after a graded try the bar is 56px (radius 20, the panel's width less the 12px inset, no cap) and the input is enabled
+//   (v)   TQ-EE2ECF: after a reload the saved graded tries unlock the bar (multi with 1 / 3 wrong tries, single with 1), it takes text, also after Next + Previous; no try, or a neighbour never tried = still locked
 //   (iv)  typing sets the send button .on (the tangerine circle), clearing takes it off
 //   gecko Firefox UA (engine 'gecko'): no lens, no copy of the reply, the bar is ag-frost (backdrop-filter blur(16px) saturate(1.5)); gate dim keeps ag-solid
 //   think from the tap on a send (the locked strip's free starter chip AND the ready bar) until the first reply text, the bar wears the thinking sign (.think: ring opacity > .5 + glow), in lens / frost (gecko UA) / solid (fx-dim) and reduced motion
@@ -29,7 +30,8 @@ mkdirSync(BANKS);
 const STARTER = "Why does the torque use sin here?";
 const P = (n, extra) => ({ code: `CALC1_AG${n}`, title: `AG ${n}`, type: "num", answer: "42", body: [{ type: "text", md: `How many students are in the lab (${n})? Say it as a number.` }],
   saccharine: { title: `AG ${n}`, key: "Tick: 42" }, ...extra });
-writeFileSync(join(BANKS, "BANK_AGL.json"), JSON.stringify({ v: 20261022, problems: [P(1, { starter: STARTER }), P(2, {})] }));
+const MULTI = P(3, { type: "multi", tries: 3, answer: undefined, parts: ["a", "b", "c"].map((label, i) => ({ label, prompt: `Part ${label}.`, type: "num", answer: String(i + 1) })) });
+writeFileSync(join(BANKS, "BANK_AGL.json"), JSON.stringify({ v: 20261022, problems: [P(1, { starter: STARTER }), P(2, {}), MULTI, P(4, {})] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-23", STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
 await serverUp(BASE);
@@ -44,6 +46,7 @@ let browser;
 try { browser = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true }); }
 catch { browser = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true, executablePath: "/opt/pw-browsers/chromium" }); }
 const TA = "#cluck .ask textarea", SEND = "#cluck .ask .send", FORM = "#cluck .cl-fi .ask";   // .cl-fi is the slot clAsk fills (ask field or done row); pointing at the slot waits for the real form, not any .ask in the footer
+const onQ = (page, n) => page.waitForFunction(c => !document.getElementById("splash") && document.querySelector("#pcode")?.textContent === c && window.__drill?.state?.code === c, "CALC1_AG" + n, { timeout: 15000 });
 // a page on the bank's item n (ui: "?ui=v7" or ""): /explain and /chat are stubbed, /chat bodies are kept in page.chats, /explain calls in page.explains
 async function open(w, n = 1, ui = "?ui=v7") {
   const phone = w < 500;
@@ -56,7 +59,7 @@ async function open(w, n = 1, ui = "?ui=v7") {
   await page.route("**/explain", r => { page.explains++; r.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: "POOF! A short canned reply.\n" }); });
   await page.goto(`${BASE}/${ui}#BANK_AGL`);
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
-  if (n === 2) { await page.evaluate(() => { location.hash = "#CALC1_AG2"; }); await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_AG2", null, { timeout: 8000 }); }
+  if (n > 1) { await page.evaluate(n => { location.hash = "#CALC1_AG" + n; }, n); await onQ(page, n); }
   else await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_AG1", null, { timeout: 8000 });
   await settled(page);
   return page;
@@ -144,6 +147,50 @@ for (const w of [390, 1280]) {
       assert.equal(await page.evaluate(sel => getComputedStyle(document.querySelector(sel)).backgroundColor, SEND), "rgba(0, 0, 0, 0)", "send has a fill at rest");
       await page.fill(TA, ""); assert.equal((await form(page)).on, false, "send is still .on when empty");
       assert.deepEqual(page.errs, []);
+    } finally { await page.context().close(); }
+  });
+}
+/* (v) TQ-EE2ECF: a reload with saved graded tries. /explain is stubbed without X-Cluck-Reveal, so no reply is cached (the case that stayed locked) */
+const miss = async (page, k) => {   // the k-th wrong try: part k of a multi, else the one field
+  const f = page.locator("#q .part :is(input, textarea), #ans").nth(k);
+  await f.fill("99"); await f.press("Enter");
+  await page.waitForFunction(k => window.__drill.state.tries.filter(t => t.v === "wrong").length === k + 1, k, { timeout: 10000 });
+};
+const saved = (page, code) => page.evaluate(code => new Promise((ok, no) => {   // graded tries of this question that are on disk (offline.js writes IndexedDB in the background)
+  const o = indexedDB.open("stem-stuff"); o.onerror = () => no(o.error);
+  o.onsuccess = () => { const db = o.result, r = db.transaction("done").objectStore("done").openCursor(); let n = 0;
+    r.onsuccess = () => { const c = r.result; if (c) { if (String(c.key).endsWith(code)) n = c.value.tries.length; c.continue(); } else { db.close(); ok(n); } }; r.onerror = () => { db.close(); no(r.error); }; };
+}), code);
+const reload = async (page, n, tries) => { for (const t = Date.now(); await saved(page, "CALC1_AG" + n) < tries;) assert.ok(Date.now() - t < 8000, "the tries never reached IndexedDB");
+  await page.reload(); await onQ(page, n); await settled(page); assert.equal(await page.evaluate(() => window.__drill.state.tries.length), tries, "saved tries after the reload"); };
+const openBox = async (page, w) => { if (w < 500) await page.evaluate(() => window.stemCluckAsk.enter()); await page.waitForSelector(FORM, { state: "visible", timeout: 8000 }); await settled(page, "#cluck"); };
+const takesText = async (page, w, when) => {
+  await openBox(page, w);
+  await page.waitForFunction(sel => { const f = document.querySelector(sel); return !!f && !f.classList.contains("locked") && !f.querySelector("textarea").disabled; }, FORM, { timeout: 8000 })
+    .catch(async () => { const f = await form(page); assert.fail(`${when}: locked=${f?.locked} disabled=${f?.disabled} "${f?.txt}"`); });
+  await page.click(TA); await page.keyboard.type("why?"); assert.equal(await page.inputValue(TA), "why?", when + ": the field did not take the text"); await page.fill(TA, "");
+};
+const code = page => page.evaluate(() => window.__drill.state.code);
+const isLocked = async (page, w, when) => { await openBox(page, w); const f = await form(page); assert.deepEqual([f.locked, f.disabled], [true, true], when + ": the bar is not locked"); };
+for (const w of [1280, 390]) {
+  for (const [n, k, name] of [[3, 1, "multi, 1 wrong try"], [3, 3, "multi, 3 wrong tries"], [1, 1, "single, 1 wrong try"]]) await step(`${w} (v): ${name}, reload: the bar takes text`, async () => {
+    const page = await open(w, n);
+    try {
+      for (let i = 0; i < k; i++) await miss(page, i);
+      await reload(page, n, k); await takesText(page, w, "after the reload"); assert.deepEqual(page.errs, []);
+    } finally { await page.context().close(); }
+  });
+  await step(`${w} (v): no try, reload: still locked`, async () => {
+    const page = await open(w, 3);
+    try { await reload(page, 3, 0); await isLocked(page, w, "no try + reload"); } finally { await page.context().close(); }
+  });
+  await step(`${w} (v): tried, reload, Next = locked (never tried), Previous = takes text`, async () => {
+    const page = await open(w, 3), go = async id => { if (w < 500) { await page.evaluate(() => window.stemCluckClose()); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 8000 }); await settled(page); } const from = await code(page); await page.click(id); await page.waitForFunction(c => window.__drill.state.code !== c && document.querySelector("#pcode").textContent === window.__drill.state.code, from, { timeout: 8000 }); await settled(page); };
+    try {
+      await miss(page, 0); await reload(page, 3, 1); await takesText(page, w, "after the reload");
+      await go("#qnext"); assert.equal(await page.evaluate(() => window.__drill.state.tries.length), 0, "Next is a tried question");   // the queue picks which one
+      await isLocked(page, w, "Next, never tried");
+      await go("#qprev"); assert.equal(await code(page), "CALC1_AG3"); await takesText(page, w, "Previous, tried"); assert.deepEqual(page.errs, []);
     } finally { await page.context().close(); }
   });
 }

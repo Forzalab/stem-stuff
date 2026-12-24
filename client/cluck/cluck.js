@@ -133,6 +133,9 @@ function wishNew(ex) {                                                       // 
   return w;
 }
 const idleWish = () => Object.assign(newWish(), { text: CL_COPY.idle, done: true, started: true, shown: CL_COPY.idle.length, pos: CL_COPY.idle.length, skip: true, at: 1, said: true, idle: true, key: "idle|" + S.code });
+/* TQ-EE2ECF: saved tries come back (a reload, a switch back) and this browser has no reply for them: the idle wish stays, as it does live after a multi's try.
+   Dropping it, or an unstarted wish in its place, leaves the ask field off for good. Looks on a spare wish, so a miss clears nothing */
+const idleStays = () => { if (!wish || !wish.idle || wish.code !== S.code) return false; const p = Object.assign(newWish(), { started: false }); clThreadLoad(p); return !wishFromCache(p); };
 const newWish = () => ({ code: S.code, text: "", started: true, done: false, open: false, failed: 0, shown: 0, at: 0, said: false, chat: [], busy: false, out: false });
 /* One text source: the box always shows the live /explain stream (saccharine.narration is no longer read here). */
 function wishOnWrong() {
@@ -141,6 +144,7 @@ function wishOnWrong() {
   /* a later miss redrew the hint card: Cluck's peek goes back in. A NEW miss (another try than the one the text explains, e.g. a 2nd wrong
      number) restarts the stream with the latest try, so the box never keeps explaining the first one (C4a, "stream every miss") */
   if (wish && wish.code === S.code && !wish.idle && !(wish.started && wish.key && wish.key !== ckKey(wish.code, askTry()))) { wishPaint(); window.stemCluckBtn?.sheen("wrong"); return; }
+  if (painting && V7() && idleStays()) return;
   const w = wishNew();
   /* a wrong answer never opens Cluck by itself (B7 ii, Tony Oct 18):
      Desktop with the sheet already open (the free steps): it turns to Cluck's text, as before */
@@ -1334,6 +1338,7 @@ function clPlace() {                                                        // s
 }
 function clRestore() {                                                      // after a reload: the saved reply + thread of a question with tries, no request
   if (!S || !S.tries.length || (wish && wish.code === S.code && !wish.idle)) return;
+  if (idleStays()) return;
   const w = wishNew({ started: false });
   if (!wishFromCache(w)) wish = null;
 }
@@ -1663,6 +1668,7 @@ function clLockSync() {
   window.stemAskGlass.setLocked(f, lk); sendOn(f); clIdleSync();
 }
 addEventListener("drill:answer", () => queueMicrotask(clLockSync));
+addEventListener("drill:problem", () => queueMicrotask(clLockSync));       // TQ-EE2ECF: a reload builds the bar before app.js paints the saved tries: read the lock again once they are in
 addEventListener("drill:problem", () => { if (cl?.open && S?.tries?.length && !(wish && wish.code === S.code && !wish.idle)) { clRestore(); if (wish?.code === S.code) clTab("explain", false); } });
 /* G (Tony, Oct 21): the ask box wraps and grows with its text up to its CSS max-height (min(6 lines, 40vh)), then scrolls inside; no animation */
 function askFit(ta) {
