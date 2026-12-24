@@ -50,18 +50,32 @@ class Gate(unittest.TestCase):
                          (f'root = View([g])\ng = Geometry("A 0,0; B 3,0", {seventeen_labels})', "too-long:Geometry.marks"),
                          (f'root = View([g])\ng = Geometry("{pts}", ["seg(P0,P1)"])', "too-long:pts"),
                          ('root = View([g])\ng = Geometry("A 0,0; B 3,0", ["seg(A,Z)"])', "geo-point"),
-                         ('root = View([g])\ng = Geometry("A 0,0; B 3,0", ["blob(A,B)"])', "geo-mark")]:
+                         ('root = View([g])\ng = Geometry("A 0,0; B 3,0", ["seg(A)"])', "geo-mark"),
+                         ('root = View([g])\ng = Geometry("A 0,0; B 3,0", ["blob(A,B)"])', "unknown-part:Geometry mark=blob")]:
             prog, log = views_gate.gate(src, CTX)
             self.assertIsNone(prog, src)
             self.assertEqual(log, [f"g:{why}", "empty"], src)
 
     def test_unknown_component_and_chat_only_subset(self):
         prog, log = views_gate.gate("root = View([fig, x])\n" + GEO + '\nx = Bogus("hi")', CTX)
-        self.assertEqual(prog, "root = View([fig])\n" + GEO)
-        self.assertEqual(log, ["x:unknown-component"])
+        self.assertIsNone(prog)                                       # mock 13: a part we do not know refuses the whole drawing
+        self.assertEqual(log, ["x:unknown-part:component=Bogus", "empty"])
         prog, log = views_gate.gate("root = View([fig, h])\n" + GEO + '\nh = Hints(["Try the legs"])', CTX)
         self.assertEqual(log, ["h:chat:Hints"])
         self.assertEqual(prog, "root = View([fig])\n" + GEO)
+
+    def test_a_part_we_do_not_know_leaves_only_the_words(self):
+        words = 'root = View([cap])\ncap = Text("The legs are 3 m and 4 m.")'
+        for body, code in [(GOOD.replace("right(B,A,C)", "wedge(A,B,C)"), "fig:unknown-part:Geometry mark=wedge"),
+                           (GOOD.replace("[fig, cap]", "[fig, w, cap]") + '\nw = Wedge("A")', "w:unknown-part:component=Wedge"),
+                           (GOOD.replace("[fig, cap]", "[fig, d, cap]") + '\nd = Doodle("wedge", "hi")', "d:unknown-part:Doodle kind=wedge")]:
+            self.assertEqual(views_gate.gate(body, CTX), (words, [code]))
+            f = views_gate.Fence(CTX, "<SLOT>")
+            out = f.feed("Look:\n```openui\n" + body + "\n```\nEnd.") + f.end()
+            self.assertEqual((out, f.shown), ("Look:\n<SLOT>\nEnd.", 0))            # one ask, also with a caption beside it
+            self.assertEqual(f.slot_plain, "\n```openui\n" + words + "\n```\n")
+            self.assertRegex(f.slot_why, r'^openui:unknown-part: "[Ww]edge" is not a .*; the only ones are ')
+            self.assertEqual(run(["```openui\n" + body + "\n```"])[0], "\n```openui\n" + words + "\n```\n")   # no ask on this path: the words
 
     def test_bad_root_drops_the_fence(self):
         for src in [GEO, 'root = Text("hi")', 'root = View([Text("inline")])', "root = View([fig, $n])\n$n = 0\n" + GEO, "garbage ((("]:

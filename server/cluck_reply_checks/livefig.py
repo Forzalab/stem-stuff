@@ -161,6 +161,7 @@ class Ctx:
     (already on screen: a live copy of it is dropped)"""
     def __init__(self, code, givens, answers, kinds=DEFAULT_KINDS, verts=(), drawn=False, spec=None):
         self.code, self.givens, self.answers, self.kinds, self.verts, self.drawn = code, givens, answers, kinds, set(verts), drawn
+        self.asked = False                       # serve.fig_reask ran for this reply: v4_visible never asks a second time (also not on the other arm)
         self.spec = spec                         # the topic figure spec ("heat", ...), from serve.fig_spec; None = the plain rules
 
 
@@ -533,6 +534,32 @@ def check(g, ctx, warn=None, text=""):
     return None
 
 
+def part_name(x):
+    """a part's name as the model wrote it, cut to a plain word (it goes into the log and the re-ask)"""
+    return re.sub(r"\W", "", str(x))[:24]
+
+
+def ask_unknown(what, name, allowed):
+    """the re-ask's reason for a part we do not know: its name and the names there are"""
+    return f'unknown-part: "{name}" is not a {what}; the only ones are {", ".join(sorted(allowed))}'
+
+
+def unknown_part(g):
+    """(what, name, allowed names) of the first mark or body shape SCHEMA.md does not know in a figure check() refused as "schema", else None"""
+    s = schema()
+    d = {"cartesian": "cmark", "scene": "smark"}.get(g.get("kind")) if isinstance(g, dict) else None
+    if not s or not d or not isinstance(g.get("marks"), list):
+        return None
+    marks, shapes = s["$defs"][d]["properties"]["mark"]["enum"], s["$defs"]["s_body"]["properties"]["shape"]["enum"]
+    for m in g["marks"]:
+        if isinstance(m, dict) and isinstance(m.get("mark"), str):
+            if m["mark"] not in marks:
+                return "mark", part_name(m["mark"]), KINDS[g["kind"]]
+            if m["mark"] == "body" and isinstance(m.get("shape"), str) and m["shape"] not in shapes:
+                return "shape", part_name(m["shape"]), shapes
+    return None
+
+
 def fixed(g, text=""):
     """the figure as it is drawn: a scene with fix() applied (any other kind, or a figure check() has not passed, as it came);
     the figure's own alt counts as text for the friction ramp direction (BUG-FRIC)"""
@@ -568,6 +595,9 @@ class Fence:
         # plain: words a dropped fence leaves behind (views_gate: a figure-less stepper's captions as numbered lines). They go out in the
         # fence's place; with a slot they wait (slot_plain) for the re-ask, and show only if it brings no figure
         self.plain, self.slot_plain = "", ""
+        # ask_why: what the re-ask says about the last dropped fence ("" = its log code). A fence that is not ```fig leads with its language
+        # ("openui:geo-point"), so the re-ask can use the same format; cut_why = the same for a fence that never closed
+        self.ask_why, self.cut_why = "", ""
         self.prose = ""                          # the reply text streamed so far (tail): it names friction's ramp direction (BUG-FRIC)
 
     def _block(self, lang, body):
@@ -578,6 +608,9 @@ class Fence:
         g = parse(body) if lang in ("fig", "json", "") else None
         warn = []
         why = "json" if g is None else check(g, self.ctx, warn, self.prose)
+        part = unknown_part(g) if why == "schema" else None
+        if part:
+            why, self.ask_why = f"unknown-part:{part[0]}={part[1]}", ask_unknown(*part)
         self.log.append(why or ("ok:" + "+".join(warn) if warn else "ok"))
         self.seen.append((lang or "fig", body[:300], self.log[-1]))     # ok:contact+anchor = shown, fixed by the pre-pass
         # (no finding: sent as written; graph.js still snaps it exactly, the residual is under every tolerance)
@@ -585,6 +618,13 @@ class Fence:
             return ""
         self.shown += 1
         return "\n```fig\n" + json.dumps(fixed(g, self.prose) if warn else g, ensure_ascii=False, separators=(",", ":")) + "\n```\n"
+
+    def _cut(self, code):
+        """a fence dropped before it closed: log it, and keep its language for the re-ask"""
+        m = re.search(r"```[ \t]*([A-Za-z]*)", self.buf)
+        lang = m.group(1).lower() if m else ""
+        self.log.append(code)
+        self.cut_why = self.cut_why or (code if lang in ("fig", "json", "") else f"{lang}:{code}")
 
     def feed(self, chunk):
         self.buf += chunk
@@ -605,13 +645,14 @@ class Fence:
             m = FENCE.match(self.buf)
             if not m:
                 if len(self.buf) > FENCE_MAX:            # never closes in reach: drop it and what it held
-                    self.log.append("size")
+                    self._cut("size")
                     self.buf = ""
                 break
+            self.ask_why = ""
             blk = self._block(m.group(1).lower(), m.group(2))
             plain, self.plain = self.plain, ""
             if not blk and self.slot and not self.shown and self.log and self.log[-1].split(":")[0] not in ("ok", "off", "second", "views-off"):
-                why = "steps-nofig" if plain else self.log[-1].split(":")[0]
+                why = self.ask_why or self.log[-1].split(":")[0]
                 blk, self.slot, self.slot_why, self.slot_plain = self.slot, None, why, plain
             elif not blk:
                 blk = plain
@@ -623,7 +664,7 @@ class Fence:
         """the stream is over: an unclosed fence is dropped, a lone backtick tail goes out"""
         tail = "" if "```" in self.buf else self.buf
         if "```" in self.buf:
-            self.log.append("unclosed")
+            self._cut("unclosed")
         self.buf = ""
         return tail
 

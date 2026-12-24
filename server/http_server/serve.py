@@ -3861,16 +3861,27 @@ FIG_REASK_TOKENS = 600
 FIG_OUT_RE = re.compile(r"\n```fig\n[^\n]*\n```\n")
 OUI_OUT_RE = re.compile(r"\n```openui\n[\s\S]*?\n```\n")
 FIG_OK = ("ok", "off", "second")
+FIG_ASK = {"fig": (FIG_OUT_RE, "the figure as ONE line of JSON, nothing before or after it. Follow FIGURE exactly;"),   # fence language -> (its checked fence, how to send it)
+           "openui": (OUI_OUT_RE, "OpenUI Lang, one statement per line, nothing before or after it. Follow the ```openui rules exactly;")}
 FIG_WAIT, FIG_FILL, FIG_END = "\u0005", "\u0006", "\u0007"   # anchor where a dropped figure was / its late fill / end of the fill (app.js slotsResolve)
 FIG_SLOT = "\u0003FIGSLOT\u0003"           # where a dropped fence was (livefig.Fence slot): a re-asked figure goes there
+
+
+def _has_words(t):
+    """something the student can read or see: more than blanks and the figure anchors"""
+    return bool(re.sub(f"[{FIG_WAIT}{FIG_FILL}{FIG_END}]", "", t).strip())
 
 
 def fig_reask(system, user_text, fig, why, code="-"):
     """H bridge (Oct 22): the reply's figure was dropped by the gate (bad JSON, a leak, the caps): ask ONCE more for just the figure
     (FIG_REASK_TOKENS; system = the reply's own system blocks, how-to and cache marks included), gate it again. Returns the checked fence, or "" (words only) with the reason logged.
-    Never an error to the student."""
-    ask = (user_text + "\n\nYour figure for this question was dropped (" + why + "). Send ONLY one ```fig fence, the figure as ONE line of JSON, "
-           "nothing before or after it. Follow FIGURE exactly; numbers only from the question or the KEY, never the answer.")
+    Never an error to the student. why = the reason, led by the fence's language when it is not ```fig ("openui:geo-point"): the same format is
+    asked for and accepted."""
+    fig.asked = True
+    lang, _, rest = why.partition(":")
+    lang, rest = (lang, rest) if lang in FIG_ASK else ("openui" if why == "steps-nofig" else "fig", why)
+    out_re, how = FIG_ASK[lang]
+    ask = (user_text + "\n\nYour figure for this question was dropped (" + rest + "). Send ONLY one ```" + lang + " fence, " + how + " numbers only from the question or the KEY, never the answer.")
     if why == "steps-nofig":   # W340: a stepper with no picture (Tony: a real figure per step, never bubbles): the same steps, now drawn
         ask = (user_text + "\n\nYour stepper had no figure. Send ONLY one ```openui fence: the same Steps with its figure, a Graph (first "
                "argument) whose node / edge marks change in every Step, or a table (head + rows) when the slip is a trace; nothing before "
@@ -3882,7 +3893,9 @@ def fig_reask(system, user_text, fig, why, code="-"):
     except Exception as e:  # noqa: BLE001
         log(f"fig {code} reask: {type(e).__name__}")
         return ""
-    m = (OUI_OUT_RE if why == "steps-nofig" else FIG_OUT_RE).search(out)
+    m = out_re.search(out)
+    if m and lang == "openui" and views_gate.words_only(m.group(0)):   # its drawing was refused too, only a caption is left
+        m = None
     log(f"fig {code} reask: " + (",".join(gate.log) or "none") + ("" if m else " -> words only"))
     return m.group(0) if m else ""
 
@@ -3908,10 +3921,11 @@ def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=Tru
     # the re-ask (once) fills the FIRST dropped fence's place (W340 vf-physics-b: appended at the end, "Forces on the block:" sat over a
     # gap). From that slot on the words are held until the reply ends or the model opens another fence (then they go on and the slot
     # moves to that fence: its own figure may still win, no re-ask); at the end the re-asked figure goes into the slot, the words after it.
-    ask = reask if reask and fig is not None and livefig.on() else None
+    ask = reask if reask and fig is not None and livefig.on() and not fig.asked else None   # fig.asked: the arm before this one used the one re-ask
     xyz, fence = Xyz(), views_gate.Fence(fig, FIG_SLOT if ask else None)
     guard = None if reveal else LeakGuard(facts)
     strip = LineStrip(facts[1], not closed, free, PRE_TRY_LINES if free else None) if free or not closed else None   # open item (even on REVEAL yes from the 3rd turn): no pick, no answer value, ever; free (no try yet): a nudge, PRE_TRY_LINES lines
+    held = ""       # anchors and blanks wait for the first word: a reply with no word stays empty (the caller then goes to the other arm)
     sent, head, waited = False, "", False        # head: the first visible line so far; None once it went on. waited: FIG_WAIT went out
     for t in chunks:
         vis = fence.feed(xyz.feed(t))
@@ -3929,9 +3943,11 @@ def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=Tru
         else:
             vis = guard.feed(vis) if guard else vis
             vis = strip.feed(vis) if strip and vis else vis
-        if vis:
+        held += vis
+        if held and (sent or _has_words(held)):
             sent = True
-            yield vis
+            yield held
+            held = ""
     vis = fence.feed(xyz.end()) + fence.end()
     bad = [x for x in fence.log if x not in FIG_OK]
     if fence.log:
@@ -3941,7 +3957,7 @@ def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=Tru
     if waited:    # the re-ask (or what the dropped fence left) fills the anchor; empty = the anchor goes, nothing is left behind
         vis += FIG_FILL + (fence.slot_plain if fence.shown else ask(fence.slot_why) or fence.slot_plain) + FIG_END
     elif ask and not fence.shown and bad:                   # dropped at the very end (unclosed, too big): one more try, here; "" = words only
-        vis += ask(bad[0].split(":")[0])
+        vis += ask(fence.cut_why or bad[0].split(":")[0])
     if head is not None:
         vis = lamp_cut(head + vis)
         vis = vis if vis.strip() else ""
@@ -3954,7 +3970,8 @@ def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=Tru
             vis = guard.feed(vis) + guard.end()
         if strip:
             vis = strip.feed(vis) + strip.end()
-    if vis:
+    vis = held + vis
+    if vis and (sent or _has_words(vis)):
         sent = True
         yield vis
     if guard and guard.kind:

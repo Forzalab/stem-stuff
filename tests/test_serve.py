@@ -2162,6 +2162,71 @@ class FigBridge(unittest.TestCase):
         with unittest.mock.patch.object(serve, "_claude_one", side_effect=OSError("down")):
             self.assertEqual(serve.fig_reask(system, "Q", self.ctx(), "json", "T_FB"), "")   # never an error to the student
 
+    GEO = 'root = View([g, cap])\ng = Geometry("A 0,0; B 3,0", ["seg(A,B)"%s], "A pole.")\ncap = Text("The box is 2 kg.")'
+    CAP = '\n```openui\nroot = View([cap])\ncap = Text("The box is 2 kg.")\n```\n'
+
+    def ask_again(self, first, second, arm="claude", other=()):
+        """what the student reads after a whole v4_stream (the anchors resolved as app.js slotsResolve does), and the questions the fake got"""
+        v4 = {"arm": arm, "code": "T_FB", "reveal": True, "facts": ("", []), "fig": self.ctx(), "bank": "B",
+              "turns": [{"role": "user", "content": ["Q block", "dyn"]}]}
+        asks = []
+
+        def fake(system, msgs, max_tokens, *a, **k):
+            asks.append(msgs[-1]["content"])
+            if len(asks) == 1:
+                return iter(first)
+            if isinstance(second, Exception):
+                raise second
+            return iter([second])
+        with unittest.mock.patch.object(serve, "PROMPT_V4", "LETTER"), unittest.mock.patch.object(serve, "claude_ready", return_value=True), \
+                unittest.mock.patch.object(serve, "_v4_deepseek_chunks", side_effect=lambda *a, **k: iter(other)), \
+                unittest.mock.patch.object(serve, "_claude_one", side_effect=fake):
+            out = "".join(serve.v4_stream(v4, "k"))
+        m = re.search("\u0006([\\s\\S]*?)\u0007", out)
+        out = (out[:m.start()] + out[m.end():]).replace("\u0005", m.group(1)) if m else out
+        self.assertNotRegex(out, "[\u0003\u0005-\u0007]")
+        return out, asks
+
+    def oui(self, extra="", tag="openui"):
+        return "```" + tag + "\n" + self.GEO % extra + "\n```\n"
+
+    def test_unknown_part_is_asked_again_in_its_own_format(self):
+        wedge = dict(self.GOOD, marks=self.GOOD["marks"] + [{"mark": "wedge", "at": [0, 0]}])
+        fig = lambda g: "```fig\n" + json.dumps(g) + "\n```\n"   # noqa: E731
+        for bad, good, lang, name in [(self.oui(', "wedge(A,B)"'), self.oui(), "openui", "seg"), (fig(wedge), fig(self.GOOD), "fig", "incline")]:
+            out, asks = self.ask_again(["Look:\n", bad, "End.\n"], good)
+            self.assertEqual(len(asks), 2, lang)
+            self.assertIn('"wedge" is not a', asks[1])
+            self.assertIn(name, asks[1])                                   # the names there are
+            self.assertIn("ONLY one ```" + lang + " fence", asks[1])
+            self.assertRegex(out, r"^Look:\n+```" + lang + r"\n[\s\S]*\n```\n+End\.\n$")   # in the place of the first
+            self.assertEqual(out.count("```" + lang), 1)
+            self.assertNotIn("wedge", out)
+
+    def test_second_drawing_bad_too_leaves_the_words(self):
+        bad = self.oui(', "wedge(A,B)"')
+        for second in (bad, self.oui(', "dim(A,B,9 m)"'), "no fence", OSError("down"), TimeoutError("late")):   # 9 = the answer
+            out, asks = self.ask_again(["Look:\n", bad, "End.\n"], second)
+            self.assertEqual(len(asks), 2)
+            self.assertEqual(re.sub(r"\n+", "\n", out), re.sub(r"\n+", "\n", "Look:\n" + self.CAP + "End.\n"), second)
+
+    def test_at_most_one_extra_call_and_none_for_a_good_drawing(self):
+        bad = self.oui(', "wedge(A,B)"')
+        out, asks = self.ask_again(["One:\n", bad, "Two:\n", bad, "End.\n"], self.oui())
+        self.assertEqual((len(asks), out.count("Geometry(")), (2, 1))
+        self.assertLess(out.index("Geometry("), out.index("Two:"))
+        tug = '```openui\nroot = View([t])\nt = Tug(["V | a | up | 2", "T | b | down 1"], "P", "p")\n```\n'   # a spelling repair: the size in its own cell
+        for good in (self.oui(), tug):
+            out, asks = self.ask_again(["Look:\n", good, "End.\n"], "x")
+            self.assertEqual((len(asks), out.count("```openui")), (1, 1))
+
+    def test_no_word_left_goes_to_the_other_arm_without_a_second_ask(self):
+        bad = self.oui(', "wedge(A,B)"').replace("[g, cap]", "[g]")
+        out, asks = self.ask_again([bad], bad, other=["Words of the other arm.\n", bad])
+        self.assertEqual(len(asks), 2)
+        self.assertEqual(out.strip(), "Words of the other arm.")
+        self.assertEqual(self.ask_again([bad], bad)[0], "")                 # nothing at all: the caller's own empty-reply way
+
     def test_v4_stream_reasks_once_on_the_claude_arm_only(self):
         bad = ["Words.\n", "```fig\n{bad\n```\n", "End.\n"]
         v4 = {"arm": "claude", "code": "T_FB", "reveal": True, "facts": ("", []), "fig": self.ctx(), "bank": "B",

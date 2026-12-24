@@ -1,6 +1,6 @@
 """P4.1 server gate for Cluck's ```openui fences (render plan v2; sprint-render-v2 P4.1, spec H): one figure per reply in OpenUI Lang 1.0,
 profile "stem", next to livefig's ```fig. Gate = parse -> schema -> checker -> leak -> stage per statement (oui.py, views/registry.json);
-a failing statement is dropped, its siblings stay; the root failing (or nothing left to draw) drops the whole fence, the text still streams.
+a failing statement is dropped, its siblings stay (a part we do not know refuses the whole drawing, its plain words stay); the root failing (or nothing left to draw) drops the whole fence, the text still streams.
 Numbers a student reads (labels, text) must be givens and never the answer to 3 sig figs: livefig's Ctx / nums / _eq / _sig3, imported.
 Fence: livefig.Fence with an ```openui branch, so the hold-until-closed streaming and the visual count (fig + openui, livefig.FIGS_MAX) are shared.
 Kill switch CLUCK_VIEWS (default on): 0 / off / false strips every ```openui fence."""
@@ -24,6 +24,7 @@ PT_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9']{0,3})\s+(-?\d+(?:\.\d+)?)\s*,\s*(
 MARK_RE = re.compile(r"^\s*([a-z]+)\s*\((.*)\)\s*$")
 TONES = {"ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark", "sky", "amber", "orange", "violet", "pink", "cyan"}     # the figure palette (app.css --fig-<hue>-1..3); views.js TONES
 EMPH_RE = re.compile(r"^(layer|tone)\s*=\s*(\w+)$", re.I)
+WORDS = {"Text", "Callout", "Head"}             # plain words: what a drawing refused for an unknown part leaves behind
 _c = {}
 
 
@@ -246,6 +247,43 @@ def check_element(el, ctx):
     return None
 
 
+def unknown_parts(root, errors):
+    """{statement id: "<what>=<name>"} for each part we do not know: a component, a Geometry mark, a Doodle kind (first one per statement)"""
+    out = {}
+    for e in errors:
+        if e.get("code") == "unknown-component":
+            out.setdefault(e.get("statementId"), "component=" + livefig.part_name(e.get("component")))
+        elif e.get("component") == "Doodle" and e.get("path") == "/kind" and (m := re.search(r'but got "(.*)"$', e.get("message") or "")):
+            out.setdefault(e.get("statementId"), "Doodle kind=" + livefig.part_name(m.group(1)))
+    for el in _elements(root, []):
+        name, sid = el.get("typeName"), el.get("statementId")
+        if (registry()["components"].get(name) or {}).get("ships") == "planned":
+            out.setdefault(sid, "component=" + livefig.part_name(name))
+        for s in ((el.get("props") or {}).get("marks") or []) if name == "Geometry" else []:
+            m = re.match(r"\s*([A-Za-z_]\w*)\s*\(", str(s))
+            if m and m.group(1) not in GEO_MARKS:
+                out.setdefault(sid, "Geometry mark=" + livefig.part_name(m.group(1)))
+    return out
+
+
+def words_only(fence):
+    """True when a checked ```openui fence draws nothing: plain words only (WORDS)"""
+    res = oui.parse(re.sub(r"^\s*```openui\n|\n```\s*$", "", fence), catalog(), "View")
+    return all(el.get("typeName") in WORDS | {"View"} for el in _elements(res.get("root"), []))
+
+
+def ask_reason(why):
+    """the re-ask's reason for a dropped ```openui fence (gate's log codes): "steps-nofig", or "openui:" + the first code, without its numbers"""
+    for w in why:
+        if ":unknown-part:" in w:
+            what, _, name = w.split(":unknown-part:")[1].partition("=")
+            return "openui:" + livefig.ask_unknown(what, name, {"component": CHAT, "Geometry mark": GEO_MARKS}.get(what) or registry()["doodles"])
+    if any(w.endswith(":steps-nofig") for w in why):
+        return "steps-nofig"
+    codes = [w for w in why if ":trim:" not in w]
+    return "openui:" + (codes[0].split(":")[1] if ":" in codes[0] else codes[0]) if codes else "openui"
+
+
 def _source(stmts, root_kids):
     return "\n".join([f"root = View([{', '.join(root_kids)}])"] + [raw for sid, raw in stmts])
 
@@ -312,7 +350,9 @@ def trim_tug(el, raw):
 
 
 def gate(body, ctx):
-    """(program text, log codes) for one closed ```openui fence body; program None = the whole fence is dropped"""
+    """(program text, log codes) for one closed ```openui fence body; program None = the whole fence is dropped.
+    A part we do not know (unknown_parts) refuses the whole drawing (Tony, mock 13: a wrong picture is worse than none): the program is then
+    only the fence's plain words (WORDS), and Fence asks once more."""
     if ctx is None:
         return None, ["off"]
     if len(body) > livefig.FENCE_MAX:
@@ -338,14 +378,18 @@ def gate(body, ctx):
     errs = {}
     for e in res["meta"]["errors"]:
         errs.setdefault(e.get("statementId"), e.get("code") or "schema")
+    unknown = unknown_parts(root, res["meta"]["errors"])
+    lost = [f"{sid}:unknown-part:{x}" for sid, x in unknown.items()]
     if "root" in errs:
-        return None, ["root"]
+        return None, lost or ["root"]
     kids = root["props"].get("children") or []
     if any(not isinstance(k, dict) or k.get("statementId") in (None, "root") for k in kids):
-        return None, ["root"]                           # the root lists statement refs only (one boundary each)
-    log, keep = [], []
+        return None, lost or ["root"]                   # the root lists statement refs only (one boundary each)
+    log, keep = lost, []
     for k in kids:
         sid = k["statementId"]
+        if unknown and k.get("typeName") not in WORDS:
+            continue
         why = errs.get(sid)
         for el in _elements(k, []):
             if el.get("typeName") == "Tug" and not errs.get(el.get("statementId")):
@@ -380,9 +424,13 @@ class Fence(livefig.Fence):
         prog, why = gate(body, self.ctx)
         self.log.append("oui:" + ",".join(why))
         self.seen.append(("openui", body[:300], self.log[-1]))
-        if any(w.endswith(":steps-nofig") for w in why):   # a figure-less stepper: its captions wait as plain lines (livefig.Fence.plain)
+        unknown = any(":unknown-part:" in w for w in why)
+        if unknown or any(w.endswith(":steps-nofig") for w in why):   # a figure-less stepper: its captions wait as plain lines (livefig.Fence.plain)
             self.plain = steps_plain(body)
-        if prog is None:
+        if unknown and prog:                               # refused for a part we do not know: its plain words wait the same way
+            self.plain += "\n```openui\n" + prog + "\n```\n"
+        if unknown or prog is None:
+            self.ask_why = ask_reason(why)
             return ""
         self.shown += 1
         return "\n```openui\n" + prog + "\n```\n"
