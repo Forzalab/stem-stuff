@@ -21,8 +21,8 @@ const P = [{ code: "KDR_MCQ", title: "Practice, Question 1", type: "mc", how: "P
 async function openReply(browser, prog, o = {}) {
   const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.width ? 844 : 900 }, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
   await init(ctx); if (o.hidden) await ctx.addInitScript(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
-  const box = { asks: 0, fonts: [], stalled: [] }, page = await ctx.newPage();
-  page.on("request", r => { if (FONT_RE.test(r.url())) box.fonts.push(r.url()); });
+  const box = { asks: 0, fonts: [], kinds: [], stalled: [] }, page = await ctx.newPage();
+  page.on("request", r => { if (FONT_RE.test(r.url())) box.fonts.push(r.url()); if (/\/kind-[\w-]+\.js|v6-diagram\.css/.test(r.url())) box.kinds.push(r.url()); });
   if (o.fonts === "abort") await ctx.route(FONT_RE, r => r.abort());
   if (o.fonts === "stall") await ctx.route(FONT_RE, r => { box.stalled.push(r); });
   await ctx.route("**/b/BANK_KIND1.json", r => r.fulfill({ json: { code: "BANK_KIND1", problems: P, marks: {}, at: "KDR_MCQ" } }));
@@ -137,11 +137,13 @@ try {
     }
     await ctx.close();
   });
-  await step("AC6 fonts: no Diagram 0 requests; with Diagram each once; offline and stalled font still draw", async () => {
+  await step("AC6 fonts: no Diagram = the two preloads, each once, no kind-*.js, no v6-diagram.css; with Diagram each once in all; offline and stalled font still draw", async () => {
     const { ctx, page, box } = await openReply(browser, null);
     await page.goto(BASE + "/#BANK_KIND1"); await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "KDR_MCQ", null, { timeout: 10000 });
     await page.waitForFunction(() => !document.querySelector("#qnav").hidden, null, { timeout: 8000 });
-    assert.deepEqual(box.fonts, [], "no Diagram page requested fonts: " + box.fonts.join(",")); await ctx.close();
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(box.fonts.map(u => new URL(u).pathname).sort(), ["geist-mono-latin-wght-normal", "space-grotesk-latin-var"].map(f => `/client/vendor/fonts/${f}.woff2`), "no Diagram page: the two preloads, each once");
+    assert.deepEqual(box.kinds, [], "no Diagram page loaded diagram code"); assert.equal(await page.locator('link[href*="v6-diagram.css"]').count(), 0, "no Diagram page linked v6-diagram.css"); await ctx.close();
     const f = fresh["Flowchart-rest"]; assert.ok(f && f.box, "fresh box");
     const counts = k => f.box.fonts.filter(u => u.includes(k)).length;
     assert.equal(counts("space-grotesk-latin-var"), 1, "Space Grotesk requests " + counts("space-grotesk-latin-var"));

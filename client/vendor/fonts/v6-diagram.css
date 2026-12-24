@@ -1,4 +1,5 @@
 /* Mermaid Diagram v6 fonts (latin): Space Grotesk 300-700 variable (labels), Geist Mono 100-900 variable (numbers, code words).
-   Licences beside them: OFL-space-grotesk.txt, OFL-geist-mono.txt. Loaded only when a Diagram is drawn (views.js). */
+   Licences beside them: OFL-space-grotesk.txt, OFL-geist-mono.txt. This css loads with the first Diagram drawn (views.js);
+   index.html preloads the two woff2 files and sw.js keeps all three offline (rule: tests/rails/side-artifacts.mjs). */
 @font-face{font-family:"Space Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(space-grotesk-latin-var.woff2) format("woff2")}
 @font-face{font-family:"Geist Mono";font-style:normal;font-weight:100 900;font-display:swap;src:url(geist-mono-latin-wght-normal.woff2) format("woff2")}
