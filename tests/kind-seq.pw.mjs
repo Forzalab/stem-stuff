@@ -8,7 +8,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { freePort, serverUp } from "./lib/boot.mjs";
 import { parseDiagram } from "../api/_mermaid/parse.mjs";
-import { measureGeometry, measureRules, measurePlaces, plantFault } from "./fixtures/kind-mock/geometry.mjs";
+import { measureGeometry, measureRules, measurePlaces, plantFault, measureRepair, plantRepair } from "./fixtures/kind-mock/geometry.mjs";
+import { RED, namesOf } from "./fixtures/kind-mock/cases.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), SHOTS = join(ROOT, ".scratch");
 const FIX = {
@@ -299,6 +300,20 @@ try {
       }
       assert.ok(n >= 12, `${n} picked drawings`);
       for (const [fault, want] of [["pill", /^corner/], ["halo", /^no halo/], ["bright", /^same brightness/]]) { await draw(...last); await page.evaluate(plantFault, fault); const got = await page.evaluate(measureRules); assert.ok(got.some(x => want.test(x)), `planted ${fault} not found: ${got}`); }
+    });
+    await step(`${width}: repair rules: whole words, side lines 12 apart without a needless crossing, no start in an arrow head; planted faults are red`, async () => {
+      const draw = async (data, emp, why) => { assert.deepEqual(await page.evaluate(p => window.__render(p), programOf("Repair.", data, emp)), [], why); await page.waitForSelector(".vw-fig svg", { timeout: 10000 }); await page.evaluate(() => document.fonts.ready); }, bad = [];
+      let last = null;
+      for (const spec of RED.filter(r => ["sequence"].includes(r.kind))) {
+        const data = parseDiagram(spec.src); assert.equal(data.ok, true, spec.name); let rest = null;
+        for (const emp of [[], spec.picks.slice(0, 1), spec.picks]) {
+          const why = `${spec.name} ${emp.length} picked`; await draw(data, emp, why); const faults = [...await page.evaluate(measureRepair, namesOf(data)), ...await page.evaluate(measureRules)], g = await page.evaluate(measureGeometry); bad.push(...[...faults, ...g.wordClose, ...g.shortLegs, ...g.wordOwn].map(f => `${why}: ${f}`));
+          const place = await page.evaluate(measurePlaces); rest ||= place; assert.deepEqual(place, rest, `${why} moved`);
+        }
+        last = data;
+      }
+      assert.deepEqual(bad, []);
+      for (const [fault, want] of [["cut", /^a cut/], ["near", /^b near/], ["start", /^c start/]]) { await draw(last, [], fault); await page.evaluate(plantRepair, fault); const got = await page.evaluate(measureRepair, namesOf(last)); assert.ok(got.some(x => want.test(x)), `planted ${fault} not found: ${got}`); }
     });
     await step(`${width}: AC4 long samples (${FIX.samples.length})`, async () => {
       for (let j = 0; j < FIX.samples.length; j++) {

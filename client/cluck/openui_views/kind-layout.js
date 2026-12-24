@@ -44,14 +44,14 @@ function simplify(pts) {
   return out;
 }
 const pathD = pts => pts.map((p, i) => `${i ? "L" : "M"}${round2(p[0])} ${round2(p[1])}`).join(" ");
-function sizeNode(n, kind, tw18, maxLine) {
-  if (n.isMark) { const w = 28; return { ...n, w, h: n.type === "start" ? 17.2 : w, lines: [], fs: FS }; }
-  const word = Math.max(...n.label.split(/\s+/).map(tw18)), lines = wrapLabel(n.label, tw18, Math.max(maxLine, Math.min(260, word))), tw = Math.max(...lines.map(tw18)), blockH = (lines.length - 1) * LH + FS, shape = kind === "flowchart" ? n.shape : "rect";
+function sizeNode(n, kind, tw18, maxLine, size = FS, wordMax = 260) {
+  if (n.isMark) { const w = 28; return { ...n, w, h: n.type === "start" ? 17.2 : w, lines: [], fs: size }; }
+  const word = Math.max(...n.label.split(/\s+/).map(tw18)), lines = wrapLabel(n.label, tw18, Math.max(maxLine, Math.min(wordMax, word))), tw = Math.max(...lines.map(tw18)), blockH = (lines.length - 1) * LH + size, shape = kind === "flowchart" ? n.shape : "rect";
   let w, h;
   if (shape === "circle") w = h = 2 * Math.ceil(Math.hypot(tw / 2 + 6, blockH / 2 + 6));
-  else if (shape === "diamond") { const R = 3, pad = 0.125 * FS, b = (tw / 2) / R + ((lines.length - 1) * LH + 23) / 2 + pad * Math.hypot(1 / R, 1); w = Math.ceil(2 * R * b); h = Math.ceil(2 * b); }
+  else if (shape === "diamond") { const R = 3, pad = 0.125 * size, b = (tw / 2) / R + ((lines.length - 1) * LH + 23) / 2 + pad * Math.hypot(1 / R, 1); w = Math.ceil(2 * R * b); h = Math.ceil(2 * b); }
   else { w = Math.ceil(Math.max(56, tw + 2 * PADX)); h = Math.ceil(Math.max(kind === "state" ? 48 : 44, blockH + 2 * PADY)); }
-  return { ...n, shape, w, h, lines, fs: FS, tw };
+  return { ...n, shape, w, h, lines, fs: size, tw, cut: word > wordMax };
 }
 function heapPush(h, v) { h.push(v); let i = h.length - 1; while (i) { const p = (i - 1) >> 1; if (h[p][0] <= v[0]) break; h[i] = h[p]; i = p; } h[i] = v; }
 function heapPop(h) {
@@ -283,12 +283,134 @@ function rectDist(a, b) {
 // call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
 // A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
 export function layout(data, kind, doc) {
-  for (const maxLine of [260, 180, 120]) { const scene = place(data, kind, doc, maxLine); if (scene) return scene; }
+  let first = null;
+  for (const maxLine of [260, 180, 120]) { const scene = place(data, kind, doc, maxLine); if (!scene) continue; if (!isFaulty(scene)) return scene; first ||= scene; }
+  if (!first) return null;
+  for (const fs of [18, 17, 16, 15]) for (const maxLine of [260, 180, 120]) {
+    const scene = place(data, kind, doc, maxLine, { fs, efs: Math.max(15, fs - 1) }); if (!scene) continue;
+    const old = flaws(first.edges); return !first.cut && !old.bad && old.cross.length <= flaws(scene.edges).cross.length ? first : scene;
+  }
   return null;
 }
-function place(data, kind, doc, maxLine) {
+/* == repair: only for a drawing that cuts a word or has side lines too near, crossing, or starting in an arrow head (brief point 4b) == */
+const LANE = 14, NEAR = 12, isVert = ([a, b]) => Math.abs(a[0] - b[0]) < 0.01, samePt = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.02;
+// lines of one box may share their first bit exactly: both are looked at from the point where they part
+function partOf(A, B) {
+  if (!samePt(A[0], B[0])) return [A, B];
+  let a = A, b = B;
+  while (a.length > 1 && b.length > 1) {
+    const u = [a[1][0] - a[0][0], a[1][1] - a[0][1]], v = [b[1][0] - b[0][0], b[1][1] - b[0][1]], lu = Math.hypot(...u), lv = Math.hypot(...v);
+    if ((u[0] * v[0] + u[1] * v[1]) / (lu * lv) < 0.999) break;
+    if (Math.abs(lu - lv) < 0.02) { a = a.slice(1); b = b.slice(1); } else if (lu < lv) { b = [a[1], ...b.slice(1)]; a = a.slice(1); } else { a = [b[1], ...a.slice(1)]; b = b.slice(1); }
+  }
+  return [a, b];
+}
+// bad = runs nearer than 12 + starts inside a foreign arrow head + crossings within 12 of a head; cross = the points where two lines cross
+function flaws(edges) {
+  let bad = 0; const cross = [], tips = edges.filter(e => e.arrow !== false).map(e => e.pts.at(-1));
+  for (let i = 0; i < edges.length; i++) for (let j = i + 1; j < edges.length; j++) {
+    const [a, b] = partOf(edges[i].pts, edges[j].pts), joint = samePt(a[0], b[0]);
+    for (const s of segsOf(a)) for (const t of segsOf(b)) {
+      const sv = isVert(s), tv = isVert(t);
+      if (sv === tv) {
+        const o = sv ? 0 : 1, k = 1 - o, run = Math.min(Math.max(s[0][k], s[1][k]), Math.max(t[0][k], t[1][k])) - Math.max(Math.min(s[0][k], s[1][k]), Math.min(t[0][k], t[1][k]));
+        if (run > 1 && Math.abs(s[0][o] - t[0][o]) < NEAR - 0.01) bad++;
+      } else {
+        const [v, h] = sv ? [s, t] : [t, s], x = v[0][0], y = h[0][1];
+        if (x > Math.min(h[0][0], h[1][0]) - 0.5 && x < Math.max(h[0][0], h[1][0]) + 0.5 && y > Math.min(v[0][1], v[1][1]) - 0.5 && y < Math.max(v[0][1], v[1][1]) + 0.5 && !(joint && samePt([x, y], a[0]))) cross.push([x, y]);
+      }
+    }
+    for (const [l, m] of [[edges[i], edges[j]], [edges[j], edges[i]]]) {
+      if (m.arrow === false) continue;
+      const T = m.pts.at(-1), p = m.pts.at(-2), L = Math.hypot(T[0] - p[0], T[1] - p[1]), ux = (T[0] - p[0]) / L, uy = (T[1] - p[1]) / L, dx = T[0] - l.pts[0][0], dy = T[1] - l.pts[0][1], along = dx * ux + dy * uy;
+      if (along > -1 && along < 9.5 && Math.abs(dx * uy - dy * ux) < 7) bad++;
+    }
+  }
+  for (const c of cross) if (tips.some(t => Math.hypot(t[0] - c[0], t[1] - c[1]) < NEAR)) bad++;
+  return { bad, cross };
+}
+const isFaulty = scene => { if (scene.cut) return true; const f = flaws(scene.edges); return f.bad > 0 || f.cross.length > 0; };
+// a side line leaves the boxes, runs up or down beside them and comes back to the same side
+const isSideLine = P => { const n = P.length; return n > 3 && !isVert([P[n - 2], P[n - 1]]) && isVert([P[n - 3], P[n - 2]]) && !isVert([P[n - 4], P[n - 3]]) && (P[n - 1][0] - P[n - 2][0]) * (P[n - 3][0] - P[n - 4][0]) < 0; };
+const ordersOf = a => a.length < 2 ? [a] : a.flatMap((x, i) => ordersOf([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p]));
+const portX = (n, right) => n.cx + (right ? 1 : -1) * (n.w / 2 + EDGE_GAP);
+// one arrangement: every side line has a side and a place in the order (0 = inner). Returns the points per edge, or null when a rule is broken
+function arrange(edges, nodes, order, local, wide) {
+  const pts = new Map(), ends = [], level = new Map(order.map((o, k) => [o.e, k]));
+  for (const e of edges) if (!level.has(e) && e.routeKind !== "self") {
+    const P = e.pts.map(p => p.slice()), n = P.length; pts.set(e, P);
+    if (e.ss === "left" || e.ss === "right") ends.push({ n: e.a, right: e.ss === "right", up: n > 2 ? Math.sign(P[1][1] - P[2][1]) : 0, k: -1, P, i: [0, 1] });
+    if (e.ds === "left" || e.ds === "right") ends.push({ n: e.b, right: e.ds === "right", up: n > 2 ? Math.sign(P[n - 2][1] - P[n - 3][1]) : 0, k: -1, P, i: [n - 1, n - 2] });
+  }
+  for (const { e, right } of order) {
+    const k = level.get(e), stem = e.ss === "bottom" || e.ss === "top" ? e.pts.slice(0, -3).map(p => p.slice()) : null, y0 = stem ? stem.at(-1)[1] : e.a.cy, up = Math.sign(y0 - e.b.cy);
+    const P = [...(stem || [[0, y0]]), [0, y0], [0, e.b.cy], [0, e.b.cy]]; pts.set(e, P);
+    if (!stem) ends.push({ n: e.a, right, up, k, P, i: [0, 1] });
+    ends.push({ n: e.b, right, up: -up, k, P, i: [P.length - 1, P.length - 2] });
+  }
+  for (const n of nodes) for (const right of [true, false]) {
+    const list = ends.filter(q => q.n === n && q.right === right); if (list.length > 3 || (list.length > 1 && n.isMark)) return null;
+    list.sort((p, q) => q.up - p.up || (p.up > 0 ? p.k - q.k : q.k - p.k)); const gap = list.length > 2 ? LANE : 16;
+    for (const [i, q] of list.entries()) {
+      const off = (i - (list.length - 1) / 2) * gap; if (!q.up && off) return null;
+      for (const j of q.i) q.P[j][1] = n.cy + off; q.P[q.i[0]][0] = portX(n, right);
+    }
+  }
+  const span = P => { const a = P.at(-3)[1], b = P.at(-2)[1]; return [Math.min(a, b), Math.max(a, b)]; }, done = [];
+  for (const { e, right } of order) {
+    const P = pts.get(e), [lo, hi] = span(P), dir = right ? 1 : -1; let far = -Infinity;
+    for (const n of nodes) if (!local || (n.cy + n.h / 2 > lo - 4 && n.cy - n.h / 2 < hi + 4)) far = Math.max(far, dir * n.cx + n.w / 2);
+    let x = far + EDGE_GAP + 32;
+    for (const d of done) if (d.right === right && Math.min(hi, d.hi) - Math.max(lo, d.lo) > -NEAR + 1) x = Math.max(x, d.x + (wide && d.word ? d.word + 24 : LANE));
+    P.at(-3)[0] = P.at(-2)[0] = dir * x; done.push({ right, lo, hi, x, word: e.wordW || 0 });
+  }
+  for (const e of edges) if (e.routeKind === "self") {
+    const at = new Set(ends.filter(q => q.n === e.a).map(q => q.right ? "right" : "left")), P = sideLoop(e.a, nodes, 420, at); if (!P) return null; pts.set(e, P);
+  }
+  for (const e of edges) {
+    const P = simplify(pts.get(e)), S = segsOf(P); pts.set(e, P); if (P.length < 2) return null;
+    for (const [i, [a, b]] of S.entries()) {
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < (i && i === S.length - 1 && e.routeKind !== "self" ? TAIL_MIN : ORTHO_MIN)) return null;
+      for (const n of nodes) if (!((n === e.a && !i) || (n === e.b && i === S.length - 1)) && segNearRect([a, b], { x: n.cx - n.w / 2, y: n.cy - n.h / 2, w: n.w, h: n.h }, 1)) return null;
+    }
+  }
+  return pts;
+}
+// tries the sides and orders of the side lines, fewest crossings first, and moves the figure sideways until every label has its room
+// the search is complete up to 5 side lines; with more, the order is by length only
+function repair(edges, nodes, W, H, label) {
+  const side = edges.filter(e => e.routeKind !== "self" && isSideLine(e.pts)), len = e => Math.abs(e.a.cy - e.b.cy), found = [];
+  side.sort((a, b) => len(a) - len(b));
+  const orders = side.length > 5 ? () => l => [l] : () => ordersOf, was = new Map(side.map(e => [e, e.ds === "right"]));
+  for (let bits = 0; bits < 1 << side.length; bits++) {
+    const on = side.map((e, i) => ({ e, right: was.get(e) !== !!(bits >> i & 1) })), other = on.filter(o => o.right !== was.get(o.e)).length;
+    for (const R of orders()(on.filter(o => o.right))) for (const L of orders()(on.filter(o => !o.right))) for (const local of [false, true]) for (const wide of side.some(e => e.wordW) ? [false, true] : [false]) {
+      const pts = arrange(edges, nodes, [...R, ...L], local, wide); if (!pts) continue;
+      const list = edges.map(e => ({ arrow: e.arrow, pts: pts.get(e) })), f = flaws(list); if (f.bad) continue;
+      const xs = list.flatMap(l => l.pts.map(p => p[0])), lo = Math.max(4 - Math.min(...xs), M - Math.min(...nodes.map(n => n.cx - n.w / 2))), hi = Math.min(W - 4 - Math.max(...xs), W - M - Math.max(...nodes.map(n => n.cx + n.w / 2)));
+      if (lo > hi) continue;
+      const run = list.reduce((s, l) => s + segsOf(l.pts).reduce((t, [a, b]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]), 0), 0);
+      found.push({ pts, cross: f.cross, lo, hi, score: f.cross.length * 1e5 + other * 60 + run * 0.1 + Math.abs(clamp(0, lo, hi)) + (local ? 5 : 0) + (wide ? 10 : 0) });
+    }
+  }
+  found.sort((a, b) => a.score - b.score);
+  const home = nodes.map(n => n.cx);
+  for (const loose of [false, true]) for (const f of found.slice(0, 40)) {
+    const steps = [clamp(0, f.lo, f.hi)]; for (let d = Math.ceil(f.lo / 14) * 14; d < f.hi; d += 14) steps.push(d); steps.push(f.lo, f.hi); steps.sort((a, b) => Math.abs(a) - Math.abs(b));
+    for (const dx of steps) {
+      nodes.forEach((n, i) => { n.cx = home[i] + dx; n.x = n.cx - n.w / 2; });
+      for (const e of edges) { e.pts = f.pts.get(e).map(p => [p[0] + dx, p[1]]); setHead(e); }
+      if (label(f.cross.map(c => [c[0] + dx, c[1]]), loose)) return true;
+    }
+  }
+  return false;
+}
+function setHead(e) { e.d = pathD(e.pts); const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L }; }
+// words of a label: 120 is the limit for a break between words, one long word takes the free room. A width has 0.4 per letter to spare: Chrome 141 draws wider than it measures
+const labelLines = (s, tw) => wrapLabel(s, tw, Math.max(120, ...s.split(/\s+/).map(tw))), drawnW = (s, tw) => tw(s) + 0.4 * s.length;
+function place(data, kind, doc, maxLine, fix = null) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
-  const tw18 = s => measureText(doc, s, FS, WP), twE = s => measureText(doc, s, EFS, WP);
+  const fs = fix ? fix.fs : FS, efs = fix ? fix.efs : EFS, tw18 = s => measureText(doc, s, fs, WP), twE = s => measureText(doc, s, efs, WP);
   const nodes = [], byId = new Map(), shapes = ["rect", "round", "diamond", "circle", "stadium", "other"]; let plain = 0;
   for (const raw of data.nodes) {
     if (!raw || typeof raw !== "object") return null;
@@ -296,7 +418,7 @@ function place(data, kind, doc, maxLine) {
     const type = kind === "state" && ["start", "end", "plain"].includes(raw.type) ? raw.type : "plain", isMark = kind === "state" && (type === "start" || type === "end");
     if (!isMark) plain++;
     const shape = kind === "flowchart" ? (shapes.includes(raw.shape) ? raw.shape : "other") : "rect", label = isMark ? "" : typeof raw.label === "string" ? raw.label : raw.label == null ? "" : String(raw.label);
-    if (!isMark && !label) return null; const n = sizeNode({ id, label, type, shape, isMark }, kind, tw18, maxLine); nodes.push(n); byId.set(id, n);
+    if (!isMark && !label) return null; const n = sizeNode({ id, label, type, shape, isMark }, kind, tw18, maxLine, fs, fix ? W - 2 * M - 2 * PADX : 260); nodes.push(n); byId.set(id, n);
   }
   if (kind === "state" && plain > 6) return null;
   const edges = [];
@@ -403,24 +525,30 @@ function place(data, kind, doc, maxLine) {
     const [[sx, sy], [snx, sny]] = anchorAt(e.a, e.ss, e.soff), [[tx, ty], [tnx, tny]] = anchorAt(e.b, e.ds, e.doff);
     e.anchors = [[sx, sy], [tx, ty]]; e.stubs = [e.stem || [sx + snx * 6, sy + sny * 6], [tx + tnx * 20, ty + tny * 20]];
   }
-  const routed = [];
   for (const e of edges) {
     let pts = null;
     if (e.routeKind === "self") pts = sideLoop(e.a, nodes, W, e.avoid);
     else pts = routeOrtho(e, nodes, W, H, lanes);
     if (!pts) return null;
-    e.pts = simplify(pts); e.d = pathD(e.pts); routed.push(...segsOf(e.pts));
-    const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L };
+    e.pts = simplify(pts); setHead(e);
   }
+  if (fix) for (const e of edges) e.wordW = e.label ? Math.max(...labelLines(e.label, twE).map(l => drawnW(l, twE))) : 0;
+  const scene = { w: W, h: H, nodes, edges, cut: nodes.some(n => n.cut) || (!fix && edges.some(e => e.label && Math.max(...e.label.split(/\s+/).map(twE)) > 120)) };
+  if (fix) return !scene.cut && repair(edges, nodes, W, H, (cross, loose) => placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose })) ? scene : null;
+  return placeLabels(edges, nodes, W, H, kind, twE, efs, null) ? scene : null;
+}
+// fix = null: the look of today. fix = { cross, loose }: whole words, 12 free around a crossing; loose = also a place that is not the best for its line
+function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
+  for (const e of edges) e.labelBox = null;
   for (const e of edges) {
-    if (!e.label) { e.labelBox = null; continue; }
-    const lines = wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(twE)), lh = (lines.length - 1) * ELH + TEXT_H, cand = [];
-    const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back") legs.sort((p, q) => segLen(q) - segLen(p));   // a back line: beside its long leg first
+    if (!e.label) continue;
+    const lines = fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * ELH + TEXT_H, cand = [];
+    const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back") { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
     for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
       const vertical = Math.abs(dx) < 0.01, horizontal = Math.abs(dy) < 0.01; if (!vertical && !horizontal) continue;
       const ts = L >= 60 ? [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85] : L >= 36 ? [0.5, 0.35, 0.65, 0.25, 0.75] : L >= 20 ? [0.5, 0.3, 0.7] : [0.5];
-      for (const gap of [10, 14, 18, 24, 32]) for (const t of ts) {
+      for (const gap of fix && !fix.loose ? [10, 14, 18] : [10, 14, 18, 24, 32]) for (const t of ts) {
         const px = a[0] + dx * t, py = a[1] + dy * t;
         if (vertical) cand.push({ x: px + gap, y: py - lh / 2, w: lw, h: lh }, { x: px - gap - lw, y: py - lh / 2, w: lw, h: lh, side: "end" });
         else cand.push({ x: px - lw / 2, y: py - gap - lh, w: lw, h: lh }, { x: px - lw / 2, y: py + gap, w: lw, h: lh });
@@ -435,13 +563,14 @@ function place(data, kind, doc, maxLine) {
       if (nodes.some(n => rectDist(cb, { x: n.cx - n.w / 2, y: n.cy - n.h / 2, w: n.w, h: n.h }) < 3)) continue;
       if (placed.some(p => rectDist(cb, p) < 4 || rectHit(cb, p))) continue;
       if (obs.some(seg => segRectDist(seg[0], seg[1], cb) < 6.4)) continue;
+      if (fix && fix.cross.some(c => ptRectDist(c[0], c[1], cb) < 14)) continue;
       const lead = nearest(others, b) - nearest(mine, b); if (lead < 1) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }
-    box ||= spare; if (!box) return null; e.labelBox = { ...box, lines };
+    box ||= !fix || fix.loose ? spare : null; if (!box) return false; e.labelBox = { ...box, lines, fs: efs };
   }
-  return { w: W, h: H, nodes, edges };
+  return true;
 }
 
 /* == shared mock marks (Dec 23 look): tokens, measured words, soft wires, open heads, pattern, two-way pick == */
@@ -503,14 +632,14 @@ function label(doc, s, x, y, o) {
   const el = E(doc, "text", attrs); el.setAttribute("class", o.cls); el.textContent = String(s); return el;
 }
 // the ONE writer of a word on a patterned part: always with the halo in the ground colour of the pattern
-const patternWord = (doc, s, x, y) => label(doc, s, x, y, { size: 18, weight: WP, fill: TOK.twoW, halo: TOK.two, anchor: "middle", cls: "kf-name" });
+const patternWord = (doc, s, x, y, size) => label(doc, s, x, y, { size, weight: WP, fill: TOK.twoW, halo: TOK.two, anchor: "middle", cls: "kf-name" });
 // name lines of a part, centred on (x, y). state "one" = asked, "near" = second, else quiet; quiet = tone of a quiet name (leaves dim, boxes do not)
-export function nameWords(doc, lines, x, y, lineH, state, quiet = TOK.w) {
-  return lines.map((s, i) => { const by = y + 6.3 + (i - (lines.length - 1) / 2) * lineH; return state === "near" ? patternWord(doc, s, x, by) : label(doc, s, x, by, { size: 18, weight: state === "one" ? WP : WN, fill: state === "one" ? TOK.ink : quiet, anchor: "middle", cls: "kf-name" }); });
+export function nameWords(doc, lines, x, y, lineH, state, quiet = TOK.w, size = 18) {
+  return lines.map((s, i) => { const by = y + 0.35 * size + (i - (lines.length - 1) / 2) * lineH; return state === "near" ? patternWord(doc, s, x, by, size) : label(doc, s, x, by, { size, weight: state === "one" ? WP : WN, fill: state === "one" ? TOK.ink : quiet, anchor: "middle", cls: "kf-name" }); });
 }
 // a word on a line: bright on the way, one step quieter at rest, a helper word (--fig2-d) while a part is picked
-export const lineWord = (doc, s, x, y, way, any, anchor) => label(doc, s, x, y, { size: 17, weight: way ? WP : WQ, fill: way ? TOK.w : any ? TOK.d : TOK.m, anchor, cls: "kf-word" });
-export const boxWords = (doc, b, way, any) => b.lines.map((s, k) => lineWord(doc, s, b.side === "end" ? b.x + b.w : b.x, b.y + 16.3 + k * ELH, way, any, b.side));
+export const lineWord = (doc, s, x, y, way, any, anchor, size = 17) => label(doc, s, x, y, { size, weight: way ? WP : WQ, fill: way ? TOK.w : any ? TOK.d : TOK.m, anchor, cls: "kf-word" });
+export const boxWords = (doc, b, way, any) => b.lines.map((s, k) => lineWord(doc, s, b.side === "end" ? b.x + b.w : b.x, b.y + 16.3 + k * ELH, way, any, b.side, b.fs));
 const TILE = 10;   // side of one pattern tile in drawing units (they grow with the figure); the dark bar is 0.4 of it
 export function patternDef(doc, kind) {
   let n = 1, id = "kf-p-" + kind + "-1";

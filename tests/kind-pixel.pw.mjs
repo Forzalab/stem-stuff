@@ -105,7 +105,11 @@ async function diffPng(page, A, B) {
 const refIds = fs.readdirSync(FIX).filter(f => /^ref-.+\.svg$/.test(f)).map(f => f.slice(4, -4)), caseIds = CASES.map(c => c.id);
 const noCase = refIds.filter(i => !caseIds.includes(i)), noRef = caseIds.filter(i => !refIds.includes(i)), twice = caseIds.filter((c, i) => caseIds.indexOf(c) !== i), pairOk = !noCase.length && !noRef.length && !twice.length;
 process.stdout.write(`${pairOk ? "PASS" : "FAIL"} refs and cases: ${refIds.length} refs, ${caseIds.length} cases${noCase.length ? ", ref without a case: " + noCase.join(",") : ""}${noRef.length ? ", case without a ref: " + noRef.join(",") : ""}${twice.length ? ", case twice: " + twice.join(",") : ""}\n`);
-if (!pairOk) process.exit(1);
+// the number of refs per kind is pinned: a ref deleted together with its case is red. A new ref changes its number here on purpose
+const PINNED = { Flowchart: 3, State: 3, Sequence: 3, Mindmap: 26, Timeline: 9, Pie: 1 }, kindOf = id => id.split("-")[0], counted = {}; for (const i of refIds) counted[kindOf(i)] = (counted[kindOf(i)] || 0) + 1;
+const wrongN = [...new Set([...Object.keys(PINNED), ...Object.keys(counted)])].filter(k => PINNED[k] !== counted[k]);
+process.stdout.write(`${wrongN.length ? "FAIL" : "PASS"} number of refs per kind${wrongN.map(k => ` ${k}: ${counted[k] || 0}, pinned ${PINNED[k] || 0}`).join(",")}\n`);
+if (!pairOk || wrongN.length) process.exit(1);
 await startServer(); const browser = await launchBrowser(pw, { args: ["--no-sandbox"] }); let failures = 0;
 try {
   const figCss = fs.readFileSync(path.join(ROOT, "client/cluck/openui_views/figstyle.css"), "utf8");
