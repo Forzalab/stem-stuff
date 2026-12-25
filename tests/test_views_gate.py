@@ -1,5 +1,6 @@
 """views_gate.py (P4.1, spec H): Cluck's ```openui fence: parse -> schema -> checker -> leak -> stage, a bad statement dropped, a bad root
 drops the fence, one figure per reply across ```fig and ```openui, CLUCK_VIEWS=0 strips."""
+import json
 import os
 import re
 import sys
@@ -410,6 +411,12 @@ class Stream(unittest.TestCase):
         self.assertEqual(out, "Click through:\n\n**1.** Push in: the work along the ramp.\n**2.** Friction takes its share.\n\nTry once more.")
         graph = bare.replace("Steps(null, [s1, s2])", 'Steps(g, [s1, s2])\ng = Graph("W 40 40, F 140 40", "W>F")')
         self.assertEqual(views_gate.gate(graph, CTX)[1], ["ok"], "a stepper with its figure passes")
+
+    def test_a_plain_caption_line_never_carries_a_fence(self):
+        cap = "Zorb `x` ~5 m ~~old~~.\n```openui\nroot = 1\n```\nmid ````openui\n  ~~~\nq\n ::: ~~~fig\nend: a ~~~ b"
+        bare = 'root = View([s])\ns = Steps(null, [s1])\ns1 = Step(%s)' % json.dumps(cap).replace("`", "\\u0060")
+        self.assertEqual(views_gate.steps_plain(bare),
+                         "\n**1.** Zorb `x` ~5 m ~~old~~.\nopenui\nroot = 1\n\nmid openui\n\nq\nfig\nend: a ~~~ b\n")
 
     def test_bad_fence_dropped_text_streams(self):
         out, log = run(["Look:\n```openui\nroot = Text(\"x\")\n```\nThe text goes on."])

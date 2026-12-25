@@ -441,6 +441,11 @@ def bare_steps(el):
     return "steps-nofig"
 
 
+# a caption written out as plain text must open no fence: cluck.js:306/310 (WFIG, WOUI) match ``` anywhere in a line, not only at its start
+CAP_TICKS = re.compile(r"`{3,}")
+CAP_MARKS = re.compile(r"(?<![^\r\n])(?:[^\S\r\n]*(?:~{3,}|:{3,}))+")       # ~~~ and ::: at a line start
+
+
 def steps_plain(body):
     """the captions of a dropped figure-less Steps as plain numbered lines ("" when there is none): the stepper's words, no chrome"""
     try:
@@ -449,7 +454,7 @@ def steps_plain(body):
         return ""
     for k in (res.get("root") or {}).get("props", {}).get("children") or []:
         if isinstance(k, dict) and bare_steps(k):
-            caps = [str((s.get("props") or {}).get("cap") or "").strip() for s in k["props"].get("steps") or [] if isinstance(s, dict)]
+            caps = [CAP_MARKS.sub("", CAP_TICKS.sub("", str((s.get("props") or {}).get("cap") or ""))).strip() for s in k["props"].get("steps") or [] if isinstance(s, dict)]
             caps = [c for c in caps if c]
             if caps:
                 return "\n" + "\n".join(f"**{i}.** {c}" for i, c in enumerate(caps, 1)) + "\n"   # bold "1.": a plain line, not the app's step widget (it would take in the lines after it)
