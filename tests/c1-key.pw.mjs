@@ -279,6 +279,42 @@ async function still(page) {
 }
 const inkOf = (page, id) => page.evaluate(id => ({ letter: getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"] .badge`)).color.match(/[\d.]+/g).map(Number) }), id);
 
+/* the tile under a REAL mouse (1280) / a tap (390, :hover sticks): what is painted of face and strips at one moment */
+async function paint(page, id) {
+  const box = await page.locator(`#q .ch[data-id="${id}"]`).boundingBox();
+  const s = await page.evaluate(id => { const c = document.querySelector(`#q .ch[data-id="${id}"]`), o = c.querySelector(".opt"), r = c.getBoundingClientRect(), j = getComputedStyle(o, "::before"), h = getComputedStyle(c, "::before");
+    return { opt: getComputedStyle(o).backgroundColor, joint: j.content === "none" ? null : j.backgroundColor, half: h.content === "none" ? null : h.backgroundColor, host: c.classList.contains("key-host"), hover: o.matches(":hover"), w: r.width, ow: o.getBoundingClientRect().width, h: r.height }; }, id);
+  const png = (await page.screenshot({ clip: box })).toString("base64");
+  s.px = await page.evaluate(async ({ png, s }) => { const im = new Image(); im.src = "data:image/png;base64," + png; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+    const k = im.width / s.w; return [6, s.ow - 8, s.w - 8].map(x => [...g.getImageData(Math.round(x * k), Math.round(s.h * .8 * k), 1, 1).data].slice(0, 3)); }, { png, s });   // face, the face's right end, the tile's right end
+  return s;
+}
+/* one colour: the face, its joint strip (.opt::before) and, unless the key is there, the other half (.ch::before + the drawn right end) */
+function oneColour(s, at, bad, closed = true) {   // closed: false while the right half still eases from the key's colour
+  const far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 2), no = m => bad.push(`${at}: ${m}`);
+  if (s.joint && s.joint !== s.opt) no(`face ${s.opt}, strip ${s.joint}`);
+  if (far(s.px[0], s.px[1])) no(`drawn face ${s.px[0]}, its right end ${s.px[1]}`);
+  if (closed && !s.host && s.half && s.half !== s.opt) no(`face ${s.opt}, right half ${s.half}`);
+  if (closed && !s.host && far(s.px[0], s.px[2])) no(`drawn face ${s.px[0]}, tile's right end ${s.px[2]}`);
+}
+/* a real click / tap on tile `id`, every animation it starts held at 0 ms (and app.js 200 ms "key goes back" timer) */
+async function realFreeze(page, id, touch) {
+  await page.locator(`#q .opt[data-id="${id}"]`).evaluate(e => e.scrollIntoView({ block: "center" }));   // clear of the floating bar, or the tap's :hover lands on it
+  const b = await page.locator(`#q .opt[data-id="${id}"]`).boundingBox(), x = b.x + Math.min(60, b.width / 3), y = b.y + b.height / 2;
+  // on a phone too: a real tap leaves :hover on the tile, but Chromium's touch emulation drops it at the next layout change (a made-up mouse move at 0,0),
+  // so the emulator's pointer is parked where the finger lands
+  await page.mouse.move(x, y); await page.waitForTimeout(400);
+  await page.evaluate(() => { const st = window.__st ||= window.setTimeout; window.__held ||= [];
+    window.setTimeout = (f, ms, ...a) => ms === 200 ? (window.__held.push(f), 0) : st(f, ms, ...a);
+    addEventListener("click", () => { document.body.offsetWidth; window.__anims = document.getAnimations().filter(a => a.playState === "running"); window.__anims.forEach(a => a.pause()); }, { once: true }); });
+  if (touch) await page.touchscreen.tap(x, y); else { await page.mouse.down(); await page.mouse.up(); }
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => { const more = document.getAnimations().filter(a => a.playState === "running"); more.forEach(a => a.pause());
+    window.__anims = [...new Set([...window.__anims, ...more])].filter(a => { const gone = a.animationName && !getComputedStyle(a.effect.target, a.effect.pseudoElement).animationName.split(", ").includes(a.animationName); if (gone) a.cancel(); return !gone && a.playState !== "idle"; });
+    window.__base = new Map(window.__anims.map(a => [a, 0])); window.__anims.forEach(a => { a.currentTime = 0; }); });
+}
+
 try {
   await step("390/1280 group heights + layouts: PSY4_AA2 280 beside (1/2 col), CTC_TAQ 328 beside, CALC1_C1X 424 (3-line) beside, key classes/send", async () => {
     for (const [w, h] of [[390, 844], [1280, 800]]) {
@@ -710,6 +746,44 @@ try {
       assert.equal(s.arrow.anim, "none", "reduced motion tile key arrow animation none");
       await ctx.close();
     }
+  });
+
+  await step("split under a real mouse / tap: face = strip in every frame of pick and let go, and with wrong, right, reveal, pick-all (390+1280)", async () => {
+    const bad = [], rest = page => page.waitForTimeout(700);
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const touch = w < 500;
+      { const { ctx, page } = await open("PSY4_AA2", w, h, { dsf: 2 });
+        for (const act of ["pick", "let go"]) {
+          await realFreeze(page, "b", touch);
+          for (const t of T5) { await frameAt(page, t); const s = await paint(page, "b"); assert.ok(s.hover, `${w} ${act} ${t}ms: the tile is under the pointer`); oneColour(s, `${w} ${act} ${t}ms`, bad, t === 200); }
+          await thaw(page); await rest(page); oneColour(await paint(page, "b"), `${w} ${act} at rest`, bad);
+        }
+        await ctx.close(); }
+      for (const [state, verdict, triesLeft] of [["wrong", "wrong", 1], ["right", "correct", 1], ["reveal", "wrong", 0]]) {
+        const { ctx, page } = await open("PSY4_AA2", w, h, { dsf: 2 });
+        await page.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ verdict, triesLeft, hint: "QUACK.", correct: triesLeft ? undefined : "a" }) }));
+        const at = state === "reveal" ? "a" : "b", pick = state === "reveal" ? "b" : at;   // reveal: the pointer rests on the right answer, the keyboard picks a wrong one
+        await realFreeze(page, at, touch); await thaw(page); await rest(page);
+        await page.locator(`#q .opt[data-id="${pick}"]`).focus();
+        if (pick !== at) await page.keyboard.press("Space");
+        await page.keyboard.press("Enter");   // the pointer stays on the tile
+        await page.waitForSelector(`#q .opt[data-id="${at}"].${state}`, { timeout: 5000 }); await rest(page);
+        const s = await paint(page, at); assert.ok(s.hover, `${w} ${state}: the tile is under the pointer`); oneColour(s, `${w} ${state}`, bad);
+        console.log(`      ${w} ${state}: face ${s.opt} strip ${s.joint} half ${s.half} host ${s.host}`);
+        if (state === "wrong") {   // the others have drained: another tile takes the key, the struck one closes under the pointer
+          await page.waitForFunction(() => !document.querySelector("#q .choices.waiting"), null, { timeout: 12000 });
+          await page.locator("#q .opt[data-id='c']").focus(); await page.keyboard.press("Space");
+          await page.evaluate(() => { window.__anims = document.getAnimations().filter(a => a.playState === "running"); window.__anims.forEach(a => { a.pause(); a.currentTime = 0; }); window.__base = new Map(window.__anims.map(a => [a, 0])); window.__st = window.setTimeout; window.__held = []; });
+          for (const t of T5) { await frameAt(page, t); const c = await paint(page, at); assert.ok(c.hover && !c.host, `${w} wrong, closing: the struck tile let the key go, pointer on it`); oneColour(c, `${w} wrong, closing ${t}ms`, bad, t === 200); }
+          await thaw(page);
+        }
+        await ctx.close();
+      }
+      { const { ctx, page } = await open("CALC1_PA4", w, h, { dsf: 2 });
+        await realFreeze(page, "a", touch); await thaw(page); await rest(page);
+        const s = await paint(page, "a"); assert.ok(s.hover && s.joint === null && s.half === null, `${w} pick-all: no strip to paint ${JSON.stringify(s)}`); await ctx.close(); }
+    }
+    assert.ok(!bad.length, `${bad.length} wrong:\n       ` + bad.join("\n       "));
   });
 } finally {
   await browser.close(); srv.kill();

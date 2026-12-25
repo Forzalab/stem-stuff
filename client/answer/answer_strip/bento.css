@@ -282,7 +282,7 @@ html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot:not(.cue) { di
    --half = the tile's face now (the same states as section A), so a hovered or a red tile parts and closes in its own colour. */
 @media (prefers-reduced-motion: no-preference) {
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch { --half: var(--sheet); --half-r: 0rem; --half-seam: 0rem; }
-  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt:hover:not(:disabled)) { --half: var(--float); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt:hover:not(:disabled):not([aria-checked="true"]):not(.pend):not(.right):not(.wrong):not(.reveal)) { --half: var(--float); }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt:is([aria-checked="true"], .pend)) { --half: var(--action-fill); }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt.wrong) { --half: var(--mc-wrong); }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt.right) { --half: var(--mc-right); }
