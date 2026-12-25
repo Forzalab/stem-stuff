@@ -10,36 +10,50 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const TYPES = ["bug", "feat", "chore", "refactor", "test", "docs"];
-const FOUND_RE = /^First found on commit ([0-9a-f]{7,40})\b/im;
-const FIXES_RE = /^Fixes: ([0-9a-f]{7,40}|unknown)\b/im;
+// The commit may stand in single backticks, as GitHub users write it.
+const FOUND_RE = /^First found on commit (?:`([0-9a-f]{7,40})`|([0-9a-f]{7,40})\b)/im;
+const FIXES_RE = /^Fixes: (?:`([0-9a-f]{7,40}|unknown)`|([0-9a-f]{7,40}|unknown)\b)/im;
 const WAIVE_RE = /#\s*waive\s+NBLO-2\s+"([^"\n]*)"/gi;
 const SELF = "from tools/operations/ci-nblo.mjs";
 
-// FOUND and FIXES are read outside HTML comments (first match wins); the waive is read from the raw text.
+// FOUND and FIXES are read outside HTML comments (first match wins). The waive (the hook uses the same rule): read from the
+// raw text, any case, reason in plain double quotes, 6 or more words, and a reason with "<reason" in it never counts.
+const counts = (reason) => !/<reason/i.test(reason) && reason.split(/\s+/).filter(Boolean).length >= 6;
+const value = (re, text) => { const m = re.exec(text); return (m?.[1] ?? m?.[2])?.toLowerCase() ?? null; };
 export function parse(body) {
   const raw = String(body ?? "").replace(/\r\n?/g, "\n");
   const shown = raw.replace(/<!--[\s\S]*?-->/g, "");
   return {
-    found: FOUND_RE.exec(shown)?.[1].toLowerCase() ?? null,
-    fixes: FIXES_RE.exec(shown)?.[1].toLowerCase() ?? null,
+    found: value(FOUND_RE, shown),
+    fixes: value(FIXES_RE, shown),
     foundLine: /^First found on commit.*$/im.exec(shown)?.[0] ?? null,
     fixesLine: /^Fixes:.*$/im.exec(shown)?.[0] ?? null,
-    waived: [...raw.matchAll(WAIVE_RE)].some((m) => m[1].split(/\s+/).filter(Boolean).length >= 6),
+    waived: [...raw.matchAll(WAIVE_RE)].some((m) => counts(m[1])),
   };
 }
 
 export const exempt = ({ author, draft }) => author === "dependabot[bot]" || draft === true;
 
-const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60);
+const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/##\[/g, "## [").slice(0, 60);
+// A workflow command is one line: encoded, the annotation shows the whole text.
+const annotation = (text) => `::error::${text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`;
+const rerun = (repo, runId) => `gh api -X POST repos/${repo}/actions/runs/${runId}/rerun-failed-jobs`;
 
-function errorText(code, wrong) {
+// `gh pr ...` is refused in cloud sessions, so every command here is `gh api`. nblo-stamp lives in the brain repo.
+function errorText(code, wrong, { repo, pr, runId, types = [], unsure = false }) {
+  const next = code === "NBLO-2"
+    ? ["Next: make the block with  brain repo: scripts/nblo-stamp --type bug --found-on <sha> --fixes <sha>",
+      `Then put it in the WHOLE PR text, saved in <file>:  gh api -X PATCH repos/${repo}/pulls/${pr} -F body=@<file>`]
+    : [types.length > 1
+      ? `Next: gh api -X DELETE repos/${repo}/issues/${pr}/labels/<type>   (until one type label is left)`
+      : `Next: gh api repos/${repo}/issues/${pr}/labels -f 'labels[]=<type>'`,
+      "Text block: brain repo: scripts/nblo-stamp --type <type>   (a bug: add --found-on <sha> --fixes <sha>)"];
   return [
     `${code}, ${SELF}`,
     "Why: a bug without an origin comes back; with the commit we find the cause and what else it broke.",
     `Wrong here: ${wrong}`,
-    code === "NBLO-1"
-      ? "Next: gh pr edit <pr> --add-label <type> (keep one); then scripts/nblo-stamp --type <type> (a bug: add --found-on <sha> --fixes <sha>)"
-      : "Next: scripts/nblo-stamp --type bug --found-on <sha> --fixes <sha>   (paste its block in the PR text)",
+    ...(unsure ? [`Could not check? ${rerun(repo, runId)}`] : []),
+    ...next,
     'More flags: --blame <file>:<line> (proposes Fixes, check it) --where live|branch|ci --bug <row> --flags "A=on" --waive "<reason>"',
     "Find the commit: git log -S'<broken text>' -- <file>   or   git blame <file>",
     "Else: git bisect start <bad> <good>",
@@ -49,12 +63,12 @@ function errorText(code, wrong) {
 }
 
 // foundExists: true | false | "error". fixes: "ancestor" | "not-ancestor" | "missing" | "error" (the FIXES commit).
-export function verdict({ labels = [], body = "", author = "", draft = false, foundExists, fixes }) {
+export function verdict({ labels = [], body = "", author = "", draft = false, foundExists, fixes, repo = "<owner>/<repo>", pr = "<n>", runId = "<run id>" }) {
   if (exempt({ author, draft })) return { ok: true, code: null, message: `nblo: ${draft === true ? "draft" : "dependabot"} PR, exempt` };
   const types = labels.filter((l) => TYPES.includes(l));
   if (types.length !== 1) {
     const wrong = `${types.length} type labels (${types.join(", ") || "none"}); set exactly one of ${TYPES.join(" ")}.`;
-    return { ok: false, code: "NBLO-1", message: errorText("NBLO-1", wrong) };
+    return { ok: false, code: "NBLO-1", message: errorText("NBLO-1", wrong, { repo, pr, runId, types }) };
   }
   if (types[0] !== "bug") return { ok: true, code: null, message: `nblo: ok, type ${types[0]}` };
   const p = parse(body);
@@ -77,7 +91,7 @@ export function verdict({ labels = [], body = "", author = "", draft = false, fo
   } else if (fixes !== "ancestor") {
     wrong.push(`could not check, run the job again (Fixes commit ${p.fixes}).`);
   }
-  if (wrong.length) return { ok: false, code: "NBLO-2", message: errorText("NBLO-2", wrong.join(" ")) };
+  if (wrong.length) return { ok: false, code: "NBLO-2", message: errorText("NBLO-2", wrong.join(" "), { repo, pr, runId, unsure: wrong.some((w) => w.startsWith("could not check")) }) };
   return { ok: true, code: null, message: `nblo: ok, bug first found on ${p.found}, fixes ${p.fixes}` };
 }
 
@@ -108,15 +122,15 @@ function ancestry(get, repo, sha, tips) {
 }
 
 export function run({ env = process.env, get = ghGet, log = console.log } = {}) {
-  const fail = (text) => log(env.GITHUB_ACTIONS ? `::error::${text}` : text);
-  const repo = env.REPO, n = env.PR;
+  const fail = (text) => log(env.GITHUB_ACTIONS ? annotation(text) : text);
+  const repo = env.REPO, n = env.PR, runId = env.GITHUB_RUN_ID || "<run id>";
   const r = get(`repos/${repo}/pulls/${n}`);
   if (r.status !== 200) {
-    fail(`NBLO, ${SELF}\nWrong here: could not check, run the job again (reading PR ${clean(n)} gave HTTP ${r.status}).\nNext: gh run rerun <run-id> --failed\nFalse positive? Tell Tony.`);
+    fail(`NBLO, ${SELF}\nWrong here: could not check, run the job again (reading PR ${clean(n)} gave HTTP ${r.status}).\nNext: ${rerun(repo, runId)}\nFalse positive? Tell Tony.`);
     return 1;
   }
   const pr = r.data;
-  const input = { labels: pr.labels.map((l) => l.name), body: pr.body ?? "", author: pr.user.login, draft: pr.draft };
+  const input = { labels: pr.labels.map((l) => l.name), body: pr.body ?? "", author: pr.user.login, draft: pr.draft, repo, pr: n, runId };
   const p = parse(input.body);
   log(`nblo: labels=[${clean(input.labels.join(","))}] draft=${input.draft} fixes=${p.fixes ?? "none"}`);
   const types = input.labels.filter((l) => TYPES.includes(l));

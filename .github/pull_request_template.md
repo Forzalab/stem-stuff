@@ -14,6 +14,8 @@
 
 ## NBLO
 
+Type: 
+
 <!-- Set exactly one type label: bug, feat, chore, refactor, test or docs. A bug fix also needs the lines below:
 copy them OUT of this comment and put in your own commits (lines inside a comment are not read).
 Type: bug

@@ -17,7 +17,7 @@ function whole(message, code) {
   assert.equal(lines[0], `${code}, from tools/operations/ci-nblo.mjs`);
   assert.match(lines[1], /^Why: a bug without an origin comes back/);
   assert.match(lines[2], /^Wrong here: /);
-  for (const part of ["scripts/nblo-stamp", "--type", "--found-on", "--fixes", "--blame", "--where", "--bug", "--flags", "--waive",
+  for (const part of ["brain repo: scripts/nblo-stamp", "--type", "--found-on", "--fixes", "--blame", "--where", "--bug", "--flags", "--waive",
     "git log -S'<broken text>' -- <file>", "git blame <file>", "git bisect start <bad> <good>", '# waive NBLO-2 "<reason>"', "False positive? Tell Tony.", "_files/ref/nblo.md"]) {
     assert.ok(message.includes(part), `missing ${part}`);
   }
@@ -62,6 +62,42 @@ test("unknown: needs a waive of 6 words, in the raw text", () => {
   assert.equal(go(`Fixes: unknown\n<!-- ${waive(6).split("\n")[1]} -->`), true);
 });
 
+test("commands are gh api with the real repo and PR number; a run id for could-not-check", () => {
+  const at = { repo: "o/r", pr: "7", runId: "99" };
+  assert.match(verdict({ ...at, labels: [] }).message, /^Next: gh api repos\/o\/r\/issues\/7\/labels -f 'labels\[\]=<type>'$/m);
+  assert.match(verdict({ ...at, labels: ["bug", "feat"] }).message, /^Next: gh api -X DELETE repos\/o\/r\/issues\/7\/labels\/<type>/m);
+  assert.match(bug({ ...at, body: "" }).message, /gh api -X PATCH repos\/o\/r\/pulls\/7 -F body=@<file>/);
+  const unsure = bug({ ...at, fixes: "error" }).message;
+  assert.match(unsure, /gh api -X POST repos\/o\/r\/actions\/runs\/99\/rerun-failed-jobs/);
+  whole(unsure, "NBLO-2");
+  for (const m of [verdict({ labels: [] }).message, bug({ body: "" }).message]) assert.doesNotMatch(m, /gh pr /);
+});
+
+test("the sha may stand in single backticks", () => {
+  const p = parse("First found on commit `1a2b3c4d5e6f`.\nFixes: `0f1e2d3c4b5a`");
+  assert.deepEqual([p.found, p.fixes], ["1a2b3c4d5e6f", "0f1e2d3c4b5a"]);
+  assert.equal(parse("Fixes: `unknown`").fixes, "unknown");
+  assert.equal(parse("Fixes: `0f1e2d3").fixes, null);
+});
+
+test("waive: any case, plain double quotes, and a placeholder reason never counts", () => {
+  const w = (line) => parse(line).waived;
+  assert.equal(w('# WAIVE nblo-2 "one two three four five six"'), true);
+  assert.equal(w("# waive NBLO-2 'one two three four five six'"), false);
+  assert.equal(w('# waive NBLO-2 "<reason, 6 or more words go here>"'), false);
+  assert.equal(w('# waive NBLO-2 "put your <Reason> here one two three four"'), false);
+});
+
+test("in Actions the annotation is one line with the whole text; PR text starts no second command", () => {
+  const out = [];
+  const body = "First found on commit %0A::warning::x ##[error]y\r::stop-commands::z\nFixes: 100%";
+  assert.equal(run({ env: { REPO: "o/r", PR: "1", GITHUB_ACTIONS: "true", GITHUB_RUN_ID: "5" }, get: api({ body }), log: (s) => out.push(s) }), 1);
+  const [, error] = out;
+  assert.ok(error.startsWith("::error::NBLO-2, "));
+  assert.doesNotMatch(error, /[\r\n]|##\[/);
+  assert.ok(error.includes("%250A::warning::x") && error.includes("%0AFalse positive?"), error);
+});
+
 test("comments hide FOUND and FIXES; first shown line wins; CRLF and upper case are read", () => {
   assert.equal(bug({ body: `<!--\n${BODY}-->` }).code, "NBLO-2");
   assert.deepEqual([parse(`<!--\nFixes: aaaaaaa\n-->\r\nfixes: BBBBBBB\r\nFixes: ccccccc`).fixes], ["bbbbbbb"]);
@@ -80,6 +116,7 @@ test("PR template: the example matches the rules, sits in a comment and opens no
   assert.match(tpl, /# waive NBLO-2 "<reason>"/);
   assert.deepEqual([parse(tpl).found, parse(tpl).fixes, parse(tpl).waived], [null, null, false]);
   assert.match(tpl, /- \[ \] Exactly one type label/);
+  assert.match(tpl, /^## NBLO\n\nType: \n\n<!--/m);
 });
 
 const api = (pr, over = {}) => (path) => {
