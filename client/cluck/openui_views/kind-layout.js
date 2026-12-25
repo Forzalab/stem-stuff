@@ -297,6 +297,38 @@ function mendWords({ edges, nodes, h }, kind, doc) {
   for (const { labelBox: b } of edges) if (b && b.lines.length > 1 && b.fs >= 17 && !(b.elh >= APART)) {
     const more = (b.lines.length - 1) * (APART - ELH); b.y -= more / 2; b.h += more; b.elh = APART;
   }
+  // a word that does not show which line it belongs to (wordFault) moves to a place that passes every rule; no such place: it stays
+  for (const e of edges) if (e.labelBox && wordFault(e, edges, e.labelBox, s => measureText(doc, s, e.labelBox.fs, WP), 0)) {
+    const size = e.labelBox.fs, tw = s => measureText(doc, s, size, WP), cross = flaws(edges).cross;
+    [{}, { one: true }, { narrow: true }].some(how => placeLabels(edges, nodes, W, h, kind, tw, size, { only: e, clear: true, ...how, cross, loose: false, elh: APART }));
+  }
+}
+// (i) rows of two lines in one text row need ROW_GAP between them, unless a line runs between them over the whole shared row
+// (ii) each row is nearer to its own wire than to any other wire  (iii) the word is no farther than FAR from its own line
+const ROW_GAP = 32, FAR = 24, TIE = 0.2;
+const rowsOf = (b, tw) => b.lines.map((s, k) => { const w = tw(s); return { x: b.side === "end" ? b.x + b.w - w : b.x, y: b.y + k * (b.elh || ELH), w, h: TEXT_H }; });
+// the line as softPath draws it: corners rounded, so a word beside a corner is measured against what is on the screen
+const drawnSegs = P => {
+  const out = [P[0]], L = (u, v) => Math.hypot(v[0] - u[0], v[1] - u[1]);
+  for (let i = 1; i < P.length - 1; i++) {
+    const [a, b, c] = [P[i - 1], P[i], P[i + 1]], k = Math.min(12, L(a, b) / 2, L(b, c) / 2), q = v => [b[0] + (v[0] - b[0]) * k / L(b, v), b[1] + (v[1] - b[1]) * k / L(b, v)], p0 = q(a), p2 = q(c);
+    for (let n = 0; n <= 8; n++) { const t = n / 8, u = 1 - t; out.push([u * u * p0[0] + 2 * u * t * b[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * b[1] + t * t * p2[1]]); }
+  }
+  out.push(P.at(-1));
+  return segsOf(out);
+};
+// slack 0 = is the word at fault; above 0 = a new place must pass with that much to spare
+function wordFault(e, edges, box, tw, slack) {
+  const rows = rowsOf(box, tw), own = drawnSegs(e.pts), rest = edges.filter(o => o !== e).flatMap(o => drawnSegs(o.pts)), upright = edges.flatMap(o => segsOf(o.pts)).filter(isVert);
+  const near = (segs, r) => Math.min(Infinity, ...segs.map(g => segRectDist(g[0], g[1], r)));
+  if (Math.min(...rows.map(r => near([...own, ...headSegs(e)], r))) > FAR - 0.1 - slack) return true;
+  if (rows.some(r => !(near(own, r) < near(rest, r) - TIE - slack))) return true;
+  const others = edges.filter(o => o !== e && o.labelBox).flatMap(o => rowsOf(o.labelBox, tw));
+  return rows.some(a => others.some(b => {
+    const top = Math.max(a.y, b.y), bottom = Math.min(a.y + a.h, b.y + b.h); if (bottom - top <= 1 - slack) return false;
+    const [l, r] = a.x <= b.x ? [a, b] : [b, a], from = l.x + l.w; if (r.x - from >= ROW_GAP + slack) return false;
+    return !upright.some(([p, q]) => p[0] > from && p[0] < r.x && Math.min(p[1], q[1]) <= top + 0.5 && Math.max(p[1], q[1]) >= bottom - 0.5);
+  }));
 }
 // no nearer to its own line than to another one, or far from the long leg of a line that goes back up
 function readsWrong(e, edges, box = e.labelBox) {
@@ -682,14 +714,18 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
   if (!fix?.only) for (const e of edges) e.labelBox = null;
   for (const e of fix?.only ? [fix.only] : edges) {
     if (!e.label) continue;
-    const lines = fix?.narrow ? wrapLabel(e.label, twE, Math.max(...e.label.split(/\s+/).map(twE))) : fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
+    const lines = fix?.one ? [e.label] : fix?.narrow ? wrapLabel(e.label, twE, Math.max(...e.label.split(/\s+/).map(twE))) : fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
     const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back" || (fix?.elh && e.pts.at(-1)[1] < e.pts[0][1] - 1)) { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
     for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
       const vertical = Math.abs(dx) < 0.01, horizontal = Math.abs(dy) < 0.01; if (!vertical && !horizontal) continue;
       const ts = L >= 60 ? [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85] : L >= 36 ? [0.5, 0.35, 0.65, 0.25, 0.75] : L >= 20 ? [0.5, 0.3, 0.7] : [0.5];
-      for (const gap of fix?.only ? [8, 10, 12, 14, 18, 24] : fix && !fix.loose ? [10, 14, 18] : [10, 14, 18, 24, 32]) for (const t of ts) {
+      for (const gap of fix?.clear ? [8, 10, 12, 14, 18, 24, 28] : fix?.only ? [8, 10, 12, 14, 18, 24] : fix && !fix.loose ? [10, 14, 18] : [10, 14, 18, 24, 32]) for (const t of ts) {
         const px = a[0] + dx * t, py = a[1] + dy * t;
+        if (fix?.clear) for (const f of [0, 0.5, 1]) {   // a word that moves may also hang off either end of its leg
+          if (horizontal) cand.push({ x: px - lw * f, y: py - gap - lh, w: lw, h: lh }, { x: px - lw * f, y: py + gap, w: lw, h: lh });
+          else cand.push({ x: px + gap, y: py - lh * f, w: lw, h: lh }, { x: px - gap - lw, y: py - lh * f, w: lw, h: lh, side: "end" });
+        }
         if (vertical) cand.push({ x: px + gap, y: py - lh / 2, w: lw, h: lh }, { x: px - gap - lw, y: py - lh / 2, w: lw, h: lh, side: "end" });
         else cand.push({ x: px - lw / 2, y: py - gap - lh, w: lw, h: lh }, { x: px - lw / 2, y: py + gap, w: lw, h: lh });
       }
@@ -705,7 +741,12 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
       if (obs.some(seg => segRectDist(seg[0], seg[1], cb) < 6.4)) continue;
       if (fix && fix.cross.some(c => ptRectDist(c[0], c[1], cb) < 14)) continue;
       const lead = nearest(others, b) - nearest(mine, b); if (fix?.only && readsWrong(e, edges, b)) continue;
-      if (lead < (fix?.elh && !fix.only ? 3 : 1)) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
+      if (lead < (fix?.elh && !fix.only ? 3 : 1)) { if (!fix?.clear && lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
+      if (fix?.clear) {   // of the places that pass, the one closest to its line, then the one closest to where it stood
+        const cost = nearest(segsOf(e.pts), b) + 0.02 * rectDist(b, e.labelBox);
+        if (cost < best && !wordFault(e, edges, { ...b, lines, elh: fix.elh }, twE, 0.3)) { best = cost; box = b; }
+        continue;
+      }
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }

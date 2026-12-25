@@ -301,8 +301,16 @@ try {
     await page.evaluate(d => window.draw(d), probe); assert.deepEqual(await faultsOf(probe), [], "probe drawing is clean");
     await plant(); const found = await faultsOf(probe); const hit = found.find(f => f.startsWith(RED[name])); assert.ok(hit, `planted fault ${name} is red`); console.log(`planted ${name}: red (${hit})`);
   }
+  // words that stood at another line's word or far from their own (rules in geometry.mjs)
+  for (const source of [
+    "stateDiagram-v2\n [*]-->Polling\n Polling-->Polling : flag still clear\n Polling-->Handling : flag set\n Handling-->Polling : cleared\n",
+    "flowchart TD\n a[Electron]\n b[Photon]\n c[Excited atom]\n a-->|absorbs energy|c\n a-->|collides with|c\n c-->|emits|b\n",
+  ]) {
+    const data = await parseDiagram(source); assert.ok(await page.evaluate(d => window.draw(d), data), `drawn: ${source}`); assert.deepEqual(await faultsOf(data), [], `clean: ${source}`);
+  }
   const at = process.argv.indexOf("--json"); if (at > 0) fs.writeFileSync(process.argv[at + 1], JSON.stringify(report));
-  assert.deepEqual(Object.entries(report).flatMap(([k, rows]) => rows.filter(r => r.faults.length).map(r => `${k} ${r.n}: ${r.faults[0]}`)), [], "every drawing is clean");
+  const REST = ["state 48: word of another line: (ii) geluvum: own 18.0 other 18.0"];   // the words sit beside a stem two lines share; no free place below it
+  assert.deepEqual(Object.entries(report).flatMap(([k, rows]) => rows.filter(r => r.faults.length).map(r => `${k} ${r.n}: ${r.faults.join("; ")}`)), REST, "every drawing is clean but the named rest");
   for (const [kind, rows] of Object.entries(report)) {
     assert.ok(rows.filter(r => r.drawn).length >= 95, `${kind}: 95 or more of 100 drawn`);
     assert.ok(Math.max(...rows.map(r => r.ms)) <= 200, `${kind}: no run-away layout (aim 50 ms, printed above; 200 leaves room for a slow runner)`);

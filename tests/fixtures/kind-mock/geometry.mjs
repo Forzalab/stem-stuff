@@ -48,7 +48,30 @@ export function measureGeometry() {
       if (far > 20) wordOwn.push(`${words.map(t => t.text).join(" ")}: ${far.toFixed(1)} from the long leg of its back line`);
     }
   }
-  return { wordClose, shortLegs, wordOwn, minWordDist: +minWordDist.toFixed(2) };
+  // Flowchart, State: does a student see which word belongs to which line? Units of the drawing.
+  // (i) rows of two different lines in one text row need 32 between them (1.5 text boxes), unless a line runs between them over the whole shared row
+  // (ii) each row is nearer to its own wire than to any other wire, by 0.2 or more: less is a tie (heads do not count)  (iii) a label is no farther than 24 from its own line
+  const stats = { own: [], gap: [] };
+  if (/^(flowchart|state)$/.test(svg.getAttribute("data-kind") || "")) {
+    const wires = paths.filter(p => p.cls === "line"), far = (t, p) => Math.min(...p.pts.map(([x, y]) => ptRect(x, y, t))), all = [...groups];
+    for (const [o, words] of all) {
+      const mine = Math.min(...paths.filter(p => ownerOf[p.i] === o).flatMap(p => words.map(t => far(t, p)))); stats.own.push(+mine.toFixed(1));
+      if (mine > 24) wordOwn.push(`(iii) ${words.map(t => t.text).join(" ")}: ${mine.toFixed(1)} from its own line`);
+      for (const t of words) {
+        const own = far(t, paths[o]), rest = Math.min(Infinity, ...wires.filter(p => p.i !== o).map(p => far(t, p)));
+        if (!(own < rest - 0.2)) wordOwn.push(`(ii) ${t.text}: own ${own.toFixed(1)} other ${rest.toFixed(1)}`);
+      }
+    }
+    all.forEach(([, A], i) => all.slice(i + 1).forEach(([, B]) => { for (const a of A) for (const b of B) {
+      const top = Math.max(a.y, b.y), bottom = Math.min(a.y + a.h, b.y + b.h); if (bottom - top <= 1) continue;
+      const [l, r] = a.x <= b.x ? [a, b] : [b, a], from = l.x + l.w, gap = r.x - from;
+      const between = gap > 0 && wires.some(p => { for (let y = top; y <= bottom; y += 1) if (!p.pts.some(([px, py]) => Math.abs(py - y) <= 0.75 && px > from && px < r.x)) return false; return true; });
+      if (between) continue;
+      stats.gap.push(+gap.toFixed(1));
+      if (gap < 32) wordOwn.push(`(i) ${l.text} | ${r.text}: one row, ${gap.toFixed(1)} apart`);
+    } }));
+  }
+  return { wordClose, shortLegs, wordOwn, minWordDist: +minWordDist.toFixed(2), stats };
 }
 // Rules of the look that hold for EVERY drawing of the 4 kinds, with or without a reference. Returns one line per fault, [] = clean.
 // corner 14 on each box, no pill; halo on each word on a pattern and on no other; names 1.4 times brighter than helper words; code words in
