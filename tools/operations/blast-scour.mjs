@@ -192,7 +192,7 @@ export function quietMs({ pushedAt, quietMin, now }) {
 
 // DeepSeek V4.1 Flash list price, $ per 1M tokens, double on weekdays 01-04 and 06-10 UTC (api-docs.deepseek.com/quick_start/pricing).
 const PRICE = { miss: 0.15, hit: 0.003, out: 0.60 };
-export const CAP_PR = 1, CAP_REPO = 5, CAP_WEEK_PCT = 90;   // $ per PR and per repo in 24 h, % of the plan's week. Here, not in the workflow: a PR runs main's copy, so it cannot raise its own cap.
+export const CAP_PR = 1, CAP_REPO = 5, CAP_WEEK_PCT = 99;   // $ per PR and per repo in 24 h, % of the plan's week. Here, not in the workflow: a PR runs main's copy, so it cannot raise its own cap.
 export function callCost({ usage, secs = 0, at }) {   // no usage (cut, timed out) = what the model can have written in that time (measured Dec 20-22: ~125 tokens/s)
   const d = new Date(at), h = d.getUTCHours(), peak = d.getUTCDay() % 6 !== 0 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)) ? 2 : 1;
   const u = usage || { prompt_tokens: 20000, completion_tokens: secs * 125 }, hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;

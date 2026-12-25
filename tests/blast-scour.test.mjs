@@ -452,7 +452,8 @@ test("budget: spend is read from the saved entry names; every cap stops, an unre
   assert.equal(fuse({ spent: s, run: 0 }), "");
   assert.match(fuse({ spent: s, run: CAP_PR - 0.75 }), /^this PR spent \$1\.00 in 24 h/);
   assert.match(fuse({ spent: { pr: 0, repo: CAP_REPO }, run: 0 }), /^all PRs spent/);
-  assert.match(fuse({ spent: s, run: 0, weekPct: 90 }), /week is 90% used/);
+  assert.match(fuse({ spent: s, run: 0, weekPct: 99 }), /week is 99% used/);
+  assert.equal(fuse({ spent: s, run: 0, weekPct: 98 }), "", "98% of the week still goes on");
   assert.match(fuse({ spent: null, run: 0 }), /neither/);
   assert.equal(fuse({ spent: null, run: 0, weekPct: 10 }), "");
   assert.match(fuse({ spent: null, run: CAP_PR, weekPct: 10 }), /this run spent/);
@@ -463,12 +464,12 @@ test("budget: spend is read from the saved entry names; every cap stops, an unre
   assert.ok(callCost({ secs: 600, at: now }) > 0.04, "a call that timed out is counted");
 });
 
-test("run caps: repo-day $5 and week 90% stop scour red before paying, keeping the cap text", async () => {
+test("run caps: repo-day $5 and week 99% stop scour red before paying, keeping the cap text", async () => {
   const base = { pr: "8", headSha: "a".repeat(40), baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null,
     diff: "diff --git a/client/a.js b/client/a.js\n@@ -1 +1 @@\n-a\n+b\n", fileList: [], readFile: () => "", labels: [], sameCode: () => false, sleep: async () => {} };
   for (const c of [
     { label: "repo day", spent: { pr: 0, repo: CAP_REPO }, weekPct: null, text: /all PRs spent \$5\.00 in 24 h \(cap \$5\.00\)/ },
-    { label: "week 90%", spent: { pr: 0, repo: 0 }, weekPct: 90, text: /the plan's week is 90% used \(stop at 90%\)/ },
+    { label: "week 99%", spent: { pr: 0, repo: 0 }, weekPct: 99, text: /the plan's week is 99% used \(stop at 99%\)/ },
   ]) {
     let asked = 0, paid = 0;
     const api = async () => { asked++; const why = fuse({ spent: c.spent, run: 0, weekPct: c.weekPct }); if (why) throw Object.assign(new Error(`usage limit: ${why}`), { stop: true, allFailed: true }); paid++; return ANSWER; };
