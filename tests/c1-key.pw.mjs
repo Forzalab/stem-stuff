@@ -663,9 +663,9 @@ try {
 
   await step("split, break cases: taps into a running split, both orders, key and Check during it, red tile, tall tile, 2 columns, key below, reduced motion", async () => {
     const dsf = 2, bad = [], want = (ok, msg) => { if (!ok) bad.push(msg); };
-    const same = (page, a, b) => page.evaluate(async ([a, b]) => {   // no pixel differs by more than 2 of 255 (the page's soft edge under the tiles moves by 1 with the scroll place)
+    const same = (page, a, b) => page.evaluate(async ([a, b]) => {   // no pixel differs by more than 2 of 255 (the page's soft edge under the tiles moves by 1 with the scroll place), but for up to 40 colour values off by 24 or less: Chrome smooths one stroke of the red cross in two ways (seen: 27 values, 17 at most)
       const D = await Promise.all([a, b].map(async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height); }));
-      return D[0].width === D[1].width && D[0].height === D[1].height && D[0].data.every((v, i) => Math.abs(v - D[1].data[i]) <= 2); }, [a, b].map(x => x.toString("base64")));
+      return D[0].width === D[1].width && D[0].height === D[1].height && D[0].data.reduce((n, v, i) => { const d = Math.abs(v - D[1].data[i]); return n + (d > 24 ? 1e9 : d > 2 ? 1 : 0); }, 0) <= 40; }, [a, b].map(x => x.toString("base64")));
     /* the same picture right before and right after a tap. 1280: the root is 16.38px, edges lie between pixels and may be drawn half a device pixel (.25px) off */
     const near = (a, b) => { const f = a.z % 1 ? 3 : 1; return Math.abs(a.seam - b.seam) < .3 && (f > 1 && a.seam < .3 && b.seam < .3 || a.corners.every((v, i) => Math.abs(v - b.corners[i]) < .7 * f))   /* a joint thinner than a device pixel has no corner to read */ && Math.abs(a.bright - b.bright) < .35 * f && a.uneven <= 3 && b.uneven <= 3; };
     const slack = z => z % 1 ? .3 : .05, say = x => JSON.stringify([+x.seam.toFixed(2), x.corners, +x.bright.toFixed(2), x.uneven]);
