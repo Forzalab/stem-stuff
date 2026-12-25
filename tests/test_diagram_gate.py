@@ -91,6 +91,23 @@ class Gate(unittest.TestCase):
                 prog, log = views_gate.gate(reply(src, alt, ", " + json.dumps(emph)), ctx)
                 self.assertEqual((log, diagram_el(prog)["props"]["emphasis"]), (["ok"], want), (src, emph))
                 self.assertNotIn("s5", prog); self.assertNotIn("12.5", prog)
+    def test_timeline_gap_the_drawing_writes_is_never_the_answer(self):
+        cases = [   # (stop labels, answer, emphasis, the gap refused or None)
+            (["1824", "1850"], 26, [], 26), (["1824", "1850"], 7, [], None), (["c. 1824", "1850"], 26, [], 26),
+            (["5 BC", "5"], 9, [], 9), (["5 BC", "5"], 10, [], None), (["5 BC", "AD 5"], 9, [], None),
+            (["1800", "1810", "1850"], 40, [], 40), (["1800", "1810", "1850"], 50, [], None),
+            (["1800", "1810", "1850"], 50, ["1800", "1850"], 50), (["1800", "1810", "1850"], 40, ["1800", "1850"], None),
+            (["1800", "1810", "1850"], 40, ["1800", "1810"], 40),
+            (["Velt 1824", "Velt 1850"], 26, [], None), (["1850", "1824"], 26, [], None), (["24", "50"], 26, [], None),
+        ]
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for labels, answer, emph, gap in cases:
+                with self.subTest(labels=labels, answer=answer, emph=emph):
+                    ctx = livefig.context("T1", "Zorbs dated " + " and ".join(labels) + ". How long?", "", [float(answer)])
+                    src = "timeline\n" + "".join(f"  {x} : Zorb\n" for x in labels)
+                    prog = reply(src, "Zorb dates.", ", " + json.dumps(emph)).replace(CAP, 'cap = Text("Zorbs.")')   # CAP's 3 and 4 would leak
+                    log = views_gate.gate(prog, ctx)[1]
+                    self.assertEqual(log, ["ok"] if gap is None else [f"d:leak:Diagram.gap={gap}"])
     def test_ac1_ac4_unicode_cuts_and_lone_surrogate_drop(self):
         cases = [("emoji", "😀" * 41), ("family", "👨‍👩‍👧‍👦" * 10), ("flag", "🇺🇸" * 10), ("combining", "e\u0301" * 41), ("rtl", "مرحبا بالعالم שלום")]
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):

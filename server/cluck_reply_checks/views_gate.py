@@ -182,6 +182,21 @@ def _diagram_texts(d):
         while st:
             n = st.pop(); out.append(("label", n.get("label", ""))); st.extend(n.get("children") or [])
     return out
+YEAR_LABEL = re.compile(r"\s*(?:c\.?\s*)?([0-9]{1,4})\s*(BC)?\s*", re.I)   # kind-time.js yearOf; its between() and picked() are in _time_gaps
+def _time_gaps(d, emph):
+    """the "N years" the timeline drawing writes by itself: the gaps outside the two picked stops, then their span; [] when it tells none"""
+    labels = [p["label"] for p in d["periods"]]
+    def year(s, beside):
+        m = YEAR_LABEL.fullmatch(s)
+        return None if not m or not (m[2] or beside or len(m[1]) >= 3) else -int(m[1]) if m[2] else int(m[1])
+    beside = any((year(s, False) or 0) < 0 for s in labels)
+    ys = [year(s, beside) for s in labels]
+    if len(ys) >= 9 or None in ys or ys != sorted(ys): return []
+    between = lambda a, b: b - a - (a < 0 < b)          # there is no year 0
+    picks = list(dict.fromkeys(emph or []))
+    lo, hi = sorted(map(labels.index, picks)) if len(picks) == 2 else (0, 0)
+    out = [between(ys[i], ys[i + 1]) for i in range(len(ys) - 1) if not lo <= i < hi]
+    return out + ([between(ys[lo], ys[hi])] if hi > lo else [])
 def _bad_unicode(x):
     if isinstance(x, str): return any(0xD800 <= ord(c) <= 0xDFFF for c in x)
     if isinstance(x, dict): return any(_bad_unicode(k) or _bad_unicode(v) for k, v in x.items())
@@ -297,6 +312,8 @@ def _diagram_el(el, ctx, diag):
         if key_ref.match(t.strip()): return f"stage:Diagram.{k}", None
         why = _leak(t, ctx, f"Diagram.{k}", slots=False)      # slots in parsed labels are plain text
         if why: return why, None
+    for g in _time_gaps(clean, emph) if clean["kind"] == "timeline" else []:       # answers only: a gap need not be a given
+        if any(livefig._sig3(g, a) for a in ctx.answers): return f"leak:Diagram.gap={g}", None
     props["emphasis"] = emph
     return None, (clean, data_json)
 def _diagram_stmt(sid, props, data_json):
