@@ -255,6 +255,7 @@ weight() {
     kind-draw) echo 72 ;;   # every kind drawn, own page
     kind-pixel) echo 16 ;;   # drawings next to their saved pictures, own page
     kind-time) echo 92 ;;   # timeline + mindmap drawings, own page
+    kind-plain) echo 20 ;;   # 200 plain flowcharts + states, own page
     toast-gap) echo 25 ;;   # DUCK-V8-TOAST / TOAST-GAP: row toast geometry at 390 + 1366 + flag-off, own server (estimate until CI timing)
     toast-outside) echo 20 ;;   # BUG-TOAST-DISMISS: tap outside closes card + note, own server (estimate until CI timing)
     fport-hint-toast) echo 20 ;;   # F PORT (ui-v7) smoke, own server (estimate until CI timing)
@@ -342,6 +343,7 @@ tags() {
     kind-pixel) echo "@layout @real-time" ;;
     kind-seq) echo "@layout @real-time" ;;   # TQ-63D9B9
     kind-time) echo "@layout @real-time" ;;
+    kind-plain) echo "@layout @real-time" ;;
     toast-gap) echo "@layout @real-time" ;;   # TOAST-GAP, own server
     toast-outside) echo "@layout @real-time" ;;   # BUG-TOAST-DISMISS, own server
     fport-hint-toast) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
