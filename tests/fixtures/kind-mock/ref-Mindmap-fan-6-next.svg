@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 336" role="img" aria-label="Mindmap-fan-6-next">
+<defs><pattern id="Mindmap-fan-6-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
+<path d="M180.5 168C212.5 168 212.5 23 244.5 23" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180.5 168C212.5 168 212.5 81 244.5 81" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180.5 168C212.5 168 212.5 139 244.5 139" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180.5 168C212.5 168 212.5 197 244.5 197" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180.5 168C212.5 168 212.5 255 244.5 255" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180.5 168C212.5 168 212.5 313 244.5 313" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="87.5" y="143" width="93" height="50" rx="14" fill="url(#Mindmap-fan-6-next-p1)"/>
+<text x="134" y="174.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">Energy</text>
+<rect x="244.5" y="2" width="88" height="42" rx="14" fill="#33291f"/>
+<text x="288.5" y="29.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Heat</text>
+<rect x="244.5" y="60" width="88" height="42" rx="14" fill="#33291f"/>
+<text x="288.5" y="87.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Work</text>
+<rect x="244.5" y="118" width="88" height="42" rx="14" fill="#33291f"/>
+<text x="288.5" y="145.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Mass</text>
+<rect x="244.5" y="176" width="88" height="42" rx="14" fill="#33291f"/>
+<text x="288.5" y="203.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Light</text>
+<rect x="244.5" y="234" width="88" height="42" rx="14" fill="#33291f"/>
+<text x="288.5" y="261.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Sound</text>
+<rect x="244.5" y="292" width="88" height="42" rx="14" fill="#ffa63e"/>
+<text x="288.5" y="319.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Spin</text>
+</svg>

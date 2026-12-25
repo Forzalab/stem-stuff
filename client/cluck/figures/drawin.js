@@ -17,9 +17,16 @@
 //   drawn node are static. One svg animates once (data-drawn). prefers-reduced-motion: reduce or a hidden page: no animation.
 //   More than 60 animated marks in a figure: one 150 ms fade of the whole figure. The static <img> fallback never animates.
 // TIERS: views.js by the classes it emits (gm-*, ed/hd, nd/cm, vw-doodle b/o/k/w/e), graph.js by data-tier + .lbl, else tier 1.
+// DIAGRAM: a fresh Mermaid Diagram svg uses the v6 mock draw-in (DOM order; word tspans weight .5, open paths 1.5; spur-in 500/380 ms,
+//   spur-draw 700 ms; no blur; font wait <=300 ms), restores every transient tspan/pathLength/style; views.js calls drawIn when the
+//   lazy svg lands on a host marked fresh while it was still on its way.
 // PURE: orderTier() and timelineOf() are DOM-free (tests/fig-drawin.smoke.mjs checks the order and the clamp).
 const EASE = "cubic-bezier(.6,0,.15,1)";
 const T = { strokeRef: 260, strokeMin: 120, strokeMax: 400, fill: 150, label: 120, stagger: 40, lift: 4, gap: 90, maxMarks: 60, blur: 12, blurEnd: 0.6 };   // blur: px at the first stroke, FOCUS PULL (Tony Nov 28): one linear blur over the first 60% of the draw (blurEnd), sharp from 60% to 100%
+/* v6 mock draw-in (spur-cluck-v6.html / v6-mock-code.js, keyframes spur-in / spur-draw) for Diagram kinds only. */
+const V6 = { line: 700, shape: 500, word: 380, max: 1500, unit: 46, lineW: 1.5, wordW: .5,
+  lineEase: "cubic-bezier(.4,0,.2,1)", shapeEase: "cubic-bezier(.2,.8,.2,1)" };
+const SVGNS = "http://www.w3.org/2000/svg";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
@@ -171,6 +178,61 @@ function diagOf(svg) {
   return r && r.width > 0 && r.height > 0 ? Math.hypot(r.width, r.height) : 320;
 }
 
+/** Mock's draw-in for a Diagram svg: DOM order, word tspans (weight .5), open paths (weight 1.5), same delays/keyframes. */
+function diagramMotion(svg, host, anims, restores, isOver, win, doc) {
+  const mark = anims.length, myAnims = [], undo = [], units = [];
+  try {
+    const kids = [...svg.children], list = kids.length === 1 && String(kids[0].tagName).toLowerCase() === "g" ? [...kids[0].children] : kids;
+    for (const el of list) {
+      const tag = String(el.tagName).toLowerCase(), txt = el.textContent || "";
+      if (tag === "defs") continue;
+      if (tag === "text" && !el.children.length && /\S\s+\S/.test(txt)) {
+        const orig = [...el.childNodes]; undo.push(() => el.replaceChildren(...orig));
+        el.replaceChildren();
+        for (const word of txt.match(/\s*\S+\s*/g) || []) {
+          const ts = doc.createElementNS(SVGNS, "tspan"); ts.textContent = word; el.append(ts);
+          units.push({ el: ts, w: V6.wordW, kind: "word" });
+        }
+      } else {
+        const cs = win.getComputedStyle(el), fill = el.getAttribute("fill") ?? cs.fill, dash = el.getAttribute("stroke-dasharray") ?? cs.strokeDasharray;
+        const ln = tag === "path" && fill === "none" && (!dash || dash === "none");
+        if (ln) {
+          const style = el.getAttribute("style"), pl = el.getAttribute("pathLength");
+          undo.push(() => { if (style == null) el.removeAttribute("style"); else el.setAttribute("style", style); if (pl == null) el.removeAttribute("pathLength"); else el.setAttribute("pathLength", pl); });
+          el.setAttribute("pathLength", "1"); el.style.setProperty("stroke-dasharray", "1");
+        }
+        units.push({ el, w: ln ? V6.lineW : 1, kind: ln ? "line" : "shape" });
+      }
+    }
+    if (!units.length) { for (const f of undo.reverse()) f(); return 0; }
+    const W = units.reduce((n, u) => n + u.w, 0), unit = Math.min(V6.unit, V6.max / W);
+    let at = 0, r = 7 + units.length, total = 0;
+    const jit = () => { r = (r * 16807) % 2147483647; return (r % 1000) / 1000 - .5; };
+    for (const u of units) {
+      const delay = Math.max(0, at + jit() * unit * .5).toFixed(0) * 1; at += u.w * unit;
+      const frames = u.kind === "line"
+        ? [{ opacity: 0, strokeDashoffset: "1", offset: 0, easing: V6.lineEase }, { opacity: 1, offset: .2, easing: V6.lineEase }, { opacity: 1, strokeDashoffset: "0", offset: 1 }]
+        : [{ opacity: 0, offset: 0, easing: u.kind === "word" ? "ease-out" : V6.shapeEase }, { opacity: 1, offset: 1 }];
+      const o = { duration: u.kind === "line" ? V6.line : u.kind === "word" ? V6.word : V6.shape };
+      const a = u.el.animate(frames, { ...o, delay, fill: "both" });
+      myAnims.push(a); anims.push(a); total = Math.max(total, delay + o.duration);
+    }
+    restores.push(() => { for (const f of undo.reverse()) { try { f(); } catch { /* gone */ } } });
+    const fonts = host && host.__kfFonts;
+    if (fonts && typeof fonts.then === "function") {
+      for (const a of myAnims) { try { a.pause(); } catch { /* gone */ } }
+      const play = () => { if (!isOver()) for (const a of myAnims) { try { a.play(); } catch { /* gone */ } } };
+      Promise.resolve(fonts).then(play, play);
+    }
+    return total;
+  } catch (e) {
+    for (const a of myAnims) { try { a.cancel(); } catch { /* gone */ } }
+    anims.length = mark;
+    for (const f of undo.reverse()) { try { f(); } catch { /* gone */ } }
+    return 0;
+  }
+}
+
 /**
  * drawIn(root, { fresh, maxMarks }) -> { total, cancel }
  * Animates every not-yet-drawn figure svg in root (a Cluck reply's .wfig) when the reply is fresh. A Steps anchor,
@@ -187,6 +249,7 @@ export function drawIn(root, opts = {}) {
   if (win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches) return none;
   if (doc.hidden) return none;
   if ((root.classList && root.classList.contains("wstatic")) || root.querySelector("img.vw-static, .vw-static")) return none;
+  if (opts.fresh) for (const h of root.matches && root.matches(".vw-fig") ? [root] : root.querySelectorAll(".vw-fig")) if (h.__kfDiagram && !h.querySelector("svg")) h.__kfFresh = true;
   const skip = ".vw-steps, .vw-mark, .vw-ico, .katex, .vw-static, button";
   const svgs = [];
   if (tagOf(root) === "svg") svgs.push(root);
@@ -194,7 +257,7 @@ export function drawIn(root, opts = {}) {
   const keep = svgs.filter(s => !s.closest(skip) && !s.hasAttribute("data-drawn"));
   if (!keep.length) return none;
   const maxMarks = opts.maxMarks > 0 ? +opts.maxMarks : T.maxMarks;
-  const anims = [], touched = [];
+  const anims = [], touched = [], restores = [];
   let total = 0, over = false;
   const restore = t => {
     if (t.a) t.el.style.setProperty("stroke-dasharray", t.a); else t.el.style.removeProperty("stroke-dasharray");
@@ -207,8 +270,16 @@ export function drawIn(root, opts = {}) {
     anims.length = 0;
     for (const t of touched) restore(t);
     touched.length = 0;
+    for (const f of restores.splice(0)) { try { f(); } catch { /* gone */ } }
   };
   for (const svg of keep) {
+    const dhost = svg.closest && svg.closest(".vw-fig");
+    if (dhost && dhost.__kfDiagram) {
+      svg.setAttribute("data-drawn", "");
+      delete dhost.__kfFresh;
+      total = Math.max(total, diagramMotion(svg, dhost, anims, restores, () => over, win, doc));
+      continue;
+    }
     svg.setAttribute("data-drawn", "");
     const fig = figureOf(svg, win);
     if (!fig.units.length && !fig.labels.length) continue;

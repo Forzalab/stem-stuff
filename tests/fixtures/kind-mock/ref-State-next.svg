@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 246" role="img" aria-label="State-next">
+<defs><pattern id="State-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
+<path d="M28,30L50,30" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M42.61,24.03L50,30L42.61,35.97" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170,30L215,30" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M207.61,24.03L215,30L207.61,35.97" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M254,60L254,76Q254,88 242,88L112,88Q100,88 100,100L100,116" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M105.97,108.61L100,116L94.03,108.61" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="177" y="80" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" text-anchor="middle" fill="#9f9386">right</text>
+<path d="M338,60L338,116" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M343.97,108.61L338,116L332.03,108.61" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="350" y="93" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="700" fill="#f3ece3">wrong</text>
+<path d="M100,176L100,207" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M105.97,199.61L100,207L94.03,199.61" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="14" cy="30" r="12" fill="#1e1813"/>
+<circle cx="14" cy="30" r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5"/>
+<rect x="56" y="6" width="108" height="48" rx="14" fill="#33291f"/>
+<text x="110" y="36.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Trying</text>
+<rect x="221" y="6" width="150" height="48" rx="14" fill="url(#State-next-p1)"/>
+<text x="296" y="36.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">Checking</text>
+<rect x="28" y="122" width="144" height="48" rx="14" fill="#33291f"/>
+<text x="100" y="152.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Solved</text>
+<rect x="236" y="122" width="180" height="48" rx="14" fill="#ffa63e"/>
+<text x="326" y="152.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Cluck unlocks</text>
+<circle cx="100" cy="226" r="12" fill="#1e1813"/>
+<circle cx="100" cy="226" r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5"/>
+<circle cx="100" cy="226" r="13" fill="none" stroke="#cfc6ba" stroke-width="2"/>
+</svg>

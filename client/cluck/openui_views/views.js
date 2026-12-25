@@ -38,6 +38,7 @@ import { qmark } from "../../pure_logic_modules/texfix.mjs";
 import { createParser, mergeStatements } from "../../vendor/openui-lang.mjs";
 import { LIB, toSchema, MARKS, DOODLES } from "./views-lib.js";
 import { place, resolveAngles, checkAngleLabels, autoHues, AUTO_HUES } from "../figures/figcheck.js";
+import { drawIn } from "../figures/drawin.js";
 
 const SCHEMA = toSchema(LIB);
 const REG = new Map();
@@ -358,6 +359,8 @@ const layerNo = v => (+v === 2 || +v === 3 ? +v : 1);
 export const TONES = ["ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark", ...AUTO_HUES];
 const toneOf = v => { if (!TONES.includes(v)) throw Object.assign(new Error(`tone "${String(v).slice(0, 12)}"`), { code: "bad-value" }); return v; };
 const lyc = (n, tone) => (tone ? ` tn-${tone}` : "") + (n > 1 ? ` ly${n}` : "");
+/** A Diagram's viewBox width -> its box width in views.css (svg[data-kind]); no-op in the minimal test DOM. */
+const setFigW = (el, w) => { el.style?.setProperty?.("--fig-w", String(w)); };
 function drawGraph(doc, g, st = {}) {
   const nodes = { ...g.marks, ...(st.nodes || {}) }, emarks = st.edges || {}, tags = st.tags || {}, elab = st.labels || {};
   const colour = Object.values(nodes).some(m => /^k\d$/.test(m));
@@ -632,6 +635,166 @@ register("Geometry", (p, c) => {
   if (svg._findings.length) throw Object.assign(new Error(`figure findings: ${svg._findings.join(" ")}`), { code: "fig-finding", findings: svg._findings });
   return c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.alt || "figure", "data-fig-findings": "" }, svg);
 });
+/** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
+export const diagram = {};
+const KIND_IMPORT = { flowchart: () => import("./kind-flow.js"), state: () => import("./kind-state.js"), sequence: () => import("./kind-seq.js"), pie: () => import("./kind-pie.js"), timeline: () => import("./kind-time.js"), mindmap: () => import("./kind-mind.js") };
+const V6_KINDS = new Set(["sequence", "pie", "timeline", "mindmap"]);
+// v6 mock helpers (spur-cluck-v6.html helpers block lines 42-50; postprocess floor 16 + letter-spacing line 460)
+export const V6C = { W: "var(--fig2-w)", M: "var(--fig2-m)", D: "var(--fig2-d)", F: "var(--fig2-f)", A: "var(--fig2-acc)", P: "var(--fig2-panel)" };
+const v6NS = "http://www.w3.org/2000/svg";
+const v6E = (doc, tag, attrs = {}) => {
+  const el = doc.createElementNS(v6NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, String(v));
+  return el;
+};
+const v6TXT = (doc, attrs, s) => {
+  const el = v6E(doc, "text", attrs);
+  el.textContent = String(s);
+  return el;
+};
+export const v6Min = z => (z < 16 ? 16 : z);
+export const v6Fill = c => (c === V6C.W ? V6C.A : c);
+export function v6Text(doc, x, y, value, z = 20, fill = V6C.W, anchor = "middle", mono = false, weight = null) {
+  const sz = v6Min(z), fw = weight == null ? (mono ? 450 : 530) : weight;
+  return v6TXT(doc, {
+    x, y, "font-family": mono ? "Geist Mono" : "Space Grotesk", "font-size": sz, "font-weight": fw,
+    "letter-spacing": mono || sz < 20 ? "0em" : "-0.014em", fill, "text-anchor": anchor
+  }, value);
+}
+export function v6Bold(doc, x, y, value, z = 20, fill = V6C.W, anchor = "middle", mono = false) {
+  const g = v6E(doc, "g", { "font-weight": 700 });
+  g.appendChild(v6Text(doc, x, y, value, z, fill, anchor, mono, 700));
+  return g;
+}
+export function v6Path(doc, d, stroke = V6C.W, width = 2, dash = "") {
+  return v6E(doc, "path", {
+    d, stroke: stroke === V6C.W && width >= 4 ? V6C.A : stroke, "stroke-width": width,
+    "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": dash || "none", fill: "none"
+  });
+}
+export const v6Line = (doc, x, y, X, Y, stroke = V6C.W, width = 2, dash = "") =>
+  v6Path(doc, "M" + x + " " + y + "L" + X + " " + Y, stroke, width, dash);
+export const v6Dot = (doc, x, y, r, fill = V6C.W) => v6E(doc, "circle", { cx: x, cy: y, r, fill: v6Fill(fill) });
+export const v6Box = (doc, x, y, w, h, rx = 14, fill = V6C.D) => v6E(doc, "rect", { x, y, width: w, height: h, rx, fill: v6Fill(fill) });
+const v6CW = ch => {
+  if (ch === " ") return .32;
+  if ("ilI.,:;'|!".includes(ch)) return .28;
+  if (ch === "1") return .45;
+  if ("jf".includes(ch)) return .34;
+  if ("tr".includes(ch)) return .39;
+  if ("sz".includes(ch)) return .53;
+  if (ch === "v") return .55;
+  if (ch === "w") return .80;
+  if (ch === "m") return .86;
+  if ("MW".includes(ch)) return .89;
+  if ("FELT".includes(ch)) return .57;
+  if (ch >= "A" && ch <= "Z") return .64;
+  if (ch >= "0" && ch <= "9") return .62;
+  if (ch === "%") return .77;
+  if (ch === "-") return .44;
+  if ("()+=".includes(ch)) return .62;
+  if (ch === "/") return .39;
+  if ("ΔΩ".includes(ch)) return .74;
+  return .62;
+};
+const v6TW = (s, fs) => {
+  let em = 0;
+  for (const ch of String(s)) em += ch === " " ? .32 : v6CW(ch);
+  return em * fs * 1.03;
+};
+const v6MW = (s, fs, mono) => mono ? [...String(s)].length * fs * 0.62 : v6TW(s, fs);
+export const v6WordW = (word, fs, mono = false) => v6MW(word, fs, mono);
+export function v6Wrap(s, fs, maxW, mono = false) {
+  const str = String(s ?? "").trim();
+  if (!str) return [];
+  const words = str.split(/\s+/), lines = [];
+  let cur = "";
+  for (const w of words) {
+    if (!w) continue;
+    const ww = v6MW(w, fs, mono);
+    if (ww > maxW) {
+      if (cur) { lines.push(cur); cur = ""; }
+      if (ww > 400) {
+        let chunk = "";
+        for (const ch of w) {
+          if (chunk && v6MW(chunk + ch, fs, mono) > maxW) { lines.push(chunk); chunk = ch; }
+          else chunk += ch;
+        }
+        cur = chunk;
+      } else cur = w;
+    } else {
+      const cand = cur ? cur + " " + w : w;
+      if (cur && v6MW(cand, fs, mono) > maxW) { lines.push(cur); cur = w; }
+      else cur = cand;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [str];
+}
+const V6_CSS = new URL("../../vendor/fonts/v6-diagram.css", import.meta.url).href, V6_FONTS = new WeakMap();
+function loadV6Fonts(doc) {
+  if (!doc || !doc.fonts || !doc.head || typeof doc.createElement !== "function") return Promise.resolve();
+  let p = V6_FONTS.get(doc); if (p) return p;
+  p = new Promise(resolve => {
+    let done = false, timer;
+    const fin = () => { if (done) return; done = true; if (timer) clearTimeout(timer); resolve(); };
+    timer = setTimeout(fin, 300);
+    try {
+      const link = doc.createElement("link"); link.rel = "stylesheet"; link.href = V6_CSS; link.setAttribute("data-v6-fonts", "");
+      link.addEventListener("load", () => { try { Promise.all([doc.fonts.load("530 1rem 'Space Grotesk'"), doc.fonts.load("450 1rem 'Geist Mono'")]).then(fin, fin); } catch { fin(); } });
+      link.addEventListener("error", fin);
+      doc.head.append(link);
+    } catch { fin(); }
+  });
+  V6_FONTS.set(doc, p); return p;
+}
+const DIAGRAM_RUNS = new WeakMap();
+const thenable = v => !!v && (typeof v === "object" || typeof v === "function") && typeof v.then === "function";
+register("Diagram", (p, c) => {
+  const alt = p.alt || "", data = p.data && typeof p.data === "object" && !Array.isArray(p.data) ? p.data : null;
+  const v6 = !!(data && V6_KINDS.has(data.kind));
+  const titleOf = () => {
+    if (!v6) return null;
+    const t = typeof data.title === "string" ? data.title.trim() : "";
+    return t ? c.h("div", { class: "kf-title" }, t) : null;
+  };
+  const host = c.h("div", { class: "vw-fig vw-geo" + (v6 ? " kf-v6" : ""), role: "img", "aria-label": alt || "figure" });
+  host.__kfDiagram = true; host.__kfFonts = loadV6Fonts(c.doc);
+  const fallback = () => c.h("figcaption", { class: "vw-cap" }, alt);
+  const hook = data && typeof data.kind === "string" ? diagram[data.kind] : null;
+  const lazy = !hook && data && typeof data.kind === "string" ? KIND_IMPORT[data.kind] : null;
+  const asyncPath = start => {
+    const run = {}, altNode = fallback();
+    DIAGRAM_RUNS.set(host, run);
+    host.replaceChildren(altNode);
+    const live = () => DIAGRAM_RUNS.get(host) === run && host.isConnected !== false && altNode.parentNode === host;
+    let promise; try { promise = start(live); } catch { return host; }
+    Promise.resolve(promise).then(out => {
+      if (!live()) return;
+      if (out && typeof out === "object" && typeof out.tagName === "string") {
+        const title = titleOf(); if (title) host.replaceChildren(title, out); else host.replaceChildren(out);
+        if (Number.isFinite(out._figW)) setFigW(host, out._figW);
+        if (host.__kfFresh) drawIn(host, { fresh: true });
+      } else if (out && host.childNodes.length > 1) host.removeChild(altNode);
+    }, () => {});
+    return host;
+  };
+  if (hook) {
+    let out = null;
+    try { out = hook(data, host, p.emphasis); } catch { out = null; }
+    if (thenable(out)) return asyncPath(() => out);
+    if (out && typeof out === "object" && typeof out.tagName === "string") { const title = titleOf(); if (title) host.append(title, out); else host.append(out); if (Number.isFinite(out._figW)) setFigW(host, out._figW); return host; }
+    if (!out) host.replaceChildren(fallback());
+    return host;
+  }
+  if (lazy) return asyncPath(live => lazy().then(mod => {
+    if (!live()) return null;
+    const draw = mod && (mod.default || mod.draw);
+    return typeof draw === "function" ? draw(data, host, p.emphasis) : null;
+  }));
+  host.replaceChildren(fallback());
+  return host;
+});
 
 // == §l1 ==
 // ─── L1 ───
@@ -642,6 +805,25 @@ register("Answer", (p, c) => c.h("p", { class: "vw-p" }, c.h("span", { class: "v
     A token names a point "A", a segment "A-B" (either order) or a mark's label as written ("F", "\\theta"; $ and spaces ignored). */
 const GEO_ARGS = { seg: 2, circle: 1, right: 3, dim: 2, angle: 3, arrow: 2, label: 1, rect: 2, poly: 0 };   // point args before a mark's label (circle: its centre)
 const litNorm = x => String(x).replace(/[$\s{}]/g, "");
+/** A8 nestable figures (FIG_DIAGRAM, default off): live flag from ?diagram=1|0 (saved to localStorage stem-diagram) or localStorage. */
+export function figDiagramOn() {
+  try {
+    const search = globalThis.location && globalThis.location.search;
+    if (search) {
+      const raw = new URLSearchParams(String(search)).get("diagram");
+      const v = raw == null ? "" : String(raw).trim().toLowerCase();
+      if (v === "1" || v === "on" || v === "true") {
+        try { globalThis.localStorage?.setItem("stem-diagram", "1"); } catch { /* storage may be blocked */ }
+        return true;
+      }
+      if (v === "0" || v === "off" || v === "false") {
+        try { globalThis.localStorage?.setItem("stem-diagram", "0"); } catch { /* storage may be blocked */ }
+        return false;
+      }
+    }
+    return globalThis.localStorage?.getItem("stem-diagram") === "1";
+  } catch { return false; }
+}
 // == §steps ==
 export function litMarks(marks, lit, ptNames = null) {
   const toks = String(lit || "").trim().split(/\s+/).filter(Boolean).map(litNorm);
@@ -737,6 +919,12 @@ register("Steps", (p, c) => {
   const title = c.h("p", { class: "vw-st" });
   const cap = c.h("p", { class: "vw-cap", "aria-live": "polite" });
   const tex = c.h("div", { class: "vw-texs" });
+  const stepFigs = figDiagramOn() ? steps.map(s => {                      // A8: Step.fig (static per step), drawn once; no anchor needed
+    if (!s || !s.fig) return null;
+    let node = null;
+    try { node = c.render(s.fig); } catch { node = null; }
+    return node ? c.h("div", { class: "vw-stepfig", hidden: true }, node) : null;
+  }) : [];
   const body = c.h("tbody");
   const tb = p.head && c.h("table", { class: "vw-tb" }, c.h("thead", null, c.h("tr", null, p.head.map(x => c.h("th", { scope: "col" }, x)))), body);
   const pipEls = steps.map(() => c.h("i"));
@@ -773,6 +961,7 @@ register("Steps", (p, c) => {
     if (tb) body.replaceChildren(...(s.rows || []).map(r => c.h("tr", { class: nodes[r[0]] === "cur" ? "cur" : !nodes[r[0]] || nodes[r[0]] === "idle" ? "dim" : null },
       r.map(x => c.h("td", null, x)))));
     pipEls.forEach((x, j) => { cls(x, "on", j <= st.i); cls(x, "cur", j === st.i); });
+    stepFigs.forEach((w, j) => { if (w) { if (j === st.i) w.removeAttribute("hidden"); else w.setAttribute("hidden", ""); } });
     pips.setAttribute("aria-valuenow", st.i + 1);
     pips.setAttribute("aria-valuetext", n.textContent = `Step ${st.i + 1} of ${steps.length}`);
     if (allBtn) { allBtn.setAttribute("aria-expanded", String(st.all)); allBtn.textContent = st.all ? "Hide all" : "Show all"; allList.hidden = !st.all; }
@@ -789,7 +978,7 @@ register("Steps", (p, c) => {
   if (allBtn) allBtn.addEventListener("click", () => { st.all = !st.all; show(); });
   foot.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); go(e.key === "ArrowLeft" ? -1 : 1); } });
   show();
-  root = c.h("div", { class: "vw-steps" }, top, allList, fig, p.front && c.h("div", null, c.h("div", { class: "vw-lab" }, p.front), front), title, cap, tex, tb, foot);
+  root = c.h("div", { class: "vw-steps" }, top, allList, fig, p.front && c.h("div", null, c.h("div", { class: "vw-lab" }, p.front), front), title, cap, ...stepFigs, tex, tb, foot);
   return root;
 });
 

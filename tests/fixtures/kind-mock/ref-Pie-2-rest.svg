@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 216" role="img" aria-label="Pie-2-rest">
+<defs><pattern id="Pie-2-rest-p1" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0) rotate(-45)"><rect x="0" y="0" width="13" height="13" fill="#453e38"/><rect x="0" y="2.6" width="13" height="7.8" fill="#e0d8cc"/></pattern>
+<pattern id="Pie-2-rest-p2" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 81.5) rotate(-45)"><rect x="0" y="0" width="13" height="13" fill="#453e38"/><rect x="0" y="2.6" width="13" height="7.8" fill="#e0d8cc"/></pattern>
+<pattern id="Pie-2-rest-p3" width="9.8" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0)"><rect x="0" y="0" width="9.8" height="13" fill="#2e2822"/><circle cx="4.9" cy="6.5" r="3.3" fill="#6f6860"/></pattern>
+<pattern id="Pie-2-rest-p4" width="9.8" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 115.5)"><rect x="0" y="0" width="9.8" height="13" fill="#2e2822"/><circle cx="4.9" cy="6.5" r="3.3" fill="#6f6860"/></pattern></defs>
+<path d="M114.5 27.35A81 81 0 1 1 32.61 140.06L69.05 128.22A43 43 0 1 0 114.5 65.66Z" fill="url(#Pie-2-rest-p1)" stroke="url(#Pie-2-rest-p1)" stroke-width="10" stroke-linejoin="round"/>
+<rect x="137.86" y="133.44" width="38.6" height="22" rx="7" fill="#1e1813"/>
+<text x="157.16" y="150.44" font-family='"Geist Mono"' font-size="17" font-weight="620" text-anchor="middle" fill="#f3ece3">70%</text>
+<text x="256" y="97.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" fill="#f3ece3">Right</text>
+<text x="418.5" y="97.5" font-family='"Geist Mono"' font-size="18" font-weight="620" text-anchor="end" fill="#cfc6ba">70%</text>
+<path d="M223 81H241a5 5 0 0 1 5 5V96a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V86a5 5 0 0 1 5 -5Z" fill="url(#Pie-2-rest-p2)"/>
+<path d="M27.98 125.79A81 81 0 0 1 99.5 27.35L99.5 65.66A43 43 0 0 0 64.41 113.95Z" fill="url(#Pie-2-rest-p3)" stroke="url(#Pie-2-rest-p3)" stroke-width="10" stroke-linejoin="round"/>
+<rect x="37.54" y="60.56" width="38.6" height="22" rx="7" fill="#1e1813"/>
+<text x="56.84" y="77.56" font-family='"Geist Mono"' font-size="17" font-weight="620" text-anchor="middle" fill="#f3ece3">30%</text>
+<text x="256" y="131.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" fill="#f3ece3">Wrong</text>
+<text x="418.5" y="131.5" font-family='"Geist Mono"' font-size="18" font-weight="620" text-anchor="end" fill="#cfc6ba">30%</text>
+<path d="M223 115H241a5 5 0 0 1 5 5V130a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V120a5 5 0 0 1 5 -5Z" fill="url(#Pie-2-rest-p4)"/>
+</svg>
