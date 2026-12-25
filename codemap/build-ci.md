@@ -107,6 +107,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 ## Traps
 - `tests/render.pw.mjs` raw launches had no `pw-browser.mjs` YouTube block: the real player frame's `youtubei/v1/player` 403 landed in its "no page errors" step (a red under CPU stress on a dev machine; fixed by `blockYouTube(ctx)`, the last-added route runs first; google/gstatic come from that frame and vanish with it).
 - auto.tsv edits vanish -> tests/handmaps/auto.tsv is regenerated on every `--affected` and gitignored -> edit hand.tsv.
+- A smoke's part (`smokes@1..4`) moves with every new smoke -> hand.tsv names the smoke (`x.smoke.mjs`), `run-all.sh --affected` and `batch.sh` look its part up -> never write `smokes@N` in a row.
 - A blast-scour.mjs fix does not apply to its own PR -> CI runs the base branch tip's copy (origin/$BASE_REF, fallback base.sha) -> after the merge every open PR has it on its next run.
 - retry.yml reruns machine failures only -> a gate verdict (blast-scour findings, codemap-gate red, live-ok label) is no machine failure (`ci-retry.mjs` machineFailures / isVerdict); a new gate's red line goes in VERDICT there.
 - blast-scour.mjs `makeLadder` must default `fetchFn` to `nodeFetch`: the ladder passes it into every rung, so a global-`fetch` default brings back undici's 300 s cut ("fetch failed after 300.7s", TQ-97B77D).

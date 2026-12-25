@@ -127,6 +127,7 @@ if [ "$affected" -eq 1 ]; then
     while IFS=$'\t' read -r key names; do
       [ -n "$key" ] || continue; key="${key#./}"; case "$key" in \#*) continue ;; esac
       for n in $names; do
+        case "$n" in *.smoke.mjs) n="smokes@$(node tests/smokes.pw.mjs --part "$n")" || exit 1 ;; esac   # a row names the smoke, never its part: a new smoke moves the parts (#932)
         if [ "$n" = ALL ]; then
           if [ "$kind" = auto ]; then auto_units[$key]+=" $(all_of "$key" | paste -sd' ' -)"; else hand_units[$key]+=" $(all_of "$key" | paste -sd' ' -)"; fi
         elif [ "$kind" = auto ]; then auto_units[$key]+=" $n"; else hand_units[$key]+=" $n"; fi
