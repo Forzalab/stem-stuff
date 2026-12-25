@@ -3,20 +3,22 @@ profile "stem", next to livefig's ```fig. Gate = parse -> schema -> checker -> l
 a failing statement is dropped, its siblings stay; the root failing (or nothing left to draw) drops the whole fence, the text still streams.
 Numbers a student reads (labels, text) must be givens and never the answer to 3 sig figs: livefig's Ctx / nums / _eq / _sig3, imported.
 Fence: livefig.Fence with an ```openui branch, so the hold-until-closed streaming and the visual count (fig + openui, livefig.FIGS_MAX) are shared.
-Kill switch CLUCK_VIEWS (default on): 0 / off / false strips every ```openui fence."""
+Kill switch CLUCK_VIEWS (default on): 0 / off / false strips every ```openui fence.
+FIG_DIAGRAM (default off): 1 / on / true / yes enables Step.fig (a figure nested in one step) and a per-reply cap of 6 figure instances."""
 import json
 import math
 import os
 import re
 import sys
 
+from cluck_reply_checks import diagram
 from cluck_reply_checks import livefig
 from cluck_reply_checks import oui
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repo root (this file lives in server/<package>/)
 # What a chat figure may hold: drawings and their captions, and a stepper (todo 113: a step ladder or a loop trace the student clicks
 # through, Back / Next only, no server call); never a Predict (it needs an item and the server's /predict)
-CHAT = {"View", "Geometry", "Graph", "Legend", "Table", "Head", "Text", "Callout", "Steps", "Step", "Tug", "Doodle"}   # Doodle: a Steps anchor (stepper, Nov 8)
+CHAT = {"View", "Geometry", "Graph", "Legend", "Table", "Head", "Text", "Callout", "Steps", "Step", "Tug", "Doodle", "Diagram"}   # Doodle: a Steps anchor (stepper, Nov 8)
 GEO_CAPS = {"pts": 16, "marks": 16, "labels": 16}   # 16 (stepper iteration 2): a cube = 7 corners + its force arrows
 GEO_MARKS = {"seg": 2, "circle": 2, "right": 3, "dim": 2, "angle": 3, "arrow": 2, "label": 1, "rect": 2, "poly": 3}   # poly: at least 3; rect / poly: the leading point names, then an optional label, then fill   # name -> point / number args before the text
 GEO_TEXT = {"dim", "angle", "arrow", "label", "rect", "poly"}
@@ -24,12 +26,24 @@ PT_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9']{0,3})\s+(-?\d+(?:\.\d+)?)\s*,\s*(
 MARK_RE = re.compile(r"^\s*([a-z]+)\s*\((.*)\)\s*$")
 TONES = {"ink", "muted", "c1", "c2", "c3", "ok", "bad", "mark", "sky", "amber", "orange", "violet", "pink", "cyan"}     # the figure palette (app.css --fig-<hue>-1..3); views.js TONES
 EMPH_RE = re.compile(r"^(layer|tone)\s*=\s*(\w+)$", re.I)
+FIG_KINDS = {"Graph", "Geometry", "Doodle", "Diagram"}   # figure elements a reply draws
+FIGS_CAP = 6                                  # figure instances per reply under FIG_DIAGRAM (A8 plan §6 / wiki 13)
+OPENUI_FENCE_MAX = 64 * 1024                  # under FIG_DIAGRAM: an openui fence may hold 6 diagrams near the source cap
+DIAGRAM_JSON_MAX = 8000
+DIAGRAM_KINDS = {"flowchart", "state", "sequence", "pie", "timeline", "mindmap"}; DIAGRAM_DIRS = {"TB", "BT", "LR", "RL"}
+DIAGRAM_SHAPES = {"rect", "round", "diamond", "circle", "stadium", "other"}; DIAGRAM_STYLES = {"solid", "dotted", "thick"}
+DIAGRAM_STATE_TYPES = {"start", "end", "plain"}; DIAGRAM_MSG_TYPES = {"solid", "dotted"}
 _c = {}
 
 
 def on():
     """CLUCK_VIEWS: default on; 0 / off / false / no strips every ```openui fence"""
     return os.environ.get("CLUCK_VIEWS", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def diagram_on():
+    """FIG_DIAGRAM: default off; only 1 / on / true / yes (case-insens) turn on Step.fig and the figure instance cap"""
+    return os.environ.get("FIG_DIAGRAM", "").strip().lower() in ("1", "on", "true", "yes")
 
 
 def registry():
@@ -152,9 +166,148 @@ def geometry(props):
     return None, texts
 
 
-def _leak(text, ctx, where):
+def _diagram_texts(d):
+    """(field, text) for every student-readable string of a parsed Mermaid diagram."""
+    k, out = d.get("kind"), []
+    if k in ("flowchart", "state"):
+        out = [("label", n.get("label", "")) for n in d.get("nodes") or []] + [("edge", e.get("label", "")) for e in d.get("edges") or []]
+    elif k == "sequence":
+        out = [("label", a.get("label", "")) for a in d.get("actors") or []] + [("message", m.get("text", "")) for m in d.get("messages") or []]
+    elif k == "pie":
+        out = [("title", d.get("title", ""))] + [x for s in d.get("slices") or [] for x in (("label", s.get("label", "")), ("value", str(s.get("value", ""))))]
+    elif k == "timeline":
+        out = [("title", d.get("title", ""))] + [x for p in d.get("periods") or [] for x in [("label", p.get("label", ""))] + [("event", e) for e in p.get("events") or []]]
+    elif k == "mindmap":
+        st = [d.get("root") or {}]
+        while st:
+            n = st.pop(); out.append(("label", n.get("label", ""))); st.extend(n.get("children") or [])
+    return out
+def _bad_unicode(x):
+    if isinstance(x, str): return any(0xD800 <= ord(c) <= 0xDFFF for c in x)
+    if isinstance(x, dict): return any(_bad_unicode(k) or _bad_unicode(v) for k, v in x.items())
+    return any(_bad_unicode(v) for v in x) if isinstance(x, (list, tuple)) else False
+def _diagram_clean(res, emphasis):
+    """Copy parsed data with ids n0, n1... and resolved emphasis to our ids/checked labels; None on a bad shape."""
+    if not isinstance(res, dict) or res.get("ok") is not True or res.get("v") != 1 or res.get("kind") not in DIAGRAM_KINDS:
+        return None, None
+    k, ids, elig = res["kind"], {}, []
+    def sid(raw):
+        if not isinstance(raw, str): return None
+        if raw not in ids: ids[raw] = f"n{len(ids)}"
+        return ids[raw]
+    def pick(v, allowed, default): return v if isinstance(v, str) and v in allowed else default
+    def label(v): return v if isinstance(v, str) else None
+    def rows(raw, make):
+        if not isinstance(raw, list): return None
+        out = [make(x) for x in raw if isinstance(x, dict)]
+        return out if len(out) == len(raw) and all(x is not None for x in out) else None
+    if k in ("flowchart", "state"):
+        def node(n):
+            nid, text = sid(n.get("id")), label(n.get("label"))
+            if nid is None or text is None: return None
+            elig.append((n.get("id"), text, nid))
+            if k == "flowchart": return {"id": nid, "label": text, "shape": pick(n.get("shape"), DIAGRAM_SHAPES, "other")}
+            return {"id": nid, "label": text, "type": pick(n.get("type"), DIAGRAM_STATE_TYPES, "plain")}
+        def edge(e):
+            fr, to, text = sid(e.get("from")), sid(e.get("to")), label(e.get("label"))
+            if fr is None or to is None or text is None: return None
+            if k == "state": return {"from": fr, "to": to, "label": text}
+            arrow = e.get("arrow")
+            return {"from": fr, "to": to, "label": text, "style": pick(e.get("style"), DIAGRAM_STYLES, "solid"),
+                    "arrow": arrow if isinstance(arrow, bool) else True}
+        nodes, edges = rows(res.get("nodes"), node), rows(res.get("edges"), edge)
+        if nodes is None or edges is None: return None, None
+        data = ({"ok": True, "v": 1, "kind": k, "dir": pick(res.get("dir"), DIAGRAM_DIRS, "TB"), "nodes": nodes, "edges": edges}
+                if k == "flowchart" else {"ok": True, "v": 1, "kind": k, "nodes": nodes, "edges": edges})
+    elif k == "sequence":
+        def actor(a):
+            aid, text = sid(a.get("id")), label(a.get("label"))
+            if aid is None or text is None: return None
+            elig.append((a.get("id"), text, aid))
+            return {"id": aid, "label": text}
+        def msg(m):
+            fr, to, text = sid(m.get("from")), sid(m.get("to")), label(m.get("text"))
+            if fr is None or to is None or text is None: return None
+            return {"from": fr, "to": to, "text": text, "type": pick(m.get("type"), DIAGRAM_MSG_TYPES, "solid")}
+        actors, msgs = rows(res.get("actors"), actor), rows(res.get("messages"), msg)
+        if actors is None or msgs is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "actors": actors, "messages": msgs}
+    elif k == "pie":
+        title, raw = label(res.get("title")), res.get("slices")
+        if title is None or not isinstance(raw, list): return None, None
+        def slice_(s):
+            text, val = label(s.get("label")), s.get("value")
+            if text is None or isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val): return None
+            elig.append((None, text, text))
+            return {"label": text, "value": val}
+        slices = rows(raw, slice_)
+        if slices is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "title": title, "slices": slices}
+    elif k == "timeline":
+        title, raw = label(res.get("title")), res.get("periods")
+        if title is None or not isinstance(raw, list): return None, None
+        def period(p):
+            text, evs = label(p.get("label")), p.get("events")
+            if text is None or not isinstance(evs, list) or not all(isinstance(e, str) for e in evs): return None
+            elig.append((None, text, text))
+            return {"label": text, "events": evs}
+        periods = rows(raw, period)
+        if periods is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "title": title, "periods": periods}
+    else:
+        def node(n):
+            text, kids = label(n.get("label")), n.get("children")
+            if text is None or not isinstance(kids, list): return None
+            elig.append((None, text, text))
+            children = rows(kids, node)
+            return None if children is None else {"label": text, "children": children}
+        root = rows([res.get("root")], node)
+        if root is None: return None, None
+        data = {"ok": True, "v": 1, "kind": k, "root": root[0]}
+    raw_em = emphasis if isinstance(emphasis, list) else [emphasis] if isinstance(emphasis, str) else []
+    out = []
+    for tok in raw_em:
+        if not isinstance(tok, str): continue
+        hits = [x for x in elig if x[0] is not None and x[0] == tok] or [x for x in elig if x[1] == tok]
+        if len(hits) == 1: out.append(hits[0][2])
+    return data, out or None
+def _diagram_el(el, ctx, diag):
+    """(why, (data, data_json)) for one Diagram statement: lengths, cached parse, data cap, leaks."""
+    props = el.get("props") or {}; src, alt = props.get("source"), props.get("alt")
+    if props.get("data") is not None: return "diagram:data", None
+    if not isinstance(src, str) or not isinstance(alt, str) or not (1 <= len(alt) <= 160): return "diagram:alt", None
+    if _bad_unicode(alt): return "diagram:unicode", None
+    if len(src) > 1600: return "too-long:Diagram.source", None
+    diag = diag if diag is not None else {"cache": {}, "n": 0}; cache = diag.setdefault("cache", {})
+    if src in cache: res = cache[src]
+    elif diag.get("n", 0) >= 6: return "diagram:cap", None
+    else:
+        diag["n"] = diag.get("n", 0) + 1; res = diagram.parse(src)
+        if not (isinstance(res, dict) and res.get("ok") is False and res.get("code") == "internal"): cache[src] = res
+    if not isinstance(res, dict) or res.get("ok") is not True:
+        return f"diagram:{res.get('code') if isinstance(res, dict) and isinstance(res.get('code'), str) else 'internal'}", None
+    clean, emph = _diagram_clean(res, props.get("emphasis"))
+    if clean is None: return "diagram:shape", None
+    if _bad_unicode(clean) or _bad_unicode(emph): return "diagram:unicode", None
+    data_json = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
+    if len(data_json) > DIAGRAM_JSON_MAX: return "diagram:size", None
+    key_ref = re.compile(registry()["key_ref"])
+    for k, t in _diagram_texts(clean):
+        t = str(t)
+        if key_ref.match(t.strip()): return f"stage:Diagram.{k}", None
+        why = _leak(t, ctx, f"Diagram.{k}", slots=False)      # slots in parsed labels are plain text
+        if why: return why, None
+    props["emphasis"] = emph
+    return None, (clean, data_json)
+def _diagram_stmt(sid, props, data_json):
+    """The outgoing statement: empty source, alt, resolved emphasis (never model words), parsed JSON in data (comments never leave)."""
+    e = json.dumps(props.get("emphasis"), ensure_ascii=False, separators=(",", ":")) if props.get("emphasis") is not None else "null"
+    return f'{sid} = Diagram("", {json.dumps(props.get("alt") or "", ensure_ascii=False)}, {e}, {data_json})'
+
+
+def _leak(text, ctx, where, slots=True):
     """livefig's rule for a number a student reads: from the givens, never the answer (3 sig figs)"""
-    if oui.slot_id(text):
+    if slots and oui.slot_id(text):
         return None
     text = re.sub(r"_\{[^}]*\}|_\w", "", text)          # a subscript names a quantity (R_1, v_{0}), never a number the student reads
     for x in livefig.nums(text):
@@ -170,6 +323,7 @@ def _leak(text, ctx, where):
 def _words(el, reg):
     """(prop, text) for every student-facing string of one element (not_words props carry data, never words)"""
     data = set(reg["slot"]["not_words"])
+    if el.get("typeName") == "Diagram": data.add("Diagram.emphasis")   # resolved: our id or a checked label, else null
     out = []
     for k, v in (el.get("props") or {}).items():
         if f"{el['typeName']}.{k}" in data:
@@ -197,7 +351,7 @@ def tug_flip(el):
     return None
 
 
-def check_element(el, ctx):
+def check_element(el, ctx, diag=None):
     """None when one statement's element may be drawn in a Cluck reply, else the reason (a short code, logged; never shown)"""
     reg = registry()
     name = el.get("typeName")
@@ -206,6 +360,8 @@ def check_element(el, ctx):
         return f"unknown:{name}"
     if name not in CHAT:
         return f"chat:{name}"
+    if name == "Diagram" and not diagram_on():
+        return "fig-off"                              # Diagram is behind FIG_DIAGRAM: dropped before any parse
     for k in el.get("props") or {}:
         if k in reg["banned_props"] or k not in comp["props"]:
             return f"schema:{name}.{k}"
@@ -213,6 +369,12 @@ def check_element(el, ctx):
         why = _caps(v, comp["props"].get(k), f"{name}.{k}")
         if why:
             return why
+    if name == "Diagram":
+        why, got = _diagram_el(el, ctx, diag)
+        if why: return why
+        el["_diagram"] = got
+    if name == "Step" and not diagram_on() and (el.get("props") or {}).get("fig") is not None:
+        return "fig-off"                              # Step.fig is behind FIG_DIAGRAM: the whole statement drops when off
     why = tug_flip(el)
     if why:
         return why
@@ -252,9 +414,14 @@ def _source(stmts, root_kids):
 
 def bare_steps(el):
     """W340 (Tony, Oct 29 17:3x: a stepper needs a real picture per step): a Steps with neither a figure nor a table is dropped
-    ("steps-nofig"); the reply re-asks once for the figure, in place, else shows its captions as plain numbered lines (steps_plain)"""
+    ("steps-nofig"); the reply re-asks once for the figure, in place, else shows its captions as plain numbered lines (steps_plain).
+    Under FIG_DIAGRAM a Steps with no anchor but a Step.fig still carries figures and is allowed (0 anchor + step figures)."""
     p = (el.get("props") or {}) if el.get("typeName") == "Steps" else None
-    return "steps-nofig" if p is not None and not p.get("fig") and not p.get("head") else None
+    if p is None or p.get("fig") or p.get("head"):
+        return None
+    if diagram_on() and any(isinstance(s, dict) and (s.get("props") or {}).get("fig") is not None for s in p.get("steps") or []):
+        return None
+    return "steps-nofig"
 
 
 def steps_plain(body):
@@ -311,12 +478,14 @@ def trim_tug(el, raw):
     return codes
 
 
-def gate(body, ctx):
-    """(program text, log codes) for one closed ```openui fence body; program None = the whole fence is dropped"""
+def gate(body, ctx, diag=None):
+    """(program text, log codes) for one closed ```openui fence body; program None = the whole fence is dropped.
+    diag = per-reply Diagram cache/count ({"cache": {}, "n": 0}); omitted = a fresh one for this call."""
     if ctx is None:
         return None, ["off"]
-    if len(body) > livefig.FENCE_MAX:
+    if len(body) > (OPENUI_FENCE_MAX if diagram_on() else livefig.FENCE_MAX):
         return None, ["size"]
+    diag = diag if diag is not None else {"cache": {}, "n": 0}
     try:
         cat = catalog()
         stmts = oui._statements(oui.strip_comments(body))
@@ -341,16 +510,32 @@ def gate(body, ctx):
     if "root" in errs:
         return None, ["root"]
     kids = root["props"].get("children") or []
-    if any(not isinstance(k, dict) or k.get("statementId") in (None, "root") for k in kids):
-        return None, ["root"]                           # the root lists statement refs only (one boundary each)
-    log, keep = [], []
+    if any(not isinstance(k, dict) or (k.get("statementId") in (None, "root")
+                                      and not (diagram_on() and k.get("typeName") == "Diagram")) for k in kids):
+        return None, ["root"]                           # the root lists statement refs only (one boundary each; an inline Diagram is dropped below)
+    if diagram_on():
+        figs = sum(1 for k in kids for el in _elements(k, []) if el.get("typeName") in FIG_KINDS)
+        if figs > FIGS_CAP:
+            return None, ["figs"]                       # more than 6 figure instances in one reply: drop the whole fence
+    log, keep, wrote = [], [], set()
     for k in kids:
-        sid = k["statementId"]
+        sid = k.get("statementId")
+        if sid in (None, "root"):                      # an inline Diagram direct child of root: drop it, siblings stay
+            check_element(k, ctx, diag)
+            log.append("diagram:inline")
+            continue
         why = errs.get(sid)
         for el in _elements(k, []):
             if el.get("typeName") == "Tug" and not errs.get(el.get("statementId")):
                 log += trim_tug(el, raw)
-            why = why or errs.get(el.get("statementId")) or check_element(el, ctx)
+            why = why or errs.get(el.get("statementId")) or check_element(el, ctx, diag)
+            if el.get("typeName") == "Diagram":
+                did = el.get("statementId")
+                if did in (None, "root"):
+                    why = why or "diagram:inline"       # inline inside another call: drop that root statement
+                elif not why and el.get("_diagram") is not None and did not in wrote:
+                    raw[did] = _diagram_stmt(did, el.get("props") or {}, el["_diagram"][1])
+                    wrote.add(did)
         why = why or bare_steps(k)
         if why:
             log.append(f"{sid}:{why}")
@@ -359,16 +544,28 @@ def gate(body, ctx):
     log += [f"{sid}:{code}" for sid, code in errs.items() if sid not in keep and not any(x.startswith(f"{sid}:") for x in log)]
     if not keep:
         return None, log + ["empty"]
-    used = {el.get("statementId") for k in kids if k["statementId"] in keep for el in _elements(k, [])}
+    used = {el.get("statementId") for k in kids if k.get("statementId") in keep for el in _elements(k, [])}
     prog = _source([(sid, raw[sid]) for sid in ids if sid in used and sid != "root"], keep)
     again = oui.parse(prog, cat, "View")                # what goes out parses clean (proof the drop left nothing dangling)
     if again["meta"]["errors"] or again["meta"]["unresolved"] or not again.get("root"):
         return None, log + ["reparse"]
+    for el in _elements(again["root"], []):
+        if el.get("typeName") == "Diagram":
+            p = el.get("props") or {}
+            if p.get("source") or not p.get("data"):
+                return None, log + ["diagram:raw"]
     return prog, log or ["ok"]
 
 
 class Fence(livefig.Fence):
-    """livefig.Fence plus the ```openui branch: same hold-until-closed stream, one figure per reply across ```fig and ```openui"""
+    """livefig.Fence plus the ```openui branch: same hold-until-closed stream, one figure per reply across ```fig and ```openui.
+    Diagram cache/budget is per Fence instance (= per reply); gate() called directly gets its own per call."""
+
+    def __init__(self, ctx, slot=None):
+        super().__init__(ctx, slot)
+        self.diag = {"cache": {}, "n": 0}
+    def fence_max(self, lang=""):
+        return OPENUI_FENCE_MAX if diagram_on() and lang == "openui" else livefig.FENCE_MAX
 
     def _block(self, lang, body):
         if lang != "openui":
@@ -377,7 +574,7 @@ class Fence(livefig.Fence):
             return self.log.append("views-off") or ""
         if self.shown >= livefig.FIGS_MAX:
             return self.log.append("second") or ""
-        prog, why = gate(body, self.ctx)
+        prog, why = gate(body, self.ctx, self.diag)
         self.log.append("oui:" + ",".join(why))
         self.seen.append(("openui", body[:300], self.log[-1]))
         if any(w.endswith(":steps-nofig") for w in why):   # a figure-less stepper: its captions wait as plain lines (livefig.Fence.plain)

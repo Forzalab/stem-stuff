@@ -25,11 +25,24 @@ Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py 
 | `client/cluck/figure_language/layout-core.mjs` | The streamed, constraint-checked figure language (prototype): parseStatement, createSession (DAG of points + shapes), overlap findings + push vectors, Layer/Union, ghosts, sceneSummary for the LLM, layoutView (labels). Plain ESM, no DOM. Has a CODEMAP header; § list in [files/layout-core.mjs.md](files/layout-core.mjs.md). | layout engine, figure placement rules, a parse or overlap finding, label placement |
 | `client/cluck/figure_language/layout-docs.mjs` | The figure language's LLM docs (progressive disclosure) + the built-in scenes of the Figure Lab mockup. | figure language docs or lab scenes |
 | `client/cluck/figures/formula-figs.js` | Small pictures for formula-sheet rows (`FormulaFigs`). | formula sheet figures |
-| `client/cluck/openui_views/views.js` | OpenUI Lang renderer in the browser: register / render / stream / mountView, class Session (per-statement paint + error boundary), drawGraph, drawGeometry, components View Head Text Table Graph Geometry Callout Answer Steps Hints Predict Reveal Doodle. Has a CODEMAP header. | a Cluck reply view renders wrong; add or change a view component |
+| `client/cluck/openui_views/views.js` | OpenUI Lang renderer in the browser: register / render / stream / mountView, class Session (per-statement paint + error boundary), drawGraph, drawGeometry, components View Head Text Table Graph Geometry Diagram Callout Answer Steps Hints Predict Reveal Doodle; mutable `diagram` hook map (async/lazy kind modules keep alt until drawn); a drawn Diagram loads `client/vendor/fonts/v6-diagram.css` once (300 ms cap) and runs `drawIn` for a pending fresh host. Has a CODEMAP header. | a Cluck reply view renders wrong; add or change a view component |
 | `client/cluck/openui_views/views-lib.js` | Component list of the stem view library (from shared/openui/library.json). | add a view component |
 | `client/cluck/openui_views/views.css` | Styles of the views. Mermaid kind marks read the locked `--fig2-*` tokens (mirrored in app.css from figstyle.css) and `.kf-svg` strokes scale with root text; old figures stay non-scaling. | view look |
-| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. | view components |
+| `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. `Steps` takes an optional anchor figure plus optional per-step `Step.fig` figures (Graph/Geometry/Doodle; 0/1/several figures allowed, behind `FIG_DIAGRAM` default off). `Diagram` holds an empty source, checked alt, resolved emphasis and parsed JSON data (FIG_DIAGRAM gate; page hook `diagram[kind](data, host)`; ids are server-made `n0, n1...`). | view components |
 | `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages are in `archive/try/`. | views demo |
+
+### Diagram outgoing data shape (`FIG_DIAGRAM=1`)
+
+Ids are `n0, n1, ...` in first-use order (state `[*]` start/end included); model ids and raw emphasis never leave. `emphasis` resolves to those ids for id-bearing kinds (or the unique checked label for pie/timeline/mindmap), else `null`; a leaky or unknown raw word gives `null` and the Diagram stays. A flowchart branch reads `data.nodes[].id`, `data.edges[].from/to` and `emphasis`.
+
+```json
+flowchart: {"ok":true,"v":1,"kind":"flowchart","dir":"TB","nodes":[{"id":"n0","label":"Start","shape":"rect"},{"id":"n1","label":"End","shape":"rect"}],"edges":[{"from":"n0","to":"n1","label":"","style":"solid","arrow":true}]}
+state: {"ok":true,"v":1,"kind":"state","nodes":[{"id":"n0","label":"","type":"start"},{"id":"n1","label":"Idle","type":"plain"},{"id":"n2","label":"","type":"end"}],"edges":[{"from":"n0","to":"n1","label":""},{"from":"n1","to":"n2","label":""}]}
+sequence: {"ok":true,"v":1,"kind":"sequence","actors":[{"id":"n0","label":"Alice"},{"id":"n1","label":"Bob"}],"messages":[{"from":"n0","to":"n1","text":"Hi","type":"solid"}]}
+pie: {"ok":true,"v":1,"kind":"pie","title":"Pets","slices":[{"label":"Dogs","value":3},{"label":"Cats","value":2}]}
+timeline: {"ok":true,"v":1,"kind":"timeline","title":"History","periods":[{"label":"2020","events":["Alpha"]}]}
+mindmap: {"ok":true,"v":1,"kind":"mindmap","root":{"label":"Root","children":[{"label":"Branch","children":[]}]}}
+```
 
 graph.js sections (`grep -n '== §name ==' client/cluck/figures/graph.js`): §json-prep (numify, fnOf, prepMark, norm) · §marks (the S table: surface, incline, poly, seg, arc, circle, dim, rope; LAYER) · §scene-model (surfacesOf, inclines, forces) · §layout (mount, drawMarks, axisMinOf: label overlap / clip) · §axis-cross (crossesOf, crossPlan) · §figcheck (figModel, figFindings) · §degrade (degrade, figReport, niceStep, ticks) · §cartesian (cartesian, bars) · §circuit (circuitLayout, place, gateBody, pinStop, circuit) · §network (networkLayout, network) · §entry (prep, render).
 
@@ -61,7 +74,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 
 ## Tests
 - Closest PW: tests/views.pw.mjs, tests/views-static.pw.mjs, tests/views-oui.pw.mjs (real serve.py + fake Claude), tests/livefig.pw.mjs, tests/axis-cross.pw.mjs, tests/geomarks.pw.mjs, tests/layers.pw.mjs, tests/figstream.pw.mjs. Smokes: fig-drawin, figcard.
-- Closest unit: tests/figcheck.test.mjs, tests/scene.test.mjs, tests/layout-core.test.mjs, tests/views.test.mjs, tests/views-render.test.mjs, tests/formula-figs.test.mjs, tests/openui.test.mjs, tests/layers.test.mjs.
+- Closest unit: tests/figcheck.test.mjs, tests/scene.test.mjs, tests/layout-core.test.mjs, tests/views.test.mjs, tests/views-render.test.mjs, tests/formula-figs.test.mjs, tests/openui.test.mjs, tests/layers.test.mjs, tests/test_diagram_gate.py.
 - Harness/Seam: figcheck / layout-core / drawin orderTier + timelineOf = pure node; views.js unit tests run on tests/views-dom.mjs (a tiny fake DOM, exactly the calls views.js makes); graph.js is reached by PW (axis-cross, geomarks, layers) and tests/livefig.test.mjs.
 - Mermaid 13 parser proof: `node tools/mermaid-parser-proof.mjs` (pinned mermaid 13.0.0 + esbuild 0.25.10 test-only in tests/package.json): imports the six `@mermaid-js/diagram-{flowchart,sequence,state,mindmap,timeline,pie}/language` parser exports in Node with no window/document, parses one fixture each, prints raw + gzip bytes per parser and all six together, and exits 1 if any renderer path enters the dependency graph.
 - Relative-size CI gate: `tests/figure-relative.probe.mjs` (job `figure-relative`, a need of `all`): greps views.js/views.css figure sources for px or bare pixel constants; renders tests/fixtures/figure-relative.json through a local serve.py build at 200% root font and asserts a diagram label height growth >= 1.9 at 1280 and 390. Existing Geometry/Graph/Doodle are allow-listed with TODO TQ-453EB3 in tests/fixtures/figure-relative.allowlist.json; a new failing figure is red.
@@ -71,6 +84,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 - figcheck never mutates its input (tests/INVARIANTS.md I12).
 - Figures use palette hues + 3 shade layers only; auto-hue never green / red (CLAUDE.md figure amendment).
 - library.json is generated from registry.json (views-lib.js header).
+- `Step.fig` and Steps with 0/1/several figures are schema/prompt only here; `FIG_DIAGRAM` gates runtime (default off). Plan: brain:projects/calc/_files/mailbox-p1p2/r3-verdict-card-comments/plans/r3-a8-plan.md §6.
 - A figure animates once; reduced motion never animates (drawin.js).
 - No live widget/visual codegen: students never trigger it; live LLM output is data only from the loaded kits, gaps only (brain:projects/calc/topics/stem-stuff-invariants.md §1).
 
@@ -89,7 +103,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 ## Why
 - OpenUI Lang = the one render standard — not a competing 15th format: Why -> brain:projects/calc/topics/openui-render-arch-plan-2026-10-18.md (2026-10-18) [accepted]
 - Palette hues + 3 layers, auto-hue — hue = meaning, shade = importance, 3 steps only: Why -> CLAUDE.md "Figure amendment" (2026-11-01) [accepted]
-- Steps with one anchor figure + lit parts — per-step diagrams, Prev/Next: Why -> CLAUDE.md "Stepper amendment" (2026-11-08) · brain:projects/calc/topics/cluck-stepper-spec-2026-11-08.md [accepted]
+- Steps with an optional anchor figure, optional per-step `Step.fig` figures, and lit parts — per-step diagrams, Prev/Next; nestable schema/prompt behind `FIG_DIAGRAM`: Why -> CLAUDE.md "Stepper amendment" (2026-11-08) · brain:projects/calc/_files/mailbox-p1p2/r3-verdict-card-comments/plans/r3-a8-plan.md §6 [accepted]
 - FIG-DRAW-IN pen trace + focus pull: Why -> #751 (2026-11-26), #788 (2026-11-29) [accepted]
 - Figure error rubric — first-hit levels PRESENT..LEAK, stream OpenUI Lang not JSON: Why -> brain:projects/calc/topics/figure-rubric.md (2026-11-01) [accepted]
 - layout-core.mjs kept as an unwired prototype: Why -> (unrecorded)

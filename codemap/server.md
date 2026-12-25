@@ -25,6 +25,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 | `api/index.py` | Vercel entry; imports http_server/serve.py. | Vercel routing |
 | `api/mermaid.js` | Vercel Node handler for POST /api/mermaid: env FIG_DIAGRAM truthy word (1/on/true/yes, any case) gate first, `Content-Type: application/json` (parameters/case allowed, otherwise 415), JSON-only replies with no-store/nosniff, 8 KB body cap, 503/405/415/400/413/200/422 (500 internal); dynamically imports parse.mjs. | public diagram API, reply-gate consumer, flag/status handling |
 | `api/_mermaid/cli.mjs` | Local Node bridge for the reply gate: Mermaid source on stdin -> one parse.mjs JSON line on stdout. | local diagram parse path |
+| `server/cluck_reply_checks/diagram.py` | `parse(source)`: Mermaid to parse.mjs JSON or internal failure, never raises. Local node CLI (PATH-only env, 2 s, 64 KB, no shell); Vercel POST /api/mermaid (https host from env, FIG_DIAGRAM_URL test override, 2 s, no redirects). | Diagram gate, parser transport failures |
 | `api/_mermaid/parse.mjs` | Pure parseDiagram(source) for flowchart/state/sequence/pie/timeline/mindmap: limits, safety scan before Mermaid, dropped style/class lines, char-safe labels (Array.from, 80 code points), six error codes, stable public shapes/enums in header. | diagram JSON shape/limits/safety |
 | `api/_mermaid/vendor.mjs` | Committed esbuild bundle of Mermaid 13.0.0 six parse exports (version string + MIT licence line); built by tools/mermaid-vendor.mjs. Do not edit by hand. | never, unless re-vendoring via tools/mermaid-vendor.mjs |
 | `api/` | Vercel function entry. | Vercel entry |
@@ -33,7 +34,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 | `server/answer_grading/expr.py` | Expression answers: ask for the student's work after a miss. | expression answers |
 | `server/answer_grading/slips.py` | Slip families for a wrong plain-number answer. | slip hints on server |
 | `server/cluck_reply_checks/livefig.py` | Live figures: one fig fence per reply as data; its direction repair snaps friction to the ramp direction the reply text/alt names (up/down the ramp), never against it (BUG-FRIC). | figures in replies |
-| `server/cluck_reply_checks/views_gate.py` | Server gate for Cluck's openui fences. | view fence gate |
+| `server/cluck_reply_checks/views_gate.py` | Server gate for Cluck's openui fences; FIG_DIAGRAM adds Diagram (flag off fig-off, cached parse ≤6, one clean step renames parsed ids to server n0/n1... and resolves emphasis to our ids or checked labels, fixed-string enums, drops lone-surrogate statements, leaks over parsed texts/alt/emphasis, source emptied, data JSON, 8 KB cap). | view fence gate |
 | `server/cluck_reply_checks/oui.py` | OpenUI Lang 1.0 parser and validator in Python (port of lang-core): lexer, statement split, Pratt expressions, builtins, schema, validate, materialize, parse + StreamParser, merge, evaluator, canon. Has a CODEMAP header; § list in [files/oui.py.md](files/oui.py.md). | reply view parsing, validation, streaming parse, canonical form |
 | `server/cluck_reply_checks/aiw.py` | Python port of the avoid-ai-writing detector: unicode tables, JS-regex-to-Python engine (jsre), pattern tables, masks, `lint_view_strings`. Must match vendored patterns.js. Has a CODEMAP header; § list in [files/aiw.py.md](files/aiw.py.md). | view string lint verdict; a regex or pattern-table bug |
 | `server/cluck_reply_checks/aiw_rewrite.py` | LLM rewrite of lint-flagged view strings. | view string rewrite |
@@ -52,7 +53,8 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 - serve.py:mini_route -[calls]-> mini.py | lazy import inside the /mini handler
 - serve.py:calc_route -[calls]-> acct.py:get_calc, put_calc, get_welcomed, put_welcomed | lazy import
 - serve.py:§genie/§prompt-v4 -[calls]-> views_gate.py:Fence, gate; livefig.py:Fence, weave, rule | every reply stream passes the gates
-- views_gate.py -[calls]-> oui.py, livefig.py
+- views_gate.py -[calls]-> oui.py, livefig.py, diagram.py:parse | Diagram parse cache/budget, flag off fig-off
+- diagram.py -[calls]-> api/_mermaid/cli.mjs (local) / -[fetches]-> POST /api/mermaid (Vercel) | node on stdin; https derived host or FIG_DIAGRAM_URL
 - views_gate.py -[reads]-> shared/openui/registry.json, library.json
 - mini.py -[calls]-> livefig.py, views_gate.py; -[reads]-> server/data/prompts/mini-cluck.txt
 - copy_gate.py -[calls]-> aiw.py; aiw_rewrite.py -[calls]-> aiw.py
@@ -77,7 +79,7 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 
 
 ## Tests
-- Closest unit: tests/test_serve.py (imports serve.py; routes, grading), tests/test_oui.py, tests/test_views_gate.py, tests/test_livefig.py, tests/test_aiw.py, tests/test_copy_gate.py, tests/test_expr.py, tests/test_slips.py, tests/test_acct.py, tests/test_mini.py, tests/test_proof.py, tests/test_kv_frugal.py, tests/test_vercel.py, tests/test_engine.py, tests/test_leak_decide.py (the `CLUCK_LEAK_DECIDE` typed-decision gate, TQ-66D1CA).
+- Closest unit: tests/test_serve.py (imports serve.py; routes, grading), tests/test_oui.py, tests/test_views_gate.py, tests/test_diagram_gate.py, tests/test_livefig.py, tests/test_aiw.py, tests/test_copy_gate.py, tests/test_expr.py, tests/test_slips.py, tests/test_acct.py, tests/test_mini.py, tests/test_proof.py, tests/test_kv_frugal.py, tests/test_vercel.py, tests/test_engine.py, tests/test_leak_decide.py (the `CLUCK_LEAK_DECIDE` typed-decision gate, TQ-66D1CA).
 - Closest PW: tests/expr.pw.mjs, tests/proof.pw.mjs, tests/views-oui.pw.mjs (real serve.py + fake Claude), tests/incident.pw.mjs.
 - Harness/Seam: python unittest imports serve.py directly; LLM calls are faked at the HTTP edge (CLAUDE_BASE / OPENROUTER_BASE -> a local fake server); the bank path is argv[2].
 - NOT COVERED: client fetch path vs server route agreement (tests/INVARIANTS.md I9).
