@@ -1,6 +1,7 @@
 // FIGURE-GALLERY: figure-gallery.html shows the three drawings Tony picked. Each is laid over its reference (kind-mock/ref-State-rest,
 // kind-mock/ref-Flowchart-rest, gallery-mock/ref-Wardley) at 390 and 1280, 2x, at the same place on the screen; rules of kind-pixel.pw.mjs
-// (>3 flat / >40 edge = wrong, 0 allowed). Also: case text and parsed data = cases.mjs, node colours, Wardley geometry.
+// (>3 flat / >40 edge = wrong, 0 allowed). Each drawing has the size in SIZES (the reference is laid at the
+// drawing's own size, so pixels alone can not tell). Also: case text and parsed data = cases.mjs, node colours, Wardley geometry.
 // Usage: node tests/figure-gallery.probe.mjs [--fault state|flowchart|wardley] [--shots <dir>]   (fault: one node 2 units off in the served copy, must be red)
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
@@ -16,6 +17,8 @@ let pw; try { pw = require("playwright"); } catch { try { pw = require("/opt/nod
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
 const V = "client/cluck/openui_views/", GALLERY = V + "figure-gallery.html";
 const REFS = { state: "kind-mock/ref-State-rest.svg", flowchart: "kind-mock/ref-Flowchart-rest.svg", wardley: "gallery-mock/ref-Wardley.svg" };
+// wanted size in CSS px, [width, height]: viewBox (420 x 246, 262, 248) / 20 = rem (figstyle.css); root font 16 px at 390, 16.381 px at 1280 (app.css)
+const SIZES = { 390: { state: [336, 196.8], flowchart: [336, 209.6], wardley: [336, 198.4] }, 1280: { state: [344, 201.5], flowchart: [344, 214.6], wardley: [344, 203.1] } };
 const FAULTS = { state: [V + "kind-state.js", "x: 110, y: 30", "x: 112, y: 30"], flowchart: [V + "kind-flow.js", "{ n: u, x: 146", "{ n: u, x: 148"], wardley: [GALLERY, '"type": "bead", "x": 205.9', '"type": "bead", "x": 207.9'] };
 const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1] || ""; };
 const FAULT = arg("--fault"), SHOTS = arg("--shots");
@@ -91,7 +94,8 @@ try {
     await ref.setContent(`<style>${read("tests/fixtures/kind-mock/fonts.css")}</style><style>body{margin:0;background:#1e1813}svg{position:absolute;display:block}</style><div></div>`);
     for (const [id, file] of Object.entries(REFS)) {
       const el = page.locator(`[data-figure="${id}"] svg`); await el.scrollIntoViewIfNeeded();
-      const q = await el.boundingBox();
+      const q = await el.boundingBox(), [w, h] = SIZES[width][id];
+      say(Math.abs(q.width - w) <= .5 && Math.abs(q.height - h) <= .5, `${id} ${width}: size ${q.width.toFixed(1)}x${q.height.toFixed(1)}, wanted ${w}x${h}`);
       const clip = { x: Math.ceil(q.x), y: Math.ceil(q.y), width: Math.floor(q.width) - 1, height: Math.floor(q.height) - 1 };
       await ref.evaluate(async ({ svg, q }) => {
         document.querySelector("div").innerHTML = svg; Object.assign(document.querySelector("svg").style, { left: q.x + "px", top: q.y + "px", width: q.width + "px" });
