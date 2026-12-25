@@ -88,6 +88,18 @@ class Gate(unittest.TestCase):
         for case in FIX["invalid"]:
             self.assertEqual((livefig.check(case["fig"], ctx()) or "").split(":")[0], case["why"], case["name"])
 
+    def test_an_unknown_mark_or_shape_is_named_for_the_reask(self):
+        g = FIX["valid"][0]
+        body = next(m for m in g["marks"] if m["mark"] == "body")
+        for bad, log, ask in [({**g, "marks": g["marks"] + [{"mark": "wedge", "at": [0, 0]}]}, "unknown-part:mark=wedge", '"wedge" is not a mark; the only ones are '),
+                              ({**g, "marks": [{**body, "shape": "wedge"}] + g["marks"]}, "unknown-part:shape=wedge", '"wedge" is not a shape; the only ones are box, '),
+                              ({**g, "marks": [{**body, "color": "teal"}] + g["marks"]}, "unknown-part:color=teal", '"teal" is not a color; the only ones are '),
+                              ({**g, "color": "red"}, "schema", None)]:
+            f = livefig.Fence(ctx(), "<SLOT>")
+            self.assertEqual(f.feed(fence(bad)).strip(), "<SLOT>")
+            self.assertEqual(f.log, [log])
+            self.assertIn(ask or "schema", f.slot_why)
+
     def test_the_validator_reads_schema_md(self):
         s = livefig.schema()
         self.assertIn("kind_scene", s["$defs"])

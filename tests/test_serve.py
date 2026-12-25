@@ -2162,6 +2162,127 @@ class FigBridge(unittest.TestCase):
         with unittest.mock.patch.object(serve, "_claude_one", side_effect=OSError("down")):
             self.assertEqual(serve.fig_reask(system, "Q", self.ctx(), "json", "T_FB"), "")   # never an error to the student
 
+    GEO = 'root = View([g, cap])\ng = Geometry("A 0,0; B 3,0", ["seg(A,B)"%s], "A pole.")\ncap = Text("The box is 2 kg.")'
+    CAP = '\n```openui\nroot = View([cap])\ncap = Text("The box is 2 kg.")\n```\n'
+
+    def ask_again(self, first, second, arm="claude", other=()):
+        """what the student reads after a whole v4_stream (the anchors resolved as app.js slotsResolve does), and the questions the fake got"""
+        v4 = {"arm": arm, "code": "T_FB", "reveal": True, "facts": ("", []), "fig": self.ctx(), "bank": "B",
+              "turns": [{"role": "user", "content": ["Q block", "dyn"]}]}
+        asks = []
+
+        def fake(system, msgs, max_tokens, *a, **k):
+            asks.append(msgs[-1]["content"])
+            if len(asks) == 1:
+                return iter(first)
+            if isinstance(second, Exception):
+                raise second
+            return iter([second])
+        with unittest.mock.patch.object(serve, "PROMPT_V4", "LETTER"), unittest.mock.patch.object(serve, "claude_ready", return_value=True), \
+                unittest.mock.patch.object(serve, "_v4_deepseek_chunks", side_effect=lambda *a, **k: iter(other)), \
+                unittest.mock.patch.object(serve, "_claude_one", side_effect=fake):
+            out = "".join(serve.v4_stream(v4, "k"))
+        m = re.search("\u0006([\\s\\S]*?)\u0007", out)
+        out = (out[:m.start()] + out[m.end():]).replace("\u0005", m.group(1)) if m else out
+        self.assertNotRegex(out, "[\u0003\u0005-\u0007]")
+        return out, asks
+
+    def oui(self, extra="", tag="openui"):
+        return "```" + tag + "\n" + self.GEO % extra + "\n```\n"
+
+    def test_unknown_part_is_asked_again_in_its_own_format(self):
+        wedge = dict(self.GOOD, marks=self.GOOD["marks"] + [{"mark": "wedge", "at": [0, 0]}])
+        fig = lambda g: "```fig\n" + json.dumps(g) + "\n```\n"   # noqa: E731
+        for bad, good, lang, name in [(self.oui(', "wedge(A,B)"'), self.oui(), "openui", "seg"), (fig(wedge), fig(self.GOOD), "fig", "incline")]:
+            out, asks = self.ask_again(["Look:\n", bad, "End.\n"], good)
+            self.assertEqual(len(asks), 2, lang)
+            self.assertIn('"wedge" is not a', asks[1])
+            self.assertIn(name, asks[1])                                   # the names there are
+            self.assertIn("ONLY one ```" + lang + " fence", asks[1])
+            self.assertRegex(out, r"^Look:\n+```" + lang + r"\n[\s\S]*\n```\n+End\.\n$")   # in the place of the first
+            self.assertEqual(out.count("```" + lang), 1)
+            self.assertNotIn("wedge", out)
+
+    def test_second_drawing_bad_too_leaves_the_words(self):
+        bad = self.oui(', "wedge(A,B)"')
+        for second in (bad, self.oui(', "dim(A,B,9 m)"'), "no fence", OSError("down"), TimeoutError("late")):   # 9 = the answer
+            out, asks = self.ask_again(["Look:\n", bad, "End.\n"], second)
+            self.assertEqual(len(asks), 2)
+            self.assertEqual(re.sub(r"\n+", "\n", out), re.sub(r"\n+", "\n", "Look:\n" + self.CAP + "End.\n"), second)
+
+    def test_at_most_one_extra_call_and_none_for_a_good_drawing(self):
+        bad = self.oui(', "wedge(A,B)"')
+        out, asks = self.ask_again(["One:\n", bad, "Two:\n", bad, "End.\n"], self.oui())
+        self.assertEqual((len(asks), out.count("Geometry(")), (2, 1))
+        self.assertLess(out.index("Geometry("), out.index("Two:"))
+        tug = '```openui\nroot = View([t])\nt = Tug(["V | a | up | 2", "T | b | down 1"], "P", "p")\n```\n'   # a spelling repair: the size in its own cell
+        for good in (self.oui(), tug):
+            out, asks = self.ask_again(["Look:\n", good, "End.\n"], "x")
+            self.assertEqual((len(asks), out.count("```openui")), (1, 1))
+
+    def test_no_word_left_goes_to_the_other_arm_without_a_second_ask(self):
+        bad = self.oui(', "wedge(A,B)"').replace("[g, cap]", "[g]")
+        out, asks = self.ask_again([bad], bad, other=["Words of the other arm.\n", bad])
+        self.assertEqual(len(asks), 2)
+        self.assertEqual(out.strip(), "Words of the other arm.")
+        self.assertEqual(self.ask_again([bad], bad)[0], "")                 # nothing at all: the caller's own empty-reply way
+
+    def test_a_lead_in_alone_goes_to_the_other_arm(self):
+        bad = self.oui(', "wedge(A,B)"').replace("[g, cap]", "[g]")
+        for first in (["Here is the ramp:\n", bad], ["Here is the ramp:\n\n", bad, bad], ["Here is ", "the ramp: "], ["Here:\n", bad, "And here:\n", bad]):
+            with self.subTest(first):
+                out, asks = self.ask_again(first, bad, other=["Words of the other arm.\n"])
+                self.assertEqual(out.strip(), "Words of the other arm.")
+                self.assertLessEqual(len(asks), 2)
+        self.assertEqual(self.ask_again(["Here is the ramp:\n", bad], bad)[0], "")
+        out, _ = self.ask_again(["Here is the ramp:\n", bad], self.oui(), other=["x"])       # its drawing came: the lead-in is fine
+        self.assertRegex(out, r"^Here is the ramp:\n+```openui")
+
+    def test_pre_try_cap_does_not_count_the_anchor_and_the_fill(self):
+        bad, good = "```fig\n{bad\n```\n", "\n```fig\n" + json.dumps(self.GOOD) + "\n```\n"
+        for name, parts, before in [("the anchor took a line's place", ["One.\n", bad, "Two.\nThree.\nFour.\n"], "One."),
+                                    ("over the limit: no anchor, no drawing", ["One.\n", "Two.\n", "Three.\n", bad, "Four.\n"], "Three.")]:
+            with self.subTest(name):
+                out = "".join(serve.v4_visible(iter(parts), True, ("", []), "T_FB", self.ctx(), lambda why: good, closed=False, free=True))
+                self.assertRegex(out, before + "\n+\u0005[^\u0006]*\u0006\n```fig\n[^\n]*\n```\n\u0007")      # in its place, whole
+                self.assertEqual(re.findall(r"^\w+\.", out, re.M), ["One.", "Two.", "Three."])        # the limit for real lines stays 3
+
+    def reask_at(self, chunks, step, age=0.0):
+        """fig_reask with a fake clock that goes on `step` s per chunk, the request `age` s old: (its answer, the calls)"""
+        now, calls, fig, hang = [1000.0], [], self.ctx(), serve.threading.Event()
+        fig.start = now[0] - age
+
+        def fake(*a, **k):
+            calls.append(1)
+            for t in chunks:
+                now[0] += step
+                if t is None:                                               # silent: no chunk ever comes
+                    hang.wait(5)
+                    return
+                yield t
+        try:
+            with unittest.mock.patch.object(serve.time, "monotonic", side_effect=lambda: now[0]), unittest.mock.patch.object(serve, "_claude_one", side_effect=fake):
+                return serve.fig_reask([], "Q", fig, "json", "T_FB"), len(calls)
+        finally:
+            hang.set()
+
+    def test_the_reask_has_a_total_time_limit(self):
+        good = "```fig\n" + json.dumps(self.GOOD) + "\n```"
+        half = [good[:40], good[40:]]
+        self.assertIn('"kind":"scene"', self.reask_at(half, 2)[0])
+        for name, chunks, step, age, calls in [("trickles past 15 s", [good[i:i + 20] for i in range(0, len(good), 20)], 2, 0, 1),
+                                               ("says nothing for 16 s", [None], 16, 0, 1), ("40 s old: 10 s left", half, 6, 40, 1),
+                                               ("50 s old: no ask", half, 0, 50, 0)]:
+            with self.subTest(name):
+                self.assertEqual(self.reask_at(chunks, step, age), ("", calls))
+
+    def test_the_request_start_counts_for_the_reask(self):
+        fig, bad = self.ctx(), "```fig\n{bad\n```\n"
+        with unittest.mock.patch.object(serve._trace, "t0", serve.time.time() - 51, create=True), unittest.mock.patch.object(serve, "_claude_one") as one:
+            out = "".join(serve.v4_visible(iter(["Words.\n", bad]), True, ("", []), "T_FB", fig, lambda why: serve.fig_reask([], "Q", fig, why, "T_FB")))
+        self.assertEqual(one.call_count, 0)
+        self.assertIn("Words.", out)
+
     def test_v4_stream_reasks_once_on_the_claude_arm_only(self):
         bad = ["Words.\n", "```fig\n{bad\n```\n", "End.\n"]
         v4 = {"arm": "claude", "code": "T_FB", "reveal": True, "facts": ("", []), "fig": self.ctx(), "bank": "B",
