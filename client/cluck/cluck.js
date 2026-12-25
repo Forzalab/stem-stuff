@@ -1488,12 +1488,12 @@ function clHist(land) {                                                     // i
   if (!cl) return;
   const pane = cl.el.querySelector("#clTabEP");
   if (wish?.tr && !pane.querySelector(":scope > .cl-st")) pane.querySelector(":scope > .msg")?.before(clStatus(wish.tr));
-  const segs = [];
+  const segs = [], vcOn = document.documentElement.classList.contains("vc-on");
   for (const e of pane.querySelectorAll(":scope > .cl-st, :scope > .msg, .cl-thread > *")) {
     if (e.classList.contains("cl-st")) segs.push({ st: e, items: [] }); else segs.at(-1)?.items.push(e);
   }
   segs.forEach(({ st, items }, i) => {
-    const fold = st.dataset.v === "wrong" && i < segs.length - 1, open = !fold || !!st._open, lab = st.dataset.t;
+    const fold = !vcOn && st.dataset.v === "wrong" && i < segs.length - 1, open = !fold || !!st._open, lab = st.dataset.t;   // verdict card on (html.vc-on): no fold, so no "typed/chose" divider or button; the cards say it (Tony: remove the "chose Answer" line, TQ-0742E1)
     items.forEach(e => { e.hidden = !open; });
     const b = document.createElement(fold ? "button" : "span"); b.className = "cl-st-b"; b.title = st.dataset.full; if (st.dataset.full !== lab) b.setAttribute("aria-label", st.dataset.full);
     if (fold) {

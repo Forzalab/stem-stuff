@@ -1,5 +1,5 @@
 /* verdict_card.css: Cluck verdict card (locked spec 2026-12-20, mock v22 = geometry truth).
-   App-wide UI primitive, behind the default-off ?vc=1 / localStorage stem-verdict-card flag.
+   App-wide UI primitive, on by default; ?vc=0 / localStorage stem-verdict-card=0 turns it off.
    Every length is rem (no pixel literals); colours are the locked CLUCK role tokens below, no #000/#fff.
    Scoped under .vc-root / .vc-* so it never touches verdict-v7.css or the answer strip. */
 /* registered mask lengths for the expand/collapse hand-off (mock v22 @property, rem) */
@@ -116,6 +116,9 @@
 
 /* chat stream: sticky verdict leaves */
 .vc-slot { container-type: inline-size; }
+/* one step above the thread's --s5 turn gap: --s6 (2rem) between the reply text and the first
+   card, and between two stacked cards; the card itself is untouched */
+.cl #clTabEP > .vc-slot, .cl .msg > .vc-slot { margin-top: var(--s6); }
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
 .vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); opacity: var(--o); }
 .vc-stack > .vc-slot:has(> .vc-card.vc-lift) { z-index: 99; }
@@ -194,3 +197,24 @@
 @keyframes vc-el3 { 0%, 66% { opacity: 0; } 67%, 100% { opacity: 1; } }
 @keyframes vc-sweep { from { background-position: 120% 0; } to { background-position: -20% 0; } }
 @keyframes vc-rise { from { opacity: 0; transform: translateY(.25rem); } }
+
+/* Real Cluck phone sheet: when a card adds flow height, let the body's leading spacer (--cl-bt)
+   shrink instead of overflowing the peek body; keeps reply lines pinned between rest and drag
+   (no rest/drag layout swap, TQ-D955D6). A rendered .wview (Steps and other OpenUI views) keeps
+   the spacer: shrinking it bottom-anchors the view and puts its footer under the header
+   (shotqa stepper 390). verdict_card.js sets .vc-slots / .vc-wview on Cluck's .cl from the card
+   stream instead of using :has(), so pages without a card do no :has() matching at all. */
+html:not(.side) #cluck.cl-live.vc-slots .cl-bd::before { flex-shrink: 1; }
+html:not(.side) #cluck.cl-live.vc-slots.vc-wview .cl-bd::before { flex-shrink: 0; }
+
+/* Rewards FX (rewards/fx.js settle) waits for every finite running document animation outside
+   .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause only the card's finite animations while
+   an answer's reward is busy (html.fx-busy); the looping duck/eye/caret animations have infinite
+   end time, so fx.js never waited on them and they must keep running. */
+html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-parts .vc-x, .vc-k-right .vc-dk-all) { animation-play-state: paused !important; }
+
+/* Verdict card on: the card carries the try verdict, so hide Cluck's plain try status line (.cl-st)
+   with its rules; folded history lines (button.cl-st-b) stay as their reply toggle. thMark/history
+   data is untouched and the line returns when the card flag is off. */
+/* collapsed, not display:none: cluck.js still scrolls to this line (clScrollTopAt, Compare re-press) and reads its rect, so it keeps a real top at zero height */
+html.vc-on #cluck .cl-st:not(:has(> button)) { display: block; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
