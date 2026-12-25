@@ -329,6 +329,31 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     await miss(page); await send(page, "mid"); await page.fill(LIVE, "a new one"); await page.evaluate(() => window.__release()); await answered(page);
     await fieldIs(page, "a new one"); await reload(page); await fieldIs(page, "a new one");
   });
+  /* TQ-EEB69D: the field has other words (or the question came from a chip), and the sent question has no answer at the reload */
+  const LOST = "Oops, didn't load. Ask again?", left = page => page.evaluate(() => document.querySelector("#cluck .cl-fi .left")?.textContent);
+  const shows = async (page, me, a, field, when) => {
+    await page.waitForFunction(n => document.querySelectorAll("#cluck .cl-thread .msg.me:not(.g-copy *)").length >= n, me.length, { timeout: 5000 }).catch(() => {});
+    const s = await screen(page); assert.deepEqual([s.me, s.a, s.field], [me, a, field], when + ": " + JSON.stringify(s));
+  };
+  await lost(tag, "(i) new text typed before the first word, reload: the old question stands as a bubble, the field keeps the new text", vp, async page => {
+    await miss(page); const n = await left(page); await send(page, "first"); await page.fill(LIVE, "a new one"); await reload(page);
+    await shows(page, [Q], [LOST], "a new one", "after reload"); assert.equal(await left(page), n, "the reload changes no count");
+    await page.fill(LIVE, ""); await reload(page); await shows(page, [Q], [LOST], "", "emptied field, reload: it stays empty");
+    await send(page, "first", "second one"); await shows(page, ["second one"], [""], "", "the next question is sent: the old bubble goes");
+    await page.evaluate(() => window.__release()); await answered(page); await reload(page); await shows(page, ["second one"], ["ZEBRA whole answer."], "", "answered, reload");
+  });
+  const chip = async page => { await openCluck(page); await page.evaluate(() => { window.__mode = "first"; delete window.__release; }); const b = page.locator("#cluck .cl-starter").first(), t = (await b.textContent()).trim(); await b.click(); await page.waitForFunction(() => !!window.__release, null, { timeout: 8000 }); return t; };
+  await lost(tag, "(j) starter chip, first miss, reload before the first word: the question is back in the field", vp, async page => {
+    const t = await chip(page); await miss(page); await reload(page); await fieldIs(page, t);
+    await page.click("#cluck .ask .send"); await answered(page); await shows(page, [t], ["ZEBRA whole answer."], "", "one tap");
+  });
+  await lost(tag, "(j2) starter chip, first miss, new text, reload: the chip's question stands as a bubble", vp, async page => {
+    const t = await chip(page); await miss(page); await page.fill(LIVE, "a new one"); await reload(page); await shows(page, [t], [LOST], "a new one", "after reload");
+  });
+  await lost(tag, "(j3) starter chip, reload before any try: the chip is back, the field is empty, no bubble", vp, async page => {
+    const t = await chip(page); await reload(page); await page.waitForSelector("#cluck .cl-starter", { timeout: 5000 });
+    await shows(page, [], [], "", "after reload"); assert.equal((await page.locator("#cluck .cl-starter").first().textContent()).trim(), t);
+  });
 }
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} failed` : "all ok", "· shots:", SHOTS);
