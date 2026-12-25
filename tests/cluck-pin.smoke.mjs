@@ -312,12 +312,7 @@ async function runScenario(sc, expNorm) {
       await page.evaluate(() => new Promise(r => { let n = 0; const f = () => { if (++n >= 14) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }));
       await page.waitForFunction(() => !document.querySelector("body > .ag-fly"), null, { timeout: 3000 }).catch(() => {});
       if (MUTANT === "space") {
-        await page.evaluate(() => {
-          const w = document.querySelector("#clTabEP .cl-thread > .msg:not(.me):last-child .wtext.wreply");
-          if (w && !w.querySelector(".cpin-empty")) {
-            const d = document.createElement("div"); d.className = "cpin-empty"; d.style.height = "5rem"; d.style.width = "1px"; d.setAttribute("aria-hidden", "true"); w.append(d);
-          }
-        });
+        await page.evaluate(() => { document.querySelector("#clTabEP").style.paddingBottom = "5rem"; });   // not inside the reply: there the spare room shrinks by as much and nothing is seen
         await twoFrames(page);
       }
       const mm = await measureNow(page); mm.bar = await measureBar(page); post.afterReply.push(mm);
