@@ -250,6 +250,7 @@ weight() {
     verdict-card) echo 40 ;;   # VERDICT-CARD (ui-v7) smoke, own server (estimate until CI timing)
     calc-toast) echo 30 ;;   # CALC-TOAST: calc card -> toast (ui-v7), own server (estimate until CI timing)
     cram-cta-off) echo 15 ;;   # CRAM-CTA-OFF, own server
+    kind-flow) echo 10 ;;   # TQ-63D9B9 flowchart + state drawings, own page, local run ~4 s
     toast-gap) echo 25 ;;   # DUCK-V8-TOAST / TOAST-GAP: row toast geometry at 390 + 1366 + flag-off, own server (estimate until CI timing)
     toast-outside) echo 20 ;;   # BUG-TOAST-DISMISS: tap outside closes card + note, own server (estimate until CI timing)
     fport-hint-toast) echo 20 ;;   # F PORT (ui-v7) smoke, own server (estimate until CI timing)
@@ -332,6 +333,7 @@ tags() {
     toast-calc) echo "@layout @real-time" ;;   # BUG-TOAST-CALC, own server
     calc-toast) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
     cram-cta-off) echo "@layout @real-time" ;;   # CRAM-CTA-OFF, own server
+    kind-flow) echo "@layout @real-time" ;;   # TQ-63D9B9
     toast-gap) echo "@layout @real-time" ;;   # TOAST-GAP, own server
     toast-outside) echo "@layout @real-time" ;;   # BUG-TOAST-DISMISS, own server
     fport-hint-toast) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
