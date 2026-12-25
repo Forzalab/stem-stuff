@@ -2,7 +2,8 @@
    Every helper has an explicit timeout and throws with what it waited for. */
 
 /* settled: no finite animation runs (in the page, or under `sel`) and two painted frames have passed.
-   Infinite animations (spinners, pulses) never end, so they never block. */
+   Infinite animations (spinners, pulses) never end, so they never block. The 10 s second-try countdown (ui-v7: vd-wait on the key, drain on the
+   choice tiles; the old look's sweep on the key still blocks) is a clock, not a move: nothing shifts while it runs, so it does not block either (retry-wait.pw checks it). */
 export async function settled(page, sel = null, { timeout = 5000 } = {}) {
   await page.waitForFunction(s => {
     const els = s ? [...document.querySelectorAll(s)] : null;
@@ -10,7 +11,7 @@ export async function settled(page, sel = null, { timeout = 5000 } = {}) {
     /* done = not "running", OR infinite (never ends), OR past its end: WebKit can leave a finished (pseudo-element) transition in playState
        "running", e.g. the .cl::before 0.9 s ember fade (target = aside#cluck): desk-layout@1 on the webkit job since #641. */
     return !anims.some(a => { const end = a.effect?.getComputedTiming().endTime;
-      return a.playState === "running" && a.effect?.getTiming().iterations !== Infinity && Number.isFinite(end) && !((a.currentTime ?? 0) >= end); });
+      return a.playState === "running" && !["vd-wait", "drain"].includes(a.animationName) && a.effect?.getTiming().iterations !== Infinity && Number.isFinite(end) && !((a.currentTime ?? 0) >= end); });
   }, sel, { timeout }).catch(async e => {
     /* WEBKIT-T0 probe: each running entry sampled twice, 500 ms apart (same Animation objects, kept on window). t=currentTime st=startTime
        pd=pending. startTime changes between samples = restarted by a style write; st=null + pd=1 both times = start never resolved.

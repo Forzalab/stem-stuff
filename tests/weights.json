@@ -101,7 +101,7 @@
  "repair": 5,
  "repair-gap": 4,
  "repair-twin": 2,
- "retry-wait": 17,
+ "retry-wait": 68,
  "reveal": 27,
  "reveal-box": 30,
  "reveal-duck": 66,
