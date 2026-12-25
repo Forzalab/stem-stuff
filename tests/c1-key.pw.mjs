@@ -298,13 +298,16 @@ function oneColour(s, at, bad, closed = true) {   // closed: false while the rig
   if (closed && !s.host && s.half && s.half !== s.opt) no(`face ${s.opt}, right half ${s.half}`);
   if (closed && !s.host && far(s.px[0], s.px[2])) no(`drawn face ${s.px[0]}, tile's right end ${s.px[2]}`);
 }
+/* two frames on: nothing finite moves in the question (the 10 s drain aside) and no key is on its way back */
+const quiet = async page => { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.waitForFunction(() => !document.querySelector("#q .key-leaving") && !document.querySelector("#q").getAnimations({ subtree: true }).some(a => a.playState === "running" && a.animationName !== "drain" && a.effect.getTiming().iterations !== Infinity), null, { timeout: 5000 }); };
 /* a real click / tap on tile `id`, every animation it starts held at 0 ms (and app.js 200 ms "key goes back" timer) */
 async function realFreeze(page, id, touch) {
   await page.locator(`#q .opt[data-id="${id}"]`).evaluate(e => e.scrollIntoView({ block: "center" }));   // clear of the floating bar, or the tap's :hover lands on it
   const b = await page.locator(`#q .opt[data-id="${id}"]`).boundingBox(), x = b.x + Math.min(60, b.width / 3), y = b.y + b.height / 2;
   // on a phone too: a real tap leaves :hover on the tile, but Chromium's touch emulation drops it at the next layout change (a made-up mouse move at 0,0),
   // so the emulator's pointer is parked where the finger lands
-  await page.mouse.move(x, y); await page.waitForTimeout(400);
+  await page.mouse.move(x, y); await quiet(page);
   await page.evaluate(() => { const st = window.__st ||= window.setTimeout; window.__held ||= [];
     window.setTimeout = (f, ms, ...a) => ms === 200 ? (window.__held.push(f), 0) : st(f, ms, ...a);
     addEventListener("click", () => { document.body.offsetWidth; window.__anims = document.getAnimations().filter(a => a.playState === "running"); window.__anims.forEach(a => a.pause()); }, { once: true }); });
@@ -749,39 +752,45 @@ try {
   });
 
   await step("split under a real mouse / tap: face = strip in every frame of pick and let go, and with wrong, right, reveal, pick-all (390+1280)", async () => {
-    const bad = [], rest = page => page.waitForTimeout(700);
+    const bad = [], FR = [0, 100, 200];
+    const to = async (page, code) => {   // another problem, same page
+      await page.evaluate(c => { location.hash = c; }, code);
+      await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !!document.querySelector("#q .choices")?.dataset.bento && !!document.querySelector("#q #mcGo"), code, { timeout: 8000 });
+    };
     for (const [w, h] of [[390, 844], [1280, 800]]) {
-      const touch = w < 500;
-      { const { ctx, page } = await open("PSY4_AA2", w, h, { dsf: 2 });
-        for (const act of ["pick", "let go"]) {
-          await realFreeze(page, "b", touch);
-          for (const t of T5) { await frameAt(page, t); const s = await paint(page, "b"); assert.ok(s.hover, `${w} ${act} ${t}ms: the tile is under the pointer`); oneColour(s, `${w} ${act} ${t}ms`, bad, t === 200); }
-          await thaw(page); await rest(page); oneColour(await paint(page, "b"), `${w} ${act} at rest`, bad);
-        }
-        await ctx.close(); }
-      for (const [state, verdict, triesLeft] of [["wrong", "wrong", 1], ["right", "correct", 1], ["reveal", "wrong", 0]]) {
-        const { ctx, page } = await open("PSY4_AA2", w, h, { dsf: 2 });
-        await page.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ verdict, triesLeft, hint: "QUACK.", correct: triesLeft ? undefined : "a" }) }));
-        const at = state === "reveal" ? "a" : "b", pick = state === "reveal" ? "b" : at;   // reveal: the pointer rests on the right answer, the keyboard picks a wrong one
-        await realFreeze(page, at, touch); await thaw(page); await rest(page);
-        await page.locator(`#q .opt[data-id="${pick}"]`).focus();
-        if (pick !== at) await page.keyboard.press("Space");
-        await page.keyboard.press("Enter");   // the pointer stays on the tile
-        await page.waitForSelector(`#q .opt[data-id="${at}"].${state}`, { timeout: 5000 }); await rest(page);
-        const s = await paint(page, at); assert.ok(s.hover, `${w} ${state}: the tile is under the pointer`); oneColour(s, `${w} ${state}`, bad);
-        console.log(`      ${w} ${state}: face ${s.opt} strip ${s.joint} half ${s.half} host ${s.host}`);
-        if (state === "wrong") {   // the others have drained: another tile takes the key, the struck one closes under the pointer
-          await page.waitForFunction(() => !document.querySelector("#q .choices.waiting"), null, { timeout: 12000 });
-          await page.locator("#q .opt[data-id='c']").focus(); await page.keyboard.press("Space");
-          await page.evaluate(() => { window.__anims = document.getAnimations().filter(a => a.playState === "running"); window.__anims.forEach(a => { a.pause(); a.currentTime = 0; }); window.__base = new Map(window.__anims.map(a => [a, 0])); window.__st = window.setTimeout; window.__held = []; });
-          for (const t of T5) { await frameAt(page, t); const c = await paint(page, at); assert.ok(c.hover && !c.host, `${w} wrong, closing: the struck tile let the key go, pointer on it`); oneColour(c, `${w} wrong, closing ${t}ms`, bad, t === 200); }
-          await thaw(page);
-        }
-        await ctx.close();
+      const touch = w < 500, { ctx, page } = await open("PSY4_AA2", w, h, { dsf: 2 });
+      let reply = { verdict: "wrong", triesLeft: 1 };
+      await page.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ hint: "QUACK.", ...reply }) }));
+      const tile = id => page.locator(`#q .opt[data-id="${id}"]`);
+      const pick = async id => { await realFreeze(page, id, touch); await thaw(page); await quiet(page); };
+      const key = async (id, k) => { await tile(id).focus(); await page.keyboard.press(k); await quiet(page); };   // the pointer stays where it is
+      const look = async (id, at, closed = true) => { const s = await paint(page, id); assert.ok(s.hover, `${w} ${at}: the tile is under the pointer`); oneColour(s, `${w} ${at}`, bad, closed); return s; };
+      for (const act of ["pick", "let go"]) {
+        await realFreeze(page, "b", touch);
+        for (const t of FR) { await frameAt(page, t); await look("b", `${act} ${t}ms`, t === 200); }
+        await thaw(page); await quiet(page); await look("b", `${act} at rest`);
       }
-      { const { ctx, page } = await open("CALC1_PA4", w, h, { dsf: 2 });
-        await realFreeze(page, "a", touch); await thaw(page); await rest(page);
-        const s = await paint(page, "a"); assert.ok(s.hover && s.joint === null && s.half === null, `${w} pick-all: no strip to paint ${JSON.stringify(s)}`); await ctx.close(); }
+      await pick("b");
+      await page.evaluate(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms > 9000 ? 1500 : ms, ...a); });   // the app's 10 s wait after a miss, cut short
+      await key("b", "Enter"); await tile("b").and(page.locator(".wrong")).waitFor({ timeout: 5000 });
+      assert.ok(await page.evaluate(() => !!document.querySelector("#q .choices.waiting")), `${w} wrong: the others are draining`);
+      await look("b", "wrong");
+      await page.waitForFunction(() => !document.querySelector("#q .choices.waiting"), null, { timeout: 5000 });
+      await tile("c").focus(); await page.keyboard.press("Space");   // another tile takes the key: the struck one closes under the pointer
+      await page.evaluate(() => { window.__anims = document.getAnimations().filter(a => a.playState === "running"); window.__anims.forEach(a => { a.pause(); a.currentTime = 0; }); window.__base = new Map(window.__anims.map(a => [a, 0])); window.__st = window.setTimeout; window.__held = []; });
+      for (const t of FR) { await frameAt(page, t); const s = await look("b", `wrong, closing ${t}ms`, t === 200); assert.ok(!s.host, `${w} wrong, closing: the struck tile let the key go`); }
+      await thaw(page); await quiet(page);
+      reply = { verdict: "wrong", triesLeft: 0, correct: "a" };   // reveal: the pointer rests on the right answer, the keyboard picks a wrong one
+      await tile("a").evaluate(e => e.scrollIntoView({ block: "center" }));
+      const a = await tile("a").boundingBox(); await page.mouse.move(a.x + 60, a.y + a.height / 2);
+      await key("d", "Space"); await key("d", "Enter"); await tile("a").and(page.locator(".reveal")).waitFor({ timeout: 5000 }); await quiet(page);
+      await look("a", "reveal");
+      reply = { verdict: "correct" };
+      await to(page, "CTC_TAQ"); await pick("a"); await key("a", "Enter"); await tile("a").and(page.locator(".right")).waitFor({ timeout: 5000 }); await quiet(page);
+      await look("a", "right");
+      await to(page, "CALC1_PA4"); await pick("a");
+      const s = await look("a", "pick-all"); assert.ok(s.joint === null && s.half === null, `${w} pick-all: no strip to paint ${JSON.stringify(s)}`);
+      await ctx.close();
     }
     assert.ok(!bad.length, `${bad.length} wrong:\n       ` + bad.join("\n       "));
   });
