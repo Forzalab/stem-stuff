@@ -161,8 +161,22 @@ test("AC3 bad inputs return the right code, no source text, no stack", () => {
   assertError(parseDiagram("flowchart TD\n A[data:text/html,x]\n"), "unsafe", "data:");
 });
 
+test("what the figure cannot carry is refused, never dropped", () => {
+  const seq = (line) => `sequenceDiagram\n  A->>B: s\n  ${line}\n`;
+  for (const src of [
+    seq("loop x\n  B->>A: y\n  end"), seq("alt x\n  B->>A: y\n  end"), seq("opt x\n  B->>A: y\n  end"), seq("par x\n  B->>A: y\n  end"),
+    seq("Note over A,B: n"), seq("title T"), seq("autonumber"), seq("box Grp\n  participant C\n  end"),
+    ...["->", "-->", "-x", "-)", "<<->>", "->>()"].map((a) => seq(`A${a}B: t`)),
+    ...["--x", "--o", "<-->", "~~~"].map((a) => `flowchart TD\n  A ${a} B\n`),
+    "stateDiagram-v2\n  A --> B\n  note right of A: n\n",
+    "timeline\n  section Before\n  1824 : C\n",
+    'pie\n  "A" : 20\n  "A" : 30\n',
+  ]) assertError(parseDiagram(src), "too_big");
+  assert.equal(parseDiagram(seq("activate B\n  B-->>-A: r\n  autonumber off")).ok, true);
+});
+
 test("AC3 safety guards and drops", () => {
-  assert.equal(parseDiagram("flowchart TD\n  A <--> B\n").ok, true);
+  assert.equal(parseDiagram("flowchart TD\n  A <--> B\n").code, "too_big");   // not "unsafe": no tag, but two heads are not carried
   assert.equal(parseDiagram("flowchart TD\n  A[Click here]\n").ok, true);
   assert.deepEqual(parseDiagram("flowchart TD\n  A[Hello<br/>World]\n"), {
     ok: true, v: 1, kind: "flowchart", dir: "TB",

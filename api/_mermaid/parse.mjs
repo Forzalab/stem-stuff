@@ -16,6 +16,7 @@
 //   timeline { title, periods:[{label,events:[text]}] }
 //   mindmap { root:{label,children:[...]} } (children recursive with children: [])
 // Missing pie/timeline title = "". Groups (flowchart subgraphs, state composites) = too_big.
+// So is anything whose words, numbers or arrow meaning these shapes cannot carry: never drop it and answer ok.
 import {
   flowchart as parseFlowchart,
   state as parseState,
@@ -68,6 +69,14 @@ const PARSERS = {
   mindmap: parseMindmap,
 };
 
+// Arrow types the shapes above can say (arrow true/false; solid/dotted with one filled head).
+const FLOW_ARROWS = new Set(['arrow_point', 'arrow_open']);
+const SEQ_ARROWS = new Set(['solid', 'dotted']);
+const carried = (s) =>
+  (s.kind === 'message' && SEQ_ARROWS.has(s.arrow) && !s.central) ||
+  s.kind === 'activation' ||
+  (s.kind === 'autonumber' && s.visible === false);
+
 function cleanLabel(value, fallback = '') {
   let s = value == null || value === '' ? fallback : String(value);
   s = s.replace(/\s+/g, ' ').trim();
@@ -110,6 +119,7 @@ function normalizeFlow(model) {
   const vertices = Array.isArray(model.vertices) ? model.vertices : [];
   if (vertices.length > 6) return tooBig('The flowchart has too many nodes.');
   const edges = Array.isArray(model.edges) ? model.edges : [];
+  if (edges.some((e) => !FLOW_ARROWS.has(e.type) || e.stroke === 'invisible')) return tooBig('This arrow kind is not supported.');
   return {
     ok: true,
     v: 1,
@@ -134,6 +144,7 @@ function normalizeState(model) {
   const states = Array.isArray(model.states) ? model.states : [];
   const regions = Array.isArray(model.regions) ? model.regions : [];
   if (regions.length || states.some((s) => s.kind === 'composite')) return tooBig('groups are not supported');
+  if ((model.notes || []).length) return tooBig('notes are not supported');
   const nodes = states.map((s) => {
     const type = s.kind === 'start' || s.kind === 'end' ? s.kind : 'plain';
     const description = (s.descriptions || []).filter(Boolean).join(' ');
@@ -155,6 +166,8 @@ function normalizeState(model) {
 function normalizeSequence(model) {
   const participants = Array.isArray(model.participants) ? model.participants : [];
   if (participants.length > 3) return tooBig('The sequence diagram has too many actors.');
+  if (model.title || (model.boxes || []).some((b) => b.label)) return tooBig('titles and box names are not supported');
+  if (!(model.statements || []).every(carried)) return tooBig('Blocks, notes, numbers and this arrow kind are not supported.');
   const messages = (model.statements || [])
     .filter((s) => s.kind === 'message')
     .map((s) => ({
@@ -176,6 +189,7 @@ function normalizeSequence(model) {
 function normalizePie(model) {
   const sections = Array.isArray(model.sections) ? model.sections : [];
   if (sections.length > 5) return tooBig('The pie chart has too many slices.');
+  if ((model.warnings || []).some((w) => w.code === 'PIE_DUPLICATE_SLICE')) return tooBig('Two slices have the same label.');
   return {
     ok: true,
     v: 1,
@@ -188,6 +202,7 @@ function normalizePie(model) {
 function normalizeTimeline(model) {
   const periods = Array.isArray(model.periods) ? model.periods : [];
   if (periods.length > 6) return tooBig('The timeline has too many periods.');
+  if ((model.sections || []).length) return tooBig('sections are not supported');
   return {
     ok: true,
     v: 1,
