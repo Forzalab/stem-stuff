@@ -2399,7 +2399,7 @@ function lateVerdict(mine, a, r) {
   if (wrong && d && d.n === n && d.v.trim() !== a.a.trim()) try { localStorage.setItem(draftKey(code, a.part), JSON.stringify({ ...d, n: n + 1 })); } catch { /* blocked */ }   // draftCarry(): typed after the tap
   if (!back) return;
   const rec = st.doneGet(code), pv = $("#preview");
-  if (all(S.prob)) repaint(rec);                               // pick all: its ticks are toggles, painted on fresh rows only
+  if (all(S.prob)) repaintPicks(rec, a);                       // pick all: its ticks are toggles, painted on fresh rows only
   else {
     if (S.selected != null && (rec.done !== "open" || S.selected === a.c)) select(null);
     if (pv) pv.innerHTML = "";
@@ -2409,6 +2409,35 @@ function lateVerdict(mine, a, r) {
     bridge.layoutFreeze();
   }
   reveal(r, a.part);
+}
+/* pick all: repaint() builds new rows (painting the SENT ticks again), so what the student did while the check was out is read
+   first and put back on every live row, blank ones too. Nothing ticked or X'd = the painted ticks stay; focus comes back either way. */
+function repaintPicks(rec, sent) {
+  const had = opts().map(o => [o.dataset.id, markOf(o), fixOf(o)?.querySelector("input").value]);
+  const f = document.activeElement, id = f?.closest("#q .choices > .ch")?.dataset.id, box = !!f?.matches("#q .fix input"), at = box ? [f.selectionStart, f.selectionEnd] : null, key = f?.id === "mcGo";
+  repaint(rec);
+  if (S.finished) return;                                      // right, or no tries left
+  const row = i => opts().find(o => o.dataset.id === i);
+  if (had.some(h => h[1])) {
+    let unsent = false;
+    for (const [i, m, text] of had) {
+      const o = row(i); if (!o || o.disabled || o.classList.contains("kept")) continue;
+      const fix = fixOf(o), inp = fix?.querySelector("input"), was = sent.f?.[i];
+      if (inp) { inp.value = text; if (text.trim() !== (was ?? "")) fix.classList.remove("bad"); }
+      if (m !== (was != null ? "x" : sent.c.includes(i) ? "on" : "") || (m === "x" && text.trim() !== was)) unsent = true;
+      mark(o, m);
+    }
+    syncTicks();
+    if (unsent) keyReset($("#mcGo"));                          // as a tap does: the Check is not dimmed for ticks never sent
+  }
+  const go = $("#mcGo"), struck = row(sent.s);
+  let to = id ? row(id) : null;
+  if (to?.disabled) to = opts().find(o => !o.disabled);
+  if (to) roving(to);
+  if (box) to = fixOf(row(id)).querySelector("input");
+  else if (key) to = go.disabled ? struck && fixOf(struck)?.querySelector("input") : go;
+  to?.focus();
+  if (box) to.setSelectionRange(...at);
 }
 /* all correct: nothing is left to type here, so after a beat to see the ticks the pad page and the keyboard step away and the
    question row (Next) comes back into view (Tony, Oct 3). Out of tries keeps the pad: the student may want to find the mistake. */

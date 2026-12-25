@@ -33,6 +33,12 @@ const PROBS = [
   { code: "CALC1_DRW1", title: "Draft wrong", type: "num", body: txt("Type 7."), answer: "7" },
   { code: "CALC1_DRC1", title: "Draft correct", type: "num", body: txt("Type 4."), answer: "4" },
   { code: "CALC1_DRQ1", title: "Draft choice", type: "mc", body: txt("Pick the even one."), choices: [{ id: "a", md: "2" }, { id: "b", md: "3" }, { id: "c", md: "5" }], correct: "a" },
+  { code: "CALC1_DRA1", title: "Draft pick all", type: "mc", pick: "all", shuffle: false, body: txt("Tick each even one."), miss: "QUACK. One more is even.",
+    choices: [{ id: "a", md: "2" }, { id: "b", md: "3" }, { id: "c", md: "4" }, { id: "d", md: "5" }], correct: ["a", "c"],
+    wrong: [{ choice: "b", error: "misread", hint: "QUACK. 3 is odd." }, { choice: "d", error: "misread", hint: "QUACK. 5 is odd." }] },
+  { code: "CALC1_DRA2", title: "Draft pick all fix", type: "mc", pick: "all", shuffle: false, body: txt("Tick each true one."), miss: "QUACK. One more is true.",
+    choices: [{ id: "a", md: "1 + 1 = 2" }, { id: "b", md: "2 + 2 = 5" }, { id: "c", md: "3 + 3 = 6" }, { id: "d", md: "4 + 4 = 9" }], correct: ["a", "c"],
+    wrong: [{ choice: "b", error: "misread", hint: "QUACK. Add again." }, { choice: "d", error: "misread", hint: "QUACK. Count again." }] },
 ];
 writeFileSync(join(banks, "BANK_DRB.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
@@ -589,6 +595,75 @@ try {
       const K = KIND.num; await openCode(page, "CALC1_DRN2"); await page.evaluate(c => window.stemRedo.set(c, 101), K.code); await openCode(page, K.code); const g = await gate(page);
       await page.fill(K.box, K.good); await g.send(K.go); assert.equal(g.sent[0].round, 101); await page.evaluate(() => window.stemRedo.clear()); await openCode(page, "CALC1_DRN2"); await g.land(K.code);
       assert.equal(await page.evaluate(c => window.stemOffline.doneGet(c), K.code), null);
+    },
+  });
+  /* TQ-6D6E11: pick all, back before the late verdict: the rows are rebuilt, so ticks, fix text and focus have to come through */
+  const row = id => `#q .opt[data-id="${id}"]`, fixIn = id => `#q .ch[data-id="${id}"] .fix input`;
+  const picks = page => page.$$eval("#q .opt", a => a.filter(o => o.getAttribute("aria-checked") === "true").map(o => o.dataset.id));
+  const at = page => page.evaluate(() => { const e = document.activeElement, id = e?.closest("#q .ch")?.dataset.id; return id ? (e.matches("input") ? "fix " : "row ") + id : e?.id || e?.tagName; });
+  const tap = async (page, ...ids) => { for (const id of ids) await page.click(row(id)); };
+  async function backWhileHeld(page, code, answer) {   // send `answer`, Next, Previous, wait for load()'s /state; the verdict is still held
+    await openCode(page, code); const g = await gate(page); await answer(); await g.send("#mcGo"); await arrow(page, "#qnext");
+    await page.evaluate(() => { window.__renders = 0; new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.matches?.(".choices")) window.__renders++; }).observe(document.querySelector("#q"), { childList: true }); });
+    const state = page.waitForResponse(r => r.url().endsWith("/state/" + code));
+    await arrow(page, "#qprev"); const res = await state; await res.finished(); const s = await res.json();
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await page.evaluate(() => window.__renders), 1, "load() draws once; /state does not repaint while the check is out");
+    return g;
+  }
+  async function late(page, g, code) {   // the held wrong verdict lands: struck row, hint, one check
+    await g.land(code);
+    await page.waitForSelector(`${row("b")}.wrong:disabled`);
+    assert.ok((await page.$eval("#freeze", e => e.textContent)).includes("QUACK"), "the verdict's words show");
+    assert.equal(g.sent.length, 1, "one check");
+  }
+  /* no served question has `fix` any more (serve.py view() and mode.mjs drop it), so prove mode is put on the client's copy */
+  async function proveMode(page, ui) {
+    await page.route("**/b/BANK_DRB.json", async r => { const j = await (await r.fetch()).json(); j.problems.find(x => x.code === "CALC1_DRA2").fix = { how: "a number" }; await r.fulfill({ json: j }); });
+    await page.goto("about:blank"); await openBank(page, ui);
+  }
+  const sentAB = page => () => tap(page, "a", "b");
+  const sentFix = page => async () => { await tap(page, "a", "b", "c", "c", "d", "d"); await page.fill(fixIn("c"), "1"); await page.fill(fixIn("d"), "2"); };
+  Object.assign(flight, {
+    "5 pick all: ticks made while waiting and row focus stay; the 10 s wait still holds Check": async page => {
+      const code = "CALC1_DRA1", g = await backWhileHeld(page, code, sentAB(page)); await tap(page, "c", "d"); await late(page, g, code);
+      await page.$eval("#mcGo", b => b.click());
+      assert.equal(g.sent.length, 1, "no send inside the wait");
+      assert.deepEqual(await page.$eval("#mcGo", b => [b.classList.contains("waiting"), b.getAttribute("aria-disabled")]), [true, "true"], "the wait is on the Check");
+      assert.deepEqual(await picks(page), ["c", "d"], "exactly the newer ticks");
+      assert.equal(await at(page), "row d"); assert.equal(await page.$eval(row("d"), o => o.tabIndex), 0);
+      assert.equal(await page.$eval("#mcGo", b => /k-(wait|bad)/.test(b.className)), false, "Check is not dimmed for unsent ticks");
+      await skipRetryWait(page); await g.send("#mcGo"); assert.deepEqual(g.sent[1].choices, ["c", "d"]); await g.land(code);
+    },
+    "5 pick all: focus on Check stays": async page => {
+      const code = "CALC1_DRA1", g = await backWhileHeld(page, code, sentAB(page)); await tap(page, "c", "d"); await page.focus("#mcGo"); await late(page, g, code);
+      assert.equal(await at(page), "mcGo"); assert.deepEqual(await picks(page), ["c", "d"]);
+    },
+    "5 pick all: nothing ticked: the painted ticks stay, focus comes back": async page => {
+      const code = "CALC1_DRA1", g = await backWhileHeld(page, code, sentAB(page)); await page.focus(row("c")); await late(page, g, code);
+      assert.deepEqual(await picks(page), ["a"]); assert.equal(await at(page), "row c");
+    },
+    "5 pick all: focus outside the choices is not moved": async page => {
+      const code = "CALC1_DRA1", g = await backWhileHeld(page, code, sentAB(page)); await tap(page, "c"); await page.focus("#qprev"); await late(page, g, code);
+      assert.equal(await at(page), "qprev"); assert.deepEqual(await picks(page), ["c"]);
+    },
+    "5 pick all fix: X marks, fix text, fix box focus and caret stay": async (page, ui) => {
+      await proveMode(page, ui); const code = "CALC1_DRA2", g = await backWhileHeld(page, code, sentFix(page)); await tap(page, "c", "a", "a", "d", "d");
+      await page.fill(fixIn("d"), "8"); await page.click(fixIn("a")); await page.keyboard.type("77"); await page.keyboard.press("ArrowLeft"); await late(page, g, code);
+      assert.deepEqual(await picks(page), ["c"]); assert.equal(await at(page), "fix a"); assert.equal(await page.$eval(fixIn("a"), e => e.selectionStart), 1, "caret");
+      assert.deepEqual([await page.inputValue(fixIn("a")), await page.inputValue(fixIn("d"))], ["77", "8"]);
+      assert.deepEqual(await page.$$eval("#q .opt", a => a.map(o => o.dataset.mark || "")), ["x", "x", "", "x"], "a and d X'd, b struck");
+    },
+    "5 pick all fix: focus on a Check that comes back off goes to the struck row's fix box": async (page, ui) => {
+      await proveMode(page, ui); const code = "CALC1_DRA2", g = await backWhileHeld(page, code, sentFix(page)); await tap(page, "a", "b", "c", "d"); await page.focus("#mcGo"); await late(page, g, code);
+      assert.equal(await page.$eval("#mcGo", b => b.disabled), true); assert.equal(await at(page), "fix b"); assert.deepEqual(await picks(page), ["a", "c", "d"]);
+    },
+    "5 pick all fix: a fix typed again drops the old wrong mark": async (page, ui) => {
+      await proveMode(page, ui); const code = "CALC1_DRA2", answer = async () => { await tap(page, "a", "c", "b", "b", "d", "d"); await page.fill(fixIn("b"), "999"); await page.fill(fixIn("d"), "8"); };
+      await openCode(page, code); const h = await hold(page, { verdict: "wrong", triesLeft: 1, gen: 0, hint: "QUACK. Add again.", fixWrong: "b" });
+      await answer(); await page.$eval("#mcGo", b => b.click()); await h.sent; await arrow(page, "#qnext"); await arrow(page, "#qprev");
+      await answer(); await page.fill(fixIn("b"), "4"); await h.release();
+      assert.equal(await page.inputValue(fixIn("b")), "4"); assert.equal(await page.$eval(fixIn("b"), e => e.parentElement.classList.contains("bad")), false);
     },
   });
   const ONLY = process.env.DRAFTS_ONLY && new RegExp(process.env.DRAFTS_ONLY);   // one case while debugging
