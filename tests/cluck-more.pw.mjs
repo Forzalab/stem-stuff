@@ -69,7 +69,7 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const VPS = [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]];
 
 /* a wrong pick streams Cluck's reply (prefetch); the idle duck's tap opens the sheet on it; the typing is skipped */
-async function cluck(vp, watch = false) {
+async function cluck(vp, watch = false, vc = true) {
   const phone = vp.width < 500;
   const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
   await ctx.addInitScript(v7 => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); if (v7) localStorage.setItem("stem-ui", "v7"); } catch { /* */ } }, phone);
@@ -78,7 +78,7 @@ async function cluck(vp, watch = false) {
   page.errs = []; page.net = [];
   page.on("pageerror", e => page.errs.push(String(e)));
   page.on("request", r => { if (/cluck_more/.test(r.postData() || "")) page.net.push(r.url()); });
-  await page.goto(BASE + (phone ? "/?ui=v7" : "/") + "#BANK_CMORE");
+  await page.goto(BASE + (phone ? "/?ui=v7" : "/") + (vc ? "" : phone ? "&vc=0" : "?vc=0") + "#BANK_CMORE");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await page.evaluate(() => {                                           // Jev's ear: every cluck_more act, and whether .below ever showed
     window.__more = []; const o = window.stemT; window.stemT = (n, p) => { if (n === "cluck_more") window.__more.push(p.act); return o && o(n, p); };
@@ -186,15 +186,36 @@ for (const [tag, vp] of VPS) {
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
-  await step(`${tag}: a short reply never shows the hint`, async () => {
+  const phone = vp.width < 500;                                          // phone: two cases, with and without the verdict card (TQ-F51854)
+  await step(`${tag}: a short reply never shows the hint${phone ? " (no card)" : ""}`, async () => {
     parts = SHORT;
-    const page = await cluck(vp);
+    const page = await cluck(vp, false, !phone);
     await settled(page, "#cluck");
     const g = await geo(page);
     assert.ok(g.max <= 8, "the reply fits: " + JSON.stringify(g));
     assert.equal(await page.evaluate(() => window.__below), false, ".below never set (not even for a frame)");
     assert.ok(!g.below && g.op === 0 && !g.vis, "no hint");
     assert.deepEqual(await page.evaluate(() => window.__more), [], "Jev hears nothing");
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
+  if (phone) await step(`${tag}: card on: the short reply is whole above the pill, and one tap on the pill brings the whole card above the ask bar`, async () => {
+    parts = SHORT;
+    const page = await cluck(vp);
+    await settled(page, "#cluck");
+    const at = () => page.evaluate(() => {
+      const bd = document.querySelector("#cluck .cl-bd"), r = document.createRange(); r.selectNodeContents(bd.querySelector("#clTabEP > .msg .wtext"));
+      const c = bd.querySelector("#clTabEP > .vc-slot")?.getBoundingClientRect();
+      return { replyEnd: Math.max(...[...r.getClientRects()].map(q => q.bottom)), cardTop: c?.top, cardBottom: c?.bottom, headEnd: document.querySelector("#cluck .cl-bar").getBoundingClientRect().bottom };
+    });
+    let g = await geo(page), y = await at();
+    assert.ok(y.replyEnd <= Math.min(g.solid, g.disc.top) + .5, `the reply's last line is above the fade and the pill: ` + JSON.stringify({ replyEnd: y.replyEnd, solid: g.solid, pill: g.disc.top }));
+    assert.ok(y.cardBottom > g.ask && g.below && g.op === 1 && g.vis, "the card is below, so the hint shows: " + JSON.stringify({ ...y, ask: g.ask, below: g.below }));
+    await page.click("#cluck .cl-more");
+    await page.waitForFunction(() => !document.querySelector("#cluck .cl-bd").classList.contains("below"), null, { timeout: 5000 });
+    await settled(page, "#cluck");
+    g = await geo(page); y = await at();
+    assert.ok(y.cardTop >= y.headEnd - .5 && y.cardBottom <= g.ask + .5, "the whole card is above the ask bar: " + JSON.stringify({ ...y, ask: g.ask }));
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
