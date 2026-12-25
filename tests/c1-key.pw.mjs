@@ -277,6 +277,8 @@ async function still(page) {
   for (let n = 0; n < 40 && !a.equals(b); n++) { a = b; b = await shotNow(); }
   return b;
 }
+/* draw the answers anew, nothing restarts: Chrome keeps the red cross as first drawn, and one stroke of it has two smoothings (25 of 255 apart; same styles, and 0 apart drawn anew) */
+const repaint = page => page.evaluate(() => new Promise(done => { const g = document.querySelector("#q .choices"), two = f => requestAnimationFrame(() => requestAnimationFrame(f)); g.style.visibility = "hidden"; two(() => { g.style.visibility = ""; two(done); }); }));
 const inkOf = (page, id) => page.evaluate(id => ({ letter: getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"] .badge`)).color.match(/[\d.]+/g).map(Number) }), id);
 
 /* the tile under a REAL mouse (1280) / a tap (390, :hover sticks): what is painted of face and strips at one moment */
@@ -702,7 +704,7 @@ try {
         const k = await page.evaluate(() => { const r = document.querySelector("#q #mcGo").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
         await page.mouse.click(...k); if (fast) await thaw(page);
         await page.waitForFunction(() => !!document.querySelector("#q .opt[data-id='b'].wrong") && document.querySelector("#q #mcGo").classList.contains("k-wait") && !document.documentElement.classList.contains("grading") && !document.querySelector("#q .choices").classList.contains("waiting"), null, { timeout: 16000 });   // the 10 s wait after a miss is over: a new pick is allowed
-        const end = await still(page);
+        await repaint(page); const end = await still(page);
         if (fast) { const b0 = await drawnSplit(page, "b", dsf); await freeze(page, "a"); let p = await drawnSplit(page, "b", dsf); want(near(b0, p), `${w} red tile: jumps on the next pick ${say(b0)} -> ${say(p)}`);
           for (const t of [50, 100, 150, 200]) { await frameAt(page, t); const n = await drawnSplit(page, "b", dsf); want(n.seam <= p.seam + slack(n.z) && n.uneven <= 3, `${w} red tile +${t}: only closes ${say(p)} -> ${say(n)}`); p = n; }
           want(p.seam < .3 && p.tile[0] > p.tile[2] && p.tile.every((v, i) => Math.abs(v - p.key[i]) <= 1), `${w} red tile: closed and red all over ${JSON.stringify([p.tile, p.key])}`); await thaw(page); }

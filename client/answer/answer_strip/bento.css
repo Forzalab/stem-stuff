@@ -277,7 +277,9 @@ html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot:not(.cue) { di
      .ch::before = the right half (the key's place)   .opt::before = the left half's joint edge, over the corners of .opt   .opt::after = the arrow (in .16s after .06s, out .12s)
      (.ch::after is taken: app.css draws Cluck's wrong-tile mark with it)
    They show only while it moves, by step transitions that a quick tap can turn round: visibility hides them .2s after a let go (.opt is whole again),
-   scale 0 hides them .22s after a pick (the real key takes over). Until then the real key is there and takes taps, but is not drawn.
+   max-height 0 hides them .22s after a pick (the real key takes over). Until then the real key is there and takes taps, but is not drawn.
+   Not scale (or any transform / opacity) on the halves: even while it only waits, Chrome draws the half on its own layer, so a tap that
+   drops it moves the drawn edge .34-.38px.
    Cost: paint of one tile, no filter; layout runs once per pick / let go, not per frame.
    --half = the tile's face now (the same states as section A), so a hovered or a red tile parts and closes in its own colour. */
 @media (prefers-reduced-motion: no-preference) {
@@ -290,7 +292,7 @@ html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot:not(.cue) { di
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host { --half-r: 1rem; --half-seam: .5625rem; }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch::before,
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch > .opt.opt::before {
-    content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none; visibility: hidden; scale: 1; background: var(--half);
+    content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none; visibility: hidden; max-height: 100%; background: var(--half);
     transition: background-color .2s ease-out, border-radius .2s ease-out, clip-path .2s ease-out, visibility 0s .2s;
   }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch::before { right: 0; width: 4rem; border-radius: var(--half-r) 1rem 1rem var(--half-r); }
@@ -305,7 +307,7 @@ html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot:not(.cue) { di
   }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host::before,
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt::before {
-    visibility: visible; scale: 0; transition: background-color .2s ease-out, border-radius .2s ease-out, clip-path .2s ease-out, scale 0s .22s;
+    visibility: visible; max-height: 0; transition: background-color .2s ease-out, border-radius .2s ease-out, clip-path .2s ease-out, max-height 0s .22s;
   }
   html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt::after {
     left: calc(100% + 1.75rem); opacity: 1; visibility: visible; scale: 0; transition: opacity .16s ease-out .06s, scale 0s .22s;
