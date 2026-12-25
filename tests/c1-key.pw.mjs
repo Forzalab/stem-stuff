@@ -1,7 +1,8 @@
 // C1 KEY PLACEMENT smoke (submit key visual, TQ-4DFBCC): the MC key placement in all 3 layouts under ui-v7:
 //   beside = single-choice text cell >= 15rem (1 col at 390 / 2 col at 1280) and math 1-col: idle = whole full-width tile, key hidden after the choices;
-//            on pick the tile splits: .opt gives up 4.5rem (margin-right), right padding 5.5rem -> 1rem, key = 4rem x full tile height, 1rem radius,
-//            --chip face, flush right with a .5rem seam, pill arrow fades in c1-arrow-in .16s ease-out .06s; deselect fades .key-leaving 200ms then returns below.
+//            on pick the tile splits: .opt gives up 4.5rem (margin-right), right padding 5.5rem -> 1rem at once, key = 4rem x full tile height, 1rem radius,
+//            --chip face, flush right; what MOVES is the joint (seam 0 -> .5rem, inner corners 0 -> 1rem, bento.css §split, frozen frames on drawn pixels);
+//            pill arrow fades in c1-arrow-in .16s ease-out .06s; deselect = the same way back, .key-leaving 200ms then returns below.
 //   tile   = math with 2+ tiles per row: wrapping flex row, key = last 4rem x 4.5rem flex item, tile face + arrow .45 before pick, --chip + arrow 1 after.
 //   below  = pick-all and narrow text 2-col: unchanged 60px key in the .chk row after .choices.
 // Checks group heights at 390 (PSY4_AA2 280, CTC_TAQ 328 two-line, CALC1_C1X 424 three-line), exact geometry/colours/radius/motion, 0px text/tile move on
@@ -118,8 +119,8 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 
 const init = () => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off"); localStorage.setItem("stem-ui", "v7");
   for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } };
-async function open(code, w, h, { reduced = false, state = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", hasTouch: w < 500, isMobile: w < 500, ...(reduced ? { reducedMotion: "reduce" } : { reducedMotion: "no-preference" }) });
+async function open(code, w, h, { reduced = false, state = null, dsf = 1 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dsf, serviceWorkers: "block", hasTouch: w < 500, isMobile: w < 500, ...(reduced ? { reducedMotion: "reduce" } : { reducedMotion: "no-preference" }) });
   await ctx.addInitScript(init);
   const page = await ctx.newPage();
   if (state) await page.route("**/state/**", route => {
@@ -224,6 +225,60 @@ async function assertZeroMove(page, id) {
   return { before, after };
 }
 
+/* ---- SPLIT (TQ-640017, MOCK-KEY-LIVE.html @f54a16325c): the text tile parts at a fixed joint. Frozen frames (Web Animations API), measured on the DRAWN pixels, so no rule name is trusted. ---- */
+/* do `act` and hold every animation it starts at 0 ms; app.js placeKey's 200 ms "key goes back" timer is held too */
+const freeze = (page, id) => page.evaluate(async id => {
+  const st = window.__st ||= window.setTimeout; window.__held ||= [];
+  window.setTimeout = (f, ms, ...a) => ms === 200 ? (window.__held.push(f), 0) : st(f, ms, ...a);
+  const g = document.querySelector("#q"), grab = () => { const l = g.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.playState === "paused"); l.forEach(a => a.pause()); return l; };
+  const old = new Map((window.__anims || []).map(a => [a, a.currentTime]));   // a tap into a frozen split: what still runs from before goes on from where it is
+  document.querySelector(`#q .opt[data-id="${id}"]`).click(); g.offsetWidth; const first = grab();
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  window.__anims = [...new Set([...first, ...grab()])].filter(a => {   // a script-paused keyframe animation outlives its rule in Chrome: end the ones the styles no longer name, as the running clock does
+    const gone = a.animationName && !getComputedStyle(a.effect.target, a.effect.pseudoElement).animationName.split(", ").includes(a.animationName);
+    if (gone) a.cancel(); return !gone && a.playState !== "idle"; });
+  window.__base = new Map(window.__anims.map(a => [a, old.get(a) || 0])); window.__anims.forEach(a => { a.currentTime = window.__base.get(a); });
+}, id);
+const frameAt = (page, t) => page.evaluate(t => { window.__anims.forEach(a => { if (a.playState !== "idle") a.currentTime = window.__base.get(a) + t; }); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, t);
+/* end what is frozen: transitions jump to their end; a keyframe animation is cancelled (each one here ends on the plain style) */
+const thaw = page => page.evaluate(() => { window.__anims.filter(a => a.playState !== "idle").forEach(a => { if (a.animationName) a.cancel(); else a.finish(); }); window.__anims = []; window.setTimeout = window.__st; window.__held.splice(0).forEach(f => f()); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+/* the drawn tile `id`: joint seam (px), corner radius of the four inner corners (px, from the missing corner area), and how uneven each half's face is (an overlap of tile and key = uneven) */
+async function drawnSplit(page, id, dsf) {
+  const box = await page.evaluate(id => { const r = document.querySelector(`#q .ch[data-id="${id}"]`).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, z: parseFloat(getComputedStyle(document.documentElement).fontSize) }; }, id);
+  const clip = { x: Math.floor(box.x) - 4, y: Math.floor(box.y) - 3, width: Math.ceil(box.w) + 8, height: Math.ceil(box.h) + 6 };
+  const png = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async ({ png, box, clip, dsf }) => {
+    const im = new Image(); im.src = "data:image/png;base64," + png; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x2 = c.getContext("2d", { willReadFrequently: true }); x2.drawImage(im, 0, 0);
+    const D = x2.getImageData(0, 0, c.width, c.height).data, px = (x, y) => { const i = 4 * (y * c.width + x); return [D[i], D[i + 1], D[i + 2]]; };
+    const L = (box.x - clip.x) * dsf, T = (box.y - clip.y) * dsf, W = box.w * dsf, H = box.h * dsf, z = box.z * dsf, R = L + W, y0 = Math.round(T + H * .74) /* under the verdict mark and the arrow */, X = v => Math.round(v);
+    const bg = px(1, y0), tile = px(X(R - 5 * z), y0), key = px(X(R - .75 * z), y0), joint = X(R - 4 * z);
+    const cov = (p, face) => { const n = p.reduce((a, v, i) => a + (v - bg[i]) * (face[i] - bg[i]), 0), d = face.reduce((a, v, i) => a + (v - bg[i]) ** 2, 0); return Math.max(0, Math.min(1, n / d)); };
+    let seam = 0, l = joint, r = joint;
+    for (let x = X(R - 4.75 * z); x < X(R - 3.5 * z); x++) { const m = 1 - Math.max(cov(px(x, y0), tile), cov(px(x, y0), key)); seam += m; if (m > .5) { l = Math.min(l, x); r = Math.max(r, x + 1); } }
+    /* missing pixels of a corner, counted from the DRAWN top / bottom line (a cell can end on half a pixel); a straight column's own part is taken off */
+    const line = (x, face, bottom) => { let y = bottom ? c.height - 1 : 0; while (y >= 0 && y < c.height && cov(px(x, y), face) < .5) y += bottom ? -1 : 1; return y; };
+    const area = (x0, x1, face, bottom) => { const s = face === tile ? x0 - 2 : x1 + 2, e = line(s, face, bottom), gone = x => { let a = 0; for (let y = 0; y < X(1.1 * z); y++) a += 1 - cov(px(x, bottom ? e - y : e + y), face); return a; }, flat = gone(s);
+      let a = 0; for (let x = x0; x < x1; x++) a += gone(x) - flat; return a; };
+    const rad = a => Math.sqrt(Math.max(0, a) / (1 - Math.PI / 4)) / dsf, q = X(1.1 * z);
+    const far = (a, b, face) => { let m = 0; for (let x = a; x < b; x++) m = Math.max(m, ...px(x, y0).map((v, i) => Math.abs(v - face[i]))); return m; };
+    let sum = 0; for (let i = 0; i < D.length; i += 4) sum += D[i] + D[i + 1] + D[i + 2];
+    return { seam: seam / dsf, corners: [rad(area(l - q, l, tile)), rad(area(l - q, l, tile, true)), rad(area(r, r + q, key)), rad(area(r, r + q, key, true))].map(v => +v.toFixed(2)),
+      uneven: Math.max(far(X(R - 5.4 * z), l - 2, tile), far(r + 2, X(R) - 2, key)), tile, key, bright: sum / (D.length / 4), z: box.z };
+  }, { png, box, clip, dsf });
+}
+const T5 = [0, 50, 100, 150, 200];
+/* nothing finite runs and the answers' picture is the same twice */
+async function still(page) {
+  await page.mouse.move(0, 0);
+  await page.waitForFunction(() => !document.querySelector("#q").getAnimations({ subtree: true }).some(a => a.playState === "running" && a.effect.getTiming().iterations !== Infinity), null, { timeout: 5000 });
+  await page.evaluate(() => document.querySelector("#q").getAnimations({ subtree: true }).forEach(a => { if (/^(g-next-fade|c1-arrow-in)$/.test(a.animationName) && a.playState === "finished") a.cancel(); }));   // the same end state however it got there
+  const shotNow = () => page.locator("#q .choices").screenshot(); let a = await shotNow(), b = await shotNow();
+  for (let n = 0; n < 40 && !a.equals(b); n++) { a = b; b = await shotNow(); }
+  return b;
+}
+const inkOf = (page, id) => page.evaluate(id => ({ letter: getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"] .badge`)).color.match(/[\d.]+/g).map(Number) }), id);
+
 try {
   await step("390/1280 group heights + layouts: PSY4_AA2 280 beside (1/2 col), CTC_TAQ 328 beside, CALC1_C1X 424 (3-line) beside, key classes/send", async () => {
     for (const [w, h] of [[390, 844], [1280, 800]]) {
@@ -271,7 +326,12 @@ try {
       assert.ok(idle.chs.every(c => c.optBg === COL.idle), `tile rgb(13,20,42): ${idle.chs.map(c => c.optBg)}`);
       assert.ok(closeEnough(idle.opt.rad, 1 * z, .5), `before pick tile radius 1rem (${idle.opt.rad} vs ${z})`);
       assert.equal(idle.opt.bg, COL.idle, `idle tile rgb(13,20,42): ${idle.opt.bg}`);
-      assert.ok(idle.opt.transProp.split(",").map(s => s.trim()).some(p => p === "margin-right") && closeEnough(parseFloat(idle.opt.transDur.split(",")[idle.opt.transProp.split(",").findIndex(p => p.trim() === "margin-right")]), .2, .001) && /ease-out/.test(idle.opt.transTiming), "computed transition .2s ease-out on the beside split: " + idle.opt.trans);
+      const how = (o, p) => { const k = o.transProp.split(",").findIndex(x => x.trim() === p), n = (v, d) => { const l = v.split(/,(?![^(]*\))/); return k < 0 ? d : l[k % l.length].trim(); }; return [n(o.transDur, null), n(o.transTiming, null)]; };
+      const half = () => page.evaluate(() => { const c = document.querySelector('#q .ch[data-id="a"]'), f = (e, w) => { const x = getComputedStyle(e, w); return { transProp: x.transitionProperty, transDur: x.transitionDuration, transTiming: x.transitionTimingFunction, delay: x.transitionDelay }; }; return { key: f(c, "::before"), tile: f(c.querySelector(".opt"), "::before") }; });
+      const assertJoint = async when => { const j = await half();
+        for (const [n, p] of [["key", "border-radius"], ["key", "background-color"], ["tile", "clip-path"], ["tile", "background-color"]]) { const q = p === "border-radius" && !j[n].transProp.includes(p) ? "border-top-left-radius" : p; assert.deepEqual(how(j[n], q), ["0.2s", "ease-out"], `${w} ${when}: the ${n} half's ${p} moves .2s ease-out: ${JSON.stringify(j[n])}`); } };
+      await assertJoint("idle");
+      assert.deepEqual([how(idle.opt, "margin-right")[0], how(idle.opt, "padding-right")[0]], ["0s", "0s"], "the tile's box never slides: " + idle.opt.trans);
       assert.equal(idle.opt.border, "0px 0px 0px 0px"); assert.equal(idle.opt.tap, "rgba(0, 0, 0, 0)");
       assert.equal(idle.m.border + " " + idle.m.borderR + " " + idle.m.borderB + " " + idle.m.borderL, "0px 0px 0px 0px", "key border 0");
       assert.equal(idle.m.tap, "rgba(0, 0, 0, 0)", "key tap highlight transparent");
@@ -297,8 +357,9 @@ try {
       assert.ok(s.arrow.animTiming === "ease-out" || s.arrow.animTiming === "cubic-bezier(0, 0, 0.58, 1)", "arrow ease-out: " + s.arrow.animTiming);
       assert.ok(s.arrow.animDelay === ".06s" || s.arrow.animDelay === "0.06s", "arrow .06s delay: " + s.arrow.animDelay);
       assert.equal(s.m.anim, "g-next-fade", "key face keeps existing g-next-fade: " + s.m.anim);
-      const trm = ["background-color", "color", "margin-right", "padding-right"].map(p => { const k = s.opt.transProp.split(",").findIndex(x => x.trim() === p); return [p, k >= 0 ? s.opt.transDur.split(",")[k].trim() : null, k >= 0 ? s.opt.transTiming.split(",")[k].trim() : null]; });
-      assert.ok(trm.every(([, d, t]) => d === "0.2s" && t === "ease-out"), "computed .2s ease-out on [margin/padding/background/color]: " + JSON.stringify(trm));
+      for (const p of ["background-color", "color"]) assert.deepEqual(how(s.opt, p), ["0.2s", "ease-out"], `computed .2s ease-out on ${p}: ${s.opt.trans}`);
+      assert.deepEqual([how(s.opt, "margin-right")[0], how(s.opt, "padding-right")[0]], ["0s", "0s"], "picked: the tile's box never slides: " + s.opt.trans);
+      await assertJoint("picked");
       await assertMockLook(page, `${w} PSY4_AA2 picked`, "a");
       assert.deepEqual(page.errs, []);
       await ctx.close();
@@ -519,6 +580,104 @@ try {
       assert.ok(back.chk.disp === "none" || back.chk.r.w === 0, `${w}: returned key is hidden in beside idle`);
       await ctx.close();
     }
+  });
+
+  await step("split: 5 frozen frames of select and let go, no overlap, corners 0 -> 1rem and seam 0 -> .5rem one way, letter + number key ease with the tile (390+1280)", async () => {
+    const dsf = 2, bad = [], want = (ok, msg) => { if (!ok) bad.push(msg); };
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const { ctx, page } = await open("PSY4_AA2", w, h, { dsf });
+      const rest = await docRects(page);
+      for (const act of ["select", "let go"]) {
+        await freeze(page, "b");
+        const fr = [], ink = [];
+        for (const t of T5) { await frameAt(page, t); fr.push(await drawnSplit(page, "b", dsf)); ink.push(await inkOf(page, "b")); const now = await docRects(page), mv = Math.max(...now.flatMap(([, r], n) => r.map((v, j) => Math.abs(v - rest[n][1][j])))); want(mv <= .05, `${w} ${act} ${t}ms: no cell and no text moves (${mv.toFixed(2)}px)`); }
+        await thaw(page); await page.mouse.move(0, 0);
+        const f = act === "select" ? fr : [...fr].reverse(), i = act === "select" ? ink : [...ink].reverse(), z = f[0].z, at = act === "select" ? T5 : [...T5].reverse(), name = k => `${w} ${act} ${at[k]}ms`;
+        console.log(`      ${w} ${act}: ` + f.map((x, k) => `${at[k]}ms seam ${x.seam.toFixed(1)} r ${Math.min(...x.corners)}..${Math.max(...x.corners)} uneven ${x.uneven}`).join(" | "));
+        f.forEach((x, k) => want(x.uneven <= 3, `${name(k)}: tile and key overlap (face uneven by ${x.uneven})`));
+        want(f[0].corners.every(v => v < 2) && f[0].seam < .5, `${name(0)}: closed joint, square corners: ${JSON.stringify([f[0].seam, f[0].corners])}`);
+        want(f[4].corners.every(v => closeEnough(v, z, 1)) && closeEnough(f[4].seam, .5 * z, .6), `${name(4)}: seam .5rem, corners 1rem: ${JSON.stringify([f[4].seam, f[4].corners])}`);
+        for (let k = 1; k < 5; k++) {
+          want(f[k].seam > f[k - 1].seam - .05, `${name(k)}: seam goes one way (${f[k - 1].seam} -> ${f[k].seam})`);
+          want(f[k].corners.every((v, j) => v > f[k - 1].corners[j] - .3), `${name(k)}: corners go one way (${f[k - 1].corners} -> ${f[k].corners})`);
+          want(f[k].bright > f[k - 1].bright - .05, `${name(k)}: brightness goes one way (${f[k - 1].bright} -> ${f[k].bright})`);
+        }
+        want(f[2].seam > 1 && f[2].corners.every(v => v > 3 && v < z - 1), `${name(2)}: half way the corners are half round: ${JSON.stringify([f[2].seam, f[2].corners])}`);
+        const lo = i[0].letter[0], hi = i[4].letter[0], mid = (i[2].letter[0] - lo) / (hi - lo);
+        want(hi !== lo && mid > .1 && mid < .9, `${name(2)}: the letter fades (${i.map(x => x.letter[0])})`);
+      }
+      assert.deepEqual(page.errs, []); await ctx.close();
+      const m = await open("PHYS_5W9", w, h);
+      for (const act of ["pick", "let go"]) {   // the number key lights with the tile: one curve
+        await freeze(m.page, "b");
+        const c = [];
+        for (const t of T5) { await frameAt(m.page, t); c.push(await m.page.evaluate(() => [".opt[data-id='b']", "#mcGo"].map(s => +getComputedStyle(document.querySelector("#q " + s)).backgroundColor.match(/\d+/g)[2]))); }
+        await thaw(m.page);
+        const e = (k, j) => (c[k][j] - c[0][j]) / (c[4][j] - c[0][j]);
+        console.log(`      ${w} number key ${act}: tile ${[1, 2, 3].map(k => e(k, 0).toFixed(2))} key ${[1, 2, 3].map(k => e(k, 1).toFixed(2))}`);
+        for (const k of [1, 2, 3]) want(closeEnough(e(k, 0), e(k, 1), .05), `${w} number key ${act} ${T5[k]}ms: key ${e(k, 1).toFixed(2)} of the way, tile ${e(k, 0).toFixed(2)}`);
+      }
+      await m.ctx.close();
+    }
+    assert.ok(!bad.length, `${bad.length} wrong:\n       ` + bad.join("\n       "));
+  });
+
+  await step("split, break cases: taps into a running split, both orders, key and Check during it, red tile, tall tile, 2 columns, key below, reduced motion", async () => {
+    const dsf = 2, bad = [], want = (ok, msg) => { if (!ok) bad.push(msg); };
+    const same = (page, a, b) => page.evaluate(async ([a, b]) => {   // no pixel differs by more than 2 of 255 (the page's soft edge under the tiles moves by 1 with the scroll place)
+      const D = await Promise.all([a, b].map(async s => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height); }));
+      return D[0].width === D[1].width && D[0].height === D[1].height && D[0].data.every((v, i) => Math.abs(v - D[1].data[i]) <= 2); }, [a, b].map(x => x.toString("base64")));
+    /* the same picture right before and right after a tap. 1280: the root is 16.38px, edges lie between pixels and may be drawn half a device pixel (.25px) off */
+    const near = (a, b) => { const f = a.z % 1 ? 3 : 1; return Math.abs(a.seam - b.seam) < .3 && (f > 1 && a.seam < .3 && b.seam < .3 || a.corners.every((v, i) => Math.abs(v - b.corners[i]) < .7 * f))   /* a joint thinner than a device pixel has no corner to read */ && Math.abs(a.bright - b.bright) < .35 * f && a.uneven <= 3 && b.uneven <= 3; };
+    const slack = z => z % 1 ? .3 : .05, say = x => JSON.stringify([+x.seam.toFixed(2), x.corners, +x.bright.toFixed(2), x.uneven]);
+    const picked = new Map();   // the clean resting picture per picked tile
+    const clean = async (code, w, h, id) => { const k = [code, w, id].join(); if (!picked.has(k)) { const o = await open(code, w, h, { dsf }); if (id) await o.page.click(`#q .opt[data-id="${id}"]`); picked.set(k, await still(o.page)); await o.ctx.close(); } return picked.get(k); };
+    for (const [w, h, code, A, B] of [[390, 844, "PSY4_AA2", "a", "b"], [390, 844, "CALC1_C1X", "c", "b"], [1280, 800, "PSY4_AA2", "b", "a"], [1280, 800, "PSY4_CXC", "a", "d"]]) for (const mid of code === "PSY4_AA2" ? [60, 130] : [90]) {
+      const tag = `${w} ${code} ${A}>${B} at ${mid}ms`, { ctx, page } = await open(code, w, h, { dsf });
+      await page.locator(`#q .opt[data-id="${B}"]`).scrollIntoViewIfNeeded(); await page.locator(`#q .opt[data-id="${A}"]`).scrollIntoViewIfNeeded();
+      const rest = await docRects(page);
+      await freeze(page, A); await frameAt(page, mid);
+      const a0 = await drawnSplit(page, A, dsf);
+      await freeze(page, B);   // to another tile: A goes on from where it is and closes, B opens
+      let pa = await drawnSplit(page, A, dsf), pb = await drawnSplit(page, B, dsf);
+      want(near(a0, pa), `${tag}: the left tile jumps on the second tap ${say(a0)} -> ${say(pa)}`);
+      want(pb.seam < .5 && pb.uneven <= 3, `${tag}: the new tile starts closed ${say(pb)}`);
+      for (const t of [50, 100, 150, 200]) { await frameAt(page, t); const na = await drawnSplit(page, A, dsf), nb = await drawnSplit(page, B, dsf);
+        want(na.seam <= pa.seam + slack(na.z) && na.uneven <= 3, `${tag} +${t}: the old tile only closes ${say(pa)} -> ${say(na)}`); want(nb.seam >= pb.seam - slack(nb.z) && nb.uneven <= 3, `${tag} +${t}: the new tile only opens ${say(pb)} -> ${say(nb)}`); pa = na; pb = nb; }
+      want(pa.seam < .3 && closeEnough(pb.seam, .5 * pb.z, .8), `${tag}: old tile closed, new tile open ${say(pa)} ${say(pb)}`);
+      const mv = (await docRects(page)).flatMap(([, r], n) => r.map((v, j) => Math.abs(v - rest[n][1][j]))); want(Math.max(...mv) <= .05, `${tag}: no text moves`);
+      await thaw(page); want(await same(page, await still(page), await clean(code, w, h, B)), `${tag}: ends on the clean picture of ${B}`);
+      await freeze(page, B); await frameAt(page, mid); const c0 = await drawnSplit(page, B, dsf);   // let go, and pick again before it is closed
+      await freeze(page, B); const c1 = await drawnSplit(page, B, dsf); want(near(c0, c1), `${tag}: a pick into a let go jumps ${say(c0)} -> ${say(c1)}`);
+      await frameAt(page, mid); const d0 = await drawnSplit(page, B, dsf); await freeze(page, B); const d1 = await drawnSplit(page, B, dsf); want(near(d0, d1), `${tag}: a let go into a pick jumps ${say(d0)} -> ${say(d1)}`);
+      await frameAt(page, 200); await thaw(page); want(await same(page, await still(page), await clean(code, w, h, null)), `${tag}: ends on the clean resting picture`);
+      for (const id of [A, B, A, B, B, A, B]) await page.evaluate(id => document.querySelector(`#q .opt[data-id="${id}"]`).click(), id);   // seven taps in a row, clock running
+      want(await same(page, await still(page), await clean(code, w, h, B)), `${tag}: seven quick taps end on the clean picture of ${B}`);
+      assert.deepEqual(page.errs, []); await ctx.close();
+    }
+    for (const [w, h] of [[390, 844], [1280, 800]]) {   // the key during the split, then a new pick beside the red tile
+      const ends = await Promise.all([false, true].map(async fast => {   // side by side: each has the app's 10 s wait after a miss
+        const { ctx, page } = await open("PSY4_AA2", w, h, { dsf });
+        await page.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ verdict: "wrong", triesLeft: 1, hint: "QUACK. Not b." }) }));
+        if (fast) { await freeze(page, "b"); await frameAt(page, 50); } else { await page.click("#q .opt[data-id='b']"); await still(page); }
+        const k = await page.evaluate(() => { const r = document.querySelector("#q #mcGo").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        await page.mouse.click(...k); if (fast) await thaw(page);
+        await page.waitForFunction(() => !!document.querySelector("#q .opt[data-id='b'].wrong") && document.querySelector("#q #mcGo").classList.contains("k-wait") && !document.documentElement.classList.contains("grading") && !document.querySelector("#q .choices").classList.contains("waiting"), null, { timeout: 16000 });   // the 10 s wait after a miss is over: a new pick is allowed
+        const end = await still(page);
+        if (fast) { const b0 = await drawnSplit(page, "b", dsf); await freeze(page, "a"); let p = await drawnSplit(page, "b", dsf); want(near(b0, p), `${w} red tile: jumps on the next pick ${say(b0)} -> ${say(p)}`);
+          for (const t of [50, 100, 150, 200]) { await frameAt(page, t); const n = await drawnSplit(page, "b", dsf); want(n.seam <= p.seam + slack(n.z) && n.uneven <= 3, `${w} red tile +${t}: only closes ${say(p)} -> ${say(n)}`); p = n; }
+          want(p.seam < .3 && p.tile[0] > p.tile[2] && p.tile.every((v, i) => Math.abs(v - p.key[i]) <= 1), `${w} red tile: closed and red all over ${JSON.stringify([p.tile, p.key])}`); await thaw(page); }
+        await ctx.close(); return end;
+      }));
+      const cmp = await browser.newPage(); want(await same(cmp, ...ends), `${w}: Check during the split ends on the same picture as Check after it`); await cmp.close();
+    }
+    { const { ctx, page } = await open("PSY4_CXC", 390, 844);   // the key stays below: no halves
+      want(await page.evaluate(() => getComputedStyle(document.querySelector("#q .ch"), "::before").content) === "none", "key below: the tile has no halves");
+      const b0 = await docRects(page); await page.click("#q .opt[data-id='a']"); await still(page); assert.deepEqual(await docRects(page), b0, "key below: a pick moves nothing"); await ctx.close(); }
+    { const { ctx, page } = await open("PSY4_AA2", 390, 844, { reduced: true });
+      const run = await page.evaluate(() => { const o = document.querySelector("#q .opt[data-id='a']"), n = () => document.querySelector("#q .choices").getAnimations({ subtree: true }).length, w = () => Math.round(o.getBoundingClientRect().right), l = [w()]; o.click(); o.offsetWidth; l.push(n(), w()); o.click(); o.offsetWidth; l.push(n(), w()); return l; });
+      want(run[1] === 0 && run[3] === 0 && run[2] === run[0] - 72 && run[4] === run[0], `reduced motion: the resting look at once, nothing runs ${JSON.stringify(run)}`); await ctx.close(); }
+    assert.ok(!bad.length, `${bad.length} wrong:\n       ` + bad.join("\n       "));
   });
 
   await step("motion / reduced motion / borders / tap highlight", async () => {

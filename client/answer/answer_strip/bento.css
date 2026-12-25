@@ -250,25 +250,75 @@ html.ui-v7 .choices.bento .ch > .opt.opt.reveal { color: var(--ink); }
    Key sizes / radius / face / arrow states live in verdict-v7.css §key-c1. ---- */
 
 /* A / C: BESIDE whole-tile-splits. Before pick .opt is the whole tile with 5.5rem right padding (4rem key + .5rem seam + 1rem air).
-   On pick (.ch.key-host) the left part gives up 4.5rem (margin-right) and its right padding drops 5.5rem -> 1rem with the same
-   .2s ease-out timing, so the text content box (width + position) never moves; the key sits absolute right flush with the tile edge. */
+   On pick (.ch.key-host) the left part gives up 4.5rem (margin-right) and its right padding drops 5.5rem -> 1rem AT ONCE (one layout, no slide),
+   so the text content box (width + position) never moves; letting go gives them back .2s later, when the joint has closed (§split).
+   The key sits absolute right flush with the tile edge. */
 html.ui-v7 .choices.bento.flow[data-key="beside"] .ch {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; padding: 0;
 }
 html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .opt.opt {
   grid-column: 1; width: auto; min-width: 0; border: 0; border-radius: 1rem;
   padding-right: calc(4rem + .5rem + 1rem);
-  transition: margin-right .2s ease-out, padding-right .2s ease-out, background-color .2s ease-out, color .2s ease-out;
+  transition: margin-right 0s .2s, padding-right 0s .2s, background-color .2s ease-out, color .2s ease-out;
 }
 html.ui-v7 #q .choices.key-still .ch > .opt.opt { transition: none !important; }   /* only while bento.js lays the tiles out: the split animates on a pick, never on load */
 html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt {
-  margin-right: 4.5rem; padding-right: 1rem;
+  margin-right: 4.5rem; padding-right: 1rem; transition-delay: 0s;
 }
 html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot {
   position: absolute; right: 0; top: 0; bottom: 0; width: 4rem; min-width: 4rem; max-width: 4rem;
   margin: 0; padding: 0; align-items: stretch; justify-content: stretch; transition: opacity .2s ease-out;
 }
 html.ui-v7 .choices.bento.flow[data-key="beside"] ~ .chk.key-slot:not(.cue) { display: none; }   /* idle: after .choices, hidden until W2 moves it into a .ch; a restored .cue slot holds Next */
+
+/* == §split == the motion between the two resting looks (TQ-640017, the approved MOCK-KEY-LIVE.html): the tile is two halves that touch at a fixed joint
+   (4rem from the right). Pick: the joint opens to .5rem while the four inner corners go 0 -> 1rem and the faces ease, .2s ease-out; let go = the same way back.
+   Drawn by each .ch itself, not by the key: app.js has ONE key and moves it at once, so a tile that loses it to another tile still closes by itself.
+     .ch::before = the right half (the key's place)   .opt::before = the left half's joint edge, over the corners of .opt   .opt::after = the arrow (in .16s after .06s, out .12s)
+     (.ch::after is taken: app.css draws Cluck's wrong-tile mark with it)
+   They show only while it moves, by step transitions that a quick tap can turn round: visibility hides them .2s after a let go (.opt is whole again),
+   scale 0 hides them .22s after a pick (the real key takes over). Until then the real key is there and takes taps, but is not drawn.
+   Cost: paint of one tile, no filter; layout runs once per pick / let go, not per frame.
+   --half = the tile's face now (the same states as section A), so a hovered or a red tile parts and closes in its own colour. */
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch { --half: var(--sheet); --half-r: 0rem; --half-seam: 0rem; }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt:hover:not(:disabled)) { --half: var(--float); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt:is([aria-checked="true"], .pend)) { --half: var(--action-fill); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt.wrong) { --half: var(--mc-wrong); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt.right) { --half: var(--mc-right); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch:has(> .opt.reveal) { --half: var(--mc-reveal); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host { --half-r: 1rem; --half-seam: .5625rem; }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch::before,
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch > .opt.opt::before {
+    content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none; visibility: hidden; scale: 1; background: var(--half);
+    transition: background-color .2s ease-out, border-radius .2s ease-out, clip-path .2s ease-out, visibility 0s .2s;
+  }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch::before { right: 0; width: 4rem; border-radius: var(--half-r) 1rem 1rem var(--half-r); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host::before { background: var(--chip); }
+  /* 1rem of .opt's right padding + the seam + a .0625rem lap, so no gap shows at the closed joint (the mock's 1px) */
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch > .opt.opt::before { right: -.5625rem; width: 1.5625rem; clip-path: inset(0 var(--half-seam) 0 0 round 0 var(--half-r) var(--half-r) 0); }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch > .opt.opt::after {
+    content: ""; position: absolute; top: calc(50% - .75rem); left: calc(100% - 2.75rem); width: 2rem; height: 2rem; pointer-events: none; visibility: hidden; opacity: 0; scale: 1; background: var(--ink);
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E");
+    -webkit-mask: var(--arrow) 0 0 / 6rem 6rem no-repeat; mask: var(--arrow) 0 0 / 6rem 6rem no-repeat;   /* a mask is rounded to whole pixels: the 1.5rem arrow sits in the corner of a 4x larger drawing, so the rounding cannot show (it was .4px off the real arrow) */
+    transition: opacity .12s ease-out, left 0s .2s, visibility 0s .2s;
+  }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host::before,
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt::before {
+    visibility: visible; scale: 0; transition: background-color .2s ease-out, border-radius .2s ease-out, clip-path .2s ease-out, scale 0s .22s;
+  }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch.key-host > .opt.opt::after {
+    left: calc(100% + 1.75rem); opacity: 1; visibility: visible; scale: 0; transition: opacity .16s ease-out .06s, scale 0s .22s;
+  }
+  html.ui-v7 .choices.bento.flow[data-key="beside"] .ch > .opt.opt.wrong::after { background: var(--key-disabled-ink); }   /* the arrow of a judged key is grey, also while it fades out */
+  html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .chk.key-slot > #mcGo { animation-duration: .22s; animation-timing-function: step-end; }   /* g-next-fade (app.css), as one step */
+  html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot.key-leaving > #mcGo { visibility: hidden; animation: none; }   /* the halves close; a new pick starts the key's step again */
+  html.ui-v7 #q .choices.key-still .ch::before, html.ui-v7 #q .choices.key-still .ch > .opt.opt::before, html.ui-v7 #q .choices.key-still .ch > .opt.opt::after { transition: none !important; }
+}
+/* the letter fades with its tile, every single-choice look; a verdict's letter follows its tile's ink as before */
+html.ui-v7 .choices.bento.flow:not(.all) .ch > .opt.opt:not(.right, .wrong, .reveal, .kept) .badge.badge { transition: color .2s ease-out; }
+/* the number key lights with the picked tile: same ease-out (the verdict stages keep the key's own curve) */
+html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:not(.k-ok, .k-bad, .k-wait, .k-stop) { transition-timing-function: ease-out; }
 
 /* B: TILE. Math with 2+ tiles per row: .choices wraps as a flex row (bento.js sets --mc-w on the tiles), .ch keeps --mc-w,
    the key is the last 4rem flex item (full row height; idle face + arrow: verdict-v7.css §key-c1). */
@@ -301,6 +351,7 @@ html.ui-v7 #q .chk.key-slot > :is(#mcGo, .nx) { -webkit-tap-highlight-color: tra
 @media (prefers-reduced-motion: reduce) {
   html.ui-v7 #q .choices.bento.flow:is([data-key="beside"], [data-key="tile"]) .ch > .opt.opt { transition: none; }
   html.ui-v7 .choices.bento.flow .ch > .opt.opt:active:not(:disabled) { transform: none; }
+  html.ui-v7 .choices.bento.flow:not(.all) .ch > .opt.opt.opt .badge.badge.badge { transition: none; }
   html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot,
   html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot { animation: none; transition: none; }
 }
