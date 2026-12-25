@@ -823,18 +823,21 @@ function clDrag(el) {
      header at a stop. Expanded for motion so per-frame drawing stays transforms only. */
   /* mock 8: under ui-v7 a reply stays top aligned (its think line never moves), so ::before no longer grows and dropping the rest spacer
      would throw a short reply up behind the header. --cl-keep holds it where it is on the screen for the move and at full, never more
-     than the free room a bottom-glued reply has there (a long reply: 0, as before). */
+     than the free room a bottom-glued reply has there (a long reply: 0, as before).
+     With a verdict card (not a .wview) the spacer never shrinks (TQ-F51854: the line stays while the reply types), so the card can push
+     the reply past the fold: then the whole spacer is held for the move (TQ-D955D6: no jump on touch) and the cap applies at full. */
+  const cardHold = () => el.classList.contains("vc-slots") && !el.classList.contains("vc-wview");
   let keep = 0;
   const setKeep = n => { if (n === keep) return; keep = n; n ? bd.style.setProperty("--cl-keep", n + "px") : bd.style.removeProperty("--cl-keep"); };
   const dropInset = () => {
     const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx") ? inset - bd.scrollTop : 0;
     setBodyInset(0);
     if (low <= 0) return;
-    setKeep(Math.max(0, Math.min(low, freeRoom())));
+    setKeep(Math.max(0, cardHold() ? low : Math.min(low, freeRoom())));
   };
   const freeRoom = () => { el.classList.add("cl-glue"); const h = parseFloat(getComputedStyle(bd, "::before").height) || 0; el.classList.remove("cl-glue"); return h; };
   cl.keepFit = () => {                                                       // at full: the keyboard, a turn or more text takes the free room, so the hold gives way (clMore runs on each such change)
-    if (!keep) return;
+    if (!keep || (cardHold() && el.dataset.state !== "full")) return;
     const was = keep, st = bd.scrollTop;
     setKeep(0); setKeep(Math.min(was, freeRoom()));
     bd.scrollTop = Math.max(0, st - (was - keep));
@@ -915,6 +918,7 @@ function clDrag(el) {
     setBodyInset(sheetLift(pos, peek, gap));   // rest applies the leading scroll reservation for the hidden top edge
     appearance(pos);
     state();
+    if (cardHold()) cl.keepFit();
     flatRest();
     clPinFit();
   };

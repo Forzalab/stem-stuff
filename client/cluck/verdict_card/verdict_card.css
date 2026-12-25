@@ -199,15 +199,6 @@
 @keyframes vc-sweep { from { background-position: 120% 0; } to { background-position: -20% 0; } }
 @keyframes vc-rise { from { opacity: 0; transform: translateY(.25rem); } }
 
-/* Real Cluck phone sheet: when a card adds flow height, let the body's leading spacer (--cl-bt)
-   shrink instead of overflowing the peek body; keeps reply lines pinned between rest and drag
-   (no rest/drag layout swap, TQ-D955D6). A rendered .wview (Steps and other OpenUI views) keeps
-   the spacer: shrinking it bottom-anchors the view and puts its footer under the header
-   (shotqa stepper 390). verdict_card.js sets .vc-slots / .vc-wview on Cluck's .cl from the card
-   stream instead of using :has(), so pages without a card do no :has() matching at all. */
-html:not(.side) #cluck.cl-live.vc-slots .cl-bd::before { flex-shrink: 1; }
-html:not(.side) #cluck.cl-live.vc-slots.vc-wview .cl-bd::before { flex-shrink: 0; }
-
 /* Rewards FX (rewards/fx.js settle) waits for every finite running document animation outside
    .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause only the card's finite animations while
    an answer's reward is busy (html.fx-busy); the looping duck/eye/caret animations have infinite
