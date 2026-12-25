@@ -47,8 +47,8 @@ export function isVerdict(log) {
   return VERDICT.test(t) && !UNFINISHED.test(t);
 }
 
-// The failed jobs a rerun could help: [{ name, log }] minus the verdict jobs. `all` only sums up the others, so it counts only when no other job failed.
+// The failed jobs a rerun could help: [{ name, log }] minus the verdict jobs. `all` only sums up the others, so it counts only when no other job failed. The job that comments on a red review never counts: a rerun would pay for the review again.
 export function machineFailures(jobs) {
-  const others = (jobs || []).filter(j => j.name !== "all");
+  const others = (jobs || []).filter(j => j.name !== "all" && j.name !== "review-red-comment");
   return others.length ? others.filter(j => !isVerdict(j.log)) : (jobs || []);
 }
