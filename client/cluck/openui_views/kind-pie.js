@@ -1,6 +1,7 @@
 // kind-pie.js: Pie drawing, Dec 23 2026 look (mock pie3.js, patternPie): works without colour. Ring left, legend right: [pattern] name, number.
 // Each part has its own mark x size x turn; two looks differ in 2 of the 3 or more, parts that touch always in the mark. Rest = no accent.
 // First name in `emphasis` = solid amber, its number stands in the hole. Second name = its own marks in olive. Quiet parts = warm greys.
+// A part of 0: legend line only (next free look, dim grey), no slice, ring number or gap. Ring, looks and greys count the parts above 0.
 // LAW: all gaps of one pie are equal, no part moves. "%" only when the given values add up to 100 exactly, else the values as given.
 // A name too wide for its column: all names 18 down to 15, then the legend goes under the ring. Canvas 420 units wide. Null = alt fallback.
 import { E, FONT, TOK, WQ, WN, WP, lineWord, nameWords, measureText, pickTwo, awaitFonts, r2 } from "./kind-layout.js";
@@ -118,8 +119,8 @@ function holeSize(doc, s) {
 
 function valid(data) {
   return !!data && typeof data === "object" && data.kind === "pie" && typeof data.title === "string" && Array.isArray(data.slices) && data.slices.length >= 1 && data.slices.length <= 5 &&
-    data.slices.every(s => s && typeof s === "object" && typeof s.label === "string" && s.label.trim() && typeof s.value === "number" && Number.isFinite(s.value) && s.value > 0) &&
-    Number.isFinite(data.slices.reduce((sum, s) => sum + s.value, 0));
+    data.slices.every(s => s && typeof s === "object" && typeof s.label === "string" && s.label.trim() && typeof s.value === "number" && Number.isFinite(s.value) && s.value >= 0) &&
+    data.slices.some(s => s.value > 0) && Number.isFinite(data.slices.reduce((sum, s) => sum + s.value, 0));
 }
 
 export default async function drawPie(data, host, emphasis) {
@@ -129,23 +130,29 @@ export default async function drawPie(data, host, emphasis) {
   const legend = legendOf(doc, slices, nums); if (!legend) return null;
   const { one, near } = pickTwo(slices.map((s, i) => ({ id: i, label: s.label })), emphasis), any = one != null, { x: LX, size, under } = legend;
   const listH = legend.lines.reduce((h, l) => h + l.length * LINE_H + ROW_GAP, -ROW_GAP), H = under ? RING_H + UNDER_GAP + listH + 4 : Math.max(RING_H, listH + 8), cx = under ? W / 2 : RING_X, cy = under ? RING_H / 2 : H / 2;
-  let acc = 0; const parts = slices.map(s => { const a = acc * TURN; acc += s.value / sum; return { a, b: acc * TURN }; });
-  const gap = Math.min(GAP, Math.min(...parts.map(p => p.b - p.a)) * RI * 0.6), spots = placeNumbers(nums, parts, cx, cy, under ? W - 1 : SIDE_X - 6);
-  const rank = []; slices.map((_, i) => i).sort((a, b) => slices[b].value - slices[a].value || a - b).forEach((i, r) => { rank[i] = r; });
-  const [bright, dim] = any ? CALM : REST, tone = i => grey(bright * (dim / bright) ** (n > 1 ? rank[i] / (n - 1) : 0));
+  const on0 = slices.map((_, i) => i).filter(i => slices[i].value > 0), m = on0.length;   // the parts on the ring: those above 0
+  const at0 = []; on0.forEach((i, k) => { at0[i] = k; });
+  let free = m; const look = slices.map((_, i) => i in at0 ? lookAt(at0[i], m) : LOOKS[Math.min(free++, LOOKS.length - 1)]);
+  let acc = 0; const parts = on0.map(i => { const a = acc * TURN; acc += slices[i].value / sum; return { a, b: acc * TURN }; });
+  const gap = Math.min(GAP, Math.min(...parts.map(p => p.b - p.a)) * RI * 0.6), spots = placeNumbers(on0.map(i => nums[i]), parts, cx, cy, under ? W - 1 : SIDE_X - 6);
+  const rank = []; [...on0].sort((a, b) => slices[b].value - slices[a].value || a - b).forEach((i, r) => { rank[i] = r; });
+  const [bright, dim] = any ? CALM : REST, tone = i => grey(bright * (dim / bright) ** (i in at0 ? (m > 1 ? rank[i] / (m - 1) : 0) : 1));
 
   const svg = E(doc, "svg", { viewBox: `0 0 ${W} ${r2(H)}`, "aria-hidden": "true", focusable: "false", class: "kf-svg", "data-kind": "pie", "data-cx": r2(cx), "data-cy": r2(cy) }), defs = svg.appendChild(E(doc, "defs")), id = newId(doc);
   const put = (el, attrs) => { for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.appendChild(el); };
   const write = (s, x, y, fs, weight, fill, cls, anchor, mono) => put(lineWord(doc, s, x, y, false, true, anchor), { "font-size": fs, "font-weight": weight, fill, class: cls, ...(mono && { "font-family": MONO }) });
   const paint = (i, k, at) => {
     if (i === one) return TOK.acc;
-    const c = tone(i), pid = `${id}-${k}`; defs.appendChild(i === near ? patternOf(doc, pid, lookAt(i, n), at, TOK.two, TOK.twoD) : patternOf(doc, pid, lookAt(i, n), at, css(mix(DARK, c, any ? 0.16 : 0.2)), css(c)));
+    const c = tone(i), pid = `${id}-${k}`; defs.appendChild(i === near ? patternOf(doc, pid, look[i], at, TOK.two, TOK.twoD) : patternOf(doc, pid, look[i], at, css(mix(DARK, c, any ? 0.16 : 0.2)), css(c)));
     return `url(#${pid})`;
   };
   let y = under ? RING_H + UNDER_GAP : (H - listH) / 2;
   slices.forEach((_, i) => {
-    const on = i === one || i === near, spot = spots[i], num = nums[i], lines = legend.lines[i], ring = partPath(cx, cy, parts[i].a, parts[i].b, gap), fill = paint(i, 2 * i, [0, 0]);
-    svg.appendChild(E(doc, "path", { d: ring.d, fill, stroke: fill, "stroke-width": ring.stroke, "stroke-linejoin": "round", class: "kf-part", "data-part": i }));
+    const on = i === one || i === near, k0 = at0[i], spot = spots[k0], num = nums[i], lines = legend.lines[i];
+    if (k0 != null) {
+      const ring = partPath(cx, cy, parts[k0].a, parts[k0].b, gap), fill = paint(i, 2 * i, [0, 0]);
+      svg.appendChild(E(doc, "path", { d: ring.d, fill, stroke: fill, "stroke-width": ring.stroke, "stroke-linejoin": "round", class: "kf-part", "data-part": i }));
+    }
     if (spot && i !== one) {
       const by = spot.y + 6;
       if (i === near && spot.inside) put(nameWords(doc, [num], spot.x, by, LINE_H, "near")[0], { y: r2(by), "font-family": MONO, "font-size": NUM, class: "kf-num" });   // the one writer of a word on a pattern (halo)

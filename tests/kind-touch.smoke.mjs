@@ -2,7 +2,7 @@
 // Real views.js + kind-pie.js, 2 to 5 parts: rest, each part asked, each pair (asked i, second j). Look = marks + turn of the pattern, or the
 // solid colour; two solid colours closer than 3 : 1 count as the same. Also: all gaps of a pie equal, a thin part stays visible, and two pies
 // on one page (drawn one after the other AND at the same moment) each use only their own patterns; the space between the marks of a pattern at
-// 390 (4 px or more, two pinned exceptions); hard samples at 390 and 1280: no overlap, nothing sideways, "%" only when the values add up to 100.
+// 390 (4 px or more, two pinned exceptions); parts of 0 (legend line only); hard samples at 390 and 1280: no overlap, nothing sideways, "%" only when the values add up to 100.
 // Usage: node tests/kind-touch.smoke.mjs [--fault samecolour | sameid | overlap | tightmarks]   (a fault is planted in the page after the drawing: must be red)
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
@@ -156,6 +156,33 @@ try {
     const long = v => page.evaluate(async p => { window.__render(p); for (let i = 0; i < 100; i++) { await new Promise(r => setTimeout(r, 10)); if (document.querySelector(".vw-fig svg")) break; } const f = document.querySelector(".vw-fig"); return { svg: !!f.querySelector("svg"), text: f.textContent }; }, program([[{ ok: true, v: 1, kind: "pie", title: "", slices: [{ label: "Units", value: v }, { label: "Sign", value: 1 }] }, []]]));
     const short = await long(123456789012345), tooLong = await long(1.2e29);
     say(short.svg && !tooLong.svg && tooLong.text === "A pie.", `value of 15 digits is drawn: ${short.svg}, value of 30 digits gives the text: "${tooLong.text}"`);
+  }
+
+  /* == parts of 0: a legend line, no slice, no number on the ring, no gap; the pie of the other parts stays as it is == */
+  if (!FAULT) {
+    const shown = (data, pick) => page.evaluate(async p => { window.__render(p); for (let i = 0; i < 100; i++) { await new Promise(r => setTimeout(r, 10)); if (document.querySelector(".vw-fig svg")) break; } const f = document.querySelector(".vw-fig"); return { svg: !!f.querySelector("svg"), text: f.textContent }; }, program([[data, pick]]));
+    for (const [values, st] of [[[40, 60, 0], []], [[40, 60, 0], [2]], [[40, 60, 0], [0, 2]], [[40, 0, 60], [1]], [[30, 20, 0], [2]], [[100, 0], []], [[100, 0], [1]], [[40, 25, 20, 15, 0], []], [[40, 25, 20, 15, 0], [4, 0]], [[100, 0, 0, 0, 0], [3]]]) {
+      const name = `0 part: ${values.join(" ")} [${st}]`;
+      if (!(await shown(pie(values), st.map(i => NAMES[i]))).svg) { say(false, `${name}: not drawn`); continue; }
+      const [{ parts, swatches }] = await page.evaluate(readPies), r = await page.evaluate(readWords), { gaps, thin } = await page.evaluate(readGaps), said = c => r.words.filter(w => w.c === c).map(w => w.t);
+      const grounds = await page.evaluate(() => [...document.querySelectorAll(".vw-fig .kf-swatch")].map(e => { const id = /#([^"')]+)/.exec(e.getAttribute("fill"))?.[1]; return id ? document.getElementById(id).firstChild.getAttribute("fill") : "solid"; }));
+      const drawn = values.flatMap((v, i) => v > 0 ? [i] : []), zero = values.flatMap((v, i) => v > 0 ? [] : [i]), unit = values.reduce((a, v) => a + v, 0) === 100 ? "%" : "", bad = [...r.bad];
+      if (parts.map(p => p.n).join() !== drawn.join()) bad.push("slices " + parts.map(p => p.n));
+      if (swatches.length !== values.length || said("kf-value").join() !== values.map(v => v + unit).join() || values.some((_, i) => !said("kf-name").includes(NAMES[i]))) bad.push("legend " + r.words.map(w => w.t));
+      if (said("kf-num").includes("0" + unit)) bad.push("0 on the ring");
+      if (said("kf-hole").join() !== (st.length ? values[st[0]] + unit : "")) bad.push("hole " + said("kf-hole"));
+      if (st.length && !swatches[st[0]].solid) bad.push("asked swatch is not amber");
+      if (st.length > 1 && !/two/.test(grounds[st[1]])) bad.push("second asked swatch is not olive: " + grounds[st[1]]);
+      for (const p of parts) if (p.look !== swatches[p.n].look) bad.push(`part ${p.n} is not like its swatch`);
+      parts.forEach((p, i) => { if (parts.length > 1 && same(p, parts[(i + 1) % parts.length])) bad.push(`${p.n} and ${parts[(i + 1) % parts.length].n} look the same`); });
+      for (const z of zero) if (!swatches[z].solid && swatches.some((w, i) => i !== z && !w.solid && w.look === swatches[z].look)) bad.push(`swatch ${z} has the look of another part`);
+      if (drawn.length === 1 ? gaps.length !== 0 || thin < 530 : gaps.length !== drawn.length * 3 || Math.min(...gaps) < 3 || Math.max(...gaps) > 6 || Math.max(...gaps) - Math.min(...gaps) > .35) bad.push(`gaps ${gaps.map(g => g.toFixed(2))}, thinnest ${thin.toFixed(1)}`);
+      say(!bad.length, `${name}${bad.length ? ": " + bad.slice(0, 4).join(" | ") : ""}`);
+    }
+    const none = await shown(pie([0, 0]), []);
+    say(!none.svg && none.text === "A pie.", `0 0 gives the text: "${none.text}"`);
+    // the parser never lets a negative part through, so the drawing function alone
+    say(await page.evaluate(async d => await window.__draw(d, document.createElement("div"), []) === null, pie([40, 60, -1])), "40 60 -1: the drawing function gives null");
   }
 
   /* == two pies on one page == */
