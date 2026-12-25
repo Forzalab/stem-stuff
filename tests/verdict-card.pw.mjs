@@ -311,13 +311,14 @@ try {
     };
     const tried = page => page.waitForFunction(() => window.__drill?.state?.tries?.length && !document.documentElement.classList.contains("grading"));
     const pick = (...ids) => async page => { for (const id of ids) await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); await tried(page); };
+    const hinted = hint => async page => { await page.route("**/check", async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), hint } }); }); await pick("a")(page); };
     const type = v => async page => { await page.fill("#ans", v); await page.press("#ans", "Enter"); await tried(page); };
     await run("PHYS_TTEX", "wrong", pick("a"), { math: 1 });
     await run("PHYS_TTEX", "wrong, restored by a reload", async page => { await pick("a")(page); await page.reload(); await tried(page); }, { math: 1 });
     await run("PHYS_TTEX", "right", pick("b"), { hero: "$200\\ \\text{N/m}$" });
-    await run("PHYS_TTEX", "formula hint", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { math: 2 });
-    await run("PHYS_TFRAC", "wrong, tall formula", pick("a"), { one: "You picked A ·", math: 1 });
-    await run("PHYS_TFRAC", "wrong, tall formula under a 2 line hint: letter only", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Think about which force must point to the centre of the circle here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { one: "You picked A", math: 0 });
+    await run("PHYS_TTEX", "formula hint", hinted("Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."), { math: 2 });
+    await run("PHYS_TFRAC", "wrong, tall formula under a 1 line hint", hinted("Check the pressure."), { one: "You picked A ·", math: 1 });
+    await run("PHYS_TFRAC", "wrong, tall formula under a 2 line hint: letter only", hinted("Think about which force must point to the centre of the circle here."), { one: "You picked A", math: 0 });
     await run("PHYS_TLONG", "wrong", pick("a"), {});
     await run("PHYS_TLONG", "right", pick("b"), { hero: LONGP + " again" });
     await run("PHYS_TFRAC", "right, tall formula drawn smaller", pick("b"), { hero: "$\\dfrac{1}{2}kx^2$" });
@@ -862,6 +863,17 @@ try {
       for (const [v, n] of [["2.22", 2], ["7", 3], ["8", 4]]) { await closedTry(page, v, n); await cluckOpen(page); await waitCards(page, n); }
       await sendChat(page, "What is this asking?", "ZEBRA starter reply. End mark."); await closePanel(page);
       assert.deepEqual(await stackFaults(page, () => cluckOpen(page)), []);
+    } finally { await ctx.close(); }
+  });
+  /* TQ-14034F: a wrong pick echoes the hint box (without its QUACK), live and after a reload; each card keeps its own try's */
+  await step("390 card on: a wrong pick shows the hint the box showed, same after a reload", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_MCC");
+    try { const pick = async (id, n) => { await skipRetryWait(page); await page.click(`#q .opt[data-id="${id}"]`); if (await page.locator("#mcGo").isVisible()) await page.click("#mcGo"); await page.waitForFunction(n => window.__drill.state.tries.length === n, n, { timeout: 8000 }); };
+      await pick("b", 1); const box = (await page.locator("#fb .cluck .md, #q .chk .cluck .md").textContent()).trim();
+      await cluckOpen(page); await waitCards(page, 1); const live = (await cards(page))[0].hint;
+      assert.equal(live, "Not b."); assert.ok(box.endsWith(live), `box ${box} / card ${live}`);
+      await closePanel(page); await pick("c", 2); await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.tries?.length === 2, null, { timeout: 15000 }); await cluckOpen(page); await waitCards(page, 2);
+      assert.equal((await cards(page))[0].hint, live, "after a reload");
     } finally { await ctx.close(); }
   });
 } finally {
