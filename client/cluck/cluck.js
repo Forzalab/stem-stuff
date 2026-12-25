@@ -1485,8 +1485,8 @@ function clOpen(tab, from, auto) {                                        // aut
   cl.perm = clPerm();
   if ((cl.perm || (V7() && !S.tries.length)) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
   if (wish && wish.idle) clThreadLoad(wish);                               // TQ-12C8AE: a starter-chip turn from before the reload is still the thread (clThreadPaint draws it in clTab)
-  clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
+  clTop();                                                                  // after hidden = false: the half stop measures the header and footer
   const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1; cl.later = null;   // a new open supersedes a still-pending deferred build (clFlushOpen runs the current one)
   clPlace(); clWait();                                                      // T1: the wheel rides the first painted frame (clWait)
   /* T1 (phone): only what the rise needs runs in the tap's task: the sheet is placed and sheetIn starts the rise in this frame. The ask
@@ -1629,7 +1629,17 @@ function clTop() {
   const top = firstStopTop(dock, tileBottom, innerHeight);
   // Leave room for the idle greeting, a two-line starter and verification note above the locked bar.
   const idle = V7() && wish?.idle && !wish.chat.length && clPreTry();
-  cl.el.style.setProperty("--cl-top", (idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
+  cl.el.style.setProperty("--cl-top", clRoomTop(idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
+}
+/* the half stop is never so low that 2 reply lines do not fit between the header and the fade over the ask bar (the pill stands under the
+   fade). Measured: the header, the footer's reservation (the body's bottom padding) and the reply's line height. A stop with that room stays;
+   at least 40% of the screen stays free above the sheet, and that wins */
+function clRoomTop(top) {
+  if (!V7()) return top;
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), bar = cl.el.querySelector(".cl-bar"), cs = getComputedStyle(cl.el.querySelector("#clTabEP .wtext")), rem = clPinRem();
+  const lh = parseFloat(cs.lineHeight), end = innerHeight - parseFloat(getComputedStyle(bd).paddingBottom) - 0.75 * rem;   // .75rem: the fade's run (ask-glass.css .below)
+  const max = Math.floor(end - (bar.offsetTop + bar.offsetHeight + CL_PIN_EM * rem + 2 * (lh < 4 ? lh * parseFloat(cs.fontSize) : lh)));
+  return top <= max ? top : Math.max(max, Math.min(top, Math.ceil(innerHeight * 0.4)));
 }
 function clTab(tab, focus, openingPhone = false) {
   const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line

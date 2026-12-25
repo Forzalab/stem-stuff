@@ -967,9 +967,23 @@ const keepHand = vp => step(`keep ${vp.width}x${vp.height} a real scroll up to a
   } finally { await page.context().close(); }
 });
 
+/* an iPhone 390 in Safari with its bars: the half stop is high enough for 2 reply lines */
+const keepShort = vp => step(`keep ${vp.width}x${vp.height} half: 2 whole reply lines after a swipe and after a reopen in the wait, and the first line stays put while it types`, async () => {
+  const page = await keepBoot(vp);
+  try {
+    const two = async tag => { const s = await keepSee(page); assert.equal(s.sheet, "peek", tag); keepSeen(s); assert.ok(s.whole >= 2, `${tag}: 2 whole reply lines clear of header, fade and pill: ` + JSON.stringify(s)); };
+    await keepSend(page); await keepSwipe(page, 195, 240, 480); await keepRest(page); await two("after the swipe");
+    await keepSend(page, "", "And now?"); await page.evaluate(() => document.querySelector("#cluck .cl-x").click()); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 4000 }); await page.evaluate(() => window.stemClOpen("explain", null)); await keepRest(page);
+    await page.evaluate(() => { window.__ys = []; const el = document.getElementById("cluck"); const f = () => { const re = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .cl-thread .wreply")].at(-1), t = document.createTreeWalker(re, NodeFilter.SHOW_TEXT).nextNode(); if (t?.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(t); const r = g.getClientRects()[0]; if (r) window.__ys.push(r.top); } if (window.__ys.length < 900) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    await keepReply(page); await keepRest(page); await two("reopened in the wait, then answered");
+    const ys = await page.evaluate(() => window.__ys);
+    assert.ok(ys.length > 5 && Math.max(...ys) - Math.min(...ys) <= 0.5, `the first reply line moved ${Math.max(...ys) - Math.min(...ys)} px after the first word (${ys.length} frames)`);
+    assert.deepEqual(page.errs, []);
+  } finally { await page.context().close(); }
+});
 const keepViewport = async vp => {
   keepBrowsers[vp.width] = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true });
-  try { await keepCases(vp); await keepHand(vp); } finally { await keepBrowsers[vp.width].close().catch(() => {}); delete keepBrowsers[vp.width]; }
+  try { await keepCases(vp); await keepHand(vp); if (vp === VP) await keepShort({ width: 390, height: 664 }); } finally { await keepBrowsers[vp.width].close().catch(() => {}); delete keepBrowsers[vp.width]; }
 };
 const deskWidth = async () => {
   for (const from of ["desktop", "phone, then desktop width"]) await step(`${from}: the finished reply ends above the ask bar, no pin left at 1280`, async () => {
