@@ -1036,25 +1036,29 @@ function clDrag(el) {
       bd.scrollTop = s.scroll;
       drag.phase2 = s.fullBody;
       drag.read = Math.abs(s.scroll - drag.scroll0) > 1.5;                  // the finger moved the text too
-      if (s.pos === drag.start && cl.pin?.free) clPinAnchor();             // the sheet has not left its stop: this is still where the student reads
+      if (s.pos === drag.start && cl.pin?.free) { paint(); clPinAnchor(); }   // the sheet has not left its stop: this is still where the student reads
       pos = s.pos;
     } else pos = clampPos(drag.start + y - drag.y, vh);
     drag.samples.push([performance.now(), y]);
     if (drag.samples.length > 6) drag.samples.shift();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
   };
+  const scrolledBy = at => {                                                 // the student's line, as it will stand at stop `at`: header and body are still where the finger left them
+    paint();
+    clPinScrolled(sheetLift(at, peek, gap) - sheetLift(pos, peek, gap), sheetPin(at, peek, gap) - sheetPin(pos, peek, gap));
+  };
   const end = () => {
     const samples = drag.samples, phase2 = drag.body && drag.phase2, read = drag.body && drag.read, start = drag.start; drag = null;
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
     if (phase2) {                                                            // the panel is full: it stays, the body keeps the finger's momentum
-      if (read) clPinScrolled();
+      if (read) scrolledBy(0);
       go(0, 0); momentumRun(v);
       if (read && cl.pin) cl.pin.quiet = false;                              // the momentum is the finger's
       return;
     }
     const to = snapV1(pos, peek, fitDirty ? liveVh() : vh, v, full);       // snap to the viewport it will rest in
-    if (read && to === start) clPinScrolled();                               // the sheet goes back where it was: the swipe was a scroll
+    if (read && to === start) scrolledBy(to);                                // the sheet goes back where it was: the swipe was a scroll
     go(to, v);
   };
   const toggle = () => {
@@ -1185,25 +1189,25 @@ function clPinTurn() {
   return q;
 }
 /* the first line that stands fully in the reading area, kept as element + offset (a height change keeps the line breaks) */
-function clPinAnchor() {
+function clPinAnchor(dLift = 0, dPin = 0) {                                // while the sheet is off its stop: the header has dLift to go and the body dPin
   const s = cl?.pin, t = s && clPinTargets(); if (!t) return;
   const w = document.createTreeWalker(t.bd, NodeFilter.SHOW_TEXT), g = document.createRange();
   for (let n; (n = w.nextNode());) {
     const el = n.parentElement;
     if (!n.data.trim() || el.closest(".sr-only, .katex-mathml, .stg")) continue;
     g.selectNodeContents(n);
-    for (const r of g.getClientRects()) if (r.width > 1 && r.top >= t.readingTop - 0.5) {
-      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, top: t.readingTop, bottom: t.readingBottom };
+    for (const r of g.getClientRects()) if (r.width > 1 && r.top >= t.readingTop + dPin - 0.5) {
+      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, top: t.readingTop + dLift, bottom: t.readingBottom + dLift - dPin };
       return;
     }
   }
   s.anchor = null;
 }
 /* the student scrolled by hand: from now on their own line is what stays */
-function clPinScrolled() {
+function clPinScrolled(dLift, dPin) {
   const s = cl?.pin; if (!s?.active) return;
   s.free = true;
-  clPinAnchor(); clPinTrim();
+  clPinAnchor(dLift, dPin); clPinTrim();
 }
 function clPinHandOff() { if (cl?.pin) cl.pin.quiet = true; }                // the sheet or the viewport moves: scroll events are not the student's until the next touch or send
 /* the first line of the newest reply's TEXT (never the thinking line), kept like an anchor: element + offset */

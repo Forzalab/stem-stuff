@@ -926,6 +926,16 @@ const keepSettle = async () => {
       assert.ok(Math.abs(last) <= 8, "no second step in the rest frame: " + last);
       keepSeen(await keepSee(page));
     });
+    await step("keep a pull at full that springs back leaves the text where the finger put it", async () => {
+      await keepFull(page);
+      const top = () => page.evaluate(() => Math.round(document.querySelector("#cluck > .cl-bd .cl-thread .msg.me").getBoundingClientRect().top));
+      const was = await top(), scrolled = await page.evaluate(() => Math.round(document.querySelector("#cluck > .cl-bd").scrollTop));
+      const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")));
+      const t = (type, y) => page.cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 195, y, id: 1 }] }), y1 = 200 + scrolled + Math.round(half * 0.3);
+      await t("touchStart", 200); for (let i = 1; i <= 6; i++) { await t("touchMove", 200 + (y1 - 200) * i / 6); await framesFor(page, 1); } await framesFor(page, 12); await t("touchEnd"); await keepRest(page);
+      assert.equal(await page.evaluate(() => document.getElementById("cluck").dataset.state), "full", "the sheet sprang back");
+      const now = await top(); assert.ok(Math.abs(now - was - scrolled) <= 2, `the finger moved the text ${scrolled} px down, it ended ${now - was} px from where it was`);
+    });
   } finally { await page.context().close(); }
 };
 /* the line first fully under the header: where the student reads */
