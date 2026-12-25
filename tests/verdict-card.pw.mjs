@@ -604,6 +604,30 @@ try {
       assert.deepEqual(page.errs, [], "F2 page errors");
     } finally { await ctx.close(); }
   });
+  await step("1280 card on: the newest card lands whole above the ask bar with nothing behind the small text; a hand-scrolled or a still-typing list is not moved", async () => {
+    const run = async mode => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript(liveInit); await ctx.addInitScript(seqInit); await ctx.addInitScript(() => { const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("ZEBRA chat reply one. ")); window.__chatRelease = () => { c.enqueue(new TextEncoder().encode("End mark.")); c.close(); }; } }), { status: 200, headers: { "content-type": "text/plain" } })); }); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+      const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+      try {
+        await page.goto(`${BASE}/?ui=v7#PHYS_MULTI`); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_MULTI" && !!document.querySelector("#q .part input"), null, { timeout: 15000 });
+        const rest = () => page.evaluate(() => new Promise(r => { const bd = window.__live.one("#cluck .cl-bd"); let last = -1, same = 0; const tick = () => { const now = `${bd.scrollTop} ${bd.scrollHeight}`; same = now === last ? same + 1 : 0; last = now; same < 20 ? requestAnimationFrame(tick) : r(); }; tick(); }));
+        const answer = async (k, v, n) => { await skipRetryWait(page); const f = page.locator("#q .part :is(input, textarea)").nth(k); await f.fill(v); await f.press("Enter"); await page.waitForFunction(n => window.__drill?.state?.tries?.length === n, n, { timeout: 8000 }); await cluckOpen(page); await waitCards(page, n); await rest(); };
+        const geom = () => page.evaluate(() => { const cl = document.getElementById("cluck"), bd = window.__live.one("#cluck .cl-bd"), cards = window.__live.all("#cluck #clTabEP .vc-card").map(c => c.getBoundingClientRect()), b = bd.getBoundingClientRect(), v = cl.querySelector(".cl-verify").getBoundingClientRect(), last = cards.at(-1);
+          return { scroll: Math.round(bd.scrollTop), max: bd.scrollHeight - bd.clientHeight, cardTop: Math.round(last.top), cardBottom: Math.round(last.bottom), headerBottom: Math.round(cl.querySelector(".cl-bar").getBoundingClientRect().bottom), inputTop: Math.round(cl.querySelector(".cl-fi .ask").getBoundingClientRect().top), behindSmallText: cards.filter(r => Math.min(r.bottom, b.bottom, v.bottom) - Math.max(r.top, b.top, v.top) > 0).length }; });
+        await answer(0, "42", 1); await answer(2, "3", 2);
+        if (mode === "up") { const before = (await geom()).scroll; const b = await page.locator("#cluck .cl-bd").first().boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 60); await page.mouse.wheel(0, -60); await page.waitForFunction(y => window.__live.one("#cluck .cl-bd").scrollTop < y, before, { timeout: 5000 }); await rest(); }
+        if (mode === "typing") { const ta = page.locator("#cluck .cl-ft .ask textarea"); await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); await ta.fill("Chat before third try"); await ta.press("Enter"); await page.waitForFunction(() => !!window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent.trim() && document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 8000 }); await rest(); }
+        const was = await geom(); await answer(1, "0", 3); const now = await geom();
+        console.log("     1280", mode, JSON.stringify(now));
+        if (mode === "rest") assert.ok(now.cardBottom <= now.inputTop && now.cardTop >= now.headerBottom && now.behindSmallText === 0, "newest card whole above the ask bar, nothing behind the small text: " + JSON.stringify(now));
+        else assert.equal(now.scroll, was.scroll, `${mode}: the list is not moved by the new card: ` + JSON.stringify({ was, now }));
+        if (mode === "typing") { await page.evaluate(() => window.__chatRelease()); await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 }); await rest(); const end = await geom(); assert.ok(end.cardBottom > end.inputTop, "the end of the reply never jumps to the card: " + JSON.stringify(end)); }
+        assert.deepEqual(page.errs, [], "1280 page errors");
+      } finally { await ctx.close(); }
+    };
+    await run("rest"); await run("up"); await run("typing");
+  });
   await step("390 card on: AC5 an old-form stem-cluck-thread opens once with no error", async () => {
     const { ctx, page } = await mkSeqPhone(() => { try { localStorage.setItem("stem-cluck-thread", JSON.stringify({ PHYS_FP2: { chat: [{ role: "user", content: "Old question?" }, { role: "assistant", content: "Old reply." }], spent: 0, free: 0, out: false, t: Date.now() } })); } catch { /* blocked */ } }); try {
       await page.goto(`${BASE}/?ui=v7#PHYS_FP2`); await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 }); await page.waitForSelector("#cluckBtn", { state: "attached", timeout: 5000 }); await tapCluck(page); await page.waitForFunction(() => window.stemCluckOpen() && [...document.querySelectorAll("#cluck .cl-thread .msg.me")].filter(e => !e.closest(".g-copy")).length === 1 && [...document.querySelectorAll("#cluck .cl-thread .wtext.wreply")].filter(e => !e.closest(".g-copy")).some(e => /Old reply\./.test(e.textContent || "")), null, { timeout: 8000 });

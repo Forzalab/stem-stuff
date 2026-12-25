@@ -1209,6 +1209,7 @@ function clPinUser() {
 }
 function clPinReset() {
   if (!cl) return;
+  cl.handUp = false;                                                         // open, new question, explicit landing: a fresh list
   const s = cl.pin;
   if (s) {
     s.glideId++; s.gliding = false; s.active = false; s.free = false; s.q = null; s.expect = 0;
@@ -1366,6 +1367,12 @@ function clPinInit() {
   }).observe(ep, { childList: true });
   bd.addEventListener("scroll", clPinOnScroll, { passive: true });
   for (const ev of ["touchstart", "pointerdown", "wheel"]) bd.addEventListener(ev, clPinUser, { passive: true });
+  const up = () => { if (bd.scrollTop > 0) cl.handUp = true; };              // cl.handUp: scrolled up by hand (wheel, keys, finger, scrollbar); back at the end clears it
+  bd.addEventListener("wheel", e => { if (e.deltaY < 0) up(); }, { passive: true });
+  bd.addEventListener("keydown", e => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) up(); });
+  bd.addEventListener("touchmove", up, { passive: true });
+  bd.addEventListener("pointerdown", e => { if (e.target === bd && e.offsetX >= bd.clientWidth) up(); }, { passive: true });
+  bd.addEventListener("scroll", () => { if (bd.scrollHeight - bd.clientHeight - bd.scrollTop <= 2) cl.handUp = false; }, { passive: true });
   const fit = () => { clPinFit(); requestAnimationFrame(clPinFit); };
   addEventListener("resize", fit);
   visualViewport?.addEventListener("resize", fit);
@@ -1373,6 +1380,21 @@ function clPinInit() {
 function clScrollTarget() {
   return cl?.el.querySelector(".cl-bd");
 }
+function clShow(re) {                                                     // the smallest scroll that brings re inside the reading box
+  const sc = clScrollTarget(); if (!sc) return;
+  const cs = getComputedStyle(sc), r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
+  const top = c.top + (parseFloat(cs.paddingTop) || 0), bottom = c.bottom - (parseFloat(cs.paddingBottom) || 0);   // the reading box ends above the floating footer, not at the border-box bottom
+  if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom;
+  else if (r.top < top) sc.scrollTop += r.top - top;
+}
+/* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. Not while a chat reply types (nor when
+   it ends), not after the student scrolled up by hand (cl.handUp). verdict_card.js mounts the card inside drill:answer, so this runs after it. */
+function clCardShow() {
+  if (!cl?.open || !bridge.sideMQ.matches || cl.handUp || wish?.busy) return;
+  const card = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")).at(-1);
+  if (card) clShow(card);
+}
+addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 function clScrollTopAt(el) {                                                // the message's top at the reading edge
   clPinReset();                                                             // an explicit landing (reopen/restore/Compare) ends the pin (R10)
   const bd = cl.el.querySelector(".cl-bd");
@@ -1919,13 +1941,8 @@ async function clSend(msg, o = {}) {                                      // o.s
   w.chat.push({ role: "user", content: msg, n: tryN }); w.busy = true; if (o.starter) w.free = 1; clAsk();
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
-  const scrollReply = () => {
-    const sc = clScrollTarget() || cl.el.querySelector(".cl-bd"); if (!sc) return;
-    const cs = getComputedStyle(sc), r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
-    const top = c.top + (parseFloat(cs.paddingTop) || 0), bottom = c.bottom - (parseFloat(cs.paddingBottom) || 0);   // the reading box ends above the floating footer, not at the border-box bottom
-    if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom;
-    else if (r.top < top) sc.scrollTop += r.top - top;
-  };
+  const scrollReply = () => clShow(re);
+  cl.handUp = false;                                                       // a new send: the list follows again
   /* Q1: the thinking row is visible at send (no hidden holder during the v7 morph flight); both the question and the
      thinking line are in the DOM before the first paint of the send frame. The wrapper only keeps the SLICE M structure
      (no direct :scope > .stg in the box until the flight lands, send-morph check c). */
