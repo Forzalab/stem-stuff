@@ -1841,8 +1841,12 @@ function clThreadLoad(w) {
     if (a) { let seen = 0; for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === "user" && ++seen === a) { cut = i; break; } }
     turns.forEach((t, i) => { if (!Number.isInteger(t.n)) t.n = i < cut ? 0 : k; });
   }
-  w.chat = turns;
-  w.spent = r.spent || 0; w.free = r.free || 0; w.out = !!r.out; w._thCmp = r.cmp || null;
+  /* a student turn with no answer (a Compare saved it in the wait, then a reload) must not go back to the server: two student turns in a row are a 400 for good.
+     It moves to the draft entry (field or bubble) and stays counted, in spent */
+  const open = turns.filter((t, i) => t.role === "user" && turns[i + 1]?.role !== "assistant"), last = open.at(-1);
+  if (last && !drEnt(w.code)?.ask) drPut(w.code, drGet(w.code), { q: last.content, n: last.n, chip: false });   // a record older than the entry's ask
+  w.chat = turns.filter(t => !open.includes(t));
+  w.spent = (r.spent || 0) + open.length; w.free = r.free || 0; w.out = !!r.out; w._thCmp = r.cmp || null;
 }
 /* TQ-EEB69D: a sent question with no answer that the field does not hold (new words stand there) is painted as the student's bubble over the failed-reply line.
    It lives on the draft entry only, never in w.chat: the server refuses two student turns in a row (serve.py chat_history). The next send drops it */

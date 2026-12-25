@@ -354,6 +354,34 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     const t = await chip(page); await reload(page); await page.waitForSelector("#cluck .cl-starter", { timeout: 5000 });
     await shows(page, [], [], "", "after reload"); assert.equal((await page.locator("#cluck .cl-starter").first().textContent()).trim(), t);
   });
+  /* a Compare that ends while a question waits saves that turn with no answer; serve.py chat_history refuses two student turns in a row */
+  const compare = async page => {
+    await miss(page); await send(page, "first");
+    if (vp.width < 500) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen()); }
+    await page.click('#q .opt[data-id="b"]'); await page.click("#mcGo"); await page.waitForFunction(() => window.__drill.state.tries.length > 1);
+    await page.evaluate(() => window.stemCluckAsk.enter());
+    await page.waitForFunction(() => !!JSON.parse(localStorage.getItem("stem-cluck-thread") || "{}").CALC1_CHIST1?.cmp, null, { timeout: 15000 });
+  };
+  const taken = async (page, text) => {                                  // a real /chat through serve.py: its status
+    await page.evaluate(() => { window.__mode = "real"; }); await page.waitForSelector(LIVE + ":not(:disabled)", { timeout: 8000 });
+    const res = page.waitForResponse(r => /\/chat$/.test(r.url()), { timeout: 10000 }); await page.fill(LIVE, text); await page.click("#cluck .ask .send");
+    assert.equal((await res).status(), 200, "the next send");
+  };
+  await lost(tag, "(k) Compare ends while a question waits, reload: the question shows once, the next send is taken", vp, async page => {
+    await compare(page); const n = await left(page); await reload(page); await fieldIs(page, Q); assert.deepEqual((await screen(page)).me, [], "once: in the field, no bubble"); assert.equal(await left(page), n, "the count of questions left");
+    await taken(page, Q);
+  });
+  await lost(tag, "(k2) an old record with two student turns in a row: the next send is taken", vp, async page => {
+    await miss(page); await page.evaluate(() => localStorage.setItem("stem-cluck-thread", JSON.stringify({ CALC1_CHIST1: { chat: [{ role: "user", content: "old one", n: 1 }, { role: "user", content: "old two", n: 1 }], spent: 0, free: 0, out: false, t: Date.now() } })));
+    await reload(page); await shows(page, ["old two"], [LOST], "", "after reload"); assert.equal(await left(page), "3 left", "both stay counted");
+    await taken(page, "next one");
+    await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 }); await taken(page, "and one more");
+  });
+  await lost(tag, "(k3) the reply still runs when Compare ends: it is saved and shown", vp, async page => {
+    await compare(page); await page.evaluate(() => window.__release()); await answered(page);
+    const once = async when => { await page.waitForFunction(() => document.querySelector("#cluck .cl-thread .msg.me"), null, { timeout: 8000 }); const s = await screen(page); assert.deepEqual([s.me, s.a.filter(t => /ZEBRA/.test(t)), s.field], [[Q], ["ZEBRA whole answer."], ""], when + ": " + JSON.stringify(s)); };
+    await once("live"); await reload(page); await once("after reload"); await taken(page, "next one");
+  });
 }
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} failed` : "all ok", "· shots:", SHOTS);
