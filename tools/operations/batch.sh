@@ -263,7 +263,10 @@ load_handmap() {
     while IFS=$'\t' read -r a b c; do
       case "$a" in ''|\#*) continue ;; esac
       if [[ "$a" == */* ]]; then
-        for p in ${b//,/ }; do HM["$a|$p"]=1; done
+        for p in ${b//,/ }; do
+          case "$p" in *.smoke.mjs) p="smokes@$(node "$ROOT/tests/smokes.pw.mjs" --part "$p")" || die "handmap $f: $a names no smoke" ;; esac   # as in tests/run-all.sh load_map
+          HM["$a|$p"]=1
+        done
       else
         for p in ${b//,/ } $c; do HM["$p|$a"]=1; done
       fi
