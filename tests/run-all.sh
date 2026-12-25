@@ -211,7 +211,7 @@ weight() {
     tap-targets) echo 20 ;;   # TAP-TARGETS (sabotage findings): 44 px hit areas + the level star digit, own serve.py, fixture banks; estimate until CI timing
     ladder-ui) echo 30 ;;   # LADDER-UI (Nov 3): the welcome ladder at 393 / 1280 / 721 x sugar / diet, own server; local ~25 s (estimate until CI timing)
     window-surface) echo 15 ;;   # W152 window names after the split: 4 runs (2 sizes x sugar/diet), own serve.py; estimate until CI timing
-    cluck-history) echo 20 ;;   # W2 Cluck history status lines + folds at 390 / 1280, own serve.py, stub OpenRouter; estimate until CI timing
+    cluck-history) echo 150 ;;   # W2 Cluck history status lines + folds at 390 / 1280, own serve.py, stub OpenRouter; + the TQ-0703A8 lost-question steps (local 150 s), estimate until CI timing
     w3) echo 40 ;;   # W3 polish items 1-8 at 390 / 1280, own serve.py, page.clock for the 30 s ladder; estimate until CI timing
     reveal-tray) echo 45 ;;   # REVEAL-TRAY (Nov 3): reveal under the drawer, its duck, tags row, Cluck box, brainrot fold, toast; own server + stub; local ~40 s
     reveal-duck) echo 45 ;;
