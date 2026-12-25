@@ -604,7 +604,7 @@ try {
       assert.deepEqual(page.errs, [], "F2 page errors");
     } finally { await ctx.close(); }
   });
-  await step("1280 card on: the newest card lands whole above the ask bar with nothing behind the small text; a hand-scrolled or a still-typing list is not moved", async () => {
+  await step("1280 card on: the newest card lands whole above the ask bar with nothing behind the small text; after a scroll up by hand the next graded try brings its card whole into view; a still-typing list is not moved", async () => {
     const run = async mode => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
       await ctx.addInitScript(liveInit); await ctx.addInitScript(seqInit); await ctx.addInitScript(() => { const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("ZEBRA chat reply one. ")); window.__chatRelease = () => { c.enqueue(new TextEncoder().encode("End mark.")); c.close(); }; } }), { status: 200, headers: { "content-type": "text/plain" } })); }); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
@@ -620,7 +620,7 @@ try {
         if (mode === "typing") { const ta = page.locator("#cluck .cl-ft .ask textarea"); await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); await ta.fill("Chat before third try"); await ta.press("Enter"); await page.waitForFunction(() => !!window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent.trim() && document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 8000 }); await rest(); }
         const was = await geom(); await answer(1, "0", 3); const now = await geom();
         console.log("     1280", mode, JSON.stringify(now));
-        if (mode === "rest") assert.ok(now.cardBottom <= now.inputTop && now.cardTop >= now.headerBottom && now.behindSmallText === 0, "newest card whole above the ask bar, nothing behind the small text: " + JSON.stringify(now));
+        if (mode !== "typing") assert.ok(now.cardBottom <= now.inputTop && now.cardTop >= now.headerBottom && now.behindSmallText === 0, `${mode}: newest card whole above the ask bar, nothing behind the small text: ` + JSON.stringify({ was, now }));
         else assert.equal(now.scroll, was.scroll, `${mode}: the list is not moved by the new card: ` + JSON.stringify({ was, now }));
         if (mode === "typing") { await page.evaluate(() => window.__chatRelease()); await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 }); await rest(); const end = await geom(); assert.ok(end.cardBottom > end.inputTop, "the end of the reply never jumps to the card: " + JSON.stringify(end)); }
         assert.deepEqual(page.errs, [], "1280 page errors");
