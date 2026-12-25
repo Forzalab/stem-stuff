@@ -293,13 +293,18 @@ try {
           const R = c.getBoundingClientRect(), d = c.querySelector(".vc-dk").getBoundingClientRect(), k = c.cloneNode(true); k.querySelectorAll(".katex, [hidden]").forEach(x => x.remove());
           const out = [...c.querySelectorAll(".vc-one, .vc-hero, .vc-hint")].filter(e => e.getBoundingClientRect().right > R.right - pad + 1 || (e.matches(".vc-hero, .vc-hint") && e.scrollWidth > e.clientWidth + 1 && !e.querySelector(".vc-typed"))).map(e => e.className);
           const line = c.querySelector(".vc-one");
-          return { text: k.textContent, one: k.querySelector(".vc-one").textContent.trim(), line: line.getBoundingClientRect().height, hero: c.querySelector(".vc-hero")?.textContent ?? null, math: [...c.querySelectorAll(".vc-one .katex, .vc-hint .katex")].filter(e => e.getClientRects().length).length, out, duck: d.left >= R.left - 1 && d.right <= R.right + 1 };
+          const h = c.querySelector(".vc-ans .vc-a") || c.querySelector(".vc-hero");   // a drawn formula reads by its TeX annotation
+          const tex = h && [...h.querySelectorAll("annotation")].map(x => `$${x.textContent.replace("\\displaystyle ", "")}$`).join("");
+          const ans = c.querySelector(".vc-ans");
+          if (ans && (ans.scrollWidth > ans.clientWidth + 1 || ans.offsetHeight > 49)) out.push("hero box " + ans.offsetHeight);
+          return { high: c.querySelector(".vc-ans, .vc-pick") && !c.querySelector(".vc-math") && c.offsetHeight > 108.5 ? c.offsetHeight : 0, text: k.textContent, one: k.querySelector(".vc-one").textContent.trim(), line: line.getBoundingClientRect().height, hero: h ? tex || h.textContent : null, math: [...c.querySelectorAll(".vc-one .katex, .vc-hint .katex")].filter(e => e.getClientRects().length).length, out, duck: d.left >= R.left - 1 && d.right <= R.right + 1 };
         });
         const miss = [];
         if (/\$|\\|\[object/.test(got.text)) miss.push("raw: " + got.text);
         if (got.out.length) miss.push("too wide: " + got.out);
         if (!got.duck) miss.push("duck outside");
-        if (got.line > 24) miss.push("small line " + got.line);
+        if (got.high) miss.push("card " + got.high + "px, the multiple choice card with a 2 line hint is 108");
+        if (got.line > 35) miss.push("small line " + got.line);
         for (const [key, val] of Object.entries(want)) if (got[key] !== val) miss.push(`${key} ${JSON.stringify(got[key])} != ${JSON.stringify(val)}`);
         if (miss.length) bad.push(`${code} ${how}: ${miss.join("; ")}`);
       } catch (e) { bad.push(`${code} ${how}: ${e.message.split("\n")[0]}`); } finally { await ctx.close(); }
@@ -309,17 +314,19 @@ try {
     const type = v => async page => { await page.fill("#ans", v); await page.press("#ans", "Enter"); await tried(page); };
     await run("PHYS_TTEX", "wrong", pick("a"), { math: 1 });
     await run("PHYS_TTEX", "wrong, restored by a reload", async page => { await pick("a")(page); await page.reload(); await tried(page); }, { math: 1 });
-    await run("PHYS_TTEX", "right", pick("b"), { hero: "B" });
+    await run("PHYS_TTEX", "right", pick("b"), { hero: "$200\\ \\text{N/m}$" });
     await run("PHYS_TTEX", "formula hint", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { math: 2 });
-    await run("PHYS_TFRAC", "wrong, tall formula", pick("a"), { one: "You picked A", math: 0 });
+    await run("PHYS_TFRAC", "wrong, tall formula", pick("a"), { one: "You picked A ·", math: 1 });
+    await run("PHYS_TFRAC", "wrong, tall formula under a 2 line hint: letter only", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Think about which force must point to the centre of the circle here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { one: "You picked A", math: 0 });
     await run("PHYS_TLONG", "wrong", pick("a"), {});
-    await run("PHYS_TLONG", "right", pick("b"), { hero: "B" });
+    await run("PHYS_TLONG", "right", pick("b"), { hero: LONGP + " again" });
+    await run("PHYS_TFRAC", "right, tall formula drawn smaller", pick("b"), { hero: "$\\dfrac{1}{2}kx^2$" });
     await run("PHYS_TALL", "wrong", pick("a", "b", "c", "d", "e", "f"), { one: "You picked A, B, C, D, E, F" });
     await run("PHYS_TALL", "right", pick("a", "c", "d", "e", "f", "g"), { hero: "A, C, D, E, F, G" });
     await run("PHYS_TALL", "nothing ticked", pick(), { one: "You picked none" });
-    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), {});
-    await run("PHYS_TTEXT", "right", type(LONGP), { hero: null });
-    await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: null });
+    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), { hero: "(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)" });
+    await run("PHYS_TTEXT", "right", type(LONGP), { hero: LONGP, one: "You got it right" });
+    await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps." });
     assert.deepEqual(bad, [], bad.join("\n      "));
   });
   await step("390 card on: an earlier wrong try does not fold (no typed/chose divider anywhere), its Cluck text and both verdict cards stay; same after a reload", async () => {

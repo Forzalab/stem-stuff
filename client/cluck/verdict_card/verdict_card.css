@@ -32,7 +32,11 @@
 .vc-one b { color: var(--vc-w); font-weight: 600; }
 .vc-k-right .vc-one b { color: var(--vc-ok); }
 .vc-hero { font: 700 2.5rem/2.75rem var(--vc-n); letter-spacing: -.01em; white-space: nowrap; margin-top: .25rem; display: flex; align-items: baseline; }
-.vc-typed { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-hero.vc-ans .vc-a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-hero .katex { font-size: 1em; line-height: 1; }   /* 40px like the number; fitHero shrinks it */
+.vc-hint.vc-ans { overflow-wrap: anywhere; }
+.vc-hint .vc-u { color: var(--vc-b); margin-left: .375rem; }
+.vc-wait .katex { visibility: hidden; }   /* until KaTeX's fonts are in and the size is final */
 .vc-hero.vc-many { font-size: 1.5rem; }   /* more than 4 letters */
 .vc-hint.vc-math { display: block; overflow-x: auto; }   /* a formula is never clamped away: the whole hint, wrapped */
 .vc-hero .vc-u { font: 400 1.25rem/1 var(--vc-f); color: var(--vc-b); letter-spacing: 0; margin-left: .375rem; }
