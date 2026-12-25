@@ -112,7 +112,7 @@ def _remote(source):
     url = _url()
     if not url:
         return _fail()
-    req = urllib.request.Request(url, data=json.dumps({"source": source}).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+    req = urllib.request.Request(url, data=json.dumps({"source": source}, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.build_opener(_NoRedirect).open(req, timeout=TIMEOUT) as r:
             raw = _read(r)

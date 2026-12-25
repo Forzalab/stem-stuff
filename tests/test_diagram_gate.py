@@ -162,6 +162,13 @@ class Gate(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}), mock.patch.object(views_gate.diagram, "parse", return_value=ok) as p:
             f = views_gate.Fence(CTX); out = f.feed(first + second) + f.end()
         self.assertEqual((p.call_count, "d6:diagram:cap" in out + " ".join(f.log), CAP in out, "d6 = Diagram" in out), (6, True, True, False))
+    def test_long_non_english_source_fits_the_api_body_cap(self):
+        src, sent = "flowchart TD\n  A[" + "\u71b1" * 1570 + "]", []
+        def opened(req, timeout=None): sent.append(len(req.data)); raise OSError("captured")
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM_URL": "http://127.0.0.1:1/api/mermaid", "VERCEL": "1"}), \
+                mock.patch.object(diagram.urllib.request, "build_opener", lambda *a: mock.Mock(open=opened)):
+            diagram.parse(src)
+        self.assertLess(sent[0], 8192)
     def test_ac4_node_missing_and_hanging_parser(self):
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1", "PATH": "", "VERCEL": ""}, clear=False):
             os.environ.pop("FIG_DIAGRAM_URL", None)
