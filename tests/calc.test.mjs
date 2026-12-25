@@ -51,7 +51,7 @@ test("promo: exam-day copy until 2026-11-09T23:59 Los Angeles, neutral after; on
 test("hail-mary slot: a flag, on while its cram data is live", () => assert.equal(CC.FLAGS.hailMary, true));
 test("no new reply format: the reply component library, prompts and renderers do not know Calc Coach", () => {
   const lib = Object.keys(J("shared/openui/library.json").components);
-  assert.deepEqual(lib, ["View", "Head", "Text", "Legend", "Table", "Tug", "Flip", "Callout", "Steps", "Step", "Hints", "Predict", "Reveal", "Answer", "Doodle", "Graph", "Geometry"]);
+  assert.deepEqual(lib, ["View", "Head", "Text", "Legend", "Table", "Tug", "Flip", "Callout", "Steps", "Step", "Hints", "Predict", "Reveal", "Answer", "Doodle", "Diagram", "Graph", "Geometry"]);
   for (const f of ["server/data/prompts/cluck-v4.txt", "server/data/prompts/mini-cluck.txt", "shared/openui/registry.json", "shared/openui/library.json", "client/cluck/openui_views/views.js", "server/cluck_reply_checks/oui.py", "server/cluck_reply_checks/views_gate.py"])
     assert.doesNotMatch(readFileSync(join(ROOT, f), "utf8"), /calc[ -_]?coach|CalcCoach|stemCalc/i, f);
   for (const f of readdirSync(join(ROOT, "shared/openui/prompt"))) assert.doesNotMatch(readFileSync(join(ROOT, "shared/openui/prompt", f), "utf8"), /calc[ -_]?coach/i, f);
