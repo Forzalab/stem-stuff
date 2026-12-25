@@ -386,6 +386,8 @@ try {
       ["state word on a plain line", "stateDiagram-v2\n [*] --> Idle\n Idle --> Run: go\n Run --> Done: ok\n Run --> Fail: no\n Done --> [*]\n", 0, 5],
       ["state long second branch word", "stateDiagram-v2\n [*] --> Idle\n Idle --> Run\n Run --> Done: ok\n Run --> Fail: not ready\n Done --> [*]\n", 0, 5],
       ["while loop, loop line first", "flowchart TD\n A[Start] --> B{x < 10?}\n B -->|yes| C[Add one]\n C --> B\n B -->|no| D[Stop]\n", 0, 4],
+      ["diamond loops to itself and has a child", "flowchart TD\n A{Try} -->|again| A\n A --> B[Stop]\n", 0, 2],
+      ["diamond loop under the lowest box", "flowchart TD\n A[Start] --> B{Done?}\n B -->|no| B\n", 0, 2],
       ["dotted and open lines", "flowchart TD\n A{x > 0?} -->|yes| B[Add]\n A -.->|no| C[Skip]\n B --- D[Stop]\n C -.- D\n", 2, 2],
     ]) {
       const data = parseDiagram(src);
@@ -395,6 +397,7 @@ try {
       assert.deepEqual([...m.texts].sort(), [...data.nodes, ...data.edges].map(x => x.label).filter(Boolean).sort(), name);
       assert.deepEqual([m.textOverlaps, m.textEdge, m.throughNode, m.throughLabel, m.edgeClose, m.headNear], [[], [], [], [], [], []], name);
       assert.deepEqual(lines, [dashed, heads], name);
+      assert.equal(await page.evaluate(() => { const s = document.querySelector(".vw-fig svg"), v = s.viewBox.baseVal; return [...s.querySelectorAll(".kf-wire")].map(e => e.getBBox()).filter(b => b.x < 0 || b.y < 0 || b.x + b.width > v.width || b.y + b.height > v.height).length; }), 0, `${name}: line outside the frame`);
     }
   });
   await step("shape variants: round, circle, stadium, other draw with no overlaps", async () => {

@@ -113,15 +113,15 @@ function routeEdge(edge, nodes, W, H, avoid = []) {
   const cells = []; for (let s = end; s >= 0; s = prev[s]) { const cell = s >> 1; cells.push([X[cell % nx], Y[(cell / nx) | 0]]); if (prev[s] < 0) break; }
   cells.reverse(); const pts = simplify([edge.anchors[0], ...cells, edge.anchors[1]]); return pts.length >= 2 ? pts : null;
 }
-function sideLoop(node, nodes, W, avoid) {
+function sideLoop(node, nodes, W, avoid, up) {
   const l = node.cx - node.w / 2, r = node.cx + node.w / 2, cy = node.cy, d = 10, LOOP = 40;
   const free = dir => {
     const x0 = dir > 0 ? r : l, x1 = x0 + dir * LOOP; if (x1 < 4 || x1 > W - 4) return false;
     return !nodes.some(n => n !== node && n.cy + n.h / 2 > cy - d - 2 && n.cy - n.h / 2 < cy + d + 2 && (dir > 0 ? n.cx - n.w / 2 > x0 - 1 && n.cx - n.w / 2 < x1 + 2 : n.cx + n.w / 2 < x0 + 1 && n.cx + n.w / 2 > x1 - 2));
   };
-  const pref = W - 4 - r >= l - 4 ? [1, -1] : [-1, 1], dir = pref.filter(d => !avoid || !avoid.has(d > 0 ? "right" : "left")).find(free) || pref.find(free);
+  const pref = W - 4 - r >= l - 4 ? [1, -1] : [-1, 1], dir = pref.filter(d => !avoid || !avoid.has(d > 0 ? "right" : "left")).find(free) || (up ? 0 : pref.find(free));
   if (!dir) return null; const x = dir > 0 ? r : l, X = x + dir * LOOP;
-  if (node.shape === "diamond") { const b = cy + node.h / 2 + 40; return [[x + dir * EDGE_GAP, cy], [X, cy], [X, b], [node.cx, b], [node.cx, cy + node.h / 2 + EDGE_GAP]]; }
+  if (node.shape === "diamond") { const v = up ? -1 : 1, b = cy + v * (node.h / 2 + 40); return [[x + dir * EDGE_GAP, cy], [X, cy], [X, b], [node.cx, b], [node.cx, cy + v * (node.h / 2 + EDGE_GAP)]]; }
   return [[x + dir * EDGE_GAP, cy - d], [X, cy - d], [X, cy + d], [x + dir * EDGE_GAP, cy + d]];
 }
 function placeFlowX(nodes, layers, rank, edges, W, M, GAPX) {
@@ -283,10 +283,14 @@ function rectDist(a, b) {
 // call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
 // A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
 export function layout(data, kind, doc) {
-  const scene = attempt(data, kind, doc); if (scene) return scene;
-  // a graph with no room in its own line order gets the lines of its loops last: then the way out of a loop goes down, the way in to the side
+  // a diamond that loops to itself and has a line at its bottom corner gets one more try, with the loop over its top corner
+  const self = Array.isArray(data?.edges) && data.edges.some(e => e && e.from === e.to);
+  return attempt(data, kind, doc) || loopsLast(data, kind, doc) || (self ? attempt(data, kind, doc, true) || loopsLast(data, kind, doc, true) : null);
+}
+// a graph with no room in its own line order gets the lines of its loops last: then the way out of a loop goes down, the way in to the side
+function loopsLast(data, kind, doc, up) {
   const order = loopLast(data); if (!order) return null;
-  const again = attempt({ ...data, edges: order.map(i => data.edges[i]) }, kind, doc); if (!again) return null;
+  const again = attempt({ ...data, edges: order.map(i => data.edges[i]) }, kind, doc, up); if (!again) return null;
   const edges = []; order.forEach((i, k) => { edges[i] = again.edges[k]; });
   return { ...again, edges };
 }
@@ -297,12 +301,12 @@ function loopLast(data) {
   const loop = all.map(inLoop), order = all.map((_, i) => i).sort((a, b) => loop[a] - loop[b]);
   return order.some((i, k) => i !== k) ? order : null;
 }
-function attempt(data, kind, doc) {
+function attempt(data, kind, doc, up) {
   let first = null;
-  for (const maxLine of [260, 180, 120]) { const scene = place(data, kind, doc, maxLine); if (!scene) continue; if (!isFaulty(scene)) return scene; first ||= scene; }
+  for (const maxLine of [260, 180, 120]) { const scene = place(data, kind, doc, maxLine, null, up); if (!scene) continue; if (!isFaulty(scene)) return scene; first ||= scene; }
   if (!first) return null;
   for (const fs of [18, 17, 16, 15]) for (const maxLine of [260, 180, 120]) {
-    const scene = place(data, kind, doc, maxLine, { fs, efs: Math.max(15, fs - 1) }); if (!scene) continue;
+    const scene = place(data, kind, doc, maxLine, { fs, efs: Math.max(15, fs - 1) }, up); if (!scene) continue;
     const old = flaws(first.edges); return !first.cut && !old.bad && old.cross.length <= flaws(scene.edges).cross.length ? first : scene;
   }
   return null;
@@ -380,7 +384,7 @@ function arrange(edges, nodes, order, local, wide) {
     P.at(-3)[0] = P.at(-2)[0] = dir * x; done.push({ right, lo, hi, x, word: e.wordW || 0 });
   }
   for (const e of edges) if (e.routeKind === "self") {
-    const at = new Set(ends.filter(q => q.n === e.a).map(q => q.right ? "right" : "left")), P = sideLoop(e.a, nodes, 420, at); if (!P) return null; pts.set(e, P);
+    const at = new Set(ends.filter(q => q.n === e.a).map(q => q.right ? "right" : "left")), P = sideLoop(e.a, nodes, 420, at, e.up); if (!P) return null; pts.set(e, P);
   }
   for (const e of edges) {
     const P = simplify(pts.get(e)), S = segsOf(P); pts.set(e, P); if (P.length < 2) return null;
@@ -423,7 +427,7 @@ function repair(edges, nodes, W, H, label) {
 function setHead(e) { e.d = pathD(e.pts); const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L }; }
 // words of a label: 120 is the limit for a break between words, one long word takes the free room. A width has 0.4 per letter to spare: Chrome 141 draws wider than it measures
 const labelLines = (s, tw) => wrapLabel(s, tw, Math.max(120, ...s.split(/\s+/).map(tw))), drawnW = (s, tw) => tw(s) + 0.4 * s.length;
-function place(data, kind, doc, maxLine, fix = null) {
+function place(data, kind, doc, maxLine, fix = null, up = false) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
   const fs = fix ? fix.fs : FS, efs = fix ? fix.efs : EFS, tw18 = s => measureText(doc, s, fs, WP), twE = s => measureText(doc, s, efs, WP);
   const nodes = [], byId = new Map(), shapes = ["rect", "round", "diamond", "circle", "stadium", "other"]; let plain = 0;
@@ -489,7 +493,7 @@ function place(data, kind, doc, maxLine, fix = null) {
       const lh = lhOf(layer); for (const n of layer) n.cy = cursor + lh / 2; cursor += lh + (gaps[liveAt++] ?? 0);
     }
   }
-  const H = Math.ceil(TOP + sumLh + gaps.reduce((s, g) => s + g, 0) + TOP); if (H > MAXH) return null;
+  let H = Math.ceil(TOP + sumLh + gaps.reduce((s, g) => s + g, 0) + TOP); if (H > MAXH) return null;
   for (const e of edges) e.routeKind = e.from === e.to ? "self" : rank.get(e.to) > rank.get(e.from) ? "fwd" : "back";
   const maxRight = Math.max(...nodes.map(n => n.cx + n.w / 2)) + EDGE_GAP, minLeft = Math.min(...nodes.map(n => n.cx - n.w / 2)) - EDGE_GAP;
   const lanes = { right: maxRight + 32, left: minLeft - 32 };
@@ -524,6 +528,14 @@ function place(data, kind, doc, maxLine, fix = null) {
     const bos = outBy.get(n.id).filter(e => e.routeKind === "back");
     if (n.shape !== "diamond" && bos.length > 1) { const gap = Math.max(0, Math.min(20, (n.h - 20) / (bos.length - 1))); bos.sort((a, b) => a.b.cy - b.b.cy || edges.indexOf(a) - edges.indexOf(b)); bos.forEach((e, i) => { e.soff = gap ? (i - (bos.length - 1) / 2) * gap : 0; }); }
   }
+  // a loop over the top needs that corner free, and head room: the whole figure moves down for it
+  let lift = 0;
+  for (const e of edges) if (up && e.routeKind === "self" && e.a.shape === "diamond") {
+    const used = new Set([...outBy.get(e.a.id).map(o => o.ss), ...inBy.get(e.a.id).map(o => o.ds)]); if (!used.has("bottom")) continue;
+    if (used.has("top")) return null;
+    e.up = true; lift = Math.max(lift, Math.ceil(TOP + 40 - (e.a.cy - e.a.h / 2)));
+  }
+  if (lift) { for (const n of nodes) n.cy += lift; for (const e of edges) if (e.stem) e.stem = [e.stem[0], e.stem[1] + lift]; H += lift; if (H > MAXH) return null; }
   const anchorAt = (n, side, off) => {
     let x = n.cx, y = n.cy, nx = 0, ny = 0;
     if (side === "bottom") { y += n.h / 2; ny = 1; x += off; } else if (side === "top") { y -= n.h / 2; ny = -1; x += off; } else if (side === "right") { x += n.w / 2; nx = 1; y += off; } else { x -= n.w / 2; nx = -1; y += off; }
@@ -542,11 +554,14 @@ function place(data, kind, doc, maxLine, fix = null) {
   }
   for (const e of edges) {
     let pts = null;
-    if (e.routeKind === "self") pts = sideLoop(e.a, nodes, W, e.avoid);
+    if (e.routeKind === "self") pts = sideLoop(e.a, nodes, W, e.avoid, e.up);
     else pts = routeOrtho(e, nodes, W, H, lanes);
     if (!pts) return null;
     e.pts = simplify(pts); setHead(e);
   }
+  // a loop under the lowest diamond ends below the frame: that figure gets taller, with the same room under it as under a box
+  const low = Math.max(0, ...edges.filter(e => e.routeKind === "self").flatMap(e => e.pts.map(p => p[1])));
+  if (low > H - 1) { H = Math.ceil(low + TOP); if (H > MAXH) return null; }
   if (fix) for (const e of edges) e.wordW = e.label ? Math.max(...labelLines(e.label, twE).map(l => drawnW(l, twE))) : 0;
   const scene = { w: W, h: H, nodes, edges, cut: nodes.some(n => n.cut) || (!fix && edges.some(e => e.label && Math.max(...e.label.split(/\s+/).map(twE)) > 120)) };
   if (fix) return !scene.cut && repair(edges, nodes, W, H, (cross, loose) => placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose })) ? scene : null;
