@@ -1,4 +1,4 @@
-// KIND-PLAIN (TQ-D5B353): 100 plain Flowcharts + 100 plain States must get a drawing, and each new drawing is clean.
+// KIND-PLAIN (TQ-D5B353): 100 plain Flowcharts + 100 plain States must get a drawing, and each drawing is clean.
 // The list below was made ONCE (seed 20261225) before any layout fix: 3-6 boxes, up to 2 diamonds, names 60% short / 40% long
 // (12-30 letters), a word on half of the lines, 10% dotted, a back line in 30% and a self-loop in 10% of the graphs. Words are made up.
 // Never change or drop a graph. Usage: node tests/kind-plain.pw.mjs [--json out.json]
@@ -221,8 +221,6 @@ state: [
 "stateDiagram-v2\n  state \"Rima pugudava venag\" as s0\n  state \"Kefeb voremipo ora\" as s1\n  state \"Tokas\" as s2\n  state \"Vasuzas gokuvapoz vedefen\" as s3\n  [*] --> s0: miguma erevoso\n  s0 --> s1: muru gotapub\n  s1 --> s2: fanib\n  s2 --> s3\n  s2 --> s0\n  s3 --> [*]: zes oforu\n"
 ]
 };
-// drawings that were there before TQ-D5B353 and fail a rule: kept as they are (an old drawing does not move), numbers from 1
-const OLD_FAULTY = { flowchart: [2, 9, 22, 32, 35, 63, 73, 90, 100], state: [19, 27, 40, 47, 56, 58, 60, 61, 62, 100] };
 const PAGE = `<!doctype html><meta charset=utf-8><link rel=stylesheet href=/client/answer/drill_core/app.css><link rel=stylesheet href=/client/vendor/fonts/atkinson.css><link rel=stylesheet href=/client/vendor/fonts/v6-diagram.css><link rel=stylesheet href=/client/cluck/openui_views/views.css><body class="ai-skin ai-box"><div class=vw style="width:21rem"><figure class=vw-fig id=m></figure></div>
 <script type=module>
 import { layout } from "/client/cluck/openui_views/kind-layout.js";
@@ -303,9 +301,9 @@ try {
     await plant(); const found = await faultsOf(probe); const hit = found.find(f => f.startsWith(RED[name])); assert.ok(hit, `planted fault ${name} is red`); console.log(`planted ${name}: red (${hit})`);
   }
   const at = process.argv.indexOf("--json"); if (at > 0) fs.writeFileSync(process.argv[at + 1], JSON.stringify(report));
+  assert.deepEqual(Object.entries(report).flatMap(([k, rows]) => rows.filter(r => r.faults.length).map(r => `${k} ${r.n}: ${r.faults[0]}`)), [], "every drawing is clean");
   for (const [kind, rows] of Object.entries(report)) {
     assert.ok(rows.filter(r => r.drawn).length >= 95, `${kind}: 95 or more of 100 drawn`);
-    assert.deepEqual(rows.filter(r => r.faults.length && !OLD_FAULTY[kind].includes(r.n)).map(r => [r.n, r.faults[0]]), [], `${kind}: new drawings are clean`);
     assert.ok(Math.max(...rows.map(r => r.ms)) <= 200, `${kind}: no run-away layout (aim 50 ms, printed above; 200 leaves room for a slow runner)`);
   }
   console.log("kind-plain OK");

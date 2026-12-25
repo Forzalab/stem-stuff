@@ -283,7 +283,28 @@ function rectDist(a, b) {
 // call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
 // A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
 export function layout(data, kind, doc) {
-  return oldWays(data, kind, doc) || roomier(data, kind, doc);
+  const scene = oldWays(data, kind, doc) || roomier(data, kind, doc);
+  if (scene) mendWords(scene, kind, doc);
+  return scene;
+}
+// last look at the words on the lines: only a word a student would read wrong is touched, every other drawing stays as it is
+const APART = 22;   // two lines of one word group: the font box of 17 is nearly 22 high
+function mendWords({ edges, nodes, h }, kind, doc) {
+  for (const e of edges) if (e.labelBox && readsWrong(e, edges)) {
+    const size = e.labelBox.fs, tw = s => measureText(doc, s, size, WP), cross = flaws(edges).cross;   // on its rows first, then one word per row
+    [false, true].some(narrow => placeLabels(edges, nodes, W, h, kind, tw, size, { only: e, narrow, cross, loose: false, elh: APART }));   // no free place: the word stays
+  }
+  for (const { labelBox: b } of edges) if (b && b.lines.length > 1 && b.fs >= 17 && !(b.elh >= APART)) {
+    const more = (b.lines.length - 1) * (APART - ELH); b.y -= more / 2; b.h += more; b.elh = APART;
+  }
+}
+// no nearer to its own line than to another one, or far from the long leg of a line that goes back up
+function readsWrong(e, edges, box = e.labelBox) {
+  const near = o => Math.min(...[...segsOf(o.pts), ...headSegs(o)].map(([a, b]) => segRectDist(a, b, box)));
+  if (!(near(e) < Math.min(Infinity, ...edges.filter(o => o !== e).map(near)) - 0.2)) return true;
+  if (e.pts.length < 3 || !(e.pts.at(-1)[1] < e.pts[0][1] - 1)) return false;
+  const long = segsOf(e.pts).sort((p, q) => Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) - Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]))[0];
+  return segRectDist(long[0], long[1], box) > 20;
 }
 function oldWays(data, kind, doc) {
   // a diamond that loops to itself and has a line at its bottom corner gets one more try, with the loop over its top corner
@@ -656,23 +677,24 @@ function routeAnySide(edges, nodes, W) {
   return true;
 }
 // fix = null: the look of today. fix = { cross, loose }: whole words, 12 free around a crossing; loose = also a place that is not the best for its line
+// fix.only = one edge: only its word is placed again, with more gaps to try; false leaves its old place
 function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
-  for (const e of edges) e.labelBox = null;
-  for (const e of edges) {
+  if (!fix?.only) for (const e of edges) e.labelBox = null;
+  for (const e of fix?.only ? [fix.only] : edges) {
     if (!e.label) continue;
-    const lines = fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
+    const lines = fix?.narrow ? wrapLabel(e.label, twE, Math.max(...e.label.split(/\s+/).map(twE))) : fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
     const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back" || (fix?.elh && e.pts.at(-1)[1] < e.pts[0][1] - 1)) { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
     for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
       const vertical = Math.abs(dx) < 0.01, horizontal = Math.abs(dy) < 0.01; if (!vertical && !horizontal) continue;
       const ts = L >= 60 ? [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85] : L >= 36 ? [0.5, 0.35, 0.65, 0.25, 0.75] : L >= 20 ? [0.5, 0.3, 0.7] : [0.5];
-      for (const gap of fix && !fix.loose ? [10, 14, 18] : [10, 14, 18, 24, 32]) for (const t of ts) {
+      for (const gap of fix?.only ? [8, 10, 12, 14, 18, 24] : fix && !fix.loose ? [10, 14, 18] : [10, 14, 18, 24, 32]) for (const t of ts) {
         const px = a[0] + dx * t, py = a[1] + dy * t;
         if (vertical) cand.push({ x: px + gap, y: py - lh / 2, w: lw, h: lh }, { x: px - gap - lw, y: py - lh / 2, w: lw, h: lh, side: "end" });
         else cand.push({ x: px - lw / 2, y: py - gap - lh, w: lw, h: lh }, { x: px - lw / 2, y: py + gap, w: lw, h: lh });
       }
     }
-    const placed = edges.filter(x => x.labelBox).map(x => x.labelBox), marksOf = o => [...segsOf(o.pts), ...headSegs(o)], obs = edges.flatMap(marksOf), mine = marksOf(e), others = edges.filter(o => o !== e).flatMap(marksOf);
+    const placed = edges.filter(x => x !== e && x.labelBox).map(x => x.labelBox), marksOf = o => [...segsOf(o.pts), ...headSegs(o)], obs = edges.flatMap(marksOf), mine = marksOf(e), others = edges.filter(o => o !== e).flatMap(marksOf);
     const nearest = (segs, r) => Math.min(Infinity, ...segs.map(g => segRectDist(g[0], g[1], r)));
     let box = null, best = Infinity, spare = null, gain = -Infinity;
     for (const b of cand) {
@@ -682,7 +704,8 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
       if (placed.some(p => rectDist(cb, p) < 4 || rectHit(cb, p))) continue;
       if (obs.some(seg => segRectDist(seg[0], seg[1], cb) < 6.4)) continue;
       if (fix && fix.cross.some(c => ptRectDist(c[0], c[1], cb) < 14)) continue;
-      const lead = nearest(others, b) - nearest(mine, b); if (lead < (fix?.elh ? 3 : 1)) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
+      const lead = nearest(others, b) - nearest(mine, b); if (fix?.only && readsWrong(e, edges, b)) continue;
+      if (lead < (fix?.elh && !fix.only ? 3 : 1)) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }
