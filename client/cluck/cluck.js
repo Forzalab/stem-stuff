@@ -806,6 +806,7 @@ function clDrag(el) {
   let vh = 0, vw = 0, peek = 0, pos = 0, full = false, gap = 0, rrFull = 0, inset = 0;
   let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
   let rrShown = NaN;   // the last --rr written (px): a drag below the dock keeps 30px and writes nothing
+  let ride = null;     // { d, from, to }: while it settles, the body also travels d px, to where clPinFit will place the line at rest
   const ft = el.querySelector(".cl-ft");
   const readShape = () => {                                                   // the full-state shape is CSS-owned (Tony tunes without code; full = edge to edge: gap 0, corners 0)
     const cs = getComputedStyle(el), g = parseFloat(cs.getPropertyValue("--cl-full-gap")), rr = parseFloat(cs.getPropertyValue("--cl-full-rr"));
@@ -863,6 +864,8 @@ function clDrag(el) {
     if (!resting()) { fitDirty = true; return; }
     if (innerWidth !== vw) { refitRest(); setBodyInset(sheetLift(pos, peek, gap)); appearance(pos); state(); }
     else fitLive();
+    clPinHandOff();                                                          // what the new height scrolls is not the student
+    clPinFit(true);
   };
   addEventListener("resize", onResize);
   visualViewport?.addEventListener("resize", onResize);   // the keyboard moves the visual viewport (often without a timely window resize)
@@ -878,7 +881,8 @@ function clDrag(el) {
   const paint = () => {                                                        // three compositor-only writes per frame: top edge, body, ask bar; a drag also writes --rr
     const lift = sheetLift(pos, peek, gap), pin = sheetPin(pos, peek, gap);
     el.style.transform = `translateY(${lift}px)`;
-    bd.style.transform = `translateY(${-pin}px)`;
+    const along = ride ? ride.d * Math.max(0, Math.min(1, (pos - ride.from) / (ride.to - ride.from))) : 0;
+    bd.style.transform = `translateY(${along - pin}px)`;
     ft.style.transform = `translateY(${-pin}px)`;
     if (drag) setRr(pos);   // TQ-E1A382: the corners follow the drag (app.css keeps the radius transition off while dragging)
   };
@@ -920,10 +924,11 @@ function clDrag(el) {
     state();
     if (cardHold()) cl.keepFit();
     flatRest();
-    clPinFit();
+    clPinFit(true);
   };
   const settle = to => {
     if (to >= (fitDirty ? liveVh() : vh)) { clClose(); return; }
+    ride = null;
     layout(to);
     atRest();
   };
@@ -935,6 +940,9 @@ function clDrag(el) {
     targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
     if (bridge.reduceMQ.matches) { if (!send) dropInset(); settle(to); return; }
     send ? setBodyInset(0) : dropInset();   // motion drops the rest scroll spacer; only the transforms draw each frame (a send pins its question itself)
+    clPinHandOff();
+    const d = send || to >= vh ? 0 : clPinShift(sheetLift(to, peek, gap) - sheetLift(pos, peek, gap), sheetPin(to, peek, gap) - sheetPin(pos, peek, gap), to === 0);
+    ride = d && Math.abs(to - pos) > 0.5 ? { d, from: pos, to } : null;
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
     const step = now => {
@@ -969,7 +977,7 @@ function clDrag(el) {
     cancelAnimationFrame(raf); cancelAnimationFrame(flatFrame); flatFrame = 0; momentumStop();
     rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
     const pointer = p;
-    p = t = drag = null; raf = 0; full = false; inset = 0; vw = 0;
+    p = t = drag = ride = null; raf = 0; full = false; inset = 0; vw = 0;
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     el.classList.remove("cl-live", "cl-flat");
@@ -1028,6 +1036,7 @@ function clDrag(el) {
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat");   // drag start: the perf reason it exists
     dropInset();   // the drag body is full-height; transforms clip the top edge per frame
+    clPinHandOff();
     drag.start = pos; drag.samples = [[performance.now(), drag.y]];
     drag.body = gesture.top != null; drag.scroll0 = gesture.top || 0; drag.phase2 = false;   // a body drag's phase 2 hands its extra travel to the body
     el.dataset.state = "dragging";
@@ -1038,18 +1047,31 @@ function clDrag(el) {
       const s = bodySwipe(drag.start, drag.scroll0, y - drag.y, vh);
       bd.scrollTop = s.scroll;
       drag.phase2 = s.fullBody;
+      drag.read = Math.abs(s.scroll - drag.scroll0) > 1.5;                  // the finger moved the text too
+      if (s.pos === drag.start && cl.pin?.free) { paint(); clPinAnchor(); }   // the sheet has not left its stop: this is still where the student reads
       pos = s.pos;
     } else pos = clampPos(drag.start + y - drag.y, vh);
     drag.samples.push([performance.now(), y]);
     if (drag.samples.length > 6) drag.samples.shift();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
   };
+  const scrolledBy = at => {                                                 // the student's line, as it will stand at stop `at`: header and body are still where the finger left them
+    paint();
+    clPinScrolled(sheetLift(at, peek, gap) - sheetLift(pos, peek, gap), sheetPin(at, peek, gap) - sheetPin(pos, peek, gap));
+  };
   const end = () => {
-    const samples = drag.samples, phase2 = drag.body && drag.phase2; drag = null;
+    const samples = drag.samples, phase2 = drag.body && drag.phase2, read = drag.body && drag.read, start = drag.start; drag = null;
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
-    if (phase2) { go(0, 0); momentumRun(v); return; }   // the panel is full: it stays, the body keeps the finger's momentum
-    go(snapV1(pos, peek, fitDirty ? liveVh() : vh, v, full), v);   // snap to the viewport it will rest in
+    if (phase2) {                                                            // the panel is full: it stays, the body keeps the finger's momentum
+      if (read) scrolledBy(0);
+      go(0, 0); momentumRun(v);
+      if (read && cl.pin) cl.pin.quiet = false;                              // the momentum is the finger's
+      return;
+    }
+    const to = snapV1(pos, peek, fitDirty ? liveVh() : vh, v, full);       // snap to the viewport it will rest in
+    if (read && to === start) scrolledBy(to);                                // the sheet goes back where it was: the swipe was a scroll
+    go(to, v);
   };
   const toggle = () => {
     if (!resting()) return;
@@ -1116,7 +1138,7 @@ function clDrag(el) {
   };
   bd.addEventListener("touchend", tend); bd.addEventListener("touchcancel", tend);
   bridge.sideMQ.addEventListener?.("change", () => {
-    clPinReset();                                                          // the pin is a phone thing: its spare room and scroll hold must not follow the thread to the desktop panel
+    clPinReset(true);                                                      // the pin is a phone thing: its spare room and scroll hold must not follow the thread to the desktop panel
     cl.sheetReset();
     if (phone() && cl.open) {
       clTop(); readShape(); vw = innerWidth;
@@ -1138,7 +1160,7 @@ const clPinSkipOn = () => CL_PIN_SKIP || (() => { try { return new URLSearchPara
 const clPinRem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 function clPinState() {
   if (!cl) return null;
-  if (!cl.pin) cl.pin = { q: null, active: false, free: false, gliding: false, expect: 0, glideId: 0, resolve: null, spare: 0, raf: 0, init: false };
+  if (!cl.pin) cl.pin = { q: null, active: false, free: false, gliding: false, quiet: false, anchor: null, head: "q", worded: false, expect: 0, glideId: 0, resolve: null, spare: 0, raf: 0, init: false };
   return cl.pin;
 }
 function clPinSpareEl() { return cl?.el?.querySelector("#clTabEP > .cl-pin-rs") || null; }
@@ -1172,17 +1194,79 @@ function clPinTrim() {
   const h = Math.max(0, t.readingBottom - last.getBoundingClientRect().bottom);
   if (h < s.spare - 0.5) clPinSetSpare(h);
 }
-function clPinFit() {
-  const s = cl?.pin; if (!s?.active || !cl?.open) return;
+/* the question sent in this page session, while its turn is still the newest thing in the thread (phone only) */
+function clPinTurn() {
+  const q = cl?.pin?.q; if (!q?.isConnected || bridge.sideMQ.matches) return null;
+  for (let e = q.nextElementSibling; e; e = e.nextElementSibling) if (e.matches(".me, .cl-cmp")) return null;
+  return q;
+}
+/* the first line that stands fully in the reading area, kept as element + offset (a height change keeps the line breaks) */
+function clPinAnchor(dLift = 0, dPin = 0) {                                // while the sheet is off its stop: the header has dLift to go and the body dPin
+  const s = cl?.pin, t = s && clPinTargets(); if (!t) return;
+  const w = document.createTreeWalker(t.bd, NodeFilter.SHOW_TEXT), g = document.createRange();
+  for (let n; (n = w.nextNode());) {
+    const el = n.parentElement;
+    if (!n.data.trim() || el.closest(".sr-only, .katex-mathml, .stg")) continue;
+    g.selectNodeContents(n);
+    for (const r of g.getClientRects()) if (r.width > 1 && r.top >= t.readingTop + dPin - 0.5) {
+      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, top: t.readingTop + dLift, bottom: t.readingBottom + dLift - dPin };
+      return;
+    }
+  }
+  s.anchor = null;
+}
+/* the student scrolled by hand: from now on their own line is what stays */
+function clPinScrolled(dLift, dPin) {
+  const s = cl?.pin; if (!s?.active) return;
+  s.free = true;
+  clPinAnchor(dLift, dPin); clPinTrim();
+}
+function clPinHandOff() { if (cl?.pin) cl.pin.quiet = true; }                // the sheet or the viewport moves: scroll events are not the student's until the next touch or send
+/* the first line of the newest reply's TEXT (never the thinking line), kept like an anchor: element + offset */
+function clPinReplyLine(q) {
+  const re = q.nextElementSibling?.querySelector(".wreply"); if (!re) return null;
+  const w = document.createTreeWalker(re, NodeFilter.SHOW_TEXT), g = document.createRange();
+  for (let n; (n = w.nextNode());) {
+    const el = n.parentElement;
+    if (!n.data.trim() || el.closest(".sr-only, .katex-mathml")) continue;
+    g.selectNodeContents(n);
+    for (const r of g.getClientRects()) if (r.width > 1) return { el, dy: r.top - el.getBoundingClientRect().top, h: r.height, lh: parseFloat(getComputedStyle(re).lineHeight) || r.height };
+  }
+  return null;
+}
+/* which line goes under the header at a stop that reads from top to bottom (screen px): the question while it and 2 whole reply lines
+   fit above the fade (the pill stands under the fade), else the first line of the reply's text. At full, and on the old look: the question */
+function clPinHead(top, bottom, full) {
+  const q = cl.pin.q, r = !full && V7() && clPinReplyLine(q); if (!r) return "q";
+  const rem = clPinRem(), second = r.el.getBoundingClientRect().top + r.dy + r.lh + r.h - q.getBoundingClientRect().top;   // question top to the 2nd line's bottom
+  return CL_PIN_EM * rem + second <= bottom - 0.75 * rem - top ? "q" : "reply";                                             // .75rem: the fade's run (ask-glass.css .below)
+}
+const clPinLine = head => (head === "reply" && clPinReplyLine(cl.pin.q)) || { el: cl.pin.q, dy: 0 };
+/* put the line that must stay under the header: the newest question, or the line the student scrolled to. rested: the sheet has just
+   come to rest (another stop, a reopen, a turn, a keyboard): a pin that a close or a turn put away comes back here */
+function clPinFit(rested) {
+  const s = cl?.pin; if (!s || !cl.open) return;
+  if (rested === true && !s.active && clPinTurn()) {
+    s.active = true;
+    cl.el.classList.add("cl-pin");
+    cl.el.querySelector(".cl-bd:not(.ag-clone)").style.overflowAnchor = "none";
+  }
+  if (!s.active) return;
   if (cl.el.dataset.state === "dragging" || cl.el.dataset.state === "moving") return;
   const q = s.q; if (!q || !q.isConnected) return;
   const t = clPinTargets(); if (!t) return;
-  if (s.free) { clPinTrim(); return; }
-  if (s.gliding) return;
   const { bd, readingTop, readingBottom } = t;
+  const a = s.anchor, moved = !a || Math.abs(a.top - readingTop) > 1 || Math.abs(a.bottom - readingBottom) > 1;
+  /* decided when the sheet comes to rest and once, in the frame the reply's first word lands; never again while it types */
+  const worded = !!clPinReplyLine(q);
+  if (rested === true || (worded && !s.worded)) s.head = clPinHead(readingTop, readingBottom, cl.el.dataset.state === "full");
+  s.worded ||= worded;
+  if (s.free && !(rested === true && moved)) { clPinTrim(); return; }
+  if (s.gliding) return;
+  if (s.free && !a?.el.isConnected) s.free = false;                           // their line was drawn again: back to the newest question
   const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
-  const qTop = q.getBoundingClientRect().top;
-  const S = Math.max(0, bd.scrollTop + (qTop - targetTop));
+  const line = s.free ? a : clPinLine(s.head), lineTop = line.el.getBoundingClientRect().top + line.dy;
+  const S = Math.max(0, bd.scrollTop + (lineTop - targetTop));
   const last = clPinLast();
   if (last) {
     const lastBottomAtS = last.getBoundingClientRect().bottom - (S - bd.scrollTop);
@@ -1190,14 +1274,24 @@ function clPinFit() {
   }
   if (Math.abs(S - bd.scrollTop) > 0.5) bd.scrollTop = S;
   s.expect = bd.scrollTop;
+  if (s.free) { a.top = readingTop; a.bottom = readingBottom; }
+}
+/* how far the body must travel on top of the sheet's own move (the header moves dLift, the body's counter-shift dPin) so that the
+   line clPinFit places at rest gets there with the sheet, not in a step after it */
+function clPinShift(dLift, dPin, full) {
+  const s = cl?.pin, t = s?.active && !s.gliding && clPinTargets(); if (!t || !s.q?.isConnected) return 0;
+  const a = s.free ? s.anchor : null;
+  if (s.free && (!a?.el.isConnected || Math.abs(t.readingTop + dLift - a.top) <= 1)) return 0;
+  const line = a || clPinLine(clPinHead(t.readingTop + dLift, t.readingBottom + dLift - dPin, full));
+  return t.readingTop + CL_PIN_EM * clPinRem() - (line.el.getBoundingClientRect().top + line.dy) + dPin;
 }
 function clPinOnScroll() {
   const s = cl?.pin; if (!s?.active) return;
   if (cl.el.dataset.state === "dragging" || cl.el.dataset.state === "moving") return;
   const bd = cl.el.querySelector(".cl-bd"); if (!bd) return;
-  if (s.free) { clPinTrim(); return; }
+  if (s.free) { if (!s.quiet) clPinAnchor(); clPinTrim(); return; }
   if (s.gliding) return;
-  if (Math.abs(bd.scrollTop - s.expect) > 1.5) { s.free = true; clPinTrim(); }
+  if (!s.quiet && Math.abs(bd.scrollTop - s.expect) > 1.5) clPinScrolled();
 }
 function clPinStopGlide() {
   const s = cl?.pin; if (!s) return;
@@ -1206,16 +1300,25 @@ function clPinStopGlide() {
   if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
   const r = s.resolve; s.resolve = null; if (r) r();
 }
-function clPinUser() {
-  const s = cl?.pin; if (!s?.active || s.free) return;
-  s.free = true;
-  if (s.gliding) clPinStopGlide();
+/* a finger, wheel or key on the body: a scroll from here on is the student's. The touch alone lets go of nothing */
+function clPinTouch() {
+  const s = cl?.pin; if (!s?.active) return;
+  s.quiet = false;
+  if (s.gliding) { clPinStopGlide(); clPinSyncExpect(cl.el.querySelector(".cl-bd")); }
 }
-function clPinReset() {
+function clPinUser() {                                                      // the "more" pill: the student asks to go down
+  const s = cl?.pin; if (!s?.active) return;
+  clPinTouch();
+  s.free = true; s.anchor = null;
+}
+/* keep: the sheet closes or opens again, or the phone turns: the sent question and the student's own line outlive it */
+function clPinReset(keep) {
   if (!cl) return;
   const s = cl.pin;
   if (s) {
-    s.glideId++; s.gliding = false; s.active = false; s.free = false; s.q = null; s.expect = 0;
+    s.glideId++; s.gliding = false; s.active = false; s.quiet = true; s.expect = 0;
+    if (!keep) { s.free = false; s.q = null; s.anchor = null; }
+    else if (s.anchor) s.anchor.top = -1;                                   // the scroll position does not survive: place it again
     if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
     const r = s.resolve; s.resolve = null; if (r) r();
   }
@@ -1235,7 +1338,7 @@ function clPinStart(q, fullStop) {
   const readingTop = bar ? Math.max(0, bar.getBoundingClientRect().bottom - cl.el.getBoundingClientRect().top) : liveTop;   // AC1: target the final full-stop reading edge when the sheet slides full
   if (s.gliding) clPinStopGlide();
   s.glideId++;
-  s.q = q; s.active = true; s.free = false; s.gliding = false;
+  s.q = q; s.active = true; s.free = false; s.gliding = false; s.quiet = false; s.anchor = null; s.head = "q"; s.worded = false;
   cl.el.classList.add("cl-pin");
   bd.style.overflowAnchor = "none";
   const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
@@ -1369,7 +1472,7 @@ function clPinInit() {
     }
   }).observe(ep, { childList: true });
   bd.addEventListener("scroll", clPinOnScroll, { passive: true });
-  for (const ev of ["touchstart", "pointerdown", "wheel"]) bd.addEventListener(ev, clPinUser, { passive: true });
+  for (const ev of ["touchstart", "pointerdown", "wheel", "keydown", "focusin"]) bd.addEventListener(ev, clPinTouch, { passive: true });
   const fit = () => { clPinFit(); requestAnimationFrame(clPinFit); };
   addEventListener("resize", fit);
   visualViewport?.addEventListener("resize", fit);
@@ -1393,7 +1496,7 @@ function clCardShow() {
 }
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 function clScrollTopAt(el) {                                                // the message's top at the reading edge
-  clPinReset();                                                             // an explicit landing (reopen/restore/Compare) ends the pin (R10)
+  clPinReset();                                                             // an explicit landing (restore / Compare) ends the pin (R10)
   const bd = cl.el.querySelector(".cl-bd");
   bd.scrollTop += el.getBoundingClientRect().top - bd.getBoundingClientRect().top - 8;
 }
@@ -1418,13 +1521,13 @@ function clOpen(tab, from, auto) {                                        // aut
   window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
   clEl(); if (!cl.open) cl.y = scrollY;
   cl.sheetReset();
-  clPinReset();
+  clPinReset(true);
   cl.perm = clPerm();
   clRestore();
   if (!S.tries.length && (cl.perm || V7()) && !S.finished && S.prob.wish && !cluckOff && !S.prob.original && (!wish || wish.code !== S.code)) wish = idleWish();   // V2: before any miss the box holds the opener + starters, not a blank. v7: a phone sheet opened before the first try holds them too (the starter chip + the locked strip)
   if (wish && wish.idle) clThreadLoad(wish);                               // TQ-12C8AE: a starter-chip turn from before the reload is still the thread (clThreadPaint draws it in clTab)
-  clTop();
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
+  clTop();                                                                  // after hidden = false: the half stop measures the header and footer
   const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1; cl.later = null;   // a new open supersedes a still-pending deferred build (clFlushOpen runs the current one)
   clPlace(); clWait();                                                      // T1: the wheel rides the first painted frame (clWait)
   /* T1 (phone): only what the rise needs runs in the tap's task: the sheet is placed and sheetIn starts the rise in this frame. The ask
@@ -1471,7 +1574,7 @@ function clClose(force) {                                                  // fo
      screen until it ends. Reduced motion and programmatic (force) closes stay instant. */
   const dimOut = !force && !bridge.sideMQ.matches && !bridge.reduceMQ.matches && cl.dim && parseFloat(getComputedStyle(cl.dim).opacity) > 0.001;
   cl.open = false; cl.wantAsk = false; cl.sheetReset?.();
-  clPinReset();
+  clPinReset(true);
   if (dimOut) {   // before the next style flush: the fade runs from the dim's current value to 0
     cl.dim.style.setProperty("--da", "0");
     document.documentElement.classList.add("cl-closing");
@@ -1567,7 +1670,17 @@ function clTop() {
   const top = firstStopTop(dock, tileBottom, innerHeight);
   // Leave room for the idle greeting, a two-line starter and verification note above the locked bar.
   const idle = V7() && wish?.idle && !wish.chat.length && clPreTry();
-  cl.el.style.setProperty("--cl-top", (idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
+  cl.el.style.setProperty("--cl-top", clRoomTop(idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
+}
+/* the half stop is never so low that 2 reply lines do not fit between the header and the fade over the ask bar (the pill stands under the
+   fade). Measured: the header, the footer's reservation (the body's bottom padding) and the reply's line height. A stop with that room stays;
+   at least 40% of the screen stays free above the sheet, and that wins */
+function clRoomTop(top) {
+  if (!V7()) return top;
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), bar = cl.el.querySelector(".cl-bar"), cs = getComputedStyle(cl.el.querySelector("#clTabEP .wtext")), rem = clPinRem();
+  const lh = parseFloat(cs.lineHeight), end = innerHeight - parseFloat(getComputedStyle(bd).paddingBottom) - 0.75 * rem;   // .75rem: the fade's run (ask-glass.css .below)
+  const max = Math.floor(end - (bar.offsetTop + bar.offsetHeight + CL_PIN_EM * rem + 2 * (lh < 4 ? lh * parseFloat(cs.fontSize) : lh)));
+  return top <= max ? top : Math.max(max, Math.min(top, Math.ceil(innerHeight * 0.4)));
 }
 function clTab(tab, focus, openingPhone = false) {
   const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line
@@ -1629,7 +1742,7 @@ function clMore(late) {
   const cs = getComputedStyle(bd);
   /* pin: never fade the pinned question at the top edge. The top mask spans 2.5rem from the reading top
      (--cl-bt, the dock lift), so turn it off only while the pinned question overlaps that band; once it scrolls away the fade returns. */
-  const q = cl.el.classList.contains("cl-pin") ? cl.pin?.q : null;
+  const q = cl.el.classList.contains("cl-pin") && cl.pin?.q ? clPinLine(cl.pin.head).el : null;
   let qtop = false;
   if (q && q.isConnected) {
     const br0 = bd.getBoundingClientRect(), qr = q.getBoundingClientRect();
@@ -1883,7 +1996,7 @@ function clHist(land) {                                                     // i
     st.classList.toggle("wrap", !!st._html && fold && open);                // an opened miss shows its whole line too
     st.children[1].replaceWith(b);
   });
-  if (land && segs.length > 1 && !pane.hidden) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply
+  if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply (a question sent since keeps its own place)
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the
    right answer comes as a NEW message under it (the miss stays above as history), typed like a chat reply and scrolled into view inside the

@@ -1,6 +1,6 @@
 // Cluck's scroll-down hint (Tony, Oct 19, variant A; app.js clMore, app.css .cl-more): a long reply = .cl-bd.below, a fade over the ask
 // field's top edge and a chevron disc in it. The disc never covers a line you can read (the mock's sat on "r = 249 m"): every text line's
-// visible part (above the fade's solid part) misses the disc. A tap scrolls ~80% down; at the bottom it goes; a short reply never shows it.
+// visible part (above the fade's solid part) misses the disc. A tap goes to the end on a phone, ~80% down on desktop; at the bottom it goes; a short reply never shows it.
 // Jev hears cluck_more shown (once) / tap / bottom, and telemetry.js never sends it. 390x844 + 1280x800; own serve.py + a stub OpenRouter.
 //   node tests/cluck-more.pw.mjs <port> [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -90,7 +90,12 @@ async function cluck(vp, watch = false, vc = true) {
     await page.click("#mcGo");
   } else { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
-  await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
+  if (watch) await page.evaluate(() => {                                // a table still arriving must never flash raw bars: the sheet opens mid-stream and every DOM change is checked while it types
+    window.__bars = []; window.__typing = 0;
+    const look = () => { const w = document.querySelector("#clTabEP .wtext"); if (!w) return; if (w.classList.contains("wrun")) window.__typing++; const k = document.createTreeWalker(w, NodeFilter.SHOW_TEXT); for (let t; (t = k.nextNode());) if (t.textContent.includes("|") && !t.parentElement.closest(".katex")) window.__bars.push(t.textContent); };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  else await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   await page.evaluate(() => window.stemIdleTap());
   await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
   await page.evaluate(() => {
@@ -98,13 +103,8 @@ async function cluck(vp, watch = false, vc = true) {
     new MutationObserver(() => { if (bd.classList.contains("below")) window.__below = true; }).observe(bd, { attributes: true, attributeFilter: ["class"] });
     if (bd.classList.contains("below")) window.__below = true;
   });
-  if (watch) await page.evaluate(() => {                                // a table still arriving must never flash raw bars: every DOM change is checked while it types
-    window.__bars = []; const w = document.querySelector("#cluck .wtext");
-    const look = () => { const k = document.createTreeWalker(w, NodeFilter.SHOW_TEXT); for (let t; (t = k.nextNode());) if (t.textContent.includes("|") && !t.parentElement.closest(".katex")) window.__bars.push(t.textContent); };
-    new MutationObserver(look).observe(w, { subtree: true, childList: true, characterData: true });
-  });
-  else await page.click("#cluck .wtext").catch(() => {});               // a tap skips the typing
-  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 6000 });
+  if (!watch) await page.click("#cluck .wtext").catch(() => {});               // a tap skips the typing
+  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: watch ? 15000 : 6000 });
   await page.waitForTimeout(400);                                       // keep: app timer (clMore's 150 ms show delay + the hint's 180 ms fade)
   return page;
 }
@@ -140,7 +140,7 @@ const geo = page => page.evaluate(() => {
 });
 
 for (const [tag, vp] of VPS) {
-  await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap scrolls ~80% down; at the bottom it goes; Jev hears it, the network does not`, async () => {
+  await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap goes to the end (phone) or ~80% down (desktop); at the bottom it goes; Jev hears it, the network does not`, async () => {
     parts = LONG;
     const page = await cluck(vp);
     let g = await geo(page);
@@ -223,6 +223,7 @@ for (const [tag, vp] of VPS) {
     parts = TABLE3.match(/[^]{1,9}/g);                                  // 9-character pieces: the header, the separator and every row arrive cut
     const page = await cluck(vp, true);
     const r = await page.evaluate(() => ({ bars: window.__bars, tables: document.querySelectorAll("#clTabEP .wtext .wtbl table").length }));
+    assert.ok(await page.evaluate(() => window.__typing) > 0, "the watcher saw the typing");
     assert.deepEqual(r.bars, [], "no raw pipe text, ever, while it typed");
     assert.equal(r.tables, 1);
     assert.deepEqual(page.errs, [], "no page errors");
