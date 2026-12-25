@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,11 @@ const PORT = +(process.argv[2] || 8848), BASE = `http://127.0.0.1:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "mcal-")), BANKS = join(TMP, "banks");
 mkdirSync(BANKS);
 copyFileSync(join(ROOT, "tests", "fixtures", "BANK_MCAL.json"), join(BANKS, "BANK_MCAL.json"));
+// TQ-9C5501: a made-up number question with a TALL unit, the worst case for the cross in the corner of a math tile
+writeFileSync(join(BANKS, "BANK_XGAP.json"), JSON.stringify({ v: 20261225, problems: [{ code: "CALC1_XG1", type: "mc", choice_style: "math", shuffle: false,
+  body: [{ type: "text", md: "A made-up crate slides down a made-up ramp. Pick its energy." }],
+  choices: ["1.20", "0.775", "2.40", "3.10", "4.65"].map((n, i) => ({ id: "abcde"[i], md: `$${n}\\,\\text{kJ}$` })),
+  correct: "a", wrong: [{ choice: "b", hint: "QUACK. Not that one." }], saccharine: { title: "Made-up crate", key: "Use: a", slip: { b: "made-up slip" } } }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 let fails = 0;
@@ -56,12 +61,12 @@ async function measure(p) {
   return rows;
 }
 const browser = await launchBrowser(pw);
-async function open(code, w, h) {
+async function open(code, w, h, bank = "BANK_MCAL") {
   const c = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, serviceWorkers: "block" });
   await c.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
   const p = await c.newPage();
-  await p.goto(BASE + "/#BANK_MCAL");
+  await p.goto(BASE + "/#" + bank);
   await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 10000 });
   await p.evaluate(h => { location.hash = h; }, code);
   await p.waitForFunction(h => document.querySelector("#pcode")?.textContent === h, code, { timeout: 8000 });
@@ -127,6 +132,37 @@ for (const [w, h] of [[390, 844], [1440, 900]])
       const bad = rows.filter(r => !(r.capDy !== null && Math.abs(r.capDy) <= 1) && !(r.kind === "math" && r.fullDy !== null && Math.abs(r.fullDy) <= 1));
       assert.equal(bad.length, 0, "letter ink centre off the first-line ink centre by > 1px: " + JSON.stringify(bad));
     });
+// TQ-9C5501: the red cross keeps clear of the answer. The gap is the SHORTEST STRAIGHT LINE between any ink pixel of the cross and any ink pixel of the answer
+// (ink = visible pixels: the cross is what differs between the tile pictures with and without .vg; the answer is what differs from the tile fill inside .txt).
+await step("math tile, wrong pick 0.775 kJ: cross ink to answer ink >= 4px at 320 / 360 / 390 / 412", async () => {
+  const got = [];
+  for (const w of [320, 360, 390, 412]) {
+    const p = await open("CALC1_XG1", w, 844, "BANK_XGAP"), o = '#q .opt[data-id="b"]';
+    await p.click(o); await p.click("#mcGo");
+    await p.waitForSelector(o + ".wrong .vg", { timeout: 5000 });
+    await p.waitForTimeout(1200);
+    await p.addStyleTag({ content: "#q .opt { background-image: none !important }" });   // the wait drain is a fill, not ink
+    await p.evaluate(o => document.querySelector(o).scrollIntoView({ block: "center" }), o);
+    const g = await p.evaluate(o => { const e = document.querySelector(o), R = e.getBoundingClientRect(), T = e.querySelector(".txt").getBoundingClientRect();
+      return { cs: e.closest(".choices").dataset.cs, wide: e.hasAttribute("data-wide"), x: R.x, y: R.y, width: R.width, height: R.height, t: [T.left - R.x, T.top - R.y, T.right - R.x, T.bottom - R.y] }; }, o);
+    const shot = async () => (await p.screenshot({ clip: { x: g.x, y: g.y, width: g.width, height: g.height }, animations: "disabled" })).toString("base64");
+    const on = await shot();
+    await p.addStyleTag({ content: "#q .opt .vg { visibility: hidden !important }" });
+    const gap = await p.evaluate(async ({ on, off, g }) => {
+      const px = async b64 => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode(); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const x = c.getContext("2d"); x.drawImage(im, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+      const A = await px(on), B = await px(off), W = A.width, S = W / g.width, diff = (a, i, b, j) => Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]) > 90;
+      const fill = (Math.round(4 * S) * W + (W >> 1)) * 4, cross = [], text = [];
+      for (let y = 0; y < A.height; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4;
+        if (diff(A.data, i, B.data, i)) cross.push([x, y]);
+        if (x >= g.t[0] * S && x < g.t[2] * S && y >= g.t[1] * S && y < g.t[3] * S && diff(B.data, i, B.data, fill)) text.push([x, y]); }
+      let d = Infinity; for (const [a, b] of cross) for (const [c, e] of text) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(a - c) - 1), Math.max(0, Math.abs(b - e) - 1)));   // edge to edge of the two pixels
+      return cross.length && text.length ? +(d / S).toFixed(2) : null; }, { on, off: await shot(), g });
+    got.push({ w, gap, cs: g.cs, wide: g.wide });
+    await p.context().close();
+  }
+  console.log("      " + got.map(r => `${r.w}:${r.gap}px`).join(" "));
+  assert.ok(got.every(r => r.cs === "math" && !r.wide && r.gap >= 4), "cross ink too close to the answer ink: " + JSON.stringify(got));
+});
 await browser.close(); srv.kill();
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("all ok");

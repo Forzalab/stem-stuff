@@ -224,7 +224,7 @@ html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch > .opt.opt[data-wid
   display: grid; grid-template-columns: max-content minmax(0, max-content); justify-content: center; align-content: center; align-items: baseline; column-gap: var(--mc-lg); padding: 1.25rem 1.5rem;   /* a wrapped answer keeps the letter on its first line */
 }
 html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch > .opt.opt[data-wide] .badge.badge.badge { position: static; margin: 0; line-height: var(--ans-letter-lh) !important; }
-html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch .vg { right: .875rem; top: .75rem; margin-top: 0; }   /* the letter's mirror: top-right */
+html.ui-v7 .choices.bento.flow[data-cs="math"]:not(.all) .ch .vg { right: .875rem; top: .5rem; margin-top: 0; }   /* the letter's mirror: top-right */
 /* pick-all keeps its own letter / check layout; its words take the same step so every choice reads at one size */
 html.ui-v7 .choices.bento.flow.all .opt .txt, html.ui-v7 .choices.bento.flow.all .opt[data-k] .txt { font-size: var(--fs-0); line-height: var(--lh-0); font-weight: var(--w-body); }
 /* SWISS-KEY: the MC key moved OUT of the tile (Tony Nov 26 shipped key) into the .chk row under the choices, where the
