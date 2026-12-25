@@ -1,7 +1,8 @@
 // KIND-PLAIN (TQ-D5B353): 100 plain Flowcharts + 100 plain States must get a drawing, and each drawing is clean.
 // The list below was made ONCE (seed 20261225) before any layout fix: 3-6 boxes, up to 2 diamonds, names 60% short / 40% long
 // (12-30 letters), a word on half of the lines, 10% dotted, a back line in 30% and a self-loop in 10% of the graphs. Words are made up.
-// Never change or drop a graph. Usage: node tests/kind-plain.pw.mjs [--json out.json]
+// Never change or drop a graph. Usage: node tests/kind-plain.mjs [--json out.json]
+// Not a unit of its own: tests/kind-flow.pw.mjs imports it last, so `SPECS=kind-flow tests/run-all.sh` runs both.
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";

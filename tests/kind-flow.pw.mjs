@@ -469,4 +469,5 @@ try {
   await ctx.close();
 } finally { await browser.close(); server.kill(); }
 console.log(failures ? `${failures} FAIL` : "all ok");
+await import("./kind-plain.mjs");   // the 200 plain graphs: same unit (kind-flow), its own browser and server; a red assert there exits non-zero
 process.exit(failures ? 1 : 0);
