@@ -155,8 +155,21 @@ export function mountStream(scroller, opts = {}) {
     }
     w.classList.remove('vc-stuck');
     w.style.removeProperty('--vc-d'); w.style.removeProperty('--vc-ty');
-    w.style.clipPath = 'none'; w.style.visibility = '';
+    w.style.clipPath = 'none'; w.style.visibility = ''; w.style.translate = '';
   };
+  /* TQ-B6618D: the newest question wins. It pushes every older card up and off, like the next section title in a list
+     (one shift for all, so the stack keeps its shape). Measured on what is painted, not on base[]: CSS may hold a card
+     that update() does not call stuck. A held card newer than the question is in front: the stack stays as it is. */
+  function pushOut(wraps, stuck = [], cut = []) {
+    wraps.forEach(w => w.style.translate = '');
+    const q = [...container.querySelectorAll(':scope > .cl-thread > .msg.me')].at(-1);
+    if (!q?.getClientRects().length) return;
+    const older = wraps.map(w => !!(w.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING));
+    if (stuck.some(i => !older[i])) return;
+    const limit = q.getBoundingClientRect().top - 16 * U(); // 1rem of air: the card's shadow stays off the question
+    const over = Math.max(0, ...wraps.map((w, i) => older[i] ? w.firstElementChild.getBoundingClientRect().bottom - (cut[i] || 0) - limit : 0));
+    if (over > 0) wraps.forEach((w, i) => { if (older[i]) w.style.translate = `0 ${(-over).toFixed(3)}px`; });
+  }
   function update() {
     if (!ST) return;
     const u = U(), { stream, wraps, base, top } = ST, S = stream.scrollTop;
@@ -165,9 +178,9 @@ export function mountStream(scroller, opts = {}) {
       const sr = stream.getBoundingClientRect();
       wraps.forEach((w, i) => base[i] = w.getBoundingClientRect().top - sr.top);
     }
-    const H = wraps.map(w => w.offsetHeight), stuck = [];
+    const H = wraps.map(w => w.offsetHeight), stuck = [], cut = [];
     for (let i = 0; i < wraps.length; i++) if (base[i] - S <= top + .01) stuck.push(i);
-    if (!stuck.length) { wraps.forEach(resetWrap); return; }
+    if (!stuck.length) { wraps.forEach(resetWrap); pushOut(wraps); return; }
     wraps.forEach((w, i) => {
       const c = w.firstElementChild, n = c.querySelector('.vc-note'); let sh = 0;
       if (n && stuck.includes(i) && !c.classList.contains('vc-lift')) {
@@ -175,7 +188,7 @@ export function mountStream(scroller, opts = {}) {
         sh = Math.max(0, Math.min(max, past));
         n.style.opacity = Math.max(0, Math.min(1, (max - sh) / (32 * u))).toFixed(3);
       } else if (n) n.style.opacity = '';
-      H[i] -= sh;
+      H[i] -= sh; cut[i] = sh;
       c.style.clipPath = sh > .5 ? `inset(0 0 ${sh}px 0 round ${parseFloat(getComputedStyle(c).borderTopLeftRadius) || 16 * u}px)` : ''; // radius read from CSS (.vc-card 1rem)
       c.style.transform = '';
     });
@@ -205,11 +218,13 @@ export function mountStream(scroller, opts = {}) {
       w.style.visibility = q.d >= 3 - 1e-6 ? 'hidden' : '';
     }
     wraps.forEach((w, i) => { if (!stuck.includes(i)) resetWrap(w); });
+    pushOut(wraps, stuck, cut);
   }
   function refresh() {
     if (RAF) cancelAnimationFrame(RAF); RAF = 0;
     const wraps = slotList();
     if (!wraps.length) { ST = null; return; }
+    wraps.forEach(w => w.style.translate = ''); // base is measured without the push
     const sr = scroller.getBoundingClientRect();
     const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
     const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U(); // fallback only; the real value is .vc-slot top (.5rem) in verdict_card.css
