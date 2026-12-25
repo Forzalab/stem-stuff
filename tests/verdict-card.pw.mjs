@@ -50,7 +50,7 @@ const TYPES = [fmc("PHYS_TTEX", ["$150\\ \\text{N/m}$", "$200\\ \\text{N/m}$", "
   fmc("PHYS_TALL", ["$a$", "$b^2$", "c", "d", "e", "f", "g"], { pick: "all", correct: ["a", "c", "d", "e", "f", "g"], miss: "QUACK. Look again." }),
   { code: "PHYS_TEXPR", type: "expr", var: "x", answer: "x^2/2", points: [1.5, 2.2, 3.1], how: "In x.", ...ft }, { code: "PHYS_TTEXT", type: "text", answer: LONGP, how: "Type the term.", ...ft },
   { code: "PHYS_TPRF", type: "proof", how: "Say it.", proof: { reference: "A mental frame.", keys: ["frame"], hint: "QUACK. Think of a frame." }, ...ft }];
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES] }));
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: body.includes("PROOFRIGHT") ? '{"verdict": "correct", "hint": "ok"}' : '{"verdict": "on"}' } }] })); return; }
@@ -311,13 +311,14 @@ try {
     };
     const tried = page => page.waitForFunction(() => window.__drill?.state?.tries?.length && !document.documentElement.classList.contains("grading"));
     const pick = (...ids) => async page => { for (const id of ids) await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); await tried(page); };
+    const hinted = hint => async page => { await page.route("**/check", async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), hint } }); }); await pick("a")(page); };
     const type = v => async page => { await page.fill("#ans", v); await page.press("#ans", "Enter"); await tried(page); };
     await run("PHYS_TTEX", "wrong", pick("a"), { math: 1 });
     await run("PHYS_TTEX", "wrong, restored by a reload", async page => { await pick("a")(page); await page.reload(); await tried(page); }, { math: 1 });
     await run("PHYS_TTEX", "right", pick("b"), { hero: "$200\\ \\text{N/m}$" });
-    await run("PHYS_TTEX", "formula hint", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { math: 2 });
-    await run("PHYS_TFRAC", "wrong, tall formula", pick("a"), { one: "You picked A ·", math: 1 });
-    await run("PHYS_TFRAC", "wrong, tall formula under a 2 line hint: letter only", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Think about which force must point to the centre of the circle here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { one: "You picked A", math: 0 });
+    await run("PHYS_TTEX", "formula hint", hinted("Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."), { math: 2 });
+    await run("PHYS_TFRAC", "wrong, tall formula under a 1 line hint", hinted("Check the pressure."), { one: "You picked A ·", math: 1 });
+    await run("PHYS_TFRAC", "wrong, tall formula under a 2 line hint: letter only", hinted("Think about which force must point to the centre of the circle here."), { one: "You picked A", math: 0 });
     await run("PHYS_TLONG", "wrong", pick("a"), {});
     await run("PHYS_TLONG", "right", pick("b"), { hero: LONGP + " again" });
     await run("PHYS_TFRAC", "right, tall formula drawn smaller", pick("b"), { hero: "$\\dfrac{1}{2}kx^2$" });
@@ -830,6 +831,50 @@ try {
   await step("390 card on: AC10 card on shows 0 visible .cl-st lines incl reload and reopened thread; ?vc=0 shows the line", async () => {
     const { ctx, page } = await seqPage(390, null, "#PHYS_REP"); const lines = () => page.evaluate(() => window.__live.all("#cluck #clTabEP .cl-st").map(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return { h: r.height, w: r.width, txt: (e.textContent || "").trim(), shown: r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && cs.display !== "none" && cs.opacity !== "0" }; }));
     try { await answerSeq(page, "12.6", 1); await cluckOpen(page); await waitCards(page, 1); await page.waitForFunction(() => window.__live.all("#cluck #clTabEP .cl-st").length >= 1 && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 8000 }); let ls = await lines(); assert.ok(ls.length >= 1 && ls.every(x => !x.shown), "card on: 0 visible .cl-st lines: " + JSON.stringify(ls)); await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); await tapCluck(page); await waitCards(page, 1); ls = await lines(); assert.ok(ls.every(x => !x.shown), "reopened thread: 0 visible .cl-st lines: " + JSON.stringify(ls)); await reloadCode(page, "PHYS_REP", 1); await cluckOpen(page); await waitCards(page, 1); ls = await lines(); assert.ok(ls.every(x => !x.shown), "after reload: 0 visible .cl-st lines: " + JSON.stringify(ls)); await page.goto(`${BASE}/?ui=v7&vc=0#PHYS_REP`); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_REP" && window.__drill?.state?.tries?.length === 1, null, { timeout: 15000 }); await cluckOpen(page); await page.waitForFunction(() => window.__live.all("#cluck #clTabEP .cl-st").some(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.height > 1 && r.width > 1 && cs.visibility !== "hidden" && /typed|chose/i.test(e.textContent || ""); }), null, { timeout: 8000 }); ls = await lines(); assert.ok(ls.some(x => x.shown && /typed|chose/i.test(x.txt)), "?vc=0 shows the .cl-st line: " + JSON.stringify(ls)); assert.deepEqual(page.errs, [], "AC10 page errors"); } finally { await ctx.close(); }
+  });
+  /* TQ-6CAE22: the stack is right in the first painted frame after an open, whatever was graded while the panel was closed */
+  const closePanel = async page => { await page.locator("#cluck .cl-x").click(); await page.waitForFunction(() => !window.stemCluckOpen?.() && document.querySelector("#cluck").hidden); };
+  /* a card may fade / clip / hide only if its own place in the flow is above the stick line; `after` = what makes the panel change */
+  async function stackFaults(page, after) {
+    await page.evaluate(() => { window.__frame = new Promise(res => { const tick = () => { const cl = document.querySelector("#cluck"), bd = cl && !cl.hidden && cl.querySelector(".cl-bd:not(.ag-clone)");
+      if (!bd || !bd.clientHeight) return requestAnimationFrame(tick);
+      setTimeout(() => { const box = bd.getBoundingClientRect(), slots = window.__live.all("#cluck #clTabEP > .vc-slot"), bad = [];
+        const seen = slots.map(w => { const c = getComputedStyle(w); return { o: +c.opacity, v: c.visibility, cut: +(/inset\(([\d.]+)px/.exec(c.clipPath) || [0, 0])[1] }; });
+        const css = slots.map(w => w.style.cssText); slots.forEach(w => { w.style.position = "static"; w.style.transform = "none"; w.style.translate = "none"; });
+        const flow = slots.map(w => w.getBoundingClientRect().top - box.top); slots.forEach((w, i) => w.style.cssText = css[i]);
+        seen.forEach((s, i) => { if (flow[i] > 9 && (s.o < .999 || s.v === "hidden" || s.cut > 1)) bad.push(`card ${i + 1} ${Math.round(flow[i])}px below the top: opacity ${s.o} ${s.v} cut ${s.cut}`); });
+        const on = e => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity > .99 && r.bottom > box.top + 24 && r.top < box.bottom - 24; };
+        if (!on(slots.at(-1)) && !on(window.__live.all("#cluck #clTabEP .cl-thread .msg:not(.me)").at(-1))) bad.push("neither the newest card nor the newest reply is on screen");
+        res(bad); }, 0); }; requestAnimationFrame(tick); }); });
+    await after();
+    return page.evaluate(() => window.__frame);
+  }
+  const closedTry = async (page, v, n) => { await closePanel(page); await skipRetryWait(page); await answerSeq(page, v, n); };
+  await step("390 card on: tries graded while the panel is closed: nothing faded or cut at the open, also at 390x664", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_SEQ3");
+    try { await answerSeq(page, "1.11", 1); await cluckOpen(page); await waitCards(page, 1);
+      for (const [v, n] of [["2.22", 2], ["9", 3]]) { await closedTry(page, v, n); assert.deepEqual(await stackFaults(page, () => cluckOpen(page)), [], `open after try ${n}`); }
+      assert.deepEqual(await stackFaults(page, () => page.setViewportSize({ width: 390, height: 664 })), [], "390x664");
+    } finally { await ctx.close(); }
+  });
+  await step("390 card on: four tries and a chat turn, close, reopen: the panel is not empty", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_SEQ6");
+    try { await answerSeq(page, "1.11", 1); await cluckOpen(page); await waitCards(page, 1);
+      for (const [v, n] of [["2.22", 2], ["7", 3], ["8", 4]]) { await closedTry(page, v, n); await cluckOpen(page); await waitCards(page, n); }
+      await sendChat(page, "What is this asking?", "ZEBRA starter reply. End mark."); await closePanel(page);
+      assert.deepEqual(await stackFaults(page, () => cluckOpen(page)), []);
+    } finally { await ctx.close(); }
+  });
+  /* TQ-14034F: a wrong pick echoes the hint box (without its QUACK), live and after a reload; each card keeps its own try's */
+  await step("390 card on: a wrong pick shows the hint the box showed, same after a reload", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_MCC");
+    try { const pick = async (id, n) => { await skipRetryWait(page); await page.click(`#q .opt[data-id="${id}"]`); if (await page.locator("#mcGo").isVisible()) await page.click("#mcGo"); await page.waitForFunction(n => window.__drill.state.tries.length === n, n, { timeout: 8000 }); };
+      await pick("b", 1); const box = (await page.locator("#fb .cluck .md, #q .chk .cluck .md").textContent()).trim();
+      await cluckOpen(page); await waitCards(page, 1); const live = (await cards(page))[0].hint;
+      assert.equal(live, "Not b."); assert.ok(box.endsWith(live), `box ${box} / card ${live}`);
+      await closePanel(page); await pick("c", 2); await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.tries?.length === 2, null, { timeout: 15000 }); await cluckOpen(page); await waitCards(page, 2);
+      assert.equal((await cards(page))[0].hint, live, "after a reload");
+    } finally { await ctx.close(); }
   });
 } finally {
   await browser.close(); srv.kill(); stub.close();

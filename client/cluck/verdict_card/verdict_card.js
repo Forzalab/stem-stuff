@@ -291,9 +291,13 @@ export function mountStream(scroller, opts = {}) {
     if (RAF) cancelAnimationFrame(RAF); RAF = 0;
     const wraps = slotList();
     if (!wraps.length) { ST = null; return; }
-    wraps.forEach(w => w.style.translate = ''); // base is measured without the push
+    // TQ-6CAE22: a closed panel has no sizes (all 0 = every card "stuck"). Keep nothing; the observer below measures at the open
+    if (!scroller.clientHeight || !wraps[0].offsetHeight) { ST = null; return; }
+    wraps.forEach(resetWrap);
+    wraps.forEach(w => w.style.position = 'static'); // base = each card's own place in the flow, also when the box is scrolled
     const sr = scroller.getBoundingClientRect();
     const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
+    wraps.forEach(w => w.style.position = '');
     const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U(); // fallback only; the real value is .vc-slot top (.5rem) in verdict_card.css
     ST = { stream: scroller, wraps, base, top };
     update();
@@ -326,6 +330,8 @@ export function mountStream(scroller, opts = {}) {
   scroller.addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', refresh);
   document.fonts?.ready.then(refresh).catch(() => {});
+  // every open and size change of the box (button, header, rotation, sheet height), before its first paint; not per scroll
+  if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(scroller);
   refresh();
   return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }
@@ -348,6 +354,16 @@ const partKey = x => x.part ?? null;
 function hintEntry(S, tr) {
   const hs = Array.isArray(S.hints) ? S.hints : [];
   return hs.find(h => h && h.t === tr.t && partKey(h) === partKey(tr));
+}
+/* the sentence the hint box showed for this try (app.js record() keeps it on the try's S.hints entry); a repeated answer has
+   no entry of its own and reads the first one's. None (ladder, old record) = '' */
+function hintShown(S, i, tr, tries) {
+  const said = t => JSON.stringify([t.a, t.c, t.f]);
+  for (let j = i; j >= 0; j--) {
+    const p = tries[j], h = p && partKey(p) === partKey(tr) && said(p) === said(tr) && hintEntry(S, p);
+    if (h) return String(h.h || '');
+  }
+  return '';
 }
 function errorKind(S, i, tr, tries) {
   const own = hintEntry(S, tr);
@@ -372,9 +388,7 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
   if (last.v === 'wrong' || last.v === 'locked') {
     if (triesLeft === 0) return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'No <b>tries</b> left', eye: 'flat' };
     if (prob.type === 'mc') {
-      const wr = (prob.wrong || []).find(w => w.choice === last.c);
-      const hint = (wr && wr.hint) || prob.hint || 'Check your answer';
-      const t = String(hint).replace(/^QUACK\.?\s*/i, '');
+      const t = (hintShown(S, i, last, tries) || 'Check your answer').replace(/^QUACK\.?\s*/i, '');
       return { id: 'mc', k: 'wrong', hint: noDraw(t) ? 'Check your answer' : md ? md(t, true) : esc(t), one: `You picked <b>${ans.letters}${ans.pick}</b>`, eye: 'x' };
     }
     if (prob.type === 'multi' && last.part != null) {
