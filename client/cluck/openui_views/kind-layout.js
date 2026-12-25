@@ -283,6 +283,21 @@ function rectDist(a, b) {
 // call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
 // A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
 export function layout(data, kind, doc) {
+  const scene = attempt(data, kind, doc); if (scene) return scene;
+  // a graph with no room in its own line order gets the lines of its loops last: then the way out of a loop goes down, the way in to the side
+  const order = loopLast(data); if (!order) return null;
+  const again = attempt({ ...data, edges: order.map(i => data.edges[i]) }, kind, doc); if (!again) return null;
+  const edges = []; order.forEach((i, k) => { edges[i] = again.edges[k]; });
+  return { ...again, edges };
+}
+// the edge order with the lines that are part of a loop last, or null when that changes nothing
+function loopLast(data) {
+  const all = data && data.edges; if (!Array.isArray(all) || !all.every(e => e && typeof e === "object")) return null;
+  const inLoop = e => { const seen = new Set(), todo = [e.to]; while (todo.length) { const id = todo.pop(); if (id === e.from) return true; if (seen.has(id)) continue; seen.add(id); for (const x of all) if (x.from === id) todo.push(x.to); } return false; };
+  const loop = all.map(inLoop), order = all.map((_, i) => i).sort((a, b) => loop[a] - loop[b]);
+  return order.some((i, k) => i !== k) ? order : null;
+}
+function attempt(data, kind, doc) {
   let first = null;
   for (const maxLine of [260, 180, 120]) { const scene = place(data, kind, doc, maxLine); if (!scene) continue; if (!isFaulty(scene)) return scene; first ||= scene; }
   if (!first) return null;

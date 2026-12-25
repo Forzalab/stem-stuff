@@ -385,6 +385,7 @@ try {
     for (const [name, src, dashed, heads] of [
       ["state word on a plain line", "stateDiagram-v2\n [*] --> Idle\n Idle --> Run: go\n Run --> Done: ok\n Run --> Fail: no\n Done --> [*]\n", 0, 5],
       ["state long second branch word", "stateDiagram-v2\n [*] --> Idle\n Idle --> Run\n Run --> Done: ok\n Run --> Fail: not ready\n Done --> [*]\n", 0, 5],
+      ["while loop, loop line first", "flowchart TD\n A[Start] --> B{x < 10?}\n B -->|yes| C[Add one]\n C --> B\n B -->|no| D[Stop]\n", 0, 4],
       ["dotted and open lines", "flowchart TD\n A{x > 0?} -->|yes| B[Add]\n A -.->|no| C[Skip]\n B --- D[Stop]\n C -.- D\n", 2, 2],
     ]) {
       const data = parseDiagram(src);
