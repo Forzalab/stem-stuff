@@ -179,7 +179,8 @@ function capError(el) {
     if (v == null || !s) return null;
     if (v.type === "element") return capError(v);
     if (typeof v === "string") {
-      if (s.maxLength && v.length > s.maxLength && !SLOT.test(v)) return { code: "too-long", message: `${path}: ${v.length} > ${s.maxLength} chars` };
+      const len = s.maxLength ? [...v].length : 0;   // code points, as the gate counts: a math letter is one, not two UTF-16 units
+      if (s.maxLength && len > s.maxLength && !SLOT.test(v)) return { code: "too-long", message: `${path}: ${len} > ${s.maxLength} chars` };
       if (s.enum && !s.enum.includes(v)) return { code: "bad-value", message: `${path}: "${v}" not in ${s.enum.join("|")}` };
       if (s.pattern && !new RegExp(s.pattern).test(v)) return { code: "bad-value", message: `${path}: does not match ${s.pattern}` };
     }

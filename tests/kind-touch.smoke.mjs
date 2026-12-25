@@ -2,7 +2,7 @@
 // Real views.js + kind-pie.js, 2 to 5 parts: rest, each part asked, each pair (asked i, second j). Look = marks + turn of the pattern, or the
 // solid colour; two solid colours closer than 3 : 1 count as the same. Also: all gaps of a pie equal, a thin part stays visible, and two pies
 // on one page (drawn one after the other AND at the same moment) each use only their own patterns; the space between the marks of a pattern at
-// 390 (4 px or more, two pinned exceptions); parts of 0 (legend line only); hard samples at 390 and 1280: no overlap, nothing sideways, "%" only when the values add up to 100.
+// 390 (4 px or more, two pinned exceptions); parts of 0 (legend line only); the alt cap in code points; hard samples at 390 and 1280: no overlap, nothing sideways, "%" only when the values add up to 100.
 // Usage: node tests/kind-touch.smoke.mjs [--fault samecolour | sameid | overlap | tightmarks]   (a fault is planted in the page after the drawing: must be red)
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
@@ -183,6 +183,12 @@ try {
     say(!none.svg && none.text === "A pie.", `0 0 gives the text: "${none.text}"`);
     // the parser never lets a negative part through, so the drawing function alone
     say(await page.evaluate(async d => await window.__draw(d, document.createElement("div"), []) === null, pie([40, 60, -1])), "40 60 -1: the drawing function gives null");
+  }
+
+  /* == the cap of the alt text counts code points, as the server gate does: a math letter (2 UTF-16 units) is one letter == */
+  if (!FAULT) for (const [what, letter, n, ok] of [["math", "\u{1D44E}", 100, true], ["math", "\u{1D44E}", 160, true], ["math", "\u{1D44E}", 161, false], ["plain", "x", 160, true], ["plain", "x", 161, false]]) {
+    const r = await page.evaluate(async p => { const errors = window.__render(p); for (let i = 0; i < (errors.length ? 0 : 100) && !document.querySelector(".vw-fig svg"); i++) await new Promise(r => setTimeout(r, 10)); return { errors, svg: !!document.querySelector(".vw-fig svg") }; }, `root = View([d])\nd = Diagram("", ${JSON.stringify(letter.repeat(n))}, [], ${JSON.stringify(pie([70, 30]))})`);
+    say(r.svg === ok && (ok ? !r.errors.length : /alt: \d+ > 160 chars/.test(r.errors.join())), `alt of ${n} ${what} letters: ${r.svg ? "drawn" : "empty place " + r.errors.join()}`);
   }
 
   /* == two pies on one page == */
