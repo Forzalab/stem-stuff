@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 220" role="img" aria-label="Mindmap-fan-4-asked">
+<path d="M196 110C228 110 228 23 260 23" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M196 110C228 110 228 81 260 81" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M196 110C228 110 228 139 260 139" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M196 110C228 110 228 197 260 197" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="76" y="85" width="120" height="50" rx="14" fill="#33291f"/>
+<text x="136" y="116.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Plant care</text>
+<rect x="260" y="2" width="84" height="42" rx="14" fill="#33291f"/>
+<text x="302" y="29.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Water</text>
+<rect x="260" y="60" width="84" height="42" rx="14" fill="#ffa63e"/>
+<text x="302" y="87.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Light</text>
+<rect x="260" y="118" width="84" height="42" rx="14" fill="#33291f"/>
+<text x="302" y="145.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Soil</text>
+<rect x="260" y="176" width="84" height="42" rx="14" fill="#33291f"/>
+<text x="302" y="203.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Air</text>
+</svg>

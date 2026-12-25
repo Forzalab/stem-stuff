@@ -8,6 +8,11 @@ def children(pid):
     try:
         with open(f"/proc/{pid}/task/{pid}/children") as f: return [int(x) for x in f.read().split()]
     except OSError: return []
+def gone(pid):
+    """Ended: no /proc entry, or a zombie. One read, no exists() first: the process can go at any moment, also during the read."""
+    try:
+        with open(f"/proc/{pid}/stat") as f: return f.read().rpartition(")")[2].split()[0] == "Z"
+    except OSError: return True
 def wait_for(fn, timeout=5):
     end = time.time() + timeout
     while time.time() < end:
@@ -59,7 +64,7 @@ class Lease(unittest.TestCase):
         p, err = self.spawn([self.port], dict(SERVE_LEASE_TEST_SEC=30, SERVE_LEASE_POLL=0.05))
         self.assertTrue(self.up()); kid = self.child_of(p, err)
         self.kill_own(p.pid, signal.SIGKILL); p.wait(timeout=5)
-        self.assertTrue(wait_for(lambda: not os.path.exists(f"/proc/{kid}") or open(f"/proc/{kid}/stat").read().split()[2] == "Z", 5), "child outlived a SIGKILLed supervisor")
+        self.assertTrue(wait_for(lambda: gone(kid), 5), "child outlived a SIGKILLed supervisor")
     def test_start_line_http_touch_and_sigint_cleanup(self):
         p, err = self.spawn([self.port], dict(SERVE_LEASE_TEST_SEC=0.8, SERVE_LEASE_POLL=0.02, SERVE_LEASE_CRASH_SEC=0.05, SERVE_LEASE_DIALOG_SEC=0.5))
         self.assertTrue(self.up()); lease = self.lease_path()
