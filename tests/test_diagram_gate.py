@@ -166,7 +166,7 @@ class Gate(unittest.TestCase):
     def test_ac5_model_data_flag_off_and_json_cap(self):
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}), mock.patch.object(views_gate.diagram, "parse", side_effect=AssertionError("no parse")):
             r = views_gate.gate('root = View([d, cap])\nd = Diagram("flowchart TD\\n A-->B", "alt", null, {"ok": true})\n' + CAP, CTX)
-            self.assertEqual(r, (CAPROOT, ["d:diagram:data"]))
+            self.assertEqual(r, (CAPROOT, ["d:diagram:data", "no-drawing"]))
             big = {"ok": True, "v": 1, "kind": "flowchart", "dir": "TB", "nodes": [{"id": "A", "label": "x" * 8100, "shape": "rect"}], "edges": []}
             with mock.patch.object(views_gate.diagram, "parse", return_value=big):
                 prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT), CTX)
@@ -289,11 +289,11 @@ class Nested(unittest.TestCase):
     def test_8_nest_cases(self):
         cases = [
             ("top", f'root = View([d, cap])\nd = Diagram({json.dumps(FLOW_SRC)}, {json.dumps(FLOW_ALT)})\n' + CAP, None, ["ok"], True),
-            ("inline View", f'root = View([{DIAG}, cap])\n' + CAP, CAPROOT, ["diagram:inline"], False),
+            ("inline View", f'root = View([{DIAG}, cap])\n' + CAP, CAPROOT, ["diagram:inline", "no-drawing"], False),
             ("anchor by ref", f'root = View([s, cap])\ns = Steps(d, [a])\nd = Diagram({json.dumps(FLOW_SRC)}, {json.dumps(FLOW_ALT)})\na = Step("look")\n' + CAP, None, ["ok"], True),
-            ("anchor inline", f'root = View([s, cap])\ns = Steps({DIAG}, [a])\na = Step("look")\n' + CAP, CAPROOT, ["s:diagram:inline"], False),
+            ("anchor inline", f'root = View([s, cap])\ns = Steps({DIAG}, [a])\na = Step("look")\n' + CAP, CAPROOT, ["s:diagram:inline", "no-drawing"], False),
             ("step.fig by ref", f'root = View([s, cap])\ns = Steps(null, [a])\na = Step("look", {N}, d)\nd = Diagram({json.dumps(FLOW_SRC)}, {json.dumps(FLOW_ALT)})\n' + CAP, None, ["ok"], True),
-            ("step.fig inline", f'root = View([s, cap])\ns = Steps(null, [a])\na = Step("look", {N}, {DIAG})\n' + CAP, CAPROOT, ["s:diagram:inline"], False),
+            ("step.fig inline", f'root = View([s, cap])\ns = Steps(null, [a])\na = Step("look", {N}, {DIAG})\n' + CAP, CAPROOT, ["s:diagram:inline", "no-drawing"], False),
             ("unused", f'root = View([cap])\nd = Diagram({json.dumps(FLOW_SRC)}, {json.dumps(FLOW_ALT)})\n' + CAP, CAPROOT, ["ok"], False),
             ("two uses", f'root = View([s, d, cap])\ns = Steps(d, [a])\na = Step("look", {N}, d)\nd = Diagram({json.dumps(FLOW_SRC)}, {json.dumps(FLOW_ALT)})\n' + CAP, None, ["ok"], True),
         ]

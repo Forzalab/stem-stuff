@@ -2137,6 +2137,40 @@ class FigBridge(unittest.TestCase):
             return reask_out
         return "".join(serve.v4_visible(iter(parts), True, ("", []), "T_FB", self.ctx(), reask)), calls
 
+    def test_openui_second_ask_only_for_a_wrong_drawing(self):
+        cap, words = 'cap = Text("Look at the two legs.")\n', "Look at the two legs."
+        N = ", ".join(["null"] * 11)
+        dia = 'Diagram("flowchart TD\\n A-->B", "Start to End.")'
+        fence = lambda body: "```openui\n" + body + "```\n"   # noqa: E731
+        anchored = 'g = Graph("A 40 40, B 140 40", "A-B")\nd = Graph("A 40 40, B 140 40", "A-B")\n'
+        nested = fence('root = View([s, cap])\ns = Steps(g, [a])\na = Step("look", ' + N + ', d)\n' + anchored + cap)
+        alone = fence('root = View([s])\ns = Steps(null, [a])\na = Step("look", ' + N + ', d)\nd = Graph("A 40 40, B 140 40", "A-B")\n')
+        drawn = fence("root = View([d, cap])\nd = " + dia + "\n" + cap)
+        gate, down = serve.views_gate, {"ok": False, "code": "internal"}
+        with unittest.mock.patch.dict(os.environ, {"FIG_DIAGRAM": ""}):          # switched off: no second ask, words or nothing left
+            for body in (nested, alone, drawn, fence("root = View([d])\nd = " + dia + "\n")):
+                self.assertEqual(self.visible(["Words.\n", body], "")[1], [], body)
+        with unittest.mock.patch.dict(os.environ, {"CLUCK_VIEWS": "0"}):
+            self.assertEqual(self.visible(["Words.\n", drawn], "")[1], [])
+        with unittest.mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            with unittest.mock.patch.object(gate.diagram, "parse", return_value=down):   # our parser is away: no second ask
+                for body in (drawn, fence("root = View([d])\nd = " + dia + "\n")):
+                    self.assertEqual(self.visible(["Words.\n", body], "")[1], [], body)
+            data = fence('root = View([d, cap])\nd = Diagram("flowchart TD\\n A-->B", "alt", null, {"ok": true})\n' + cap)
+            inline = fence("root = View([" + dia + ", cap])\n" + cap)
+            chat = fence('root = View([h, cap])\nh = Hints(["one"])\n' + cap)
+            for body in (data, inline, chat):                                    # the model wrote it wrong: one second ask
+                self.assertEqual(len(self.visible(["Words.\n", body], "")[1]), 1, body)
+            asks = []
+
+            def chunks(*a):
+                asks.append(1)
+                return iter([data])
+            with unittest.mock.patch.object(serve, "_reask_chunks", chunks):     # wrong twice: words only
+                out = "".join(serve.v4_visible(iter(["Words.\n", data]), True, ("", []), "T_FB", self.ctx(),
+                                               lambda why: serve.fig_reask([], "Q", self.ctx(), why, "T_FB")))
+            self.assertEqual((len(asks), words in out, "Diagram(" in out), (1, True, False))
+
     def test_dropped_figure_is_asked_for_once(self):
         bad = "```fig\n{\"type\": \"graph\"\n```\n"
         good = "\n```fig\n" + json.dumps(self.GOOD) + "\n```\n"

@@ -277,7 +277,7 @@ class Nestable(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
             prog, log = views_gate.gate(bad_mark, CTX)
             self.assertIsNone(prog)
-            self.assertEqual(log, ["s:geo-mark", "empty"])
+            self.assertEqual(log, ["g:unknown-part:Geometry mark=blob", "empty"])
             prog, log = views_gate.gate(too_many, CTX)
             self.assertIsNone(prog)
             self.assertEqual(log, ["s:too-long:Geometry.marks", "empty"])

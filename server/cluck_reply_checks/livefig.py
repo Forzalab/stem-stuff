@@ -599,6 +599,7 @@ class Fence:
         # plain: words a dropped fence leaves behind (views_gate: a figure-less stepper's captions as numbered lines). They go out in the
         # fence's place; with a slot they wait (slot_plain) for the re-ask, and show only if it brings no figure
         self.plain, self.slot_plain = "", ""
+        self.quiet = set()                       # log entries that never start the re-ask (views_gate: switched off, parser away)
         self.words = 0                           # of `shown`: fences that drew nothing, plain words only (views_gate); shown == words: no drawing is out yet
         # ask_why: what the re-ask says about the last dropped fence ("" = its log code). A fence that is not ```fig leads with its language
         # ("openui:geo-point"), so the re-ask can use the same format; cut_why = the same for a fence that never closed
@@ -661,7 +662,7 @@ class Fence:
             self.ask_why = ""
             blk = self._block(m.group(1).lower(), m.group(2))
             plain, self.plain = self.plain, ""
-            if not blk and self.slot and self.shown == self.words and self.log and self.log[-1].split(":")[0] not in ("ok", "off", "second", "views-off"):
+            if not blk and self.slot and self.shown == self.words and self.log and self.log[-1].split(":")[0] not in ("ok", "off", "second", "views-off") and self.log[-1] not in self.quiet:
                 why = self.ask_why or self.log[-1].split(":")[0]
                 blk, self.slot, self.slot_why, self.slot_plain = self.slot, None, why, plain
             elif not blk:

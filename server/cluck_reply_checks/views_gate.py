@@ -37,6 +37,7 @@ WORDS = {"Text", "Callout", "Head"}             # plain words: what a drawing re
 HUE_RE = re.compile(r"^(?:tone|colou?r)\s*=\s*([\w# -]+)$", re.I)          # a mark's last argument that names a colour
 EDGE_RE = re.compile(r"^\s*(\w+)\s*[->]\s*(\w+)\s*$")                    # views.js graphModel: any other edge is not drawn
 VALUE_WHY = ("leak:", "not-given:", "number", "stage:")                    # refused for a value: the words stay, nobody asks
+NO_ASK = ("off", "fig-off", "diagram:internal")           # switched off, or our parser is away: asking the model again cannot help
 _c = {}
 
 
@@ -495,10 +496,18 @@ def unknown_parts(body, stmts, root, errors):
 
 
 def drawing_lost(log, raw):
-    """True when a drawing was refused (gate's log codes) and not for a value (VALUE_WHY)"""
+    """True when a drawing was refused (gate's log codes): not for a value (VALUE_WHY), and not only by NO_ASK"""
     codes = [c.split(":", 1) for c in log if ":" in c and ":trim:" not in c]
+    codes = [(sid, why) for sid, why in codes if why not in NO_ASK]
     head = lambda sid: (re.match(r"[^=]*=\s*(\w+)", raw.get(sid, "")) or [None, ""])[1]   # noqa: E731
-    return not any(why.startswith(VALUE_WHY) for _, why in codes) and any(head(sid) in CHAT - WORDS - {"View"} for sid, _ in codes)
+    return not any(why.startswith(VALUE_WHY) for _, why in codes) and any(
+        head(sid) not in WORDS | {"View", None, ""} or (sid, why) == ("diagram", "inline") for sid, why in codes)   # "diagram:inline": a root child, no id
+
+
+def switched_off(why):
+    """True when a dropped fence's log codes are all NO_ASK ones: nothing the model could write better"""
+    codes = [c for c in why if c != "empty" and ":trim:" not in c]
+    return bool(codes) and all(c in NO_ASK or c.partition(":")[2] in NO_ASK for c in codes)
 
 
 def words_only(fence):
@@ -699,6 +708,7 @@ class Fence(livefig.Fence):
         if lang != "openui":
             return super()._block(lang, body)
         if self.ctx is None or not on():
+            self.quiet.add("views-off")
             return self.log.append("views-off") or ""
         if self.shown >= livefig.FIGS_MAX:
             return self.log.append("second") or ""
@@ -716,6 +726,8 @@ class Fence(livefig.Fence):
             self.plain += "\n```openui\n" + prog + "\n```\n"
         if unknown or prog is None:
             self.ask_why = ask_reason(why)
+            if switched_off(why):
+                self.quiet.add(self.log[-1])
             return ""
         self.shown += 1
         self.sent.append(prog)

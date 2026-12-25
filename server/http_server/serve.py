@@ -4004,7 +4004,7 @@ def v4_visible(chunks, reveal, facts, code="-", fig=None, reask=None, closed=Tru
             yield held
             held = ""
     vis = fence.feed(xyz.end()) + fence.end()
-    bad = [x for x in fence.log if x not in FIG_OK]
+    bad = [x for x in fence.log if x not in FIG_OK and x not in fence.quiet]
     if fence.log:
         log(f"fig {code} v4: " + ",".join(fence.log))      # reason codes only
     for lang, body, why in fence.seen:                     # tuning (Nov 3): the model's own first 300 chars of each fence + its verdict; never the student's text
