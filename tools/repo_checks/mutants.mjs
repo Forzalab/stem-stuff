@@ -83,7 +83,8 @@ for (const f of git('-C', ROOT, 'ls-files', '-z', '--cached', '--others', '--exc
   const from = path.join(ROOT, f);
   if (!fs.existsSync(from)) continue;
   fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true });
-  fs.copyFileSync(from, path.join(tmp, f));
+  if (fs.lstatSync(from).isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), path.join(tmp, f));  // link stays a link; copyFile on a linked folder = EISDIR
+  else fs.copyFileSync(from, path.join(tmp, f));
 }
 if (fs.existsSync(path.join(ROOT, 'node_modules')) && !fs.existsSync(path.join(tmp, 'node_modules'))) fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'));
 const T = path.join(tmp, REL), orig = fs.readFileSync(T, 'utf8');

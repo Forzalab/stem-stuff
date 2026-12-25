@@ -126,7 +126,7 @@ async function sendStagedChat(page, lines) {
     const el = document.getElementById("cluck"), w = el.querySelector(".cl-thread .msg:not(.me):last-child .wreply");
     return w && !w.classList.contains("wrun") && !el.querySelector(".stg-tx.stg-run") && (w.textContent || "").includes(last);
   }, last, { timeout: 15000 });
-  await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "peek" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
+  await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "full" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
   await animSettled(page, "#cluck");
 }
 const sheetSample = page => page.evaluate(() => {
@@ -530,6 +530,16 @@ await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply 
   const sheetMove = Math.abs(after.top - during.top);
   const releaseMove = Math.max(...after.lines.map((l, i) => Math.abs(l.t - during.lines[i].t)));
   assert.ok(releaseMove <= sheetMove + 1, `release moved a reply line ${releaseMove.toFixed(1)}px vs sheet ${sheetMove.toFixed(1)}px: ${JSON.stringify({ during: during.lines.map(l => l.t), after: after.lines.map(l => l.t), duringTop: during.top, afterTop: after.top })}`);
+  /* raise it to full, then take room away (the keyboard): the held reply gives way and stays above the ask bar */
+  if (after.state === "peek") await page.locator("#cluck .cl-grab").focus().then(() => page.keyboard.press("Enter"));
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const vp = page.viewportSize(); await page.setViewportSize({ width: vp.width, height: vp.height - 320 });
+  await page.waitForFunction(h => document.getElementById("cluck").getBoundingClientRect().bottom <= h + 1, vp.height - 320, { timeout: 4000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const small = await sheetSample(page);
+  console.log(`     full, 320px less room: last line ${small.lines.at(-1).b}, ask bar ${small.askTop}, first line ${small.lines[0].t}`);
+  assert.ok(small.lines.at(-1).b <= small.askTop + 0.5, "the reply slid under the ask bar when the room shrank: " + JSON.stringify({ line: small.lines.at(-1), askTop: small.askTop }));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
@@ -541,7 +551,14 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   await sendStagedChat(page, lines);
   /* cluck-pin: after a send the thread is pinned at the question; reply lines below the reading box are hidden under the
      fade with the chevron (R3/R7). Bug 3's guarantee is checked at the bottom stop: scrolling to the end leaves every
-     reply line above the ask bar and disclaimer (padding-bottom), 0px overlap. */
+     reply line above the ask bar and disclaimer (padding-bottom), 0px overlap. After the send the sheet is full; drag it
+     down to the half stop, so the old checks below still run at the half stop. */
+  const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")) || 0);
+  if (half > 0) {
+    await drag(page, [Math.round(half)]);
+    await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 4000 });
+    await animSettled(page, "#cluck");
+  }
   const toBottom = () => page.evaluate(() => { const ep = document.getElementById("clTabEP"); const bd = ep.parentElement; bd.scrollTop = bd.scrollHeight; });
   await toBottom();
   await painted(page);

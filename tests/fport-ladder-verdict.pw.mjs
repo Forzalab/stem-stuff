@@ -79,7 +79,7 @@ const ladder = page => page.evaluate(() => {
 /* the real "done drawing" condition: el is laid out and nothing inside it is still animating (rp-in, g-nod, vd-out...) */
 const settled = (page, sel) => page.waitForFunction(sel => {
   const el = document.querySelector(sel);
-  return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running");
+  return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running" || a.animationName === "vd-wait");   // vd-wait: the 10 s second-try countdown on the key, a clock, nothing moves
 }, sel, { timeout: 5000 });
 /* open the Roll item, miss it, and return the open verdict drawer's height (the same flow for either flag) */
 async function drawerH(w, flag) {
@@ -207,7 +207,7 @@ try {
         assert.ok(slot.dotR !== "50%" && slot.dotOutline === "0px", "the Cluck dot is no circle / no ring: " + slot.dotR + " " + slot.dotOutline);
         const wait = await page.evaluate(() => { const b = document.querySelector("#q .ff.bad .btn-go"), cs = b && getComputedStyle(b, "::before"); return b && b.classList.contains("waiting") ? { bgi: cs.backgroundImage, h: cs.height, name: cs.animationName } : null; });
         if (SHOTS && wait) await page.screenshot({ path: join(SHOTS, `waiting-${w}.png`) });
-        assert.ok(!wait || (wait.bgi === "none" && wait.name === "vd-wait"), "the retry wait keeps its keyframes (under ui-v7 the bar is not painted): " + JSON.stringify(wait));
+        assert.ok(!wait || (wait.bgi === "none" && wait.name === "vd-wait"), "the retry wait keeps its keyframes (ui-v7: a thin bar on the key): " + JSON.stringify(wait));
         const ln = await page.evaluate(() => { const l = document.querySelector("#q .ansl"), d = document.querySelector("#q .vdrawer:not([hidden])"); if (!l || !d || !l.getClientRects().length) return null; const a = l.getBoundingClientRect(), b = d.getBoundingClientRect(); return { a: a.toJSON(), b: b.toJSON(), hit: !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top + 0.5 || a.top >= b.bottom) }; });
         assert.ok(!ln || !ln.hit, "the verdict line is covered by the tray: " + JSON.stringify(ln));
         assert.notEqual(slot.shadow, "none", "the row casts a shadow onto the tray");
@@ -355,7 +355,7 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them; no caption; focus by mouse = no ring, by Tab = outline`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait bar is on the key, beside the field); no caption; focus by mouse = no ring, by Tab = outline`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
@@ -363,11 +363,13 @@ try {
       await page.waitForSelector("#q .ff.bad .vk", { timeout: 8000 }); await settled(page, "#q #ff.ff");
       const geo = () => page.evaluate(() => { const ff = document.querySelector("#q #ff.ff"), v = ff.querySelector(".vk"), r = ff.getBoundingClientRect(), vr = v.getBoundingClientRect();
         const painted = [...ff.querySelectorAll("*")].filter(e => !e.closest(".vk") && e.getClientRects().length && e.getBoundingClientRect().left < r.right - 2 && e.getBoundingClientRect().right > r.right - 60 && getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)" && !e.classList.contains("send") && !e.classList.contains("btn-go")).map(e => String(e.className || e.tagName).slice(0, 30));
-        const wb = ff.querySelector(".btn-go"), wd = wb && getComputedStyle(wb, "::before").display;
-        return { dy: Math.abs((vr.top + vr.height / 2) - (r.top + r.height / 2)), right: Math.round(r.right - vr.right), painted, wd }; });
+        const wb = ff.querySelector(".btn-go"), kb = wb && wb.getBoundingClientRect(), wd = wb && getComputedStyle(wb, "::before").display;
+        return { dy: Math.abs((vr.top + vr.height / 2) - (r.top + r.height / 2)), right: Math.round(r.right - vr.right), painted, wd, waits: !!wb?.classList.contains("waiting"), keyGap: wb ? Math.round(kb.left - vr.right) : null }; });
       const wrong = await geo();
       assert.ok(wrong.dy <= 1, "wrong: the cross is vertically centred: " + JSON.stringify(wrong));
-      assert.equal(wrong.wd, "none", "wrong: no red bar / dot under the cross");
+      /* Tony Nov 15: nothing red under the cross. Tony Dec 9 (TQ-9D3A03): the 10 s wait must show. Both hold: the bar sits inside the key, and the key is clear of the cross */
+      assert.ok(wrong.waits && wrong.wd === "block", "wrong: the 10 s wait bar shows on the key: " + JSON.stringify(wrong));
+      assert.ok(wrong.keyGap >= 0, "wrong: the key, so its bar too, is beside the cross, never under it: " + JSON.stringify(wrong));
       assert.deepEqual(wrong.painted, [], "wrong: nothing painted in the field's right 60px except the mark");
       await page.locator("#ff :is(input, textarea)").first().focus();
             // caption gone, mouse focus: no ring

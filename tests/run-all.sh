@@ -127,6 +127,7 @@ if [ "$affected" -eq 1 ]; then
     while IFS=$'\t' read -r key names; do
       [ -n "$key" ] || continue; key="${key#./}"; case "$key" in \#*) continue ;; esac
       for n in $names; do
+        case "$n" in *.smoke.mjs) n="smokes@$(node tests/smokes.pw.mjs --part "$n")" || exit 1 ;; esac   # a row names the smoke, never its part: a new smoke moves the parts (#932)
         if [ "$n" = ALL ]; then
           if [ "$kind" = auto ]; then auto_units[$key]+=" $(all_of "$key" | paste -sd' ' -)"; else hand_units[$key]+=" $(all_of "$key" | paste -sd' ' -)"; fi
         elif [ "$kind" = auto ]; then auto_units[$key]+=" $n"; else hand_units[$key]+=" $n"; fi
@@ -186,7 +187,7 @@ weight() {
     bar) echo 15 ;; polish) echo 14 ;; choose-all-spam) echo 13 ;; bank|cluck-more) echo 12 ;; splash) echo 11 ;; livefig) echo 10 ;; figstream) echo 8 ;; figgap|caret) echo 8 ;; cluck-telemetry) echo 9 ;;
     fcard-reveal) echo 8 ;; codeblock|flight|views) echo 7 ;; mode-reset|reveal) echo 6 ;; part-feedback|why-chip|repair-gap|wide-content) echo 5 ;; blind|katex-wrap|measure-slots|net-retry|views-oui|views-static) echo 4 ;;
     popover) echo 10 ;; mcclick|privacy-reach) echo 3 ;; blur|font) echo 1 ;;
-    retry-wait) echo 49 ;;   # local estimate: 49.0 s, STEM_TODAY=2026-10-23, shared server (not CI-measured)
+    retry-wait) echo 68 ;;   # CI-measured 68.4 s (run 51449063645, #938: the ui-v7 wait bar steps)
     tab-countdown) echo 20 ;;   # local estimate, shares the retry-wait clock setup (not CI-measured)
     cluck-drag) echo 20 ;;   # local estimate (not CI-measured)
     smokes) echo 1266 ;; smokes@1) echo 169 ;; smokes@2) echo 193 ;; smokes@3) echo 188 ;; smokes@4) echo 189 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the higher of two measured splits (#925 with cluck-pin, #928 with cluck-type) until CI measures both together

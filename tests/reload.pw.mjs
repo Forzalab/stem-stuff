@@ -38,7 +38,7 @@ async function run(type, label, launchOpts) {
   const launch = () => type.launchPersistentContext(dir, { ...launchOpts, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   let ctx;
   try { ctx = await launch(); } catch (e) { console.log(`NOT COVERED ${label}: no browser (${e.message.split("\n")[0]})`); return; }   // run-all counts these lines
-  const pin = c => c.addInitScript(s => { try { localStorage.setItem("stem-order", s); } catch { /* blocked */ } }, SEED);
+  const pin = c => c.addInitScript(s => { window.__stemDice = () => 0.99; /* JEV-DET: fixed dice */ try { localStorage.setItem("stem-order", s); } catch { /* blocked */ } }, SEED);
   await pin(ctx);
   let page = ctx.pages()[0] || await ctx.newPage();
 

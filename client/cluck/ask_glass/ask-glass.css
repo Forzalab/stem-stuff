@@ -166,3 +166,11 @@ html.ui-v7.side.mt-drag .ask.ag:not(.ag-solid):not(.locked) > .g-tint {
   html.ui-v7.side .ask.ag > .g-haze,
   html.ui-v7.side .ask.ag > .g-tint { transition: none !important; }
 }
+
+/* pinfix AC5 (phone v7 only): the mock's scroll-down pill, 36px to see (::before), 44px to touch (button box), with the line count */
+html.ui-v7:not(.side) .cl-ft .cl-more { left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: auto; height: 44px; min-height: 44px; margin: 0; padding: 0 .8rem; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; border: 0; border-radius: 1.125rem; background: transparent; color: #f3ece3; font: 600 .8125rem/1 var(--font); white-space: nowrap; cursor: pointer; }
+html.ui-v7:not(.side) .cl-ft .cl-more::before { content: ""; position: absolute; inset: 4px 0; z-index: -1; border-radius: 1.125rem; background: #2a221b; box-shadow: 0 .25rem .75rem #0009; }
+html.ui-v7:not(.side) .cl-ft .cl-more .ico { position: relative; width: 1rem; height: 1rem; }
+html.ui-v7:not(.side) .cl-ft .cl-more-n { position: relative; }
+html.ui-v7:not(.side) .cl-ft .cl-more:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; border-radius: 1.125rem; }
+html.ui-v7:not(.side) .cl.cl-idle .cl-ft .cl-more { display: none; }
