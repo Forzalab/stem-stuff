@@ -50,11 +50,12 @@ function upsertComment(repo, pr, marker, makeBody) {
 
 /* REVIEW-RED (Tony, Dec 25): a red blast-scour says why, in one comment per PR and head (tests.yml `review-red-comment`).
      node tools/operations/ci-flake-ticket.mjs --review-red <why> <head sha> <run url>   (env GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER) */
-const MANUAL = "Next step: use native subagents for a manual review, by the blast-scour protocol in brain: projects/calc/topics/blast-scour-manual-review.md. A finding counts as real only after a second, fresh agent has reproduced it. This comment does not make the check green: that takes a new review run or Tony's label.";
+const PROTOCOL = "by the blast-scour protocol in brain: projects/calc/topics/blast-scour-manual-review.md. A finding counts as real only after a second, fresh agent has reproduced it. This comment does not make the check green: that takes a new review run or Tony's label.";
+const MANUAL = `Next step: use native subagents for a manual review, ${PROTOCOL}`;
 const REVIEW_WHY = {
   stopped: ["The robot review stopped: it spent its budget or could not start.", MANUAL],
-  open: ["The robot review left findings that nobody has marked.", MANUAL],
-  unfinished: ["The robot review did not finish, see the run.", `${MANUAL} One automatic rerun may follow.`],
+  open: ["The robot review left open findings.", `Next step: use native subagents to reproduce each finding, then mark it in .blast/pr-${process.env.PR_NUMBER}.jsonl, ${PROTOCOL}`],
+  unfinished: ["The robot review did not finish, see the run.", MANUAL],
   codemap: ["The code map page is missing in this PR.", "Next step: add or fix the code map row, then push."],
   "other-red": ["Another check on this head is not green.", "Next step: fix that check first, no review on a red head."],
 };

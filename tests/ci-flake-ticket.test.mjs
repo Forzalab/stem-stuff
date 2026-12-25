@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "../tools/operations/ci-flake-ticket.mjs");
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("fs"), a = process.argv.slice(2), db = process.env.FAKE_DB, list = JSON.parse(fs.readFileSync(db, "utf8")), m = a[a.indexOf("--method") + 1];
+if (!a.some((s) => /^repos\\/o\\/r\\/issues\\/(7\\/comments(\\?.*)?|comments\\/\\d+)$/.test(s))) { console.error("wrong address " + a); process.exit(1); }
 if (!a.includes("--method")) { console.log(JSON.stringify([list])); process.exit(0); }
 const body = JSON.parse(fs.readFileSync(0, "utf8")).body;
 if (m === "POST") list.push({ id: list.length + 1, body, calls: ["POST"] });
@@ -51,8 +52,8 @@ test("red review: one comment per head, edited on the same head; each cause has 
   assert.equal(new Set(Object.values(text)).size, 5);
   for (const why of ["stopped", "open", "unfinished"]) assert.match(text[why], /native subagents.*blast-scour-manual-review\.md/s);
   for (const why of ["codemap", "other-red"]) assert.doesNotMatch(text[why], /native subagents/);
-  assert.match(text.unfinished, /One automatic rerun may follow/);
-  assert.doesNotMatch(text.stopped + text.open, /automatic rerun/);
+  assert.match(text.open, /reproduce each finding, then mark it in \.blast\/pr-7\.jsonl/);
+  assert.doesNotMatch(Object.values(text).join(""), /rerun/);   // nobody can promise one here
   cli("--review-red", "", "c".repeat(40), "u");
   assert.match(comments().at(-1).body, /did not finish, see the run/);
 });
