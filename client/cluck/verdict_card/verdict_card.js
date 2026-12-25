@@ -59,7 +59,8 @@ const typeOf = (prob, part) => prob.type === 'multi' && part != null ? prob.part
 const typed = v => { const t = String(v ?? '').trim(); return NUM_RE.test(t) ? numHTML(t) : `<span class="vc-typed">${esc(t)}</span>`; };
 function answerOf(prob, last) {   // { h: the hero, letters, pick: what follows the letter in the small line }
   const type = typeOf(prob, last.part);
-  if (type === 'text' || type === 'proof') return { h: '' };
+  if (type === 'text') return { h: '', pick: `<span class="vc-pick"> · ${esc(String(last.a ?? '').trim())}</span>` };   // small line, ends with an ellipsis
+  if (type === 'proof') return { h: '' };
   if (type !== 'mc') return { h: typed(last.a) };
   const many = prob.pick === 'all', rec = [].concat(last.l ?? []);
   const letters = [].concat(last.c ?? []).map((id, i) => letterOf(prob, id, rec[i])).sort().join(', ') || (many ? 'none' : '');
@@ -321,10 +322,10 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
   if (!last) return null;
   const ans = answerOf(prob, last);
   if (last.v === 'correct') {
-    return { id: 'right', k: 'right', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
+    return { id: 'right', k: 'right', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: `You got it <b>right</b>${ans.pick || ''}`, eye: 'happy' };
   }
   if (last.v === 'wrong' || last.v === 'locked') {
-    if (triesLeft === 0) return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'No <b>tries</b> left', eye: 'flat' };
+    if (triesLeft === 0) return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: `No <b>tries</b> left${ans.pick || ''}`, eye: 'flat' };
     if (prob.type === 'mc') {
       const wr = (prob.wrong || []).find(w => w.choice === last.c);
       const hint = (wr && wr.hint) || prob.hint || 'Check your answer';
@@ -353,7 +354,7 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
     if (kind === 'units' || kind === 'unit') {
       return { id: 'wrong', k: 'wrong', h: ans.h, unit: unit ? `<span class="vc-bad">${unitHTML(unit)}</span>` : '', one: 'Check your <b>unit</b>', eye: 'x' };
     }
-    return { id: 'wrong', k: 'wrong', h: ans.h, unit: unitHTML(unit), one: 'Check your <b>answer</b>', eye: 'x' };
+    return { id: 'wrong', k: 'wrong', h: ans.h, unit: unitHTML(unit), one: `Check your <b>answer</b>${ans.pick || ''}`, eye: 'x' };
   }
   return null;
 }

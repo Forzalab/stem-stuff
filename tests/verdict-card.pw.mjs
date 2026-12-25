@@ -309,7 +309,7 @@ try {
     const type = v => async page => { await page.fill("#ans", v); await page.press("#ans", "Enter"); await tried(page); };
     await run("PHYS_TTEX", "wrong", pick("a"), { math: 1 });
     await run("PHYS_TTEX", "wrong, restored by a reload", async page => { await pick("a")(page); await page.reload(); await tried(page); }, { math: 1 });
-    await run("PHYS_TTEX", "right", pick("b"), { hero: "B" });
+    await run("PHYS_TTEX", "right", pick("b"), { hero: "B", math: 1 });
     await run("PHYS_TTEX", "formula hint", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { math: 2 });
     await run("PHYS_TFRAC", "wrong, tall formula", pick("a"), { one: "You picked A", math: 0 });
     await run("PHYS_TLONG", "wrong", pick("a"), {});
@@ -318,7 +318,7 @@ try {
     await run("PHYS_TALL", "right", pick("a", "c", "d", "e", "f", "g"), { hero: "A, C, D, E, F, G" });
     await run("PHYS_TALL", "nothing ticked", pick(), { one: "You picked none" });
     await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), {});
-    await run("PHYS_TTEXT", "right", type(LONGP), { hero: null });
+    await run("PHYS_TTEXT", "right", type(LONGP), { hero: null, one: "You got it right · " + LONGP });
     await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: null });
     assert.deepEqual(bad, [], bad.join("\n      "));
   });
