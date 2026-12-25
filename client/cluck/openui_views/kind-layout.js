@@ -283,9 +283,33 @@ function rectDist(a, b) {
 // call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
 // A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
 export function layout(data, kind, doc) {
+  return oldWays(data, kind, doc) || roomier(data, kind, doc);
+}
+function oldWays(data, kind, doc) {
   // a diamond that loops to itself and has a line at its bottom corner gets one more try, with the loop over its top corner
   const self = Array.isArray(data?.edges) && data.edges.some(e => e && e.from === e.to);
   return attempt(data, kind, doc) || loopsLast(data, kind, doc) || (self ? attempt(data, kind, doc, true) || loopsLast(data, kind, doc, true) : null);
+}
+// a graph with no drawing so far: whole words only, smaller letters (never under 15) and narrower boxes, rows split when too wide
+const ROOMY = [[18, 180], [16, 120], [15, 180], [15, 100]], ROOMY_ELH = 23;
+function roomier(data, kind, doc) {
+  for (const [fs, maxLine] of ROOMY) { const scene = place(data, kind, doc, maxLine, { fs, efs: Math.max(15, fs - 1) }, false, {}); if (scene) return scene; }
+  return null;
+}
+// a row wider than the canvas goes on in a row of its own under it; returns the last row number and renumbers the ranks
+function splitRows(layers, rank) {
+  const rows = [];
+  for (const layer of layers) {
+    let row = [], width = 0;
+    for (const n of layer) {
+      if (row.length && width + GAPX + n.w > W - 2 * M) { rows.push(row); row = []; width = 0; }
+      width += (row.length ? GAPX : 0) + n.w; row.push(n);
+    }
+    if (row.length) rows.push(row);
+  }
+  layers.splice(0, layers.length, ...rows);
+  rows.forEach((row, r) => { for (const n of row) rank.set(n.id, r); });
+  return rows.length - 1;
 }
 // a graph with no room in its own line order gets the lines of its loops last: then the way out of a loop goes down, the way in to the side
 function loopsLast(data, kind, doc, up) {
@@ -427,7 +451,8 @@ function repair(edges, nodes, W, H, label) {
 function setHead(e) { e.d = pathD(e.pts); const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L }; }
 // words of a label: 120 is the limit for a break between words, one long word takes the free room. A width has 0.4 per letter to spare: Chrome 141 draws wider than it measures
 const labelLines = (s, tw) => wrapLabel(s, tw, Math.max(120, ...s.split(/\s+/).map(tw))), drawnW = (s, tw) => tw(s) + 0.4 * s.length;
-function place(data, kind, doc, maxLine, fix = null, up = false) {
+// more = only for a graph that got no drawing the old way: rows that are too wide are split, two-line words on a line stand further apart
+function place(data, kind, doc, maxLine, fix = null, up = false, more = null) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
   const fs = fix ? fix.fs : FS, efs = fix ? fix.efs : EFS, tw18 = s => measureText(doc, s, fs, WP), twE = s => measureText(doc, s, efs, WP);
   const nodes = [], byId = new Map(), shapes = ["rect", "round", "diamond", "circle", "stadium", "other"]; let plain = 0;
@@ -457,8 +482,10 @@ function place(data, kind, doc, maxLine, fix = null, up = false) {
   for (const i of dagIdx) { const e = edges[i]; indeg.set(e.to, indeg.get(e.to) + 1); out.get(e.from).push(i); }
   const rank = new Map(nodes.map(n => [n.id, 0])), q = nodes.filter(n => !indeg.get(n.id)).map(n => n.id);
   while (q.length) { const id = q.shift(); for (const i of out.get(id)) { const e = edges[i]; rank.set(e.to, Math.max(rank.get(e.to), rank.get(id) + 1)); indeg.set(e.to, indeg.get(e.to) - 1); if (!indeg.get(e.to)) q.push(e.to); } }
-  const maxRank = Math.max(0, ...nodes.map(n => rank.get(n.id))), layers = Array.from({ length: maxRank + 1 }, () => []);
+  let maxRank = Math.max(0, ...nodes.map(n => rank.get(n.id)));
+  const layers = Array.from({ length: maxRank + 1 }, () => []);
   for (const n of nodes) { layers[rank.get(n.id)].push(n); if (n.w > W - 2 * M) return null; }
+  if (more) maxRank = splitRows(layers, rank);
   const live = layers.filter(l => l.length), lhOf = l => Math.max(...l.map(n => n.h)), sumLh = live.reduce((s, l) => s + lhOf(l), 0);
   const rawGaps = live.slice(1).map((l, i) => kind === "state" ? (live[i].every(n => n.isMark) || l.every(n => n.isMark) ? MARK_GAP : STATE_GAP) : VGAP);
   const room = MAXH - 2 * TOP - sumLh, wantSum = rawGaps.reduce((s, g) => s + g, 0), fitGap = rawGaps.length ? Math.max(kind === "state" ? 18 : 34, Math.floor(room / rawGaps.length)) : VGAP;
@@ -564,7 +591,7 @@ function place(data, kind, doc, maxLine, fix = null, up = false) {
   if (low > H - 1) { H = Math.ceil(low + TOP); if (H > MAXH) return null; }
   if (fix) for (const e of edges) e.wordW = e.label ? Math.max(...labelLines(e.label, twE).map(l => drawnW(l, twE))) : 0;
   const scene = { w: W, h: H, nodes, edges, cut: nodes.some(n => n.cut) || (!fix && edges.some(e => e.label && Math.max(...e.label.split(/\s+/).map(twE)) > 120)) };
-  if (fix) return !scene.cut && repair(edges, nodes, W, H, (cross, loose) => placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose })) ? scene : null;
+  if (fix) return !scene.cut && repair(edges, nodes, W, H, (cross, loose) => placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose, elh: more && ROOMY_ELH })) ? scene : null;
   return placeLabels(edges, nodes, W, H, kind, twE, efs, null) ? scene : null;
 }
 // fix = null: the look of today. fix = { cross, loose }: whole words, 12 free around a crossing; loose = also a place that is not the best for its line
@@ -572,7 +599,7 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
   for (const e of edges) e.labelBox = null;
   for (const e of edges) {
     if (!e.label) continue;
-    const lines = fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * ELH + TEXT_H, cand = [];
+    const lines = fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
     const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back") { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
     for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
@@ -598,7 +625,7 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }
-    box ||= !fix || fix.loose ? spare : null; if (!box) return false; e.labelBox = { ...box, lines, fs: efs };
+    box ||= !fix || fix.loose ? spare : null; if (!box) return false; e.labelBox = { ...box, lines, fs: efs, elh: fix?.elh };
   }
   return true;
 }
@@ -669,7 +696,7 @@ export function nameWords(doc, lines, x, y, lineH, state, quiet = TOK.w, size = 
 }
 // a word on a line: bright on the way, one step quieter at rest, a helper word (--fig2-d) while a part is picked
 export const lineWord = (doc, s, x, y, way, any, anchor, size = 17) => label(doc, s, x, y, { size, weight: way ? WP : WQ, fill: way ? TOK.w : any ? TOK.d : TOK.m, anchor, cls: "kf-word" });
-export const boxWords = (doc, b, way, any) => b.lines.map((s, k) => lineWord(doc, s, b.side === "end" ? b.x + b.w : b.x, b.y + 16.3 + k * ELH, way, any, b.side, b.fs));
+export const boxWords = (doc, b, way, any) => b.lines.map((s, k) => lineWord(doc, s, b.side === "end" ? b.x + b.w : b.x, b.y + 16.3 + k * (b.elh || ELH), way, any, b.side, b.fs));
 const TILE = 10;   // side of one pattern tile in drawing units (they grow with the figure); the dark bar is 0.4 of it
 export function patternDef(doc, kind) {
   let n = 1, id = "kf-p-" + kind + "-1";
