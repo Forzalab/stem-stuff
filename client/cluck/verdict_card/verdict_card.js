@@ -291,9 +291,13 @@ export function mountStream(scroller, opts = {}) {
     if (RAF) cancelAnimationFrame(RAF); RAF = 0;
     const wraps = slotList();
     if (!wraps.length) { ST = null; return; }
-    wraps.forEach(w => w.style.translate = ''); // base is measured without the push
+    // TQ-6CAE22: a closed panel has no sizes (all 0 = every card "stuck"). Keep nothing; the observer below measures at the open
+    if (!scroller.clientHeight || !wraps[0].offsetHeight) { ST = null; return; }
+    wraps.forEach(resetWrap);
+    wraps.forEach(w => w.style.position = 'static'); // base = each card's own place in the flow, also when the box is scrolled
     const sr = scroller.getBoundingClientRect();
     const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
+    wraps.forEach(w => w.style.position = '');
     const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U(); // fallback only; the real value is .vc-slot top (.5rem) in verdict_card.css
     ST = { stream: scroller, wraps, base, top };
     update();
@@ -326,6 +330,8 @@ export function mountStream(scroller, opts = {}) {
   scroller.addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', refresh);
   document.fonts?.ready.then(refresh).catch(() => {});
+  // every open and size change of the box (button, header, rotation, sheet height), before its first paint; not per scroll
+  if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(scroller);
   refresh();
   return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }
