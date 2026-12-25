@@ -23,6 +23,17 @@ def reply(src, alt, extra=""):
 def diagram_el(prog):
     return next(e for e in views_gate._elements(oui.parse(prog, views_gate.catalog(), "View")["root"], []) if e["typeName"] == "Diagram")
 class Gate(unittest.TestCase):
+    def test_editor_pass_keeps_our_fence_and_refuses_any_other_data(self):
+        import http_server.serve as serve
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            first = views_gate.Fence(CTX)
+            draft = "Look." + first.feed("\n```openui\n" + reply(FLOW_SRC, FLOW_ALT) + "\n```\n") + first.end()
+            def edited(out):
+                with mock.patch.object(serve, "_claude_one", lambda *a, **k: iter([out])):
+                    return serve._edit(draft, CTX, 500, first.sent)
+            self.assertTrue(edited("So, look." + draft[5:]).startswith("So, look."))
+            self.assertEqual(edited(draft.replace("Start", "Stars")), draft)     # one character off: full gate, data refused
+            self.assertEqual(edited("So." + draft[5:] * 2).count("Diagram("), 1)   # one use each
     def test_ac2_one_good_sample_per_kind(self):
         def renamed(raw):
             d, ids = copy.deepcopy(raw), {}

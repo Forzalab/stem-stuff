@@ -101,6 +101,15 @@ class MiniRoute(unittest.TestCase):
         self.assertIn(out["program"], [mini.authored(x) for x in mini.AUTHORED])
         self.assertNotIn("1.333", out["program"])
 
+    def test_a_gated_diagram_is_sent_and_made_up_data_is_not(self):
+        draw = 'root = View([d])\nd = Diagram("flowchart TD\\n A[Start] --> B[End]", "Start to End.")'
+        fake = 'root = View([d])\nd = Diagram("", "made up", null, {"ok":true})'
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            with mock.patch.object(mini, "ask", return_value=draw):
+                self.assertIn('Diagram("", "Start to End."', self.post({"code": CODE, "step": "1"})[1]["program"])
+            self.stub(fake)
+            self.assertIn(self.post({"code": CODE, "step": "1"})[1]["program"], [mini.authored(x) for x in mini.AUTHORED])
+
     def test_not_a_try(self):
         self.stub()
         before = tries_state()

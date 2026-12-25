@@ -2945,14 +2945,14 @@ def rewrite_on():
 KEEP_RE = re.compile(r"\$\$[\s\S]+?\$\$|```fig\n[^\n]*\n```|```openui\n[\s\S]*?\n```|^Pick\b[^\n]*", re.M)   # what the editor must hand back byte-identical
 
 
-def _edit(draft, fig, max_tokens):
+def _edit(draft, fig, max_tokens, sent=()):
     """the wish as the student sees it: EDITOR's rewrite of the (gated) draft, its fence gated again. The draft as is on any trouble:
     an error, an empty rewrite, or a $$ line, the figure or the Pick line missing from it."""
     keep = KEEP_RE.findall(draft)
     if not draft.strip():
         return draft
     try:
-        gate = views_gate.Fence(fig)
+        gate = views_gate.Fence(fig, passed=sent)
         out = "".join(gate.feed(t) for t in _claude_one([{"type": "text", "text": EDITOR, "cache_control": CACHE}], [{"role": "user", "content": draft}], max_tokens)) + gate.end()
     except Exception as e:  # noqa: BLE001
         log(f"rewrite: {e}")
@@ -4525,7 +4525,7 @@ def _cluck_stream(messages, key, max_tokens, fig=None, edit=False, v4=None, out=
                 tail = gate.end()
                 gate.report("claude")
                 if edit:
-                    yield _edit("".join(draft) + tail, fig if live else None, budget)
+                    yield _edit("".join(draft) + tail, fig if live else None, budget, gate.sent)
                 elif tail:
                     yield tail
                 return

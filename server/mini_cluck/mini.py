@@ -87,7 +87,11 @@ def _fig_ctx(ctx):
 
 
 def valid(text, ctx):
-    """the reply as the OpenUI Lang program views_gate lets out (a ```openui fence around it is taken off), else None"""
+    """the reply as the OpenUI Lang program views_gate lets out (a ```openui fence around it is taken off), else None.
+    ctx["gated"] (written by reply() only) = programs it already let out: a byte-identical one passes once, its Diagram data is the server's"""
+    if text in ctx.get("gated", ()):
+        ctx["gated"].remove(text)
+        return text
     body = re.sub(r"^\s*```(?:openui)?\s*\n|\n?```\s*$", "", text.strip())
     prog, _ = views_gate.gate(body, _fig_ctx(ctx))
     return prog
@@ -166,11 +170,17 @@ def ask(system, user):
 _STR = re.compile(r'"((?:[^"\\\n]|\\.)*)"')            # an OpenUI Lang string literal (its escapes kept as they are)
 
 
+def cut(prog):
+    """prog with every LEAK_CUT phrase gone from its strings"""
+    s = _srv()
+    return _STR.sub(lambda m: '"' + s.leak_cut(m.group(1))[0] + '"', prog)
+
+
 def guard(prog, ctx):
     """prog with every LEAK_CUT phrase gone from its strings (a cut program is gated again), or None when a string still says a prompt
     word (serve.leak_scan: the KEY, a prompt label, ...); the incident carries the pattern id only, never the text"""
     s = _srv()
-    out = _STR.sub(lambda m: '"' + s.leak_cut(m.group(1))[0] + '"', prog)
+    out = cut(prog)
     hits = [h for m in _STR.finditer(out) for h in s.leak_scan(m.group(1))]
     if not hits:
         return out if out == prog else valid(out, ctx)     # what goes out always passed views_gate
@@ -186,9 +196,10 @@ def reply(ctx):
         text = ask(system, user)
         if text is None:
             break
-        prog = None if leaked(text, ctx) else valid(text, ctx)
+        prog = None if leaked(text, ctx) else valid(cut(text), ctx)   # cut first: a gated Diagram cannot be gated again
         prog = prog and guard(prog, ctx)
         if prog:
+            ctx.setdefault("gated", []).append(prog)
             return prog
         _srv().log(f"mini {ctx.get('code', '-')}: reply dropped (leak, prompt word or not OpenUI Lang)")
     n = int(hashlib.sha256(f"{ctx.get('code')}|{ctx.get('error')}".encode()).hexdigest(), 16)

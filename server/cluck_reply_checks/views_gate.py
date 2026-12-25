@@ -559,11 +559,14 @@ def gate(body, ctx, diag=None):
 
 class Fence(livefig.Fence):
     """livefig.Fence plus the ```openui branch: same hold-until-closed stream, one figure per reply across ```fig and ```openui.
-    Diagram cache/budget is per Fence instance (= per reply); gate() called directly gets its own per call."""
+    Diagram cache/budget is per Fence instance (= per reply); gate() called directly gets its own per call.
+    sent = the openui fence bodies this instance let out. passed = an earlier instance's sent, same ctx (the editor pass): a byte-identical
+    body goes out as it is, once each (its Diagram data is the server's own, which gate() refuses from anyone else)."""
 
-    def __init__(self, ctx, slot=None):
+    def __init__(self, ctx, slot=None, passed=()):
         super().__init__(ctx, slot)
         self.diag = {"cache": {}, "n": 0}
+        self.passed, self.sent = list(passed), []
     def fence_max(self, lang=""):
         return OPENUI_FENCE_MAX if diagram_on() and lang == "openui" else livefig.FENCE_MAX
 
@@ -574,7 +577,11 @@ class Fence(livefig.Fence):
             return self.log.append("views-off") or ""
         if self.shown >= livefig.FIGS_MAX:
             return self.log.append("second") or ""
-        prog, why = gate(body, self.ctx, self.diag)
+        if body in self.passed:
+            self.passed.remove(body)
+            prog, why = body, ["same"]
+        else:
+            prog, why = gate(body, self.ctx, self.diag)
         self.log.append("oui:" + ",".join(why))
         self.seen.append(("openui", body[:300], self.log[-1]))
         if any(w.endswith(":steps-nofig") for w in why):   # a figure-less stepper: its captions wait as plain lines (livefig.Fence.plain)
@@ -582,4 +589,5 @@ class Fence(livefig.Fence):
         if prog is None:
             return ""
         self.shown += 1
+        self.sent.append(prog)
         return "\n```openui\n" + prog + "\n```\n"

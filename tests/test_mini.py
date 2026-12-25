@@ -66,6 +66,14 @@ class Mini(unittest.TestCase):
         self.assertEqual(mini.reply(CTX), GOOD)
         self.assertEqual(len(self.calls), 2)
 
+    def test_a_cut_phrase_keeps_the_diagram(self):
+        self.claude = [('root = View([d, t])\nd = Diagram("flowchart TD\\n A[Start] --> B[End]", "Start to End.")\n'
+                        't = Text("According to the key, look at Start.")',)]
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            prog = mini.reply(dict(CTX))
+        self.assertIn('Diagram("", "Start to End."', prog)
+        self.assertIn('Text("Look at Start.")', prog)
+
     def test_second_leak_is_an_authored_line(self):
         self.claude = [("v_f = 1.0 m/s",), ('root = View([t])\nt = Text("It is 1.00 m/s.")',)]
         out = mini.reply(CTX)
