@@ -878,14 +878,18 @@ const keepSee = page => page.evaluate(() => {
   const q = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .cl-thread .msg.me")].at(-1), re = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .cl-thread .wreply")].at(-1);
   const w = document.createTreeWalker(re, NodeFilter.SHOW_TEXT); let line = null;
   for (let t; !line && (t = w.nextNode());) if (t.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(t); line = g.getClientRects()[0]; }
-  return { sheet: el.dataset.state, hdr: Math.round(R(el.querySelector(".cl-bar")).bottom), ask: Math.round(R(el.querySelector(".cl-ft")).top), q: [Math.round(R(q).top), Math.round(R(q).bottom)], line: line ? [Math.round(line.top), Math.round(line.bottom)] : null, pill: el.querySelector(":scope > .cl-bd:not(.ag-clone)").classList.contains("below") };
+  const bd = el.querySelector(":scope > .cl-bd:not(.ag-clone)"), more = el.querySelector(".cl-more"), end = Math.min(R(bd).bottom - (parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0), bd.classList.contains("below") ? R(more).top + 4 : 1e9, R(el.querySelector(".cl-ft")).top);
+  const rows = []; { const tw = document.createTreeWalker(re, NodeFilter.SHOW_TEXT); for (let t; (t = tw.nextNode());) { const g = document.createRange(); g.selectNodeContents(t); for (const r of g.getClientRects()) if (r.width > 1 && !rows.some(l => Math.abs(l.top - r.top) < 6)) rows.push(r); } }
+  const hdrY = R(el.querySelector(".cl-bar")).bottom, whole = rows.filter(r => r.top >= hdrY - 1 && r.bottom <= end + 0.5).length;
+  return { lines: rows.length, whole, sheet: el.dataset.state, hdr: Math.round(R(el.querySelector(".cl-bar")).bottom), ask: Math.round(R(el.querySelector(".cl-ft")).top), q: [Math.round(R(q).top), Math.round(R(q).bottom)], line: line ? [Math.round(line.top), Math.round(line.bottom)] : null, pill: el.querySelector(":scope > .cl-bd:not(.ag-clone)").classList.contains("below") };
 });
+/* at a stop: the question under the header with 2 whole reply lines, or, where those do not fit, the reply's first line there */
 function keepSeen(s) {
   const msg = JSON.stringify(s);
-  assert.ok(s.q[0] >= s.hdr - 1 && s.q[1] <= s.ask + 1, "the question stands between header and ask bar: " + msg);
-  assert.ok(s.q[0] - s.hdr < 30, "the question stands right under the header: " + msg);
-  if (s.line && s.line[1] - s.q[0] > s.ask - s.hdr - 8) assert.ok(s.pill, "no room for the answer's first line at this stop: the scroll pill shows: " + msg);
-  else assert.ok(s.line && s.line[0] >= s.hdr - 1 && s.line[1] <= s.ask + 1, "the first line of the answer stands between header and ask bar: " + msg);
+  assert.ok(s.line, "the reply has a first line: " + msg);
+  if (s.line[0] - s.hdr < 30 && s.line[0] >= s.hdr - 1) { assert.ok(s.q[1] <= s.line[0], "the question is above, one short scroll up: " + msg); return; }
+  assert.ok(s.q[0] >= s.hdr - 1 && s.q[1] <= s.ask + 1 && s.q[0] - s.hdr < 30, "the question stands right under the header, or the reply does: " + msg);
+  assert.ok(s.whole >= Math.min(2, s.lines), "with the question on top, 2 whole reply lines clear of fade and pill: " + msg);
 }
 /* a finished reply at full is where the next case starts */
 const keepFull = async page => { if (await page.evaluate(() => document.getElementById("cluck").dataset.state) !== "full") await page.locator("#cluck .cl-grab").tap(); await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 8000 }); await keepRest(page); };
