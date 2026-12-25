@@ -219,3 +219,5 @@ html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-k-right .
    data is untouched and the line returns when the card flag is off. */
 /* collapsed, not display:none: cluck.js still scrolls to this line (clScrollTopAt, Compare re-press) and reads its rect, so it keeps a real top at zero height */
 html.vc-on #cluck .cl-st:not(:has(> button)) { display: block; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+/* the card owns the reply -> card gap (2rem, mock v22): a chat turn's own bottom margin (app.css "pinfix AC6") does not add to it */
+html.ui-v7:not(.side) .cl .cl-thread:has(+ .vc-slot) > :last-child { margin-bottom: 0; }
