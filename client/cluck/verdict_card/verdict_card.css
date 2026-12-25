@@ -25,11 +25,16 @@
 .vc-card { position: relative; display: flex; background: var(--vc-a); border-radius: 1rem; color: var(--vc-w); font: 400 .9375rem/1.25rem var(--vc-f); }
 .vc-bd { flex: 1; min-width: 0; padding: 1rem; }
 .vc-top { display: flex; justify-content: space-between; gap: .5rem; min-height: 4.5rem; }
+.vc-top > div { flex: 1; min-width: 0; }   /* a long line never pushes the duck out */
 .vc-one { color: var(--vc-b); display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
-.vc-one span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-one > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* > : never KaTeX's own spans */
+.vc-one .katex { font-size: 1em; }   /* the line's 15px, so x_i^2 or a text-style 1/2 fits its 20px box */
 .vc-one b { color: var(--vc-w); font-weight: 600; }
 .vc-k-right .vc-one b { color: var(--vc-ok); }
 .vc-hero { font: 700 2.5rem/2.75rem var(--vc-n); letter-spacing: -.01em; white-space: nowrap; margin-top: .25rem; display: flex; align-items: baseline; }
+.vc-typed { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-hero.vc-many { font-size: 1.5rem; }   /* more than 4 letters */
+.vc-hint.vc-math { display: block; overflow-x: auto; }   /* a formula is never clamped away: the whole hint, wrapped */
 .vc-hero .vc-u { font: 400 1.25rem/1 var(--vc-f); color: var(--vc-b); letter-spacing: 0; margin-left: .375rem; }
 .vc-bad { display: inline-block; background: var(--vc-hit); color: var(--vc-hitink); border-radius: .5rem; padding: 0 .375rem; margin-right: .375rem; transform-origin: 50% 60%; }
 .vc-hero > .vc-bad { display: inline-flex; align-items: center; justify-content: center; height: 1.8125rem; padding: 0 .375rem; line-height: 1; align-self: flex-end; margin-bottom: var(--db, .46875rem); }

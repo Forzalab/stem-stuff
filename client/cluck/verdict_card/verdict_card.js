@@ -43,9 +43,43 @@ const numHTML = v => { const t = String(v == null ? '' : v).trim(), m = NUM_RE.e
 const unitOf = (p, part) => p.type === 'multi' && part != null ? String(p.parts?.[part]?.unit ?? '') : String(p.unit ?? '');
 const unitHTML = u => esc(String(u == null ? '' : u)).replace(/\^(-?\d+)/g, '<sup>$1</sup>');
 const signBadge = sign => `<span class="vc-bad" role="img" aria-label="${sign}"><svg viewBox="0 0 24 24"><path d="${sign === 'minus' ? 'M3 12h18' : 'M12 3v18M3 12h18'}"/></svg></span>`;
+/* == §answer-text == what the card says for an answer, by type (TQ-394497): a number as before, typed text as typed, a choice by its letter. */
+const MATH_H = 1.25;   // rem = the small line's box (.vc-one line-height); a taller formula there is left out, the letter stays
+let md = null;   // the app's one text + formula drawing (app.js md), set by initApp on the drill page; importing it here would boot the app in the lab
+const noDraw = s => s.includes('$') && (!md || typeof katex === 'undefined');   // no drawing = no formula, never its source
+const choiceHTML = src => {   // a choice for the small line; '' when it is not one line of text and formulas
+  const t = Array.isArray(src) ? src.join('\n') : String(src ?? '');
+  if (!t || noDraw(t) || /^\s*\|/m.test(t)) return '';
+  const h = md ? md(t, true) : esc(t);
+  return /<(pre|table|figure|div|p|ul|ol|br|h\d)\b|katex-display/.test(h) ? '' : h;
+};
+const letterOf = (prob, id, rec) => document.querySelector(`#q .opt[data-id="${CSS.escape(String(id))}"]`)?.dataset.l   // the letter on screen now (uploaded files shuffle there)
+  || rec || String.fromCharCode(65 + (prob.choices || []).findIndex(c => c.id === id));
+const typeOf = (prob, part) => prob.type === 'multi' && part != null ? prob.parts?.[part]?.type || 'num' : prob.type;
+const typed = v => { const t = String(v ?? '').trim(); return NUM_RE.test(t) ? numHTML(t) : `<span class="vc-typed">${esc(t)}</span>`; };
+function answerOf(prob, last) {   // { h: the hero, letters, pick: what follows the letter in the small line }
+  const type = typeOf(prob, last.part);
+  if (type === 'text' || type === 'proof') return { h: '' };
+  if (type !== 'mc') return { h: typed(last.a) };
+  const many = prob.pick === 'all', rec = [].concat(last.l ?? []);
+  const letters = [].concat(last.c ?? []).map((id, i) => letterOf(prob, id, rec[i])).sort().join(', ') || (many ? 'none' : '');
+  const choice = !many && (prob.choices || []).find(c => c.id === last.c), text = choice ? choiceHTML(choice.md || choice.text) : '';
+  return { h: letters === 'none' ? 'None' : esc(letters), letters: esc(letters), pick: text ? `<span class="vc-pick"> · ${text}</span>` : '', many: letters.length > 10 };
+}
+/* A drawn formula is whole or absent: taller than the line or wider than it = the letter only. Plain text ends with the CSS ellipsis. */
+function fitCard(card) {
+  for (const p of card.querySelectorAll('.vc-pick')) {
+    p.hidden = false;
+    if (!p.querySelector('.katex')) continue;
+    const line = p.closest('.vc-one > span');
+    if (!line.clientWidth) continue;
+    const tall = [...p.querySelectorAll('.katex-html .strut')].some(x => x.getBoundingClientRect().height > MATH_H * 16 * U() + .5);
+    if (tall || line.scrollWidth > line.clientWidth + 1) p.hidden = true;
+  }
+}
 const one = s => `<div class="vc-one"><span>${s.one || ''}</span></div>`;
 const parts = s => { if (!s.parts) return ''; const gl = st => st === 'x' ? GL.x : st === 'ok' ? GL.right : '', cl = st => st === 'x' ? 'vc-x' : st === 'ok' ? 'vc-okp' : 'vc-none'; return `<div class="vc-parts">${s.parts.map((p, i) => { const st = s.status ? (s.status[i] || 'none') : (i === s.badPart ? 'x' : 'ok'), g = gl(st); return `<i class="${cl(st)}">${g ? `<svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${g}</svg>` : ''}${p}</i>`; }).join('')}</div>`; };
-const H = s => { if (s.hint) return `<div class="vc-hint">${s.hint}</div>`; const u = s.unit || '', ub = /class="[^"]*\bvc-bad\b/.test(u); return `<div class="vc-hero">${s.k === 'pending' ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u${ub ? ' vc-ub' : ''}">${u}</span></div>`; };
+const H = s => { if (s.hint) return `<div class="vc-hint${/class="katex/.test(s.hint) ? ' vc-math' : ''}">${s.hint}</div>`; if (!s.h && !s.unit) return ''; const u = s.unit || '', ub = /class="[^"]*\bvc-bad\b/.test(u); return `<div class="vc-hero${s.many ? ' vc-many' : ''}">${s.k === 'pending' ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u${ub ? ' vc-ub' : ''}">${u}</span></div>`; };
 const duck = s => `<svg class="vc-dk" viewBox="0 0 104 104" aria-hidden="true"><g class="vc-dk-all"><ellipse class="f" cx="46" cy="76" rx="38" ry="25"/><path class="ch" d="M84 76a38 25 0 0 1-19 21.6C58 90 56 76 60 60c10 1 20 6 24 16z"/><path class="w" d="M22 74q16 14 34 0"/><g class="vc-dk-head"><path class="cl2" d="M42 54q20 16 41 3"/><circle class="f hd" cx="62" cy="40" r="25"/><path class="q" d="M84 36l18 6-18 8z"/><g class="vc-dk-eye">${EYES[s.eye] || EYES.x}</g></g></g></svg>`;
 const track = () => {
   const y = i => i * RH + RH / 2, n = STEPS.length;
@@ -69,6 +103,7 @@ export function createCard(state) {
   const t = document.createElement('template');
   t.innerHTML = cardHTML(normState(state));
   const el = t.content.firstElementChild;
+  if (el.querySelector('.vc-pick') && typeof ResizeObserver === 'function') new ResizeObserver(() => fitCard(el)).observe(el);   // also when the closed panel first shows
   return el;
 }
 
@@ -77,6 +112,7 @@ let globalBound = false;
 function ensureGlobal() {
   if (globalBound || typeof document === 'undefined') return;
   globalBound = true;
+  document.fonts?.addEventListener('loadingdone', () => document.querySelectorAll('.vc-card').forEach(fitCard));   // KaTeX fonts arrive late and change widths
   document.addEventListener('click', e => {
     const m = e.target.closest && e.target.closest('.vc-more'), c = e.target.closest && e.target.closest('.vc-cl');
     if (!m && !c) {
@@ -283,19 +319,17 @@ function errorKind(S, i, tr, tries) {
 function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.tries) {
   const prob = S.prob;
   if (!last) return null;
+  const ans = answerOf(prob, last);
   if (last.v === 'correct') {
-    return { id: 'right', k: 'right', h: numHTML(last.a), unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
+    return { id: 'right', k: 'right', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
   }
   if (last.v === 'wrong' || last.v === 'locked') {
-    if (triesLeft === 0) return { id: 'last', k: 'out', h: numHTML(last.a), unit: unitHTML(unitOf(prob, last.part)), one: 'No <b>tries</b> left', eye: 'flat' };
+    if (triesLeft === 0) return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'No <b>tries</b> left', eye: 'flat' };
     if (prob.type === 'mc') {
-      const choice = (prob.choices || []).find(c => c.id === last.c);
-      const idx = (prob.choices || []).findIndex(c => c.id === last.c);
-      const letter = idx >= 0 ? String.fromCharCode(65 + idx) : '';
-      const text = choice ? (choice.md || choice.text || '') : '';
       const wr = (prob.wrong || []).find(w => w.choice === last.c);
       const hint = (wr && wr.hint) || prob.hint || 'Check your answer';
-      return { id: 'mc', k: 'wrong', hint: esc(String(hint).replace(/^QUACK\.?\s*/i, '')), one: `You picked <b>${esc(letter)}${text ? ' · ' + esc(text) : ''}</b>`, eye: 'x' };
+      const t = String(hint).replace(/^QUACK\.?\s*/i, '');
+      return { id: 'mc', k: 'wrong', hint: noDraw(t) ? 'Check your answer' : md ? md(t, true) : esc(t), one: `You picked <b>${ans.letters}${ans.pick}</b>`, eye: 'x' };
     }
     if (prob.type === 'multi' && last.part != null) {
       const n = (prob.parts || S.parts || []).length || 1, status = Array.from({ length: n }, (_, p) => {
@@ -314,12 +348,12 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
     if (kind === 'sign') {
       const m = NUM_RE.exec(raw);
       if (m) return { id: 'wrong', k: 'wrong', h: `${signBadge(m[1] && /[-\u2212\u2013]/.test(m[1]) ? 'minus' : 'plus')}${esc(m[2])}`, unit: unitHTML(unit), one: 'Check your <b>sign</b>', eye: 'x' };
-      return { id: 'wrong', k: 'wrong', h: esc(raw), unit: unitHTML(unit), one: 'Check your <b>sign</b>', eye: 'x' };
+      return { id: 'wrong', k: 'wrong', h: ans.h, unit: unitHTML(unit), one: 'Check your <b>sign</b>', eye: 'x' };
     }
     if (kind === 'units' || kind === 'unit') {
-      return { id: 'wrong', k: 'wrong', h: numHTML(last.a), unit: unit ? `<span class="vc-bad">${unitHTML(unit)}</span>` : '', one: 'Check your <b>unit</b>', eye: 'x' };
+      return { id: 'wrong', k: 'wrong', h: ans.h, unit: unit ? `<span class="vc-bad">${unitHTML(unit)}</span>` : '', one: 'Check your <b>unit</b>', eye: 'x' };
     }
-    return { id: 'wrong', k: 'wrong', h: numHTML(last.a), unit: unitHTML(unit), one: 'Check your <b>answer</b>', eye: 'x' };
+    return { id: 'wrong', k: 'wrong', h: ans.h, unit: unitHTML(unit), one: 'Check your <b>answer</b>', eye: 'x' };
   }
   return null;
 }
@@ -343,11 +377,12 @@ function statesFromDrill() {
 }
 
 let appStarted = false;
-export function initApp() {
+export async function initApp() {
   if (appStarted || typeof document === 'undefined') return;
   appStarted = true;
   if (!flagOn()) return;
   document.documentElement.classList.add('vc-on');   // card on: CSS hides Cluck's plain try status line (.cl-st)
+  if (window.__drill) md = (await import("../../answer/drill_core/app.js")).md;   // already loaded there; syncCards() below reads the state, so no event is lost
   /* In-box Ask Cluck tap: cluckbtn.js blurs, then opens two rAFs later; shell.js closes the proof
      split in a 0 ms focusout timer and cluckbtn's sync is a following rAF. If the timer misses the
      first frame, act() opens while the button is still .cb-inbox. Re-sync in the next task (our
@@ -434,7 +469,7 @@ export function initApp() {
       v = String(el.value == null ? '' : el.value).trim();
     } else return null;
     if (!v) return null;
-    return { id: 'pending', k: 'pending', h: numHTML(v), unit: unitHTML(unitOf(p, part)), one: '<b>Checking</b> your answer<span class="vc-el" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>', eye: 'look' };
+    return { id: 'pending', k: 'pending', h: typeOf(p, part) === 'text' ? '' : typed(v), unit: unitHTML(unitOf(p, part)), one: '<b>Checking</b> your answer<span class="vc-el" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>', eye: 'look' };
   };
   function removePend() {
     if (!pend) return; const slot = pend.slot; pend = null;

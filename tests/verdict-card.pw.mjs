@@ -43,10 +43,17 @@ const unk = { code: "PHYS_UNK", title: "Unknown", type: "num", answer: "42", tol
 const check = { code: "PHYS_CHECK", title: "Check", type: "num", answer: "-12.6", tol: 0.01, unit: "kJ", how: "Number only, in kJ.", body: [{ type: "text", md: "ZEBRA check probe." }], saccharine: { title: "Check", key: "Answer: -12.6" } }; const mc = { code: "PHYS_MCC", title: "Choice", type: "mc", correct: "a", how: "Choose one.", body: [{ type: "text", md: "ZEBRA choice probe." }], choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), wrong: [{ choice: "b", error: "x", hint: "QUACK. Not b." }], saccharine: { title: "Choice", key: "Answer: a" } };
 const multi = { code: "PHYS_MULTI", title: "Parts", type: "multi", tries: 3, body: [{ type: "text", md: "ZEBRA parts probe." }], saccharine: { title: "Parts", key: "a 42, b 7, c 3" }, parts: [{ label: "a", prompt: "Part a.", type: "num", answer: "42", tol: 0.01, unit: "m" }, { label: "b", prompt: "Part b.", type: "num", answer: "7", tol: 0.01, unit: "m" }, { label: "c", prompt: "Part c.", type: "num", answer: "3", tol: 0.01, unit: "m" }] };
 const multi2 = { ...multi, code: "PHYS_MULTI2", title: "Parts two tries", tries: 2 };
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2] }));
+const fc = md => md.map((md, i) => ({ id: "abcdefg"[i], md })), ft = { body: [{ type: "text", md: "ZEBRA type probe." }], saccharine: { title: "Type", key: "Answer: see bank" } };
+const fmc = (code, md, more) => ({ code, type: "mc", correct: "b", shuffle: false, ...ft, choices: fc(md), ...more });
+const LONGP = "a tendency to favour information that agrees with what you already believe and to discount the rest";
+const TYPES = [fmc("PHYS_TTEX", ["$150\\ \\text{N/m}$", "$200\\ \\text{N/m}$", "three"]), fmc("PHYS_TFRAC", ["$\\dfrac{mv^2}{r}$", "$\\dfrac{1}{2}kx^2$", "three"]), fmc("PHYS_TLONG", [LONGP, LONGP + " again", "no"]),
+  fmc("PHYS_TALL", ["$a$", "$b^2$", "c", "d", "e", "f", "g"], { pick: "all", correct: ["a", "c", "d", "e", "f", "g"], miss: "QUACK. Look again." }),
+  { code: "PHYS_TEXPR", type: "expr", var: "x", answer: "x^2/2", points: [1.5, 2.2, 3.1], how: "In x.", ...ft }, { code: "PHYS_TTEXT", type: "text", answer: LONGP, how: "Type the term.", ...ft },
+  { code: "PHYS_TPRF", type: "proof", how: "Say it.", proof: { reference: "A mental frame.", keys: ["frame"], hint: "QUACK. Think of a frame." }, ...ft }];
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
-  if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
+  if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: body.includes("PROOFRIGHT") ? '{"verdict": "correct", "hint": "ok"}' : '{"verdict": "on"}' } }] })); return; }
   const chatMarks = [["Chat before second try", "ZEBRA chat reply one. End mark."], ["Chat after right try", "ZEBRA chat reply two. End mark."], ["What is this asking?", "ZEBRA starter reply. End mark."]];
   let chatText = "", chatAt = -1; for (const [m, out] of chatMarks) { const i = body.lastIndexOf(m); if (i > chatAt) { chatAt = i; chatText = out; } }
   const text = chatText || (body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 9.99") ? "ZEBRA third wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.");
@@ -59,7 +66,8 @@ await serverUp(BASE);
 
 let failures = 0;
 async function step(name, fn) {
-  try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 2500)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* Live page nodes only: #cluck also holds ask-glass's .g-copy mirror clone of .cl-bd (ask-glass.js rebuilds it while a reply types). */
@@ -266,6 +274,53 @@ try {
       assert.ok(g.lines.length === 1 && !g.lines[0].inDrawer && g.lines[0].shown, JSON.stringify(g.lines));
       assert.ok(g.dShown && g.nx.l - g.ff.r > 4, "the old tray and the gap before Next: " + JSON.stringify({ d: g.d, ff: g.ff, nx: g.nx }));
     } finally { await page.context().close(); }
+  });
+  /* TQ-394497: every question type shows something true and readable: drawn formulas, no raw source, nothing wider than the card */
+  await step("360 card on: every question type: formulas drawn, no raw source, text inside the card, duck whole", async () => {
+    const bad = [];
+    const run = async (code, how, act, want) => {
+      const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "reduce" });
+      await ctx.addInitScript(seqInit); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+      try {
+        const page = await ctx.newPage(); await page.goto(`${BASE}/?ui=v7#${code}`);
+        await page.waitForFunction(c => !document.getElementById("splash") && window.__drill?.state?.code === c && !!document.querySelector("#ans, #q .choices .opt"), code, { timeout: 15000 });
+        await act(page);
+        if (!(await page.evaluate(() => !!window.stemCluckOpen?.()))) await tapCluck(page);
+        await page.waitForSelector("#cluck #clTabEP > .vc-slot > .vc-card");
+        await page.evaluate(() => document.fonts.ready); await settled(page);
+        const got = await page.evaluate(() => {
+          const c = [...document.querySelectorAll("#cluck #clTabEP > .vc-slot > .vc-card")].filter(e => !e.closest(".g-copy")).at(-1), bd = c.querySelector(".vc-bd"), pad = parseFloat(getComputedStyle(bd).paddingRight);
+          const R = c.getBoundingClientRect(), d = c.querySelector(".vc-dk").getBoundingClientRect(), k = c.cloneNode(true); k.querySelectorAll(".katex, [hidden]").forEach(x => x.remove());
+          const out = [...c.querySelectorAll(".vc-one, .vc-hero, .vc-hint")].filter(e => e.getBoundingClientRect().right > R.right - pad + 1 || (e.matches(".vc-hero, .vc-hint") && e.scrollWidth > e.clientWidth + 1 && !e.querySelector(".vc-typed"))).map(e => e.className);
+          const line = c.querySelector(".vc-one");
+          return { text: k.textContent, one: k.querySelector(".vc-one").textContent.trim(), line: line.getBoundingClientRect().height, hero: c.querySelector(".vc-hero")?.textContent ?? null, math: [...c.querySelectorAll(".vc-one .katex, .vc-hint .katex")].filter(e => e.getClientRects().length).length, out, duck: d.left >= R.left - 1 && d.right <= R.right + 1 };
+        });
+        const miss = [];
+        if (/\$|\\|\[object/.test(got.text)) miss.push("raw: " + got.text);
+        if (got.out.length) miss.push("too wide: " + got.out);
+        if (!got.duck) miss.push("duck outside");
+        if (got.line > 24) miss.push("small line " + got.line);
+        for (const [key, val] of Object.entries(want)) if (got[key] !== val) miss.push(`${key} ${JSON.stringify(got[key])} != ${JSON.stringify(val)}`);
+        if (miss.length) bad.push(`${code} ${how}: ${miss.join("; ")}`);
+      } catch (e) { bad.push(`${code} ${how}: ${e.message.split("\n")[0]}`); } finally { await ctx.close(); }
+    };
+    const tried = page => page.waitForFunction(() => window.__drill?.state?.tries?.length && !document.documentElement.classList.contains("grading"));
+    const pick = (...ids) => async page => { for (const id of ids) await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); await tried(page); };
+    const type = v => async page => { await page.fill("#ans", v); await page.press("#ans", "Enter"); await tried(page); };
+    await run("PHYS_TTEX", "wrong", pick("a"), { math: 1 });
+    await run("PHYS_TTEX", "wrong, restored by a reload", async page => { await pick("a")(page); await page.reload(); await tried(page); }, { math: 1 });
+    await run("PHYS_TTEX", "right", pick("b"), { hero: "B" });
+    await run("PHYS_TTEX", "formula hint", async page => { await pick("a")(page); await page.evaluate(() => { window.__drill.state.prob.hint = "Use $F = \\dfrac{G M m}{r^2} + \\dfrac{1}{2} k x^2 + \\dfrac{mv^2}{r} + mgh + \\int_0^L P\\,dV$ here."; dispatchEvent(new CustomEvent("drill:problem")); }); }, { math: 2 });
+    await run("PHYS_TFRAC", "wrong, tall formula", pick("a"), { one: "You picked A", math: 0 });
+    await run("PHYS_TLONG", "wrong", pick("a"), {});
+    await run("PHYS_TLONG", "right", pick("b"), { hero: "B" });
+    await run("PHYS_TALL", "wrong", pick("a", "b", "c", "d", "e", "f"), { one: "You picked A, B, C, D, E, F" });
+    await run("PHYS_TALL", "right", pick("a", "c", "d", "e", "f", "g"), { hero: "A, C, D, E, F, G" });
+    await run("PHYS_TALL", "nothing ticked", pick(), { one: "You picked none" });
+    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), {});
+    await run("PHYS_TTEXT", "right", type(LONGP), { hero: null });
+    await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: null });
+    assert.deepEqual(bad, [], bad.join("\n      "));
   });
   await step("390 card on: an earlier wrong try does not fold (no typed/chose divider anywhere), its Cluck text and both verdict cards stay; same after a reload", async () => {
     const { ctx, page } = await mkPhone(() => { try { if (!sessionStorage.getItem("vc-fold-init")) { sessionStorage.setItem("vc-fold-init", "1"); localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } } catch { /* blocked */ } });
