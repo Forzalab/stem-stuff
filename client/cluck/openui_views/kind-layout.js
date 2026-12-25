@@ -290,10 +290,11 @@ function oldWays(data, kind, doc) {
   const self = Array.isArray(data?.edges) && data.edges.some(e => e && e.from === e.to);
   return attempt(data, kind, doc) || loopsLast(data, kind, doc) || (self ? attempt(data, kind, doc, true) || loopsLast(data, kind, doc, true) : null);
 }
-// a graph with no drawing so far: whole words only, smaller letters (never under 15) and narrower boxes, rows split when too wide
-const ROOMY = [[18, 180], [16, 120], [15, 180], [15, 100]], ROOMY_ELH = 23;
+// a graph with no drawing so far: whole words only, smaller letters (never under 15), narrower boxes and the "more" room of place()
+// [name size, width where a name wraps, gap between rows (0 = as before)]
+const ROOMY = [[18, 180, 0], [16, 100, 92]], ROOMY_ELH = 23;
 function roomier(data, kind, doc) {
-  for (const [fs, maxLine] of ROOMY) { const scene = place(data, kind, doc, maxLine, { fs, efs: Math.max(15, fs - 1) }, false, {}); if (scene) return scene; }
+  for (const [fs, maxLine, gap] of ROOMY) { const scene = place(data, kind, doc, maxLine, { fs, efs: 15 }, false, { gap }); if (scene) return scene; }
   return null;
 }
 // a row wider than the canvas goes on in a row of its own under it; returns the last row number and renumbers the ranks
@@ -451,7 +452,8 @@ function repair(edges, nodes, W, H, label) {
 function setHead(e) { e.d = pathD(e.pts); const p0 = e.pts.at(-2), p1 = e.pts.at(-1), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1; e.head = { x: p1[0], y: p1[1], ux: dx / L, uy: dy / L }; }
 // words of a label: 120 is the limit for a break between words, one long word takes the free room. A width has 0.4 per letter to spare: Chrome 141 draws wider than it measures
 const labelLines = (s, tw) => wrapLabel(s, tw, Math.max(120, ...s.split(/\s+/).map(tw))), drawnW = (s, tw) => tw(s) + 0.4 * s.length;
-// more = only for a graph that got no drawing the old way: rows that are too wide are split, two-line words on a line stand further apart
+// more = only for a graph that got no drawing the old way: rows that are too wide are split, lines take any side of a box,
+// two-line words on a line stand further apart
 function place(data, kind, doc, maxLine, fix = null, up = false, more = null) {
   if (!data || typeof data !== "object" || data.kind !== kind || !Array.isArray(data.nodes) || !Array.isArray(data.edges) || !data.nodes.length || data.nodes.length > (kind === "state" ? 8 : 6)) return null;
   const fs = fix ? fix.fs : FS, efs = fix ? fix.efs : EFS, tw18 = s => measureText(doc, s, fs, WP), twE = s => measureText(doc, s, efs, WP);
@@ -487,15 +489,14 @@ function place(data, kind, doc, maxLine, fix = null, up = false, more = null) {
   for (const n of nodes) { layers[rank.get(n.id)].push(n); if (n.w > W - 2 * M) return null; }
   if (more) maxRank = splitRows(layers, rank);
   const live = layers.filter(l => l.length), lhOf = l => Math.max(...l.map(n => n.h)), sumLh = live.reduce((s, l) => s + lhOf(l), 0);
-  const rawGaps = live.slice(1).map((l, i) => kind === "state" ? (live[i].every(n => n.isMark) || l.every(n => n.isMark) ? MARK_GAP : STATE_GAP) : VGAP);
+  const rawGaps = live.slice(1).map((l, i) => more?.gap || (kind === "state" ? (live[i].every(n => n.isMark) || l.every(n => n.isMark) ? MARK_GAP : STATE_GAP) : VGAP));
   const room = MAXH - 2 * TOP - sumLh, wantSum = rawGaps.reduce((s, g) => s + g, 0), fitGap = rawGaps.length ? Math.max(kind === "state" ? 18 : 34, Math.floor(room / rawGaps.length)) : VGAP;
   const gaps = rawGaps.map(g => wantSum > room ? Math.min(g, fitGap) : g);
   const hasBack = edges.some(e => { const r1 = rank.get(e.from), r2 = rank.get(e.to); return e.from !== e.to && r2 <= r1; });
   const hasSelf = edges.some(e => e.from === e.to);
-  if (kind === "flowchart") {
-    const margin = Math.max(M, hasSelf ? 46 : hasBack ? 44 : M);
-    if (!placeFlowX(nodes, layers, rank, edges, W, margin, GAPX)) return null;
-  } else {
+  const columns = kind === "flowchart" && placeFlowX(nodes, layers, rank, edges, W, Math.max(M, hasSelf ? 46 : hasBack ? 44 : M), GAPX);
+  if (kind === "flowchart" && !columns && !more) return null;
+  if (!columns) {
     let cursor = TOP, liveAt = 0;
     for (let r = 0; r <= maxRank; r++) {
       const layer = layers[r]; if (!layer.length) continue;
@@ -569,6 +570,13 @@ function place(data, kind, doc, maxLine, fix = null, up = false, more = null) {
     x += nx * EDGE_GAP; y += ny * EDGE_GAP;
     return [[x, y], [nx, ny]];
   };
+  if (more) {
+    if (!routeAnySide(edges, nodes, W)) return null;
+    H = Math.ceil(Math.max(H - TOP, ...edges.flatMap(e => e.pts.map(p => p[1]))) + TOP); if (H > MAXH) return null;
+    const cross = flaws(edges).cross;
+    const scene = { w: W, h: H, nodes, edges, cut: nodes.some(n => n.cut) };
+    return !scene.cut && placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose: false, elh: ROOMY_ELH }) ? scene : null;
+  }
   for (const e of edges) {
     if (e.routeKind === "self") { e.avoid = new Set([...outBy.get(e.a.id).map(o => o.ss), ...inBy.get(e.a.id).map(o => o.ds)]); continue; }
     // two columns a few units apart: one end slides along its box, so the line is straight instead of a jog under 20 (which has no route)
@@ -591,8 +599,59 @@ function place(data, kind, doc, maxLine, fix = null, up = false, more = null) {
   if (low > H - 1) { H = Math.ceil(low + TOP); if (H > MAXH) return null; }
   if (fix) for (const e of edges) e.wordW = e.label ? Math.max(...labelLines(e.label, twE).map(l => drawnW(l, twE))) : 0;
   const scene = { w: W, h: H, nodes, edges, cut: nodes.some(n => n.cut) || (!fix && edges.some(e => e.label && Math.max(...e.label.split(/\s+/).map(twE)) > 120)) };
-  if (fix) return !scene.cut && repair(edges, nodes, W, H, (cross, loose) => placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose, elh: more && ROOMY_ELH })) ? scene : null;
+  if (fix) return !scene.cut && repair(edges, nodes, W, H, (cross, loose) => placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose })) ? scene : null;
   return placeLabels(edges, nodes, W, H, kind, twE, efs, null) ? scene : null;
+}
+/* == any side: only for a graph that got no drawing above. Each line, shortest first, takes the best free path from any side of its box == */
+const SIDES = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
+function portsOf(n) {
+  return Object.entries(SIDES).flatMap(([side, [nx, ny]]) => {
+    const half = ny ? n.w / 2 - CORNER : n.h / 2 - 10, step = ny ? 16 : 12, point = n.isMark || n.shape === "diamond" || n.shape === "circle";
+    return (point || half < step ? [0] : [0, -step, step]).map(off => ({ side, nx, ny, off, x: n.cx + nx * (n.w / 2 + EDGE_GAP) + (ny ? off : 0), y: n.cy + ny * (n.h / 2 + EDGE_GAP) + (nx ? off : 0) }));
+  });
+}
+// paths with at most 4 bends that leave p outwards and arrive at q from outside
+function anyPaths(p, q, xs, ys) {
+  const S = [p.x, p.y], T = [q.x, q.y], out = [];
+  if (Math.abs(p.x - q.x) < 0.01 || Math.abs(p.y - q.y) < 0.01) out.push([S, T]);
+  if (p.ny && q.ny) { for (const y of ys) out.push([S, [p.x, y], [q.x, y], T]); for (const x of xs) out.push([S, [p.x, p.y + 20 * p.ny], [x, p.y + 20 * p.ny], [x, q.y + 31 * q.ny], [q.x, q.y + 31 * q.ny], T]); }
+  else if (p.nx && q.nx) { for (const x of xs) out.push([S, [x, p.y], [x, q.y], T]); }
+  else if (p.ny) { out.push([S, [p.x, q.y], T]); for (const x of xs) out.push([S, [p.x, p.y + 20 * p.ny], [x, p.y + 20 * p.ny], [x, q.y], T]); }
+  else { out.push([S, [q.x, p.y], T]); for (const x of xs) out.push([S, [x, p.y], [x, q.y + 31 * q.ny], [q.x, q.y + 31 * q.ny], T]); }
+  return out.filter(P => P.length < 2 || ((P[1][0] - S[0]) * p.nx + (P[1][1] - S[1]) * p.ny > 0 && (P.at(-2)[0] - T[0]) * q.nx + (P.at(-2)[1] - T[1]) * q.ny > 0));
+}
+function routeAnySide(edges, nodes, W) {
+  const low = Math.max(...nodes.map(n => n.cy + n.h / 2)), right = Math.max(...nodes.map(n => n.cx + n.w / 2)), left = Math.min(...nodes.map(n => n.cx - n.w / 2));
+  const xs = new Set(), ys = new Set([low + 26, low + 40]);
+  for (let k = 0; k < 4; k++) { xs.add(right + 26 + 14 * k); xs.add(left - 26 - 14 * k); }
+  for (const n of nodes) { for (const x of [n.cx, n.cx - n.w / 2 - 20, n.cx + n.w / 2 + 20]) xs.add(x); ys.add(n.cy - n.h / 2 - 26); ys.add(n.cy + n.h / 2 + 26); ys.add(n.cy + n.h / 2 + 40); }
+  const X = [...xs].filter(x => x >= 4 && x <= W - 4), Y = [...ys].filter(y => y >= 4 && y <= MAXH - TOP);
+  const far = e => Math.hypot(e.a.cx - e.b.cx, e.a.cy - e.b.cy), done = [];
+  for (const e of [...edges].sort((a, b) => far(a) - far(b))) {
+    const found = [];
+    for (const p of portsOf(e.a)) for (const q of portsOf(e.b)) {
+      if (e.a === e.b && p.side === q.side && p.off === q.off) continue;
+      // a line down leaves the bottom and enters the top; every other choice costs a little
+      const odd = (p.side === "bottom" ? 0 : 25) + (q.side === "top" ? 0 : 25) + Math.abs(p.off) + Math.abs(q.off);
+      for (const raw of anyPaths(p, q, X, Y)) {
+        let score = odd + (raw.length - 2) * 30;
+        for (let i = 1; i < raw.length; i++) score += Math.abs(raw[i][0] - raw[i - 1][0]) + Math.abs(raw[i][1] - raw[i - 1][1]);
+        found.push({ raw, score });
+      }
+    }
+    found.sort((a, b) => a.score - b.score);
+    let best = null, least = Infinity;
+    for (const f of found) {
+      if (f.score >= least) break;
+      const pts = routeValid(f.raw, nodes, W, MAXH); if (!pts) continue;
+      const line = { pts, arrow: e.arrow }; let bad = 0, cross = 0;
+      for (const other of done) { const r = flaws([other, line]); bad += r.bad; cross += r.cross.length; if (bad) break; }
+      if (!bad && f.score + cross * 500 < least) { least = f.score + cross * 500; best = pts; }
+    }
+    if (!best) return false;
+    e.pts = best; setHead(e); done.push({ pts: best, arrow: e.arrow });
+  }
+  return true;
 }
 // fix = null: the look of today. fix = { cross, loose }: whole words, 12 free around a crossing; loose = also a place that is not the best for its line
 function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
