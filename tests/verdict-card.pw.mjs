@@ -370,6 +370,24 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
   });
+  await step("390 two cards: a second wrong try while the reply types leaves the thinking line on its y (TQ-F51854)", async () => {
+    const { ctx, page } = await mkPhone(() => {
+      try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ }
+      const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)explain$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response("It rolls down the ramp with friction turning its spin. ".repeat(8) + "End mark.", { status: 200, headers: { "content-type": "text/plain" } }));
+    }, { reducedMotion: "no-preference" });
+    try {
+      await page.goto(`${BASE}/?ui=v7#PHYS_FP2`); await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
+      const f = page.locator("#ff :is(input, textarea)").first(), tryIt = async v => { await skipRetryWait(page); await f.fill(v); await f.press("Enter"); };
+      await tryIt("1.636"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
+      await page.waitForSelector("#cluckBtn", { state: "attached", timeout: 5000 }); await tapCluck(page);
+      await page.waitForFunction(() => document.getElementById("cluck")?.dataset.state === "peek" && !!document.querySelector("#cluck .wrun") && !!document.querySelector("#cluck #clTabEP > .msg .stg-tx"), null, { timeout: 8000 });
+      await page.evaluate(() => { const rec = window.__line = []; const tick = () => { const t = document.querySelector("#cluck .cl-bd:not(.ag-clone) #clTabEP > .msg .stg-tx"); if (t) rec.push(t.getBoundingClientRect().top); requestAnimationFrame(tick); }; tick(); });
+      await tryIt("1.2"); await page.waitForFunction(() => document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) #clTabEP > .vc-slot").length === 2, null, { timeout: 8000 });
+      await page.waitForFunction(() => /End mark\./.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 20000 });
+      const ys = await page.evaluate(() => window.__line), move = Math.max(...ys.map(y => Math.abs(y - ys[0])));
+      assert.ok(move <= 1, `the line moved ${move.toFixed(1)}px over ${ys.length} frames`); assert.deepEqual(page.errs, []);
+    } finally { await ctx.close(); }
+  });
   await step("390 pin: a graded try's verdict card leaves the pinned chat question still and its end scrolls above the ask bar", async () => {
     const LONG = "The ball also spins. " + "It rolls down the ramp with friction turning its spin, trading height for speed and rotation. ".repeat(5) + "End mark.";
     const chat = () => { const r = window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1), t = (r?.textContent || "").trim(); return { len: t.length, end: /End mark\.$/.test(t), run: !!document.querySelector("#cluck .wrun, #cluck .wcaret") }; };
