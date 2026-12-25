@@ -37,22 +37,49 @@ export function commentBody(existing, specs, url, date) {
   const base = String(existing || "").includes(COMMENT_MARKER) ? existing : COMMENT_HEAD;
   return appendTickets(base, specs, url, date);
 }
+// One comment per marker on a PR: edit it or post it. makeBody(old body or "") -> the new body, or null = leave it alone.
+function upsertComment(repo, pr, marker, makeBody) {
+  const list = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues/${pr}/comments?per_page=100`])).flat();
+  const mine = list.find((c) => String(c.body || "").includes(marker));
+  const body = makeBody(mine ? mine.body : "");
+  if (body === null) return false;
+  if (mine) gh(["api", "--method", "PATCH", `repos/${repo}/issues/comments/${mine.id}`, "--input", "-"], JSON.stringify({ body }));
+  else gh(["api", "--method", "POST", `repos/${repo}/issues/${pr}/comments`, "--input", "-"], JSON.stringify({ body }));
+  return true;
+}
+
+/* REVIEW-RED (Tony, Dec 25): a red blast-scour says why, in one comment per PR and head (tests.yml `review-red-comment`).
+     node tools/operations/ci-flake-ticket.mjs --review-red <why> <head sha> <run url>   (env GH_TOKEN, GITHUB_REPOSITORY, PR_NUMBER) */
+const MANUAL = "Next step: use native subagents for a manual review, by the blast-scour protocol in brain: projects/calc/topics/blast-scour-manual-review.md. A finding counts as real only after a second, fresh agent has reproduced it. This comment does not make the check green: that takes a new review run or Tony's label.";
+const REVIEW_WHY = {
+  stopped: ["The robot review stopped: it spent its budget or could not start.", MANUAL],
+  open: ["The robot review left findings that nobody has marked.", MANUAL],
+  unfinished: ["The robot review did not finish, see the run.", `${MANUAL} One automatic rerun may follow.`],
+  codemap: ["The code map page is missing in this PR.", "Next step: add or fix the code map row, then push."],
+  "other-red": ["Another check on this head is not green.", "Next step: fix that check first, no review on a red head."],
+};
+export function reviewRed(why, sha, url, env = process.env) {
+  const marker = `<!-- review-red ${sha} -->`, [reason, next] = REVIEW_WHY[why] || REVIEW_WHY.unfinished;
+  return upsertComment(env.GITHUB_REPOSITORY, env.PR_NUMBER, marker, () => `${marker}\n${reason}\nHead: ${sha}\nRun: ${url}\n\n${next}\n`);
+}
 export function fallback(specs, url, date, env = process.env) {
   const md = env.FLAKE_MD || "flake-tickets.md";
   const lines = appendTickets("", specs, url, date).body;
   writeFileSync(md, `### flake tickets (Issues off: not filed as an issue)\n${lines}`);
   const pr = env.PR_NUMBER, repo = env.GITHUB_REPOSITORY;
   if (!pr || !repo) return { md, commented: false };
-  const list = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues/${pr}/comments?per_page=100`])).flat();
-  const mine = list.find((c) => String(c.body || "").includes(COMMENT_MARKER));
-  const r = commentBody(mine ? mine.body : "", specs, url, date);
-  if (!r.added.length) return { md, commented: false };
-  if (mine) gh(["api", "--method", "PATCH", `repos/${repo}/issues/comments/${mine.id}`, "--input", "-"], JSON.stringify({ body: r.body }));
-  else gh(["api", "--method", "POST", `repos/${repo}/issues/${pr}/comments`, "--input", "-"], JSON.stringify({ body: r.body }));
-  return { md, commented: true };
+  const commented = upsertComment(repo, pr, COMMENT_MARKER, (old) => { const r = commentBody(old, specs, url, date); return r.added.length ? r.body : null; });
+  return { md, commented };
 }
 
 export function main(argv, today = new Date().toISOString().slice(0, 10)) {
+  if (argv[0] === "--review-red") {
+    const [, why, sha, url] = argv;
+    if (!sha || !url || !process.env.PR_NUMBER || !process.env.GITHUB_REPOSITORY) { console.error("usage: ci-flake-ticket.mjs --review-red <why> <head sha> <run url>"); return 2; }
+    reviewRed(why, sha, url);
+    console.log("review comment written");
+    return 0;
+  }
   if (argv[0] === "--fallback") {
     const [, specsArg, url, date = today] = argv;
     const specs = String(specsArg || "").split(",").map((x) => x.trim()).filter(Boolean);
