@@ -283,7 +283,7 @@ function rectDist(a, b) {
 // call after awaitFonts(host): every width is measured at the PICKED weight, so a box keeps its place and size when it is picked
 // A graph that finds no room with names up to 260 wide gets a second and third try with narrower lines; a word is never cut for that
 export function layout(data, kind, doc) {
-  const scene = oldWays(data, kind, doc) || roomier(data, kind, doc);
+  const scene = oldWays(data, kind, doc) || roomier(data, kind, doc) || roomier(data, kind, doc, WRAP);
   if (scene) mendWords(scene, kind, doc);
   return scene;
 }
@@ -345,9 +345,10 @@ function oldWays(data, kind, doc) {
 }
 // a graph with no drawing so far: whole words only, smaller letters (never under 15), narrower boxes and the "more" room of place()
 // [name size, width where a name wraps, gap between rows (0 = as before)]
-const ROOMY = [[18, 180, 0], [16, 100, 80], [16, 180, 0]], ROOMY_ELH = 23;
-function roomier(data, kind, doc) {
-  for (const [fs, maxLine, gap] of ROOMY) { const scene = place(data, kind, doc, maxLine, { fs, efs: 15 }, false, { gap }); if (scene) return scene; }
+// WRAP: the very last try also breaks a word on a line into rows this wide (never inside a word), so it fits between two lines
+const ROOMY = [[18, 180, 0], [16, 100, 80], [16, 180, 0]], ROOMY_ELH = 23, WRAP = 70;
+function roomier(data, kind, doc, wrap) {
+  for (const [fs, maxLine, gap] of ROOMY) { const scene = place(data, kind, doc, maxLine, { fs, efs: 15 }, false, { gap, wrap }); if (scene) return scene; }
   return null;
 }
 // a row wider than the canvas goes on in a row of its own under it; returns the last row number and renumbers the ranks
@@ -628,7 +629,7 @@ function place(data, kind, doc, maxLine, fix = null, up = false, more = null) {
     H = Math.ceil(Math.max(H - TOP, ...edges.flatMap(e => e.pts.map(p => p[1]))) + TOP); if (H > MAXH) return null;
     const cross = flaws(edges).cross;
     const scene = { w: W, h: H, nodes, edges, cut: nodes.some(n => n.cut) };
-    return !scene.cut && placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose: false, elh: ROOMY_ELH }) ? scene : null;
+    return !scene.cut && placeLabels(edges, nodes, W, H, kind, twE, efs, { cross, loose: false, elh: ROOMY_ELH, wrap: more.wrap }) ? scene : null;
   }
   for (const e of edges) {
     if (e.routeKind === "self") { e.avoid = new Set([...outBy.get(e.a.id).map(o => o.ss), ...inBy.get(e.a.id).map(o => o.ds)]); continue; }
@@ -714,7 +715,7 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
   if (!fix?.only) for (const e of edges) e.labelBox = null;
   for (const e of fix?.only ? [fix.only] : edges) {
     if (!e.label) continue;
-    const lines = fix?.one ? [e.label] : fix?.narrow ? wrapLabel(e.label, twE, Math.max(...e.label.split(/\s+/).map(twE))) : fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
+    const lines = fix?.wrap ? wrapLabel(e.label, twE, Math.max(fix.wrap, ...e.label.split(/\s+/).map(twE))) : fix?.one ? [e.label] : fix?.narrow ? wrapLabel(e.label, twE, Math.max(...e.label.split(/\s+/).map(twE))) : fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
     const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back" || (fix?.elh && e.pts.at(-1)[1] < e.pts[0][1] - 1)) { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
     for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;

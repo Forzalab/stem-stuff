@@ -301,10 +301,11 @@ try {
     await page.evaluate(d => window.draw(d), probe); assert.deepEqual(await faultsOf(probe), [], "probe drawing is clean");
     await plant(); const found = await faultsOf(probe); const hit = found.find(f => f.startsWith(RED[name])); assert.ok(hit, `planted fault ${name} is red`); console.log(`planted ${name}: red (${hit})`);
   }
-  // words that stood at another line's word or far from their own (rules in geometry.mjs)
+  // words that stood at another line's word or far from their own (rules in geometry.mjs), and the process chart that got no drawing
   for (const source of [
     "stateDiagram-v2\n [*]-->Polling\n Polling-->Polling : flag still clear\n Polling-->Handling : flag set\n Handling-->Polling : cleared\n",
     "flowchart TD\n a[Electron]\n b[Photon]\n c[Excited atom]\n a-->|absorbs energy|c\n a-->|collides with|c\n c-->|emits|b\n",
+    "stateDiagram-v2\n [*]-->Ready\n Ready-->Running : dispatch\n Running-->Blocked : wait for IO\n Blocked-->Ready : IO done\n Running-->[*] : exit\n",
   ]) {
     const data = await parseDiagram(source); assert.ok(await page.evaluate(d => window.draw(d), data), `drawn: ${source}`); assert.deepEqual(await faultsOf(data), [], `clean: ${source}`);
   }
