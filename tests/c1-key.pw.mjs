@@ -762,6 +762,7 @@ try {
     for (const [w, h] of [[390, 844], [1280, 800]]) {
       const touch = w < 500, { ctx, page } = await open("PSY4_AA2", w, h, { dsf: 2 });
       let reply = { verdict: "wrong", triesLeft: 1 };
+      await page.addStyleTag({ content: ".fx-layer { visibility: hidden !important; }" });   // confetti falls at random and can lie on the pixel that paint() reads (tan 211,176,127 on the green tile)
       await page.route("**/check", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ hint: "QUACK.", ...reply }) }));
       const tile = id => page.locator(`#q .opt[data-id="${id}"]`);
       const pick = async id => { await realFreeze(page, id, touch); await thaw(page); await quiet(page); };
