@@ -381,6 +381,21 @@ try {
     }
     assert.deepEqual(errs, []);
   });
+  await step("sources a drawing once lost or cut: every word drawn inside the frame, line style and heads kept", async () => {
+    for (const [name, src, dashed, heads] of [
+      ["state word on a plain line", "stateDiagram-v2\n [*] --> Idle\n Idle --> Run: go\n Run --> Done: ok\n Run --> Fail: no\n Done --> [*]\n", 0, 5],
+      ["state long second branch word", "stateDiagram-v2\n [*] --> Idle\n Idle --> Run\n Run --> Done: ok\n Run --> Fail: not ready\n Done --> [*]\n", 0, 5],
+      ["dotted and open lines", "flowchart TD\n A{x > 0?} -->|yes| B[Add]\n A -.->|no| C[Skip]\n B --- D[Stop]\n C -.- D\n", 2, 2],
+    ]) {
+      const data = parseDiagram(src);
+      assert.deepEqual(await page.evaluate(p => window.__render(p), programOf(name, data)), [], name);
+      await page.waitForSelector(".vw-fig svg", { timeout: 10000 });
+      const m = await page.evaluate(measureFigure), lines = await page.evaluate(() => [document.querySelectorAll(".vw-fig svg .kf-wire[stroke-dasharray]").length, document.querySelectorAll(".vw-fig svg .kf-arrow").length]);
+      assert.deepEqual([...m.texts].sort(), [...data.nodes, ...data.edges].map(x => x.label).filter(Boolean).sort(), name);
+      assert.deepEqual([m.textOverlaps, m.textEdge, m.throughNode, m.throughLabel, m.edgeClose, m.headNear], [[], [], [], [], [], []], name);
+      assert.deepEqual(lines, [dashed, heads], name);
+    }
+  });
   await step("shape variants: round, circle, stadium, other draw with no overlaps", async () => {
     const data = { ok: true, v: 1, kind: "flowchart", dir: "TB", nodes: ["round", "circle", "stadium", "other"].map((shape, i) => ({ id: `s${i}`, label: `Shape ${i}`, shape })), edges: [{ from: "s0", to: "s1", label: "", style: "solid", arrow: true }, { from: "s1", to: "s2", label: "", style: "dotted", arrow: true }, { from: "s2", to: "s3", label: "", style: "thick", arrow: false }] };
     assert.deepEqual(await page.evaluate(p => window.__render(p), `root = View([d])\nd = Diagram("", "Shapes.", null, ${JSON.stringify(data)})`), []);

@@ -29,7 +29,11 @@ function tryRefFrame(data, doc, scene) {
   const eIdx = (f, t) => data.edges.findIndex(e => e.from === f && e.to === t), eL = (f, t) => (data.edges[eIdx(f, t)] || {}).label || "";
   const pairs = [[start.id, A.id], [A.id, B.id], [B.id, C.id], [B.id, D.id], [C.id, end.id]];
   if (pairs.some(([f, t]) => eIdx(f, t) < 0)) return null;
-  if ([eL(B.id, C.id), eL(B.id, D.id)].some(s => /[\n\r]/.test(s) || measureText(doc, s, 17, WP) > 120)) return null;
+  // the frame draws a word on the two branch lines only: a source with a word on another line takes the general path
+  if ([eL(start.id, A.id), eL(A.id, B.id), eL(C.id, end.id)].some(Boolean)) return null;
+  const wordW = s => measureText(doc, s, 17, WP) + 0.4 * s.length;   // Chrome 141 draws wider than it measures
+  if ([eL(B.id, C.id), eL(B.id, D.id)].some(s => /[\n\r]/.test(s) || wordW(s) > 120)) return null;
+  if (wordW(eL(B.id, D.id)) > W - 350) return null;   // the second word starts at x 350 and must end inside the frame
   const edges = [
     { raw: eIdx(start.id, A.id), pts: [[28, 30], [50, 30]], label: "" },
     { raw: eIdx(A.id, B.id), pts: [[170, 30], [215, 30]], label: "" },

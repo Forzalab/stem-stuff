@@ -21,6 +21,7 @@ function tryRefFrame(data, doc, scene) {
   const eIdx = (a, b) => data.edges.findIndex(e => e.from === a && e.to === b), eL = (a, b) => (data.edges[eIdx(a, b)] || {}).label || "";
   const du = eL(d.id, u.id), df = eL(d.id, f.id);
   if (eL(u.id, q.id) || eL(f.id, q.id)) return null;
+  if (data.edges.some(e => e.style === "dotted" || e.arrow === false)) return null;   // the frame draws solid lines with heads only
   if ([du, df].some(s => /[\n\r]/.test(s) || measureText(doc, s, 17, WP) > 120)) return null;
   return {
     H: 262,
