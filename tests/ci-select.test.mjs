@@ -15,11 +15,13 @@
 // The pure part takes every fact as an argument: no network, no GitHub, no git.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   BIG_CODE_FILES, BIG_AREAS, HUB_FRACTION, DOCS_EXTS,
-  isCodeFile, areaOf, areasOf, isBig, isHub, pwSpecs, decideSelection, isBankFile,
+  isCodeFile, areaOf, areasOf, isBig, isHub, pwSpecs, decideSelection, isBankFile, SERVER_REF,
 } from "../tools/operations/ci-select.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -128,16 +130,47 @@ test("HUB boundary INTENT #1: >= at exactly 90%", () => {
   assert.equal(isHub(89, 100), false, "below 90% is not a hub");
 });
 
-test("HUB: server/http_server/serve.py is a real hub (affected >= 90% of all units)", () => {
-  // SOURCE C1: `--affected server/http_server/serve.py` reaches nearly the whole suite. Assert the RELATION, not the
-  // number — server/http_server/serve.py's exact count drifts as specs are added, but it must stay >= 90% (a hub).
-  const serve = affectedUnits("server/http_server/serve.py");
-  assert.ok(serve.length >= HUB_FRACTION * TOTAL,
-    `server/http_server/serve.py affects ${serve.length}/${TOTAL}, want >= 90%`);
+const REF = "server/http_server/serve.py";
+
+test("HUB: server/http_server/serve.py is a real hub on the tree as it is", () => {
+  // SOURCE C1: a serve.py change runs everything. The reference of the server-file leg is checked here so it cannot
+  // go quiet: a renamed file is unmapped (2 logic units) and fails both asserts.
+  assert.equal(SERVER_REF, REF);
+  assert.ok(existsSync(join(ROOT, SERVER_REF)), `${SERVER_REF} must exist (renamed? update SERVER_REF)`);
+  const serve = affectedUnits(SERVER_REF);
+  assert.ok(serve.length >= TOTAL / 2, `${SERVER_REF} reaches ${serve.length}/${TOTAL}, want at least half`);
   assert.ok(serve.includes("unittest") && serve.includes("npm"), "server/http_server/serve.py reaches both logic units");
-  assert.equal(isHub(serve.length, TOTAL), true, "isHub must agree the count is a hub");
-  const d = decideSelection({ files: ["server/http_server/serve.py"], affectedCounts: { "server/http_server/serve.py": serve.length }, totalUnits: TOTAL });
+  const d = decideSelection({
+    files: [REF], affectedCounts: { [REF]: serve.length }, totalUnits: TOTAL,
+    affectedUnits: { [REF]: serve }, serverUnits: serve,
+  });
   assert.equal(d.kind, "full", `a server/http_server/serve.py PR must be full, got ${d.kind}`);
+});
+
+const unitNames = (prefix, n) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+// the merged tree of 2026-12-25: 156 units, serve.py reaches 141
+const REACH = unitNames("u", 141);
+const decideOne = (file, units, totalUnits) => decideSelection({
+  files: [file], affectedCounts: { [file]: units.length }, totalUnits,
+  affectedUnits: { [file]: units }, serverUnits: REACH,
+});
+
+test("HUB: new units with their own small server do not stop a server file being a hub", () => {
+  for (const dummies of [1, 10]) {
+    const total = 156 + dummies;
+    assert.equal(isHub(REACH.length, total), false, `${dummies} dummy: below 90% of all units`);
+    assert.equal(decideOne(REF, REACH, total).kind, "full", `${dummies} dummy: serve.py stays a hub`);
+    assert.equal(decideOne("api/index.py", REACH, total).kind, "full", `${dummies} dummy: every server file`);
+  }
+});
+
+test("HUB: the server-file leg is >= 90% of the reference reach, for server files only", () => {
+  assert.equal(decideOne("server/a.py", REACH.slice(0, 127), 200).kind, "full", "127/141 = 90.1%");
+  assert.equal(decideOne("server/a.py", REACH.slice(0, 126), 200).kind, "affected", "126/141 = 89.4%");
+  const small = [...REACH.slice(0, 20), ...unitNames("dummy", 100)];
+  assert.equal(decideOne("server/a.py", small, 200).kind, "affected", "units outside the reference reach do not count");
+  assert.equal(decideOne("client/a.js", REACH, 200).kind, "affected", "a client file is judged by all units only");
+  assert.equal(decideOne("tools/a.py", REACH, 200).kind, "affected", "a tools file too");
 });
 
 test("HUB is per-file, not the union (INTENT: no summing counts)", () => {
@@ -215,6 +248,12 @@ test("CLI: server/http_server/serve.py (hub) -> full, app.css -> affected, READM
     assert.equal(r.status, 0, `CLI ${file}: exit 0; stderr: ${r.stderr}`);
     assert.match(r.stdout, new RegExp(`^${kind}\\b`), `CLI ${file} must print "${kind} ...", got: ${r.stdout}`);
   }
+});
+
+test("CLI: serve.py stays full on the real tree with 10 more units than it has today", () => {
+  const r = cli(["--total", String(TOTAL + 10), "--file", REF]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^full\b/, r.stdout);
 });
 
 // --- --plan accepts a unit subset via SPECS (no change when SPECS is empty) -------------
