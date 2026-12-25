@@ -292,7 +292,7 @@ function oldWays(data, kind, doc) {
 }
 // a graph with no drawing so far: whole words only, smaller letters (never under 15), narrower boxes and the "more" room of place()
 // [name size, width where a name wraps, gap between rows (0 = as before)]
-const ROOMY = [[18, 180, 0], [16, 100, 92]], ROOMY_ELH = 23;
+const ROOMY = [[18, 180, 0], [16, 100, 80], [16, 180, 0]], ROOMY_ELH = 23;
 function roomier(data, kind, doc) {
   for (const [fs, maxLine, gap] of ROOMY) { const scene = place(data, kind, doc, maxLine, { fs, efs: 15 }, false, { gap }); if (scene) return scene; }
   return null;
@@ -644,6 +644,8 @@ function routeAnySide(edges, nodes, W) {
     for (const f of found) {
       if (f.score >= least) break;
       const pts = routeValid(f.raw, nodes, W, MAXH); if (!pts) continue;
+      // 10 free beside every box (a diamond's stroke reaches 4 past its tips), but for the first leg out and the last leg in
+      const S = segsOf(pts); if (nodes.some(n => S.some((s, i) => !(n === e.a && !i) && !(n === e.b && i === S.length - 1) && segNearRect(s, { x: n.cx - n.w / 2, y: n.cy - n.h / 2, w: n.w, h: n.h }, 10)))) continue;
       const line = { pts, arrow: e.arrow }; let bad = 0, cross = 0;
       for (const other of done) { const r = flaws([other, line]); bad += r.bad; cross += r.cross.length; if (bad) break; }
       if (!bad && f.score + cross * 500 < least) { least = f.score + cross * 500; best = pts; }
@@ -659,7 +661,7 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
   for (const e of edges) {
     if (!e.label) continue;
     const lines = fix ? labelLines(e.label, twE) : wrapLabel(e.label, twE, 120), lw = Math.max(...lines.map(l => fix ? drawnW(l, twE) : twE(l))), lh = (lines.length - 1) * (fix?.elh || ELH) + TEXT_H, cand = [];
-    const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back") { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
+    const legs = segsOf(e.pts), segLen = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]); if (e.routeKind === "back" || (fix?.elh && e.pts.at(-1)[1] < e.pts[0][1] - 1)) { legs.sort((p, q) => segLen(q) - segLen(p)); if (fix && !fix.loose) legs.length = 1; }   // a back line: beside its long leg first
     for (const [a, b] of legs) {
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 12) continue;
       const vertical = Math.abs(dx) < 0.01, horizontal = Math.abs(dy) < 0.01; if (!vertical && !horizontal) continue;
@@ -680,7 +682,7 @@ function placeLabels(edges, nodes, W, H, kind, twE, efs, fix) {
       if (placed.some(p => rectDist(cb, p) < 4 || rectHit(cb, p))) continue;
       if (obs.some(seg => segRectDist(seg[0], seg[1], cb) < 6.4)) continue;
       if (fix && fix.cross.some(c => ptRectDist(c[0], c[1], cb) < 14)) continue;
-      const lead = nearest(others, b) - nearest(mine, b); if (lead < 1) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
+      const lead = nearest(others, b) - nearest(mine, b); if (lead < (fix?.elh ? 3 : 1)) { if (lead > gain) { gain = lead; spare = b; } continue; }   // the word belongs to the line it stands next to
       if (!(kind === "flowchart" && e.a.shape === "diamond")) { box = b; break; }
       const d = (b.x + b.w / 2 - e.pts[0][0]) ** 2 + (b.y + b.h / 2 - e.pts[0][1]) ** 2; if (d < best) { best = d; box = b; }
     }
