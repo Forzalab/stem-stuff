@@ -245,6 +245,22 @@ test("safety exact: tags, schemes, images, directives still reject", () => {
   for (const src of unsafe) assertError(parseDiagram(src), "unsafe");
 });
 
+test("#quot; reads as a quote mark in every kind of label", () => {
+  const c = "say #quot;q#quot;", want = 'say "q"';
+  const cases = {
+    flowchart: [`flowchart TD\n A["${c}"] -->|"${c}"| B["R&D quot; &amp;"]`, (d) => [d.nodes[0].label, d.edges[0].label]],
+    state: [`stateDiagram-v2\n state "${c}" as S\n S --> T: ${c}`, (d) => [d.nodes[0].label, d.edges[0].label]],
+    sequence: [`sequenceDiagram\n participant A as ${c}\n A->>A: ${c}`, (d) => [d.actors[0].label, d.messages[0].text]],
+    mindmap: [`mindmap\n  root(("${c}"))\n    ["${c}"]`, (d) => [d.root.label, d.root.children[0].label]],
+    timeline: [`timeline\n title ${c}\n ${c} : ${c}`, (d) => [d.title, d.periods[0].label, d.periods[0].events[0]]],
+    pie: [`pie title ${c}\n "${c}" : 2`, (d) => [d.title, d.slices[0].label]],
+  };
+  const got = {};
+  for (const [kind, [src, read]] of Object.entries(cases)) got[kind] = read(parseDiagram(src));
+  assert.deepEqual(got, Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.map(() => want)])));
+  assert.equal(parseDiagram('flowchart TD\n B["R&D quot; &amp;"]').nodes[0].label, "R&D quot; &amp;");
+});
+
 test("labels trim, cap at 80, empty titles are empty strings", () => {
   const long = "x".repeat(81);
   const got = parseDiagram(`flowchart TD\n  A[${long}]\n`);

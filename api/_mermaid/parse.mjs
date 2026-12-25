@@ -79,7 +79,8 @@ const carried = (s) =>
 
 function cleanLabel(value, fallback = '') {
   let s = value == null || value === '' ? fallback : String(value);
-  s = s.replace(/\s+/g, ' ').trim();
+  // Mermaid turns its documented quote code #quot; into &quot;; labels are drawn as text, so give the mark itself.
+  s = s.replace(/[#&]quot;/g, '"').replace(/\s+/g, ' ').trim();
   const chars = Array.from(s);
   if (chars.length > MAX_LABEL) s = `${chars.slice(0, MAX_LABEL - 1).join('')}…`;
   return s;
