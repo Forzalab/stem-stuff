@@ -1668,14 +1668,15 @@ function clIdleSync() {
   cl.el.classList.toggle("cl-idle", idle);
   /* the bank's own `starter` (served by /p and /b): ONE chip, "Free" tag, its first ask is not counted (serve.py starter_free). No starter, or a try already made: the three generic chips */
   const own = V7() && preTry() && typeof S?.prob?.starter === "string" && S.prob.starter.trim() ? S.prob.starter.trim() : "";
-  const key = S ? `${S.code}|${own}` : "";
+  const used = !!own && !!drEnt(S.code)?.ask?.free;                       // TQ-CB1D8E: the free ask was sent and not answered: the server has spent it, so no tag and it counts
+  const key = S ? `${S.code}|${own}|${used}` : "";
   if (idle && st.dataset.k !== key) st.textContent = "";                     // a new question, or the first try landed: the chips are redrawn
   if (idle && !st.firstChild) {
     st.dataset.k = key;
     for (const t of own ? [own] : CL_COPY.starters) {
       const b = document.createElement("button"); b.type = "button"; b.className = "cl-starter";
-      if (own) { b.classList.add("has-free"); b.innerHTML = '<span class="free">Free</span>'; b.append(document.createTextNode(t)); } else b.textContent = t;
-      b.addEventListener("click", () => { if (wish && wish.idle && !wish.busy) clSend(t, { starter: !!own, from: V7() ? window.stemAskGlass?.snap(b) : undefined }); });
+      if (own && !used) { b.classList.add("has-free"); b.innerHTML = '<span class="free">Free</span>'; b.append(document.createTextNode(t)); } else b.textContent = t;
+      b.addEventListener("click", () => { if (wish && wish.idle && !wish.busy) clSend(t, { starter: !!own && !used, from: V7() ? window.stemAskGlass?.snap(b) : undefined }); });
       st.append(b);
     }
   }
@@ -1689,7 +1690,7 @@ const DRK = "stem-cluck-draft", DR_TTL = 7 * 864e5;
 const drAll = () => { try { const o = JSON.parse(localStorage.getItem(DRK)); return o && typeof o === "object" ? Object.entries(o).filter(([, v]) => v && typeof v.text === "string" && Date.now() - v.t < DR_TTL) : []; } catch { return []; } };
 const drEnt = code => code ? drAll().find(([k]) => k === code)?.[1] || null : null;
 const drGet = code => drEnt(code)?.text || "";
-function drPut(code, text, ask) {                                          // ask (TQ-EEB69D): the sent question with no answer yet, {q, n: tries at the send, chip: asked by a chip before any try, the chip itself brings it back}; left out = kept, null = dropped
+function drPut(code, text, ask) {                                          // ask (TQ-EEB69D): the sent question with no answer yet, {q, n: tries at the send, chip: asked by a chip before any try, the chip itself brings it back, free: this browser has spent the free starter}; left out = kept, null = dropped
   if (!code) return;
   try { const a = ask === undefined ? drEnt(code)?.ask : ask, es = drAll().filter(([k]) => k !== code); if (text || a) es.push([code, { text, t: Date.now(), ...(a ? { ask: a } : {}) }]); localStorage.setItem(DRK, JSON.stringify(Object.fromEntries(es.slice(-8)))); } catch { /* blocked or full */ }
 }
@@ -1954,7 +1955,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const re = box.lastChild;
   th.append(me, box);
   w.chat.push({ role: "user", content: msg, n: tryN }); w.busy = true; if (o.starter) w.free = 1;
-  cl.el.querySelectorAll(".cl-lost").forEach(e => e.remove()); drPut(w.code, drGet(w.code) || msg, { q: msg, n: tryN, chip: !o.typed && !tryN }); clAsk();   // TQ-EEB69D: kept until answered, chips too
+  cl.el.querySelectorAll(".cl-lost").forEach(e => e.remove()); drPut(w.code, drGet(w.code) || msg, { q: msg, n: tryN, chip: !o.typed && !tryN, free: o.starter || !!drEnt(w.code)?.ask?.free }); clAsk();   // TQ-EEB69D: kept until answered, chips too
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
   const scrollReply = () => clShow(re);
@@ -2043,6 +2044,7 @@ async function clSend(msg, o = {}) {                                      // o.s
     if (err === "limit") { w.out = true; box.remove(); answered(); }   // it can never be sent: no draft left
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : LOST_REPLY) + incHTML(inc);
   } else say(speakable(stripFigs(text)));   // TQ-12C8AE: the assistant turn was already pushed + saved above (before the typing settled), so a re-entry shows it, not a regen
+  if (err === "hourly" && o.starter) { const a = drEnt(w.code)?.ask; if (a) drPut(w.code, drGet(w.code), { ...a, free: false }); }   // TQ-CB1D8E: the hourly refusal alone gives the free ask back (serve.py starter_give_back)
   clThreadSave(w);   // TQ-5F5478: the finished turn (or the limit) is saved before the field redraws; a failed turn was already popped above
   removeEventListener("pagehide", onHide);
   clAsk();

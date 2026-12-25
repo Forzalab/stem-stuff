@@ -30,6 +30,7 @@ PROBS.push({ code: "CALC1_CHIST2", title: "Long", type: "mc", shuffle: false, bo
   choices: [{ id: "a", md: "return 1;" }, { id: "b", md: LONGC }, { id: "c", md: "x" }, { id: "d", md: "y" }], saccharine: { title: "Long", key: "Tick: a", slip: { b: "No loop." } } });
 PROBS.push({ code: "CALC1_CHIST3", title: "Grid", type: "mc", pick: "all", grid: true, shuffle: false, body: [{ type: "text", md: "Tick every true option." }], correct: ["a"],
   choices: [{ id: "a", md: "Good base" }, { id: "b", md: "Good step" }], saccharine: { title: "Grid", key: "Tick: a", slip: { b: "The step is not good." } } });
+PROBS.push({ ...PROBS[0], code: "CALC1_CHIST4", title: "Starter", starter: "why a zebra at all?" });
 writeFileSync(join(banks, "BANK_CHIST.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
@@ -381,6 +382,39 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     await compare(page); await page.evaluate(() => window.__release()); await answered(page);
     const once = async when => { await page.waitForFunction(() => document.querySelector("#cluck .cl-thread .msg.me"), null, { timeout: 8000 }); const s = await screen(page); assert.deepEqual([s.me, s.a.filter(t => /ZEBRA/.test(t)), s.field], [[Q], ["ZEBRA whole answer."], ""], when + ": " + JSON.stringify(s)); };
     await once("live"); await reload(page); await once("after reload"); await taken(page, "next one");
+  });
+  /* TQ-CB1D8E: serve.py frees the starter once per browser and item, so the chip says Free only while that ask is unsent (or was given back) */
+  const starter = async page => { await page.evaluate(() => { location.hash = "#CALC1_CHIST4"; }); await onQ(page, "CALC1_CHIST4"); await openCluck(page); };
+  const chipIs = async (page, want, n, when) => {
+    await page.waitForSelector("#cluck .cl-starters:not([hidden]) .cl-starter", { timeout: 8000 });
+    const got = await page.evaluate(() => { const b = document.querySelector("#cluck .cl-starters .cl-starter"); return [!!b.querySelector(".free"), b.textContent.replace(/^Free/, ""), document.querySelector("#cluck .cl-fi .left")?.textContent]; });
+    assert.deepEqual(got, [want, "why a zebra at all?", n], when);
+  };
+  const again = async page => { await page.reload(); await onQ(page, "CALC1_CHIST4"); await openCluck(page); };
+  const tapChip = async page => { await page.evaluate(() => { window.__mode = "real"; }); await page.locator("#cluck .cl-starter").first().click(); };
+  await lost(tag, "(l) free chip sent, reload before the first word: no Free, and page and server count the same", vp, async page => {
+    await starter(page); await chipIs(page, true, "5 left", "never tapped");
+    let took; const first = new Promise(r => { took = r; });
+    await page.route("**/chat", async route => { const res = await route.fetch(); took(res.status()); });   // the server takes it, the page never gets a word
+    await tapChip(page); assert.equal(await first, 200); await again(page); await page.unroute("**/chat");
+    await chipIs(page, false, "5 left", "after reload");
+    await tapChip(page); await page.waitForFunction(() => document.querySelector("#cluck .cl-fi .left")?.textContent === "4 left" && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 15000 });
+    await miss(page);
+    for (let i = 4; i >= 1; i--) {
+      assert.equal(await page.evaluate(() => document.querySelector("#cluck .cl-fi .left")?.textContent), i + " left");
+      await page.waitForSelector(LIVE + ":not(:disabled)", { timeout: 8000 }); const res = page.waitForResponse(r => /\/chat$/.test(r.url()), { timeout: 10000 });
+      await page.fill(LIVE, "question " + i); await page.click("#cluck .ask .send"); assert.equal((await res).status(), 200, "the server takes what the page offers, at " + i + " left");
+      await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 15000 });
+    }
+  });
+  await lost(tag, "(l2) an answered starter stays free", vp, async page => {
+    await starter(page); await tapChip(page); const five = () => page.waitForFunction(() => document.querySelector("#cluck .cl-fi .left")?.textContent === "5 left" && !document.getElementById("cluck").classList.contains("wbusy") && !!document.querySelector("#cluck .cl-thread .msg.me"), null, { timeout: 15000 });
+    await five(); await again(page); await five();
+  });
+  await lost(tag, "(l3) the hourly cap refuses the starter (the server gives it back): the chip still says Free", vp, async page => {
+    await starter(page); await page.route("**/chat", r => r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"hourly"}' }));
+    await tapChip(page); await page.waitForFunction(() => /tired/.test(document.querySelector("#cluck .cl-thread")?.textContent || ""), null, { timeout: 8000 });
+    await chipIs(page, true, "5 left", "live"); await again(page); await chipIs(page, true, "5 left", "after reload");
   });
 }
 await browser.close(); srv.kill(); stub.close();
