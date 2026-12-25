@@ -1,0 +1,35 @@
+# NBLO (No Bugs Left Orphaned): each PR has exactly one type label, and a bug fix names the commit where the bug was first
+# found and the commit that brought it in. Rules and error texts: tools/operations/ci-nblo.mjs. Its own workflow (not a job
+# of tests.yml) so that an edit of the PR text re-runs this check only, never the whole suite.
+name: nblo
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft]
+concurrency:
+  group: nblo-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions: { contents: read, pull-requests: read }
+jobs:
+  nblo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # the PR base sha must be in history: the check runs the base copy of its script
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # GATE-3 pattern: the BASE commit's copy, so a PR cannot edit its own check; the checked-out copy only when the base has none.
+          git cat-file -e "$BASE_SHA^{commit}"
+          script=tools/operations/ci-nblo.mjs
+          if git cat-file -e "$BASE_SHA:$script" 2>/dev/null; then
+            git show "$BASE_SHA:$script" > "$RUNNER_TEMP/ci-nblo.mjs"
+            script="$RUNNER_TEMP/ci-nblo.mjs"
+          else
+            echo "::notice::ci-nblo.mjs is not on the base ref yet: running the checked-out copy (bootstrap)"
+          fi
+          node "$script"
