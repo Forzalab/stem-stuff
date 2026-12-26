@@ -924,6 +924,7 @@ function clDrag(el) {
     cl.keepFit();
     flatRest();
     clPinFit(true);
+    clMore(true);   // a move by transform fires no scroll or resize: the "more below" button is read again where the sheet rests
   };
   const settle = to => {
     if (to >= (fitDirty ? liveVh() : vh)) { clClose(); return; }
@@ -1004,7 +1005,6 @@ function clDrag(el) {
       rise = dimRise = finishRise = null;
       peek = pos = parseFloat(el.style.getPropertyValue("--cl-top")) || 0;
       paint(); atRest();
-      clMore(true);
       bridge.layoutFreeze();
     };
     if (bridge.reduceMQ.matches) { finish(); return; }
