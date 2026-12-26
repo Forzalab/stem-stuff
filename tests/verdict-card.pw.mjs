@@ -43,6 +43,7 @@ const unk = { code: "PHYS_UNK", title: "Unknown", type: "num", answer: "42", tol
 const check = { code: "PHYS_CHECK", title: "Check", type: "num", answer: "-12.6", tol: 0.01, unit: "kJ", how: "Number only, in kJ.", body: [{ type: "text", md: "ZEBRA check probe." }], saccharine: { title: "Check", key: "Answer: -12.6" } }; const mc = { code: "PHYS_MCC", title: "Choice", type: "mc", correct: "a", how: "Choose one.", body: [{ type: "text", md: "ZEBRA choice probe." }], choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), wrong: [{ choice: "b", error: "x", hint: "QUACK. Not b." }], saccharine: { title: "Choice", key: "Answer: a" } };
 const multi = { code: "PHYS_MULTI", title: "Parts", type: "multi", tries: 3, body: [{ type: "text", md: "ZEBRA parts probe." }], saccharine: { title: "Parts", key: "a 42, b 7, c 3" }, parts: [{ label: "a", prompt: "Part a.", type: "num", answer: "42", tol: 0.01, unit: "m" }, { label: "b", prompt: "Part b.", type: "num", answer: "7", tol: 0.01, unit: "m" }, { label: "c", prompt: "Part c.", type: "num", answer: "3", tol: 0.01, unit: "m" }] };
 const multi2 = { ...multi, code: "PHYS_MULTI2", title: "Parts two tries", tries: 2 };
+const multiN = { ...multi, code: "PHYS_MULTIN", title: "Numbered parts", parts: multi.parts.map((p, i) => ({ ...p, label: String(i + 1) })) };
 const fc = md => md.map((md, i) => ({ id: "abcdefg"[i], md })), ft = { body: [{ type: "text", md: "ZEBRA type probe." }], saccharine: { title: "Type", key: "Answer: see bank" } };
 const fmc = (code, md, more) => ({ code, type: "mc", correct: "b", shuffle: false, ...ft, choices: fc(md), ...more });
 const LONGP = "a tendency to favour information that agrees with what you already believe and to discount the rest";
@@ -51,7 +52,7 @@ const TYPES = [fmc("PHYS_TTEX", ["$150\\ \\text{N/m}$", "$200\\ \\text{N/m}$", "
   { code: "PHYS_TEXPR", type: "expr", var: "x", answer: "x^2/2", points: [1.5, 2.2, 3.1], how: "In x.", ...ft }, { code: "PHYS_TTEXT", type: "text", answer: LONGP, how: "Type the term.", ...ft },
   { code: "PHYS_TPRF", type: "proof", how: "Say it.", proof: { reference: "A mental frame.", keys: ["frame"], hint: "QUACK. Think of a frame." }, ...ft }];
 const desk = { ...seq, code: "PHYS_DESK", tries: 6, body: [{ type: "text", md: "DESKLONG probe." }] }, deskL = { ...desk, code: "PHYS_DESKL", body: [{ type: "text", md: "DESKLONG TALLREPLY probe." }] };
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES, { ...desk, code: "PHYS_DESKX", body: [{ type: "text", md: "DESKLONG TALLREPLY XTALL probe." }] }] }));
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, multiN, ...TYPES, { ...desk, code: "PHYS_DESKX", body: [{ type: "text", md: "DESKLONG TALLREPLY XTALL probe." }] }] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: body.includes("PROOFRIGHT") ? '{"verdict": "correct", "hint": "ok"}' : '{"verdict": "on"}' } }] })); return; }
@@ -812,6 +813,16 @@ try {
       await synced({ wrong: 3, done: false, gen: 1 }, 0); await waitCards(page, 1); assert.deepEqual(await faces(), ["No tries left | 5"], "tries used up elsewhere");
       await synced({ wrong: 0, done: false, gen: 99 }, 3); assert.deepEqual(await faces(), [], "reset");
       await answerSeq(page, "42", 1); await waitCards(page, 1); assert.deepEqual(await faces(), ["You got it right | 42"], "right after the reset");
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
+  await step("390 card on: a part is named by its label, and each chip says its state to a screen reader", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_MULTIN");
+    try {
+      const f = page.locator('#q .part[data-i="1"] .ans'); await f.fill("1"); await f.press("Enter"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 8000 });
+      await cluckOpen(page); await waitCards(page, 1); const c = (await cards(page))[0]; assert.equal(c.title, "Check your part 2");
+      const chips = await page.evaluate(() => window.__live.all("#cluck #clTabEP .vc-card .vc-parts i").map(i => [i.textContent, i.getAttribute("aria-label")]));
+      assert.deepEqual(chips, [["1", "part 1: not tried yet"], ["2", "part 2: wrong"], ["3", "part 3: not tried yet"]]);
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
   });

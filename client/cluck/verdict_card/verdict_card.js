@@ -108,7 +108,7 @@ export function fitCard(card) {
   document.fonts.ready.then(() => { run(); card.classList.remove('vc-wait'); });
 }
 const one = s => `<div class="vc-one"><span>${s.one || ''}</span></div>`;
-const parts = s => { if (!s.parts) return ''; const gl = st => st === 'x' ? GL.x : st === 'ok' ? GL.right : '', cl = st => st === 'x' ? 'vc-x' : st === 'ok' ? 'vc-okp' : 'vc-none'; return `<div class="vc-parts">${s.parts.map((p, i) => { const st = s.status ? (s.status[i] || 'none') : (i === s.badPart ? 'x' : 'ok'), g = gl(st); return `<i class="${cl(st)}">${g ? `<svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${g}</svg>` : ''}${p}</i>`; }).join('')}</div>`; };
+const parts = s => { if (!s.parts) return ''; const gl = st => st === 'x' ? GL.x : st === 'ok' ? GL.right : '', cl = st => st === 'x' ? 'vc-x' : st === 'ok' ? 'vc-okp' : 'vc-none'; return `<div class="vc-parts">${s.parts.map((p, i) => { const st = s.status ? (s.status[i] || 'none') : (i === s.badPart ? 'x' : 'ok'), g = gl(st), said = st === 'x' ? 'wrong' : st === 'ok' ? 'right' : 'not tried yet'; return `<i class="${cl(st)}" role="img" aria-label="part ${p}: ${said}">${g ? `<svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${g}</svg>` : ''}${p}</i>`; }).join('')}</div>`; };
 const H = s => { if (s.hint) return `<div class="vc-hint${/class="katex/.test(s.hint) ? ' vc-math' : ''}">${s.hint}</div>`; if (!s.h && !s.unit) return ''; const u = s.unit || '', ub = /class="[^"]*\bvc-bad\b/.test(u); const ans = String(s.h).startsWith('<span class="vc-a">'), sweep = s.k === 'pending';
   return `<div class="vc-hero${s.many ? ' vc-many' : ''}${ans ? ' vc-ans' : ''}">${sweep && ans ? s.h.replace('"vc-a"', '"vc-a vc-sw"') : sweep ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u${ub ? ' vc-ub' : ''}">${u}</span></div>`; };
 const duck = s => `<svg class="vc-dk" viewBox="0 0 104 104" aria-hidden="true"><g class="vc-dk-all"><ellipse class="f" cx="46" cy="76" rx="38" ry="25"/><path class="ch" d="M84 76a38 25 0 0 1-19 21.6C58 90 56 76 60 60c10 1 20 6 24 16z"/><path class="w" d="M22 74q16 14 34 0"/><g class="vc-dk-head"><path class="cl2" d="M42 54q20 16 41 3"/><circle class="f hd" cx="62" cy="40" r="25"/><path class="q" d="M84 36l18 6-18 8z"/><g class="vc-dk-eye">${EYES[s.eye] || EYES.x}</g></g></g></svg>`;
@@ -423,8 +423,8 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
         }
         return st;
       });
-      const right = status.filter(x => x === 'ok').length, letter = String.fromCharCode(97 + (last.part || 0));
-      return { id: 'wrong', k: 'wrong', h: `${right}<span class="vc-u">of ${n}</span>`, unit: '', one: `Check your <b>part ${letter}</b>`, eye: 'look', parts: Array.from({ length: n }, (_, p) => String.fromCharCode(97 + p)), status };
+      const right = status.filter(x => x === 'ok').length, names = status.map((_, p) => esc(prob.parts?.[p]?.label || String.fromCharCode(97 + p)));   // app.js names a part the same way
+      return { id: 'wrong', k: 'wrong', h: `${right}<span class="vc-u">of ${n}</span>`, unit: '', one: `Check your <b>part ${names[last.part || 0]}</b>`, eye: 'look', parts: names, status };
     }
     const raw = String(last.a == null ? '' : last.a).trim(), kind = errorKind(S, i, last, tries), unit = unitOf(prob, null);
     if (kind === 'sign') {
