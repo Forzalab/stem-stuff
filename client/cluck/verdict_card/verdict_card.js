@@ -229,7 +229,8 @@ export function mountStream(scroller, opts = {}) {
      that update() does not call stuck. A held card newer than the question is in front: the stack stays as it is. */
   function pushOut(wraps, stuck = [], cut = []) {
     wraps.forEach(w => w.style.translate = '');
-    const q = [...container.querySelectorAll(':scope > .cl-thread > .msg.me')].at(-1);
+    // TQ-BD99C4: a reply under a kept one pushes like a question
+    const q = [...container.querySelectorAll(':scope > .cl-thread > .msg.me, :scope > .msg.cl-old ~ .msg:not(.cl-old)')].at(-1);
     if (!q?.getClientRects().length) return;
     const older = wraps.map(w => !!(w.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING));
     if (stuck.some(i => !older[i])) return;

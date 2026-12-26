@@ -156,11 +156,11 @@ function wishOnWrong() {
   /* a wrong answer never opens Cluck by itself (B7 ii, Tony Oct 18):
      Desktop with the sheet already open (the free steps): it turns to Cluck's text, as before */
   const auto = () => { if (!cl || !cl.open || w.open) return; if (bridge.sideMQ.matches) clOpen("explain", ENTRY, true); else clTab("explain", false); };
-  if (wishFromCache(w)) { wishPaint(); window.stemCluckBtn?.sheen("wrong"); auto(); return; }   // a reply we already have: no call
+  if (wishFromCache(w)) { wishPaint(); window.stemCluckBtn?.sheen("wrong"); clPinReply(w); auto(); return; }   // a reply we already have: no call
   if (!shouldPrefetch(w.code)) w.started = false;                         // no prefetch: the Ask Cluck button asks (no auto call)
   wishPaint();
   window.stemCluckBtn?.sheen("wrong");                                    // a wrong try unlocked Cluck: the one button sheens (v7)
-  if (w.started) { wishStart(true); auto(); }                             // the reply streams now, in the background: one request, reused on open
+  if (w.started) { wishStart(true); clPinReply(w); auto(); }                             // the reply streams now, in the background: one request, reused on open
 }
 const scratchTail = () => ($("#scratch")?.value || "").slice(-1500);      // the newest work: the NOTE reads the move (serve.py SCRATCH_MAX)
 const askTry = () => (S.prob.type === "multi" && [...S.tries].reverse().find(x => x.v === "wrong")) || S.tries.at(-1) || {};   // the try Cluck is asked about (/explain and /chat agree)
@@ -261,7 +261,7 @@ function cutClean(t) {
 }
 function wishRetry(w) {                                                    // the chip and the sheet's "Try again": a fresh request
   Object.assign(w, { failed: 0, lost: false, capped: false, inc: null, stg: null, text: "", done: false, shown: 0, pos: 0, at: 0, tick: 0, skip: false, said: false, drawn: 0, ended: false });
-  wishStart(false);
+  wishStart(false); clPinReply(w);
 }
 /* text: one line per line, the Mathy flow (design: brain topics/ai-tutor-ux.md): sentences with $..$ math and **bold** key numbers; "1. Title — subtitle" opens a step (Gemini's steps, alt's mock) that holds what
    follows until the next step or a "---" rule; "- " lines in a row make one short list (the ChatGPT break-up, Tony's ref); a line
@@ -1385,6 +1385,11 @@ function clPinUser() {                                                      // t
   s.free = true; s.anchor = null;
 }
 /* keep: the sheet closes or opens again, or the phone turns: the sent question and the student's own line outlive it */
+function clPinReply(w) {                                                  // TQ-BD99C4: a new reply under a kept one is treated like a new question: one move, its top under the header
+  const q = clBox()?.parentElement; if (painting || bridge.sideMQ.matches || wish !== w || !q || !clOld()) return;
+  if (cl.open && cl.tab === "explain") clPinStart(q, false);
+  else Object.assign(clPinState(), { q, sent: true, free: false, once: null, anchor: null, head: "q" });   // closed: the next rest places it
+}
 function clPinReset(keep) {
   if (!cl) return;
   const s = cl.pin;
@@ -2187,7 +2192,10 @@ function clHist(land) {                                                     // i
   });
   const old = cl.pin?.q, q = land && !bridge.sideMQ.matches && (old ? !old.isConnected : !cl.pin?.sent) && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back, reload: the question was painted anew
   if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { Object.assign(clPinState(), { q, once: old ? null : q, free: false }); clPinFit(true); }   // no later miss under it: the reopen pin places it (#925; once: nothing sent since the load = place, keep no pin)
-  else if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply (a question sent since keeps its own place)
+  else if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) {
+    if (!bridge.sideMQ.matches && live && segs.at(-1).st.nextElementSibling === live) { Object.assign(clPinState(), { q: live, sent: true, free: false, once: null, anchor: null, head: "q" }); clPinFit(true); }   // the newest reply, pinned
+    else clScrollTopAt(segs.at(-1).st);
+  }   // the sheet opens on the latest reply (a question sent since keeps its own place)
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the
    right answer comes as a NEW message under it (the miss stays above as history), typed like a chat reply and scrolled into view inside the
