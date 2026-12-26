@@ -44,6 +44,7 @@ async function run(browserType, label, opts = {}) {
     await ctx.addInitScript(() => { try { indexedDB.deleteDatabase("stem-stuff"); } catch { /* no idb */ } });
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("pinned")) { localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })); sessionStorage.setItem("pinned", "1"); } } catch { /* blocked */ } });   // a known queue salt (docs/design/plans/QUEUE.md)
     const page = await ctx.newPage();
+    if (process.env.PW_CPU && label === "chromium") await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: +process.env.PW_CPU });   // PW_CPU=8: a slow machine on demand (FLAKE2B)
     await page.clock.install();                                   // the second try waits 10 s (retry-wait.pw.mjs): a test that misses once then answers fast-forwards it
     const errors = [];
     page.on("pageerror", e => errors.push(String(e)));
@@ -64,6 +65,22 @@ async function run(browserType, label, opts = {}) {
     /* phones since round 3b: the pad is off the page; the Scratchpad button opens the pad page (docs/design/MULTITASK.md) */
     const padPage = async () => { if (vname !== "phone") return; await page.click("#padFab"); await page.waitForFunction(() => document.documentElement.classList.contains("mt"));
       await settled(page); };   // measure the settled pad page, not its crossfade (CI red once, docs/design/TESTING.md)
+
+    /* FLAKE2B: CALC1_A9R took 4 to 10 s on a slow machine, because each label was measured right after it went in: one style pass per label.
+       Labels are aria-hidden; the span without it is the probe of axisMinOf */
+    if (vname === "phone") await step(`${label} ${vname}: a figure measures its labels only when all of them are in`, async () => {
+      await open("CALC1_A9R");
+      const { labels, late } = await page.evaluate(() => {
+        const P = Node.prototype, add = P.appendChild, w = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth"), sized = new WeakSet(); let labels = 0, late = 0;
+        P.appendChild = function (n) { if (n.classList?.contains("lbl") && n.hasAttribute("aria-hidden")) { labels++; if ([...this.children].some(c => sized.has(c))) late++; } return add.call(this, n); };
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", { ...w, get() { sized.add(this); return w.get.call(this); } });
+        try { const f = [...document.querySelectorAll("#blocks .fig")].find(x => x.querySelector(".lbl")); Graph.render(f, f._block); }
+        finally { P.appendChild = add; Object.defineProperty(HTMLElement.prototype, "offsetWidth", w); }
+        return { labels, late };
+      });
+      assert.ok(labels > 0, "no label drawn, the step sees nothing");
+      assert.equal(late, 0, `${late} of ${labels} labels went in after another one of the same figure was measured`);
+    });
 
     for (const code of CODES) {
       await step(`${label} ${vname} ${code}: renders TeX, no raw TeX visible`, async () => {

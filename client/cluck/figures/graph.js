@@ -547,13 +547,15 @@
       el._X = k.X;                                                     // world -> px, for live figures (drag)
       el.style.height = H + "px";
       el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">${svg}</svg>`;
-      const grow = { l: 0, r: 0, t: 0, b: 0 }, items = [];
+      const grow = { l: 0, r: 0, t: 0, b: 0 }, items = [], made = [];
       for (const L of labels) {
         if (!L.at || !fin(L.at)) continue;
         const sp = document.createElement("span");
         sp.className = "lbl " + L.cls + (L.layer > 1 ? " ly" + L.layer : ""); sp.setAttribute("aria-hidden", "true");
         sp.innerHTML = L.html ? L.text : tex(L.text); sp.style.color = L.cls ? "" : labelColor(L.color, L.layer);
-        el.appendChild(sp);
+        el.appendChild(sp); made.push([L, sp]);
+      }
+      for (const [L, sp] of made) {                                    // all labels in first, then measure: one style pass, not one per label
         const w = sp.offsetWidth, h = sp.offsetHeight, a = L.anchor || "c", o = a === "c" ? 0 : a.length === 2 ? OFF * 0.7 : OFF;
         const fx = a.includes("e") ? 0 : a.includes("w") ? -1 : -0.5, fy = a.includes("n") ? -1 : a.includes("s") ? 0 : -0.5;
         const dx = a.includes("e") ? o : a.includes("w") ? -o : 0, dy = a.includes("n") ? -o : a.includes("s") ? o : 0;

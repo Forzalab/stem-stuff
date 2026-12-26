@@ -69,6 +69,7 @@ views.js sections (`grep -n '== §name ==' client/cluck/openui_views/views.js`):
 
 ## Invariants
 - figcheck never mutates its input (tests/INVARIANTS.md I12).
+- graph.js mount: all labels of a pass go in first, then they are measured. Measuring each one right after it goes in = one style pass per label, 4 to 10 s on a slow machine for CALC1_A9R (FLAKE2B; tests/render.pw.mjs, step "measures its labels only when all of them are in").
 - Figures use palette hues + 3 shade layers only; auto-hue never green / red (CLAUDE.md figure amendment).
 - library.json is generated from registry.json (views-lib.js header).
 - A figure animates once; reduced motion never animates (drawin.js).
