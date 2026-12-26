@@ -832,6 +832,20 @@ function clDrag(el) {
   /* TQ-23CFC2: while the sheet moves the text rides with the header (riding: no counter-move). The rest spacer moves from the top of the
      body to this tail block, so scrollTop and the scroll range stay. Which text rides: rides(). */
   let riding = false;
+  /* TQ-23CFC2: a move comes back to the place it left. was = the stop being left, back = the stop before it (each its spacer n and scrollTop); seen =
+     scrollTop as the last rest set it: another value at the next move = the student scrolled there, and back is forgotten */
+  let was = null, back = null, seen = 0;
+  const leave = () => {
+    if (!resting()) return;
+    if (Math.abs(bd.scrollTop - seen) >= 1) back = null;
+    was = { n: inset, st: bd.scrollTop };
+  };
+  const comeBack = () => {
+    const to = was?.n === inset ? was : back?.n === inset ? back : null;
+    if (to) bd.scrollTop = to.st;
+    if (was && was.n !== inset) back = was;
+    was = null;
+  };
   const tail = document.createElement("div");
   tail.className = "cl-pin-rs cl-tail"; tail.setAttribute("aria-hidden", "true");   // .cl-pin-rs: clMore does not count it as text
   bd.append(tail);
@@ -973,9 +987,11 @@ function clDrag(el) {
     appearance(pos);
     state();
     cl.keepFit();
+    comeBack();
     flatRest();
     clPinFit(true);
     clMore(true);   // a move by transform fires no scroll or resize: the "more below" button is read again where the sheet rests
+    seen = bd.scrollTop;
   };
   const settle = to => {
     if (to >= (fitDirty ? liveVh() : vh)) { clClose(); return; }
@@ -987,6 +1003,7 @@ function clDrag(el) {
     cancelAnimationFrame(raf); raf = 0;
     cancelAnimationFrame(flatFrame); flatFrame = 0;   // a pending glass restore must not land mid-move
     el.classList.add("cl-flat");   // glass off only while the sheet moves
+    if (send) was = back = null; else leave();
     el.dataset.state = "moving";
     targets(to);   // T2/T5: the settle target, so CSS can animate toward it as the spring runs
     if (bridge.reduceMQ.matches) { if (!send) unseat(); settle(to); return; }
@@ -1030,7 +1047,7 @@ function clDrag(el) {
     cancelAnimationFrame(raf); cancelAnimationFrame(flatFrame); flatFrame = 0; momentumStop();
     rise?.cancel(); dimRise?.cancel(); rise = dimRise = finishRise = null;
     const pointer = p;
-    p = t = drag = ride = null; raf = 0; full = false; inset = 0; vw = 0; riding = false; tail.style.height = "";
+    p = t = drag = ride = was = back = null; raf = 0; full = false; inset = 0; vw = 0; riding = false; tail.style.height = "";
     if (pointer?.target.hasPointerCapture(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
     delete el.dataset.state;
     el.classList.remove("cl-live", "cl-flat");
@@ -1084,6 +1101,7 @@ function clDrag(el) {
   };
   const begin = gesture => {
     if (!resting()) return false;
+    leave();
     drag = gesture;
     cancelAnimationFrame(flatFrame); flatFrame = 0;
     el.classList.add("cl-flat");   // drag start: the perf reason it exists
@@ -1114,6 +1132,7 @@ function clDrag(el) {
   };
   const end = () => {
     const samples = drag.samples, phase2 = drag.body && drag.phase2, read = drag.body && drag.read, start = drag.start; drag = null;
+    if (read) was = back = null;                                             // the finger moved the text: that is the place now
     const [t1, y1] = samples.at(-1), [t0, y0] = samples.find(([time]) => t1 - time <= 100);
     const v = performance.now() - t1 > 80 || t1 === t0 ? 0 : Math.max(-3000, Math.min(3000, (y1 - y0) / (t1 - t0) * 1000));
     if (phase2) {                                                            // the panel is full: it stays, the body keeps the finger's momentum

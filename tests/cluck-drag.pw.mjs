@@ -635,7 +635,7 @@ for (const how of ["reload", "reload, then next + back"]) await step(`TQ-23CFC2:
 });
 
 /* a move between the stops never keeps px it took: full and back ends where it started, after a reload too (TQ-23CFC2) */
-for (const [name, vp, chat] of [["a miss, a chat, reload", VP, 6]]) await step(`TQ-23CFC2: ${name}: four round trips half, full, half move nothing`, async () => {
+for (const [name, vp, chat] of [["a miss, a chat, reload", VP, 6], ["a miss with no chat, reload", { width: 390, height: 664 }, 0]]) await step(`TQ-23CFC2: ${name}: four round trips half, full, half move nothing`, async () => {
   const page = await openSheet({ ui: "v7", vp });
   const at = stop => page.waitForFunction(s => { const el = document.getElementById("cluck"); return window.stemCluckOpen() && el.dataset.state === s && !el.classList.contains("cl-flat"); }, stop, { timeout: 8000 });
   const typed = () => page.waitForFunction(() => { const el = document.getElementById("cluck"); return !el.querySelector(".wrun") && /Egg-cellent/.test(el.querySelector(".cl-bd:not(.ag-clone)").textContent); }, null, { timeout: 15000 });
