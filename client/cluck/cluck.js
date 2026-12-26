@@ -2223,9 +2223,10 @@ function clThreadPaint(w) {
       w.cmp = { key: e.key, el: box, st };
     }
   };
+  const at = []; w.chat.reduceRight((m, t, i) => (at[i] = Math.min(t.n ?? m, m)), S?.tries?.length || 0);   // time order wins: a redo counts from 1 again, so an older turn never stands after a later one
   w.chat.forEach((t, i) => {
     paintCmp(i);
-    const host = clThreadFor(t.n) || clThreadBase(); if (!host) return;
+    const host = clThreadFor(at[i]) || clThreadBase(); if (!host) return;
     if (t.role === "user") { const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = t.content; host.append(me); }
     else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); host.append(box); }
   });

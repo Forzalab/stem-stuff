@@ -463,6 +463,19 @@ const CASES = [
   ["miss, right, chat", "CALC1_CHIST1", "ALPHA card BRAVO card me chat", async page => { await answer(page, "c", "ALPHA"); await answer(page, "b", "BRAVO"); await zchat(page, "q one"); }],
   ["three misses", "CALC1_CHIST5", "ALPHA card me chat BRAVO card me chat CHARLIE card", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); await zchat(page, "q two"); await answer(page, "a", "CHARLIE"); }],
 ];
+/* a redo counts its tries from 1 again: a chat of the round before (n 2) must not land after the redo's own chat (n 1) at a reload */
+await step("390: order: chats of a redo round keep their time order after a reload", async () => {
+  explained = 0;
+  const page = await fresh({ width: 390, height: 844 });
+  try {
+    await answer(page, "c", "ALPHA"); await answer(page, "d", "BRAVO");
+    await page.evaluate(() => { const all = JSON.parse(localStorage.getItem("stem-cluck-thread") || "{}"), T = (q, n) => [{ role: "user", content: q, n }, { role: "assistant", content: "ZEBRA " + q, n }];
+      all.CALC1_CHIST1 = { ...all.CALC1_CHIST1, chat: [...T("old round", 2), ...T("redo one", 1), ...T("redo two", 2)], spent: 0, free: 0, out: false, t: Date.now() }; localStorage.setItem("stem-cluck-thread", JSON.stringify(all)); });
+    await reload(page); await page.waitForFunction(() => /ZEBRA redo two/.test(document.querySelector("#clTabEP")?.textContent || ""), null, { timeout: 8000 });
+    const at = await page.evaluate(() => { const t = document.querySelector("#clTabEP").textContent; return ["ALPHA", "ZEBRA old round", "ZEBRA redo one", "BRAVO", "ZEBRA redo two"].map(w => t.indexOf(w)); });
+    assert.ok(at.every((x, k) => x >= 0 && (!k || at[k - 1] < x)), "place of each text in the list: " + at.join(" "));
+  } finally { await page.context().close(); }
+});
 for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) for (const [name, code, want, go] of CASES) {
   await step(`${tag}: order: ${name}: live and after a reload`, async () => {
     explained = 0;
