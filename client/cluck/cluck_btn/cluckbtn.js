@@ -12,7 +12,7 @@
    Reads cluck.js through window.stemCluckAsk { state, enter }; writes <html class="cluck-ready"> (app.css keeps the orange "Cluck has help here" dot on it). */
 (function (g) {
   "use strict";
-  var D = g.document, H = D.documentElement, btn = null, why = null, raf = 0, enabledAt = 0, sheenT = 0, endT = 0;
+  var D = g.document, H = D.documentElement, btn = null, pend = null, why = null, raf = 0, enabledAt = 0, sheenT = 0, endT = 0;
   var MSG = { off: "Cluck isn't available here." };
   var on = function () { return H.classList.contains("ui-v7"); };
   var reduced = function () { try { return g.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
@@ -37,13 +37,28 @@
     if (T && T.note && st && MSG[st]) T.note({ text: MSG[st], at: btn, ms: 2400, prefer: "under" });
   }
   function press(e) {
+    if (pend) { e.preventDefault(); return; }
     /* DUCK-INBOX-STUCK (Tony Nov 18): in the proof typing box the tap focused the button, which sits inside #work, so app.js proofTyping() kept the
        typing split (and the keyboard-gone exit never fired: the textarea had no focus to lose). The lock note popped by the keyboard, Cluck opened under
-       the split. Now an in-box tap leaves typing mode first (blur: the button goes back to the card), then acts two frames later from the card. */
+       the split. Now an in-box tap leaves typing mode first (blur: the button goes back to the card), then acts from the card:
+       it waits until the button has left the box (at most 30 frames), then two frames more, because anchor() in qcard.js moves a short question
+       one frame after the button landed and clTop reads that place (TQ-28CF8F: the sheet stood 62 px too high). One open per tap: pend. */
     if (btn.classList.contains("cb-inbox")) {
       e.preventDefault();
       var f = D.activeElement; if (f && f.blur) f.blur();
-      requestAnimationFrame(function () { requestAnimationFrame(act); });
+      var me = pend = {}, left = 30;
+      (function gone() {
+        if (pend !== me) return;                         // the question changed (drill:problem sets pend to null)
+        if (btn.classList.contains("cb-inbox") && left--) { requestAnimationFrame(gone); return; }
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          if (pend !== me) return;
+          pend = null;
+          var a = D.activeElement;
+          if (a && a.closest && a.closest("#q .ff.proof") && !btn.contains(a)) return;   // the student went back into the box
+          if (!locked()) { act(); return; }
+          Promise.all(btn.getAnimations().map(function (x) { return x.finished.catch(function () {}); })).then(act);   // the note is placed from the button's box: after the FLIP
+        }); });
+      })();
       return;
     }
     if (locked()) e.preventDefault();
@@ -114,7 +129,7 @@
     new MutationObserver(function (recs) {
       for (var i = 0; i < recs.length; i++) if (!btn || !btn.contains(recs[i].target)) { later(); return; }
     }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
-    g.addEventListener("drill:problem", later); g.addEventListener("drill:bank", later);
+    var drop = function () { pend = null; later(); }; g.addEventListener("drill:problem", drop); g.addEventListener("drill:bank", drop);
     new MutationObserver(later).observe(H, { attributes: true, attributeFilter: ["class"] });   // ICK3 C7: the phone's proof split (html.mt)
     later();
   }

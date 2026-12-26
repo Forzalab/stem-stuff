@@ -139,6 +139,7 @@ try {
     await page.click("#ansGo");
     const a = await anim(page, "#ff.proof .vk[data-v=i-ok]");
     assert.equal(a.name, "vk-in", "the live proof tick is not vk-in: " + JSON.stringify(a));
+    await page.route("**/state/CALC1_DV5", r => r.fulfill({ json: { wrong: 0, done: true, gen: 0 } }));
     await page.reload();
     const s = await still(page, "#ff.proof .vk[data-v=i-ok]");
     assert.equal(s.name, "none", "the restored proof tick replayed: " + JSON.stringify(s));

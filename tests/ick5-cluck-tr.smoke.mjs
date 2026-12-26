@@ -30,12 +30,13 @@ const FILE = { v: 20261022, problems: [
   { code: "PSY_T51", type: "num", answer: "42", tol: 0.01, wish: true, how: "Number only.", body: [{ type: "text", md: LONG }] },
   { code: "PSY_T52", type: "proof", wish: true, how: "Say it in your own words.", body: [{ type: "text", md: "Maya must pick a phone this week and has time to read about each one. Leo does not care and is tired. Both see the same ad. Predict who is moved more by strong facts and who by a famous star. Explain why." }],   // wish:true (E-TEST-47): the duck is ready, so a tap on it opens Cluck
     proof: { reference: "Maya is motivated and able, so she uses the central route. Leo is low in motivation and ability, so he uses the peripheral route.", must: ["central route for Maya", "peripheral route for Leo"], hint: "QUACK. Who is ready to think hard?" } },
+  { code: "PSY_T55", type: "proof", wish: true, how: "Say it.", body: [{ type: "text", md: "Why is the sky blue?" }], proof: { reference: "x", must: ["x"], hint: "h" } },
   { code: "PSY_T53", type: "text", answer: "yes", accept: ["true"], how: "Type yes or no.", body: [{ type: "text", md: "Is the number 4 even?" }] },
   { code: "PSY_T54", type: "num", title: "Cart rolling down a straight ramp", answer: "42", tol: 0.01, how: "Number only.", body: [{ type: "text", md: "A cart starts from rest and rolls down a 3.5 meter ramp." }] },
 ] };
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_TRIES: TRIES, STEM_TODAY: "2026-10-23" }, stdio: "ignore" });
 await serverUp(BASE);
-let fails = 0;
+let fails = 0, inboxTop = null;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 700)); } }
 async function fresh(ui, vp) {
   const phone = vp.width < 500, ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
@@ -186,7 +187,7 @@ try {
     const g = await geo(ph.page); assert.equal(g.parent, "problem", `focus moved the button (parent ${g.parent})`); assert.equal(g.inbox, false, "cb-inbox on a non-proof item");
   });
   await step("390 E-TEST-47: tap the in-box duck while typing -> blurs, exits typing mode, tap acts on the card duck (Cluck opens)", async () => {
-    await go(ph.page, "PSY_T52");
+    await go(ph.page, "PSY_T55");
     await ph.page.locator("#q .ff.proof .ans").focus();
     await inbox(ph.page);
     await ph.page.waitForFunction(() => document.getElementById("cluckBtn").getAnimations().length === 0, null, { timeout: 3000 });
@@ -210,6 +211,7 @@ try {
     assert.equal(s.inbox, false, "duck still cb-inbox after the tap: " + JSON.stringify(s));
     assert.equal(s.parent, "problem", "duck not back on the card after the tap: " + JSON.stringify(s));
     assert.equal(s.open, true, "tap did not act as the card duck (Cluck did not open): " + JSON.stringify(s));
+    inboxTop = await ph.page.evaluate(() => Math.round(document.querySelector("#cluck").getBoundingClientRect().top));
   });
   await step("390 E-TEST-47: tap the duck that sits on the card (not typing) still opens it normally", async () => {
     await ph.page.evaluate(() => window.stemCluckClose());
@@ -220,6 +222,9 @@ try {
     await ph.page.waitForFunction(() => document.getElementById("cluckBtn").getAnimations().length === 0, null, { timeout: 3000 }).catch(() => {});
     await ph.page.tap("#cluckBtn");
     await ph.page.waitForFunction(() => !!window.stemCluckOpen(), null, { timeout: 5000 });
+    await settled(ph.page);
+    const top = await ph.page.evaluate(() => Math.round(document.querySelector("#cluck").getBoundingClientRect().top));
+    if (inboxTop == null) console.log("skip: no in-box top"); else { console.log("TOPS inbox", inboxTop, "card", top); assert.ok(Math.abs(inboxTop - top) <= 1, `in-box top ${inboxTop} != card top ${top}`); }
   });
   await step("390x844 L2: the phone still shows Ask Cluck (no side layout)", async () => {
     const v = await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, box: b && b.getBoundingClientRect().width }; });
