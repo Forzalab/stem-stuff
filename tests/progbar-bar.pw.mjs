@@ -211,6 +211,31 @@ try {
     assert.equal(await q.evaluate(() => [document.documentElement.classList.contains("ui-v7"), !!document.querySelector("#pbTile")]).then(a => a.join()), "false,false");
     await c2.close();
   });
+  // TQ-A26C5D: the strip under the bar fades in and out over 150 ms, phone (.top::before) and side (.top-glass), reduced motion on too.
+  await step("BAR-FADE: ?ui=v7 @390 + @1280, reduced motion: strip hidden at rest, a 150 ms opacity transition in and out", async () => {
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const [c, p] = await fresh(browser, "on", w, h, { reducedMotion: "reduce" });
+      await p.evaluate(() => { const side = document.documentElement.classList.contains("side"); document.querySelector(side ? "#freezeIn" : "main").style.minHeight = "3000px"; });
+      const turn = y => p.evaluate(y => new Promise(done => {
+        const H = document.documentElement, side = H.classList.contains("side");
+        const el = document.querySelector(side ? ".top > .top-glass" : ".top"), pe = side ? null : "::before";
+        const read = () => { const s = getComputedStyle(el, pe); return [s.visibility, +s.opacity]; };
+        new MutationObserver((m, o) => {
+          if (H.classList.contains("scrolled") !== y > 0) return;
+          o.disconnect();
+          const all = el.getAnimations({ subtree: true }), a = all.find(x => x.transitionProperty === "opacity" && x.effect.pseudoElement === pe);
+          const ms = a ? a.effect.getTiming().duration : 0; all.forEach(x => x.finish()); done({ ms, end: read() });
+        }).observe(H, { attributes: true, attributeFilter: ["class"] });
+        if (side) document.querySelector("#freeze").scrollTop = y; else scrollTo(0, y);
+      }), y);
+      const rest = await p.evaluate(() => { const side = document.documentElement.classList.contains("side"), s = getComputedStyle(document.querySelector(side ? ".top > .top-glass" : ".top"), side ? null : "::before"); return [s.visibility, +s.opacity]; });
+      assert.deepEqual(rest, ["hidden", 0], w + " at rest");
+      assert.deepEqual(await turn(20), { ms: 150, end: ["visible", 1] }, w + " fade in");
+      assert.deepEqual(await turn(0), { ms: 150, end: ["hidden", 0] }, w + " fade out");
+      await c.close();
+    }
+  });
+
   // COLOR-TOKENS 1 (Tony Nov 14): under html.ui-v7 the base surface tokens take the navy mock; flag off keeps the old values.
   const TOK = { "--page": "#02040d", "--card": "#0d142a", "--sheet": "#0d142a", "--float": "#141d36", "--chip": "#283352", "--line": "#556791", "--wrong": "#f0667a", "--wrong-on": "#ffc4c9", "--correct-on": "#b9efd8", "--help": "#ffa63e", "--help-sheet": "#16110d" };
   const OLD = { "--page": "#02060c", "--card": "#0b1422", "--sheet": "#14233a", "--float": "#1b2b40", "--chip": "", "--line": "#5e7899", "--wrong": "#eb596e", "--wrong-on": "#ffd1d3", "--correct-on": "#bdead5", "--help": "#ff9a3e", "--help-sheet": "#17130f" };
