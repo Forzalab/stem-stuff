@@ -203,7 +203,7 @@ def _time_gaps(d, emph):
     out = [between(ys[i], ys[i + 1]) for i in range(len(ys) - 1) if not lo <= i < hi]
     return out + ([between(ys[lo], ys[hi])] if hi > lo else [])
 # the word guard (TQ-4EF6FA): while the answer is hidden a diagram may not write its words
-WORD_STOP = frozenset("a an the of to in on at for and or is are was were be been it its this that these those by with as from into than then their his her they he she them you your not no".split())
+WORD_STOP = frozenset("a an the of to in on at for and or is are was were be been it its this that these those by with as from into than then their his her they he she them you your not no yes if".split())
 def _cut(w):
     if len(w) > 3 and w.endswith("ies"): return w[:-3] + "y"
     if len(w) > 4 and w.endswith("ing"): w = w[:-3]

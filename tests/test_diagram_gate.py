@@ -40,6 +40,9 @@ class Words(unittest.TestCase):
         self.check("the group's harmony", box("Group harmony"), box("The group"))   # a possessive leaves no key word "s"
         self.check("elaboration likelihood model", box("The ELM"), box("Two routes"), accept=["ELM"])
         self.check("No, because the result was unforeseeable", box("Unforeseeable result"), box("A free choice"))
+    def test_yes_and_if_alone_guard_nothing(self):   # both stand in ordinary flowcharts
+        for ans in ("Yes", "`if (A && B)`"):
+            self.assertEqual(serve.fig_ctx({"code": "T_Y", "type": "text", "answer": ans, "body": []}, "").words, [], ans)
     def test_letter_keys_are_dropped(self):
         ctx = serve.fig_ctx({"code": "T_TF", "type": "multi", "body": [], "parts": [{"type": "text", "answer": "T"}, {"type": "text", "answer": "F"}]}, "")
         self.assertEqual(ctx.words, [])
