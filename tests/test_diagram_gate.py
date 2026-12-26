@@ -107,7 +107,7 @@ class Gate(unittest.TestCase):
                     src = "timeline\n" + "".join(f"  {x} : Zorb\n" for x in labels)
                     prog = reply(src, "Zorb dates.", ", " + json.dumps(emph)).replace(CAP, 'cap = Text("Zorbs.")')   # CAP's 3 and 4 would leak
                     log = views_gate.gate(prog, ctx)[1]
-                    self.assertEqual(log, ["ok"] if gap is None else [f"d:leak:Diagram.gap={gap}"])
+                    self.assertEqual(log, ["ok"] if gap is None else [f"d:leak:Diagram.gap={gap}", "no-drawing"])   # TQ-5E2DA5: the caption left alone asks once more
     def test_ac1_ac4_unicode_cuts_and_lone_surrogate_drop(self):
         cases = [("emoji", "😀" * 41), ("family", "👨‍👩‍👧‍👦" * 10), ("flag", "🇺🇸" * 10), ("combining", "e\u0301" * 41), ("rtl", "مرحبا بالعالم שלום")]
         with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
