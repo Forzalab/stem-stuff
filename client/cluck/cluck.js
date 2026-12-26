@@ -1567,10 +1567,10 @@ function clCardShow() {
   cardDue = false;
   if (!cl?.open || !bridge.sideMQ.matches) return;
   if (wish?.busy) { cardDue = S.tries.length > 1; return; }               // a chat reply types: the list stays, clSend asks again at its end
-  const card = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")).at(-1);
+  const cards = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")), card = cards.at(-1);
   if (!card) return;
   const re = clBox()?.parentElement;
-  clShow(card, re && re.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? re : null);   // the reply above the card keeps its first line on screen
+  clShow(card, +re?.dataset.k === cards.length ? re : null);              // this card's own reply keeps its first line on screen
   cardDue = S.tries.length > 1 && !!wish && !wishTyped(wish);             // only a retyped reply: the first one is read from its top and the list stays (caret.pw, mock 8)
 }
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
