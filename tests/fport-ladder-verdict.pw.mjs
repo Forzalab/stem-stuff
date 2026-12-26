@@ -205,9 +205,9 @@ try {
         assert.equal(slot.bg, "rgba(0, 0, 0, 0)", "the X slot (.vk) is no raised tile (ui-v7: glyph only)"); assert.equal(slot.bw, "0px");
         assert.ok(!slot.hitDrawer, "the tray must not show in the row's rounded bottom-right corner: " + JSON.stringify(slot));
         assert.ok(slot.dotR !== "50%" && slot.dotOutline === "0px", "the Cluck dot is no circle / no ring: " + slot.dotR + " " + slot.dotOutline);
-        const wait = await page.evaluate(() => { const b = document.querySelector("#q .ff.bad .btn-go"), cs = b && getComputedStyle(b, "::before"); return b && b.classList.contains("waiting") ? { bgi: cs.backgroundImage, h: cs.height, name: cs.animationName } : null; });
+        const wait = await page.evaluate(() => { const b = document.querySelector("#q .ff.bad .btn-go"), cs = b && getComputedStyle(b, "::before"); return b && b.classList.contains("waiting") ? { bgi: cs.backgroundImage, mask: cs.maskImage || cs.webkitMaskImage, comp: cs.maskComposite || cs.webkitMaskComposite, pad: cs.paddingTop, name: cs.animationName } : null; });
         if (SHOTS && wait) await page.screenshot({ path: join(SHOTS, `waiting-${w}.png`) });
-        assert.ok(!wait || (wait.bgi === "none" && wait.name === "vd-wait"), "the retry wait keeps its keyframes (ui-v7: a thin bar on the key): " + JSON.stringify(wait));
+        assert.ok(!wait || (wait.bgi.startsWith("conic-gradient") && /linear-gradient.*linear-gradient/.test(wait.mask) && /^(exclude|xor)/.test(wait.comp) && wait.pad === "3px" && wait.name === "vd-wait"), "the retry wait keeps its keyframes (ui-v7: a ring on the key): " + JSON.stringify(wait));
         const ln = await page.evaluate(() => { const l = document.querySelector("#q .ansl"), d = document.querySelector("#q .vdrawer:not([hidden])"); if (!l || !d || !l.getClientRects().length) return null; const a = l.getBoundingClientRect(), b = d.getBoundingClientRect(); return { a: a.toJSON(), b: b.toJSON(), hit: !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top + 0.5 || a.top >= b.bottom) }; });
         assert.ok(!ln || !ln.hit, "the verdict line is covered by the tray: " + JSON.stringify(ln));
         assert.notEqual(slot.shadow, "none", "the row casts a shadow onto the tray");
@@ -355,7 +355,7 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait bar is on the key, beside the field); no caption; focus by mouse = no ring, by Tab = outline`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait ring is on the key, beside the field); no caption; focus by mouse = no ring, by Tab = outline`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
@@ -367,9 +367,9 @@ try {
         return { dy: Math.abs((vr.top + vr.height / 2) - (r.top + r.height / 2)), right: Math.round(r.right - vr.right), painted, wd, waits: !!wb?.classList.contains("waiting"), keyGap: wb ? Math.round(kb.left - vr.right) : null }; });
       const wrong = await geo();
       assert.ok(wrong.dy <= 1, "wrong: the cross is vertically centred: " + JSON.stringify(wrong));
-      /* Tony Nov 15: nothing red under the cross. Tony Dec 9 (TQ-9D3A03): the 10 s wait must show. Both hold: the bar sits inside the key, and the key is clear of the cross */
-      assert.ok(wrong.waits && wrong.wd === "block", "wrong: the 10 s wait bar shows on the key: " + JSON.stringify(wrong));
-      assert.ok(wrong.keyGap >= 0, "wrong: the key, so its bar too, is beside the cross, never under it: " + JSON.stringify(wrong));
+      /* Tony Nov 15: nothing red under the cross. Tony Dec 9 (TQ-9D3A03): the 10 s wait must show. Both hold: the wait is a ring on the edge of the key (TQ-2E1902; its look: the first ui-v7 step and retry-wait.pw), and the key is clear of the cross */
+      assert.ok(wrong.waits && wrong.wd === "block", "wrong: the 10 s wait ring shows on the key: " + JSON.stringify(wrong));
+      assert.ok(wrong.keyGap >= 0, "wrong: the key, so its ring too, is beside the cross, never under it: " + JSON.stringify(wrong));
       assert.deepEqual(wrong.painted, [], "wrong: nothing painted in the field's right 60px except the mark");
       await page.locator("#ff :is(input, textarea)").first().focus();
             // caption gone, mouse focus: no ring
