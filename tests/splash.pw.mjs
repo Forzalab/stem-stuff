@@ -2,6 +2,7 @@
 //   python3 serve.py 8812 &   then   node tests/splash.pw.mjs http://localhost:8812
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
 let pw;
@@ -43,6 +44,22 @@ await step("markup is inline, before the stylesheets and scripts that load files
   const m = html.match(/<div id="splash"([^>]*)>([\s\S]*?)<\/div>/);
   assert.match(m[1], /aria-hidden="true"/);
   assert.equal(m[2].replace(/<[^>]*>/g, "").trim(), "", "the splash has text");
+});
+
+await step("the grey card stands on the real card at 1100, 1280, 1440, 1920 (8 px); nothing is clipped, the toast is left out (TQ-3400F8, TQ-07302F)", async () => {
+  for (const w of [1100, 1280, 1440, 1920]) {
+    const ctx = await fresh({ viewport: { width: w, height: 900 } }); await ctx.addInitScript(() => localStorage.setItem("stem-ob", "done"));   // no welcome: the card is there at once
+    const page = await ctx.newPage();
+    await page.goto(BASE + "/?ui=v7#CSCI26_C2A", { waitUntil: "commit" });
+    const sk = JSON.parse(await during(page, () => { const k = document.querySelector('#splash .sk[data-b="desk"]'), c = k && k.querySelector(".sk-card"), r = c && c.getBoundingClientRect(), s = k && getComputedStyle(k); return r && r.width > 0 && JSON.stringify({ x: r.x, w: r.width, clip: s.overflowX + " " + s.contain }); }));
+    await gone(page, 8000);
+    await page.waitForFunction(() => document.getElementById("problem")?.getBoundingClientRect().width > 0, null, { timeout: 5000 });
+    const re = await page.evaluate(() => { const r = document.getElementById("problem").getBoundingClientRect(); return { x: r.x, w: r.width }; });
+    assert.ok(Math.abs(sk.x - re.x) <= 8 && Math.abs(sk.w - re.w) <= 8, `${w}: grey ${Math.round(sk.x)}, ${Math.round(sk.w)} real ${Math.round(re.x)}, ${Math.round(re.w)}`);
+    assert.ok(!/hidden|clip/.test(sk.clip) && !/paint|strict|content/.test(sk.clip), `${w}: clipped (${sk.clip}), the top bar would be cut`);
+    await ctx.close();
+  }
+  assert.match(readFileSync(new URL("../tools/build_and_ship/splash_skeleton.mjs", import.meta.url), "utf8"), /A\("[^"]*\.stoast[^"]*", "skip"\)/, "the generator draws the toast");
 });
 
 await step("visible on first paint, before app.css arrives", async () => {

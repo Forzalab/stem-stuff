@@ -59,7 +59,7 @@ for (const [key, w, h, rot] of BUCKETS) {
       bd.style.position = "relative"; if (!rot) bd.style.minHeight = "563px"; bd.appendChild(c);
     }
     /* noise: fixed overlays, probes, screen-reader text, the faint ghost numeral, figure labels, the live-region dots */
-    A("#qlDim,#toast,#ver,#privacy,#padFab,#sr,.mc-probe,.cl-dim,.pad-fab,.sash,.qghostbox,.sr-only,.fig svg,.cl-dot,.fig .lbl,.rot .world .duo.dupe,.rot .ctl", "skip");
+    A("#qlDim,#toast,.stoast,#ver,#privacy,#padFab,#sr,.mc-probe,.cl-dim,.pad-fab,.sash,.qghostbox,.sr-only,.fig svg,.cl-dot,.fig .lbl,.rot .world .duo.dupe,.rot .ctl", "skip");
     A(".fig", "descend"); A(".rot .vid", "block");
     for (const e of document.body.children) { const r = e.getBoundingClientRect(); if (r.x < -500 || (e.tagName === "DIV" && r.width === 0)) e.setAttribute("data-auto-skeleton", "skip"); }
     /* cards are blocks first (one fill, no sweep); then each is re-measured with descend and its inner bars merged in */
@@ -93,6 +93,7 @@ for (const [key, w, h, rot] of BUCKETS) {
       else if (k.radius === "26px" && k.width > 300 && k.height < 60) k.tone = "field";
       else if (inPane(k)) k.tone = "warm";
       else if ((k.width > 300 && k.height > 200) || (k.width > 380 && k.height > 300)) k.tone = "card";
+      else if (k.y + k.height < 72) k.tone = "bar";   // the top bar hangs on the left edge of the window, not on the centred column
     });
     L.blocks.sort((a, b) => a.y - b.y || a.x - b.x);
     L.blocks.forEach(k => { for (const q of ["x", "y", "width", "height"]) k[q] = Math.round(k[q] * 10) / 10; });
@@ -122,17 +123,17 @@ const CSS = `${out.lib.replace(/\n\s*/g, " ").replace(/\{ /g, "{").replace(/ \}/
 #splash { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: #02040d; transition: opacity .2s ease-out;
   --auto-skeleton-color: #141d36; --auto-skeleton-highlight: #29385e; --auto-skeleton-duration: 2s; }   /* --float rest, a dim dawn sweep, 2 s */
 #splash.out { opacity: 0; pointer-events: none; }
-#splash .sk { display: none; width: 390px; height: 100%; transform-origin: 0 0; animation: sk-in .12s ease-out .12s both; }   /* the first 120 ms stay plain page, then it fades in */
+#splash .sk { display: none; width: 390px; height: 100%; overflow: visible; contain: layout style; transform-origin: 0 0; animation: sk-in .12s ease-out .12s both; }   /* the first 120 ms stay plain page, then it fades in */
 #splash .sk[data-b="phone"] { width: 390px; } #splash .sk[data-b="tablet"] { width: 768px; } #splash .sk[data-b="desk"] { width: 1280px; }
 @media (max-width: 600px) { #splash .sk[data-b="phone"] { display: block; } }
 @media (min-width: 601px) and (max-width: 1099px) { #splash .sk[data-b="tablet"] { display: block; } }
 @media (min-width: 1100px) { #splash .sk[data-b="desk"] { display: block; } }
-#splash .sk-card { background-color: #0d142a; } #splash .sk-pane { background-color: rgb(22,17,13); } #splash .sk-field { background-color: rgb(14,10,7); }   /* --card; the Cluck panel's own brown */
+#splash .sk-bar { translate: var(--sk-x, 0px); } #splash .sk-card { background-color: #0d142a; } #splash .sk-pane { background-color: rgb(22,17,13); } #splash .sk-field { background-color: rgb(14,10,7); }   /* --card; the Cluck panel's own brown */
 #splash .sk-warm { background-color: rgb(42,33,26); --_h: rgb(58,46,36); }   /* warm bars on the brown: no blue on brown */
 #splash .sk-card::after, #splash .sk-pane::after, #splash .sk-field::after { display: none !important; }
 @keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #splash { transition: none; } #splash .sk { animation: none; } }`;
-const SCALE = `<script>/* stretch the measured blocks sideways to this viewport (the page's columns are fluid; heights stay) */(function(){var a=document.querySelectorAll("#splash .sk"),i,e,s;for(i=0;i<a.length;i++){e=a[i];s=innerWidth/e.getAttribute("data-w");e.style.transform="scaleX("+Math.min(1.5,Math.max(.8,s))+")";}})();</script>`;
+const SCALE = `<script>/* stretch the measured blocks sideways to this viewport (the page's columns are fluid; heights stay) */(function(){var a=document.querySelectorAll("#splash .sk"),i,e,s,w;for(i=0;i<a.length;i++){e=a[i];w=innerWidth;s=w/e.getAttribute("data-w");if(w>1280){s=Math.min(1.1,1+(w-1080)/8400)/1.0238;e.style.transform="translateX("+(w-1280*s)/2+"px) scale("+s+")";e.style.setProperty("--sk-x",(1280-w/s)/2+"px")}else e.style.transform="scaleX("+Math.min(1.5,Math.max(.8,s))+")";}})();</script>`;
 
 if (CHECK) { console.log("check only: html", out.html.length, "bytes, css", CSS.length, "bytes"); process.exit(0); }
 writeFileSync(join(ROOT, "tools/build_and_ship/splash_skeleton.layouts.json"), JSON.stringify({ code: CODE, opts: OPTS, layouts }, null, 1) + "\n");
