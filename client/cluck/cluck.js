@@ -990,6 +990,8 @@ function clDrag(el) {
     comeBack();
     flatRest();
     clPinFit(true);
+    const spare = parseFloat(tail.style.height);                              // the pin's spare may hold the place already: keep only what is still needed, no empty room to scroll into
+    if (spare) tail.style.height = Math.max(0, spare - (bd.scrollHeight - bd.clientHeight - bd.scrollTop)) + "px";
     clMore(true);   // a move by transform fires no scroll or resize: the "more below" button is read again where the sheet rests
     seen = bd.scrollTop;
   };
@@ -2223,7 +2225,7 @@ function clThreadPaint(w) {
       w.cmp = { key: e.key, el: box, st };
     }
   };
-  const at = []; w.chat.reduceRight((m, t, i) => (at[i] = Math.min(t.n ?? m, m)), S?.tries?.length || 0);   // time order wins: a redo counts from 1 again, so an older turn never stands after a later one
+  const at = [], rd = rpRound(w.code); w.chat.reduceRight((m, t, i) => (at[i] = (t.rd ?? rd) === rd ? Math.min(t.n ?? m, m) : 0), S?.tries?.length || 0);   // time order wins: a redo counts from 1 again, so a turn of another round (rd) stands first, and none stands after a later one
   w.chat.forEach((t, i) => {
     paintCmp(i);
     const host = clThreadFor(at[i]) || clThreadBase(); if (!host) return;
@@ -2325,7 +2327,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;
   th.append(me, box);
-  w.chat.push({ role: "user", content: msg, n: tryN }); w.busy = true; if (o.starter) w.free = 1;
+  w.chat.push({ role: "user", content: msg, n: tryN, rd: rpRound(w.code) }); w.busy = true; if (o.starter) w.free = 1;
   cl.el.querySelectorAll(".cl-lost").forEach(e => e.remove()); drPut(w.code, drGet(w.code) || msg, { q: msg, n: tryN, chip: !o.typed && !tryN, free: o.starter || !!drEnt(w.code)?.ask?.free }); clAsk();   // TQ-EEB69D: kept until answered, chips too
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
@@ -2374,7 +2376,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const answered = () => { const e = drEnt(w.code); if (e) drPut(w.code, e.text.trim() === msg ? "" : e.text, e.ask?.q === msg ? null : e.ask); };   // TQ-0703A8: the turn is saved, drop its draft (never a newer one)
   /* TQ-5F5478: a reload can land any time after the first chunk paints (the reply is already on screen while the stream is still closing). pagehide saves the partial turn synchronously (localStorage survives the reload), and marks the send as leaving so the navigation-aborted fetch below is not reported as a failed reply */
   let leaving = false;
-  const savePartial = () => { if (!err && text.trim() && w.chat.at(-1)?.role === "user") { const n = w.chat.at(-1).n; w.chat.push({ role: "assistant", content: slotsResolve(text), n }); clThreadSave(w); answered(); } };
+  const savePartial = () => { if (!err && text.trim() && w.chat.at(-1)?.role === "user") { const { n, rd } = w.chat.at(-1); w.chat.push({ role: "assistant", content: slotsResolve(text), n, rd }); clThreadSave(w); answered(); } };
   const onHide = () => { leaving = true; savePartial(); };
   addEventListener("pagehide", onHide);
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
@@ -2407,7 +2409,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   window.stemT?.("cluck_reply", { kind: "ask", ...ckTel(), item: w.code, ok: !err, error: err, chars: text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: false, text });   // telemetry
   const live = () => wish && wish.code === w.code && wish.chat === w.chat;
   if (wish !== w && !live()) { removeEventListener("pagehide", onHide); stg.stop(); goType(); flag?.abort(); return; }
-  if (!err) { const last = w.chat.at(-1); if (last?.role === "assistant") last.content = slotsResolve(text); else w.chat.push({ role: "assistant", content: slotsResolve(text), n: last?.n ?? tryN }); clThreadSave(w); answered(); }   // TQ-5F5478: the reply text is complete now: push + save the finished turn BEFORE the typing animation settles below. A reload with the reply already on screen used to lose the whole turn (only the await-typed save at the end kept it)
+  if (!err) { const last = w.chat.at(-1); if (last?.role === "assistant") last.content = slotsResolve(text); else w.chat.push({ role: "assistant", content: slotsResolve(text), n: last?.n ?? tryN, rd: last?.rd }); clThreadSave(w); answered(); }   // TQ-5F5478: the reply text is complete now: push + save the finished turn BEFORE the typing animation settles below. A reload with the reply already on screen used to lose the whole turn (only the await-typed save at the end kept it)
   if (err) { ty.off = true; goType(); } else { ty.done = true; await typed; if (flag) re.style.minHeight = ""; if (wish !== w && !live()) { removeEventListener("pagehide", onHide); stg.stop(); return; } }
   stg.finish(!err);                                                         // after the typing ends: the line stays until the reply is whole
   w.busy = false; if (wish !== w && live()) wish.busy = false;
