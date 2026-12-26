@@ -40,12 +40,12 @@ async function step(name, fn) {
 const WRONG = { verdict: "wrong", triesLeft: 1 }, WRONG0 = { verdict: "wrong", triesLeft: 0 }, RIGHT = { verdict: "correct", triesLeft: 1 };
 const graded = (page, n) => page.waitForFunction(k => window.__drill.state.tries.length >= k, n, { timeout: 5000 });
 
-async function mk(b, { diet = false, reduced = false, v7 = false, w = 390, h = 844 } = {}) {
+async function mk(b, { diet = false, reduced = false, v7 = false, w = 390, h = 844, real = false } = {}) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, reducedMotion: reduced ? "reduce" : "no-preference" });
   if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage();
   if (v7) { page.__errs = []; page.on("pageerror", e => page.__errs.push("pageerror: " + e.message)); page.on("console", m => { if (m.type() === "error") page.__errs.push("console: " + m.text()); }); }
-  await page.clock.install({ time: new Date("2026-10-23T12:00:00Z") });
+  if (!real) await page.clock.install({ time: new Date("2026-10-23T12:00:00Z") });
   page.checks = 0; page.q = [];
   // the server saw the first wrong too, but only once a check was answered (a state with a wrong at open would start the wait before the first click)
   await page.route("**/state/*", r => r.fulfill({ contentType: "application/json", body: JSON.stringify({ wrong: page.checks > 0 && r.request().url().endsWith("/" + page.sc) ? 1 : 0, done: false, gen: 0 }) }));
@@ -522,6 +522,34 @@ await step("(o) 938 AC4 reduced motion 390+1280: the cue shows the time left, on
     await page.waitForFunction(() => !document.querySelector("#q .waiting") && !document.querySelector("#q [data-w]"), null, { timeout: 3000 });
     await waitSecondTry(page, fam); await noErrs(page); await page.context().close();
   }
+});
+
+await step("(p) ui-v7 1280: the key (with its ring) and the lifted field stay inside #freeze while the retry is typed or emptied", async () => {
+  const page = await mk(b, { v7: true, w: 1280, h: 800 }); await typedFirstWrong(page, "CALC1_T6B", "?ui=v7");
+  for (const v of ["2", ""]) {
+    await page.focus("#ans"); await page.fill("#ans", v);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("#ff")).transform !== "none" && !document.querySelector("#ff").getAnimations({ subtree: true }).some(a => a instanceof CSSTransition && a.playState === "running"), null, { timeout: 5000 });
+    const k = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { key: r("#ansGo").right, field: r("#ff").left, from: r("#freeze").left, to: r("#freeze").right }; });
+    assert.ok(k.key <= k.to + .5, `"${v}": key right ${k.key.toFixed(1)} past the clip edge ${k.to.toFixed(1)}`);
+    assert.ok(k.field >= k.from - .5, `"${v}": field left ${k.field.toFixed(1)} past the clip edge ${k.from.toFixed(1)}`);
+  }
+  await noErrs(page); await page.context().close();
+});
+
+await step("(q) ui-v7 reload with a late first frame: the ring's time is the app clock (within 150 ms)", async () => {
+  const page = await mk(b, { v7: true, real: true }); await typedFirstWrong(page, "CALC1_T6B", "?ui=v7");
+  await page.addInitScript(() => {   // hold the main thread 600 ms between the wait class and the first frame, as a slow phone does
+    const hold = new MutationObserver(() => { if (!document.querySelector("#ansGo.waiting")) return; hold.disconnect(); const end = performance.now() + 600; while (performance.now() < end); window.__held = true; });
+    hold.observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__held && document.querySelector("#ansGo").getAnimations({ subtree: true }).some(a => a.animationName === "vd-wait" && a.startTime !== null), null, { timeout: 8000 });
+  const late = await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const a = document.querySelector("#ansGo").getAnimations({ subtree: true }).find(a => a.animationName === "vd-wait");
+    ok(Date.now() - window.__drill.state.wait.t0 - (a.currentTime - a.effect.getTiming().delay));
+  }))));
+  assert.ok(Math.abs(late) <= 150, `the ring is ${Math.round(late)} ms behind the app clock`);
+  await noErrs(page); await page.context().close();
 });
 
 await b.close();

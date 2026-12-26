@@ -1207,8 +1207,8 @@ function placeKey() {
   if (!g || !chk) { cancelKeyLeave(); return; }
   if (keyLeaveChk && keyLeaveChk !== chk) cancelKeyLeave();
   const clearHost = keep => { q.querySelectorAll(".ch.key-host").forEach(c => { if (c !== keep) c.classList.remove("key-host"); }); };
-  // a moved node starts its CSS animations again: during the wait the ring of a moved key takes its elapsed time anew (never on a key that stayed)
-  const moved = () => { if (S && S.wait) chk.querySelector("#mcGo")?.style.setProperty("--wd", `${-(Date.now() - S.wait.t0)}ms`); };
+  // a moved node starts its CSS animations again: during the wait the ring of a moved key takes its elapsed time anew
+  const moved = () => ringClock(chk.querySelector("#mcGo"));
   const afterG = () => { if (chk.parentElement !== q || g.nextElementSibling !== chk) { g.after(chk); moved(); } };
   const settle = () => { cancelKeyLeave(); chk.classList.remove("key-leaving"); };
   if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7")) { settle(); clearHost(null); afterG(); return; }
@@ -1805,6 +1805,12 @@ function waitLive() {
   if (!e) { e = document.createElement("div"); e.id = "waitLive"; e.className = "sr-only"; e.setAttribute("aria-live", "polite"); document.body.append(e); }
   return e;
 }
+/* the ring's time is the app clock, set here only: as each vd-wait starts (first paint, reload, a re-shown key) and right after placeKey moves the key. --wd alone is late by the time to the first frame. */
+function ringClock(key) {
+  if (!key || !S || !S.wait) return;
+  for (const a of key.getAnimations({ subtree: true })) if (a.animationName === "vd-wait") a.currentTime = Date.now() - S.wait.t0 + a.effect.getTiming().delay;
+}
+document.addEventListener("animationstart", e => { if (e.animationName === "vd-wait") ringClock(e.target); });
 const waitReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function waitEls() {
   const p = S.prob;

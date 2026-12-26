@@ -46,6 +46,10 @@ html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled, .wrong) { background-ima
 @media (prefers-reduced-motion: reduce) {
   html.ui-v7 #q#q .btn-go.waiting.waiting::before, html.ui-v7 #q#q:has(.choices.waiting) #mcGo::before { animation: vd-wait 10s steps(10) var(--wd, 0s) forwards; }
 }
+/* room for the lift of the typed row (IB-2, strip.css): the side column's scroll box ends at the key and at the field, so the lift was cut on both sides (with it the wait ring) and scrolled sideways */
+html.ui-v7.side:not(.start) #freeze { padding-inline: 8px; margin-inline: -8px; }
+/* that room lies over the splitter's first 8px: the splitter goes back on top (level with .freeze, later in the page), its grab zone cut to its own column as before */
+html.ui-v7.side:not(.start) .sash { z-index: 10; clip-path: inset(0); }
 html.ui-v7 .ff.ok, html.ui-v7 .ff.rbox.ok, html.ui-v7 .q .ff.rbox.cue.ok:focus-within { border: 0; }   /* the right row: fill only, no green rim */
 
 /* the judged-right typed box, the plain .ff.ok (not the reveal pill .rbox.ok above): strip.css .ff.strip.ok paints the soft --correct-fill there, so it read as a different green from the MC bento right tile.
