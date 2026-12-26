@@ -517,7 +517,7 @@ export async function initApp() {
      restore, after the saved tries are painted) and on drill:repaint (the server sync changed the tries or the tries left, with
      no answer). A card whose words are the same is left alone; a changed one is drawn again in its own slot. */
   const forget = () => { pending = []; drawn = []; slots = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); };
-  const drop = i => { pending = pending.filter(x => x.i !== i); if (slots[i]) stream.remove(slots[i]); slots[i] = null; };
+  const drop = i => { pending = pending.filter(x => x.i !== i); if (slots[i]) { if (stream) stream.remove(slots[i]); else slots[i].remove(); } slots[i] = null; };
   const syncCards = () => {
     const S = window.__drill && window.__drill.state;
     if (!S || !S.prob) return;
