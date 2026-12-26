@@ -102,6 +102,12 @@
   /* two tabs (TQ-F119B7): a write never erases what another tab saved. Per unit (= part): a newer server gen (a hand reset) or
      redo round wins whole; else the tries of both, and the further state. */
   const RANK = { open: 0, out: 1, correct: 2 };
+  /* one try, two copies (id = its send time): both sides' fields. `cut` = restored after a reload, without the reply: the recorded copy's time wins */
+  function same(a, b) {
+    const t = { ...a, ...b };
+    if (a.cut !== b.cut) { t.t = (a.cut ? b : a).t; delete t.cut; }
+    return t;
+  }
   function mergeDone(old, rec) {
     if (!old) return rec;
     const ro = old.round || 0, rn = rec.round || 0;
@@ -112,7 +118,10 @@
       const a = ou[i], b = nu[i], reset = a && b && a.gen > 0 && b.gen > 0 && a.gen !== b.gen;
       const from = reset ? [a.gen > b.gen ? old : rec] : [old, rec];
       for (const r of from) {
-        for (const t of r.tries || []) if (part(t) === i) tries.set(JSON.stringify([i, t.t, t.a, t.c, t.f]), t);
+        for (const t of r.tries || []) if (part(t) === i) {
+          const key = JSON.stringify([i, t.id ?? t.t, t.a, t.c, t.f]), had = tries.get(key);
+          tries.set(key, had ? same(had, t) : t);
+        }
         for (const h of r.hints || []) if (part(h) === i) hints.set(i + ":" + h.t, h);
       }
       if (reset || !a || !b) { units.push(reset ? (a.gen > b.gen ? a : b) : a || b); continue; }

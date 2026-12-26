@@ -383,7 +383,8 @@ const SENT = "sent";
 function sentPut(code, part, rec) {
   if (window.stemRedo.has(code)) return;
   const x0 = doneStore()?.doneGet(code)?.units?.[part]?.x || 0;
-  const mine = JSON.stringify({ code, part, rec, x0, t: Date.now() });
+  rec.id = Date.now();                                     // one id for this try, in the marker and in record()
+  const mine = JSON.stringify({ code, part, rec, x0, t: rec.id });
   try { sessionStorage.setItem(SENT, mine); return mine; } catch { /* blocked */ }
 }
 function sentDrop(mine) { try { if (sessionStorage.getItem(SENT) === mine) sessionStorage.removeItem(SENT); } catch { /* blocked */ } }
@@ -2111,7 +2112,7 @@ async function submitFF() {
   const t = vals.join(" , ");
   vmark($("#ff"), null);   // a new verdict replaces the old mark, never stacks on it
   try {
-    const mine = S, r = await check(S.code, { answer: vals[0] }, null, { a: t });
+    const mine = S, rec = { a: t }, r = await check(S.code, { answer: vals[0] }, null, rec);
     if (S !== mine) return;
     const still = () => S === mine && [...document.querySelectorAll("#q .ans")].map(x => x.value.trim()).join(" , ") === t;
     if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
@@ -2120,7 +2121,7 @@ async function submitFF() {
     }
     if (r.verdict === "expr_needed" || r.verdict === "unparsed") { xOpen(null); xLine(null, r); return; }   // W137: not a try, the text stays
     const closes = r.verdict === "correct" || r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0);
-    if (r.verdict !== "invalid") { record({ a: t }, r); const pv = $("#preview"); if (pv) { if (closes) pv.classList.add("spent"); else pv.innerHTML = ""; } }   // closing: the preview hides but keeps its room (nothing moves, T17b-1)
+    if (r.verdict !== "invalid") { record(rec, r); const pv = $("#preview"); if (pv) { if (closes) pv.classList.add("spent"); else pv.innerHTML = ""; } }   // closing: the preview hides but keeps its room (nothing moves, T17b-1)
     if (r.diag) xDiag(r, vals[0], null);                    // W137: before feedback(), so wishOnWrong finds Cluck's 6 moves, not a new /explain
     else if (xOn(null)) { const ln = $("#xline"); if (ln) ln.textContent = ""; }
     if (r.exprMode && !closes) xOpen(null);
@@ -2302,7 +2303,7 @@ async function submitPart(i) {
   if (!v || S.parts[i].shut || S.finished || busy) return;
   dropCheck(); setBusy(true, partEls(i).row);
   try {
-    const mine = S, r = await check(S.code, { part: i, answer: v }, null, { a: v, part: i });
+    const mine = S, rec = { a: v, part: i }, r = await check(S.code, { part: i, answer: v }, null, rec);
     if (S !== mine) return;
     const still = () => S === mine && partEls(i).inp.value.trim() === v;
     if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
@@ -2310,7 +2311,7 @@ async function submitPart(i) {
       partFeedback(i, r); bridge.layoutFreeze(); return;
     }
     if (r.verdict === "expr_needed" || r.verdict === "unparsed") { xOpen(i); xLine(i, r); bridge.layoutFreeze(); return; }   // W137: not a try
-    if (r.verdict !== "invalid") record({ a: v, part: i }, r);
+    if (r.verdict !== "invalid") record(rec, r);
     if (r.verdict === "pending" && r.inc) queueCheck(() => submitPart(i), still, S.tries.length - 1);   // BUG-C: + the pending try record() just pushed
     if (r.diag) xDiag(r, v, i);
     if (r.exprMode && r.verdict === "wrong" && r.triesLeft > 0) xOpen(i);
@@ -2337,6 +2338,9 @@ function settle() {
 function record(a, r) {
   if (mockHold() && r.verdict === "wrong") { r.triesLeft = 0; delete r.hint; delete r.spot; delete r.correct; }   // one try (W103b): the wrong closes it
   const t = Date.now();
+  /* the same answer again after a cut-off try (the server counts it once): this reply is the one that try lost, so it takes its place */
+  const said = x => JSON.stringify([x.part, x.a, x.c, x.f]), lost = r.repeat ? S.tries.findIndex(x => x.cut && said(x) === said(a)) : -1;
+  if (lost >= 0) { a = { ...a, id: S.tries[lost].id }; S.tries.splice(lost, 1); delete r.repeat; }
   /* "pending" is not a server verdict; the payload schema allows it for pre-server tries (COPY-PAYLOAD.md) */
   S.tries.push({ t, ...a, v: r.verdict });
   window.stemT?.("pick", { code: S.code, choice: a.c ?? null, part: a.part ?? null, right: r.verdict === "correct", verdict: r.verdict, tries_left: r.triesLeft ?? null, error: r.error, collide: r.collide, families: r.families, typed: a.c == null && typeof a.a === "string" && S.prob.type !== "proof" ? a.a : null });   // W107: a proof never rides in telemetry   // telemetry (telemetry.js drops error + collide + families + typed: on device only, except Tony's own devices, T36)
@@ -2486,7 +2490,7 @@ async function syncServer(mine) {
     const mineOf = t => p.type === "multi" ? t.part === i : true;
     if (cut?.part === i && u.x === cut.x0 && u.done === "open" && !tries.some(t => mineOf(t) && t.t >= cut.t)) {
       const v = !su.done && su.wrong === cut.x0 + 1 ? "wrong" : su.done && su.wrong === cut.x0 ? "correct" : null;   // graded, reply lost
-      if (v) { tries.push({ t: cut.t, ...cut.rec, v }); u.hint = null; }
+      if (v) { tries.push({ t: cut.t, ...cut.rec, v, cut: true }); u.hint = null; }
     }
     if (su.wrong > u.x || (sd !== "open" && u.done === "open") || (sd === "correct" && u.done !== "correct")) {
       Object.assign(u, { x: su.wrong, done: sd, gen: su.gen }); shown = true;

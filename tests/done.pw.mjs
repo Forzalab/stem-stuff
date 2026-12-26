@@ -387,6 +387,65 @@ try {
     assert.deepEqual(await answers(a), ["1"]); assert.equal(await sent(a), other);
     await c.close();
   });
+
+  await step("pick all cut by a reload, the same ticks checked again: still one card, the row struck as usual", async () => {
+    const c = await fresh(), a = await tab(c, "CSCI26_A7K");
+    for (const id of ["a", "b"]) await a.click(`#q .opt[data-id="${id}"]`);
+    let hit; const done = new Promise(r => { hit = r; });
+    await a.route("**/check", async r => { await r.fetch(); hit(); });
+    await a.click("#mcGo"); await done;
+    await a.evaluate(() => sessionStorage.setItem("stem-wait", JSON.stringify({ code: "CSCI26_A7K", until: 1, t0: 0 })));   // no 10 s second-try wait
+    await again(a, "CSCI26_A7K"); await a.unrouteAll({ behavior: "ignoreErrors" });
+    await a.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 6000 });
+    if (SHOTS) await a.screenshot({ path: `${SHOTS}/pall-cut.png` });
+    const reply = a.waitForResponse("**/check");
+    await a.click("#mcGo"); await reply; await a.waitForFunction(() => !!window.__drill.state.tries[0]?.s, null, { timeout: 6000 }).catch(() => {});
+    if (SHOTS) { await settled(a, "#q"); await a.screenshot({ path: `${SHOTS}/pall-again.png` }); }
+    const look = () => a.evaluate(() => ({ n: window.__drill.state.tries.length, hints: window.__drill.state.hints.length, struck: window.__drill.state.tries[0].s,
+      off: [...document.querySelectorAll("#q .opt:disabled")].map(o => o.dataset.id) }));
+    const want = { n: 1, hints: 1, struck: "b", off: ["b"] };
+    assert.deepEqual(await look(), want);
+    await again(a, "CSCI26_A7K");
+    assert.deepEqual(await look(), want, "after a reload");
+    await c.close();
+  });
+
+  await step("a tab duplicated while grading: one try, one card in both", async () => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B");
+    let hit, release; const got = new Promise(r => { hit = r; }), held = new Promise(r => { release = r; });
+    await a.route("**/check", async r => { const res = await r.fetch(); hit(); await held; await r.fulfill({ response: res }); });
+    await send(a, "1"); await got;
+    const [b] = await Promise.all([c.waitForEvent("page"), a.evaluate(() => { window.open(location.href); })]);   // sessionStorage is copied
+    await opened(b, "CALC1_T6B"); await b.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 6000 });
+    release(); await a.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 6000 }); await a.unrouteAll({ behavior: "ignoreErrors" });
+    for (const p of [a, b]) { await again(p, "CALC1_T6B"); assert.deepEqual(await answers(p), ["1"]); }
+    await c.close();
+  });
+
+  /* donePut from two pages of one browser: B's Map never saw A's write */
+  const unit = (x, done = "open") => ({ x, done, gen: 1, hint: null });
+  const rec = (x, done, tries = [], hints = [], more = {}) => ({ v: 2, units: [unit(x, done)], x, done, tries, hints, ...more });
+  const tr = (t, a, more = {}) => ({ t, a, v: "wrong", ...more });
+  const both = async rows => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B"), b = await tab(c, "CALC1_T6B");
+    const put = (p, code, r) => p.evaluate(([code, r]) => window.stemOffline.donePut(code, r), [code, r]);
+    for (const [i, [name, first, second, get, want]] of rows.entries()) {
+      await put(a, `CALC1_Z${i}`, first);
+      assert.deepEqual(get(await put(b, `CALC1_Z${i}`, second)), want, name);
+    }
+    await c.close();
+  };
+
+  await step("the merge table: larger x, the further done, both hints, the higher round whole", () => both([
+    ["larger x wins", rec(2, "open"), rec(1, "open"), r => [r.x, r.units[0].x], [2, 2]],
+    ["correct before open", rec(0, "correct"), rec(1, "open"), r => [r.done, r.units[0].done], ["correct", "correct"]],
+    ["out before open", rec(2, "out"), rec(1, "open"), r => r.done, "out"],
+    ["hints of both", rec(1, "open", [tr(1, "p")], [{ t: 1, n: 1 }]), rec(1, "open", [tr(2, "q")], [{ t: 2, n: 1 }]), r => r.hints.map(h => [h.t, h.n]), [[1, 1], [2, 2]]],
+    ["higher round whole", rec(1, "open", [tr(1, "p")], [], { round: 2 }), rec(2, "out", [tr(2, "q")]), r => [r.round, r.x, r.tries.map(t => t.a)], [2, 1, ["p"]]]]));
+
+  await step("the same try written again keeps what only one copy has", () => both([
+    ["struck and kept survive a bare write", rec(1, "open", [tr(5, "p", { c: ["a"], s: "a", k: ["b"], w: "c" })]), rec(1, "open", [tr(5, "p", { c: ["a"] })]),
+      r => [r.tries.length, r.tries[0].s, r.tries[0].k, r.tries[0].w], [1, "a", ["b"], "c"]]]));
 } finally {
   await browser.close();
   await stop();
