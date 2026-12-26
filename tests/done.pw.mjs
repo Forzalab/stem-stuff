@@ -213,6 +213,18 @@ try {
   });
   await ctx.close();
 
+  await step("upload: two tabs share one count of tries (TQ-FA5B0F)", async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), a = await c.newPage();
+    await upload(a); await go(a, "CALC1_D03");
+    const b = await c.newPage(); await go(b, "CALC1_D03");   // open before the first try
+    await typed(a, "1"); await typed(b, "2");
+    assert.equal((await qstate(b)).mark, "i-lock", "the second try over both tabs is the last");
+    await typed(a, "4");   // the right answer, from the tab that saw one try only
+    const s = await qstate(a); assert.equal(s.mark, "i-lock", "refused"); assert.ok(s.finished);
+    assert.equal(await a.evaluate(() => window.stemOffline.doneGet("CALC1_D03").done), "out");
+    await c.close();
+  });
+
   /* ---------------- server mode ---------------- */
   const sctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   const sp = await sctx.newPage();
