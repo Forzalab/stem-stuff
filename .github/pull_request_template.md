@@ -16,7 +16,7 @@
 
 Type: 
 
-<!-- Set exactly one type label: bug, feat, chore, refactor, test or docs. A bug fix also needs the lines below:
+<!-- Write the word behind Type:, the check sets the label: bug, feat, chore, refactor, test or docs. A bug fix also needs the lines below:
 copy them OUT of this comment and put in your own commits (lines inside a comment are not read).
 Type: bug
 First found on commit 1a2b3c4d5e6f (live).
