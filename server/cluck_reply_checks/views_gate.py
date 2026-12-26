@@ -202,6 +202,30 @@ def _time_gaps(d, emph):
     lo, hi = sorted(map(labels.index, picks)) if len(picks) == 2 else (0, 0)
     out = [between(ys[i], ys[i + 1]) for i in range(len(ys) - 1) if not lo <= i < hi]
     return out + ([between(ys[lo], ys[hi])] if hi > lo else [])
+# the word guard (TQ-4EF6FA): while the answer is hidden a diagram may not write its words
+WORD_STOP = frozenset("a an the of to in on at for and or is are was were be been it its this that these those by with as from into than then their his her they he she them you your not no".split())
+def _cut(w):
+    if len(w) > 3 and w.endswith("ies"): return w[:-3] + "y"
+    if len(w) > 4 and w.endswith("ing"): w = w[:-3]
+    elif len(w) > 4 and w.endswith("ed"): w = w[:-2]
+    elif len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "is", "us")): w = w[:-1]
+    return w[:-1] if len(w) > 3 and w.endswith("e") else w
+def words(s):
+    return [_cut(w) for w in re.findall(r"[a-z0-9]+", re.sub(r"['’]s\b", "", str(s).lower())) if w not in WORD_STOP]
+def answer_words(answers, question):
+    """the key words of each hidden answer the question does not already show"""
+    body, out = words(question), []
+    for a in map(str, answers):
+        for part in (a, a.partition(" because ")[2]):
+            k = words(re.split(r",| because |;|:| \(", part.strip())[0])
+            if k: break
+        shown = set(k) <= set(body) if len(k) > 3 else any(body[i:i + len(k)] == k for i in range(len(body)))
+        if any(len(w) > 1 and not w.isdigit() for w in k) and not (shown or set(k) <= set(body)):
+            out.append(k)
+    return out
+def words_leak(texts, keys):
+    every = {w for t in texts for w in words(t)}
+    return any(len(set(k) & every) >= (1 if len(k) <= 3 else .75) * len(set(k)) for k in keys)
 def _bad_unicode(x):
     if isinstance(x, str): return any(0xD800 <= ord(c) <= 0xDFFF for c in x)
     if isinstance(x, dict): return any(_bad_unicode(k) or _bad_unicode(v) for k, v in x.items())
@@ -319,6 +343,7 @@ def _diagram_el(el, ctx, diag):
         if why: return why, None
     for g in _time_gaps(clean, emph) if clean["kind"] == "timeline" else []:       # answers only: a gap need not be a given
         if any(livefig._sig3(g, a) for a in ctx.answers): return f"leak:Diagram.gap={g}", None
+    if words_leak([str(t) for _, t in _diagram_texts(clean)] + [alt], ctx.words): return "leak:Diagram.words", None
     props["emphasis"] = emph
     return None, (clean, data_json)
 def _diagram_stmt(sid, props, data_json):

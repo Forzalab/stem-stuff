@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 sys.path.insert(0, paths.SERVER_DIR)
 from cluck_reply_checks import diagram, livefig, oui, views_gate  # noqa: E402
+from http_server import serve  # noqa: E402
 CTX = livefig.context("T1", "A 2 m pole and a 3 m pole. How long in total?", "", [5.0])
 CAP = 'cap = Text("The legs are 3 m and 4 m.")'
 CAPROOT = "root = View([cap])\n" + CAP
@@ -22,6 +23,28 @@ def reply(src, alt, extra=""):
     return f"root = View([d, cap])\nd = Diagram({json.dumps(src)}, {json.dumps(alt)}{extra})\n" + CAP
 def diagram_el(prog):
     return next(e for e in views_gate._elements(oui.parse(prog, views_gate.catalog(), "View")["root"], []) if e["typeName"] == "Diagram")
+class Words(unittest.TestCase):
+    def check(self, ans, leaky, twin, question="Which one is it?", accept=()):
+        p = {"code": "T_W", "type": "text", "answer": ans, "accept": list(accept), "body": [{"type": "text", "md": question}]}
+        hidden, shown = serve.fig_ctx(p, "zzz"), serve.fig_ctx(p, "zzz", reveal=True)
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for src, ctx, want in [(leaky, hidden, ["d:leak:Diagram.words", "no-drawing"]), (leaky, shown, ["ok"]), (twin, hidden, ["ok"])]:
+                with self.subTest(ans=ans, src=src, want=want):
+                    self.assertEqual(views_gate.gate(reply(src, "Two boxes."), ctx)[1], want)
+    def test_hidden_answer_words_are_refused(self):
+        box = lambda a, b="End": f'flowchart TD\n  A["{a}"] --> B["{b}"]\n'
+        self.check("priming", box("Priming"), box("Framing"))
+        self.check("framing effect", box("framing", "effect"), box("framing", "story"))
+        self.check("the group put harmony ahead of hard questions", box("Harmony put ahead", "Hard questions for the group"), box("The group", "A bad plan goes forward"))
+        self.check("stereotype", box("stereotypes"), box("prejudice"))
+        self.check("the group's harmony", box("Group harmony"), box("The group"))   # a possessive leaves no key word "s"
+        self.check("elaboration likelihood model", box("The ELM"), box("Two routes"), accept=["ELM"])
+        self.check("No, because the result was unforeseeable", box("Unforeseeable result"), box("A free choice"))
+    def test_letter_keys_are_dropped(self):
+        ctx = serve.fig_ctx({"code": "T_TF", "type": "multi", "body": [], "parts": [{"type": "text", "answer": "T"}, {"type": "text", "answer": "F"}]}, "")
+        self.assertEqual(ctx.words, [])
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            self.assertEqual(views_gate.gate(reply('flowchart TD\n  A["T or F?"] --> B[End]\n', "One box."), ctx)[1], ["ok"])
 class Gate(unittest.TestCase):
     def test_editor_pass_keeps_our_fence_and_refuses_any_other_data(self):
         import http_server.serve as serve
@@ -333,3 +356,4 @@ class Nested(unittest.TestCase):
                     prog, log = views_gate.gate(reply(FLOW_SRC, FLOW_ALT), CTX)
                 self.assertIsNone(prog)
                 self.assertIn("diagram:raw", log)
+if __name__ == "__main__": unittest.main()

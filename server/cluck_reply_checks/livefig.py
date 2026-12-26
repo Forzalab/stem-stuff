@@ -176,6 +176,7 @@ class Ctx:
         self.code, self.givens, self.answers, self.kinds, self.verts, self.drawn = code, givens, answers, kinds, set(verts), drawn
         self.asked = False                       # serve.fig_reask ran for this reply: v4_visible never asks a second time (also not on the other arm)
         self.start = None                        # when the request began (time.monotonic(); serve.v4_visible sets it): the re-ask's time limit counts from it
+        self.words = ()                          # key words of the hidden answer (serve.fig_ctx); empty = no word check
         self.spec = spec                         # the topic figure spec ("heat", ...), from serve.fig_spec; None = the plain rules
 
 

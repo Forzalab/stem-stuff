@@ -4672,9 +4672,12 @@ def fig_ctx(p, answer, chat=False, reveal=False):
     hidden_vals = [] if reveal else hidden_values(p)   # W113: REVEAL yes (solved, out of tries): the words show the answer, so may a view
     nets = " ".join(network_data(b) for b in p.get("body", []) if b.get("type") == "graph")   # edge weights are givens
     subject = (_index().get("prof", {}).get(p.get("code")) or {}).get("subject")   # the kinds a figure may be (fail closed)
-    return livefig.context(p["code"], body, sg.get("key", ""), hidden_vals, choices + " " + sheet + nets, subject, livefig.vertices(p.get("body", [])),
+    ctx = livefig.context(p["code"], body, sg.get("key", ""), hidden_vals, choices + " " + sheet + nets, subject, livefig.vertices(p.get("body", [])),
                            max((len(b.get("edges") or []) for b in p.get("body", []) if b.get("kind") == "network"), default=0) or
                            any(b.get("kind") == "network" for b in p.get("body", [])), fig_spec(p["code"]))   # drawn: its own graph is on screen (its edge count); spec: "heat" lifts the label cap and adds the sheet's constants
+    forms = [a for u in p.get("parts") or [p] if u.get("type") == "text" for a in u.get("accept") or []]   # typed: every accepted form too
+    ctx.words = [] if reveal else views_gate.answer_words(leak_answers(p) + forms, body)
+    return ctx
 
 
 def _stream_head(cookie_header):
