@@ -82,6 +82,8 @@ const ladder = page => page.evaluate(() => {
 /* the real "done drawing" condition: el is laid out and nothing inside it is still animating (rp-in, g-nod, vd-out...) */
 const settled = async (page, sel) => { await page.waitForFunction(sel => {
   const el = document.querySelector(sel);
+  /* a judged field: its ring must have closed first. strip.js pops the tick/cross in (vk-in, scale .9 -> 1) only then, so "nothing running" is also true just BEFORE the pop */
+  if (el && el.matches(".ff:is(.ok, .bad)") && !el.querySelector(`:scope > .ib4-ring.ib4-done[data-v="${el.matches(".ok") ? "ok" : "bad"}"]`)) return false;
   return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running" || a.animationName === "vd-wait");   // vd-wait: the 10 s second-try countdown on the key, a clock, nothing moves
 }, sel, { timeout: 5000 });
   if (LATE) await page.waitForFunction(sel => { const el = document.querySelector(sel); return !el.matches(".ff:is(.ok, .bad)") || !!el.querySelector(":scope > .ib4-ring.ib4-done"); }, sel, { timeout: 5000 });
