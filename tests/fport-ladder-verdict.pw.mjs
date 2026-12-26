@@ -355,7 +355,7 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait bar is on the key, beside the field); no caption; focus by mouse = no ring, by Tab = outline`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait ring is on the key, beside the field); no caption; focus by mouse = no ring, by Tab = outline`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
@@ -367,9 +367,9 @@ try {
         return { dy: Math.abs((vr.top + vr.height / 2) - (r.top + r.height / 2)), right: Math.round(r.right - vr.right), painted, wd, waits: !!wb?.classList.contains("waiting"), keyGap: wb ? Math.round(kb.left - vr.right) : null }; });
       const wrong = await geo();
       assert.ok(wrong.dy <= 1, "wrong: the cross is vertically centred: " + JSON.stringify(wrong));
-      /* Tony Nov 15: nothing red under the cross. Tony Dec 9 (TQ-9D3A03): the 10 s wait must show. Both hold: the bar sits inside the key, and the key is clear of the cross */
-      assert.ok(wrong.waits && wrong.wd === "block", "wrong: the 10 s wait bar shows on the key: " + JSON.stringify(wrong));
-      assert.ok(wrong.keyGap >= 0, "wrong: the key, so its bar too, is beside the cross, never under it: " + JSON.stringify(wrong));
+      /* Tony Nov 15: nothing red under the cross. Tony Dec 9 (TQ-9D3A03): the 10 s wait must show. Both hold: the wait is a ring on the edge of the key (TQ-2E1902; its look: the first ui-v7 step and retry-wait.pw), and the key is clear of the cross */
+      assert.ok(wrong.waits && wrong.wd === "block", "wrong: the 10 s wait ring shows on the key: " + JSON.stringify(wrong));
+      assert.ok(wrong.keyGap >= 0, "wrong: the key, so its ring too, is beside the cross, never under it: " + JSON.stringify(wrong));
       assert.deepEqual(wrong.painted, [], "wrong: nothing painted in the field's right 60px except the mark");
       await page.locator("#ff :is(input, textarea)").first().focus();
             // caption gone, mouse focus: no ring
