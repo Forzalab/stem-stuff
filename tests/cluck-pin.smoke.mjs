@@ -1026,12 +1026,12 @@ const halfSee = page => page.evaluate(() => {
   const more = el.querySelector(".cl-more"), q = [...bd.querySelectorAll(".msg.me")].at(-1)?.getBoundingClientRect();
   return { state: el.dataset.state, q: q ? [q.top, q.bottom] : null, hdr, gap: first ? first.t - hdr : 0, tops: rows.map(r => r.t), re, pill: bd.classList.contains("below") ? more.getBoundingClientRect().top + parseFloat(getComputedStyle(more, "::before").top) : null };   // the pill as it is seen
 });
-async function halfTouch(page, tag) {
+async function halfTouch(page, tag, rides = false) {   // rides: a pinned turn goes with the header (TQ-23CFC2)
   const y = await keepBarY(page), t = (type, at) => page.cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 120, y: at, id: 1 }] });
   for (const dy of [-6, -150, 6]) {
     const a = await halfSee(page); assert.equal(a.state, "peek", tag);
     await t("touchStart", y); await framesFor(page, 2); await t("touchMove", y + dy); await framesFor(page, 3);
-    const d = await halfSee(page), all = dy > 0 ? d.hdr - a.hdr : 0, moved = Math.max(...a.tops.map((v, i) => Math.abs(d.tops[i] - v - all)));   // under the half stop the whole sheet slides down with the finger
+    const d = await halfSee(page), all = rides || dy > 0 ? d.hdr - a.hdr : 0, moved = Math.max(...a.tops.map((v, i) => Math.abs(d.tops[i] - v - all)));   // under the half stop the whole sheet slides down with the finger
     await t("touchMove", y); await framesFor(page, 12); await t("touchEnd"); await keepRest(page);
     assert.equal(d.state, "dragging", tag);
     assert.ok(moved <= 1, `${tag}: a header touch and ${dy} px moved a line ${moved.toFixed(1)} px`);
@@ -1040,8 +1040,8 @@ async function halfTouch(page, tag) {
 const toHalf = async page => { const y = await keepBarY(page); await keepSwipe(page, 195, y, y + 330); await keepRest(page); assert.equal((await halfSee(page)).state, "peek", "at half"); };
 const keepHalf = async () => {
   const with_ = async (vp, explain, fn) => { const page = await keepBoot(vp, explain); try { await fn(page); assert.deepEqual(page.errs, []); } finally { await page.context().close(); } };
-  await step("half: a touch on the header moves no line (long reply after a send)", () => with_(VP, "", async page => {
-    await keepSend(page, HALF_LONG); await toHalf(page); await halfTouch(page, "after a send");
+  await step("half: a touch on the header keeps every line at its place under the header (pinned long reply after a send)", () => with_(VP, "", async page => {
+    await keepSend(page, HALF_LONG); await toHalf(page); await halfTouch(page, "after a send", true);
   }));
   await step("half: a touch on the header moves no line (long reply, opened and rested, no send)", () => with_(VP, HALF_LONG, async page => {
     await page.waitForFunction(() => /Point 13/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 20000 }); await keepRest(page);

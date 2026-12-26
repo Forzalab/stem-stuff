@@ -494,7 +494,7 @@ await step("sheet bug 4 TQ-4DDD5E: idle sheet first content sits under the heade
   await page.context().close();
 });
 
-await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's screen y (no rest/drag layout swap)", async () => {
+await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's place under the header (no rest/drag layout swap)", async () => {
   const page = await openSheet({ ui: "v7" });
   /* Deterministic reply state: wait until the /explain reply is fully typed (both lines) and its finished status line is in the
      sheet before the touch drag starts. On a loaded CI runner the sheet opens while the first line is still typing
@@ -519,8 +519,8 @@ await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply 
   assert.equal(during.state, "dragging", "the 6px move owns the drag: " + JSON.stringify({ before: before.state, during: during.state }));
   const headerMove = before.barTop - during.barTop;
   assert.ok(Math.abs(headerMove - 6) <= 12, "header follows the finger (moved " + headerMove.toFixed(1) + "px; <=12px from the 6px finger move)");
-  const shift = Math.max(...before.lines.map((l, i) => Math.abs(during.lines[i].t - l.t)));
-  assert.ok(shift <= 1, `reply lines moved ${shift.toFixed(1)}px on touch-down + 6px (must stay within 1px): before=${JSON.stringify(before.lines.map(l => l.t))} during=${JSON.stringify(during.lines.map(l => l.t))}`);
+  const shift = Math.max(...before.lines.map((l, i) => Math.abs(during.lines[i].t - l.t + headerMove)));   // TQ-23CFC2: a short reply rides with the header
+  assert.ok(shift <= 1, `reply lines left their place under the header by ${shift.toFixed(1)}px on touch-down + 6px (must stay within 1px): before=${JSON.stringify(before.lines.map(l => l.t))} during=${JSON.stringify(during.lines.map(l => l.t))}`);
   const newest = during.lines.at(-1);
   assert.ok(newest.b <= during.askTop + 0.5, "newest reply line stays above the ask bar during the drag: " + JSON.stringify({ newest, askTop: during.askTop }));
   await touch("touchEnd");
