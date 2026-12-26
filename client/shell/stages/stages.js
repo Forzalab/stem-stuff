@@ -4,7 +4,7 @@
    Stages.feed(state, chunk) -> { text, events }: the pure line splitter; state = { buf: "" }, one per request. A staged body is
      "\x1e"+JSON+"\n" lines among the text; an event may follow text with no newline; a line cut by a chunk waits for its newline; a half line
      at the very end is dropped, never shown. Without a "\x1e" the text is the chunk, byte for byte.
-   Stages.make({ host, cap, initial }) -> a tracker: .event(ev) .finish(ok) .stop() .paint() .seen. host() returns the element to paint in (null = nothing
+   Stages.make({ host, cap, initial }) -> a tracker: .event(ev) .quiet() .finish(ok) .stop() .paint() .seen. host() returns the element to paint in (null = nothing
      is open: it paints when asked again, so a sheet opened later shows the state so far); cap = the seconds limit shown as "4s / 25s"
      (the proof Check only); initial = the stage shown before any event (default "write" for Cluck, "read" for the proof Check). */
 (() => {
@@ -46,7 +46,7 @@
       return clean(init[0]);
     };
     const html = now => {
-      const text = status(), running = st.state === "run";
+      const running = st.state === "run" && st.still == null, text = running || st.state !== "run" ? status() : st.still;
       const chip = cap && running ? `<span class="stg-tmr">${secs(now - st.t0)}s / ${cap}s</span>` : "";
       return `<div class="stg-line" data-state="${st.state}"><span class="stg-tx${running ? " stg-run" : ""}">${esc(text)}</span>${chip}</div>`;
     };
@@ -64,6 +64,12 @@
       if (ev.at === "start") rows.push({ stage: ev.stage, n: rows.filter(r => r.stage === ev.stage).length, t0: now, t1: 0 });
       else { const r = rows.findLast(r => r.stage === ev.stage && !r.t1); if (r) r.t1 = now; }
       st.seen = true;
+      st.paint();
+    };
+    st.quiet = () => {                                      // the first word is on screen (Cluck, ui-v7): the sweep stops and the line reads its past tense while the reply types; finish() still ends it
+      if (st.state !== "run" || st.still != null) return;
+      const last = rows.at(-1);
+      st.still = clean(last ? pair(last.stage, last.n)[1] : init[1]);
       st.paint();
     };
     st.finish = ok => {                                     // ok = the reply (or the JSON) really arrived; anything else = the slow line
