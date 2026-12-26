@@ -221,7 +221,7 @@ export function mountStream(scroller, opts = {}) {
       const n = c.querySelector('.vc-note'); if (n) n.style.opacity = '';
     }
     w.classList.remove('vc-stuck');
-    w.style.removeProperty('--vc-d'); w.style.removeProperty('--vc-ty');
+    w.style.removeProperty('--vc-d'); w.style.removeProperty('--vc-ty'); w.style.removeProperty('--vc-cut');
     w.style.clipPath = 'none'; w.style.visibility = ''; w.style.translate = '';
   };
   /* TQ-B6618D: the newest question wins. It pushes every older card up and off, like the next section title in a list
@@ -256,6 +256,7 @@ export function mountStream(scroller, opts = {}) {
         n.style.opacity = Math.max(0, Math.min(1, (max - sh) / (32 * u))).toFixed(3);
       } else if (n) n.style.opacity = '';
       H[i] -= sh; cut[i] = sh;
+      w.style.setProperty('--vc-cut', (sh > .5 ? sh : 0) + 'px');   // the ground under a faded card ends where the card does
       c.style.clipPath = sh > .5 ? `inset(0 0 ${sh}px 0 round ${parseFloat(getComputedStyle(c).borderTopLeftRadius) || 16 * u}px)` : ''; // radius read from CSS (.vc-card 1rem)
       c.style.transform = '';
     });

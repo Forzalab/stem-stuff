@@ -131,10 +131,14 @@
    card, and between two stacked cards; the card itself is untouched */
 .cl #clTabEP > .vc-slot, .cl .msg > .vc-slot { margin-top: var(--s6); }
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
-.vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); opacity: var(--o); }
+.vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); }
+/* the fade is on the card, over a solid ground of the panel colour with the card's own shape (roll-up included): no text shows through */
+.vc-stack > .vc-slot.vc-stuck::before { content: ""; position: absolute; inset: 0 0 var(--vc-cut, 0px); border-radius: 1rem; background: var(--sheet, #120e0b); }
 .vc-stack > .vc-slot:has(> .vc-card.vc-lift) { z-index: 99; }
 .vc-stack > .vc-slot { filter: drop-shadow(0 -.0625rem .1875rem rgba(0, 0, 0, .26)) drop-shadow(0 .0625rem .09375rem rgba(0, 0, 0, .22)) drop-shadow(0 .375rem .4375rem rgba(0, 0, 0, .18)); }
-.vc-stack > .vc-slot.vc-stuck > .vc-card { background: color-mix(in srgb, var(--vc-a) calc(100% - 30% * min(var(--vc-d, 0), 2)), var(--vc-k)); }
+/* the shadow fades with the card, as when the whole slot faded */
+.vc-stack > .vc-slot.vc-stuck { filter: drop-shadow(0 -.0625rem .1875rem rgba(0, 0, 0, calc(.26 * var(--o)))) drop-shadow(0 .0625rem .09375rem rgba(0, 0, 0, calc(.22 * var(--o)))) drop-shadow(0 .375rem .4375rem rgba(0, 0, 0, calc(.18 * var(--o)))); }
+.vc-stack > .vc-slot.vc-stuck > .vc-card { opacity: var(--o); background: color-mix(in srgb, var(--vc-a) calc(100% - 30% * min(var(--vc-d, 0), 2)), var(--vc-k)); }
 .vc-stream, .vc-stream * { box-sizing: border-box; }
 .vc-stream { position: relative; height: 40rem; max-width: 24rem; overflow-y: auto; background: var(--vc-k); border-radius: 1rem; padding: 0 .75rem; }
 .vc-stream .vc-msg { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; }

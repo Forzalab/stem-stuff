@@ -840,11 +840,11 @@ try {
     await page.evaluate(() => { window.__frame = new Promise(res => { const tick = () => { const cl = document.querySelector("#cluck"), bd = cl && !cl.hidden && cl.querySelector(".cl-bd:not(.ag-clone)");
       if (!bd || !bd.clientHeight) return requestAnimationFrame(tick);
       setTimeout(() => { const box = bd.getBoundingClientRect(), slots = window.__live.all("#cluck #clTabEP > .vc-slot"), bad = [];
-        const seen = slots.map(w => { const c = getComputedStyle(w); return { o: +c.opacity, v: c.visibility, cut: +(/inset\(([\d.]+)px/.exec(c.clipPath) || [0, 0])[1] }; });
+        const seen = slots.map(w => { const c = getComputedStyle(w); return { o: c.opacity * getComputedStyle(w.firstElementChild).opacity, v: c.visibility, cut: +(/inset\(([\d.]+)px/.exec(c.clipPath) || [0, 0])[1] }; });
         const css = slots.map(w => w.style.cssText); slots.forEach(w => { w.style.position = "static"; w.style.transform = "none"; w.style.translate = "none"; });
         const flow = slots.map(w => w.getBoundingClientRect().top - box.top); slots.forEach((w, i) => w.style.cssText = css[i]);
         seen.forEach((s, i) => { if (flow[i] > 9 && (s.o < .999 || s.v === "hidden" || s.cut > 1)) bad.push(`card ${i + 1} ${Math.round(flow[i])}px below the top: opacity ${s.o} ${s.v} cut ${s.cut}`); });
-        const on = e => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity > .99 && r.bottom > box.top + 24 && r.top < box.bottom - 24; };
+        const on = e => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity * (e.matches(".vc-slot") ? +getComputedStyle(e.firstElementChild).opacity : 1) > .99 && r.bottom > box.top + 24 && r.top < box.bottom - 24; };
         if (!on(slots.at(-1)) && !on(window.__live.all("#cluck #clTabEP .cl-thread .msg:not(.me)").at(-1))) bad.push("neither the newest card nor the newest reply is on screen");
         res(bad); }, 0); }; requestAnimationFrame(tick); }); });
     await after();
@@ -895,6 +895,25 @@ try {
         assert.ok(g.card <= g.input, `${code} try ${n}: card bottom ${g.card} above the input ${g.input}`); }
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); } }
+  });
+  await step("1280x800 card on: no reply text shows through a faded stacked card", async () => {
+    const { ctx, page } = await deskPage("PHYS_DESK"); try {
+      const chat = async msg => { await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill(msg); await ta.press("Enter"); await page.waitForFunction(m => window.__live.all("#cluck .cl-thread .msg.me").some(e => e.textContent.includes(m)) && /End mark\./.test(window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1)?.textContent || ""), msg, { timeout: 15000 }); await deskRest(page); };
+      await deskTry(page, "2.5", 1); await chat("First question here"); await deskTry(page, "3.5", 2); await chat("Second question here");
+      /* a faded card with text of a reply behind it: the strip above the next card. Scroll until there is one */
+      const find = () => page.evaluate(() => { const [a, b] = window.__live.all("#cluck #clTabEP > .vc-slot"), A = a.firstElementChild.getBoundingClientRect(), B = b.firstElementChild.getBoundingClientRect(), bd = window.__live.one("#cluck .cl-bd").getBoundingClientRect();
+        const op = +getComputedStyle(a).opacity * +getComputedStyle(a.firstElementChild).opacity, top = Math.max(A.top, bd.top) + 6, bottom = Math.min(B.top, A.bottom) - 6, clip = { x: A.left + 24, y: top, width: A.width - 48, height: bottom - top };
+        const hit = a.classList.contains("vc-stuck") && op < .99 && clip.height > 8 && window.__live.all("#cluck #clTabEP .wtext").some(t => [...t.getClientRects()].some(r => r.bottom > top && r.top < bottom));
+        return { hit, op, clip }; });
+      await page.evaluate(() => { window.__live.one("#cluck .cl-bd").scrollTop = 0; }); let f = await find();
+      for (let y = 20; !f.hit && y < 1200; y += 20) { await page.evaluate(y => { window.__live.one("#cluck .cl-bd").scrollTop = y; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, y); f = await find(); }
+      assert.ok(f.hit, "a faded stacked card with reply text behind it: " + JSON.stringify(f));
+      const shot = () => page.screenshot({ clip: f.clip, animations: "disabled" });
+      const withText = await shot();
+      await page.evaluate(() => window.__live.all("#cluck #clTabEP .msg").forEach(m => { m.style.visibility = "hidden"; }));
+      assert.ok(withText.equals(await shot()), `the text behind changes the pixels of the card faded to ${f.op}`);
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
   });
 } finally {
   await browser.close(); srv.kill(); stub.close();
