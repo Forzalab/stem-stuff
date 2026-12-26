@@ -2,7 +2,7 @@
 name: tests
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]   # live-ok: a label or draft-state change must re-run the verdict (VISUAL-PR GATE)
+    types: [synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]   # live-ok: a label or draft-state change must re-run the verdict (VISUAL-PR GATE). No `opened`: the visual/nonvisual label starts the one run, `opened` made a cancelled twin with a red `all` (TQ-871302)
   push:
     branches: [main]
   schedule:

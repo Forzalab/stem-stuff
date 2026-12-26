@@ -64,7 +64,7 @@ test("unknown: needs a waive of 6 words, in the raw text", () => {
 
 test("commands are gh api with the real repo and PR number; a run id for could-not-check", () => {
   const at = { repo: "o/r", pr: "7", runId: "99" };
-  assert.match(verdict({ ...at, labels: [] }).message, /^Next: gh api repos\/o\/r\/issues\/7\/labels -f 'labels\[\]=<type>'$/m);
+  assert.match(verdict({ ...at, labels: [] }).message, /^Or by hand: gh api repos\/o\/r\/issues\/7\/labels -f 'labels\[\]=<type>'$/m);
   assert.match(verdict({ ...at, labels: ["bug", "feat"] }).message, /^Next: gh api -X DELETE repos\/o\/r\/issues\/7\/labels\/<type>/m);
   assert.match(bug({ ...at, body: "" }).message, /gh api -X PATCH repos\/o\/r\/pulls\/7 -F body=@<file>/);
   const unsure = bug({ ...at, fixes: "error" }).message;
@@ -148,10 +148,10 @@ test("run: live API answers become the verdict, and the read values are printed 
   assert.equal(go({ draft: true, labels: [] }).code, 0);
 });
 
-test("workflow: re-runs on a text edit, reads only, runs the base copy, no PR text in a run line", () => {
+test("workflow: re-runs on a text edit, writes labels only, runs the base copy, no PR text in a run line", () => {
   const y = read(".github/workflows/nblo.yml");
   assert.match(y, /types: \[opened, edited, reopened, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft\]/);
-  assert.match(y, /^permissions: \{ contents: read, pull-requests: read \}$/m);
+  assert.match(y, /^permissions: \{ contents: read, pull-requests: write \}$/m);
   assert.match(y, /git show "\$BASE_SHA:\$script"/);
   assert.doesNotMatch(y.slice(y.indexOf("run: |")), /\$\{\{/);
 });
@@ -164,4 +164,68 @@ test("run: quotes, backticks and $(id) in the PR text stay text; only hex commit
   assert.equal(run({ env: { REPO: "o/r", PR: "1" }, get, log: (s) => out.push(s) }), 1);
   assert.deepEqual(paths, ["repos/o/r/pulls/1"]);
   assert.match(out.join("\n"), /\$\(id\)/);
+});
+
+// TQ-871302: the check sets the type label from the "Type:" line, so a new PR needs one hand-set label only.
+function label(body, pr = {}, status = 200) {
+  const out = [], sent = [];
+  const post = (path, word) => (sent.push([path, word]), { status });
+  const code = run({ env: { REPO: "o/r", PR: "1" }, get: api({ labels: [], body, ...pr }), post, log: (s) => out.push(s) });
+  return { code, sent, out: out.join("\n") };
+}
+const SET = (word) => [["repos/o/r/issues/1/labels", word]];
+const nothing = (r) => { assert.deepEqual(r.sent, []); assert.equal(r.code, 1); assert.match(r.out, /^NBLO-1, /m); };
+
+test("type label: the Type line sets it, and the same run counts it", () => {
+  const r = label("## NBLO\r\n\r\ntype: `Feat` \r\n");
+  assert.deepEqual(r.sent, SET("feat"));
+  assert.equal(r.code, 0);
+  assert.match(r.out, /nblo: ok, type feat/);
+});
+
+test("type label: two different words set nothing", () => {
+  for (const body of ["Type: feat\nType: chore", "Type: feat\nType: feature"]) nothing(label(body));
+});
+
+test("type label: the same word twice plus the empty template line sets it", () => {
+  const r = label("Type: \n\nType: docs\nType: DOCS\n");
+  assert.deepEqual(r.sent, SET("docs"));
+  assert.equal(r.code, 0);
+});
+
+test("type label: an unknown word sets nothing", () => {
+  for (const body of ["Type: feature", "Type: $(id)", "Type: feat; id", "Type:\nfeat"]) nothing(label(body));
+});
+
+test("type label: a Type line inside a comment sets nothing", () => {
+  nothing(label("Type: \n<!--\nType: bug\n-->\n"));
+});
+
+test("type label: a type label already there is never changed", () => {
+  const r = label("Type: feat", { labels: [{ name: "chore" }] });
+  assert.deepEqual(r.sent, []);
+  assert.match(r.out, /nblo: ok, type chore/);
+});
+
+test("type label: the API refuses = red NBLO-1, Type line named first", () => {
+  const r = label("Type: feat", {}, 403);
+  assert.deepEqual(r.sent, SET("feat"));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /could not set label feat \(HTTP 403\)/);
+  assert.match(r.out, /^NBLO-1, [\s\S]*^Wrong here: 0 type labels[\s\S]*^Next: write `Type: <word>` in the PR text[\s\S]*gh api repos\/o\/r\/issues\/1\/labels -f /m);
+});
+
+test("type label: a set bug label still goes through NBLO-2", () => {
+  const r = label(`Type: bug\n${FOUND}\nFixes: #12`);
+  assert.deepEqual(r.sent, SET("bug"));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /^NBLO-2, /m);
+});
+
+test("type label: draft and dependabot PRs get nothing set", () => {
+  for (const pr of [{ draft: true }, { user: { login: "dependabot[bot]" } }]) {
+    const r = label("Type: feat", pr);
+    assert.deepEqual(r.sent, []);
+    assert.equal(r.code, 0);
+  }
 });
