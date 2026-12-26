@@ -179,7 +179,7 @@
     if (!ks.length || T[budget] < 1) return false;
     T[budget]--; dropBacks(T.backs);
     const c = any(ks), [id, t, short, a, b] = any(free(c));
-    shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false });
+    shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false, stuck: false });
     for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a)));
       const p = o.f.parentElement.querySelector(".sk img"); if (p) { p.classList.remove("ok"); if (NOROT.matches || off()) p.removeAttribute("src"); else p.src = frame(id); } }   // the tile's front takes the new video, and its picture; take() and a back never touch the picture
     return true;
@@ -190,8 +190,8 @@
   /* == §backs == TQ-E4DA19 + TQ-B29779: a tile's players take turns. One is in front; the others (`back`) wait hidden, parked at the start. A parked one is played at 0.25x early enough for
      YouTube's 4 s sign to run out unseen, turns 1x so that it reaches A as the front reaches B, takes over, and the old front is parked at the end of the queue: no new load. One is seen for
      P = B - A, so K = 1 + ceil((A' + 4.35) / P) players, 2 to 4 (A' = from the seek point to A); a clip that needs more is swapped out unseen. An entry may choose its part,
-     [id, title, short, A, B] (else A = 2 s, 1.5 under 8 s; B = the end - 0.1). CAP spares over all tiles; a back never touches the tile's state. Not clean in time: the cover, as before. */
-  const LEAD = 8, CAP = 10, WARM = 4.45;
+     [id, title, short, A, B] (else A = 2 s, 1.5 under 8 s; B = the end - 0.1). CAP spares over all tiles (6: with 10, dropped frames at 4x CPU rose 67 %; with 6, 3 %); a back never touches the tile's state. Not clean in time: the cover, as before. */
+  const LEAD = 8, CAP = 6, WARM = 4.45;
   const startOf = a => a === undefined ? undefined : Math.max(0, Math.floor(a - 2));
   const posOf = s => s.pos + (s.last === 1 ? (Date.now() - s.at) / 1000 * s.rate : 0);
   const part = (A, B) => { const P = B - A, lead = A - startOf(A); return { A, B, P, lead, K: P > 0 ? Math.max(2, 1 + Math.ceil((lead + HOLD_MS / 1000) / P)) : 99 }; };
@@ -243,13 +243,13 @@
         if (b.st === "park") { if (turn <= p.lead + .75 * WARM + 1) warm(b); }
         else if (b.st === "warm") {
           if (posOf(b) - p.A > .3 && now > .5) park(b);                 // it missed its turn
-          else if (!b.since && Date.now() - b.go > 3000) drop(b);       // told to play, never did
+          else if (!b.since && Date.now() - b.go > 3000) { b.T.stuck ||= !b.pz; drop(b); }   // told to play, never did; its pause never reported either: no more spares for this video, else one is made for ever
           else if (b.slow && p.A - posOf(b) >= turn) rate(b, 1);
         }
       });
     }
     const w = shelf.getBoundingClientRect(), inView = v => { const r = v.getBoundingClientRect(); return r.bottom > w.top && r.top < w.bottom; };
-    slots.filter(f => !f.gone && !f.T.out && !f.T.failed && f.dur && f.last === 1 && f.T.backs.length < plan(f).K - 1 && (f.T.backs.length || left(f) <= LEAD && inView(f.f.parentElement)))
+    slots.filter(f => !f.gone && !f.T.out && !f.T.failed && !f.T.stuck && f.dur && f.last === 1 && f.T.backs.length < plan(f).K - 1 && (f.T.backs.length || left(f) <= LEAD && inView(f.f.parentElement)))
       .sort((x, y) => left(x) - left(y)).forEach(f => {   // least time left first; a tile gets all its spares or none
         let need = plan(f).K - 1 - f.T.backs.length;
         if (backs.length + need <= CAP) while (need--) makeBack(f);
