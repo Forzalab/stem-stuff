@@ -2170,6 +2170,25 @@ class FigBridge(unittest.TestCase):
                 out = "".join(serve.v4_visible(iter(["Words.\n", data]), True, ("", []), "T_FB", self.ctx(),
                                                lambda why: serve.fig_reask([], "Q", self.ctx(), why, "T_FB")))
             self.assertEqual((len(asks), words in out, "Diagram(" in out), (1, True, False))
+            # TQ-5E2DA5: a Diagram refused for showing the answer, its caption left: one second ask for another form
+            tl = 'Diagram("timeline\\n  1824 : start\\n  1850 : end", "Two dates.")'
+            leak = fence("root = View([d, cap])\nd = " + tl + "\n" + cap)
+            table = fence('root = View([t])\nt = Table(["event", "year"], [["start", "1824"], ["end", "1850"]])\n')
+            flow = fence("root = View([d])\nd = " + dia + "\n")
+            stepfig = fence('root = View([s])\ns = Steps(g, [a])\na = Step("look", ' + N + ', d)\ng = Graph("A 40 40, B 140 40", "A-B")\nd = ' + dia + "\n")
+            turn = "QUESTION:\nFrom 1824 to 1850, how many years?\n\nSTUDENT PICKED: 24\n\nKEY:\n26\n\nSLIP: 26 minus 2"
+            for back, tabled in ((table, True), (flow, False), (stepfig, False)):
+                ctx, sent = serve.livefig.context("T_FB", "From 1824 to 1850, how many years?", "", [26.0]), []
+
+                def again(system, ask, end):
+                    sent.append(ask)
+                    return iter([back])
+                with unittest.mock.patch.object(serve, "_reask_chunks", again):
+                    out = "".join(serve.v4_visible(iter(["Words.\n", leak]), True, ("", []), "T_FB", ctx,
+                                                   lambda why: serve.fig_reask([], turn, ctx, why, "T_FB")))
+                self.assertEqual((len(sent), "Table(" in out, words in out, "Diagram(" in out), (1, tabled, not tabled, False), back)
+                self.assertIn("Table", sent[0])
+                self.assertNotIn("26", sent[0])
 
     def test_dropped_figure_is_asked_for_once(self):
         bad = "```fig\n{\"type\": \"graph\"\n```\n"

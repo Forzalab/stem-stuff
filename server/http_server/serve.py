@@ -3940,6 +3940,9 @@ def fig_reask(system, user_text, fig, why, code="-"):
         ask = (user_text + "\n\nYour stepper had no figure. Send ONLY one ```openui fence: the same Steps with its figure, a Graph (first "
                "argument) whose node / edge marks change in every Step, or a table (head + rows) when the slip is a trace; nothing before "
                "or after it. Numbers only from the question or the KEY, never the answer.")
+    if rest == "diagram-leak":   # TQ-5E2DA5: another form. The question turn is cut before the pick and the KEY: no answer in this ask
+        ask = (re.split(r"\n\n(?:PART KEY|STUDENT PICKED|KEY):", user_text)[0] + "\n\nYour diagram was not shown. Send NO Diagram. Send ONLY one ```openui fence: a Table (or a Tug) of the facts "
+               "the question gives, " + how + " numbers only from the question, never the answer, and no row that works out a difference, total or share.")
     try:
         gate = views_gate.Fence(fig)
         out = "".join(gate.feed(t) for t in _reask_chunks(system, ask, end)) + gate.end()
@@ -3948,6 +3951,8 @@ def fig_reask(system, user_text, fig, why, code="-"):
         return ""
     m = out_re.search(out)
     if m and lang == "openui" and views_gate.words_only(m.group(0)):   # its drawing was refused too, only a caption is left
+        m = None
+    if rest == "diagram-leak" and m and re.search(r"(?m)^\w+ = Diagram\(", m.group(0)):   # a Diagram again, alone or in a Step.fig
         m = None
     log(f"fig {code} reask: " + (",".join(gate.log) or "none") + ("" if m else " -> words only"))
     return m.group(0) if m else ""

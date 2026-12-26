@@ -496,11 +496,11 @@ def unknown_parts(body, stmts, root, errors):
 
 
 def drawing_lost(log, raw):
-    """True when a drawing was refused (gate's log codes): not for a value (VALUE_WHY), and not only by NO_ASK"""
+    """True when a drawing was refused (gate's log codes): not for a value (VALUE_WHY; a Diagram's leak is no such value: the reply needs another form, TQ-5E2DA5), and not only by NO_ASK"""
     codes = [c.split(":", 1) for c in log if ":" in c and ":trim:" not in c]
     codes = [(sid, why) for sid, why in codes if why not in NO_ASK]
     head = lambda sid: (re.match(r"[^=]*=\s*(\w+)", raw.get(sid, "")) or [None, ""])[1]   # noqa: E731
-    return not any(why.startswith(VALUE_WHY) for _, why in codes) and any(
+    return not any(why.startswith(VALUE_WHY) and not why.startswith("leak:Diagram.") for _, why in codes) and any(
         head(sid) not in WORDS | {"View", None, ""} or (sid, why) == ("diagram", "inline") for sid, why in codes)   # "diagram:inline": a root child, no id
 
 
@@ -523,6 +523,8 @@ def ask_reason(why):
             what, _, name = w.split(":unknown-part:")[1].partition("=")
             return "openui:" + livefig.ask_unknown(what, name, {"component": CHAT, "Geometry mark": GEO_MARKS, "tone": TONES, "state": registry()["marks"],
                                                                  "Graph edge": ("A-B", "A>B with named nodes"), "Doodle kind": registry()["doodles"]}[what])
+    if any(":leak:Diagram." in w for w in why):
+        return "openui:diagram-leak"
     if any(w.endswith(":steps-nofig") for w in why):
         return "steps-nofig"
     codes = [w for w in why if ":trim:" not in w]
