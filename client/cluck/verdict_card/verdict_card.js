@@ -237,6 +237,22 @@ export function mountStream(scroller, opts = {}) {
     const over = Math.max(0, ...wraps.map((w, i) => older[i] ? w.firstElementChild.getBoundingClientRect().bottom - (cut[i] || 0) - limit : 0));
     if (over > 0) wraps.forEach((w, i) => { if (older[i]) w.style.translate = `0 ${(-over).toFixed(3)}px`; });
   }
+  /* what stands above each card: the nearest earlier shown sibling that is no card (a reply, the chips) and its bottom, in scroll coordinates */
+  const marksOf = (wraps, sr) => wraps.map(w => {
+    let e = w.previousElementSibling;
+    while (e && (e.classList.contains('vc-slot') || !e.getClientRects().length)) e = e.previousElementSibling;
+    return { e, y: e ? e.getBoundingClientRect().bottom - sr.top + scroller.scrollTop : 0 };
+  });
+  /* the list grew: move each cached place by what the thing above the card moved, with no new measure of the cards (that cost 40 ms a line on a slow phone).
+     Nothing above any card moved (a chat reply under them all) = no write. Another thing above a card now = measure again */
+  function grown() {
+    if (!ST) return;
+    const now = marksOf(ST.wraps, scroller.getBoundingClientRect()), old = ST.marks;
+    if (now.some((m, i) => m.e !== old[i].e)) return refresh();
+    const by = now.map((m, i) => m.y - old[i].y);
+    if (by.every(d => Math.abs(d) <= .5)) return;
+    by.forEach((d, i) => ST.base[i] += d); ST.marks = now; update();
+  }
   function update() {
     if (!ST) return;
     const u = U(), { stream, wraps, base, top } = ST, S = stream.scrollTop;
@@ -244,6 +260,7 @@ export function mountStream(scroller, opts = {}) {
       wraps.forEach(resetWrap);
       const sr = stream.getBoundingClientRect();
       wraps.forEach((w, i) => base[i] = w.getBoundingClientRect().top - sr.top);
+      ST.marks = marksOf(wraps, sr);                                       // new places, new marks: grown() must not add the same move twice
     }
     const H = wraps.map(w => w.offsetHeight), stuck = [], cut = [];
     for (let i = 0; i < wraps.length; i++) if (base[i] - S <= top + .01) stuck.push(i);
@@ -300,7 +317,7 @@ export function mountStream(scroller, opts = {}) {
     const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
     wraps.forEach(w => w.style.position = '');
     const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U(); // fallback only; the real value is .vc-slot top (.5rem) in verdict_card.css
-    ST = { stream: scroller, wraps, base, top };
+    ST = { stream: scroller, wraps, base, top, marks: marksOf(wraps, sr) };
     update();
   }
   function add(state, o = {}) {
@@ -332,7 +349,11 @@ export function mountStream(scroller, opts = {}) {
   addEventListener('resize', refresh);
   document.fonts?.ready.then(refresh).catch(() => {});
   // every open and size change of the box (button, header, rotation, sheet height), before its first paint; not per scroll
-  if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(scroller);
+  // and every growth of the list: a reply typed above a card moves its place, and a stale place cut a strip out of that reply
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(refresh).observe(scroller);
+    if (container !== scroller) new ResizeObserver(grown).observe(container);
+  }
   refresh();
   return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }

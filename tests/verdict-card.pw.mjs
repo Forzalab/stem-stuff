@@ -51,13 +51,13 @@ const TYPES = [fmc("PHYS_TTEX", ["$150\\ \\text{N/m}$", "$200\\ \\text{N/m}$", "
   { code: "PHYS_TEXPR", type: "expr", var: "x", answer: "x^2/2", points: [1.5, 2.2, 3.1], how: "In x.", ...ft }, { code: "PHYS_TTEXT", type: "text", answer: LONGP, how: "Type the term.", ...ft },
   { code: "PHYS_TPRF", type: "proof", how: "Say it.", proof: { reference: "A mental frame.", keys: ["frame"], hint: "QUACK. Think of a frame." }, ...ft }];
 const desk = { ...seq, code: "PHYS_DESK", tries: 6, body: [{ type: "text", md: "DESKLONG probe." }] }, deskL = { ...desk, code: "PHYS_DESKL", body: [{ type: "text", md: "DESKLONG TALLREPLY probe." }] };
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES] }));
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES, { ...desk, code: "PHYS_DESKX", body: [{ type: "text", md: "DESKLONG TALLREPLY XTALL probe." }] }] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: body.includes("PROOFRIGHT") ? '{"verdict": "correct", "hint": "ok"}' : '{"verdict": "on"}' } }] })); return; }
   const chatMarks = [["Chat before second try", "ZEBRA chat reply one. End mark."], ["Chat after right try", "ZEBRA chat reply two. End mark."], ["What is this asking?", "ZEBRA starter reply. End mark."]];
   let chatText = "", chatAt = -1; for (const [m, out] of chatMarks) { const i = body.lastIndexOf(m); if (i > chatAt) { chatAt = i; chatText = out; } }
-  const text = chatText || (body.includes("TALLREPLY") ? "Look at the pressure and the volume on this path again. ".repeat(10) + "End mark." : body.includes("DESKLONG") ? "Look at the pressure and the volume on this path, then read the question once more. Which area does the weight press on? Say it in your own words first. End mark." : body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 9.99") ? "ZEBRA third wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.");
+  const text = chatText || (body.includes("TALLREPLY") ? "Look at the pressure and the volume on this path again. ".repeat(body.includes("XTALL") ? 26 : 10) + "End mark." : body.includes("DESKLONG") ? "Look at the pressure and the volume on this path, then read the question once more. Which area does the weight press on? Say it in your own words first. End mark." : body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 9.99") ? "ZEBRA third wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.");
   res.writeHead(200, { "Content-Type": "text/event-stream" }); res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`);
 });
 await new Promise(r => stub.listen(0, "127.0.0.1", r));
@@ -715,10 +715,10 @@ try {
       assert.deepEqual(page.errs, [], "F2 page errors");
     } finally { await ctx.close(); }
   });
-  await step("1280 card on: the newest card lands whole above the ask bar with nothing behind the small text; after a scroll up by hand the next graded try brings its card whole into view; a still-typing list is not moved", async () => {
+  await step("1280 card on: the newest card lands whole above the ask bar with nothing behind the small text; after a scroll up by hand the next graded try brings its card whole into view; a still-typing list is not moved, and at its end the card comes whole", async () => {
     const run = async mode => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-      await ctx.addInitScript(liveInit); await ctx.addInitScript(seqInit); await ctx.addInitScript(() => { const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("ZEBRA chat reply one. ")); window.__chatRelease = () => { c.enqueue(new TextEncoder().encode("End mark.")); c.close(); }; } }), { status: 200, headers: { "content-type": "text/plain" } })); }); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+      await ctx.addInitScript(liveInit); await ctx.addInitScript(seqInit); await ctx.addInitScript(() => { const f0 = window.fetch; window.fetch = (u, o) => !/(^|\/)chat$/.test(String(u)) ? f0(u, o) : Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("ZEBRA chat reply one. ")); window.__chatRelease = () => { c.enqueue(new TextEncoder().encode("Look at the volume on this path again. ".repeat(12) + "End mark.")); c.close(); }; } }), { status: 200, headers: { "content-type": "text/plain" } })); }); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
       const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
       try {
         await page.goto(`${BASE}/?ui=v7#PHYS_MULTI`); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_MULTI" && !!document.querySelector("#q .part input"), null, { timeout: 15000 });
@@ -733,7 +733,7 @@ try {
         console.log("     1280", mode, JSON.stringify(now));
         if (mode !== "typing") assert.ok(now.cardBottom <= now.inputTop && now.cardTop >= now.headerBottom && now.behindSmallText === 0, `${mode}: newest card whole above the ask bar, nothing behind the small text: ` + JSON.stringify({ was, now }));
         else assert.equal(now.scroll, was.scroll, `${mode}: the list is not moved by the new card: ` + JSON.stringify({ was, now }));
-        if (mode === "typing") { await page.evaluate(() => window.__chatRelease()); await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 }); await rest(); const end = await geom(); assert.ok(end.cardBottom > end.inputTop, "the end of the reply never jumps to the card: " + JSON.stringify(end)); }
+        if (mode === "typing") { await page.evaluate(() => window.__chatRelease()); await page.waitForFunction(() => !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 }); await rest(); const end = await geom(); assert.ok(end.cardBottom <= end.inputTop && end.cardTop >= end.headerBottom, "at the end of the reply the newest card comes whole: " + JSON.stringify(end)); }
         assert.deepEqual(page.errs, [], "1280 page errors");
       } finally { await ctx.close(); }
     };
@@ -889,12 +889,22 @@ try {
     await page.evaluate(() => new Promise(r => { const bd = window.__live.one("#cluck .cl-bd"); let last = "", same = 0; const tick = () => { const now = `${bd.scrollTop} ${bd.scrollHeight}`; same = now === last ? same + 1 : 0; last = now; same < 20 ? requestAnimationFrame(tick) : r(); }; tick(); })); };
   const deskTry = async (page, v, n) => { await answerSeq(page, v, n); await cluckOpen(page); await waitCards(page, n); await page.waitForFunction(() => /End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || ""), null, { timeout: 15000 }); await deskRest(page); };
   await step("1280x800 card on: after each wrong try the newest card rests whole above the input, after the reply has typed again", async () => {
-    for (const [code, tries] of [["PHYS_DESK", 5], ["PHYS_DESKL", 3]]) { const { ctx, page } = await deskPage(code); try {
+    for (const [code, tries] of [["PHYS_DESK", 5], ["PHYS_DESKL", 3], ["PHYS_DESKX", 2]]) { const { ctx, page } = await deskPage(code); try {
       for (let n = 1; n <= tries; n++) { await deskTry(page, `${n + 1}.5`, n);
         const g = await page.evaluate(() => ({ card: window.__live.all("#cluck #clTabEP .vc-card").at(-1).getBoundingClientRect().bottom, input: window.__live.one("#cluck .cl-fi .ask").getBoundingClientRect().top }));
         if (code === "PHYS_DESK" || n > 1) assert.ok(g.card <= g.input, `${code} try ${n}: card bottom ${g.card} above the input ${g.input}`); }
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); } }
+  });
+  await step("1280x800 card on: a try graded while a long chat reply types leaves no card painted from a stale place", async () => {
+    const { ctx, page } = await deskPage("PHYS_DESKL"); try {
+      await deskTry(page, "2.5", 1);
+      await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is that?"); await ta.press("Enter");
+      await page.waitForFunction(() => !!window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent.trim(), null, { timeout: 8000 });
+      await answerSeq(page, "3.5", 2); await waitCards(page, 2); await page.waitForFunction(() => /End mark\./.test(window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent || ""), null, { timeout: 20000 }); await deskRest(page);
+      const paint = () => page.evaluate(() => window.__live.all("#cluck #clTabEP .vc-slot").map(s => { const r = s.getBoundingClientRect(), m = /inset\(([\d.]+)px/.exec(getComputedStyle(s).clipPath); return `${Math.round(r.top + (m ? +m[1] : 0))}..${Math.round(r.bottom)}`; }));
+      const seen = await paint(); await page.evaluate(() => dispatchEvent(new Event("resize"))); await deskRest(page); assert.deepEqual(seen, await paint(), "a stale place paints a strip of a card over the reply");
+    } finally { await ctx.close(); }
   });
   await step("1280x800 card on: no reply text shows through a faded stacked card", async () => {
     const { ctx, page } = await deskPage("PHYS_DESK"); try {

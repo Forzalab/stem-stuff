@@ -1513,11 +1513,12 @@ function clShow(re) {                                                     // the
   else if (r.top < top) sc.scrollTop += r.top - top;
 }
 /* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. A graded try is the student's own action, like a send, so the list
-   follows even after a scroll up by hand. Not while a chat reply types (nor when it ends). verdict_card.js mounts the card inside drill:answer, so this runs after it. */
+   follows even after a scroll up by hand. While a chat reply types the list stays; at its end the same scroll, if the end of that reply is on screen. verdict_card.js mounts the card inside drill:answer, so this runs after it. */
 let cardDue = false;                                                        // a graded try's card waits for its reply to be typed
 function clCardShow() {
   cardDue = false;
-  if (!cl?.open || !bridge.sideMQ.matches || wish?.busy) return;
+  if (!cl?.open || !bridge.sideMQ.matches) return;
+  if (wish?.busy) { cardDue = S.tries.length > 1; return; }               // a chat reply types: the list stays, clSend asks again at its end
   const card = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")).at(-1);
   if (!card) return;
   clShow(card);
@@ -1525,7 +1526,7 @@ function clCardShow() {
 }
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
    (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
-function clCardRest() { if (cardDue) clCardShow(); }
+function clCardRest(re) { if (cardDue && (!re || re.isConnected && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top)) clCardShow(); }   // a chat reply (re): only with its end on screen
 for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; }, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 addEventListener("drill:problem", () => { cardDue = false; });
@@ -2200,6 +2201,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   const ta = err && err !== "limit" && o.typed ? cl.el.querySelector(".cl-fi .ask textarea") : null;
   if (ta && !ta.value) { ta.value = msg; drPut(w.code, msg); askFit(ta); sendOn(ta.closest(".ask")); }   // TQ-0703A8: a failed reply gives the words back, unless new ones were typed
   if (bridge.sideMQ.matches && box.isConnected) scrollReply();               // desktop, as before the pin: the finished reply (or the error line) ends above the ask bar
+  clCardRest(re);                                                           // a try graded while this reply typed (after that scroll, which leaves the card under the bar)
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 
