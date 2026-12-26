@@ -1387,8 +1387,7 @@ function clPinUser() {                                                      // t
 /* keep: the sheet closes or opens again, or the phone turns: the sent question and the student's own line outlive it */
 function clPinReply(w) {                                                  // TQ-BD99C4: a new reply under a kept one is treated like a new question: one move, its top under the header
   const q = clBox()?.parentElement; if (painting || bridge.sideMQ.matches || wish !== w || !q || !clOld()) return;
-  if (cl.open && cl.tab === "explain") clPinStart(q, false);
-  else Object.assign(clPinState(), { q, sent: true, free: false, once: null, anchor: null, head: "q" });   // closed: the next rest places it
+  if (cl.open && cl.tab === "explain") clPinStart(q, false);                // closed: the open lands on it (clHist)
 }
 function clPinReset(keep) {
   if (!cl) return;
@@ -2055,6 +2054,7 @@ function clFreeze(p) {                                                    // the
   const text = p.done ? p.text : cutClean(p.text), x = clBox();
   if (!x) return rpSave(p, p.n, text);
   if (!text) { x.innerHTML = ""; return; }
+  if (cl.pin?.q && cl.pin.q === x.parentElement) clPinReset();            // the pin was for this reply: it moves on; a new reply pins itself (clPinReply)
   const msg = x.parentElement, st = msg.previousElementSibling?.matches(".cl-st") ? msg.previousElementSibling : null;
   rpSave(p, p.n, text);
   msg.querySelector(":scope > .stg")?.remove();
@@ -2193,8 +2193,10 @@ function clHist(land) {                                                     // i
   const old = cl.pin?.q, q = land && !bridge.sideMQ.matches && (old ? !old.isConnected : !cl.pin?.sent) && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back, reload: the question was painted anew
   if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { Object.assign(clPinState(), { q, once: old ? null : q, free: false }); clPinFit(true); }   // no later miss under it: the reopen pin places it (#925; once: nothing sent since the load = place, keep no pin)
   else if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) {
-    if (!bridge.sideMQ.matches && live && segs.at(-1).st.nextElementSibling === live) { Object.assign(clPinState(), { q: live, sent: true, free: false, once: null, anchor: null, head: "q" }); clPinFit(true); }   // the newest reply, pinned
-    else clScrollTopAt(segs.at(-1).st);
+    const pin = !bridge.sideMQ.matches && live && segs.at(-1).st.nextElementSibling === live;
+    if (pin) clPinSetSpare(cl.el.querySelector(".cl-bd").clientHeight);      // room, so the first frame already has it at the top
+    clScrollTopAt(segs.at(-1).st);
+    if (pin) { Object.assign(clPinState(), { q: live, sent: true, free: false, once: null, anchor: null, head: "q" }); clPinFit(true); }   // the newest reply, pinned
   }   // the sheet opens on the latest reply (a question sent since keeps its own place)
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the
