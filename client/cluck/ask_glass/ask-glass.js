@@ -347,7 +347,8 @@ function later(s, stateOnly) {
 const flat = (s) => !!s.cl?.classList.contains('cl-flat');
 function run(s) {
   s.last = performance.now();
-  if (!s.form.isConnected || flat(s)) return;   // restore the glass when the phone sheet's cl-flat class comes off
+  if (!s.form.isConnected) return;
+  if (flat(s)) { thinkSet(s, thinking(s)); return; }   // keep the thinking ring/glow on while the phone sheet slides (cl-flat hides only the lens copy); restore the glass when cl-flat comes off
   thinkSet(s, thinking(s));
   if (s.dirty) { s.dirty = false; s.chk = false; size(s); }
   else if (s.chk) {
@@ -563,13 +564,14 @@ const spring = () => {   // x(t) = 1 - (1 + wt) e^(-wt): critically damped, sett
   p[n] = '1';
   return 'linear(' + p.join(',') + ')';
 };
-function flip(from, bubble) {
+function flip(from, bubble, box, stand) {
   if (!from || !bubble || reduced() || !bubble.animate) return Promise.resolve();
   /* bubble = the .md text; the filled pill (.msg.me) behind it is the bubble the eye sees, so the clone flies to THAT box:
      its fill, radius and padding are the target, and it is the node hidden for the flight (hiding the text alone left the pill
-     sitting under the letters, and the letters then snapped into the pill's padding when they landed). */
-  const pill = bubble.closest('.msg.me') || bubble;
-  let to = pill.getBoundingClientRect();
+     sitting under the letters, and the letters then snapped into the pill's padding when they landed). box = the final full-stop
+     box on phone v7: fly there from the send frame while the sheet slides, hold until the sheet stands, no live-pill chase. */
+  const pill = bubble.closest('.msg.me') || bubble, fixed = !!box;
+  let to = fixed ? { left: box.left, top: box.top, width: box.width, height: box.height } : pill.getBoundingClientRect();
   if (!to.width || !to.height || to.bottom < 0 || to.top > g.innerHeight) return Promise.resolve();
   const cs = getComputedStyle(bubble), ps = getComputedStyle(pill), fly = D.createElement('div');
   fly.className = 'ag-fly'; fly.setAttribute('aria-hidden', 'true'); fly.textContent = bubble.textContent;
@@ -590,12 +592,14 @@ function flip(from, bubble) {
       const f = k(to = pill.getBoundingClientRect(), end); for (const key in f) fly.style[key] = f[key];
     };
     /* swap only after the final box has painted (two frames, so even a snapped clone is seen at the pill box first) */
-    const settle = () => {
+    let animDone = false, standDone = false;
+    const settle = fast => {
       if (settled) return; settled = true;
-      cancelAnimationFrame(rafCheck); g.removeEventListener('resize', onResize);
-      if (g.visualViewport) g.visualViewport.removeEventListener('resize', onResize);
-      requestAnimationFrame(() => requestAnimationFrame(() => { fly.remove(); pill.style.visibility = was; res(); }));
+      cancelAnimationFrame(rafCheck); if (!fixed) { g.removeEventListener('resize', onResize); if (g.visualViewport) g.visualViewport.removeEventListener('resize', onResize); }
+      const done = () => { fly.remove(); pill.style.visibility = was; res(); };
+      if (fixed && fast) done(); else requestAnimationFrame(() => requestAnimationFrame(done));
     };
+    if (fixed) Promise.resolve(stand).then(() => { standDone = true; if (animDone) settle(true); }, () => { standDone = true; if (animDone) settle(true); });
     const track = () => {   // follow a moving pill (resize / streaming reply); settle after 2 stable frames
       if (settled) return;
       if (moved(pill.getBoundingClientRect())) { calm = 0; snap(); } else if (++calm >= 2) { settle(); return; }
@@ -604,10 +608,8 @@ function flip(from, bubble) {
     const follow = () => { if (settled || tracking) return; tracking = true; snap(); cancelAnimationFrame(rafCheck); rafCheck = requestAnimationFrame(track); };
     const onResize = follow;
     const check = () => { if (!settled && !tracking) { if (moved(pill.getBoundingClientRect())) follow(); else rafCheck = requestAnimationFrame(check); } };
-    g.addEventListener('resize', onResize);
-    if (g.visualViewport) g.visualViewport.addEventListener('resize', onResize);
-    rafCheck = requestAnimationFrame(check);
-    const landed = () => { if (!settled && !tracking) { if (moved(pill.getBoundingClientRect())) follow(); else settle(); } };
+    if (!fixed) { g.addEventListener('resize', onResize); if (g.visualViewport) g.visualViewport.addEventListener('resize', onResize); rafCheck = requestAnimationFrame(check); }
+    const landed = () => { if (fixed) { animDone = true; if (standDone) settle(false); return; } if (!settled && !tracking) { if (moved(pill.getBoundingClientRect())) follow(); else settle(); } };
     a.finished.then(landed, landed);
   });
 }

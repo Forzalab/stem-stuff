@@ -190,7 +190,8 @@ async function gap({ ua, dim, locked, calm }) {
     for (const t of [500, 800, 700]) {
       await page.waitForTimeout(t);
       seen.push(await page.evaluate(sel => { const f = document.querySelector(sel), th = document.querySelector("#cluck .cl-thread"), reply = [...th.querySelectorAll(".msg:not(.me) .wtext")].map(e => e.textContent.trim()).join("");
-        return { cls: f.className, ring: +getComputedStyle(f.querySelector(".g-think")).opacity, glow: getComputedStyle(f.querySelector(".g-haze")).boxShadow !== "none", reply: reply.length, locked: f.classList.contains("locked") }; }, FORM));
+        const hz = getComputedStyle(f.querySelector(".g-haze"));
+        return { cls: f.className, ring: +getComputedStyle(f.querySelector(".g-think")).opacity, glow: hz.display !== "none" && hz.boxShadow !== "none", flat: document.getElementById("cluck").classList.contains("cl-flat"), reply: reply.length, locked: f.classList.contains("locked") }; }, FORM));
     }
     return seen;
   } finally { await ctx.close(); }
@@ -202,9 +203,10 @@ for (const [c, locked] of [[{ n: "blink lens" }, true], [{ n: "firefox UA (frost
       for (const x of seen) {
         assert.equal(x.reply, 0, "the reply text was already there (the gap is over): " + JSON.stringify(x));
         assert.match(x.cls, /\bthink\b/, "no .think on the bar in the wait: " + JSON.stringify(x));
-        assert.ok(x.ring > 0.5, "thinking ring not visible: " + JSON.stringify(x)); assert.ok(x.glow, "no thinking glow: " + JSON.stringify(x));
+        assert.ok(x.ring > 0.5, "thinking ring not visible: " + JSON.stringify(x)); assert.ok(x.flat || x.glow, "no thinking glow: " + JSON.stringify(x));   // cl-flat (sheet moving) turns the glow off on purpose: app.css:1281, ask-glass.css:117
         assert.equal(x.locked, locked, "the strip changed state");
       }
+      assert.ok(seen.slice(-2).every(x => !x.flat), "the sheet never came to rest: " + JSON.stringify(seen));
     });
 await step("off: without ?ui=v7 there is no glass bar (today's footer field)", async () => {
   const page = await open(1280, 1, "");
