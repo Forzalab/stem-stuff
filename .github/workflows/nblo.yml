@@ -8,7 +8,8 @@ on:
 concurrency:
   group: nblo-${{ github.event.pull_request.number }}
   cancel-in-progress: true
-permissions: { contents: read, pull-requests: read }
+# pull-requests write: the check adds the type label named by the "Type:" line (that token starts no new run).
+permissions: { contents: read, pull-requests: write }
 jobs:
   nblo:
     runs-on: ubuntu-24.04
