@@ -1389,6 +1389,16 @@ function clPinReply(w) {                                                  // TQ-
   const q = clBox()?.parentElement; if (painting || bridge.sideMQ.matches || wish !== w || !q || !clOld()) return;
   if (cl.open && cl.tab === "explain") clPinStart(q, false);                // closed: the open lands on it (clHist)
 }
+function clPinPlace(q) {                                                    // no glide: q's top under the header now, with the spare room the list needs for it
+  clPinReset();
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)");
+  Object.assign(clPinState(), { q, sent: true, active: true, free: false, once: null, anchor: null, head: "q" });
+  cl.el.classList.add("cl-pin"); bd.style.overflowAnchor = "none";
+  clPinSetSpare(bd.clientHeight);
+  bd.scrollTop += q.getBoundingClientRect().top - cl.el.querySelector(".cl-bar").getBoundingClientRect().bottom - CL_PIN_EM * clPinRem();
+  clPinSyncExpect(bd);
+  clPinFit(true);                                                           // at rest: trims the spare (mid-rise it waits for the rest)
+}
 function clPinReset(keep) {
   if (!cl) return;
   const s = cl.pin;
@@ -1631,7 +1641,9 @@ function clOpen(tab, from, auto) {                                        // aut
       if (r.top < 0 || r.bottom > innerHeight) ft.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" });
     }
   };
-  if (openingPhone) { cl.sheetIn(); cl.later = later; afterPaint(later); } else { later(); cl.sheetIn(); }
+  if (!openingPhone) { later(); cl.sheetIn(); return void dispatchEvent(new CustomEvent("stem:layers")); }
+  cl.sheetIn();
+  if (clOld()) later(); else { cl.later = later; afterPaint(later); }       // kept replies: built and placed before the first paint, or that frame shows the oldest (TQ-BD99C4)
   dispatchEvent(new CustomEvent("stem:layers"));                            // nav.js: the iOS Back button
 }
 const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint. NO-CLOSE (Tony Nov 30): no X, no Escape close, no dismiss on any desktop; phones keep both
@@ -2192,11 +2204,9 @@ function clHist(land) {                                                     // i
   });
   const old = cl.pin?.q, q = land && !bridge.sideMQ.matches && (old ? !old.isConnected : !cl.pin?.sent) && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back, reload: the question was painted anew
   if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { Object.assign(clPinState(), { q, once: old ? null : q, free: false }); clPinFit(true); }   // no later miss under it: the reopen pin places it (#925; once: nothing sent since the load = place, keep no pin)
-  else if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) {
-    const pin = !bridge.sideMQ.matches && live && segs.at(-1).st.nextElementSibling === live;
-    if (pin) clPinSetSpare(cl.el.querySelector(".cl-bd").clientHeight);      // room, so the first frame already has it at the top
-    clScrollTopAt(segs.at(-1).st);
-    if (pin) { Object.assign(clPinState(), { q: live, sent: true, free: false, once: null, anchor: null, head: "q" }); clPinFit(true); }   // the newest reply, pinned
+  else if (land && segs.length > 1 && !pane.hidden && (!clPinTurn() || cl.pin.q === live && !cl.pin.free)) {
+    if (!bridge.sideMQ.matches && live && segs.at(-1).st.nextElementSibling === live) clPinPlace(live);   // the newest reply, pinned
+    else clScrollTopAt(segs.at(-1).st);
   }   // the sheet opens on the latest reply (a question sent since keeps its own place)
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the

@@ -450,7 +450,11 @@ try {
       const shut = async () => { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); };
       if (mode === "closed") await shut();
       await tryIt("1.2"); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 8000 });
-      if (mode === "closed") await tapCluck(page);
+      if (mode === "closed") {
+        await page.evaluate(() => { window.__first = new Promise(res => { const tick = () => { const bd = document.querySelector("#cluck:not([hidden]) .cl-bd:not(.ag-clone)"); if (!bd?.clientHeight) return requestAnimationFrame(tick); setTimeout(() => res(Math.round(document.querySelector("#cluck #clTabEP > .msg:not(.cl-old)").getBoundingClientRect().top - document.querySelector("#cluck .cl-bar").getBoundingClientRect().bottom)), 0); }; requestAnimationFrame(tick); }); });
+        await tapCluck(page);
+        const first = await page.evaluate(() => window.__first); assert.ok(first >= 0 && first <= 16, `first frame of the open: reply 2 top ${first}px under the header (0..16)`);
+      }
       await page.waitForFunction(() => document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) #clTabEP > .vc-slot").length === 2, null, { timeout: 8000 });
       if (mode === "full") await page.locator("#cluck .cl-grab").click();
       /* the start moment (TQ-BD99C4: reply 2 stands under card 1): the new line is on screen and at rest */
@@ -678,6 +682,8 @@ try {
       const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Chat before second try"); await ta.press("Enter");
       await page.waitForFunction(() => typeof window.__chatRelease === "function" && window.__live.all("#cluck .cl-thread .msg.me").some(e => /Chat before second try/.test(e.textContent || "")) && !!window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent.trim() && document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 8000 });
       await skipRetryWait(page); await answerSeq(page, "2.22", 2); await page.waitForFunction(() => /ZEBRA second wrong reply\. End mark\./.test(window.__live.one("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || "") && !!document.querySelector("#cluck #clTabEP .vc-card[data-vc-state='last']"), null, { timeout: 10000 });
+      await page.evaluate(() => { window.__rest = null; });
+      await page.waitForFunction(() => { const y = window.__live.all("#cluck .cl-thread .msg.me").at(-1).getBoundingClientRect().top, same = window.__rest === y; window.__rest = y; return same; }, null, { polling: "raf", timeout: 8000 });   // the one move for the new reply has ended
       const before = await page.evaluate(() => {
         const me = window.__live.all("#cluck .cl-thread .msg.me").at(-1), box = window.__live.all("#cluck .cl-thread .msg:not(.me)").at(-1);
         window.__ac4 = { me, box };
@@ -882,7 +888,8 @@ try {
         const flow = slots.map(w => w.getBoundingClientRect().top - box.top); slots.forEach((w, i) => w.style.cssText = css[i]);
         seen.forEach((s, i) => { if (flow[i] > 9 && (s.o < .999 || s.v === "hidden" || s.cut > 1)) bad.push(`card ${i + 1} ${Math.round(flow[i])}px below the top: opacity ${s.o} ${s.v} cut ${s.cut}`); });
         const on = e => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity * (e.matches(".vc-slot") ? +getComputedStyle(e.firstElementChild).opacity : 1) > .99 && r.bottom > box.top + 24 && r.top < box.bottom - 24; };
-        if (!on(slots.at(-1)) && !on(window.__live.all("#cluck #clTabEP .cl-thread .msg:not(.me)").at(-1))) bad.push("neither the newest card nor the newest reply is on screen");
+        const newest = [window.__live.all("#cluck #clTabEP .cl-thread .msg:not(.me)").at(-1), window.__live.all("#cluck #clTabEP > .msg:not(.cl-old)").at(-1)].filter(Boolean).sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1).at(-1);   // the later one (TQ-BD99C4)
+        if (!on(slots.at(-1)) && !on(newest)) bad.push("neither the newest card nor the newest reply is on screen");
         res(bad); }, 0); }; requestAnimationFrame(tick); }); });
     await after();
     return page.evaluate(() => window.__frame);
