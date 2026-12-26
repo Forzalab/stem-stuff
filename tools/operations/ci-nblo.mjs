@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // CI check `nblo` (No Bugs Left Orphaned), run by .github/workflows/nblo.yml.
 //   NBLO-1: the PR has not exactly one type label (bug feat chore refactor test docs).
+//   No type label yet: the "Type: <word>" line of the PR text sets it (that word only, from the list; drafts and dependabot not).
 //   NBLO-2: label bug, and the "First found on commit" or "Fixes:" line is missing, wrong, or not real history.
-// The label is the truth: the title, a "Type:" line and visual/nonvisual change nothing. Drafts and dependabot[bot] pass.
-// Env: REPO (owner/name), PR (number), GH_TOKEN. Text, labels, base and head are read live from the API (GET only).
+// The label is the truth: a set type label is never changed; the title and visual/nonvisual change nothing. Drafts and dependabot[bot] pass.
+// Env: REPO (owner/name), PR (number), GH_TOKEN. Text, labels, base and head are read live from the API.
+// One write: the type label. A label set with the workflow token starts no new run, so it costs 0 CI runs.
 // The workflow runs the BASE commit's copy from a temp folder, so this file imports nothing from the repo.
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -14,6 +16,8 @@ export const TYPES = ["bug", "feat", "chore", "refactor", "test", "docs"];
 const FOUND_RE = /^First found on commit (?:`([0-9a-f]{7,40})`|([0-9a-f]{7,40})\b)/im;
 const FIXES_RE = /^Fixes: (?:`([0-9a-f]{7,40}|unknown)`|([0-9a-f]{7,40}|unknown)\b)/im;
 const WAIVE_RE = /#\s*waive\s+NBLO-2\s+"([^"\n]*)"/gi;
+// An empty "Type:" line (the template has one) does not count.
+const TYPE_RE = /^Type:[ \t]*`?([A-Za-z]+)`?[ \t]*$/gim;
 const SELF = "from tools/operations/ci-nblo.mjs";
 
 // FOUND and FIXES are read outside HTML comments (first match wins). The waive (the hook uses the same rule): read from the
@@ -23,7 +27,9 @@ const value = (re, text) => { const m = re.exec(text); return (m?.[1] ?? m?.[2])
 export function parse(body) {
   const raw = String(body ?? "").replace(/\r\n?/g, "\n");
   const shown = raw.replace(/<!--[\s\S]*?-->/g, "");
+  const words = new Set([...shown.matchAll(TYPE_RE)].map((m) => m[1].toLowerCase()));
   return {
+    type: words.size === 1 ? TYPES.find((t) => words.has(t)) ?? null : null,
     found: value(FOUND_RE, shown),
     fixes: value(FIXES_RE, shown),
     foundLine: /^First found on commit.*$/im.exec(shown)?.[0] ?? null,
@@ -46,7 +52,8 @@ function errorText(code, wrong, { repo, pr, runId, types = [], unsure = false })
       `Then put it in the WHOLE PR text, saved in <file>:  gh api -X PATCH repos/${repo}/pulls/${pr} -F body=@<file>`]
     : [types.length > 1
       ? `Next: gh api -X DELETE repos/${repo}/issues/${pr}/labels/<type>   (until one type label is left)`
-      : `Next: gh api repos/${repo}/issues/${pr}/labels -f 'labels[]=<type>'`,
+      : "Next: write `Type: <word>` in the PR text (the check sets the label)",
+      ...(types.length ? [] : [`Or by hand: gh api repos/${repo}/issues/${pr}/labels -f 'labels[]=<type>'`]),
       "Text block: brain repo: scripts/nblo-stamp --type <type>   (a bug: add --found-on <sha> --fixes <sha>)"];
   return [
     `${code}, ${SELF}`,
@@ -95,13 +102,15 @@ export function verdict({ labels = [], body = "", author = "", draft = false, fo
   return { ok: true, code: null, message: `nblo: ok, bug first found on ${p.found}, fixes ${p.fixes}` };
 }
 
-function ghGet(path) {
+function gh(args) {
   try {
-    return { status: 200, data: JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 })) };
+    return { status: 200, data: JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 })) };
   } catch (e) {
     return { status: Number(/HTTP (\d{3})/.exec(String(e.stderr))?.[1] ?? 0), data: null };
   }
 }
+const ghGet = (path) => gh([path]);
+const ghAddLabel = (path, label) => gh([path, "-f", `labels[]=${label}`]);
 
 // 404 / 422 on a commit = it is not there; anything else that is not 200 = we do not know.
 function lookup(get, repo, sha) {
@@ -121,7 +130,7 @@ function ancestry(get, repo, sha, tips) {
   return unsure ? "error" : "not-ancestor";
 }
 
-export function run({ env = process.env, get = ghGet, log = console.log } = {}) {
+export function run({ env = process.env, get = ghGet, post = ghAddLabel, log = console.log } = {}) {
   const fail = (text) => log(env.GITHUB_ACTIONS ? annotation(text) : text);
   const repo = env.REPO, n = env.PR, runId = env.GITHUB_RUN_ID || "<run id>";
   const r = get(`repos/${repo}/pulls/${n}`);
@@ -132,6 +141,12 @@ export function run({ env = process.env, get = ghGet, log = console.log } = {}) 
   const pr = r.data;
   const input = { labels: pr.labels.map((l) => l.name), body: pr.body ?? "", author: pr.user.login, draft: pr.draft, repo, pr: n, runId };
   const p = parse(input.body);
+  // Before the commit lookups, so a `bug` label set here still goes through NBLO-2.
+  if (!exempt(input) && p.type && !input.labels.some((l) => TYPES.includes(l))) {
+    const s = post(`repos/${repo}/issues/${n}/labels`, p.type);
+    if (s.status === 200) input.labels.push(p.type);
+    log(s.status === 200 ? `nblo: set label ${p.type}` : `nblo: could not set label ${p.type} (HTTP ${s.status})`);
+  }
   log(`nblo: labels=[${clean(input.labels.join(","))}] draft=${input.draft} fixes=${p.fixes ?? "none"}`);
   const types = input.labels.filter((l) => TYPES.includes(l));
   if (!exempt(input) && types.length === 1 && types[0] === "bug") {
