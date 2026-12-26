@@ -70,6 +70,7 @@ jobs:
               list(r.removed),
             ];
             for (const s of r.added) lines.push("", "JAIL-" + s, "orc: add a JAIL-" + s + " row to brain pack-queue.tsv");
+            lines.push("", "Type: chore");
             require("fs").writeFileSync("body.md", lines.join("\n") + "\n");
           '
           date="$(date -u +%Y-%m-%d)"
@@ -90,5 +91,5 @@ jobs:
             echo "jail: updated the open PR for $branch"
           else
             git push -u origin "$branch"
-            gh pr create --base main --head "$branch" --title "ci: auto-jail $date" --body-file body.md
+            gh pr create --base main --head "$branch" --title "ci: auto-jail $date" --body-file body.md --label nonvisual
           fi
