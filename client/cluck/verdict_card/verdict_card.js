@@ -473,7 +473,7 @@ export async function initApp() {
     const b = e.target && e.target.closest && e.target.closest('#cluckBtn.cb-inbox');
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
-  let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0, pend = null, cycleOn = false, pendDone = false;
+  let stream = null, pending = [], zi = 0, syncedCode = null, drawn = [], slots = [], pend = null, cycleOn = false, pendDone = false;   // by try: drawn = what its card says, slots = the card
   /* First try's card sits after the pane's first .msg reply and its starter chips; later cards go after
      the earlier try groups and before their own try's .cl-thread[data-k] (so a card
      mounting after the chat paint does not move any turn, and cards stay direct children
@@ -510,30 +510,34 @@ export async function initApp() {
     const flow = document.querySelector('#cluck #clTabEP');
     if (!scroller || !flow) return null;
     stream = mountStream(scroller, { container: flow });
-    pending.splice(0).forEach(({ s, i }) => addCard(stream, s, i));
+    pending.splice(0).forEach(({ s, i }) => { slots[i] = addCard(stream, s, i); });
     return stream;
   };
-  /* One card per graded try: add live cards on drill:answer; after a reload / question restore
-     (drill:problem runs after the saved tries are painted) re-add them so the restored Cluck
-     thread shows the card(s) again instead of an empty pane. */
+  /* One card per graded try, and it says what the state says. Drawn on drill:answer, on drill:problem (a reload or a question
+     restore, after the saved tries are painted) and on drill:repaint (the server sync changed the tries or the tries left, with
+     no answer). A card whose words are the same is left alone; a changed one is drawn again in its own slot. */
+  const forget = () => { pending = []; drawn = []; slots = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); };
+  const drop = i => { pending = pending.filter(x => x.i !== i); if (slots[i]) stream.remove(slots[i]); slots[i] = null; };
   const syncCards = () => {
     const S = window.__drill && window.__drill.state;
     if (!S || !S.prob) return;
-    if (S.code !== syncedCode) { syncedCode = S.code; syncedN = 0; pending = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); }
-    const tries = Array.isArray(S.tries) ? S.tries : [];
-    if (tries.length < syncedN) { syncedN = 0; pending = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); }
-    if (tries.length === syncedN) return;
-    const fresh = statesFromDrill().slice(syncedN), base = syncedN;
-    syncedN = tries.length;
-    const st = ensure();
-    fresh.forEach((s, j) => {
-      if (!s) return; const i = base + j;
-      if (pend && pend.code === S.code && pend.i === i && pend.slot.isConnected) {
-        const slot = pend.slot; pend = null; slot.replaceChildren(createCard(s)); if (stream) stream.refresh(); return;
+    if (S.code !== syncedCode) { syncedCode = S.code; forget(); }
+    const states = statesFromDrill(), keys = states.map(s => JSON.stringify(s));
+    for (let i = keys.length; i < drawn.length; i++) drop(i);
+    let redrawn = false;
+    states.forEach((s, i) => {
+      if (keys[i] === drawn[i]) return;
+      if (!s) { drop(i); return; }
+      const st = ensure();
+      if (pend && pend.code === S.code && pend.i === i) {   // the Checking card's slot takes the result
+        if (pend.slot.isConnected) { slots[i] = pend.slot; pend = null; } else removePend();
       }
-      if (pend && pend.code === S.code && pend.i === i) removePend();
-      if (st) addCard(st, s, i); else pending.push({ s, i });
+      if (slots[i]?.isConnected) { slots[i].replaceChildren(createCard(s)); redrawn = true; }
+      else if (st) slots[i] = addCard(st, s, i);
+      else { pending = pending.filter(x => x.i !== i); pending.push({ s, i }); }
     });
+    drawn = keys; slots.length = keys.length;
+    if (redrawn) stream?.refresh();
   };
   const panelOpen = () => { try { if (typeof window.stemCluckOpen === 'function') return !!window.stemCluckOpen(); } catch { /* other build */ } const el = document.querySelector('#cluck'); return !!el && !el.hidden; };
   const pendingState = () => {
@@ -571,7 +575,8 @@ export async function initApp() {
   new MutationObserver(() => { ensure(); syncPending(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
   new MutationObserver(() => syncPending()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   addEventListener('drill:answer', () => { if (document.documentElement.classList.contains('grading')) { cycleOn = true; pendDone = true; } syncCards(); });
-  addEventListener('drill:problem', () => { pending = []; syncedN = 0; pendDone = false; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); syncCards(); });
+  addEventListener('drill:problem', () => { pendDone = false; forget(); syncCards(); });
+  addEventListener('drill:repaint', syncCards);
   ensure();
   syncCards();
   syncPending();

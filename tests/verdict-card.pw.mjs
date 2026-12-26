@@ -800,6 +800,21 @@ try {
       assert.deepEqual((await cards(page)).map(face), want, "after a reload");
     } finally { await ctx.close(); }
   });
+  await step("390 card on: the cards say what the server sync says after a reload: tries used up, then a reset and a right answer", async () => {
+    const { ctx, page } = await seqPage(390, null, "#PHYS_UNK");
+    const faces = async () => (await cards(page)).map(c => `${c.title} | ${c.val}`);
+    const synced = async (json, left) => {
+      await page.unroute("**/state/PHYS_UNK"); await page.route("**/state/PHYS_UNK", r => r.fulfill({ json }));
+      await page.reload(); await page.waitForFunction(n => !document.getElementById("splash") && window.__drill?.state?.triesLeft === n && !!document.querySelector("#ff input, #ff textarea"), left, { timeout: 15000 }); await cluckOpen(page);
+    };
+    try {
+      await answerSeq(page, "5", 1); await cluckOpen(page); await waitCards(page, 1);
+      await synced({ wrong: 3, done: false, gen: 1 }, 0); await waitCards(page, 1); assert.deepEqual(await faces(), ["No tries left | 5"], "tries used up elsewhere");
+      await synced({ wrong: 0, done: false, gen: 99 }, 3); assert.deepEqual(await faces(), [], "reset");
+      await answerSeq(page, "42", 1); await waitCards(page, 1); assert.deepEqual(await faces(), ["You got it right | 42"], "right after the reset");
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
   await step("390 card on: the chip of the wrong part does not pulse (mock: animation none)", async () => {
     const { ctx, page } = await seqPage(390, null, "#PHYS_MULTI2");
     try {

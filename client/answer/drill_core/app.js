@@ -2444,6 +2444,7 @@ function repaint(rec) {
   if (rec) paint(rec);
   draftRestore();
   bridge.layoutFreeze();
+  dispatchEvent(new CustomEvent("drill:repaint", { detail: { code: S.code } }));   // the tries changed with no answer: verdict_card.js draws what is true now
 }
 /* server mode: the server is the source of truth for tries, the record is a display cache. Per unit:
    server further: it wins. Cache further: stay locked, unless the server's gen is newer (Tony deleted the entry = reset). */
