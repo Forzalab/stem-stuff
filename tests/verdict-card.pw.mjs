@@ -936,6 +936,21 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
   });
+  await step("390 pin sheet: 3 graded tries, half to full: the list fits, so no \"N lines\" button, and the last card is whole above the ask bar", async () => {
+    const { ctx, page } = await mkSeqPhone(() => {});
+    try {
+      await page.goto(`${BASE}/?ui=v7#PHYS_SEQ6`); await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
+      for (const [i, v] of ["1", "2", "4"].entries()) await answerSeq(page, v, i + 1);
+      await cluckOpen(page);
+      const look = () => page.evaluate(() => { const bd = window.__live.one("#cluck .cl-bd:not(.ag-clone)"), card = window.__live.all("#cluck .vc-slot").at(-1).getBoundingClientRect();
+        return { state: document.getElementById("cluck").dataset.state, more: bd.classList.contains("below"), gap: Math.round(document.querySelector("#cluck form.ask").getBoundingClientRect().top - card.bottom) }; });
+      const rest = (state, more) => page.waitForFunction(([s, more]) => { const c = document.getElementById("cluck"); return c.dataset.state === s && !c.classList.contains("wbusy") && (!more || window.__live.one("#cluck .cl-bd:not(.ag-clone)").classList.contains("below")); }, [state, more], { timeout: 15000 });
+      await rest("peek", true);   // half height: lines are really hidden, the button shows
+      await page.locator("#cluck .cl-grab").click(); await rest("full");
+      const full = await look(); assert.ok(!full.more && full.gap >= 8, `full height: ${JSON.stringify(full)}`);
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
 } finally {
   await browser.close(); srv.kill(); stub.close();
 }
