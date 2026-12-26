@@ -12,7 +12,6 @@
 //   §list-marks   done marks in the list
 //   §go           Prev/Next press
 //   §mock         night-before mock
-//   §ios-back     iOS Back
 // RELATED:
 //   app.js       imports this; owns the drill
 //   offline.js   offline question list

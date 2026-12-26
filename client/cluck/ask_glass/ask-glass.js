@@ -12,6 +12,7 @@
    client/shell/fx.js (html.fx-dim gate), client/answer/keyf_glass/keyf-glass.js (a different glass: a static scene on the Key formulas card; same MIT lens recipe, kept apart).
    Fallbacks: html.fx-dim / prefers-reduced-transparency = a solid warm fill (class ag-solid); an SVG filter that fails or Firefox (engine 'gecko': no lens, no copy of the reply, no rebuilds; Tony Nov 26 "disable glass for firefox, and just backdrop filter") = the R3 frost (class ag-frost, ask-glass.css).
    The optics below are liquidglass (gentpan/liquidglass @ d5db099, MIT). The notice is kept. Changes: wrapped in an IIFE, glassOn also returns the feImage (the thinking light swaps its map), renderLensMap gains a centre magnify term. */
+/* END CODEMAP HEADER */
 (function (g) {
 "use strict";
 /* == §engine == */

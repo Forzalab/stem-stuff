@@ -76,7 +76,7 @@ shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (R
 - app.js, strip.js, cluckbtn.js, calc-coach.js, shell.js, rewards/engine.js -[calls]-> toast.js:stemToast | 6 caller files (not toast.js itself, and app.css only styles the classes)
 - 12 client files -[calls]-> telemetry.js:stemT | app, cluck, nav, graph, intent, lockhelp, calc-coach, calc-pick, minicluck, flight, incident.mjs, shell
 - app.js -[calls]-> repair.js:Repair, welcome.js:Welcome, calc-coach.js:CalcCoach
-- app.js, nav.js, minicluck.js -[calls]-> popover.js | window.Pop
+- app.js, minicluck.js -[calls]-> popover.js | window.Pop
 - every v7 CSS file -[reads]-> html.ui-v7 (set here by client/shell/fx.js, not the sugar client/rewards/fx.js)
 
 

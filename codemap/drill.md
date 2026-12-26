@@ -42,7 +42,7 @@ nav.js sections (`grep -n '== §name ==' client/answer/navigation/nav.js`): §ba
 
 ## Edges out
 - index.html -[loads]-> client/shell/fx.js, client/shell/telemetry/flight.js | head, before first paint
-- index.html -[loads]-> figcheck.js, app.js, cluck.js, shell.js, nav.js, progbar.js | type=module, in this order (figcheck first: window.FigCheck before graph.js)
+- index.html -[loads]-> figcheck.js, app.js, cluck.js, shell.js, verdict_card.js, nav.js, progbar.js | type=module, in this order (figcheck first: window.FigCheck before graph.js)
 - index.html -[loads]-> views.js, drawin.js | modulepreload
 - app.js -[calls]-> chg.mjs, codes.mjs, incident.mjs, mode.mjs, progbar.mjs, quack.mjs, shuffle.mjs, slips.mjs, suggest.mjs, texfix.mjs, titles.mjs | static imports
 - app.js:check -[fetches]-> serve.py:/check | one answer; body cap CHECK_MAX

@@ -6,30 +6,62 @@
   codemap.py map [CODEMAP.md]                             run from the repo root: every row path exists, every tracked code file
         (js mjs py css html sh) has a row or sits under a folder row (path ends with '/'), the big files have a CODEMAP HEADER,
         no row has TODO in its owns or open-when cell, no path has two rows, every relative [x](y.md) link resolves.
+        The map also checks itself: (1) every file under client server shared api that starts a CODEMAP HEADER passes the lint;
+        (2) the line "in this order" of codemap/drill.md names the module scripts of index.html in their order;
+        (3) each `file §name` in the pages has that anchor in the file, each `file name()` has that name outside of comments.
   codemap.py fix [--base REF]                             run from the repo root: follow `git diff -M --name-status REF HEAD`
         (REF default = git merge-base HEAD origin/main): renamed rows follow the new path, deleted rows are dropped, every
         tracked code file with no row and no folder row gets a `TODO | TODO` stub row. Prints one line per change.
 Pages (codemap wiki, Dec 1): rows live in CODEMAP.md (L0) AND codemap/**/*.md (area pages); map and fix read them all,
 fix edits a renamed / deleted row in the page that holds it and puts new stubs after the last table line of CODEMAP.md.
-Prints PASS or FAIL lines; exit 0 / 1."""
-import ast, difflib, glob, os, re, subprocess, sys, tempfile
+Prints PASS or FAIL lines; exit 0 / 1.
+
+Ideas for more checks that were turned down, one line each with the reason:
+NO: edges taken from the code without comments; only 86 of 256 pairs can be checked, that gave 1 wrong and 1 false line.
+NO: only rules that CI enforces may say "always"; a word filter can not tell a rule from a sentence.
+NO: anchor plus quote; quotes go stale at every edit, checks 1 and 3 hold the anchor.
+NO: kind header in guards; the guards are not in this repo, their own tables carry the kind."""
+import ast, difflib, glob, io, os, re, subprocess, sys, tempfile, tokenize
 BIG = "aiw.py oui.py graph.js nav.js client/answer/drill_core/app.js client/cluck/cluck.js client/shell/shell.js client/answer/drill_core/app.css".split()   # files that carry a header today; add a name when a split PR gives a file one
+
+
+START = re.compile(r"^[ \t]*(?://|#|/\*|<!--)?[ \t=]*CODEMAP HEADER", re.M)   # a line that STARTS a header block, not one that names it
+ANCHOR = re.compile(r"^\s*(?://|#|/\*)\s*== §(\S+) ==", re.M)
+
+
+def header(t):
+    """the header block of a file: None = no line starts one, "" = its END line is missing"""
+    s = START.search(t)
+    if not s:
+        return None
+    e = re.compile(r"^.*END CODEMAP HEADER", re.M).search(t, s.end())
+    return t[s.start():e.end()] if e else ""
+
+
+def names(h):
+    """section names a header lists, in both forms: `   §name text` and `   == §name ==   text`"""
+    return re.findall(r"^\S*\s*  §(\S+)", h, re.M) + re.findall(r"^\s*(?:(?://|#|\*)\s*)?== §(\S+) ==", h, re.M)
+
+
+def lint(fp):
+    """None = header and anchors agree, else what is wrong"""
+    t = open(fp, encoding="utf-8").read()
+    h = header(t)
+    if not h:
+        return "no header" if h is None else "END line missing"
+    ank = ANCHOR.findall(t)
+    if sorted(names(h)) != sorted(ank) or len(set(ank)) != len(ank):
+        return "header/anchor mismatch %s" % sorted(set(names(h)) ^ set(ank))
+    return None
 
 
 def comments(argv):
     if argv[0] == "--lint":
         rc = 0
         for fp in argv[1:]:
-            t = open(fp, encoding="utf-8").read()
-            h = re.search(r"CODEMAP HEADER.*?END CODEMAP HEADER", t, re.S)
-            if not h:
-                print("FAIL: %s no header" % fp); rc = 1; continue
-            inh = re.findall(r"^\S*\s*  §(\S+)", h.group(0), re.M)
-            ank = re.findall(r"^\s*(?://|#|/\*)\s*== §(\S+) ==", t, re.M)
-            if sorted(inh) != sorted(ank) or len(set(ank)) != len(ank):
-                print("FAIL: %s header/anchor mismatch %s" % (fp, sorted(set(inh) ^ set(ank)))); rc = 1
-            else:
-                print("PASS: " + fp)
+            why = lint(fp)
+            print("FAIL: %s %s" % (fp, why) if why else "PASS: " + fp)
+            rc = 1 if why else rc
         return rc
     old_p, new_p = argv[0], argv[1]
     kind = argv[2] if len(argv) > 2 else {"py": "py", "js": "js", "mjs": "js", "css": "css"}[new_p.rsplit(".", 1)[-1]]
@@ -45,12 +77,11 @@ def comments(argv):
                 if not cm.match(new[j]):
                     bad.append("added non-comment line %d: %s" % (j + 1, new[j][:60]))
     txt = "\n".join(new)
-    hdr = re.search(r"CODEMAP HEADER.*?END CODEMAP HEADER", txt, re.S)
+    hdr = header(txt)
     if not hdr:
-        bad.append("no header block")
+        bad.append("no header block" if hdr is None else "END line missing")
     else:
-        inh = re.findall(r"^\S*\s*  §(\S+)", hdr.group(0), re.M)
-        ank = re.findall(r"^\s*(?://|#|/\*)\s*== §(\S+) ==", txt, re.M)
+        inh, ank = names(hdr), ANCHOR.findall(txt)
         if sorted(inh) != sorted(ank):
             bad.append("header names vs anchors differ: %s" % sorted(set(inh) ^ set(ank)))
         if len(set(ank)) != len(ank):
@@ -79,6 +110,60 @@ def pages(top="CODEMAP.md"):
     return [top] + sorted(glob.glob(os.path.join("codemap", "**", "*.md"), recursive=True))
 
 
+def order_check(texts):
+    """the module scripts of index.html, in order, equal to the one `in this order` line of codemap/drill.md"""
+    if not os.path.exists("index.html"):
+        return []
+    html = re.sub(r"<!--.*?-->", "", open("index.html", encoding="utf-8").read(), flags=re.S)
+    tags = [t for t in re.findall(r"<script\b[^>]*>", html) if 'type="module"' in t]
+    want = [os.path.basename(m.group(1)) for m in (re.search(r'\bsrc="([^"?]+)', t) for t in tags) if m]
+    page = os.path.join("codemap", "drill.md")
+    lines = [ln for ln in texts.get(page, "").split("\n") if "in this order" in ln]
+    if len(lines) != 1:
+        return ['%s needs one line with "in this order", it has %d' % (page, len(lines))]
+    got = re.findall(r"[\w.-]+\.m?js\b", lines[0].partition("-[loads]->")[2].partition("|")[0])
+    return [] if got == want else ['order of modules: index.html has %s, the "in this order" line of %s has %s' % (want, page, got)]
+
+
+JS_TOKEN = re.compile(
+    r""" "(?:\\.|[^"\\\n])*" | '(?:\\.|[^'\\\n])*' | `(?:\\.|[^`\\])*` | (?P<com> /\*.*?\*/ | //[^\n]* )
+    | (?: (?<=[(,=:\[!&|?{};+*%<>~^-]) | (?<=return) ) [ \t]* /(?![*/]) (?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+ / """, re.S | re.X)
+
+
+def code_only(path):
+    """the text of a file without its comments"""
+    t = open(path, encoding="utf-8").read()
+    ext = path.rsplit(".", 1)[-1]
+    if ext == "py":
+        return " ".join(k.string for k in tokenize.generate_tokens(io.StringIO(t).readline) if k.type != tokenize.COMMENT)
+    if ext == "sh":
+        return re.sub(r"(^|\s)#.*", r"\1", t, flags=re.M)
+    if ext == "html":
+        t = re.sub(r"<!--.*?-->", " ", t, flags=re.S)
+    return JS_TOKEN.sub(lambda m: " " if m.group("com") else m.group(0), t)
+
+
+REF = re.compile(r"([\w./-]+\.(?:js|mjs|py|css|html|sh))`?\s+`?(?:§([\w-]+)|([A-Za-z_$][\w$.]*)\(\))")
+
+
+def ref_check(texts, tracked):
+    """-> (number of `file §name` / `file name()` references checked, what is wrong)"""
+    n, bad = 0, []
+    for p, t in texts.items():
+        for f, sec, fn in REF.findall(t):
+            n += 1
+            found = [q for q in tracked if (q == f or q.endswith("/" + f)) and os.path.exists(q)]
+            if not found:
+                bad.append("%s names a file that is not there: %s" % (p, f))
+            elif sec and not any(sec in ANCHOR.findall(open(q, encoding="utf-8").read()) for q in found):
+                bad.append("%s: no anchor §%s in %s" % (p, sec, f))
+            elif fn:
+                word = re.compile(r"(?<![\w$])%s(?![\w$])" % re.escape(fn.split(".")[-1]))
+                if not any(word.search(code_only(q)) for q in found):
+                    bad.append("%s: %s() is not in the code of %s" % (p, fn, f))
+    return n, bad
+
+
 def map_check(argv):
     files = argv[:1] if argv else pages()
     texts = {p: open(p, encoding="utf-8").read() for p in files}
@@ -102,6 +187,16 @@ def map_check(argv):
     for q, owns, opn in re.findall(r"^\| `([^`]+)` \| ([^|]*)\| ([^|]*)\|", md, re.M):
         if "TODO" in (owns.strip(), opn.strip()):
             bad.append("TODO row: " + q)
+    for t in tracked:
+        if t.startswith(("client/", "server/", "shared/", "api/")) and os.path.isfile(t):
+            if START.search(open(t, encoding="utf-8", errors="replace").read()):
+                why = lint(t)
+                if why:
+                    bad.append("%s %s" % (t, why))
+    bad += order_check(texts)
+    n, wrong = ref_check(texts, tracked)
+    bad += wrong
+    print("references checked in the pages: %d" % n)
     print("\n".join("FAIL: " + b for b in bad) if bad else "PASS")
     return 1 if bad else 0
 
