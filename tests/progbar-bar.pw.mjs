@@ -241,6 +241,10 @@ try {
       const rest = await p.evaluate(() => { const side = document.documentElement.classList.contains("side"), s = getComputedStyle(document.querySelector(side ? ".top > .top-glass" : ".top"), side ? null : "::before"); return [s.visibility, +s.opacity]; });
       assert.deepEqual(rest, ["hidden", 0], w + " at rest");
       assert.deepEqual(await turn(20), { ms: 150, end: ["visible", 1] }, w + " fade in");
+      if (w === 1280) {   // while the splitter is dragged the strip is off, like the other glass (ff-drag.smoke looks at the page at rest, where only .top::before shows)
+        const drag = on => p.evaluate(on => { document.documentElement.classList.toggle("mt-drag", on); const g = document.querySelector(".top > .top-glass"), s = getComputedStyle(g); s.opacity; g.getAnimations().forEach(a => a.finish()); return [s.visibility, +s.opacity]; }, on);
+        assert.deepEqual([await drag(true), await drag(false)], [["hidden", 0], ["visible", 1]], "the strip pauses in a drag and comes back");
+      }
       assert.deepEqual(await turn(0), { ms: 150, end: ["hidden", 0] }, w + " fade out");
       await c.close();
     }

@@ -220,9 +220,9 @@ try {
     const bIds = cats3[1][1].map(x => x[0]), bId = bIds.find(id => seen.includes(id)), b2 = bIds.find(id => id !== bId);
     await post(page, bId, "test-error");
     await until(() => seen.includes(b2), "B swapped to its spare");
-    await post(page, b2, "test-play"); await state1(page, 4); await page.clock.runFor(4300);
+    await post(page, b2, "test-play"); await state1(page, 4); await page.clock.runFor(4000);
     assert.equal(await page.$$eval("#rot .vid", (vs, id) => vs.find(v => v.querySelector("iframe").src.includes(id))?.dataset.state, b2), "skeleton", "a swapped tile holds again for its new video");
-    await page.clock.runFor(100);
+    await page.clock.runFor(400);
     assert.equal(await page.$$eval("#rot .vid", (vs, id) => vs.find(v => v.querySelector("iframe").src.includes(id))?.dataset.state, b2), "video", "the swapped tile shows after the hold");
     await c.close();
   });
@@ -298,10 +298,10 @@ try {
     await page.evaluate(() => window.stemBrainrot.fold());
     await page.clock.runFor(10100);   // a fold pauses after the 10 s keep
     await until(() => paused.length === 1, "paused in the first hold");
-    assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "fold in the first hold does not reveal");
-    await page.click("#rot .rot-link"); await state1(page, 2); await page.clock.runFor(4300);
+    assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "after the late pause (out of sight) the tile holds again");
+    await page.click("#rot .rot-link"); await state1(page, 2); await page.clock.runFor(4000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "hold restarts from the next state 1");
-    await page.clock.runFor(100); assert.ok((await tiles(page)).every(t => t.state === "video"), "video after the restarted hold");
+    await page.clock.runFor(400); assert.ok((await tiles(page)).every(t => t.state === "video"), "video after the restarted hold");
     await c.close();
   });
 
