@@ -65,7 +65,7 @@ const cats = "abcdefgh".split("").map((x, i) => [x.toUpperCase(), [v(x.repeat(10
 
 /* one desktop page on the sugar question; cats = the fixture CATS, deadCats = category indexes whose FIRST requested video is served as
    a 404 stub that reports onError. -> { c, page, playing, seen } */
-async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }) {
+async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }, pic = null) {
   const c = await b.newContext({ ...view, serviceWorkers: "block", reducedMotion: "reduce" });
   const playing = [], seen = [], told = [], paused = [], played = [], log = [], deadIds = new Set();
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
@@ -76,6 +76,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = f
   });
   await c.route(/youtube|ytimg|googlevideo/, async r => {
     const u = new URL(r.request().url());
+    if (pic && u.hostname === "i.ytimg.com") return pic(r, u.pathname.split("/")[2], u.pathname);
     if (u.origin === YT && u.pathname.startsWith("/embed/")) {
       const id = u.pathname.split("/").pop(), cat = catOf(cats, id);
       const dead = deadCats.has(cat) && (deadIds.has(id) || !seen.some(x => catOf(cats, x) === cat));
@@ -509,6 +510,70 @@ try {
     assert.equal(await page.$eval('#rot iframe[src*="aaaaaaaaaa1"]', f => f.parentElement.dataset.state), "video", "the picture is back after the hold");
     await c.close();
   });
+  /* TQ-E86F20: the video's own first frame covers the blue block. Stub pictures: a Short's 270x480, a long video's 480x268, and the
+     ytimg 404, which still has a 120x90 body. */
+  const svg = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#c60"/></svg>`;
+  const send = (r, w, h, status = 200) => r.fulfill({ status, contentType: "image/svg+xml", body: svg(w, h) });
+  const pics = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
+    const sk = v.querySelector(".sk"), p = sk.querySelector("img"), f = v.querySelector("iframe");
+    const box = e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+    return { src: p?.getAttribute("src") || "", ok: !!p?.classList.contains("ok"), seen: !!p && p.getClientRects().length > 0 && getComputedStyle(p).visibility === "visible",
+      img: p && box(p), frame: box(f), anim: getComputedStyle(sk).animationName, sk: getComputedStyle(sk).display !== "none", short: v.classList.contains("short") };
+  }));
+
+  await step("first frame: each covered tile shows its own video's picture where the player's picture will be, with no fade-in; gone once the video shows", async () => {
+    const asked = [], isShort = id => cats[catOf(cats, id)][1][0][2];
+    const { c, page } = await open(cats, new Set(), new Set(), false, undefined, (r, id, path) => { asked.push(path); return isShort(id) ? send(r, 270, 480) : send(r, 480, 268); });
+    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 8, null, { timeout: 8000 });
+    const st = await pics(page);
+    assert.ok(st.some(t => t.short) && st.some(t => !t.short), "Short and long tiles");
+    for (const [i, t] of st.entries()) {
+      assert.match(t.src, /^https:\/\/i\.ytimg\.com\/vi\/[a-h]{10}1\/frame0\.jpg$/, `tile ${i} picture url`);
+      assert.ok(t.sk && t.seen, `tile ${i} picture is visible on the cover`);
+      assert.ok(t.img.every((n, k) => Math.abs(n - t.frame[k]) <= 1), `tile ${i} img box ${t.img.map(Math.round)} = iframe box ${t.frame.map(Math.round)}`);
+      assert.equal(t.anim, "none", `tile ${i} cover does not fade in`);
+    }
+    assert.equal(new Set(st.map(t => t.src)).size, 8, "each tile its own picture");
+    assert.equal(asked.length, 8, "one request per tile");
+    await reveal(page, 8);
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid .sk")].every(s => getComputedStyle(s).display === "none"), null, { timeout: 8000 });
+    await c.close();
+  });
+
+  await step("first frame: a 404's grey 120x90 body stays hidden (blue block); the black video asks for its thumbnail; a swapped tile hides the old picture until the new one loads", async () => {
+    const BLACK = "mA5ShB4EmCo", deadPic = "bbbbbbbbbb1", asked = [], paths = [];
+    const mine = cats.map(([n, vs], i) => [n, i === 0 ? [vs[0], v("aaaaaaaaaa2")] : i === 2 ? [v(BLACK)] : vs]);
+    let first = "", held = null;
+    const { c, page, seen } = await open(mine, new Set(), new Set(), false, undefined, (r, id, path) => {
+      asked.push(id);
+      if (id === BLACK) paths.push(path);
+      if (id === deadPic) return send(r, 120, 90, 404);
+      if (catOf(mine, id) === 0) { if (!first) first = id; else if (id !== first) { held = r; return; } }
+      return id === BLACK ? send(r, 1280, 720) : send(r, 270, 480);
+    });
+    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 7, null, { timeout: 8000 });
+    await until(() => asked.includes(deadPic), "the dead picture was asked for");
+    let st = await pics(page);
+    const tile = id => page.$$eval("#rot.docked .duo .vid iframe", (fs, id) => fs.findIndex(f => f.src.includes(id)), id);
+    const dead = st[await tile(deadPic)], black = st[await tile(BLACK)];
+    assert.ok(dead.sk && !dead.ok && !dead.seen, `${deadPic}: no picture on its cover, the block shows`);
+    assert.ok(black.ok && black.seen, "the black video shows a picture");
+    assert.deepEqual(paths, [`/vi/${BLACK}/maxresdefault.jpg`], "the black video's picture is its thumbnail");
+    await reveal(page, 8);
+    await post(page, first, "test-error");
+    await until(() => held, "the new video's picture was asked for");
+    const next = first.endsWith("1") ? "aaaaaaaaaa2" : "aaaaaaaaaa1";
+    const at = async () => (await pics(page))[await page.$$eval("#rot.docked .duo .vid iframe", (fs, id) => fs.findIndex(f => f.src.includes(id)), next)];
+    await until(() => seen.includes(next), "the new player loaded");
+    let t = await at();
+    assert.ok(t.src.includes(next) && t.sk && !t.ok && !t.seen, `before its load the new picture is hidden: ${JSON.stringify(t)}`);
+    await send(held, 270, 480);
+    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 7, null, { timeout: 8000 });
+    t = await at();
+    assert.ok(t.seen, "then it shows");
+    await c.close();
+  });
+
 } finally { await b.close(); srv.kill(); }
 if (fails) { console.log(`${fails} FAIL`); process.exit(1); }
 console.log("all ok");

@@ -180,9 +180,12 @@
     T[budget]--; dropBacks(T.backs);
     const c = any(ks), [id, t, short, a, b] = any(free(c));
     shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false });
-    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a))); }   // the tile's front takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a)));
+      const p = o.f.parentElement.querySelector(".sk img"); if (p) { p.classList.remove("ok"); if (NOROT.matches || off()) p.removeAttribute("src"); else p.src = frame(id); } }   // the tile's front takes the new video, and its picture; take() and a back never touch the picture
     return true;
   }
+  /* TQ-E86F20: the video's first frame covers the blue block until the video is clean. The black video (mA5ShB4EmCo) takes its 16:9 thumbnail instead. A 404 still has a 120x90 body, so `ok` needs more. */
+  const frame = id => `https://i.ytimg.com/vi/${id}/${id === "mA5ShB4EmCo" ? "maxresdefault" : "frame0"}.jpg`;
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   /* == §backs == TQ-E4DA19 + TQ-B29779: a tile's players take turns. One is in front; the others (`back`) wait hidden, parked at the start. A parked one is played at 0.25x early enough for
      YouTube's 4 s sign to run out unseen, turns 1x so that it reaches A as the front reaches B, takes over, and the old front is parked at the end of the queue: no new load. One is seen for
@@ -329,9 +332,9 @@
   /* one tile: its card, the shared auto-skeleton block and its iframe (no "Playing" chip: these are background videos, TQ-A44A24). PR-E, v7 only: the 8 tiles are the only players,
      ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
      playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
-  const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}`;
+  const tileShell = (i, short, live, id) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span>' + `<img alt="" src="${frame(id)}"></span>` : ""}`;
   const vidHTML = ([id, t, short, a], i) => { const live = v7(), lazy = !live && i > 2;
-    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id, startOf(a))}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
+    return `${tileShell(i, short, live, id)}<iframe ${lazy ? "data-src" : "src"}="${src(id, startOf(a))}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -342,6 +345,7 @@
     /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
     duo.querySelectorAll("iframe").forEach((f, i) => listen(f, i));
     setInterval(tick, 50);   // §backs
+    duo.querySelectorAll(".sk img").forEach(p => p.addEventListener("load", () => p.classList.toggle("ok", p.naturalWidth > 120)));
     world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
