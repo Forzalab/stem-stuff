@@ -4,7 +4,7 @@
 // Contact (fable audit 2026-10-29 U1, I-INC-1): the physics-b figure (livefig.json valid[0]) and the planted sunk / floating ramps at
 // 1440 and 390 on chromium, firefox and webkit: the drawn block never cuts into the drawn ramp and touches it (SAT on getScreenCTM
 // points, <= 1 px). Chromium is required; a missing firefox / webkit prints NOT COVERED (run-all lists it).
-import { launchBrowser } from "./pw-browser.mjs";
+import { launchBrowser, LIVE_CLOSED_ARGS, liveClosedEnv } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -77,7 +77,7 @@ const RAMPS = [{ name: "physics-b (valid[0])", fig: FIX.valid[0] },
   ...FIX.contact.cases.filter(c => c.fig.marks.some(m => m.mark === "incline") && c.fig.marks.some(m => m.shape === "box") && c.codes.includes("contact"))];
 for (const [label, type] of [["chromium", pw.chromium], ["firefox", pw.firefox], ["webkit", pw.webkit]]) {
   let b;
-  try { b = await type.launch(); }
+  try { b = await type.launch({ args: label === "chromium" ? [...LIVE_CLOSED_ARGS] : [], env: liveClosedEnv() }); }
   catch (e) {
     if (label === "chromium") { failures++; console.log("FAIL chromium: no browser", e.message.split("\n")[0]); continue; }
     console.log(`NOT COVERED ${label}: no browser (${e.message.split("\n")[0]})`); continue;
@@ -212,7 +212,7 @@ function audit(root, sel) {
 }
 for (const [label, type] of [["chromium", pw.chromium], ["firefox", pw.firefox], ["webkit", pw.webkit]]) {
   let b;
-  try { b = await type.launch(); }
+  try { b = await type.launch({ args: label === "chromium" ? [...LIVE_CLOSED_ARGS] : [], env: liveClosedEnv() }); }
   catch (e) {
     if (label === "chromium") { failures++; console.log("FAIL chromium: no browser", e.message.split("\n")[0]); continue; }
     console.log(`NOT COVERED ${label}: no browser (${e.message.split("\n")[0]})`); continue;
