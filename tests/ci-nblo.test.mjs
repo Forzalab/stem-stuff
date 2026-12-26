@@ -156,6 +156,17 @@ test("workflow: re-runs on a text edit, writes labels only, runs the base copy, 
   assert.doesNotMatch(y.slice(y.indexOf("run: |")), /\$\{\{/);
 });
 
+// TQ-871302: without `opened` a new PR has no run of its own yet; a hand-started run or a draft on the same commit must not hold the required name `live-ok` for it (skipped = passed).
+test("tests.yml: no run on `opened`; only a ready PR reports the required check name live-ok", () => {
+  const y = read(".github/workflows/tests.yml"), job = y.slice(y.indexOf("\n  live-ok:"), y.indexOf("\n  blast-scour:"));
+  assert.doesNotMatch(y.match(/^    types: \[.*?\]/m)[0], /\bopened\b/);
+  const expr = job.match(/^    name: \$\{\{ (.+) \}\}$/m)?.[1];
+  assert.ok(expr, "the live-ok job has no name of its own: a skipped one counts as passed");
+  const name = (event, draft) => new Function("github", `return ${expr.replaceAll("==", "===")}`)({ event_name: event, event: { pull_request: { draft } } });
+  assert.equal(name("pull_request", false), "live-ok");
+  for (const [e, d] of [["workflow_dispatch"], ["push"], ["schedule"], ["pull_request", true]]) assert.notEqual(name(e, d), "live-ok", e);
+});
+
 test("run: quotes, backticks and $(id) in the PR text stay text; only hex commits reach an API path", () => {
   const nasty = 'First found on commit "; `id` $(id)\nFixes: $(id)\n';
   const paths = [];
