@@ -178,8 +178,11 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id));
+      const p = o.f.parentElement.querySelector(".sk img"); if (p) { p.classList.remove("ok"); if (frame(id)) p.src = frame(id); else p.removeAttribute("src"); } }   // the tile's one player takes the new video
   }
+  /* TQ-E86F20: the video's first frame covers the blue block until the video is clean. None for the black video. A 404 still has a 120x90 body, so `ok` needs more. */
+  const frame = id => (id === "mA5ShB4EmCo" ? "" : `https://i.ytimg.com/vi/${id}/frame0.jpg`);
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
     const s = e.origin === YT && slots.find(x => x.f.contentWindow === e.source);
@@ -234,9 +237,9 @@
   /* one tile: its card, the shared auto-skeleton block and its iframe (no "Playing" chip: these are background videos, TQ-A44A24). PR-E, v7 only: the 8 tiles are the only players,
      ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
      playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
-  const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}`;
+  const tileShell = (i, short, live, id) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span>' + (frame(id) ? `<img alt="" src="${frame(id)}">` : "<img alt>") + "</span>" : ""}`;
   const vidHTML = ([id, t, short], i) => { const live = v7(), lazy = !live && i > 2;
-    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
+    return `${tileShell(i, short, live, id)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -246,6 +249,7 @@
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
     /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
     duo.querySelectorAll("iframe").forEach(listen);
+    duo.querySelectorAll(".sk img").forEach(p => p.addEventListener("load", () => p.classList.toggle("ok", p.naturalWidth > 120)));
     world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
