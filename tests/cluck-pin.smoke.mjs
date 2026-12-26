@@ -831,7 +831,7 @@ for (const [name, act] of Object.entries(F4)) await step(`F4 ${name}: the flight
     assert.ok(ok, `the reply never came: ${JSON.stringify(st)}`); assert.deepEqual(errs, [], "page errors: " + errs.join("; "));
   } finally { await ctx.close().catch(() => {}); }
 });
-/* ---- desktop keeps main's end scroll; the pin never follows the thread to the desktop width ---- */
+/* ---- desktop: a reply too long to show with its question stays at the question (TQ-9D9FF8); the pin never follows the thread to the desktop width ---- */
 /* ---- the sent question and the first line of its answer stay between the header and the ask bar when the sheet changes height, the phone turns, or the sheet is closed and opened (TQ-A65410, TQ-0AE292) ---- */
 const KEEP_REPLY = "The sign follows the direction of the loop. ".repeat(4), KEEP_LONG = "The sign follows the direction of the loop. ".repeat(9);
 const framesFor = (page, n) => page.evaluate(n => new Promise(r => { const f = () => --n <= 0 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
@@ -988,7 +988,7 @@ const keepViewport = async vp => {
   try { await keepCases(vp); await keepHand(vp); if (vp === VP) await keepShort({ width: 390, height: 664 }); } finally { await keepBrowsers[vp.width].close().catch(() => {}); delete keepBrowsers[vp.width]; }
 };
 const deskWidth = async () => {
-  for (const from of ["desktop", "phone, then desktop width"]) await step(`${from}: the finished reply ends above the ask bar, no pin left at 1280`, async () => {
+  for (const from of ["desktop", "phone, then desktop width"]) await step(`${from}: a long finished reply leaves the question on screen with the arrow, no pin left at 1280`, async () => {
     const phone = from !== "desktop", ctx = await browser.newContext({ viewport: phone ? VP : { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "no-preference" });
     await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch, long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the work.`).join("\n") + "\nEndk."; window.fetch = (u, o) => { const m = /(^|\/)(explain|chat)$/.exec(String(u)); return m ? Promise.resolve(new Response(m[2] === "chat" ? long : "First text. Done.", { status: 200, headers: { "content-type": "text/plain" } })) : f0(u, o); }; }, { code: CODE });
     const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
@@ -1000,9 +1000,9 @@ const deskWidth = async () => {
       const ask = async n => { const t = page.locator("#cluck .cl-ft .ask textarea"); await t.fill("Why is the work negative?"); await t.press("Enter"); await page.waitForFunction(n => { const r = [...document.querySelectorAll("#clTabEP .cl-thread .wreply")]; return r.length === n && /Endk\./.test(r.at(-1).textContent) && !document.querySelector("body > .ag-fly") && !document.querySelector("#cluck .cl-thread > .msg:last-child .stg-line[data-state=run]"); }, n, { timeout: 25000 }); };
       await ready(); await ask(1);
       if (phone) { assert.ok(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), "the phone turn is pinned"); await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForFunction(() => document.documentElement.classList.contains("side"), null, { timeout: 5000 }); await ready(); await ask(2); }
-      const m = await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const cl = document.getElementById("cluck"), bd = document.querySelector("#clTabEP").parentElement; r({ pin: cl.classList.contains("cl-pin"), spare: document.querySelector("#clTabEP > .cl-pin-rs").getBoundingClientRect().height, over: +([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1).getBoundingClientRect().bottom - (bd.getBoundingClientRect().bottom - parseFloat(getComputedStyle(bd).paddingBottom))).toFixed(1) }); }))));
+      const m = await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const cl = document.getElementById("cluck"), bd = document.querySelector("#clTabEP").parentElement; r({ pin: cl.classList.contains("cl-pin"), spare: document.querySelector("#clTabEP > .cl-pin-rs").getBoundingClientRect().height, over: +([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1).getBoundingClientRect().bottom - (bd.getBoundingClientRect().bottom - parseFloat(getComputedStyle(bd).paddingBottom))).toFixed(1), q: +([...document.querySelectorAll("#clTabEP .cl-thread .msg.me")].at(-1).getBoundingClientRect().top - bd.getBoundingClientRect().top).toFixed(1), room: bd.clientHeight, more: bd.classList.contains("below") }); }))));
       console.log(`     ${from}: ${JSON.stringify(m)}`);
-      assert.equal(m.pin, false, "a pin at 1280"); assert.equal(m.spare, 0, "spare room at 1280"); assert.ok(m.over <= 1, "the last line lies behind the ask bar: " + m.over + " px"); assert.deepEqual(errs, []);
+      assert.equal(m.pin, false, "a pin at 1280"); assert.equal(m.spare, 0, "spare room at 1280"); assert.ok(m.q >= 0 && m.q < m.room, "the question left the screen at the end of the reply: " + m.q + " px in a box of " + m.room); assert.ok(m.over > 1 && m.more, "more below, and the arrow says so: " + JSON.stringify(m)); assert.deepEqual(errs, []);
     } finally { await ctx.close().catch(() => {}); }
   });
 };

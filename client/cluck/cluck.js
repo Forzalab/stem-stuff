@@ -1544,6 +1544,12 @@ function clPinInit() {
 function clScrollTarget() {
   return cl?.el.querySelector(".cl-bd");
 }
+/* question top to reply end is taller than the reading box: an end scroll would throw the question off screen */
+function clOverflows(q, re) {
+  const sc = clScrollTarget(); if (!sc) return false;
+  const cs = getComputedStyle(sc);
+  return re.getBoundingClientRect().bottom - q.getBoundingClientRect().top > sc.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+}
 function clShow(re) {                                                     // the smallest scroll that brings re inside the reading box
   const sc = clScrollTarget(); if (!sc) return;
   const cs = getComputedStyle(sc), r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
@@ -2239,7 +2245,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   clAsk();
   const ta = err && err !== "limit" && o.typed ? cl.el.querySelector(".cl-fi .ask textarea") : null;
   if (ta && !ta.value) { ta.value = msg; drPut(w.code, msg); askFit(ta); sendOn(ta.closest(".ask")); }   // TQ-0703A8: a failed reply gives the words back, unless new ones were typed
-  if (bridge.sideMQ.matches && box.isConnected) scrollReply();               // desktop, as before the pin: the finished reply (or the error line) ends above the ask bar
+  if (bridge.sideMQ.matches && box.isConnected && (err || !clOverflows(me, re))) scrollReply();   // desktop: the finished reply (or the error line) ends above the ask bar; a reply too long for that stays where it is (TQ-9D9FF8)
   clCardRest(re);                                                           // a try graded while this reply typed (after that scroll, which leaves the card under the bar)
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
