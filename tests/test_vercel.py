@@ -44,6 +44,21 @@ class BuildPublic(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.out, "api")))
         self.assertEqual([f for f in os.listdir(self.out) if f.startswith(".")], [], "a dotfile (.env.local holds tokens) reached public/")
 
+    def test_client_and_shared_ship_whole(self):
+        lic = re.compile(r"licen[cs]e|notice|copying|copyright|^ofl", re.I)   # literal on purpose, not build_public.NOTICE
+        want = [os.path.relpath(os.path.join(d, f), ROOT) for top in ("client", "shared")
+                for d, _, fs in os.walk(os.path.join(ROOT, top)) for f in fs if not f.endswith(".md") or lic.search(f)]
+        self.assertEqual([p for p in want if not os.path.exists(os.path.join(self.out, p))], [])
+
+    def test_no_internal_notes(self):
+        """E-CI-07: only the pages, the service worker, the stamp and the license ship at the root; no .md note ships anywhere"""
+        self.assertEqual(sorted(f for f in os.listdir(self.out) if f != "version.json"),
+                         ["LICENSE", "calc.html", "client", "index.html", "privacy.html", "shared", "stem-stuff.html", "sw.js"])
+        notes = [os.path.relpath(os.path.join(d, f), self.out) for d, _, fs in os.walk(self.out) for f in fs if f.endswith(".md")]
+        self.assertEqual(notes, ["client/vendor/marked.LICENSE.md"])
+        pages = {f for f in os.listdir(ROOT) if f.endswith(".html")}
+        self.assertEqual(pages - build_public.ROOT_FILES - {"stem-stuff.html"}, set(), "a new root page needs its name in ROOT_FILES, else it is a 404 on the live site")
+
     def test_client_is_there(self):
         for f in ("index.html", "sw.js", "client/answer/drill_core/app.js", "client/answer/drill_core/app.css", "client/shell/offline.js",
                   "client/vendor/katex/katex.min.js"):
