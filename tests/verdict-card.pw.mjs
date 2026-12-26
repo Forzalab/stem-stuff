@@ -915,6 +915,17 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
   });
+  await step("1280x800 card on: multi part with tiles open, the starter chips stay under the opening text and above the input, live and after a reload", async () => {
+    const { ctx, page } = await deskPage("PHYS_MULTI"); try {
+      const part = async (k, v, n) => { await skipRetryWait(page); const f = page.locator("#q .part :is(input, textarea)").nth(k); if (!(await f.isVisible())) await page.locator("#q .mparts .part").nth(k).click(); await f.fill(v); await f.press("Enter"); await page.waitForFunction(n => window.__drill?.state?.tries?.length === n, n, { timeout: 8000 }); await cluckOpen(page); await waitCards(page, n); await deskRest(page); };
+      const geom = () => page.evaluate(() => { const R = e => e.getBoundingClientRect(), chips = window.__live.all("#cluck .cl-starter").map(R); return { n: chips.length, chipTop: Math.min(...chips.map(r => r.top)), chipBottom: Math.max(...chips.map(r => r.bottom)), card: R(window.__live.all("#cluck #clTabEP .vc-card")[0]).top, input: R(window.__live.one("#cluck .cl-fi .ask")).top }; });
+      const check = async when => { const g = await geom(); assert.ok(g.n === 3 && g.chipBottom <= g.input && g.chipBottom <= g.card, `${when}: chips above the first card and the input: ` + JSON.stringify(g)); };
+      const reload = async () => { await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && !!document.querySelector("#q .part input"), null, { timeout: 15000 }); await cluckOpen(page); await deskRest(page); };
+      await part(1, "9", 1); await check("1 part live"); await reload(); await check("1 part reload");
+      await part(0, "9", 2); await reload(); await check("2 parts reload");
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
 } finally {
   await browser.close(); srv.kill(); stub.close();
 }

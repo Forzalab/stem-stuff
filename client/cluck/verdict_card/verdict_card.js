@@ -453,16 +453,16 @@ export async function initApp() {
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
   let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0, pend = null, cycleOn = false, pendDone = false;
-  /* First try's card sits right after the pane's first .msg reply; later cards go after
+  /* First try's card sits after the pane's first .msg reply and its starter chips; later cards go after
      the earlier try groups and before their own try's .cl-thread[data-k] (so a card
      mounting after the chat paint does not move any turn, and cards stay direct children
      of #clTabEP for mountStream's sticky slots / clHist's fold / clReset's clears). */
   const placeOpts = i => {
     const flow = document.querySelector('#cluck #clTabEP'), k = i + 1, o = { zi: ++zi };
     if (i === 0) {
-      const first = flow?.querySelector(':scope > .msg'), th0 = flow?.querySelector(':scope > .cl-thread');
+      const first = flow?.querySelector(':scope > .msg'), chips = flow?.querySelector(':scope > .cl-starters'), th0 = flow?.querySelector(':scope > .cl-thread');
       const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
-      if (moved) o.before = th0; else if (first) o.after = first;
+      if (moved) o.before = th0; else if (first) o.after = chips || first;   // the starter chips keep their place under the opening text
       return o;
     }
     const own = flow?.querySelector(`:scope > .cl-thread[data-k="${k}"]`);
