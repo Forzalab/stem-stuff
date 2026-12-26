@@ -188,8 +188,9 @@ for (const w of W.filter(w => w >= 720)) {
     await num(page, "3"); await streamedPick(page, "3");
     await num(page, "7");
     await page.waitForFunction(() => (document.querySelector("#cluck")?.innerText || "").includes("You picked 7."), null, { timeout: 10000 });
-    const t = await boxText(page);
+    const t = await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || "");   // TQ-BD99C4: reply 1 stays, above; the live box is the new one
     assert.ok(!t.includes("You picked 3"), "the box still explains the first miss: " + t);
+    assert.match(await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg.cl-old .wtext")?.textContent || ""), /You picked 3/, "reply 1 is kept");
     assert.deepEqual(stubPicks.filter(x => /^(3|7)$/.test(x)), ["3", "7"], "/explain was asked about each miss, newest last: " + stubPicks);
     await page.context().close();
   });
