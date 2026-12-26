@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import * as PWB from "./pw-browser.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const START = /\.launch\(|launchPersistentContext\(|connectOverCDP\(/, CLOSED = /\blaunchBrowser\s*\(|\bLIVE_CLOSED_ARGS\b/;
+const START = /\.launch\(|launchPersistentContext\(|connectOverCDP\(/, CLOSED = /\bLIVE_CLOSED_ARGS\b/;
 /* raw starts that stay: each drives its own local page. A new one belongs on launchBrowser, not here */
 const LOCAL = "tool: the default address is local; an address a caller passes is not checked";
 const RAW = {
@@ -48,7 +48,7 @@ test("every raw browser start in tests/ and tools/ closes the live host or is li
 
 test("the check sees a raw start, also with launchBrowser only in a comment", () => {
   const raw = "const b = await pw.chromium.launch();\n";
-  assert.deepEqual(open([["a.mjs", raw], ["b.mjs", "// launchBrowser(pw) later\n" + raw], ["c.mjs", "/* LIVE_CLOSED_ARGS */\n" + raw], ["d.mjs", "const b = await launchBrowser(pw);\n" + raw]]), ["a.mjs", "b.mjs", "c.mjs"]);
+  assert.deepEqual(open([["a.mjs", raw], ["b.mjs", "// launchBrowser(pw) later\n" + raw], ["c.mjs", "/* LIVE_CLOSED_ARGS */\n" + raw], ["d.mjs", "const b = await launchBrowser(pw);\n" + raw]]), ["a.mjs", "b.mjs", "c.mjs", "d.mjs"]);
 });
 
 test("launchBrowser: one rule switch with the caller's own, no proxy names, a proxy option throws, node can not look the name up", async () => {
