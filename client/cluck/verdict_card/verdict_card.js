@@ -221,7 +221,7 @@ export function mountStream(scroller, opts = {}) {
       const n = c.querySelector('.vc-note'); if (n) n.style.opacity = '';
     }
     w.classList.remove('vc-stuck');
-    w.style.removeProperty('--vc-d'); w.style.removeProperty('--vc-ty');
+    w.style.removeProperty('--vc-d'); w.style.removeProperty('--vc-ty'); w.style.removeProperty('--vc-cut');
     w.style.clipPath = 'none'; w.style.visibility = ''; w.style.translate = '';
   };
   /* TQ-B6618D: the newest question wins. It pushes every older card up and off, like the next section title in a list
@@ -256,6 +256,7 @@ export function mountStream(scroller, opts = {}) {
         n.style.opacity = Math.max(0, Math.min(1, (max - sh) / (32 * u))).toFixed(3);
       } else if (n) n.style.opacity = '';
       H[i] -= sh; cut[i] = sh;
+      w.style.setProperty('--vc-cut', (sh > .5 ? sh : 0) + 'px');   // the ground under a faded card ends where the card does
       c.style.clipPath = sh > .5 ? `inset(0 0 ${sh}px 0 round ${parseFloat(getComputedStyle(c).borderTopLeftRadius) || 16 * u}px)` : ''; // radius read from CSS (.vc-card 1rem)
       c.style.transform = '';
     });
@@ -452,16 +453,16 @@ export async function initApp() {
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
   let stream = null, pending = [], zi = 0, syncedCode = null, syncedN = 0, pend = null, cycleOn = false, pendDone = false;
-  /* First try's card sits right after the pane's first .msg reply; later cards go after
+  /* First try's card sits after the pane's first .msg reply and its starter chips; later cards go after
      the earlier try groups and before their own try's .cl-thread[data-k] (so a card
      mounting after the chat paint does not move any turn, and cards stay direct children
      of #clTabEP for mountStream's sticky slots / clHist's fold / clReset's clears). */
   const placeOpts = i => {
     const flow = document.querySelector('#cluck #clTabEP'), k = i + 1, o = { zi: ++zi };
     if (i === 0) {
-      const first = flow?.querySelector(':scope > .msg'), th0 = flow?.querySelector(':scope > .cl-thread');
+      const first = flow?.querySelector(':scope > .msg'), chips = flow?.querySelector(':scope > .cl-starters'), th0 = flow?.querySelector(':scope > .cl-thread');
       const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
-      if (moved) o.before = th0; else if (first) o.after = first;
+      if (moved) o.before = th0; else if (first) o.after = chips || first;   // the starter chips keep their place under the opening text
       return o;
     }
     const own = flow?.querySelector(`:scope > .cl-thread[data-k="${k}"]`);

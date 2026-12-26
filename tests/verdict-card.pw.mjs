@@ -50,13 +50,14 @@ const TYPES = [fmc("PHYS_TTEX", ["$150\\ \\text{N/m}$", "$200\\ \\text{N/m}$", "
   fmc("PHYS_TALL", ["$a$", "$b^2$", "c", "d", "e", "f", "g"], { pick: "all", correct: ["a", "c", "d", "e", "f", "g"], miss: "QUACK. Look again." }),
   { code: "PHYS_TEXPR", type: "expr", var: "x", answer: "x^2/2", points: [1.5, 2.2, 3.1], how: "In x.", ...ft }, { code: "PHYS_TTEXT", type: "text", answer: LONGP, how: "Type the term.", ...ft },
   { code: "PHYS_TPRF", type: "proof", how: "Say it.", proof: { reference: "A mental frame.", keys: ["frame"], hint: "QUACK. Think of a frame." }, ...ft }];
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES] }));
+const desk = { ...seq, code: "PHYS_DESK", tries: 6, body: [{ type: "text", md: "DESKLONG probe." }] }, deskL = { ...desk, code: "PHYS_DESKL", body: [{ type: "text", md: "DESKLONG TALLREPLY probe." }] };
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, ...TYPES] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: body.includes("PROOFRIGHT") ? '{"verdict": "correct", "hint": "ok"}' : '{"verdict": "on"}' } }] })); return; }
   const chatMarks = [["Chat before second try", "ZEBRA chat reply one. End mark."], ["Chat after right try", "ZEBRA chat reply two. End mark."], ["What is this asking?", "ZEBRA starter reply. End mark."]];
   let chatText = "", chatAt = -1; for (const [m, out] of chatMarks) { const i = body.lastIndexOf(m); if (i > chatAt) { chatAt = i; chatText = out; } }
-  const text = chatText || (body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 9.99") ? "ZEBRA third wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.");
+  const text = chatText || (body.includes("TALLREPLY") ? "Look at the pressure and the volume on this path again. ".repeat(10) + "End mark." : body.includes("DESKLONG") ? "Look at the pressure and the volume on this path, then read the question once more. Which area does the weight press on? Say it in your own words first. End mark." : body.includes("STUDENT PICKED: 1.11") ? "ZEBRA first reply. End mark." : body.includes("STUDENT PICKED: 2.22") ? "ZEBRA second wrong reply. End mark." : body.includes("STUDENT PICKED: 9.99") ? "ZEBRA third wrong reply. End mark." : body.includes("STUDENT PICKED: 3.33") ? "ZEBRA second right reply. End mark." : "The ball also spins.");
   res.writeHead(200, { "Content-Type": "text/event-stream" }); res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`);
 });
 await new Promise(r => stub.listen(0, "127.0.0.1", r));
@@ -839,11 +840,11 @@ try {
     await page.evaluate(() => { window.__frame = new Promise(res => { const tick = () => { const cl = document.querySelector("#cluck"), bd = cl && !cl.hidden && cl.querySelector(".cl-bd:not(.ag-clone)");
       if (!bd || !bd.clientHeight) return requestAnimationFrame(tick);
       setTimeout(() => { const box = bd.getBoundingClientRect(), slots = window.__live.all("#cluck #clTabEP > .vc-slot"), bad = [];
-        const seen = slots.map(w => { const c = getComputedStyle(w); return { o: +c.opacity, v: c.visibility, cut: +(/inset\(([\d.]+)px/.exec(c.clipPath) || [0, 0])[1] }; });
+        const seen = slots.map(w => { const c = getComputedStyle(w); return { o: c.opacity * getComputedStyle(w.firstElementChild).opacity, v: c.visibility, cut: +(/inset\(([\d.]+)px/.exec(c.clipPath) || [0, 0])[1] }; });
         const css = slots.map(w => w.style.cssText); slots.forEach(w => { w.style.position = "static"; w.style.transform = "none"; w.style.translate = "none"; });
         const flow = slots.map(w => w.getBoundingClientRect().top - box.top); slots.forEach((w, i) => w.style.cssText = css[i]);
         seen.forEach((s, i) => { if (flow[i] > 9 && (s.o < .999 || s.v === "hidden" || s.cut > 1)) bad.push(`card ${i + 1} ${Math.round(flow[i])}px below the top: opacity ${s.o} ${s.v} cut ${s.cut}`); });
-        const on = e => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity > .99 && r.bottom > box.top + 24 && r.top < box.bottom - 24; };
+        const on = e => { if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return c.visibility !== "hidden" && +c.opacity * (e.matches(".vc-slot") ? +getComputedStyle(e.firstElementChild).opacity : 1) > .99 && r.bottom > box.top + 24 && r.top < box.bottom - 24; };
         if (!on(slots.at(-1)) && !on(window.__live.all("#cluck #clTabEP .cl-thread .msg:not(.me)").at(-1))) bad.push("neither the newest card nor the newest reply is on screen");
         res(bad); }, 0); }; requestAnimationFrame(tick); }); });
     await after();
@@ -874,6 +875,55 @@ try {
       assert.equal(live, "Not b."); assert.ok(box.endsWith(live), `box ${box} / card ${live}`);
       await closePanel(page); await pick("c", 2); await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.tries?.length === 2, null, { timeout: 15000 }); await cluckOpen(page); await waitCards(page, 2);
       assert.equal((await cards(page))[0].hint, live, "after a reload");
+    } finally { await ctx.close(); }
+  });
+  /* desktop 1280x800: the three faults of PR #923 */
+  const deskPage = async (code, rm = "no-preference") => {
+    const { ctx, page } = await (async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: rm }); await ctx.addInitScript(liveInit); await ctx.addInitScript(seqInit); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort()); const page = await ctx.newPage(); return { ctx, page }; })();
+    page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    await page.goto(`${BASE}/?ui=v7#${code}`); await page.waitForFunction(c => !document.getElementById("splash") && window.__drill?.state?.code === c && !!document.querySelector("#ff input, #q .part input"), code, { timeout: 15000 });
+    return { ctx, page };
+  };
+  /* the panel at rest: no reply typing, and the list's place and height unchanged for 20 frames */
+  const deskRest = async page => { await page.waitForFunction(() => !document.querySelector("#cluck .wrun, #cluck .wcaret") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 15000 });
+    await page.evaluate(() => new Promise(r => { const bd = window.__live.one("#cluck .cl-bd"); let last = "", same = 0; const tick = () => { const now = `${bd.scrollTop} ${bd.scrollHeight}`; same = now === last ? same + 1 : 0; last = now; same < 20 ? requestAnimationFrame(tick) : r(); }; tick(); })); };
+  const deskTry = async (page, v, n) => { await answerSeq(page, v, n); await cluckOpen(page); await waitCards(page, n); await page.waitForFunction(() => /End mark\./.test(window.__live.one("#cluck #clTabEP > .msg .wtext")?.textContent || ""), null, { timeout: 15000 }); await deskRest(page); };
+  await step("1280x800 card on: after each wrong try the newest card rests whole above the input, after the reply has typed again", async () => {
+    for (const [code, tries] of [["PHYS_DESK", 5], ["PHYS_DESKL", 3]]) { const { ctx, page } = await deskPage(code); try {
+      for (let n = 1; n <= tries; n++) { await deskTry(page, `${n + 1}.5`, n);
+        const g = await page.evaluate(() => ({ card: window.__live.all("#cluck #clTabEP .vc-card").at(-1).getBoundingClientRect().bottom, input: window.__live.one("#cluck .cl-fi .ask").getBoundingClientRect().top }));
+        assert.ok(g.card <= g.input, `${code} try ${n}: card bottom ${g.card} above the input ${g.input}`); }
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); } }
+  });
+  await step("1280x800 card on: no reply text shows through a faded stacked card", async () => {
+    const { ctx, page } = await deskPage("PHYS_DESK"); try {
+      const chat = async msg => { await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill(msg); await ta.press("Enter"); await page.waitForFunction(m => window.__live.all("#cluck .cl-thread .msg.me").some(e => e.textContent.includes(m)) && /End mark\./.test(window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1)?.textContent || ""), msg, { timeout: 15000 }); await deskRest(page); };
+      await deskTry(page, "2.5", 1); await chat("First question here"); await deskTry(page, "3.5", 2); await chat("Second question here");
+      /* a faded card with text of a reply behind it: the strip above the next card. Scroll until there is one */
+      const find = () => page.evaluate(() => { const [a, b] = window.__live.all("#cluck #clTabEP > .vc-slot"), A = a.firstElementChild.getBoundingClientRect(), B = b.firstElementChild.getBoundingClientRect(), bd = window.__live.one("#cluck .cl-bd").getBoundingClientRect();
+        const op = +getComputedStyle(a).opacity * +getComputedStyle(a.firstElementChild).opacity, top = Math.max(A.top, bd.top) + 6, bottom = Math.min(B.top, A.bottom) - 6, clip = { x: A.left + 24, y: top, width: A.width - 48, height: bottom - top };
+        const hit = a.classList.contains("vc-stuck") && op < .99 && clip.height > 8 && window.__live.all("#cluck #clTabEP .wtext").some(t => [...t.getClientRects()].some(r => r.bottom > top && r.top < bottom));
+        return { hit, op, clip }; });
+      await page.evaluate(() => { window.__live.one("#cluck .cl-bd").scrollTop = 0; }); let f = await find();
+      for (let y = 20; !f.hit && y < 1200; y += 20) { await page.evaluate(y => { window.__live.one("#cluck .cl-bd").scrollTop = y; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, y); f = await find(); }
+      assert.ok(f.hit, "a faded stacked card with reply text behind it: " + JSON.stringify(f));
+      const shot = () => page.screenshot({ clip: f.clip, animations: "disabled" });
+      const withText = await shot();
+      await page.evaluate(() => window.__live.all("#cluck #clTabEP .msg").forEach(m => { m.style.visibility = "hidden"; }));
+      assert.ok(withText.equals(await shot()), `the text behind changes the pixels of the card faded to ${f.op}`);
+      assert.deepEqual(page.errs, [], "page errors");
+    } finally { await ctx.close(); }
+  });
+  await step("1280x800 card on: multi part with tiles open, the starter chips stay under the opening text and above the input, live and after a reload", async () => {
+    const { ctx, page } = await deskPage("PHYS_MULTI"); try {
+      const part = async (k, v, n) => { await skipRetryWait(page); const f = page.locator("#q .part :is(input, textarea)").nth(k); if (!(await f.isVisible())) await page.locator("#q .mparts .part").nth(k).click(); await f.fill(v); await f.press("Enter"); await page.waitForFunction(n => window.__drill?.state?.tries?.length === n, n, { timeout: 8000 }); await cluckOpen(page); await waitCards(page, n); await deskRest(page); };
+      const geom = () => page.evaluate(() => { const R = e => e.getBoundingClientRect(), chips = window.__live.all("#cluck .cl-starter").map(R); return { n: chips.length, chipTop: Math.min(...chips.map(r => r.top)), chipBottom: Math.max(...chips.map(r => r.bottom)), card: R(window.__live.all("#cluck #clTabEP .vc-card")[0]).top, input: R(window.__live.one("#cluck .cl-fi .ask")).top }; });
+      const check = async when => { const g = await geom(); assert.ok(g.n === 3 && g.chipBottom <= g.input && g.chipBottom <= g.card, `${when}: chips above the first card and the input: ` + JSON.stringify(g)); };
+      const reload = async () => { await page.reload(); await page.waitForFunction(() => !document.getElementById("splash") && !!document.querySelector("#q .part input"), null, { timeout: 15000 }); await cluckOpen(page); await deskRest(page); };
+      await part(1, "9", 1); await check("1 part live"); await reload(); await check("1 part reload");
+      await part(0, "9", 2); await reload(); await check("2 parts reload");
+      assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
   });
 } finally {

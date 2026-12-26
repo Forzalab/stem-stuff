@@ -596,7 +596,7 @@ function wishFrame(now) {
       say(w.off ? CLUCK_OFF : w.failed ? "Couldn't load Cluck." : "Cluck is out of wishes for this hour.");
     }
     clWait();                                                             // T1: the error line is the sheet's content: the wheel goes
-    x.classList.remove("wrun"); return;
+    x.classList.remove("wrun"); clCardRest(); return;
   }
   if (now < w.at || !t) {
     if (w.drawn !== -1) {                                                 // before the first word: nothing on the page (no caret, no status line)
@@ -628,6 +628,7 @@ function wishFrame(now) {
   x.classList.toggle("wrun", !end);                                       // the rim turns while Cluck thinks and types
   if (!end) { wishText(); return; }
   if (!w.said) { w.said = true; say("Cluck's steps are open."); clAsk(); }   // (the idle wish is born said: the box opening on load is not announced)   // no voice (Tony, Oct 5: "remove the voice option"): the screen reader hears this line
+  clCardRest();
 }
 /* the stage rows' home: above the reply in the open sheet (null = closed: stages.js paints when asked again, so opening shows the state so far) */
 function wishStgHost(w) {
@@ -1512,11 +1513,19 @@ function clShow(re) {                                                     // the
 }
 /* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. A graded try is the student's own action, like a send, so the list
    follows even after a scroll up by hand. Not while a chat reply types (nor when it ends). verdict_card.js mounts the card inside drill:answer, so this runs after it. */
+let cardDue = false;                                                        // a graded try's card waits for its reply to be typed
 function clCardShow() {
+  cardDue = false;
   if (!cl?.open || !bridge.sideMQ.matches || wish?.busy) return;
   const card = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")).at(-1);
-  if (card) clShow(card);
+  if (!card) return;
+  clShow(card);
+  cardDue = !!wish && !wishTyped(wish);
 }
+/* the reply above the card is emptied and typed again after a try: the same scroll once more when it is typed. Not after the student's own hand on the list
+   (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
+function clCardRest() { if (cardDue) clCardShow(); }
+for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; }, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 function clScrollTopAt(el) {                                                // the message's top at the reading edge
   clPinReset();                                                             // an explicit landing (restore / Compare) ends the pin (R10)
