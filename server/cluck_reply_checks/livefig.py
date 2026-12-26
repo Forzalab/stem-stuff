@@ -133,13 +133,15 @@ def nums(text):
 
 _ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 _TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
-WORDS_RE = re.compile(r"\b(?:(%s)(?:[ \u2010\u2011-](%s)(?![a-z]))?|(%s))\b(?![-\u2010\u2011](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b)"
-                      % ("|".join(_TENS), "|".join(_ONES[1:10]), "|".join(_ONES[13:])), re.I)
+_S = r"[ \u2010-\u2013-]"   # the two ends are captured, not refused: a refusal would backtrack and read the "twenty" of "twenty-six point five"
+WORDS_RE = re.compile(r"(?<![^\W_])((?:hundred|thousand|million|point)%s(?:and%s)?)?(?:(%s)(?:%s(%s)(?![^\W_]))?|(%s))(?![^\W_])(?=(%s(?:hundred|thousand|million|point)(?![^\W_]))?)(?=(%s(?:first|second|third|(?:four|fif|six|seven|eigh|nin|hundred|thousand)th)(?![^\W_]))?)"
+                      % (_S, _S, "|".join(_TENS), _S, "|".join(_ONES[1:10]), "|".join(_ONES[13:]), _S, _S), re.I)
 
 
 def word_nums(text):
-    """the numbers 13..99 written in words ("twenty-six" -> 26), only to compare with answers and givens; 0..12 and "hundred" stay free (TQ-2D58AD)"""
-    return [float(_ONES.index(c.lower()) if c else 20 + 10 * _TENS.index(a.lower()) + (_ONES.index(b.lower()) if b else 0)) for a, b, c in WORDS_RE.findall(str(text))]
+    """the numbers 13..99 written in words ("twenty-six" -> 26), only to compare with answers and givens; 0..12 and "hundred" stay free, a part of a bigger number is none (TQ-2D58AD)"""
+    return [float(_ONES.index(c.lower()) if c else 20 + 10 * _TENS.index(a.lower()) + (_ONES.index(b.lower()) if b else 0))
+            for big, a, b, c, more, th in WORDS_RE.findall(str(text)) if not (big or more or (th and not b and not c))]   # "sixty fourth"; "twenty-six second" is 26
 
 
 def _eq(a, b):

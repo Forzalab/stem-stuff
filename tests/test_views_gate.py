@@ -138,6 +138,19 @@ class Gate(unittest.TestCase):
         self.assertTrue(serve.pick_line("The gap is twenty-six.", [26.0]))
         q = {"type": "num", "answer": "26", "body": [{"type": "text", "md": "Twenty-six boys."}]}
         self.assertEqual(serve.leak_facts(q)[1], [])
+        # a PART of a bigger number is no number of its own: it is neither a given nor a refusal
+        for t in ("one hundred fifty pages", "a hundred and fifty", "thirteen hundred", "twenty-six point five", "two point fifty",
+                  "twenty first century", "sixty-fourth", "sixty fourth", "fifteen thousand", "fifty\u2013million", "twenty-sixth"):
+            self.assertEqual(livefig.word_nums(t), [], t)
+            n = {50.0: "fifty", 13.0: "thirteen", 26.0: "twenty-six", 20.0: "twenty", 60.0: "sixty"}
+            for v in n:
+                q = {"type": "mc", "correct": "a", "body": [{"type": "text", "md": t}], "choices": [{"id": "a", "md": str(int(v))}, {"id": "b", "md": t}]}
+                self.assertEqual(serve.leak_facts(q)[1], [v], t)
+                self.assertEqual(livefig.context("T1", t, "", [v]).answers[-1:], [v], t)
+        for t, v in (("_twenty-six_", 26.0), ("__fifty__", 50.0), ("twenty-six second delay", 26.0), ("At the end, fifty.", 50.0),
+                     ("a hundred, fifty of them", 50.0), ("sixty seconds", 60.0), ("twenty-six points", 26.0)):
+            self.assertEqual(livefig.word_nums(t), [v], t)
+            self.assertEqual(livefig.context("T1", t, "", [v]).answers, [], t)
 
     def test_bad_root_drops_the_fence(self):
         for src in [GEO, 'root = Text("hi")', 'root = View([Text("inline")])', "root = View([fig, $n])\n$n = 0\n" + GEO, "garbage ((("]:
