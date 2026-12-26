@@ -1544,18 +1544,12 @@ function clPinInit() {
 function clScrollTarget() {
   return cl?.el.querySelector(".cl-bd");
 }
-/* question top to reply end is taller than the reading box: an end scroll would throw the question off screen */
-function clOverflows(q, re) {
-  const sc = clScrollTarget(); if (!sc) return false;
-  const cs = getComputedStyle(sc);
-  return re.getBoundingClientRect().bottom - q.getBoundingClientRect().top > sc.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
-}
-function clShow(re) {                                                     // the smallest scroll that brings re inside the reading box
+function clShow(re, q) {                                                  // the smallest scroll that brings re inside the reading box; q (a question) never goes above its top edge (TQ-9D9FF8)
   const sc = clScrollTarget(); if (!sc) return;
   const cs = getComputedStyle(sc), r = re.getBoundingClientRect(), c = sc.getBoundingClientRect();
   const top = c.top + (parseFloat(cs.paddingTop) || 0), bottom = c.bottom - (parseFloat(cs.paddingBottom) || 0);   // the reading box ends above the floating footer, not at the border-box bottom
-  if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom;
-  else if (r.top < top) sc.scrollTop += r.top - top;
+  const d = r.bottom > bottom ? r.bottom - bottom : r.top < top ? r.top - top : 0;
+  if (d) sc.scrollTop += q ? Math.min(d, q.getBoundingClientRect().top - top) : d;
 }
 /* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. A graded try is the student's own action, like a send, so the list
    follows even after a scroll up by hand. While a chat reply types the list stays; at its end the same scroll, if the end of that reply is on screen. verdict_card.js mounts the card inside drill:answer, so this runs after it. */
@@ -2245,7 +2239,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   clAsk();
   const ta = err && err !== "limit" && o.typed ? cl.el.querySelector(".cl-fi .ask textarea") : null;
   if (ta && !ta.value) { ta.value = msg; drPut(w.code, msg); askFit(ta); sendOn(ta.closest(".ask")); }   // TQ-0703A8: a failed reply gives the words back, unless new ones were typed
-  if (bridge.sideMQ.matches && box.isConnected && (err || !clOverflows(me, re))) scrollReply();   // desktop: the finished reply (or the error line) ends above the ask bar; a reply too long for that stays where it is (TQ-9D9FF8)
+  if (bridge.sideMQ.matches && box.isConnected) clShow(re, err || cardDue ? null : me);   // desktop: the finished reply (or the error line) ends above the ask bar, a long one stops with its question at the top; a waiting card goes on as before
   clCardRest(re);                                                           // a try graded while this reply typed (after that scroll, which leaves the card under the bar)
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
