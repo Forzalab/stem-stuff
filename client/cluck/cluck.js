@@ -596,7 +596,7 @@ function wishFrame(now) {
       say(w.off ? CLUCK_OFF : w.failed ? "Couldn't load Cluck." : "Cluck is out of wishes for this hour.");
     }
     clWait();                                                             // T1: the error line is the sheet's content: the wheel goes
-    x.classList.remove("wrun"); clCardRest(x); return;
+    x.classList.remove("wrun"); clCardRest(); return;
   }
   if (now < w.at || !t) {
     if (w.drawn !== -1) {                                                 // before the first word: nothing on the page (no caret, no status line)
@@ -628,7 +628,7 @@ function wishFrame(now) {
   x.classList.toggle("wrun", !end);                                       // the rim turns while Cluck thinks and types
   if (!end) { wishText(); return; }
   if (!w.said) { w.said = true; say("Cluck's steps are open."); clAsk(); }   // (the idle wish is born said: the box opening on load is not announced)   // no voice (Tony, Oct 5: "remove the voice option"): the screen reader hears this line
-  clCardRest(x);
+  clCardRest();
 }
 /* the stage rows' home: above the reply in the open sheet (null = closed: stages.js paints when asked again, so opening shows the state so far) */
 function wishStgHost(w) {
@@ -1525,7 +1525,7 @@ function clCardShow() {
 }
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
    (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
-function clCardRest(re) { if (cardDue && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top) clCardShow(); }   // only with the reply's end on screen
+function clCardRest(re) { if (cardDue && (!re || re.isConnected && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top)) clCardShow(); }   // a chat reply (re): only with its end on screen
 for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; }, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 addEventListener("drill:problem", () => { cardDue = false; });
