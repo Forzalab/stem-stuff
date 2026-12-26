@@ -21,6 +21,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? +process.argv[2] : 8897, BASE = `http://127.0.0.1:${PORT}`;
 const TMP = mkdtempSync(join(tmpdir(), "fport-lv-")), BANKS = join(TMP, "banks"), SHOTS = process.env.SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/* PW_MARK_LATE=1000: a slow machine on demand. The verdict ring reports "closed" that many ms late, and every read of a judged field lands right as its tick/cross starts to pop in */
+const LATE = +process.env.PW_MARK_LATE || 0;
 const welcome = {
   code: "PHYS_FP1", type: "num", answer: "3.74", tol: 0.01, welcome: true, noob: { tier: 1 }, saccharine: { title: "Lift", tip: "Pressure = force / area.", key: "$P=F/A$\nAnswer: 3.74" },
   body: [{ type: "text", md: "A $70\\ \\text{kg}$ student on the small piston of a hydraulic lift balances a $1200\\ \\text{kg}$ elephant on the big piston, of diameter $2.0\\ \\text{m}$. Find the pressure." }],
@@ -56,6 +58,7 @@ async function open(w, flag, hash = "") {
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, deviceScaleFactor: 2, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+  if (LATE) await ctx.addInitScript(ms => { const d = Object.getOwnPropertyDescriptor(Animation.prototype, "finished"); Object.defineProperty(Animation.prototype, "finished", { get() { return d.get.call(this).then(v => new Promise(r => setTimeout(() => r(v), ms))); } }); }, LATE);
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   await page.goto(`${BASE}/?ui=${flag}${hash}`);
@@ -77,10 +80,12 @@ const ladder = page => page.evaluate(() => {
       return { cls: e.className, bw: bw(e), radius: cs.borderTopLeftRadius, h: Math.round(e.getBoundingClientRect().height), w: Math.round(e.getBoundingClientRect().width), cr: e.matches(".rp-chip, .rp-check") ? +ratio(t, fill).toFixed(2) : null, dashed: cs.borderTopStyle === "dashed" }; }) };
 });
 /* the real "done drawing" condition: el is laid out and nothing inside it is still animating (rp-in, g-nod, vd-out...) */
-const settled = (page, sel) => page.waitForFunction(sel => {
+const settled = async (page, sel) => { await page.waitForFunction(sel => {
   const el = document.querySelector(sel);
   return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running" || a.animationName === "vd-wait");   // vd-wait: the 10 s second-try countdown on the key, a clock, nothing moves
 }, sel, { timeout: 5000 });
+  if (LATE) await page.waitForFunction(sel => { const el = document.querySelector(sel); return !el.matches(".ff:is(.ok, .bad)") || !!el.querySelector(":scope > .ib4-ring.ib4-done"); }, sel, { timeout: 5000 });
+};
 /* open the Roll item, miss it, and return the open verdict drawer's height (the same flow for either flag) */
 async function drawerH(w, flag) {
   const page = await open(w, flag, "#PHYS_FP2");
