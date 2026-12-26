@@ -2048,6 +2048,8 @@ function clHist(land) {                                                     // i
     st.classList.toggle("wrap", !!st._html && fold && open);                // an opened miss shows its whole line too
     st.children[1].replaceWith(b);
   });
+  const q = land && !bridge.sideMQ.matches && cl.pin?.q?.isConnected === false && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back: the sent question was painted again
+  if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { clPinState().q = q; clPinFit(true); }          // no later miss under it: the reopen pin places it (#925; reduced motion is at rest by now)
   if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply (a question sent since keeps its own place)
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the

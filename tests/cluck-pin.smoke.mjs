@@ -56,6 +56,8 @@ const VP = { width: 390, height: 844 };
 const norm = s => String(s || "").replace(/\s+/g, " ").trim();
 const normExp = SCENARIOS.map(s => s.replies.map(norm));
 
+writeFileSync(join(banks, "BANK_NBCK.json"), JSON.stringify({ v: 20261022, problems: ["CALC1_NBCK1", "CALC1_NBCK2"].map(code => ({ code, title: code, type: "mc", shuffle: false, body: txt("Pick one."), correct: "a",
+  choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: code, key: "Tick: a", slip: { b: "Two is not one." } } })) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-30", STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
 const kill = () => { try { srv.kill(); } catch { /* */ } };
 process.on("exit", kill); process.on("SIGINT", () => { kill(); process.exit(130); }); process.on("SIGTERM", () => { kill(); process.exit(143); });
@@ -1071,6 +1073,27 @@ const keepHalf = async () => {
   });
 };
 await Promise.all([deskWidth(), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
+/* TQ-D07A96: chat, next problem, back: the sheet opens on the student's question with the reply under it, not on the oldest text */
+for (const vp of [VP, { width: 390, height: 664 }]) await step(`next + back ${vp.width}x${vp.height}: the sheet opens on the last question and its reply`, async () => {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); for (const c of [1, 2]) localStorage.setItem("stem-welcome-done-CALC1_NBCK" + c, "1"); } catch { /* */ }
+    window.__s = []; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), h = {}; window.__s.push(h);
+      return Promise.resolve(new Response(new ReadableStream({ start(c) { h.push = t => c.enqueue(enc.encode(t)); h.close = () => c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; });
+  try {
+    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    const at = code => page.waitForFunction(c => !document.getElementById("splash") && window.stemBank?.code && location.hash === "#" + c && !document.getElementById("freeze").hidden, code, { timeout: 15000 });
+    const openSheet = async () => { await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .cl-ft .ask textarea"), null, { timeout: 8000 }); };
+    await page.goto(`${BASE}/?ui=v7#BANK_NBCK`); await at("CALC1_NBCK1");
+    await openSheet(); await keepSend(page, HALF_LONG);
+    for (const code of ["CALC1_NBCK2", "CALC1_NBCK1"]) { await page.evaluate(c => { location.hash = "#" + c; }, code); await at(code); await framesFor(page, 30); }
+    await openSheet(); await keepRest(page);
+    const s = await halfSee(page), re = s.re.filter(l => l.t >= s.hdr - 1), msg = JSON.stringify({ hdr: s.hdr, pill: s.pill, q: s.q, re: s.re.slice(0, 3) });
+    assert.ok(re.length >= 2 && re[1].base <= (s.pill ?? vp.height) + 0.5, "2 reply lines: " + msg);
+    if (vp === VP) assert.ok(s.q[0] - s.hdr >= 0 && s.q[0] - s.hdr <= 16, "the question stands under the header: " + msg);
+    else assert.ok(re[0].t - s.hdr <= 60, "the last question or its reply is at the header: " + msg);
+    assert.deepEqual(page.errs, []);
+  } finally { await ctx.close(); }
+});
 await keepSettle();
 await keepHalf();
 await browser.close().catch(() => {});
