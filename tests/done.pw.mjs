@@ -213,6 +213,20 @@ try {
   });
   await ctx.close();
 
+  await step("upload: left while the record is read = nothing graded, nothing counted (TQ-FA5B0F)", async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), a = await c.newPage();
+    await upload(a); await go(a, "CALC1_D03");
+    await a.evaluate(() => { const o = window.stemOffline, real = o.doneFresh, gate = new Promise(r => { window.__let = r; });
+      o.doneFresh = async code => { o.doneFresh = real; await gate; return real(code); }; });   // hold the one read
+    await a.fill("#ans", "4"); await a.click("#ansGo");
+    await a.evaluate(() => { location.hash = "CALC1_D01"; }); await opened(a, "CALC1_D01");
+    await a.evaluate(() => window.__let());
+    await a.evaluate(() => { location.hash = "CALC1_D03"; }); await opened(a, "CALC1_D03");
+    await typed(a, "4");
+    assert.equal((await qstate(a)).mark, "i-ok");
+    await c.close();
+  });
+
   await step("upload: two tabs share one count of tries (TQ-FA5B0F)", async () => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), a = await c.newPage();
     await upload(a); await go(a, "CALC1_D03");
@@ -453,6 +467,7 @@ try {
     ["correct before open", rec(0, "correct"), rec(1, "open"), r => [r.done, r.units[0].done], ["correct", "correct"]],
     ["out before open", rec(2, "out"), rec(1, "open"), r => r.done, "out"],
     ["hints of both", rec(1, "open", [tr(1, "p")], [{ t: 1, n: 1 }]), rec(1, "open", [tr(2, "q")], [{ t: 2, n: 1 }]), r => r.hints.map(h => [h.t, h.n]), [[1, 1], [2, 2]]],
+    ["both infinities stay two", { ...rec(1, "open"), units: [{ ...unit(1), sigs: [Infinity] }] }, { ...rec(1, "open"), units: [{ ...unit(1), sigs: [-Infinity] }] }, r => r.units[0].sigs.length, 2],
     ["higher round whole", rec(1, "open", [tr(1, "p")], [], { round: 2 }), rec(2, "out", [tr(2, "q")]), r => [r.round, r.x, r.tries.map(t => t.a)], [2, 1, ["p"]]]]));
 
   await step("the same try written again keeps what only one copy has", () => both([

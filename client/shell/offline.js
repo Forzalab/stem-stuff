@@ -108,6 +108,7 @@
     if (a.cut !== b.cut) { t.t = (a.cut ? b : a).t; delete t.cut; }
     return t;
   }
+  const sigKey = s => JSON.stringify(s, (k, v) => typeof v === "number" && !isFinite(v) ? String(v) : v);   // plain JSON: both infinities = null
   function mergeDone(old, rec) {
     if (!old) return rec;
     const ro = old.round || 0, rn = rec.round || 0;
@@ -127,7 +128,7 @@
       if (reset || !a || !b) { units.push(reset ? (a.gen > b.gen ? a : b) : a || b); continue; }
       const [far, near] = b.x >= a.x ? [b, a] : [a, b];
       const u = { ...near, ...far, x: far.x, done: RANK[a.done] > RANK[b.done] ? a.done : b.done, hint: far.hint || (far.x === near.x ? near.hint : null), gen: Math.max(a.gen || 0, b.gen || 0) };
-      if (a.sigs || b.sigs) u.sigs = [...new Map([...(a.sigs || []), ...(b.sigs || [])].map(s => [JSON.stringify(s), s])).values()];
+      if (a.sigs || b.sigs) u.sigs = [...new Map([...(a.sigs || []), ...(b.sigs || [])].map(s => [sigKey(s), s])).values()];
       units.push(u);
     }
     const byT = (a, b) => a.t - b.t, all = [...tries.values()].sort(byT);

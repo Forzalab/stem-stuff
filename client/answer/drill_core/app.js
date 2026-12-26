@@ -394,7 +394,8 @@ function sentTake(code) {                                  // once, and only by 
 async function check(code, answer, st, rec) {   // st: the proof Check's stage tracker (stages.js); rec: the try, for the "sent" marker
   const off = window.stemOffline;
   if (off && off.has(code)) {   // an upload: the same mode view the server uses
-    const p = modeView(off.get(code), modeOf()), kept = await off.doneFresh(code);   // + the tries another tab used (TQ-FA5B0F)
+    const mine = S, p = modeView(off.get(code), modeOf()), kept = await off.doneFresh(code);   // + the tries another tab used (TQ-FA5B0F)
+    if (S !== mine) return { verdict: "dropped" };   // left during the read: nothing graded or counted (every caller drops a late reply)
     if (kept) seedLocal(code, kept, p);
     return gradeLocal(p, answer);
   }
