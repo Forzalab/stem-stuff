@@ -332,6 +332,9 @@ def _leak(text, ctx, where, slots=True):
     if slots and oui.slot_id(text):
         return None
     text = re.sub(r"_\{[^}]*\}|_\w", "", text)          # a subscript names a quantity (R_1, v_{0}), never a number the student reads
+    for x in livefig.word_nums(text):                   # words are only tested against the answer, never "not-given"
+        if any(livefig._sig3(x, a) for a in ctx.answers):
+            return f"leak:{where}={x:g}"
     for x in livefig.nums(text):
         if not math.isfinite(x) or abs(x) > livefig.GEOM_MAX:
             return "number"
@@ -419,7 +422,7 @@ def check_element(el, ctx, diag=None):
         tex = str((el.get("props") or {}).get("tex") or "")
         if key_ref.match(tex.strip()):
             return f"stage:{name}.tex"
-        if any(livefig._sig3(abs(x), a) for x in livefig.nums(tex) for a in ctx.answers):
+        if any(livefig._sig3(abs(x), a) for x in livefig.nums(tex) + livefig.word_nums(tex) for a in ctx.answers):
             return f"leak:{name}.tex"
     for k, t in texts:
         if key_ref.match(t.strip()):

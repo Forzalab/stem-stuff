@@ -112,6 +112,33 @@ class Gate(unittest.TestCase):
         for m in ("dim(A,B,5 m)", "dim(A,B,37 m)"):                        # the answer, a number that is not given: the caption stays, no ask
             self.assertIsNone(self.ask(GOOD.replace("right(B,A,C)", m))[1])
 
+    def test_an_answer_in_number_words_is_refused_like_digits(self):
+        # TQ-2D58AD: 13..99 in words, in a view, in the prose and across a stream cut; 0..12, "hundred", sums and ordinals stay free
+        sys.path.insert(0, os.path.join(paths.SERVER_DIR, "http_server"))
+        import serve  # noqa: E402
+        ctx = livefig.context("T1", "From 1824 to 1850, how many years?", "", [26.0])
+        cell = lambda v: 'root = View([t])\nt = Table(["gap"], [["%s"]])' % v
+        for v in ("twenty-six", "Twenty six", "**twenty\u2011six**"):
+            self.assertEqual(views_gate.gate(cell(v), ctx)[1], ["t:leak:Table.rows=26", "empty"], v)
+        self.assertEqual(views_gate.gate('root = View([c])\nc = Text("Twenty-six years.")', ctx)[1][0], "c:leak:Text.text=26")
+        step = 'root = View([s])\ns = Steps(g, [a])\ng = Graph("A 40 40, B 140 40", "A-B")\na = Step("look", null, null, null, null, null, null, "\\\\text{twenty-six}")'
+        self.assertEqual(views_gate.gate(step, ctx)[1][0], "s:leak:Step.tex")
+        for v in ("1850 - 1824", "six", "twenty-first", "a hundred", "twenty-sixth"):
+            self.assertEqual(views_gate.gate(cell(v), ctx)[1], ["ok"], v)
+        said = livefig.context("T1", "Twenty-six boys stand in a row. How many?", "", [26.0])
+        self.assertEqual(said.answers, [])
+        net = {"type": "graph", "kind": "network", "alt": "A gap of twenty-six.", "nodes": ["A", "B"], "edges": [{"from": "A", "to": "B"}]}
+        self.assertEqual(livefig.check(net, livefig.context("T1", "Take vertices A and B.", "", [26.0], subject="cs", verts={"A", "B"})), "leak:alt=26")
+        self.assertEqual(livefig.word_nums("thirteen, fourteenth, a hundred, twelve, ninety nine, twenty seventeen"), [13.0, 99.0, 20.0, 17.0])
+        see = lambda parts, v: "".join(serve.v4_visible(iter(parts), False, (set(), [v]), "T1"))
+        cut = ["The gap is twenty", "-six", " years.\n", "Bye.\n"]
+        self.assertEqual(see(cut, 26.0), serve.CLUCK_NUDGE)
+        self.assertEqual(see(cut, 20.0), "".join(cut))
+        self.assertEqual(see(["Look.\n", "It is twenty", "-six"], 26.0), "Look.\n\n" + serve.CLUCK_NUDGE)
+        self.assertTrue(serve.pick_line("The gap is twenty-six.", [26.0]))
+        q = {"type": "num", "answer": "26", "body": [{"type": "text", "md": "Twenty-six boys."}]}
+        self.assertEqual(serve.leak_facts(q)[1], [])
+
     def test_bad_root_drops_the_fence(self):
         for src in [GEO, 'root = Text("hi")', 'root = View([Text("inline")])', "root = View([fig, $n])\n$n = 0\n" + GEO, "garbage ((("]:
             self.assertIsNone(views_gate.gate(src, CTX)[0], src)

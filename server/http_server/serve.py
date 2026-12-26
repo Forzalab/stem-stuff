@@ -3351,8 +3351,8 @@ def leak_facts(p, done=()):
     for u, ok in zip(units, solved):
         if u.get("type") == "mc" and not ok:
             letters |= {str(x).lower() for x in rights(u)}
-    givens = {n for b in p.get("body", []) if b.get("type") == "text" for n in livefig.nums("\n".join(b["md"]) if isinstance(b.get("md"), list) else b.get("md", ""))}
-    givens |= {n for c in p.get("choices", []) if p.get("type") == "mc" and c["id"] not in rights(p) for n in livefig.nums(c["md"])}
+    givens = {n for b in p.get("body", []) if b.get("type") == "text" for read in (livefig.nums, livefig.word_nums) for n in read("\n".join(b["md"]) if isinstance(b.get("md"), list) else b.get("md", ""))}
+    givens |= {n for c in p.get("choices", []) if p.get("type") == "mc" and c["id"] not in rights(p) for n in livefig.nums(c["md"]) + livefig.word_nums(c["md"])}
     hidden = [n for u, ok in zip(units, solved) if not ok for n in livefig.nums(u.get("answer", ""))] if multi else [] if solved[0] else hidden_values(p)
     vals = [v for v in hidden if not any(livefig._eq(v, g) for g in givens)]
     return letters, vals
@@ -3372,7 +3372,7 @@ def leak_kind(text, facts):
             if tok.lower() in letters and (tok.isupper() or _TAIL_RE.match(text, m.end())):
                 return "letter"
     if vals:
-        for n in livefig.nums(text):
+        for n in livefig.nums(text) + livefig.word_nums(text):
             if any(livefig._eq(n, v) for v in vals):
                 return "number"
     return None
@@ -3387,7 +3387,7 @@ def pick_line(line, vals):
     for m in _PICK_ANY_RE.finditer(line):
         if m.group(1).isupper() or _TAIL_RE.match(line, m.end()) or line[m.end() - 1] in ")*":
             return True
-    return bool(vals) and any(livefig._eq(n, v) for n in livefig.nums(line) for v in vals)
+    return bool(vals) and any(livefig._eq(n, v) for n in livefig.nums(line) + livefig.word_nums(line) for v in vals)
 
 
 PRE_TRY_LINES = 3                            # Nov 26 prod: a question before the first try got the whole worked solution. Before a try Cluck nudges: at most this many lines

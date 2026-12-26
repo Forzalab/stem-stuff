@@ -131,6 +131,17 @@ def nums(text):
     return [float(x) for x in NUM_RE.findall(str(text))]
 
 
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+WORDS_RE = re.compile(r"\b(?:(%s)(?:[ \u2010\u2011-](%s)(?![a-z]))?|(%s))\b(?![-\u2010\u2011](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b)"
+                      % ("|".join(_TENS), "|".join(_ONES[1:10]), "|".join(_ONES[13:])), re.I)
+
+
+def word_nums(text):
+    """the numbers 13..99 written in words ("twenty-six" -> 26), only to compare with answers and givens; 0..12 and "hundred" stay free (TQ-2D58AD)"""
+    return [float(_ONES.index(c.lower()) if c else 20 + 10 * _TENS.index(a.lower()) + (_ONES.index(b.lower()) if b else 0)) for a, b, c in WORDS_RE.findall(str(text))]
+
+
 def _eq(a, b):
     return abs(a - b) <= 1e-9 * max(1.0, abs(b))
 
@@ -169,7 +180,7 @@ class Ctx:
 def context(code, question, key, answer_values, more="", subject=None, verts=(), drawn=False, spec=None):
     """givens = numbers in the question text, `more` (shown choices, sheet formulas) and the KEY's work, plus 0-10; answers = the hidden
     unknown's value(s) (and a \\boxed{} in the KEY) that the question text itself does not already show"""
-    q = nums(question) + [float(WORD_NUMS[w]) for w in re.findall(r"[a-z]+", str(question).lower()) if w in WORD_NUMS]   # "five miles" is given
+    q = nums(question) + [float(WORD_NUMS[w]) for w in re.findall(r"[a-z]+", str(question).lower()) if w in WORD_NUMS] + word_nums(question)   # "five miles" is given
     boxed = [n for b in re.findall(r"\\boxed\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", str(key)) for n in nums(b)]
     ans = [abs(a) for a in [*answer_values, *boxed] if math.isfinite(a) and a != 0 and not any(_eq(abs(a), g) for g in q)]
     # the unknown in another unit / power of ten: 23.3 -> 2.33; never one the question shows (W113: CPA's answer 10 became 1, so every
@@ -525,10 +536,10 @@ def check(g, ctx, warn=None, text=""):
             return "expr"
         if k not in DATA_KEYS or (k == "w" and kind != "network"):
             continue
-        for x in vals:
+        for x in vals + (word_nums(v) if isinstance(v, str) and k in DATA_KEYS else []):
             if any(_sig3(abs(x), a) for a in ctx.answers):
                 return f"leak:{k}={x:g}"         # the field and the number only: never the model's text
-            if not any(_eq(abs(x), n) for n in ctx.givens):
+            if x in vals and not any(_eq(abs(x), n) for n in ctx.givens):
                 return f"not-given:{k}={x:g}"
     if kind == "scene" and not any(m.get("mark") == "force" and tuple(m["at"]) in bodies for m in marks):
         return "no-force"                    # a physics scene is the forces on a body: at least one
