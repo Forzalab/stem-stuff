@@ -38,7 +38,7 @@
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
    canplaythrough: the IFrame API's playing state is the iframe equivalent. One state per tile: skeleton XOR video, never both, never neither, never a black box. A DEAD player shows the skeleton while its
    slot takes the category's next unused video; an exhausted category borrows another category's unused video (W105); with no spare anywhere the tile stays skeleton.
-   DOUBLE BUFFER (TQ-E4DA19): a restart of a clip of 8 s or more is taken over by a hidden, already clean second player (`back`, §backs below).
+   DOUBLE BUFFER (TQ-E4DA19): a tile's players take turns (TQ-B29779): a restart is taken over by a hidden, already clean one (`back`, §backs below).
    DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 window creeps up 12 px/s by itself (owner Nov 30: slower; was 24); it rests on hover, drag, focus, a hidden tab,
    stash, and prefers-reduced-motion (driftGo below).
    ICK5-NOROT (Tony Nov 18): width < 900px = none of it, no handle. Phones stay off for good (Tony Nov 20): the phone tab above is history. */
@@ -143,7 +143,7 @@
      for 4 s too, so a looping Short is covered at each loop. */
   const HOLD_MS = 4350;
   function showVideo(s) {
-    if (!v7() || s.gone || s.reveal || s.f.parentElement?.dataset.state === "video") return;
+    if (!v7() || s.gone || s.T.out || s.reveal || s.f.parentElement?.dataset.state === "video") return;
     s.reveal = setTimeout(() => { s.reveal = 0; if (!s.gone) setState(s, "video"); }, HOLD_MS);
   }
   function cover(s) { clearTimeout(s.reveal); s.reveal = 0; setState(s, "skeleton"); }
@@ -159,12 +159,12 @@
   });
   function listen(f, i, back) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
-    const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], backs: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2], a: VIDS[i][3], b: VIDS[i][4] };
+    const T = tl[i] ??= { c: PICK[i], left: 3, rej: 3, slots: [], backs: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2], a: VIDS[i][3], b: VIDS[i][4] };
     const s = { f, say, T, i, back, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
     if (!back) { T.slots.push(s); slots.push(s); }
     f.addEventListener("load", () => {
       clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
-      s.since = s.dur = s.pos = 0; s.rate = 1; delete s.slow;
+      s.since = s.dur = s.pos = s.go = 0; s.rate = 1; s.st = "load"; delete s.slow;
       if (!s.back) cover(s);   // a reload (a swap) starts on the skeleton and the hold again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
@@ -173,52 +173,84 @@
   }
   /* W105: the category's next unused video, else another category's; never one already shown. The tile stays skeleton until the
      replacement's own player plays. */
-  function swap(s) {
+  function swap(s, budget = "left") {
     const T = s.T, free = k => CATS[k][1].filter(v => !shown.has(v[0]));
     const ks = free(T.c).length ? [T.c] : CATS.map((_, k) => k).filter(k => free(k).length);
-    if (!ks.length || T.left < 1) return;
-    T.left--;
+    if (!ks.length || T[budget] < 1) return false;
+    T[budget]--; dropBacks(T.backs);
     const c = any(ks), [id, t, short, a, b] = any(free(c));
     shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false });
-    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a))); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a))); }   // the tile's front takes the new video
+    return true;
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
-  /* == §backs == TQ-E4DA19: the back is made LEAD s before the front's end B, runs at 0.25x past YouTube's 4 s sign, turns 1x so that it reaches A as the front reaches B, then the front is
-     removed. An entry may choose its part, [id, title, short, A, B] (else A = 2 s, B = the end - 0.1). A tile's backs are a list (one today), BACKS over all tiles; a back never touches the tile's state.
-     Not clean in time, stalled or refused: the cover, as before. */
-  const LEAD = 8, BACKS = 2;
+  /* == §backs == TQ-E4DA19 + TQ-B29779: a tile's players take turns. One is in front; the others (`back`) wait hidden, parked at the start. A parked one is played at 0.25x early enough for
+     YouTube's 4 s sign to run out unseen, turns 1x so that it reaches A as the front reaches B, takes over, and the old front is parked at the end of the queue: no new load. One is seen for
+     P = B - A, so K = 1 + ceil((A' + 4.35) / P) players, 2 to 4 (A' = from the seek point to A); a clip that needs more is swapped out unseen. An entry may choose its part,
+     [id, title, short, A, B] (else A = 2 s, 1.5 under 8 s; B = the end - 0.1). CAP spares over all tiles; a back never touches the tile's state. Not clean in time: the cover, as before. */
+  const LEAD = 8, CAP = 10, WARM = 4.45;
   const startOf = a => a === undefined ? undefined : Math.max(0, Math.floor(a - 2));
   const posOf = s => s.pos + (s.last === 1 ? (Date.now() - s.at) / 1000 * s.rate : 0);
-  const left = f => (f.T.b ?? f.dur - .1) - posOf(f);
+  const part = (A, B) => { const P = B - A, lead = A - startOf(A); return { A, B, P, lead, K: P > 0 ? Math.max(2, 1 + Math.ceil((lead + HOLD_MS / 1000) / P)) : 99 }; };
+  function plan(f) {   // from the front's latest duration (it comes rounded up first, exact once it plays)
+    const { a, b } = f.T, A = f.dur < 8 ? 1.5 : 2, B = f.dur - .1;
+    const own = (a !== undefined || b !== undefined) && part(a ?? A, b ?? B);
+    return own && own.K <= 4 ? own : part(A, B);   // a chosen part that is too short is our data error: the default part, not a reject
+  }
+  const left = f => plan(f).B - posOf(f);
   const clean = b => !!b?.since && Date.now() - b.since >= HOLD_MS;
-  function rate(s, r) { s.pos = posOf(s); s.at = Date.now(); s.rate = r; s.slow = r < 1; s.say({ event: "command", func: "setPlaybackRate", args: [r] }); }
+  const cmd = (s, func, ...args) => s.say({ event: "command", func, args });
+  function rate(s, r) { s.pos = posOf(s); s.at = Date.now(); s.rate = r; s.slow = r < 1; cmd(s, "setPlaybackRate", r); }
+  function park(b) {
+    const at = startOf(plan(b.T.slots[0]).A);
+    cmd(b, "pauseVideo"); cmd(b, "seekTo", at, true);
+    Object.assign(b, { st: "park", since: 0, pz: false, go: Date.now(), last: 2, rate: 1, pos: at, at: Date.now(), slow: undefined });
+  }
+  function warm(b) { Object.assign(b, { st: "warm", since: 0, go: Date.now() }); rate(b, .25); cmd(b, "playVideo"); }
   function drop(b) { if (!b) return; b.gone = true; clearInterval(b.t); b.f.remove(); backs.splice(backs.indexOf(b), 1); b.T.backs.splice(b.T.backs.indexOf(b), 1); }
   const dropBacks = (list = backs) => [...list].forEach(drop);
   function makeBack(f) {
     const n = f.f.cloneNode(false);
-    Object.assign(n, { src: src(f.T.id, startOf(f.T.a) ?? 0), className: "back", inert: true });   // inert: it never takes the keyboard
-    f.f.parentElement.append(n);                                                                  // after the front: the tile's first iframe stays the front
+    Object.assign(n, { src: src(f.T.id, startOf(plan(f).A)), className: "back", inert: true });   // inert: it never takes the keyboard
+    f.f.parentElement.append(n);
     const b = listen(n, f.i, true); backs.push(b); f.T.backs.push(b);
   }
-  function take(b) {
+  function take(b) {   // the head of the queue goes in front; the old front is parked at the tail
     const T = b.T, f = T.slots[0];
-    clearTimeout(f.reveal); clearTimeout(f.stop); clearInterval(f.t); f.gone = true; f.f.remove();
-    slots.splice(slots.indexOf(f), 1, b); T.slots[0] = b; backs.splice(backs.indexOf(b), 1); T.backs.splice(T.backs.indexOf(b), 1);
-    Object.assign(b, { back: false, played: true, seen: true, want: true });
+    clearTimeout(f.reveal); clearTimeout(f.stop); f.reveal = f.stop = 0; f.played = false;
+    slots.splice(slots.indexOf(f), 1, b); T.slots[0] = b; backs.splice(backs.indexOf(b), 1, f); T.backs.shift(); T.backs.push(f); T.failed = false;
+    Object.assign(b, { back: false, played: true, seen: true, want: true, paused: false });
     b.f.classList.remove("back"); if (b.slow) rate(b, 1);
+    f.back = true; f.f.inert = true; f.f.classList.add("back"); park(f);
     setState(b, "video");
+  }
+  function reject(s) {   // too short for 4 players: the next video, without a word; its own budget of 3. Nothing left: covered and paused
+    cover(s);
+    if (!swap(s, "rej")) { tell(s, false); s.T.out = true; dropBacks(s.T.backs); }
   }
   function tick() {
     if (!shouldPlay() || !torus() || document.hidden) return dropBacks();
-    for (const b of [...backs]) {
-      const f = b.T.slots[0];
-      if (clean(b) && left(f) <= 0) take(b);
-      else if (b.slow && (b.T.a ?? 2) - posOf(b) >= left(f)) rate(b, 1);
+    for (const f of [...slots]) {
+      if (f.gone || f.T.out || !f.dur) continue;
+      const p = plan(f), now = left(f), head = f.T.backs[0];
+      if (p.K > 4) { reject(f); continue; }
+      if (now <= 0 && clean(head) && head.last === 1 && (Math.abs(posOf(head) - p.A) <= .3 || now < -1)) { take(head); continue; }   // now < -1: a chosen part, the front ran past B and will not loop: late is fine
+      [...f.T.backs].forEach((b, n) => {
+        const turn = now + n * p.P;
+        if (b.st === "park") { if (turn <= p.lead + .75 * WARM + 1) warm(b); }
+        else if (b.st === "warm") {
+          if (posOf(b) - p.A > .3 && now > .5) park(b);                 // it missed its turn
+          else if (!b.since && Date.now() - b.go > 3000) drop(b);       // told to play, never did
+          else if (b.slow && p.A - posOf(b) >= turn) rate(b, 1);
+        }
+      });
     }
-    if (backs.length >= BACKS) return;
     const w = shelf.getBoundingClientRect(), inView = v => { const r = v.getBoundingClientRect(); return r.bottom > w.top && r.top < w.bottom; };
-    slots.filter(f => !f.gone && !f.T.backs.length && !f.T.failed && f.dur >= 8 && f.last === 1 && left(f) <= LEAD && left(f) > HOLD_MS / 1000 && inView(f.f.parentElement))
-      .sort((x, y) => left(x) - left(y)).slice(0, BACKS - backs.length).forEach(makeBack);   // least time left first
+    slots.filter(f => !f.gone && !f.T.out && !f.T.failed && f.dur && f.last === 1 && f.T.backs.length < plan(f).K - 1 && (f.T.backs.length || left(f) <= LEAD && inView(f.f.parentElement)))
+      .sort((x, y) => left(x) - left(y)).forEach(f => {   // least time left first; a tile gets all its spares or none
+        let need = plan(f).K - 1 - f.T.backs.length;
+        if (backs.length + need <= CAP) while (need--) makeBack(f);
+      });
   }
   addEventListener("message", e => {
     const s = e.origin === YT && [...slots, ...backs].find(x => x.f.contentWindow === e.source);
@@ -233,19 +265,28 @@
     }
     const info = m.info && typeof m.info === "object" ? m.info : {}, ps = info.playerState, st = m.event === "onStateChange" ? m.info : ps;
     if (info.duration) s.dur = info.duration;
+    if (s.back && s.st === "park") {   // nothing a parked player says counts, but its own pause
+      if (st === 2) s.pz = true; else if (st === 1 && Date.now() - s.go > 500) park(s);   // still playing: park it again
+      return;
+    }
     if (info.playbackRate) s.rate = info.playbackRate;
     if (typeof st === "number" || typeof info.currentTime === "number") { s.pos = info.currentTime ?? posOf(s); s.at = Date.now(); }
     if (s.back) {
+      if (m.event === "onError") { s.T.failed = true; return drop(s); }   // refused: one new try in the next round
       if (typeof st === "number") s.last = st;
-      if (m.event === "onError" || st === 2) { s.T.failed = true; drop(s); }   // refused, or paused by the browser: no retry before the front's next loop
-      else if (st === 1) { s.since ||= Date.now(); if (s.slow === undefined) rate(s, .25); }
-      else if (typeof st === "number") s.since = 0;                            // buffering: the sign's 4 s start again
+      if (s.st === "load") {
+        if (st !== 1) return;   // a new one's first playing report: too early for its turn = park it, else it warms from here
+        const f = s.T.slots[0], p = plan(f);
+        if (left(f) + s.T.backs.indexOf(s) * p.P > p.lead + .75 * WARM + 1) return park(s);
+        Object.assign(s, { st: "warm", pz: true, since: Date.now(), go: Date.now() }); rate(s, .25);
+      } else if (st === 2) { if (s.pz) park(s); else s.pz = true; }          // the park's own pause, else the browser paused it
+      else if (st === 1) { if (s.pz && m.event === "onStateChange") s.since ||= Date.now(); }   // the sign's 4 s start here
+      else if (typeof st === "number") s.since = 0;                          // buffering: they start again
       return;
     }
-    const next = s.T.backs.find(clean);
-    if (next && (st === -1 || st === 0 || st === 3 && s.played)) { s.last = st; return take(next); }   // the front ended or stalled first
+    const head = s.T.backs[0];
+    if (clean(head) && (st === -1 || st === 0 || st === 3 && s.played && left(s) < .5)) { s.last = st; return take(head); }   // the front ended first
     if (st === -1 || st === 0) s.T.failed = false;
-    if (st === -1 || st === 0 || st === 2) dropBacks(s.T.backs);
     if (typeof ps === "number") s.last = ps;
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
@@ -275,7 +316,7 @@
     if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; wake(s); } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
     if (on || !s.seen || NOROT.matches || off()) tell(s, on);
   }
-  function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) { s.last = 0; cover(s); } s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
+  function tell(s, on) { if (!s.heard || s.paused === !on || on && s.T.out) return; s.paused = !on; if (on) { s.last = 0; cover(s); } s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
   let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
@@ -485,7 +526,7 @@
     const on = v7() && !!el && el.classList.contains("docked") && !el.classList.contains("stashed");
     duo.querySelectorAll(".vid").forEach(v => {
       const small = on && !v.classList.contains("hero");
-      if (small) { v.setAttribute("role", "button"); v.tabIndex = 0; v.setAttribute("aria-label", "Show big: " + v.querySelector("iframe").title); }
+      if (small) { v.setAttribute("role", "button"); v.tabIndex = 0; v.setAttribute("aria-label", "Show big: " + v.querySelector("iframe:not(.back)").title); }
       else for (const a of ["role", "tabindex", "aria-label"]) v.removeAttribute(a);
     });
   }
