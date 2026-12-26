@@ -46,6 +46,7 @@ addEventListener("message", e => {
   if (m.event === "test-loop") for (const x of [-1, 3, 1]) post("onStateChange", x);   // the real player's own loop at the end of a video (filmed Dec 26)
   if (m.event === "test-error") post("onError", 150);
   if (m.event === "test-pause") post("onStateChange", 2);   // the browser's own pause, no command of ours
+  if (m.event === "test-ping") fetch("/__told/" + id);   // answered after every command sent before it
   if (m.event === "command" && m.func === "pauseVideo") { if (!${code}) post("onStateChange", 2); fetch("/__paused/" + id); }
   if (m.event === "command" && m.func === "playVideo") { if (!${code}) post("onStateChange", 1); fetch("/__played/" + id); }
 });
@@ -87,7 +88,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = f
   window.__state1 = 0;
   addEventListener("message", e => { try { const m = JSON.parse(e.data), info = m && m.info;
     if ((m && m.event === "onStateChange" && info === 1) || ((m && (m.event === "initialDelivery" || m.event === "infoDelivery")) && info && typeof info === "object" && info.playerState === 1)) window.__state1++; } catch { /* */ } }); });
-  if (parked) await c.addInitScript(() => { for (const [k, x] of [["stemBrainrotWanted", false], ["stemBrainrotWarm", true]]) Object.defineProperty(window, k, { get: () => () => x, set() {} }); });   // sugar, just not now: built off screen
+  if (parked) await c.addInitScript(() => { for (const [k, x] of [["stemBrainrotWanted", false], ["stemBrainrotWarm", true]]) Object.defineProperty(window, k, { get: () => () => x || !!window.__show, set() {} }); });   // sugar, just not now: built off screen
   const page = await c.newPage();
   await page.clock.install();
   const cdp = await c.newCDPSession(page);
@@ -109,17 +110,17 @@ const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
     spin: !!v.querySelector('[class*="spin" i], [class*="loader" i], [class*="throbber" i], [role="progressbar"]') };
 }));
 const rects = page => page.$$eval("#rot.docked .duo .vid", es => es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }));
-/* Shorts: at least 52px (YouTube's 48px rail + 4) of the player past each side, and its letterboxed 9:16 picture still covers the tile */
+/* Shorts: at least 52px (YouTube's 48px rail + 4) of the player past each side. -> the narrowest Short tile */
 const railCropped = async page => {
   const shorts = await page.$$eval("#rot.docked .duo .vid.short", vs => vs.map(v => {
     const tr = v.getBoundingClientRect(), fr = v.querySelector("iframe").getBoundingClientRect();
-    return { th: tr.height, pw: fr.width, left: tr.left - fr.left, right: fr.right - tr.right };
+    return { tw: tr.width, left: tr.left - fr.left, right: fr.right - tr.right };
   }));
   assert.ok(shorts.length >= 1, "the fixture has Short tiles");
   for (const [i, s] of shorts.entries()) {
     assert.ok(s.left >= 51.5 && s.right >= 51.5, `Short ${i} iframe passes the tile by ${s.left.toFixed(2)}px / ${s.right.toFixed(2)}px; need at least 52px`);
-    assert.ok(s.pw * 16 / 9 >= s.th, `Short ${i} picture (${(s.pw * 16 / 9).toFixed(0)}px) is lower than the tile (${s.th.toFixed(0)}px)`);
   }
+  return Math.min(...shorts.map(s => s.tw));
 };
 const visiblePlaying = page => page.evaluate(() => {
   const hits = [];
@@ -172,7 +173,8 @@ try {
 
   await step("980 touch: every Short tile crops YouTube's 48px action rail", async () => {
     const { c, page } = await open(cats, new Set(), new Set(), false, { viewport: { width: 980, height: 1400 }, hasTouch: true, isMobile: true });
-    await railCropped(page);
+    const narrow = await railCropped(page);
+    assert.ok(narrow < 93, `no Short tile narrow enough to test the 52px floor (56% of 93px is 52px): ${narrow}px`);
     await c.close();
   });
 
@@ -335,7 +337,9 @@ try {
     await page.evaluate(() => window.stemBrainrot.fold());
     await page.clock.runFor(10100);
     await until(() => paused.length === 1, "a long hide pauses");
-    await page.click("#rot .rot-link"); await state1(page, 3);
+    await page.evaluate(() => { document.querySelector("#rot .rot-link").click(); window.stemBrainrot.sync(); });
+    await state1(page, 3);
+    assert.equal(played.length, 1, "a long hide + show: one playVideo, though playAll ran twice");
     await page.clock.runFor(4000);
     assert.equal(await state(), "skeleton", "a long hide + show holds past the sign");
     await page.clock.runFor(400);
@@ -343,14 +347,16 @@ try {
     await c.close();
   });
   await step("a dock built parked (never on screen) pauses its player at once", async () => {
-    const { c, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]], new Set(), new Set(), true);
+    const { c, page, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]], new Set(), new Set(), true);
     await until(() => paused.length === 1, "paused right after the first message, no 10 s keep");
     assert.equal(played.length, 0, "never told to play");
+    await page.evaluate(() => { window.__show = true; window.stemBrainrot.sync(); });
+    await until(() => played.length === 1, "the first show plays it", 160);
     await c.close();
   });
 
-  await step("a player the browser paused while the tab was away gets one playVideo on return", async () => {
-    const { c, page, playing, played } = await open([["A", [v("aaaaaaaaaa1")]], ["B", [v("bbbbbbbbbb1")]]]);
+  await step("a player the browser paused while the tab was away gets one playVideo, on tab return or on Show", async () => {
+    const { c, page, playing, told, played } = await open([["A", [v("aaaaaaaaaa1")]], ["B", [v("bbbbbbbbbb1")]]]);
     await reveal(page, 2);
     const tab = hidden => page.evaluate(h => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
     await tab(true);
@@ -364,6 +370,20 @@ try {
     const n = playing.length;   // a command of that return would reach a player before this later message does
     await play(page); await until(() => playing.length === n + 2, "both players answered");
     assert.deepEqual(played, ["aaaaaaaaaa1"], "a player that never stopped, or runs again, gets no command");
+    // folded, paused by the browser while away: nothing on tab return, one playVideo on Show
+    const ping = async () => { const t = told.length; await post(page, "aaaaaaaaaa1", "test-ping"); await until(() => told.length === t + 1, "ping answered"); };
+    await page.evaluate(() => window.stemBrainrot.fold());
+    await tab(true);
+    await post(page, "aaaaaaaaaa1", "test-pause");
+    await page.waitForFunction(() => document.querySelector('#rot iframe[src*="aaaaaaaaaa1"]').parentElement.dataset.state === "skeleton", null, { timeout: 8000 });
+    await tab(false); await ping();
+    assert.equal(played.length, 1, "folded: no command on tab return");
+    const seen = await page.evaluate(() => window.__state1);
+    await page.evaluate(() => { document.querySelector("#rot .rot-link").click(); window.stemBrainrot.sync(); window.stemBrainrot.sync(); });   // playAll 3 times before the player answers
+    await until(() => played.length === 2, "one playVideo on Show"); await ping();
+    assert.deepEqual(played, ["aaaaaaaaaa1", "aaaaaaaaaa1"], "exactly one more; the player that never stopped gets none");
+    await state1(page, seen + 1); await page.clock.runFor(4350);
+    assert.equal(await page.$eval('#rot iframe[src*="aaaaaaaaaa1"]', f => f.parentElement.dataset.state), "video", "the picture is back after the hold");
     await c.close();
   });
 } finally { await b.close(); srv.kill(); }

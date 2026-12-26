@@ -154,8 +154,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     visAt = Date.now();
-    // a player the browser paused while the tab was away does not start by itself: one playVideo per return
-    for (const s of slots) if (s.want && s.heard && !s.gone && !s.paused && s.last === 2) s.say({ event: "command", func: "playVideo", args: [] });
+    slots.forEach(wake);
   });
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
@@ -213,11 +212,16 @@
     const play = shouldPlay();
     for (const s of slots) { s.want = play; playing(s, play); }
   }
+  /* a player the browser paused (tab away) does not start by itself: one playVideo, on tab return or on Show */
+  function wake(s) {
+    if (!s.want || !s.heard || s.gone || s.paused || s.last !== 2) return;
+    s.last = 0; s.say({ event: "command", func: "playVideo", args: [] });
+  }
   function playing(s, on) {
-    if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
+    if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; wake(s); } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
     if (on || !s.seen || NOROT.matches || off()) tell(s, on);
   }
-  function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) cover(s); s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
+  function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) { s.last = 0; cover(s); } s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
   let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
