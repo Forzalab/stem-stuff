@@ -1200,7 +1200,7 @@ function clPinAnchor(dLift = 0, dPin = 0) {                                // wh
     if (!n.data.trim() || el.closest(".sr-only, .katex-mathml, .stg")) continue;
     g.selectNodeContents(n);
     for (const r of g.getClientRects()) if (r.width > 1 && r.top >= t.readingTop + dPin - 0.5) {
-      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, top: t.readingTop + dLift, bottom: t.readingBottom + dLift - dPin };
+      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, off: r.top - t.readingTop - dPin, top: t.readingTop + dLift, bottom: t.readingBottom + dLift - dPin };
       return;
     }
   }
@@ -1255,7 +1255,7 @@ function clPinFit(rested) {
   if (s.free && !(rested === true && moved)) { clPinTrim(); return; }
   if (s.gliding) return;
   if (s.free && !a?.el.isConnected) s.free = false;                           // their line was drawn again: back to the newest question
-  const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
+  const rem = clPinRem(), targetTop = readingTop + (s.free ? a.off : CL_PIN_EM * rem);   // the hand's own line keeps its place under the header
   const line = s.free ? a : clPinLine(s.head), lineTop = line.el.getBoundingClientRect().top + line.dy;
   const S = Math.max(0, bd.scrollTop + (lineTop - targetTop));
   const last = clPinLast();
@@ -1274,7 +1274,7 @@ function clPinShift(dLift, dPin, full) {
   const a = s.free ? s.anchor : null;
   if (s.free && (!a?.el.isConnected || Math.abs(t.readingTop + dLift - a.top) <= 1)) return 0;
   const line = a || clPinLine(clPinHead(t.readingTop + dLift, t.readingBottom + dLift - dPin, full));
-  return t.readingTop + CL_PIN_EM * clPinRem() - (line.el.getBoundingClientRect().top + line.dy) + dPin;
+  return t.readingTop + (a ? a.off : CL_PIN_EM * clPinRem()) - (line.el.getBoundingClientRect().top + line.dy) + dPin;
 }
 function clPinOnScroll() {
   const s = cl?.pin; if (!s?.active) return;
