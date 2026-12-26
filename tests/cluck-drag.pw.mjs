@@ -494,6 +494,33 @@ await step("sheet bug 4 TQ-4DDD5E: idle sheet first content sits under the heade
   await page.context().close();
 });
 
+await step("TQ-23CFC2: idle sheet, header dragged down and up: the first line keeps its distance to the header in each frame", async () => {
+  const page = await newSheetPage();
+  await openIdleSheet(page);
+  await page.locator("#cluck .cl-grab").focus(); await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const gap = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.getElementById("cluck"), head = el.querySelector(".cl-bar").getBoundingClientRect().bottom;
+    r({ state: el.dataset.state, gap: el.querySelector("#clTabEP .msg .wtext").getBoundingClientRect().top - head, head });
+  }))));
+  const was = await gap(), b = await page.locator("#cluck .cl-bar").boundingBox();
+  const x = Math.round(b.x + b.width * 0.4), y = Math.round(b.y + b.height * 0.6);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ty) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: ty, id: 1 }] });
+  await touch("touchStart", y);
+  for (const dy of [40, 100, 180, 260, 180, 100]) {
+    await touch("touchMove", y + dy);
+    const now = await gap();
+    assert.equal(now.state, "dragging", JSON.stringify(now));
+    assert.ok(now.head - was.head > dy - 20, "the header follows the finger: " + JSON.stringify({ dy, was, now }));
+    assert.ok(Math.abs(now.gap - was.gap) <= 1, `at ${dy} px the first line left its place under the header: ${was.gap.toFixed(1)} -> ${now.gap.toFixed(1)}`);
+  }
+  await touch("touchEnd");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
 await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's place under the header (no rest/drag layout swap)", async () => {
   const page = await openSheet({ ui: "v7" });
   /* Deterministic reply state: wait until the /explain reply is fully typed (both lines) and its finished status line is in the

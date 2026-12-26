@@ -807,7 +807,7 @@ function clDrag(el) {
   let vh = 0, vw = 0, peek = 0, pos = 0, full = false, gap = 0, rrFull = 0, inset = 0;
   let raf = 0, flatFrame = 0, rise, dimRise, finishRise, p, t, drag, momentum = 0;
   let rrShown = NaN;   // the last --rr written (px): a drag below the dock keeps 30px and writes nothing
-  let ride = null;     // { d, from, to }: while it settles, the body also travels d px, to where clPinFit will place the line at rest
+  let ride = null;     // { d, from, to, u }: while it settles, the body also travels d px, to where clPinFit will place the line at rest (u: by time, when the sheet has less left to go than the text)
   const ft = el.querySelector(".cl-ft");
   /* TQ-23CFC2: while the sheet moves the text rides with the header (riding: no counter-move). The rest spacer moves from the top of the
      body to this tail block, so scrollTop and the scroll range stay. Which text rides: rides(). */
@@ -849,17 +849,16 @@ function clDrag(el) {
     setKeep(keepRoom());
     bd.scrollTop = Math.max(0, st - (was - keep));
   };
-  /* what rides: the idle list, a pinned turn, and a list short enough to stand whole on the full sheet. Not: a chat read to its end
-     (it keeps its end above the ask bar), a short reply ::before holds at the bottom, a long reply the student reads unpinned. */
-  const rides = () => {
-    if (keep > 0 || clAtEnd(bd) || (parseFloat(getComputedStyle(bd, "::before").height) || 0) > inset + 1) return false;
-    return el.classList.contains("cl-idle") || !!(cl.pin?.active && !cl.pin.free) || bd.scrollHeight - inset <= bd.clientHeight + 1;
-  };
+  /* everything rides, but a chat read to its end (it keeps its end above the ask bar) and a short reply ::before holds at the bottom.
+     A pinned question is not "at the end": its spare room puts scrollTop there. */
+  const rides = () => !(keep > 0 || (!(cl.pin?.active && !cl.pin.free) && clAtEnd(bd)) || (parseFloat(getComputedStyle(bd, "::before").height) || 0) > inset + 1);
   const moveInset = (n, under) => {                                           // the spacer changes place, no line moves in the scroll body
     const st = bd.scrollTop;
     inset = n;
     bd.style.setProperty("--cl-bt", n + "px");
     tail.style.height = under ? under + "px" : "";
+    const lack = st - (bd.scrollHeight - bd.clientHeight);                    // near the end of a list the taller reading room would pull it down: spare room holds the line
+    if (lack > 0.5) tail.style.height = under + lack + "px";
     bd.scrollTop = st;
     clPinSyncExpect(bd);
   };
@@ -867,7 +866,9 @@ function clDrag(el) {
     if (riding) return;
     if (!rides()) { dropInset(); return; }
     riding = true;
-    moveInset(0, inset);
+    moveInset(0, inset + (parseFloat(tail.style.height) || 0));
+    ride = null;
+    paint();   // spacer and counter-move change together: clPinShift measures the line next
   };
   const setBodyInset = n => {
     if (riding) { riding = false; moveInset(n, 0); return; }                  // the body rode with the header: the same scrollTop is the same place
@@ -908,7 +909,7 @@ function clDrag(el) {
   const paint = () => {                                                        // three compositor-only writes per frame: top edge, body, ask bar; a drag also writes --rr
     const lift = sheetLift(pos, peek, gap), pin = sheetPin(pos, peek, gap);
     el.style.transform = `translateY(${lift}px)`;
-    const along = ride ? ride.d * Math.max(0, Math.min(1, (pos - ride.from) / (ride.to - ride.from))) : 0;
+    const along = !ride ? 0 : ride.d * (ride.u === undefined ? Math.max(0, Math.min(1, (pos - ride.from) / (ride.to - ride.from))) : ride.u * (2 - ride.u));
     bd.style.transform = `translateY(${along - (riding ? 0 : pin)}px)`;
     ft.style.transform = `translateY(${-pin}px)`;
     if (drag) setRr(pos);   // TQ-E1A382: the corners follow the drag (app.css keeps the radius transition off while dragging)
@@ -972,14 +973,15 @@ function clDrag(el) {
     clPinHandOff();
     // no pin to place the line at rest: what the hold gives up at full rides with the sheet
     const d = send || to >= vh ? 0 : cl.pin?.active ? clPinShift(sheetLift(to, peek, gap) - sheetLift(pos, peek, gap), sheetPin(to, peek, gap) - counter(), to === 0, riding ? 0 : undefined) : to === 0 && keep ? keepRoom() - keep : 0;
-    ride = d && Math.abs(to - pos) > 0.5 ? { d, from: pos, to } : null;
+    ride = Math.abs(d) > 0.5 ? { d, from: pos, to, u: Math.abs(to - pos) < Math.abs(d) ? 0 : undefined } : null;
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
     const step = now => {
       let dt = Math.min(0.032, (now - last) / 1000); last = now;
+      if (ride?.u < 1) ride.u = Math.min(1, ride.u + dt / 0.2);
       while (dt > 0) { const h = Math.min(dt, 0.004); vel += (-380 * (pos - to) - damping * vel) * h; pos += vel * h; dt -= h; }
       if (pos < 0) { pos = 0; vel = 0; }
-      if ((to >= vh && pos >= vh - 1) || (Math.abs(pos - to) < 0.5 && Math.abs(vel) < 8)) {
+      if ((to >= vh && pos >= vh - 1) || (Math.abs(pos - to) < 0.5 && Math.abs(vel) < 8 && !(ride?.u < 1))) {
         raf = 0; pos = to; paint(); settle(to); return;
       }
       paint(); raf = requestAnimationFrame(step);
