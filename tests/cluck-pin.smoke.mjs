@@ -1074,7 +1074,7 @@ const keepHalf = async () => {
 };
 await Promise.all([deskWidth(), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
 /* TQ-D07A96: chat, next problem, back: the sheet opens on the student's question with the reply under it, not on the oldest text */
-for (const vp of [VP, { width: 390, height: 664 }]) await step(`next + back ${vp.width}x${vp.height}: the sheet opens on the last question and its reply`, async () => {
+for (const reload of [false, true]) for (const vp of [VP, { width: 390, height: 664 }]) await step(`${reload ? "reload" : "next + back"} ${vp.width}x${vp.height}: the sheet opens on the last question and its reply`, async () => {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); for (const c of [1, 2]) localStorage.setItem("stem-welcome-done-CALC1_NBCK" + c, "1"); } catch { /* */ }
     window.__s = []; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), h = {}; window.__s.push(h);
@@ -1085,12 +1085,14 @@ for (const vp of [VP, { width: 390, height: 664 }]) await step(`next + back ${vp
     const openSheet = async () => { await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .cl-ft .ask textarea"), null, { timeout: 8000 }); };
     await page.goto(`${BASE}/?ui=v7#BANK_NBCK`); await at("CALC1_NBCK1");
     await openSheet(); await keepSend(page, HALF_LONG);
-    for (const code of ["CALC1_NBCK2", "CALC1_NBCK1"]) { await page.evaluate(c => { location.hash = "#" + c; }, code); await at(code); await framesFor(page, 30); }
+    if (reload) { await page.reload(); await at("CALC1_NBCK1"); }
+    else for (const code of ["CALC1_NBCK2", "CALC1_NBCK1"]) { await page.evaluate(c => { location.hash = "#" + c; }, code); await at(code); await framesFor(page, 30); }
     await openSheet(); await keepRest(page);
     const s = await halfSee(page), re = s.re.filter(l => l.t >= s.hdr - 1), msg = JSON.stringify({ hdr: s.hdr, pill: s.pill, q: s.q, re: s.re.slice(0, 3) });
     assert.ok(re.length >= 2 && re[1].base <= (s.pill ?? vp.height) + 0.5, "2 reply lines: " + msg);
     if (vp === VP) assert.ok(s.q[0] - s.hdr >= 0 && s.q[0] - s.hdr <= 16, "the question stands under the header: " + msg);
     else assert.ok(re[0].t - s.hdr <= 60, "the last question or its reply is at the header: " + msg);
+    if (reload) { assert.equal(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), false, "placed, not pinned"); page.cdp = await ctx.newCDPSession(page); await halfTouch(page, "after a reload"); }
     assert.deepEqual(page.errs, []);
   } finally { await ctx.close(); }
 });

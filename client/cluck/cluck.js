@@ -829,7 +829,7 @@ function clDrag(el) {
   let keep = 0;
   const setKeep = n => { if (n === keep) return; keep = n; n ? bd.style.setProperty("--cl-keep", n + "px") : bd.style.removeProperty("--cl-keep"); };
   const dropInset = () => {
-    const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx") ? inset - bd.scrollTop : 0;
+    const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx, .msg.me") ? inset - bd.scrollTop : 0;
     setBodyInset(0);
     if (low <= 0) return;
     setKeep(low);
@@ -1298,6 +1298,7 @@ function clPinFit(rested) {
   }
   if (Math.abs(S - bd.scrollTop) > 0.5) bd.scrollTop = S;
   s.expect = bd.scrollTop;
+  if (s.once === q) { s.placed = line.el; s.once = s.q = null; s.active = false; cl.el.classList.remove("cl-pin"); bd.style.removeProperty("overflow-anchor"); }   // placed one time; the spare room stays so the place holds
   if (s.free) { a.top = readingTop; a.bottom = readingBottom; }
 }
 /* how far the body must travel on top of the sheet's own move (the header moves dLift, the body's counter-shift dPin) so that the
@@ -1362,7 +1363,7 @@ function clPinStart(q, fullStop) {
   const readingTop = bar ? Math.max(0, bar.getBoundingClientRect().bottom - cl.el.getBoundingClientRect().top) : liveTop;   // AC1: target the final full-stop reading edge when the sheet slides full
   if (s.gliding) clPinStopGlide();
   s.glideId++;
-  s.q = q; s.active = true; s.free = false; s.gliding = false; s.quiet = false; s.anchor = null; s.head = "q"; s.worded = false;
+  s.q = q; s.sent = true; s.active = true; s.free = false; s.gliding = false; s.quiet = false; s.anchor = null; s.head = "q"; s.worded = false;
   cl.el.classList.add("cl-pin");
   bd.style.overflowAnchor = "none";
   const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
@@ -1775,7 +1776,7 @@ function clMore(late) {
   const cs = getComputedStyle(bd);
   /* pin: never fade the pinned question at the top edge. The top mask spans 2.5rem from the reading top
      (--cl-bt, the dock lift), so turn it off only while the pinned question overlaps that band; once it scrolls away the fade returns. */
-  const q = cl.el.classList.contains("cl-pin") && cl.pin?.q ? clPinLine(cl.pin.head).el : null;
+  const q = cl.el.classList.contains("cl-pin") && cl.pin?.q ? clPinLine(cl.pin.head).el : cl.pin?.placed;   // placed: the one-time landing
   let qtop = false;
   if (q && q.isConnected) {
     const br0 = bd.getBoundingClientRect(), qr = q.getBoundingClientRect();
@@ -2048,9 +2049,9 @@ function clHist(land) {                                                     // i
     st.classList.toggle("wrap", !!st._html && fold && open);                // an opened miss shows its whole line too
     st.children[1].replaceWith(b);
   });
-  const q = land && !bridge.sideMQ.matches && cl.pin?.q?.isConnected === false && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back: the sent question was painted again
-  if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { clPinState().q = q; clPinFit(true); }          // no later miss under it: the reopen pin places it (#925; reduced motion is at rest by now)
-  if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply (a question sent since keeps its own place)
+  const old = cl.pin?.q, q = land && !bridge.sideMQ.matches && (old ? !old.isConnected : !cl.pin?.sent) && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back, reload: the question was painted anew
+  if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { Object.assign(clPinState(), { q, once: old ? null : q, free: false }); clPinFit(true); }   // no later miss under it: the reopen pin places it (#925; once: nothing sent since the load = place, keep no pin)
+  else if (land && segs.length > 1 && !pane.hidden && !clPinTurn()) clScrollTopAt(segs.at(-1).st);   // the sheet opens on the latest reply (a question sent since keeps its own place)
 }
 /* "See Cluck's steps" after a miss, then a right try (Tony, Oct 26): the sheet's text explains the miss, so Cluck's solution for the
    right answer comes as a NEW message under it (the miss stays above as history), typed like a chat reply and scrolled into view inside the

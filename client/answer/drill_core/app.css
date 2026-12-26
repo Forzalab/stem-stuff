@@ -1310,7 +1310,7 @@ html.ui-v7:not(.side) .cl.cl-live .cl-bd:has(.stg-tx)::before { flex-grow: 0; } 
 html.ui-v7:not(.side) .cl.cl-live.cl-glue .cl-bd:has(.stg-tx)::before { flex-grow: 1; }   /* cluck.js dropInset reads the free room of a bottom-glued reply with it; never on screen */
 html:not(.side) .cl.cl-live.cl-pin .cl-bd::before { flex-grow: 0; }   /* cluck-pin (Q4): a pinned chat turn grows down from the pinned question; the trailing .cl-pin-rs spare block holds the bottom stop */
 .cl-pin-rs { flex: none; height: 0; pointer-events: none; }   /* cluck-pin spare-room block, last child of #clTabEP (R4); height set in rem by cluck.js */
-.cl.cl-pin .cl-bd.above.qtop { --ft: 0px; }   /* A1 review: a pinned question sits 0.4em under the header; while it overlaps the top fade band the pin turns the top fade off (the question stays opaque; the fade returns once the question scrolls away, bottom fade still guards the bar/verify) */
+.cl .cl-bd.above.qtop.qtop { --ft: 0px; }   /* A1 review: a pinned question sits 0.4em under the header; while it overlaps the top fade band the pin turns the top fade off (the question stays opaque; the fade returns once the question scrolls away, bottom fade still guards the bar/verify) */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
