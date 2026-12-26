@@ -98,11 +98,14 @@ function wishFromCache(w) {                                                // a 
   const at = askTry(), wrong = [...S.tries].reverse().find(x => x.v === "wrong");
   const cands = [...new Set(at?.v === "wrong" ? [at] : [at, wrong, ...[...S.tries].reverse()].filter(Boolean))];
   for (const t of cands) {
+    const i = S.tries.indexOf(t) + 1, mine = rpList(w.code).find(e => !e.c && e.i === i);
+    if (mine) { const text = mine.text; Object.assign(w, { key: ckKey(w.code, t, i), n: i, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 }); return true; }
     for (const key of [...new Set([ckKey(w.code, t, S.tries.indexOf(t) + 1), ckKey(w.code, t)])]) {
       if (w._thCmp?.text && key === w._thCmp.key) continue;
       const text = ckGet(key);
       if (!text) continue;
-      Object.assign(w, { key, n: S.tries.indexOf(t) + 1, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 });
+      Object.assign(w, { key, n: i, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 });
+      rpSave(w, i, text);
       return true;
     }
   }
@@ -213,7 +216,8 @@ async function wishStart(auto) {
   clFlushOpen();                                                             // done/error line: the build lands before the tick paint and wishDraw below
   w.ctl.signal.aborted ? w.stg.stop() : w.stg.finish(!w.failed && !!w.text);   // the tick only for a whole reply
   w.done = true;
-  if (!w.failed && w.text && !w.ctl.signal.aborted && cacheable) ckPut(key, w.text);   // a whole reply only: not a failure, not one cut by leaving the question
+  if (!w.failed && w.text && !w.ctl.signal.aborted && cacheable) ckPut(key, w.text);
+  if (!w.failed && !w.ctl.signal.aborted) rpSave(w, w.n, w.text);   // a whole reply only: not a failure, not one cut by leaving the question
   window.stemT?.("cluck_stream", { code: w.code, chars: w.text.length, figs: (w.text.match(WFIG) || []).length, failed: w.failed || 0, auto: !!auto });   // telemetry
   window.stemT?.("cluck_reply", { kind: auto ? "wish" : "explain", ...ckTel(), item: w.code, ok: !w.failed && !!w.text && !w.ctl.signal.aborted, error: w.ctl.signal.aborted ? "aborted" : w.failed ? (err ? String(err.why || err.error || "stream") : "status " + w.failed) : "", chars: w.text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: !!auto, text: w.text });   // telemetry
   if (wish !== w) return;
@@ -1934,6 +1938,13 @@ function clLockSync() {
 addEventListener("drill:answer", () => queueMicrotask(clLockSync));
 addEventListener("drill:problem", () => queueMicrotask(clLockSync));       // TQ-EE2ECF: a reload builds the bar before app.js paints the saved tries: read the lock again once they are in
 addEventListener("drill:answer", () => { const e = drEnt(S?.code); if (e?.ask?.chip) drPut(S.code, e.text, { ...e.ask, chip: false }); });   // TQ-EEB69D: a try takes the chips away, so an unanswered chip question is now like a typed one
+addEventListener("drill:repaint", () => {                                  // TQ-BD99C4: a teacher reset took tries away: their replies go (record and page)
+  const r = S && thGet(S.code); if (!r?.replies) return;
+  const keep = r.replies.filter(e => e.round !== rpRound(S.code) || rpLive(e, S.code)); if (keep.length === r.replies.length) return;
+  thPut(S.code, { ...r, replies: keep });
+  const open = cl?.open; wishReset();
+  if (open && bridge.sideMQ.matches) clOpen("explain", ENTRY, true);
+});
 addEventListener("drill:problem", () => { if (cl?.open && S?.tries?.length && !(wish && wish.code === S.code && !wish.idle)) { clRestore(); if (wish?.code === S.code) clTab("explain", false); } });
 /* G (Tony, Oct 21): the ask box wraps and grows with its text up to its CSS max-height (min(6 lines, 40vh)), then scrolls inside; no animation */
 function askFit(ta) {
@@ -2021,8 +2032,9 @@ function clEmpty() {                                                      // no 
   const ep = cl.el.querySelector("#clTabEP");
   ep.querySelectorAll(":scope > .cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); });
   ep.querySelectorAll(":scope > .msg.cl-old, :scope > .cl-st, .cl-quack").forEach(e => e.remove());
-  const msg = clBox().parentElement; delete msg.dataset.k; clBox().innerHTML = "";
+  const msg = clBox().parentElement, th = ep.querySelector(":scope > .cl-thread"); delete msg.dataset.k; clBox().innerHTML = "";
   if (ep.firstElementChild !== msg) ep.prepend(msg);
+  if (th) { delete th.dataset.k; clPut(ep, th); }
 }
 function clOldBox(k) {                                                    // the frozen reply of try k: made once
   const ep = cl.el.querySelector("#clTabEP");
@@ -2034,9 +2046,10 @@ function clOldBox(k) {                                                    // the
 }
 function clFreeze(p) {                                                    // the reply p showed stays where it stood; half typed: its whole lines
   const text = p.done ? p.text : cutClean(p.text), x = clBox();
-  if (!x) return;
+  if (!x) return rpSave(p, p.n, text);
   if (!text) { x.innerHTML = ""; return; }
   const msg = x.parentElement, st = msg.previousElementSibling?.matches(".cl-st") ? msg.previousElementSibling : null;
+  rpSave(p, p.n, text);
   msg.querySelector(":scope > .stg")?.remove();
   const old = clOldBox(p.n); if (!old) return;
   if (st) old.parentElement.before(st);
@@ -2045,17 +2058,39 @@ function clFreeze(p) {                                                    // the
   else { old.innerHTML = wishHTML(text, true); wishFigs(old); }
   x.innerHTML = "";
 }
-function clThreadFor(n) {                                                 // the group for turns sent after n graded tries
+function clThreadFor(n) {                                                 // the group for turns sent after n graded tries; an empty first .cl-thread serves whichever comes first
   const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"); if (!base) return null;
   const k = Math.min(Number.isInteger(n) ? n : 0, Math.max(ep.querySelectorAll(":scope > .vc-slot").length, S?.tries?.length || 0));
-  if (k < 1) return base;
-  let th = ep.querySelector(`:scope > .cl-thread[data-k="${k}"]`);
-  if (!th) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); th.dataset.k = String(k); clPut(ep, th); }
+  let th = [...ep.querySelectorAll(":scope > .cl-thread")].find(t => +(t.dataset.k || 0) === k && (k || t.childElementCount || t === base));
+  if (th) return th;
+  if (base.childElementCount) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); } else th = base;
+  th.dataset.k = String(k); clPut(ep, th);
   return th;
+}
+/* the /explain replies of the thread record (TQ-BD99C4), reveal 1 ones too (the student saw them; the stem-cluck cache rule stays). Painted only
+   in the round they were written in and while their try still stands: a redo round or a teacher reset shows none */
+const rpRound = code => wishRound(code).round ?? 0;
+const rpSig = t => JSON.stringify([t?.c ?? t?.a ?? "", t?.part ?? null]);
+const rpLive = (e, code) => e.round === rpRound(code) && !!S?.tries?.[e.i - 1] && rpSig(S.tries[e.i - 1]) === e.s;
+const rpList = code => code === S?.code ? (thGet(code)?.replies || []).filter(e => rpLive(e, code)) : [];
+function rpSave(w, i, text, cmp) {                                        // i = tries counted at the try it explains; cmp = { n: group, at: turns before it, key }
+  if (!w || w.code !== S?.code || !S.tries[i - 1] || !text) return;
+  const r = thGet(w.code) || { chat: w.chat.at(-1)?.role === "user" ? w.chat.slice(0, -1) : w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out };
+  const e = { n: i, ...cmp, i, text, round: rpRound(w.code), s: rpSig(S.tries[i - 1]), c: cmp ? 1 : 0 };
+  thPut(w.code, { ...r, replies: [...(r.replies || []).filter(x => !(x.i === e.i && x.round === e.round && x.c === e.c)), e], t: Date.now() });
+}
+function rpPaint(w) {                                                     // the earlier replies this page has not drawn (a reload, a sheet built late)
+  if (!cl) return;
+  for (const e of rpList(w.code)) {
+    if (e.c || e.i >= w.n) continue;
+    const re = clOldBox(e.i); if (!re) continue;
+    const tr = clTry(S.tries[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
+    re.innerHTML = wishHTML(e.text, true); wishFigs(re);
+  }
 }
 function clThreadSave(w) {
   if (!w || !w.code) return;
-  const rec = { chat: w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out, t: Date.now() };   // TQ-12C8AE: spent rides along too, so "N left" is the pre-reload count
+  const rec = { chat: w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out, replies: thGet(w.code)?.replies, t: Date.now() };   // TQ-12C8AE: spent rides along too, so "N left" is the pre-reload count
   if (w.cmp?.el?.isConnected) { const st = w.cmp.st, text = w.cmp.text || ckGet(w.cmp.key); if (text) rec.cmp = { key: w.cmp.key, text, tr: st ? { v: st.dataset.v, label: thMark(st.dataset.t), full: thMark(st.dataset.full || st.dataset.t) } : null }; }
   thPut(w.code, rec);
 }
@@ -2090,11 +2125,24 @@ const LOST_REPLY = "Oops, didn't load. Ask again?";
 function clThreadPaint(w) {
   w._thDone = true;
   if (!cl) return;
-  w.chat.forEach(t => {
+  clFlow(w); rpPaint(w);
+  const cmps = rpList(w.code).filter(e => e.c);
+  const paintCmp = upto => {
+    while (cmps.length && cmps[0].at <= upto) {
+      const e = cmps.shift(), th = clThreadFor(e.n) || clThreadBase(), tr = clTry(S.tries[e.i - 1]); if (!th || w.cmp?.key === e.key && w.cmp.el?.isConnected) continue;
+      const st = tr ? clStatus(tr) : null, box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
+      const re = box.lastChild; re.innerHTML = wishHTML(e.text, true); wishFigs(re);
+      if (st) th.append(st); th.append(box);
+      w.cmp = { key: e.key, el: box, st };
+    }
+  };
+  w.chat.forEach((t, i) => {
+    paintCmp(i);
     const host = clThreadFor(t.n) || clThreadBase(); if (!host) return;
     if (t.role === "user") { const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = t.content; host.append(me); }
     else { const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`; const re = box.lastChild; re.innerHTML = wishHTML(t.content, true); wishFigs(re); host.append(box); }
   });
+  paintCmp(Infinity);
   const c = w._thCmp;
   if (c?.text && c.key && (!S || c.key === ckKey(w.code, S.tries.at(-1))) && !(w.cmp && w.cmp.key === c.key && w.cmp.el?.isConnected)) {   // the Compare that belongs to the current tries, as clCompare would draw it from the cache; skipped when clCompare already appended that same Compare before this deferred paint (phone T1), so it is never drawn twice
     const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
@@ -2149,9 +2197,11 @@ async function clCompare(w) {
   w.cmp = { key, el: box, st };
   if (st) th.append(st);
   th.append(box); clHist(); top(st || box);
+  const i = S.tries.length, place = { n: +(th.dataset.k || 0), at: w.chat.length, key };
+  const keep = text => rpSave(w, i, text, place);
   const ty = { text: ckGet(key), pos: 0, shown: 0, done: false }, typed = wishType(re, ty);
   window.stemT?.("cluck_ask", { kind: "other", ...ckTel(), item: w.code, text: "" });   // telemetry: the Compare press
-  if (ty.text) { ty.done = true; clThreadSave(w); typed.then(() => top(st || box)); return; }    // this browser has it: no call (TQ-5F5478: the Compare joins the saved thread)
+  if (ty.text) { ty.done = true; keep(ty.text); clThreadSave(w); typed.then(() => top(st || box)); return; }    // this browser has it: no call (TQ-5F5478: the Compare joins the saved thread)
   w.busy = true; clAsk();
   const t0 = Date.now(), tp = traceparent(), fr = frReq("explain", tp);
   let r = null, bytes = 0, inc = null, ftok = null;
@@ -2172,7 +2222,7 @@ async function clCompare(w) {
   window.stemT?.("cluck_reply", { kind: "other", ...ckTel(), item: w.code, ok: !!r && r.ok && !!ty.text.trim() && !inc, error: inc ? String(inc.why || inc.status || "fail") : r && r.status === 429 ? "429" : "", chars: ty.text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: false, text: ty.text });   // telemetry
   if (wish !== w) return;
   const ok = !!r && r.ok && ty.text.trim() && !inc;
-  if (ok) { ty.done = true; if (ckOk(r)) ckPut(key, ty.text); clThreadSave(w); await typed; if (wish !== w) return; top(st || box); say(speakable(stripFigs(ty.text))); }   // TQ-5F5478: cache + thread save land before the typing settles, as in clSend: a reload with the Compare already on screen must not lose it
+  if (ok) { ty.done = true; if (ckOk(r)) ckPut(key, ty.text); keep(ty.text); clThreadSave(w); await typed; if (wish !== w) return; top(st || box); say(speakable(stripFigs(ty.text))); }   // TQ-5F5478: cache + thread save land before the typing settles, as in clSend: a reload with the Compare already on screen must not lose it
   else { ty.off = true; w.cmp = null; re.innerHTML = wishHTML(r && r.status === 429 ? "Oh duck, Cluck is tired! Come back later." : "Didn't load. Tap Compare to try again.") + incHTML(inc); }   // COPY-PENDING: the Compare retry line
   w.busy = false; clAsk();
 }
