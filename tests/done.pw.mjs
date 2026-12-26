@@ -353,6 +353,40 @@ try {
     assert.equal(await a.evaluate(() => window.stemOffline.doneGet("CALC1_T6B").x), 2);
     await c.close();
   });
+
+  /* the server grades, the page reloads before the reply: the used try still shows (the "sent" marker) */
+  const cut = async (p, v) => {
+    let hit; const graded = new Promise(r => { hit = r; });
+    await p.route("**/check", async r => { await r.fetch(); hit(); });   // never answered
+    await send(p, v); await graded;
+    await again(p, "CALC1_T6B");
+    await p.unrouteAll({ behavior: "ignoreErrors" });
+  };
+  const sent = p => p.evaluate(() => sessionStorage.getItem("sent"));
+
+  await step("reload while grading: the used try is back on the page (one try = one card), wrong or right", async () => {
+    for (const [v, want] of [["1", "wrong"], ["12", "correct"]]) {
+      const c = await fresh(), a = await tab(c, "CALC1_T6B");
+      await cut(a, v);
+      assert.deepEqual(await a.evaluate(() => window.__drill.state.tries.map(t => [t.a, t.v])), [[v, want]]);
+      assert.equal(await sent(a), null, "marker used up");
+      await c.close();
+    }
+  });
+
+  await step("the marker goes on a reply or a network error, and stays with its own question", async () => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B");
+    await a.route("**/check", r => r.abort());
+    await send(a, "1"); await a.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 6000 });
+    await a.waitForFunction(() => sessionStorage.getItem("sent") === null, null, { timeout: 4000 }); await a.unrouteAll({ behavior: "ignoreErrors" });
+    await again(a, "CALC1_T6B"); await typed(a, "1");
+    assert.equal(await sent(a), null, "reply");
+    const other = JSON.stringify({ code: "CALC1_A9R", part: 0, rec: { a: "9" }, x0: 0, t: 1 });
+    await a.evaluate(m => sessionStorage.setItem("sent", m), other);
+    await again(a, "CALC1_T6B");
+    assert.deepEqual(await answers(a), ["1"]); assert.equal(await sent(a), other);
+    await c.close();
+  });
 } finally {
   await browser.close();
   await stop();

@@ -376,24 +376,41 @@ const localState = new Map();
 /* /check timed out twice in a row (flight recorder P2): the 2nd is its own incident, timeout_x2, so it is not folded into the 1st (flight.js
    dedupe) and its report shows the page after two waits; any other answer resets the count */
 let checkSlow = 0;
-async function check(code, answer, st) {   // st: the proof Check's stage tracker (stages.js)
+/* a try cut off by a reload (TQ-F119B7): sessionStorage "sent" names the /check in flight (rec = the try record() would push);
+   any reply or network error clears it. Left over after a reload, syncServer matches it against /state. No proof, no redo round.
+   An error clears it LATER: a reload aborts the fetch and runs the catch in the dying page (Chromium: during pagehide), a timer does not. */
+const SENT = "sent";
+function sentPut(code, part, rec) {
+  if (window.stemRedo.has(code)) return;
+  const x0 = doneStore()?.doneGet(code)?.units?.[part]?.x || 0;
+  const mine = JSON.stringify({ code, part, rec, x0, t: Date.now() });
+  try { sessionStorage.setItem(SENT, mine); return mine; } catch { /* blocked */ }
+}
+function sentDrop(mine) { try { if (sessionStorage.getItem(SENT) === mine) sessionStorage.removeItem(SENT); } catch { /* blocked */ } }
+function sentTake(code) {                                  // once, and only by its own question
+  try { const m = JSON.parse(sessionStorage.getItem(SENT)); if (m?.code !== code) return null; sessionStorage.removeItem(SENT); return m; } catch { return null; }
+}
+async function check(code, answer, st, rec) {   // st: the proof Check's stage tracker (stages.js); rec: the try, for the "sent" marker
   const off = window.stemOffline;
   if (off && off.has(code)) return gradeLocal(modeView(off.get(code), modeOf()), answer);   // an upload: the same mode view the server uses
   const t0 = Date.now(), tp = traceparent(), slow = checkSlow;
   let inc = null;
   checkSlow = 0;
+  const sent = rec && sentPut(code, answer.part ?? 0, rec);
+  let replied = false;
   try {
     const rd = window.stemRedo.has(code) ? { round: window.stemRedo.get().n } : {};   // a redo round grades in its own namespace
     const r = await net("check", { method: "POST", headers: { "content-type": "application/json", traceparent: tp }, credentials: "same-origin",
                                      body: JSON.stringify({ code, ...answer, ...rd, ...(st && { stages: true }) }), stream: !!st }, S?.prob?.code === code && S.prob.type === "proof" ? PROOF_TIMEOUT : TIMEOUT);
-    if (r.ok) { try { return st ? await staged(r, st) : await r.json(); } catch (e) { if (timedOut(e)) throw e; inc = reqInc("check", "/check", t0, { e, phase: "parse", q: code, tp }); } }   // a staged body cut by the 25 s abort is a timeout, not a parse failure
+    replied = !r.ok;
+    if (r.ok) { try { const v = st ? await staged(r, st) : await r.json(); replied = true; return v; } catch (e) { if (timedOut(e)) throw e; inc = reqInc("check", "/check", t0, { e, phase: "parse", q: code, tp }); } }   // a staged body cut by the 25 s abort is a timeout, not a parse failure
     else if (r.status >= 500) inc = reqInc("check", "/check", t0, { r, q: code, tp });   // a 4xx: no grader here (a static host), not a failure
   } catch (e) {
     if (timedOut(e)) checkSlow = slow + 1;
     st?.finish(false);
     inc = reqInc("check", "/check", t0, { e, q: code, tp, why: checkSlow >= 2 ? "timeout_x2" : undefined });
     if (timedOut(e)) return { verdict: "timeout", inc }; /* else offline */
-  }
+  } finally { if (sent) replied ? sentDrop(sent) : setTimeout(sentDrop, 1000, sent); }
   st?.finish(false);
   return { verdict: "pending", inc };
 }
@@ -1892,13 +1909,14 @@ async function submitMC() {
   const c = S.prob.choices.find(x => x.id === S.selected), mine = S;
   dropCheck(); setBusy(true); waitSubmitted();
   let r;
-  try { r = await check(S.code, { choice: c.id }); } finally { setBusy(false); }
+  const rec = { a: c.md, c: c.id, l: o.dataset.l };
+  try { r = await check(S.code, { choice: c.id }, null, rec); } finally { setBusy(false); }
   if (S !== mine) return;                                   // another problem opened meanwhile
   if (r.verdict === "timeout") {                            // not a try: the choice stays picked, retry resends it
     if (r.inc) queueCheck(submitMC, () => S === mine && S.selected === c.id, -1);   // BUG-C: re-send once when the network returns
     feedback(r); return;
   }
-  record({ a: c.md, c: c.id, l: o.dataset.l }, r);
+  record(rec, r);
   const send = o.parentElement.querySelector(".send") || $("#mcGo");
   if (r.verdict === "correct") { o.classList.add("right"); glyph(o, "i-ok"); finish(); }   // no pop: Next is the one motion after Check (T17b-1)
   else if (r.verdict === "wrong") {
@@ -1928,16 +1946,17 @@ async function submitAll() {
   const f = Object.fromEntries(xs.map(o => [o.dataset.id, fixOf(o).querySelector("input").value.trim()]));
   const still = () => S === mine && ticked().map(o => o.dataset.id).join(",") + "|" + xs.map(o => fixOf(o).querySelector("input").value.trim()).join(",") === c.join(",") + "|" + Object.values(f).join(",");
   dropCheck(); setBusy(true);
+  const tick = c.map(id => S.prob.choices.find(x => x.id === id).md);
+  const rec = { a: S.prob.fix ? { tick, fix: Object.fromEntries(xs.map(o => [o.dataset.l, f[o.dataset.id]])) } : tick, c, l: on.map(o => o.dataset.l), ...(S.prob.fix ? { f } : {}) };
   let r;
-  try { r = await check(S.code, { choices: c, ...(S.prob.fix ? { fixes: f } : {}) }); } finally { setBusy(false); }
+  try { r = await check(S.code, { choices: c, ...(S.prob.fix ? { fixes: f } : {}) }, null, rec); } finally { setBusy(false); }
   if (S !== mine) return;
   if (r.verdict === "timeout") {                            // not a try: the ticks stay, retry resends them
     if (r.inc) queueCheck(submitAll, still, -1);            // BUG-C: re-send once when the network returns
     feedback(r); return;
   }
-  const tick = c.map(id => S.prob.choices.find(x => x.id === id).md);
-  if (r.verdict !== "invalid") record({ a: S.prob.fix ? { tick, fix: Object.fromEntries(xs.map(o => [o.dataset.l, f[o.dataset.id]])) } : tick, c, l: on.map(o => o.dataset.l),
-    ...(S.prob.fix ? { f } : {}), ...(r.struck ? { s: r.struck } : {}), ...(r.fixWrong ? { w: r.fixWrong } : {}), ...(r.kept ? { k: r.kept } : {}) }, r);
+  if (r.verdict !== "invalid") record({ ...rec,
+    ...(r.struck ? { s: r.struck } : {}), ...(r.fixWrong ? { w: r.fixWrong } : {}), ...(r.kept ? { k: r.kept } : {}) }, r);
   if (r.verdict === "correct") {
     for (const o of on) { o.classList.remove("kept"); o.classList.add("right"); glyph(o, "i-ok"); }   // no pop: Next is the one motion (T17b-1); kept turns right in place
     rightRest(on);
@@ -2092,7 +2111,7 @@ async function submitFF() {
   const t = vals.join(" , ");
   vmark($("#ff"), null);   // a new verdict replaces the old mark, never stacks on it
   try {
-    const mine = S, r = await check(S.code, { answer: vals[0] });
+    const mine = S, r = await check(S.code, { answer: vals[0] }, null, { a: t });
     if (S !== mine) return;
     const still = () => S === mine && [...document.querySelectorAll("#q .ans")].map(x => x.value.trim()).join(" , ") === t;
     if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
@@ -2283,7 +2302,7 @@ async function submitPart(i) {
   if (!v || S.parts[i].shut || S.finished || busy) return;
   dropCheck(); setBusy(true, partEls(i).row);
   try {
-    const mine = S, r = await check(S.code, { part: i, answer: v });
+    const mine = S, r = await check(S.code, { part: i, answer: v }, null, { a: v, part: i });
     if (S !== mine) return;
     const still = () => S === mine && partEls(i).inp.value.trim() === v;
     if (r.verdict === "timeout") {                          // not a try: the text stays, retry resends it
@@ -2458,12 +2477,17 @@ async function syncServer(mine) {
   try { const r = await net(`state/${mine.code}`, { credentials: "same-origin" }); if (!r.ok) { r.text().catch(() => {}); return; } s = await r.json(); }   // drain a 404 so the request completes
   catch { return; }                                            // unreachable or slow: the cache stands
   if (S !== mine || busy) return;
+  const cut = sentTake(mine.code);
   const p = mine.prob, max = maxTries(p), c = st.doneGet(mine.code), us = units(c, p), ss = s.parts || [s];
   if (ss.length !== us.length || ss.some(x => typeof x.wrong !== "number")) return;
   let tries = c ? (c.tries || []).slice() : [], hints = c ? (c.hints || []).slice() : [], shown = false, quiet = false;
   ss.forEach((su, i) => {
     const u = us[i], sd = su.done ? "correct" : su.wrong >= max ? "out" : "open";
     const mineOf = t => p.type === "multi" ? t.part === i : true;
+    if (cut?.part === i && u.x === cut.x0 && u.done === "open" && !tries.some(t => mineOf(t) && t.t >= cut.t)) {
+      const v = !su.done && su.wrong === cut.x0 + 1 ? "wrong" : su.done && su.wrong === cut.x0 ? "correct" : null;   // graded, reply lost
+      if (v) { tries.push({ t: cut.t, ...cut.rec, v }); u.hint = null; }
+    }
     if (su.wrong > u.x || (sd !== "open" && u.done === "open") || (sd === "correct" && u.done !== "correct")) {
       Object.assign(u, { x: su.wrong, done: sd, gen: su.gen }); shown = true;
     } else if (u.x > su.wrong || (u.done !== "open" && sd === "open")) {
