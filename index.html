@@ -108,6 +108,7 @@ html { background: #02060c; color: #f3f7fc; }   /* --page, --ink */
 <!-- The stylesheets sit here, after the splash and its script, on purpose: in the head they hold back the first paint, down here they only hold back what follows. -->
 <link rel="preload" href="client/vendor/fonts/schibsted-grotesk-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="client/vendor/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Both diagram fonts (22,288 + 23,128 bytes) load in every first visit: Tony's choice of Dec 26 2026. Loading them only when a diagram appears was measured and refused. To change it, read row TQ-653C20. Search: slow load, slow first load, page weight, font preload, first visit. -->
 <link rel="preload" href="client/vendor/fonts/space-grotesk-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="client/vendor/fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="client/vendor/fonts/atkinson.css">
