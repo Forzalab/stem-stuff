@@ -216,9 +216,16 @@ export function spentToday({ json, pr, now }) {
 // The usage page: {"usage":{"weekly":{"status":"ok","percent":12}}}. Another shape or status = null (cannot see it), never 0.
 export function weekPctOf(j) { const w = j?.usage?.weekly; return w?.status === "ok" && typeof w.percent === "number" && w.percent >= 0 ? w.percent : null; }
 
+const usd = (n) => "$" + n.toFixed(2);
+
+// What the run did cost, shown at the end of every run. spent: { pr, repo } in $ of earlier runs, null = the counter was not read (never shown as 0).
+export function costLine({ spent, run }) {
+  const day = spent ? `this PR ${usd(spent.pr + run)} in 24 h, all PRs ${usd(spent.repo + run)} in 24 h` : "24 h sum unknown";
+  return `review cost: this run ${usd(run)}, ${day}; limits ${usd(CAP_PR)} and ${usd(CAP_REPO)}; price per million tokens $${PRICE.miss} in, $${PRICE.hit} cached, $${PRICE.out} out`;
+}
+
 // "" = go on, else the reason to stop. spent: { pr, repo } in $ or null; run: $ of this run; weekPct: % of the plan's week used, or null.
 export function fuse({ spent, run, weekPct = null }) {
-  const usd = (n) => "$" + n.toFixed(2);
   if (weekPct !== null && weekPct >= CAP_WEEK_PCT) return `the plan's week is ${Math.round(weekPct)}% used (stop at ${CAP_WEEK_PCT}%)`;
   if (!spent) return weekPct === null ? "neither the 24 h spend nor the plan's usage can be read" : run >= CAP_PR ? `this run spent ${usd(run)} (cap ${usd(CAP_PR)})` : "";
   if (spent.pr + run >= CAP_PR) return `this PR spent ${usd(spent.pr + run)} in 24 h (cap ${usd(CAP_PR)})`;
@@ -997,12 +1004,17 @@ async function main(argv) {
   const headSha = process.env.HEAD_SHA || git(repo, ["rev-parse", head]).out.trim();
   const cacheDir = has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"), openFile = path.join(cacheDir, `items-pr-${pr}.jsonl`);
   const openText = cacheDir && fs.existsSync(openFile) ? fs.readFileSync(openFile, "utf8") : "";   // there = this PR was reviewed before
-  let g;
-  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + scrubError(e)); return 1; }
-  const model = process.env.SCOUR_MODEL || MODEL, log = (s) => console.error(s);
   // The meter: $ of this run, in <cache dir>/spent (cents) before and after every call, so a cancelled call is counted too.
   const inCi = process.env.SCOUR_CACHES_JSON !== undefined, spent = inCi ? spentToday({ json: process.env.SCOUR_CACHES_JSON, pr, now: Date.now() }) : { pr: 0, repo: 0 };
   let run = 0, last = null;
+  const cost = () => {   // the last line of every run: log + CI step summary. Outside CI no counter is read.
+    const line = costLine({ spent: inCi ? spent : null, run });
+    console.error(line);
+    if (process.env.GITHUB_STEP_SUMMARY) try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n"); } catch (e) { console.error(`scour: step summary not written (${scrubError(e).slice(0, 120)})`); }
+  };
+  let g;
+  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + scrubError(e)); cost(); return 1; }
+  const model = process.env.SCOUR_MODEL || MODEL, log = (s) => console.error(s);
   const meter = (usd) => { run += usd; if (cacheDir) try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(path.join(cacheDir, "spent"), String(Math.ceil(run * 100))); } catch { /* the save step then keeps the old number */ } };
   meter(0);
   const ladder = makeLadder({ log, seed: `${pr}:${headSha}`, onUsage: (u) => { last = u; } });
@@ -1037,6 +1049,7 @@ async function main(argv) {
     if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
     printTable(r.items);
+    cost();
     return 1;
   }
   for (const n of r.notes) console.error(`blast-scour: ${n}`);
@@ -1044,6 +1057,7 @@ async function main(argv) {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
   console.error(r.itemsChanged ? `blast-scour: ${path.relative(repo, jf)} CHANGED: commit it to the PR branch (the CI artifact has it), then mark each open item.` : "blast-scour: the committed JSONL is up to date.");
   printTable(r.items);
+  cost();
   return 0;
 }
 
