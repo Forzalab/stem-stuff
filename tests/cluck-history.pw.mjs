@@ -31,6 +31,9 @@ PROBS.push({ code: "CALC1_CHIST2", title: "Long", type: "mc", shuffle: false, bo
 PROBS.push({ code: "CALC1_CHIST3", title: "Grid", type: "mc", pick: "all", grid: true, shuffle: false, body: [{ type: "text", md: "Tick every true option." }], correct: ["a"],
   choices: [{ id: "a", md: "Good base" }, { id: "b", md: "Good step" }], saccharine: { title: "Grid", key: "Tick: a", slip: { b: "The step is not good." } } });
 PROBS.push({ ...PROBS[0], code: "CALC1_CHIST4", title: "Starter", starter: "why a zebra at all?" });
+PROBS.push({ ...PROBS[0], code: "CALC1_CHIST5", title: "Three tries", tries: 3 });
+const WORDS = ["ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT"];   // TQ-BD99C4: one word per /explain call names its reply
+let explained = 0;
 writeFileSync(join(banks, "BANK_CHIST.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
@@ -39,7 +42,7 @@ const stub = createServer(async (req, res) => {
   if (!jb?.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const tick = (/Tick: ([a-d])/.exec(body) || [, "b"])[1];                // the stub's reply names the item's own key letter (the server's leak gate checks it)
-  const parts = ["POOF! A reply with some words in it.\n", `Tick: ${tick}. Egg-cellent.`]; let i = 0;
+  const parts = [`POOF! A reply with some words in it, ${WORDS[explained++ % WORDS.length]}.\n`, `Tick: ${tick}. Egg-cellent.`]; let i = 0;
   const t = setInterval(() => {
     if (i < parts.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: parts[i++] } }] })}\n\n`);
     else { res.end("data: [DONE]\n\n"); clearInterval(t); }
@@ -52,6 +55,7 @@ await serverUp(BASE);
 
 let failures = 0;
 async function step(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try { await fn(); console.log("ok  ", name); }
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
@@ -415,6 +419,66 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     await starter(page); await page.route("**/chat", r => r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"hourly"}' }));
     await tapChip(page); await page.waitForFunction(() => /tired/.test(document.querySelector("#cluck .cl-thread")?.textContent || ""), null, { timeout: 8000 });
     await chipIs(page, true, "5 left", "live"); await again(page); await chipIs(page, true, "5 left", "after reload");
+  });
+}
+/* TQ-BD99C4: one list in time order, no reply is thrown away. A right-answer or out-of-tries reply is forced to reveal 1 (never in the reply cache) */
+const order = page => page.evaluate(w => {
+  document.querySelector("#cluck .cl-bd:not(.ag-clone)").scrollTop = 0;   // sticky cards: measure from the top
+  const out = [], tag = e => { const t = e?.textContent || ""; return /ZEBRA/.test(t) ? "chat" : w.filter(x => t.includes(x + ".")).join("+") || null; };
+  const add = (e, l) => { if (l && e.getBoundingClientRect().height > 1) out.push([l, e.getBoundingClientRect().top]); };
+  for (const c of document.querySelector("#cluck #clTabEP").children) {
+    if (c.matches(".msg")) add(c, tag(c.querySelector(".wtext")));
+    else if (c.matches(".vc-slot")) add(c, "card");
+    else if (c.matches(".cl-thread")) for (const m of c.children) { if (m.matches(".me")) add(m, "me"); else if (m.matches(".msg")) add(m, tag(m.querySelector(".wtext"))); }
+  }
+  const text = out.filter(x => x[0] !== "card"), dom = out.map(x => x[0]).join(" ");   // y order of the words only: a held card is moved on purpose
+  return text.every((x, i) => !i || text[i - 1][1] < x[1]) ? dom : `dom[${dom}] y[${[...text].sort((a, b) => a[1] - b[1]).map(x => x[0]).join(" ")}]`;
+}, WORDS);
+const idle = page => page.waitForFunction(() => !document.querySelector("#cluck .wrun, #cluck .wcaret") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 });
+async function sees(page, want, when) {
+  await idle(page);
+  await page.waitForFunction(w => w.some(x => document.querySelector("#cluck").textContent.includes(x + ".")), WORDS, { timeout: 4000 }).catch(() => {});
+  const got = await order(page);
+  assert.equal(got, want, when);
+}
+async function answer(page, id, word) {                                            // pick, open Cluck, wait for that reply
+  if (page.viewportSize().width < 500 && await page.evaluate(() => !!window.stemCluckOpen?.())) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); }
+  await skipRetryWait(page);
+  const n = await page.evaluate(() => window.__drill.state.tries.length);
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
+  await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
+  if (id === "b") await page.evaluate(() => window.stemCluckAsk.enter()); else await openCluck(page);
+  await page.waitForFunction(w => [...document.querySelectorAll("#cluck .wtext")].some(e => !e.closest(".g-copy") && e.textContent.includes(w + ".")), word, { timeout: 10000 });
+  await idle(page);
+}
+const zchat = async (page, text) => { await send(page, "ok", text); await idle(page); };
+const CASES = [
+  ["chat then miss", "CALC1_CHIST4", "me chat ALPHA card", async page => {
+    await openCluck(page); await page.evaluate(() => { window.__mode = "ok"; }); await page.locator("#cluck .cl-starter").first().click();
+    await page.waitForFunction(() => /ZEBRA/.test(document.querySelector("#cluck .cl-thread")?.textContent || ""), null, { timeout: 8000 }); await idle(page);
+    await answer(page, "c", "ALPHA");
+  }],
+  ["miss, chat, miss (out)", "CALC1_CHIST1", "ALPHA card me chat BRAVO card", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); }],
+  ["miss, right, chat", "CALC1_CHIST1", "ALPHA card BRAVO card me chat", async page => { await answer(page, "c", "ALPHA"); await answer(page, "b", "BRAVO"); await zchat(page, "q one"); }],
+  ["three misses", "CALC1_CHIST5", "ALPHA card me chat BRAVO card me chat CHARLIE card", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); await zchat(page, "q two"); await answer(page, "a", "CHARLIE"); }],
+];
+for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) for (const [name, code, want, go] of CASES) {
+  await step(`${tag}: order: ${name}: live and after a reload`, async () => {
+    explained = 0;
+    const page = await fresh(vp);
+    try {
+      const reveals = [];
+      await page.route("**/explain", async route => {
+        const closed = await page.evaluate(() => !!window.__drill.state.finished), res = await route.fetch(), headers = { ...res.headers() };
+        if (closed) headers["x-cluck-reveal"] = "1";
+        reveals.push(headers["x-cluck-reveal"]); await route.fulfill({ response: res, headers });
+      });
+      if (code !== "CALC1_CHIST1") { await page.evaluate(c => { location.hash = "#" + c; }, code); await onQ(page, code); }
+      await go(page); await sees(page, want, "live"); await page.screenshot({ path: join(SHOTS, `bd99-${tag}-${name.replace(/\W+/g, "-")}.png`) });
+      await page.reload(); await onQ(page, code); await openCluck(page); await sees(page, want, "after reload (reveal " + reveals.join(",") + ")");
+      console.log("     reveal", reveals.join(","));
+      assert.deepEqual(page.errs, []);
+    } finally { await page.context().close(); }
   });
 }
 await browser.close(); srv.kill(); stub.close();
