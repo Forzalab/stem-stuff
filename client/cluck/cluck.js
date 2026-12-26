@@ -815,21 +815,22 @@ function clDrag(el) {
      dragging); --cl-bt is the leading flex spacer that keeps the body's top content below the
      header at a stop. Expanded for motion so per-frame drawing stays transforms only. */
   /* mock 8: under ui-v7 a reply stays top aligned (its think line never moves), so ::before no longer grows and dropping the rest spacer
-     would throw a short reply up behind the header. --cl-keep holds it where it is on the screen for the move and at full, never more
-     than the free room a bottom-glued reply has there (a long reply: 0, as before). */
+     would throw a short reply up behind the header. --cl-keep holds the whole rest spacer for the move, so no line steps on a touch; on
+     arrival at full it gives way to no more than the free room a bottom-glued reply has there (a long reply: 0). */
   let keep = 0;
   const setKeep = n => { if (n === keep) return; keep = n; n ? bd.style.setProperty("--cl-keep", n + "px") : bd.style.removeProperty("--cl-keep"); };
   const dropInset = () => {
     const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx") ? inset - bd.scrollTop : 0;
     setBodyInset(0);
     if (low <= 0) return;
-    setKeep(Math.max(0, Math.min(low, freeRoom())));
+    setKeep(low);
   };
   const freeRoom = () => { el.classList.add("cl-glue"); const h = parseFloat(getComputedStyle(bd, "::before").height) || 0; el.classList.remove("cl-glue"); return h; };
-  cl.keepFit = () => {                                                       // at full: the keyboard, a turn or more text takes the free room, so the hold gives way (clMore runs on each such change)
-    if (!keep) return;
+  const keepRoom = () => { const was = keep, st = bd.scrollTop; setKeep(0); const n = Math.min(was, freeRoom()); setKeep(was); bd.scrollTop = st; return n; };   // what of the hold stays at full
+  cl.keepFit = () => {                                                       // at full: on arrival, then the keyboard, a turn or more text takes the free room (clMore runs on each such change)
+    if (!keep || el.dataset.state !== "full") return;
     const was = keep, st = bd.scrollTop;
-    setKeep(0); setKeep(Math.min(was, freeRoom()));
+    setKeep(keepRoom());
     bd.scrollTop = Math.max(0, st - (was - keep));
   };
   const setBodyInset = n => {
@@ -911,6 +912,7 @@ function clDrag(el) {
     setBodyInset(sheetLift(pos, peek, gap));   // rest applies the leading scroll reservation for the hidden top edge
     appearance(pos);
     state();
+    cl.keepFit();
     flatRest();
     clPinFit(true);
   };
@@ -929,7 +931,8 @@ function clDrag(el) {
     if (bridge.reduceMQ.matches) { if (!send) dropInset(); settle(to); return; }
     send ? setBodyInset(0) : dropInset();   // motion drops the rest scroll spacer; only the transforms draw each frame (a send pins its question itself)
     clPinHandOff();
-    const d = send || to >= vh ? 0 : clPinShift(sheetLift(to, peek, gap) - sheetLift(pos, peek, gap), sheetPin(to, peek, gap) - sheetPin(pos, peek, gap), to === 0);
+    // no pin to place the line at rest: what the hold gives up at full rides with the sheet
+    const d = send || to >= vh ? 0 : cl.pin?.active ? clPinShift(sheetLift(to, peek, gap) - sheetLift(pos, peek, gap), sheetPin(to, peek, gap) - sheetPin(pos, peek, gap), to === 0) : to === 0 && keep ? keepRoom() - keep : 0;
     ride = d && Math.abs(to - pos) > 0.5 ? { d, from: pos, to } : null;
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
