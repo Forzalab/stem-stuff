@@ -2355,6 +2355,10 @@ function saveDone(r) {
   const st = doneStore(); if (!st) return;
   const p = S.prob, max = maxTries(p), i = p.type === "multi" ? r.part ?? 0 : 0, us = units(st.doneGet(S.code), p);
   const x = Math.max(0, max - (typeof r.triesLeft === "number" ? r.triesLeft : max)), u = us[i];
+  if (u.gen > 0 && r.gen > u.gen) {                                    // reset by hand since this tab read it: its older tries of this part stay gone
+    const last = S.tries.filter(t => (t.part ?? 0) === i).pop(), keeps = t => (t.part ?? 0) !== i || t.t === last?.t;
+    S.tries = S.tries.filter(keeps); S.hints = S.hints.filter(keeps);
+  }
   Object.assign(u, { x, done: r.verdict === "correct" ? "correct" : x >= max ? "out" : "open" });
   if (r.verdict === "wrong") u.hint = hintOf(r) || null;               // the hint the student saw for their own wrong answer (spot or plain)
   if (typeof r.gen === "number") u.gen = r.gen;
@@ -2473,8 +2477,10 @@ async function syncServer(mine) {
   const showRev = () => { if (S === mine && modeOf() === "sugar") ss.forEach((su, i) => { if (su.correct != null && !su.done) reveal({ verdict: "wrong", correct: su.correct, part: i }, i); }); };   // T19: a reload gets the answer again (never stored here)
   if (!shown && !quiet) { showRev(); return; }
   const rec = wrapRec(us, tries, hints);
-  if (!rec.x && rec.done === "open" && !tries.length) st.doneDrop(mine.code); else st.donePut(mine.code, rec);
-  if (shown) repaint(rec.x || rec.done !== "open" || tries.length ? rec : null);
+  let kept = rec;                                                      // merged with what another tab saved
+  if (!rec.x && rec.done === "open" && !tries.length) st.doneDrop(mine.code); else kept = await st.donePut(mine.code, rec) || rec;
+  if (S !== mine || busy) return;
+  if (shown) repaint(kept.x || kept.done !== "open" || kept.tries.length ? kept : null);
   showRev();
 }
 /* Solved = the unit's done state (the server sync restores it), never the local try log alone (F2: a purged store left a solved item

@@ -304,6 +304,55 @@ try {
     await sp.unrouteAll({ behavior: "ignoreErrors" });
   });
   await sctx.close();
+
+  /* ---------------- two tabs on one question (TQ-F119B7) ---------------- */
+  const tab = async (c, code, init) => { const p = await c.newPage(); if (init) await p.addInitScript(init, code); await go(p, code); return p; };
+  const fresh = () => browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  const answers = p => p.evaluate(() => window.__drill.state.tries.map(t => t.a));
+  const send = async (p, v) => { await p.fill("#ans", v); await p.click("#ansGo"); };
+  const again = async (p, code) => { await p.reload(); await opened(p, code); await p.waitForLoadState("networkidle"); };
+
+  await step("two tabs: the tab that saves last keeps the other tab's try", async () => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B"), b = await tab(c, "CALC1_T6B");
+    await typed(a, "1"); await typed(b, "2");
+    await again(a, "CALC1_T6B");
+    assert.deepEqual(await answers(a), ["1", "2"]);
+    await c.close();
+  });
+
+  await step("two tabs: a refused try in the other tab does not erase the right one", async () => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B"), b = await tab(c, "CALC1_T6B");
+    await typed(a, "12"); await send(b, "7");
+    await b.waitForFunction(() => window.__drill.state.finished && window.__drill.state.tries.map(t => t.a).join() === "12", null, { timeout: 6000 });
+    await again(a, "CALC1_T6B");
+    assert.deepEqual(await answers(a), ["12"]);
+    await c.close();
+  });
+
+  await step("two tabs: after a hand reset a stale tab does not bring the old try back", async () => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B"); await typed(a, "1");
+    const b = await tab(c, "CALC1_T6B", code => { try { sessionStorage.setItem("stem-wait", JSON.stringify({ code, until: 1, t0: 0 })); } catch { /* about:blank */ } });   // no 10 s wait in this tab
+    await stop();
+    const data = JSON.parse(readFileSync(TRIES, "utf8"));   // the one browser with exactly the try "1" so far
+    const hash = Object.keys(data.hashes).find(k => /"wrong":\s*\[1(\.0)?\]/.test(data.hashes[k].CALC1_T6B || ""));
+    assert.ok(hash, "this browser's tries hash holds CALC1_T6B");
+    delete data.hashes[hash].CALC1_T6B;
+    writeFileSync(TRIES, JSON.stringify(data));
+    await start();
+    await send(b, "3");
+    await b.waitForFunction(() => window.__drill.state.tries.some(t => t.a === "3" && t.v === "wrong"), null, { timeout: 6000 });
+    await again(a, "CALC1_T6B");
+    assert.deepEqual(await answers(a), ["3"]);
+    await c.close();
+  });
+
+  await step("storage blocked: one tab grades and keeps its tries for the page's life", async () => {
+    const c = await fresh(), a = await tab(c, "CALC1_T6B", () => Object.defineProperty(window, "indexedDB", { value: undefined }));
+    await typed(a, "1"); await typed(a, "2");
+    assert.deepEqual(await answers(a), ["1", "2"]);
+    assert.equal(await a.evaluate(() => window.stemOffline.doneGet("CALC1_T6B").x), 2);
+    await c.close();
+  });
 } finally {
   await browser.close();
   await stop();

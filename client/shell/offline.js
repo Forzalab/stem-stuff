@@ -99,12 +99,52 @@
   const changed = (code, before, after) => {
     if (look(before) !== look(after)) dispatchEvent(new CustomEvent("drill:marks", { detail: { code } }));
   };
+  /* two tabs (TQ-F119B7): a write never erases what another tab saved. Per unit (= part): a newer server gen (a hand reset) or
+     redo round wins whole; else the tries of both, and the further state. */
+  const RANK = { open: 0, out: 1, correct: 2 };
+  function mergeDone(old, rec) {
+    if (!old) return rec;
+    const ro = old.round || 0, rn = rec.round || 0;
+    if (ro !== rn) return ro > rn ? old : rec;
+    const ou = old.units || [], nu = rec.units || [], units = [], tries = new Map(), hints = new Map();
+    const part = t => t.part ?? 0;
+    for (let i = 0; i < Math.max(ou.length, nu.length); i++) {
+      const a = ou[i], b = nu[i], reset = a && b && a.gen > 0 && b.gen > 0 && a.gen !== b.gen;
+      const from = reset ? [a.gen > b.gen ? old : rec] : [old, rec];
+      for (const r of from) {
+        for (const t of r.tries || []) if (part(t) === i) tries.set(JSON.stringify([i, t.t, t.a, t.c, t.f]), t);
+        for (const h of r.hints || []) if (part(h) === i) hints.set(i + ":" + h.t, h);
+      }
+      if (reset || !a || !b) { units.push(reset ? (a.gen > b.gen ? a : b) : a || b); continue; }
+      const [far, near] = b.x >= a.x ? [b, a] : [a, b];
+      const u = { ...near, ...far, x: far.x, done: RANK[a.done] > RANK[b.done] ? a.done : b.done, hint: far.hint || (far.x === near.x ? near.hint : null), gen: Math.max(a.gen || 0, b.gen || 0) };
+      if (a.sigs || b.sigs) u.sigs = [...new Map([...(a.sigs || []), ...(b.sigs || [])].map(s => [JSON.stringify(s), s])).values()];
+      units.push(u);
+    }
+    const byT = (a, b) => a.t - b.t, all = [...tries.values()].sort(byT);
+    const x = units.reduce((n, u) => n + u.x, 0);
+    const done = units.every(u => u.done === "correct") ? "correct" : units.every(u => u.done !== "open") ? "out" : "open";
+    return { ...rec, units, x, done, tries: all,
+             hints: [...hints.values()].sort(byT).map(h => ({ ...h, n: all.filter(t => part(t) === part(h) && t.v === "wrong" && t.t <= h.t).length })) };
+  }
+
   api.doneKey = doneKey;
   api.doneGet = code => done.get(doneKey(code)) || null;
+  /* the Map takes rec at once (readers are sync); then read + merge + write in ONE transaction, so no other tab fits between.
+     Resolves the record now kept; blocked storage = rec, as before. */
   api.donePut = (code, rec) => {
     const k = doneKey(code), before = done.get(k); done.set(k, rec);
-    idb("readwrite", s => s.put(rec, k), "done").catch(() => {});
     changed(code, before, rec);
+    let kept = rec;
+    return idb("readwrite", s => {
+      const g = s.get(k);
+      g.onsuccess = () => { kept = mergeDone(g.result, rec); s.put(kept, k); };
+      return null;
+    }, "done").then(() => {
+      const now = done.get(k); if (!now) return null;                 // dropped meanwhile
+      const next = mergeDone(kept, now); done.set(k, next); changed(code, now, next);
+      return next;
+    }, () => rec);
   };
   api.doneDrop = code => {
     const k = doneKey(code), before = done.get(k); done.delete(k);
