@@ -835,13 +835,18 @@ const KEEP_REPLY = "The sign follows the direction of the loop. ".repeat(4), KEE
 const framesFor = (page, n) => page.evaluate(n => new Promise(r => { const f = () => --n <= 0 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
 /* each viewport gets a browser of its own, so both run beside the desktop-width steps (two pages of ONE browser disturb each other's touches) */
 const keepBrowsers = {};
-async function keepBoot(vp) {
+async function keepBoot(vp, explain = "") {
   const ctx = await (keepBrowsers[vp.width] || browser).newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
   await ctx.addInitScript(code => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ }
     window.__s = []; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), h = {}; window.__s.push(h);
       return Promise.resolve(new Response(new ReadableStream({ start(c) { h.push = t => c.enqueue(enc.encode(t)); h.close = () => c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, CODE);
   const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+  if (explain) {   // a miss, so Cluck's first reply comes with no send
+    await page.evaluate(t => { const f = window.fetch; window.fetch = (u, o) => /(^|\/)explain$/.test(String(u)) ? Promise.resolve(new Response(t, { status: 200, headers: { "content-type": "text/plain" } })) : f(u, o); }, explain);
+    await page.click('#q .opt[data-id="b"]'); await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 }); await page.click("#mcGo");
+    await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 });
+  }
   await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && document.getElementById("cluck").dataset.state === "peek", null, { timeout: 8000 });
   await page.waitForFunction(() => { const b = document.querySelector("#cluck .cl-ft .ask .send"), ta = document.querySelector("#cluck .cl-ft .ask textarea"); return !!b && !!ta && !ta.disabled; }, null, { timeout: 8000 });
   page.cdp = await ctx.newCDPSession(page);
@@ -948,12 +953,12 @@ const keepHand = vp => step(`keep ${vp.width}x${vp.height} a real scroll up to a
     await keepFull(page); await keepSend(page, KEEP_REPLY, "And now?");
     await keepSwipe(page, 195, 200, 420); await framesFor(page, 30); await keepRest(page);
     assert.ok((await keepSee(page)).q[0] > vp.height / 3, "the swipe scrolled to older text: " + JSON.stringify(await keepSee(page)));
-    await keepReading(page);
+    const from = await keepReading(page);   // where the swipe's momentum left the line, px under the header
     const y = await keepBarY(page); await keepSwipe(page, 195, y, y + 330); await keepRest(page);
     assert.equal(await page.evaluate(() => document.getElementById("cluck").dataset.state), "peek");
-    const a = await keepLineNow(page); assert.ok(a >= -1 && a < 30, "after the drag the line being read stands under the header, got " + a);
+    const a = await keepLineNow(page); assert.ok(Math.abs(a - from) <= 2, `after the drag the line being read keeps its place under the header: ${from} px before, got ${a}`);
     await page.evaluate(() => document.querySelector("#cluck .cl-x").click()); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 4000 }); await page.evaluate(() => window.stemClOpen("explain", null)); await keepRest(page);
-    const b = await keepLineNow(page); assert.ok(b >= -1 && b < 30, "after a reopen the line being read stands under the header, got " + b);
+    const b = await keepLineNow(page); assert.ok(Math.abs(b - from) <= 2, `after a reopen the line being read keeps its place under the header: ${from} px before, got ${b}`);
     const pinned = () => page.evaluate(() => document.getElementById("cluck")?.classList.contains("cl-pin") ?? false);
     const open = async () => { await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForFunction(() => document.getElementById("cluck")?.dataset.state === "peek", null, { timeout: 8000 }); await framesFor(page, 30); };
     if (vp !== VP) return;                                             // once is enough: the reload path has no size in it
@@ -999,8 +1004,75 @@ const deskWidth = async () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 };
+/* the phone's half stop: a touch moves nothing, and 2 lines stand whole above the "N lines" pill */
+const HALF_LONG = Array.from({ length: 13 }, (_, i) => `Point ${i + 1}: more work goes in than comes out here.`).join("\n\n");
+const HALF_FORMULA = "The work over one cycle is the loop area:\n\n$$W = -\\oint P\\,dV$$\n\nSo the net work done by the gas is negative and heat flows out into the room around it, which is why the sign is negative.\n\nThe loop runs counterclockwise, so more work goes in than comes out.";
+/* every drawn line of the sheet's body (screen y); a drawn formula is one line, with its box */
+const halfSee = page => page.evaluate(() => {
+  const el = document.getElementById("cluck"), bd = el.querySelector(":scope > .cl-bd:not(.ag-clone)"), rows = [], seen = new Set();
+  const w = document.createTreeWalker(bd, NodeFilter.SHOW_TEXT);
+  for (let t; (t = w.nextNode());) {
+    const p = t.parentElement; if (!t.textContent.trim() || p.closest(".sr-only, .katex-mathml, [hidden]")) continue;
+    const box = p.closest(".katex-display"); if (box && seen.has(box)) continue; seen.add(box);
+    const g = document.createRange(); g.selectNodeContents(t);
+    let base = 0;   // from a text rect's top to its baseline: a zero-height inline box sits on it
+    if (!box) { const m = document.createElement("span"); m.style.display = "inline-block"; t.before(m); const r = g.getClientRects()[0]; if (r) base = m.getBoundingClientRect().bottom - r.top; m.remove(); g.selectNodeContents(t); }
+    for (const r of box ? [box.getBoundingClientRect()] : g.getClientRects()) if (r.width > 1) rows.push({ t: r.top, b: r.bottom, base: box ? r.bottom : r.top + base, box: !!box, reply: !!p.closest(".wreply") });
+  }
+  const re = []; for (const r of rows.filter(r => r.reply)) { const l = re.at(-1); if (l && r.t < l.b - 2) { l.b = Math.max(l.b, r.b); l.base = Math.max(l.base, r.base); } else re.push({ ...r }); }
+  const hdr = el.querySelector(".cl-bar").getBoundingClientRect().bottom, first = rows.find(r => r.b > hdr + 1);
+  const more = el.querySelector(".cl-more"), q = [...bd.querySelectorAll(".msg.me")].at(-1)?.getBoundingClientRect();
+  return { state: el.dataset.state, q: q ? [q.top, q.bottom] : null, hdr, gap: first ? first.t - hdr : 0, tops: rows.map(r => r.t), re, pill: bd.classList.contains("below") ? more.getBoundingClientRect().top + parseFloat(getComputedStyle(more, "::before").top) : null };   // the pill as it is seen
+});
+async function halfTouch(page, tag) {
+  const y = await keepBarY(page), t = (type, at) => page.cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 120, y: at, id: 1 }] });
+  for (const dy of [-6, -150, 6]) {
+    const a = await halfSee(page); assert.equal(a.state, "peek", tag);
+    await t("touchStart", y); await framesFor(page, 2); await t("touchMove", y + dy); await framesFor(page, 3);
+    const d = await halfSee(page), all = dy > 0 ? d.hdr - a.hdr : 0, moved = Math.max(...a.tops.map((v, i) => Math.abs(d.tops[i] - v - all)));   // under the half stop the whole sheet slides down with the finger
+    await t("touchMove", y); await framesFor(page, 12); await t("touchEnd"); await keepRest(page);
+    assert.equal(d.state, "dragging", tag);
+    assert.ok(moved <= 1, `${tag}: a header touch and ${dy} px moved a line ${moved.toFixed(1)} px`);
+  }
+}
+const toHalf = async page => { const y = await keepBarY(page); await keepSwipe(page, 195, y, y + 330); await keepRest(page); assert.equal((await halfSee(page)).state, "peek", "at half"); };
+const keepHalf = async () => {
+  const with_ = async (vp, explain, fn) => { const page = await keepBoot(vp, explain); try { await fn(page); assert.deepEqual(page.errs, []); } finally { await page.context().close(); } };
+  await step("half: a touch on the header moves no line (long reply after a send)", () => with_(VP, "", async page => {
+    await keepSend(page, HALF_LONG); await toHalf(page); await halfTouch(page, "after a send");
+  }));
+  await step("half: a touch on the header moves no line (long reply, opened and rested, no send)", () => with_(VP, HALF_LONG, async page => {
+    await page.waitForFunction(() => /Point 13/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 20000 }); await keepRest(page);
+    await halfTouch(page, "no send");
+  }));
+  await step("half to full by the grab, no send: the text travels with the sheet and no dead space stays under the header", () => with_(VP, HALF_LONG + "\n\nPoint 14: and more.\n\nPoint 15: and more.\n\nPoint 16: the end.", async page => {   // longer than the full sheet: no free room
+    await page.waitForFunction(() => /Point 16: the end/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 20000 }); await keepRest(page);
+    await page.evaluate(() => { window.__fr = []; const el = document.getElementById("cluck"), w = el.querySelector(":scope > .cl-bd:not(.ag-clone) .wtext"), n = document.createTreeWalker(w, NodeFilter.SHOW_TEXT).nextNode(), g = document.createRange(); g.selectNodeContents(n);
+      const f = () => { window.__fr.push([g.getClientRects()[0].top, el.querySelector(".cl-bar").getBoundingClientRect().bottom]); if (window.__fr.length < 200) requestAnimationFrame(f); }; f(); });
+    await page.locator("#cluck .cl-grab").tap(); await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 8000 }); await keepRest(page);
+    const fr = await page.evaluate(() => window.__fr), step_ = i => Math.max(...fr.slice(1).map((f, k) => Math.abs(f[i] - fr[k][i]))), s = await halfSee(page);
+    console.log(`     no send, half to full: gap ${s.gap.toFixed(1)}, biggest step text ${step_(0).toFixed(1)}, header ${step_(1).toFixed(1)}`);
+    assert.ok(s.gap <= 16, `dead space under the header at full: ${s.gap.toFixed(1)} px`);
+    assert.ok(step_(0) <= step_(1) + 8, `the text jumped ${step_(0).toFixed(1)} px in one frame, the sheet ${step_(1).toFixed(1)}`);
+  }));
+  const halfPill = (name, vp, text, check) => step(`half ${vp.width}x${vp.height} ${name}`, () => with_(vp, "", async page => {
+    await keepSend(page, text); await toHalf(page);
+    const s = await halfSee(page);
+    assert.ok(s.pill !== null, "the pill shows");
+    check(s, s.re.filter(l => l.t >= s.hdr - 1), JSON.stringify({ hdr: s.hdr, pill: s.pill, q: s.q, re: s.re.slice(0, 3) }));
+  }));
+  const twoFree = (s, re, msg) => assert.ok(re.length >= 2 && re[1].base <= s.pill + 0.5, "2 reply lines clear of the pill to their baseline: " + msg);
+  await halfPill("long: the question stays whole under the header and 2 reply lines are clear of the pill", VP, HALF_LONG, (s, re, msg) => {
+    assert.ok(s.q[0] >= s.hdr - 1 && s.q[0] - s.hdr < 30 && s.q[1] <= s.pill, "the question stands whole under the header: " + msg); twoFree(s, re, msg);
+  });
+  await halfPill("long: 2 reply lines are clear of the pill", { width: 390, height: 664 }, HALF_LONG, twoFree);
+  await halfPill("formula: the drawn formula is whole above the pill", VP, HALF_FORMULA, (s, re, msg) => {
+    const f = re.find(l => l.box); assert.ok(f && f.b <= s.pill + 0.5, "the formula is whole: " + msg);
+  });
+};
 await Promise.all([deskWidth(), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
 await keepSettle();
+await keepHalf();
 await browser.close().catch(() => {});
 kill();
 console.log(failures ? `${failures} FAIL` : "all ok");

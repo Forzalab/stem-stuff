@@ -823,24 +823,22 @@ function clDrag(el) {
      dragging); --cl-bt is the leading flex spacer that keeps the body's top content below the
      header at a stop. Expanded for motion so per-frame drawing stays transforms only. */
   /* mock 8: under ui-v7 a reply stays top aligned (its think line never moves), so ::before no longer grows and dropping the rest spacer
-     would throw a short reply up behind the header. --cl-keep holds it where it is on the screen for the move and at full, never more
-     than the free room a bottom-glued reply has there (a long reply: 0, as before).
-     With a verdict card (not a .wview) the spacer never shrinks (TQ-F51854: the line stays while the reply types), so the card can push
-     the reply past the fold: then the whole spacer is held for the move (TQ-D955D6: no jump on touch) and the cap applies at full. */
-  const cardHold = () => el.classList.contains("vc-slots") && !el.classList.contains("vc-wview");
+     would throw a short reply up behind the header. --cl-keep holds the whole rest spacer for the move, so no line steps on a touch; on
+     arrival at full it gives way to no more than the free room a bottom-glued reply has there (a long reply: 0). */
   let keep = 0;
   const setKeep = n => { if (n === keep) return; keep = n; n ? bd.style.setProperty("--cl-keep", n + "px") : bd.style.removeProperty("--cl-keep"); };
   const dropInset = () => {
     const low = V7() && inset > 0 && !el.classList.contains("cl-idle") && bd.querySelector(".stg-tx") ? inset - bd.scrollTop : 0;
     setBodyInset(0);
     if (low <= 0) return;
-    setKeep(Math.max(0, cardHold() ? low : Math.min(low, freeRoom())));
+    setKeep(low);
   };
   const freeRoom = () => { el.classList.add("cl-glue"); const h = parseFloat(getComputedStyle(bd, "::before").height) || 0; el.classList.remove("cl-glue"); return h; };
-  cl.keepFit = () => {                                                       // at full: the keyboard, a turn or more text takes the free room, so the hold gives way (clMore runs on each such change)
-    if (!keep || (cardHold() && el.dataset.state !== "full")) return;
+  const keepRoom = () => { const was = keep, st = bd.scrollTop; setKeep(0); const n = Math.min(was, freeRoom()); setKeep(was); bd.scrollTop = st; return n; };   // what of the hold stays at full
+  cl.keepFit = () => {                                                       // at full: on arrival, then the keyboard, a turn or more text takes the free room (clMore runs on each such change)
+    if (!keep || el.dataset.state !== "full") return;
     const was = keep, st = bd.scrollTop;
-    setKeep(0); setKeep(Math.min(was, freeRoom()));
+    setKeep(keepRoom());
     bd.scrollTop = Math.max(0, st - (was - keep));
   };
   const setBodyInset = n => {
@@ -922,7 +920,7 @@ function clDrag(el) {
     setBodyInset(sheetLift(pos, peek, gap));   // rest applies the leading scroll reservation for the hidden top edge
     appearance(pos);
     state();
-    if (cardHold()) cl.keepFit();
+    cl.keepFit();
     flatRest();
     clPinFit(true);
   };
@@ -941,7 +939,8 @@ function clDrag(el) {
     if (bridge.reduceMQ.matches) { if (!send) dropInset(); settle(to); return; }
     send ? setBodyInset(0) : dropInset();   // motion drops the rest scroll spacer; only the transforms draw each frame (a send pins its question itself)
     clPinHandOff();
-    const d = send || to >= vh ? 0 : clPinShift(sheetLift(to, peek, gap) - sheetLift(pos, peek, gap), sheetPin(to, peek, gap) - sheetPin(pos, peek, gap), to === 0);
+    // no pin to place the line at rest: what the hold gives up at full rides with the sheet
+    const d = send || to >= vh ? 0 : cl.pin?.active ? clPinShift(sheetLift(to, peek, gap) - sheetLift(pos, peek, gap), sheetPin(to, peek, gap) - sheetPin(pos, peek, gap), to === 0) : to === 0 && keep ? keepRoom() - keep : 0;
     ride = d && Math.abs(to - pos) > 0.5 ? { d, from: pos, to } : null;
     let vel = v0, last = performance.now();
     const damping = Math.abs(v0) > 50 ? 34 : 39; // A slow release or tap is critically damped.
@@ -1209,7 +1208,7 @@ function clPinAnchor(dLift = 0, dPin = 0) {                                // wh
     if (!n.data.trim() || el.closest(".sr-only, .katex-mathml, .stg")) continue;
     g.selectNodeContents(n);
     for (const r of g.getClientRects()) if (r.width > 1 && r.top >= t.readingTop + dPin - 0.5) {
-      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, top: t.readingTop + dLift, bottom: t.readingBottom + dLift - dPin };
+      s.anchor = { el, dy: r.top - el.getBoundingClientRect().top, off: r.top - t.readingTop - dPin, top: t.readingTop + dLift, bottom: t.readingBottom + dLift - dPin };
       return;
     }
   }
@@ -1234,12 +1233,36 @@ function clPinReplyLine(q) {
   }
   return null;
 }
+/* a text line is free of the pill while the pill starts at or under its baseline: how far down a box of height h (its text rect, or its line box) that is */
+function clPinBase(el, h) {
+  const cs = getComputedStyle(el), c = clPinBase.c ||= document.createElement("canvas").getContext("2d");
+  c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const m = c.measureText("x");
+  return (h - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+}
+/* how far down (screen px) the reply's 2nd line must be clear: its baseline, a paragraph gap counted; a drawn formula is one line, clear to its box's bottom. 0: no 2nd line yet */
+function clPinSecond(q) {
+  const re = q.nextElementSibling?.querySelector(".wreply"); if (!re) return 0;
+  const w = document.createTreeWalker(re, NodeFilter.SHOW_TEXT), g = document.createRange();
+  let first = 0, second = 0, need = 0;
+  for (let n; (n = w.nextNode());) {
+    const el = n.parentElement;
+    if (!n.data.trim() || el.closest(".sr-only, .katex-mathml")) continue;
+    const box = el.closest(".katex-display"); g.selectNodeContents(n);
+    for (const r of box ? [box.getBoundingClientRect()] : g.getClientRects()) {
+      if (r.width <= 1) continue;
+      if (second && r.top >= second - 2) return need;
+      if (second || (first && r.top >= first - 2)) { second = Math.max(second, r.bottom); need = Math.max(need, box ? r.bottom : r.top + clPinBase(el, r.height)); } else first = Math.max(first, r.bottom);
+    }
+  }
+  return need;
+}
 /* which line goes under the header at a stop that reads from top to bottom (screen px): the question while it and 2 whole reply lines
-   fit above the fade (the pill stands under the fade), else the first line of the reply's text. At full, and on the old look: the question */
+   are clear of the pill (.5rem over the footer's reservation: ask-glass.css .cl-more), else the first line of the reply's text. At full, and on the old look: the question */
 function clPinHead(top, bottom, full) {
   const q = cl.pin.q, r = !full && V7() && clPinReplyLine(q); if (!r) return "q";
-  const rem = clPinRem(), second = r.el.getBoundingClientRect().top + r.dy + r.lh + r.h - q.getBoundingClientRect().top;   // question top to the 2nd line's bottom
-  return CL_PIN_EM * rem + second <= bottom - 0.75 * rem - top ? "q" : "reply";                                             // .75rem: the fade's run (ask-glass.css .below)
+  const rem = clPinRem(), second = (clPinSecond(q) || r.el.getBoundingClientRect().top + r.dy + r.lh + clPinBase(r.el, r.h)) - q.getBoundingClientRect().top;   // question top to what must be clear (still typing: a line's height)
+  return CL_PIN_EM * rem + second <= bottom - 0.5 * rem - top ? "q" : "reply";
 }
 const clPinLine = head => (head === "reply" && clPinReplyLine(cl.pin.q)) || { el: cl.pin.q, dy: 0 };
 /* put the line that must stay under the header: the newest question, or the line the student scrolled to. rested: the sheet has just
@@ -1264,7 +1287,7 @@ function clPinFit(rested) {
   if (s.free && !(rested === true && moved)) { clPinTrim(); return; }
   if (s.gliding) return;
   if (s.free && !a?.el.isConnected) s.free = false;                           // their line was drawn again: back to the newest question
-  const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
+  const rem = clPinRem(), targetTop = readingTop + (s.free ? a.off : CL_PIN_EM * rem);   // the hand's own line keeps its place under the header
   const line = s.free ? a : clPinLine(s.head), lineTop = line.el.getBoundingClientRect().top + line.dy;
   const S = Math.max(0, bd.scrollTop + (lineTop - targetTop));
   const last = clPinLast();
@@ -1283,7 +1306,7 @@ function clPinShift(dLift, dPin, full) {
   const a = s.free ? s.anchor : null;
   if (s.free && (!a?.el.isConnected || Math.abs(t.readingTop + dLift - a.top) <= 1)) return 0;
   const line = a || clPinLine(clPinHead(t.readingTop + dLift, t.readingBottom + dLift - dPin, full));
-  return t.readingTop + CL_PIN_EM * clPinRem() - (line.el.getBoundingClientRect().top + line.dy) + dPin;
+  return t.readingTop + (a ? a.off : CL_PIN_EM * clPinRem()) - (line.el.getBoundingClientRect().top + line.dy) + dPin;
 }
 function clPinOnScroll() {
   const s = cl?.pin; if (!s?.active) return;
@@ -1672,14 +1695,14 @@ function clTop() {
   const idle = V7() && wish?.idle && !wish.chat.length && clPreTry();
   cl.el.style.setProperty("--cl-top", clRoomTop(idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
 }
-/* the half stop is never so low that 2 reply lines do not fit between the header and the fade over the ask bar (the pill stands under the
-   fade). Measured: the header, the footer's reservation (the body's bottom padding) and the reply's line height. A stop with that room stays;
+/* the half stop is never so low that 2 reply lines, a paragraph apart, are not clear of the pill to the 2nd one's baseline.
+   Measured: the header, the footer's reservation (the body's bottom padding) and the reply's line height; never the reply itself. A stop with that room stays;
    at least 40% of the screen stays free above the sheet, and that wins */
 function clRoomTop(top) {
   if (!V7()) return top;
-  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), bar = cl.el.querySelector(".cl-bar"), cs = getComputedStyle(cl.el.querySelector("#clTabEP .wtext")), rem = clPinRem();
-  const lh = parseFloat(cs.lineHeight), end = innerHeight - parseFloat(getComputedStyle(bd).paddingBottom) - 0.75 * rem;   // .75rem: the fade's run (ask-glass.css .below)
-  const max = Math.floor(end - (bar.offsetTop + bar.offsetHeight + CL_PIN_EM * rem + 2 * (lh < 4 ? lh * parseFloat(cs.fontSize) : lh)));
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), bar = cl.el.querySelector(".cl-bar"), wt = cl.el.querySelector("#clTabEP .wtext"), cs = getComputedStyle(wt), rem = clPinRem();
+  const raw = parseFloat(cs.lineHeight), lh = raw < 4 ? raw * parseFloat(cs.fontSize) : raw, end = innerHeight - parseFloat(getComputedStyle(bd).paddingBottom) - 0.5 * rem;   // the pill's top
+  const max = Math.floor(end - (bar.offsetTop + bar.offsetHeight + CL_PIN_EM * rem + lh + rem + clPinBase(wt, lh)));   // 1rem: the gap between two paragraphs
   return top <= max ? top : Math.max(max, Math.min(top, Math.ceil(innerHeight * 0.4)));
 }
 function clTab(tab, focus, openingPhone = false) {
