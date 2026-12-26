@@ -393,7 +393,11 @@ function sentTake(code) {                                  // once, and only by 
 }
 async function check(code, answer, st, rec) {   // st: the proof Check's stage tracker (stages.js); rec: the try, for the "sent" marker
   const off = window.stemOffline;
-  if (off && off.has(code)) return gradeLocal(modeView(off.get(code), modeOf()), answer);   // an upload: the same mode view the server uses
+  if (off && off.has(code)) {   // an upload: the same mode view the server uses
+    const p = modeView(off.get(code), modeOf()), kept = await off.doneFresh(code);   // + the tries another tab used (TQ-FA5B0F)
+    if (kept) seedLocal(code, kept, p);
+    return gradeLocal(p, answer);
+  }
   const t0 = Date.now(), tp = traceparent(), slow = checkSlow;
   let inc = null;
   checkSlow = 0;

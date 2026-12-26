@@ -139,6 +139,14 @@
 
   api.doneKey = doneKey;
   api.doneGet = code => done.get(doneKey(code)) || null;
+  /* upload grading (TQ-FA5B0F): another tab may have used tries since this page read the record. Read it again and merge it
+     into the Map. Blocked or slow storage (1 s cap) = the Map as it is. */
+  api.doneFresh = async code => {
+    const k = doneKey(code), cap = new Promise(r => setTimeout(r, 1000));
+    const rec = await Promise.race([idb("readonly", s => s.get(k), "done").catch(() => null), cap]);
+    if (rec) done.set(k, done.has(k) ? mergeDone(rec, done.get(k)) : rec);
+    return done.get(k) || null;
+  };
   /* the Map takes rec at once (readers are sync); then read + merge + write in ONE transaction, so no other tab fits between.
      Resolves the record now kept; blocked storage = rec, as before. */
   api.donePut = (code, rec) => {
