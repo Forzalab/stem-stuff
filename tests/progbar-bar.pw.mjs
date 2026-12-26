@@ -195,6 +195,16 @@ try {
     }
   });
 
+  // TQ-9FD7C9: a wide touch window (classes side + dock-bottom) gets the same column edges as the desktop bar.
+  await step("TOPBAR-SNAP touch @980: .pb-list left = #problem left, .pb-nav right = #work right", async () => {
+    const [c, p] = await fresh(browser, "on", 980, 1400, { hasTouch: true, isMobile: true });
+    const m = await p.evaluate(() => { const b = s => document.querySelector(s).getBoundingClientRect();
+      return { cls: ["side", "dock-bottom"].filter(k => document.documentElement.classList.contains(k)).join(" "), list: b(".pb-list").left, nav: b(".pb-nav").right, left: b("#problem").left, right: b("#work").right }; });
+    assert.equal(m.cls, "side dock-bottom");
+    assert.ok(Math.abs(m.list - m.left) <= 1 && Math.abs(m.nav - m.right) <= 1, `tiles ${m.list}..${m.nav} vs columns ${m.left}..${m.right}`);
+    await c.close();
+  });
+
   await step("flag toggles at runtime: ON mounts, OFF puts the 3 buttons back in their order; ?ui=v7 sets the class and keeps it", async () => {
     const [c, p] = await fresh(browser, "off");
     await p.evaluate(() => document.documentElement.classList.add("ui-v7")); await p.waitForSelector("#pbTile");
@@ -211,6 +221,35 @@ try {
     assert.equal(await q.evaluate(() => [document.documentElement.classList.contains("ui-v7"), !!document.querySelector("#pbTile")]).then(a => a.join()), "false,false");
     await c2.close();
   });
+  // TQ-A26C5D: the strip under the bar fades in and out over 150 ms, phone (.top::before) and side (.top-glass), reduced motion on too.
+  await step("BAR-FADE: ?ui=v7 @390 + @1280, reduced motion: strip hidden at rest, a 150 ms opacity transition in and out", async () => {
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const [c, p] = await fresh(browser, "on", w, h, { reducedMotion: "reduce" });
+      await p.evaluate(() => { const side = document.documentElement.classList.contains("side"); document.querySelector(side ? "#freezeIn" : "main").style.minHeight = "3000px"; });
+      const turn = y => p.evaluate(y => new Promise(done => {
+        const H = document.documentElement, side = H.classList.contains("side");
+        const el = document.querySelector(side ? ".top > .top-glass" : ".top"), pe = side ? null : "::before";
+        const read = () => { const s = getComputedStyle(el, pe); return [s.visibility, +s.opacity]; };
+        new MutationObserver((m, o) => {
+          if (H.classList.contains("scrolled") !== y > 0) return;
+          o.disconnect();
+          const all = el.getAnimations({ subtree: true }), a = all.find(x => x.transitionProperty === "opacity" && x.effect.pseudoElement === pe);
+          const ms = a ? a.effect.getTiming().duration : 0; all.forEach(x => x.finish()); done({ ms, end: read() });
+        }).observe(H, { attributes: true, attributeFilter: ["class"] });
+        if (side) document.querySelector("#freeze").scrollTop = y; else scrollTo(0, y);
+      }), y);
+      const rest = await p.evaluate(() => { const side = document.documentElement.classList.contains("side"), s = getComputedStyle(document.querySelector(side ? ".top > .top-glass" : ".top"), side ? null : "::before"); return [s.visibility, +s.opacity]; });
+      assert.deepEqual(rest, ["hidden", 0], w + " at rest");
+      assert.deepEqual(await turn(20), { ms: 150, end: ["visible", 1] }, w + " fade in");
+      if (w === 1280) {   // while the splitter is dragged the strip is off, like the other glass (ff-drag.smoke looks at the page at rest, where only .top::before shows)
+        const drag = on => p.evaluate(on => { document.documentElement.classList.toggle("mt-drag", on); const g = document.querySelector(".top > .top-glass"), s = getComputedStyle(g); s.opacity; g.getAnimations().forEach(a => a.finish()); return [s.visibility, +s.opacity]; }, on);
+        assert.deepEqual([await drag(true), await drag(false)], [["hidden", 0], ["visible", 1]], "the strip pauses in a drag and comes back");
+      }
+      assert.deepEqual(await turn(0), { ms: 150, end: ["hidden", 0] }, w + " fade out");
+      await c.close();
+    }
+  });
+
   // COLOR-TOKENS 1 (Tony Nov 14): under html.ui-v7 the base surface tokens take the navy mock; flag off keeps the old values.
   const TOK = { "--page": "#02040d", "--card": "#0d142a", "--sheet": "#0d142a", "--float": "#141d36", "--chip": "#283352", "--line": "#556791", "--wrong": "#f0667a", "--wrong-on": "#ffc4c9", "--correct-on": "#b9efd8", "--help": "#ffa63e", "--help-sheet": "#16110d" };
   const OLD = { "--page": "#02060c", "--card": "#0b1422", "--sheet": "#14233a", "--float": "#1b2b40", "--chip": "", "--line": "#5e7899", "--wrong": "#eb596e", "--wrong-on": "#ffd1d3", "--correct-on": "#bdead5", "--help": "#ff9a3e", "--help-sheet": "#17130f" };
