@@ -38,6 +38,7 @@
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
    canplaythrough: the IFrame API's playing state is the iframe equivalent. One state per tile: skeleton XOR video, never both, never neither, never a black box. A DEAD player shows the skeleton while its
    slot takes the category's next unused video; an exhausted category borrows another category's unused video (W105); with no spare anywhere the tile stays skeleton.
+   DOUBLE BUFFER (TQ-E4DA19): a restart of a clip of 8 s or more is taken over by a hidden, already clean second player (`back`, §backs below).
    DRIFT (Tony Nov 22, "the bento brainrot doesn't scroll automatically"): idle, the docked v7 window creeps up 12 px/s by itself (owner Nov 30: slower; was 24); it rests on hover, drag, focus, a hidden tab,
    stash, and prefers-reduced-motion (driftGo below).
    ICK5-NOROT (Tony Nov 18): width < 900px = none of it, no handle. Phones stay off for good (Tony Nov 20): the phone tab above is history. */
@@ -98,8 +99,8 @@
   const NOROT = matchMedia("(max-width: 899.98px)");
   const v7 = () => root.classList.contains("ui-v7");                     // Tony, Nov 14: the variant B look + phones showing it live behind html.ui-v7 (fx.js sets it in <head>)
   const off = () => !!sess("stem-rot-off") || slow();   // ✕ for this session, or a slow link (a phone: NOROT)
-  const src = id => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}`
-    + "&controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+  const src = (id, start) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}`
+    + "&controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin) + (start === undefined ? "" : "&start=" + start);
   /* keep the page's keyboard focus (Tony, Nov 17: "block it from taking focus"): an autoplaying player focuses itself when it loads, so the
      student's focus, and Escape for an open popover, ended up inside the cross-origin frame (stem-stuff-bugs brainrot-iframe-focus). We can't stop
      the frame calling focus(), so we hand focus back unless the user went in on purpose: the pointer is over that player, or Tab just moved it. */
@@ -125,7 +126,7 @@
      (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding off.
      tools/client_generators/brainrot_list.py drops non-embeddable ids before they ship. */
   const YT = "https://www.youtube-nocookie.com", DEAD = [2, 5, 100, 101, 150], shown = new Set(VIDS.map(v => v[0]));
-  const slots = [], tl = [];   // tl[i]: tile i (its category, swap budget, current video); option 1: one slot per tile, no copies
+  const slots = [], backs = [], tl = [];   // tl[i]: tile i (its category, swap budget, current video); option 1: one slot per tile, no copies; backs: §backs
   /* PR-E: one visual state per tile, the skeleton XOR the video (never both, never neither). Flag off keeps main's plain
      tiles (no data-state, no aria-busy): the old scroller has no skeleton and its frames report nothing to wait on. */
   function setState(s, state) {
@@ -152,18 +153,19 @@
   const REENTRY_MS = 1500;
   let visAt = 0;
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
+    if (document.hidden) return dropBacks();
     visAt = Date.now();
     slots.forEach(wake);
   });
-  function listen(f, i) {
+  function listen(f, i, back) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
-    const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
-    const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
-    T.slots.push(s); slots.push(s);
+    const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], backs: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2], a: VIDS[i][3], b: VIDS[i][4] };
+    const s = { f, say, T, i, back, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
+    if (!back) { T.slots.push(s); slots.push(s); }
     f.addEventListener("load", () => {
       clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
-      cover(s);   // a reload (a swap) starts on the skeleton and the hold again
+      s.since = s.dur = s.pos = 0; s.rate = 1; delete s.slow;
+      if (!s.back) cover(s);   // a reload (a swap) starts on the skeleton and the hold again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
     });
@@ -176,13 +178,50 @@
     const ks = free(T.c).length ? [T.c] : CATS.map((_, k) => k).filter(k => free(k).length);
     if (!ks.length || T.left < 1) return;
     T.left--;
-    const c = any(ks), [id, t, short] = any(free(c));
-    shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    const c = any(ks), [id, t, short, a, b] = any(free(c));
+    shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false });
+    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a))); }   // the tile's one player takes the new video
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
+  /* == §backs == TQ-E4DA19: the back is made LEAD s before the front's end B, runs at 0.25x past YouTube's 4 s sign, turns 1x so that it reaches A as the front reaches B, then the front is
+     removed. An entry may choose its part, [id, title, short, A, B] (else A = 2 s, B = the end - 0.1). A tile's backs are a list (one today), BACKS over all tiles; a back never touches the tile's state.
+     Not clean in time, stalled or refused: the cover, as before. */
+  const LEAD = 8, BACKS = 2;
+  const startOf = a => a === undefined ? undefined : Math.max(0, Math.floor(a - 2));
+  const posOf = s => s.pos + (s.last === 1 ? (Date.now() - s.at) / 1000 * s.rate : 0);
+  const left = f => (f.T.b ?? f.dur - .1) - posOf(f);
+  const clean = b => !!b?.since && Date.now() - b.since >= HOLD_MS;
+  function rate(s, r) { s.pos = posOf(s); s.at = Date.now(); s.rate = r; s.slow = r < 1; s.say({ event: "command", func: "setPlaybackRate", args: [r] }); }
+  function drop(b) { if (!b) return; b.gone = true; clearInterval(b.t); b.f.remove(); backs.splice(backs.indexOf(b), 1); b.T.backs.splice(b.T.backs.indexOf(b), 1); }
+  const dropBacks = (list = backs) => [...list].forEach(drop);
+  function makeBack(f) {
+    const n = f.f.cloneNode(false);
+    Object.assign(n, { src: src(f.T.id, startOf(f.T.a) ?? 0), className: "back", inert: true });   // inert: it never takes the keyboard
+    f.f.parentElement.append(n);                                                                  // after the front: the tile's first iframe stays the front
+    const b = listen(n, f.i, true); backs.push(b); f.T.backs.push(b);
+  }
+  function take(b) {
+    const T = b.T, f = T.slots[0];
+    clearTimeout(f.reveal); clearTimeout(f.stop); clearInterval(f.t); f.gone = true; f.f.remove();
+    slots.splice(slots.indexOf(f), 1, b); T.slots[0] = b; backs.splice(backs.indexOf(b), 1); T.backs.splice(T.backs.indexOf(b), 1);
+    Object.assign(b, { back: false, played: true, seen: true, want: true });
+    b.f.classList.remove("back"); if (b.slow) rate(b, 1);
+    setState(b, "video");
+  }
+  function tick() {
+    if (!shouldPlay() || !torus() || document.hidden) return dropBacks();
+    for (const b of [...backs]) {
+      const f = b.T.slots[0];
+      if (clean(b) && left(f) <= 0) take(b);
+      else if (b.slow && (b.T.a ?? 2) - posOf(b) >= left(f)) rate(b, 1);
+    }
+    if (backs.length >= BACKS) return;
+    const w = shelf.getBoundingClientRect(), inView = v => { const r = v.getBoundingClientRect(); return r.bottom > w.top && r.top < w.bottom; };
+    slots.filter(f => !f.gone && !f.T.backs.length && !f.T.failed && f.dur >= 8 && f.last === 1 && left(f) <= LEAD && left(f) > HOLD_MS / 1000 && inView(f.f.parentElement))
+      .sort((x, y) => left(x) - left(y)).slice(0, BACKS - backs.length).forEach(makeBack);   // least time left first
+  }
   addEventListener("message", e => {
-    const s = e.origin === YT && slots.find(x => x.f.contentWindow === e.source);
+    const s = e.origin === YT && [...slots, ...backs].find(x => x.f.contentWindow === e.source);
     if (!s || s.gone) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event === "readyToListen") return s.say({ event: "listening" });   // www-widgetapi.js answers it the same way
@@ -190,9 +229,23 @@
       s.heard = true;
       s.say({ event: "command", func: "addEventListener", args: ["onError"] });
       s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
-      if (s.want) s.seen = true; else playing(s, false);
+      if (!s.back) { if (s.want) s.seen = true; else playing(s, false); }
     }
-    const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
+    const info = m.info && typeof m.info === "object" ? m.info : {}, ps = info.playerState, st = m.event === "onStateChange" ? m.info : ps;
+    if (info.duration) s.dur = info.duration;
+    if (info.playbackRate) s.rate = info.playbackRate;
+    if (typeof st === "number" || typeof info.currentTime === "number") { s.pos = info.currentTime ?? posOf(s); s.at = Date.now(); }
+    if (s.back) {
+      if (typeof st === "number") s.last = st;
+      if (m.event === "onError" || st === 2) { s.T.failed = true; drop(s); }   // refused, or paused by the browser: no retry before the front's next loop
+      else if (st === 1) { s.since ||= Date.now(); if (s.slow === undefined) rate(s, .25); }
+      else if (typeof st === "number") s.since = 0;                            // buffering: the sign's 4 s start again
+      return;
+    }
+    const next = s.T.backs.find(clean);
+    if (next && (st === -1 || st === 0 || st === 3 && s.played)) { s.last = st; return take(next); }   // the front ended or stalled first
+    if (st === -1 || st === 0) s.T.failed = false;
+    if (st === -1 || st === 0 || st === 2) dropBacks(s.T.backs);
     if (typeof ps === "number") s.last = ps;
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
@@ -201,7 +254,7 @@
       else if (m.info === 3 && s.played) { clearTimeout(s.reveal); s.reveal = 0; if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }   // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
       else if (m.info === -1 || m.info === 0 || m.info === 2) cover(s);   // ended, looping or paused: the glyph is up until HOLD_MS after the next playing report
     }
-    if (m.event === "onError") { cover(s); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
+    if (m.event === "onError") { cover(s); dropBacks(s.T.backs); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
   /* every live player plays only while the dock shows; the dock folded (or parked) pauses all of them after KEEP_MS, so a quick hide + show has no
      new start: no glyph, no wait. Never on screen (built parked), under 900px or closed for the session: they stop at once. */
@@ -210,6 +263,7 @@
   function playAll() {
     if (!el) return;
     const play = shouldPlay();
+    if (!play) dropBacks();
     for (const s of slots) { s.want = play; playing(s, play); }
   }
   /* a player the browser paused (tab away) does not start by itself: one playVideo, on tab return or on Show */
@@ -235,8 +289,8 @@
      ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
      playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
   const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}`;
-  const vidHTML = ([id, t, short], i) => { const live = v7(), lazy = !live && i > 2;
-    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
+  const vidHTML = ([id, t, short, a], i) => { const live = v7(), lazy = !live && i > 2;
+    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id, startOf(a))}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -245,7 +299,8 @@
     duo.innerHTML = VIDS.map((v, i) => vidHTML(v, i)).join("");
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
     /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
-    duo.querySelectorAll("iframe").forEach(listen);
+    duo.querySelectorAll("iframe").forEach((f, i) => listen(f, i));
+    setInterval(tick, 50);   // §backs
     world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");

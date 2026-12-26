@@ -46,6 +46,10 @@ addEventListener("message", e => {
   if (m.event === "test-loop") for (const x of [-1, 3, 1]) post("onStateChange", x);   // the real player's own loop at the end of a video (filmed Dec 26)
   if (m.event === "test-error") post("onError", 150);
   if (m.event === "test-pause") post("onStateChange", 2);   // the browser's own pause, no command of ours
+  if (m.event === "test-time") post("infoDelivery", { currentTime: m.currentTime, duration: m.duration, playbackRate: 1 });
+  const log = what => fetch("/__log/" + what + "/" + q.get("start"));
+  if (m.func === "addEventListener" && m.args[0] === "onError") log("heard");
+  if (m.func === "setPlaybackRate") log("rate" + m.args[0]);
   if (m.event === "test-ping") fetch("/__told/" + id);   // answered after every command sent before it
   if (m.event === "command" && m.func === "pauseVideo") { if (!${code}) post("onStateChange", 2); fetch("/__paused/" + id); }
   if (m.event === "command" && m.func === "playVideo") { if (!${code}) post("onStateChange", 1); fetch("/__played/" + id); }
@@ -61,7 +65,7 @@ const cats = "abcdefgh".split("").map((x, i) => [x.toUpperCase(), [v(x.repeat(10
    a 404 stub that reports onError. -> { c, page, playing, seen } */
 async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }) {
   const c = await b.newContext({ ...view, serviceWorkers: "block", reducedMotion: "reduce" });
-  const playing = [], seen = [], told = [], paused = [], played = [], deadIds = new Set();
+  const playing = [], seen = [], told = [], paused = [], played = [], log = [], deadIds = new Set();
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
     const res = await r.fetch(), js = await res.text();
     const body = js.replace(/(\/\* list:start[^\n]*\n).*?(\n *\/\/ list:end)/s, (_, a, z) => `${a}  const CATS = ${JSON.stringify(cats)};${z}`);
@@ -81,6 +85,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = f
     if (u.origin === YT && u.pathname.startsWith("/__told/")) { told.push(u.pathname.split("/").pop()); return r.fulfill({ body: "" }); }
     if (u.origin === YT && u.pathname.startsWith("/__paused/")) { paused.push(u.pathname.split("/").pop()); return r.fulfill({ body: "" }); }
     if (u.origin === YT && u.pathname.startsWith("/__played/")) { played.push(u.pathname.split("/").pop()); return r.fulfill({ body: "" }); }
+    if (u.origin === YT && u.pathname.startsWith("/__log/")) { log.push(u.pathname.split("/").slice(2).join(" ")); return r.fulfill({ body: "" }); }
     return r.abort();
   });
   await c.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-welcome-BANK_DSK", "1"); localStorage.setItem("stem-ui", "v7");
@@ -98,7 +103,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = f
   await page.waitForSelector("#ans", { timeout: 20000 });
   await page.waitForFunction(([n, sel]) => document.querySelectorAll(sel).length === n, [Math.min(8, cats.length), parked ? "#rot .vid" : "#rot.docked .duo .vid"], { timeout: 20000 });
   if (!parked) await settled(page, "#rot");
-  return { c, page, playing, seen, told, paused, played };
+  return { c, page, playing, seen, told, paused, played, log };
 }
 const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
   const sk = v.querySelector(".sk"), f = v.querySelector("iframe"), r = v.getBoundingClientRect();
@@ -288,6 +293,55 @@ try {
     assert.equal(st.length, 1, "one tile");
     assert.equal(st[0].state, "video", "initialDelivery playerState 1 is playing");
     assert.ok(!st[0].sk && st[0].video, "video visible, skeleton gone");
+    await c.close();
+  });
+
+  /* TQ-E4DA19: a Short of 30 s with 8 s left gets a hidden second player (`back`) in its tile */
+  const count = page => page.$$eval("#rot iframe", fs => fs.length);
+  const withBack = async (ids) => {
+    const o = await open([["A", ids.map(id => v(id, 1))]]);
+    await reveal(o.page, 1);
+    await o.page.evaluate(() => document.querySelector("#rot iframe").contentWindow.postMessage(JSON.stringify({ event: "test-time", currentTime: 22, duration: 30 }), "https://www.youtube-nocookie.com"));
+    await o.page.waitForSelector("#rot iframe.back", { state: "attached", timeout: 5000 });
+    await until(() => o.log.includes("heard 0"), "the back player answered");
+    return o;
+  };
+  const toBack = (page, event) => page.evaluate(event => document.querySelector("#rot iframe.back").contentWindow.postMessage(JSON.stringify({ event }), "https://www.youtube-nocookie.com"), event);
+
+  await step("a restarting Short is taken over by a hidden second player at the end: no skeleton", async () => {
+    const { c, page, log } = await withBack(["aaaaaaaaaa1"]);
+    const two = await page.$eval("#rot .vid", v => ({ n: v.querySelectorAll("iframe").length, start: new URL(v.querySelector("iframe.back").src).searchParams.get("start"), hidden: getComputedStyle(v.querySelector("iframe.back")).visibility, inert: v.querySelector("iframe.back").inert, state: v.dataset.state }));
+    assert.deepEqual(two, { n: 2, start: "0", hidden: "hidden", inert: true, state: "video" });
+    await toBack(page, "test-play");
+    await until(() => log.includes("rate0.25 0"), "the back player runs at 0.25x");
+    await page.evaluate(() => { const v = document.querySelector("#rot .vid"); window.__back = v.querySelector("iframe.back"); window.__states = []; new MutationObserver(() => window.__states.push(v.dataset.state)).observe(v, { attributes: true, attributeFilter: ["data-state"] }); });
+    await page.clock.runFor(4400);
+    assert.equal(await count(page), 2, "clean, but the front has not reached the end");
+    await page.clock.runFor(4000);
+    const one = await page.$eval("#rot .vid", v => { const f = v.querySelector("iframe"); return { n: v.querySelectorAll("iframe").length, isBack: f === window.__back, cls: f.className, shown: getComputedStyle(f).visibility, state: v.dataset.state, skeleton: window.__states.includes("skeleton") }; });
+    assert.deepEqual(one, { n: 1, isBack: true, cls: "", shown: "visible", state: "video", skeleton: false });
+    await until(() => log.includes("rate1 0"), "back to 1x");
+    await c.close();
+  });
+
+  await step("a second player that reports error 150 is removed; the front keeps playing its own video", async () => {
+    const { c, page, seen } = await withBack(["aaaaaaaaaa1", "aaaaaaaaaa2"]);
+    const front = await page.$eval("#rot iframe", f => f.src);
+    await toBack(page, "test-error");
+    await page.waitForFunction(() => document.querySelectorAll("#rot iframe").length === 1, null, { timeout: 5000 });
+    await page.clock.runFor(500);
+    assert.deepEqual(await page.$$eval("#rot iframe", fs => fs.map(f => f.src)), [front], "one player, the same src, no retry in this loop");
+    assert.equal((await tiles(page))[0].state, "video");
+    assert.equal(new Set(seen).size, 1, `no new video id requested: ${[...new Set(seen)]}`);
+    await c.close();
+  });
+
+  await step("a fold removes the second player at once; the front pauses after 10 s as before", async () => {
+    const { c, page, paused } = await withBack(["aaaaaaaaaa1"]);
+    assert.equal(await page.evaluate(() => { window.stemBrainrot.fold(); return document.querySelectorAll("#rot iframe").length; }), 1, "gone with the fold itself");
+    assert.equal(paused.length, 0, "the front is not paused yet");
+    await page.clock.runFor(10100);
+    await until(() => paused.length === 1, "the front paused");
     await c.close();
   });
 
