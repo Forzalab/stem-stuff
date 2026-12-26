@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -850,4 +850,14 @@ test("rawHash in causeHashes: a stored false-positive bank mark opens when only 
   const r1 = await run(bd("server/data/problems.json", 2), "", [item]), marked = r1.text.replace('"status":"open","reason":""', '"status":"false-positive","reason":"ok"');
   assert.match(marked, /"cause_hash":"[0-9a-f]{12}"/);
   assert.equal((await run(bd("server/data/problems.json", 3), marked, [])).items.find(i => i.anchor === "cause").status, "open");
+});
+
+test("a note's own file does not reopen it (the fix); another cause file still does", () => {
+  const own = "tests/a.pw.mjs", other = "client/a.css";
+  const note = (cause_files, cause_hash) => ({ id: "n", file: own, anchor: "t", kind: "assert", source: "llm", cause_files, cause_hash, status: "remedied", reason: "fixed", hits: [] });
+  const after = (it, hashes) => { const r = mergeItems({ existing: [it], seeds: [], llm: [], causeHash: (f) => hashes[f] || "" }).items[0]; return [r.status, r.cause_hash]; };
+  assert.deepEqual(after(note([own], "a1"), { [own]: "a2" }), ["remedied", "a1"], "own file only, then the fix: stays, and an old stored hash needs no migration");
+  assert.deepEqual(after(note([own, other], "b1"), { [own]: "a2", [other]: "b1" }), ["remedied", "b1"], "own + other, only the own file changed: stays");
+  assert.deepEqual(after(note([own, other], "b1"), { [own]: "a2", [other]: "b2" }), ["open", "b2"], "own + other, the other changed: open");
+  assert.deepEqual(after(note([other], "b1"), { [other]: "b2" }), ["open", "b2"], "other cause file changed: open");
 });

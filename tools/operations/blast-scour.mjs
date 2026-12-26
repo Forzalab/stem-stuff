@@ -32,7 +32,7 @@
    hits: [{ line, snippet, why }] }.  Other line kinds: the meta line { meta: "blast-scour", scoured_sha, base_sha, ts, model, pr }
    and the override line { override: "scour-unavailable", head_sha, ts, by }.
    REOPEN rule ("anchor's code changed"): an item whose CAUSE changed reopens (cause_hash): a script item when its token's old -> new values
-   differ, an LLM item when the PR's diff of its cause file is another one than when it was marked. Editing the affected test to
+   differ, an LLM item when the PR's diff of its cause file is another one than when it was marked. The item's own file does not count: editing it to
    fix the item does NOT reopen it (that would loop). Script items the token scan no longer finds are dropped; LLM items carry.
    OVERRIDE (option A, Tony Nov 28): no TOTP in CI. Tony types his OTP in chat, a brain hook verifies it, the orc adds the label
    `scour-ok-tony`. The scour-unavailable path passes only if that label is present AND the override line's head_sha is this PR's
@@ -164,7 +164,7 @@ export function seedItems(j, sha = "") {
 // under and reopens when it is another one now, so no sha is needed: a rebase, a marks commit or a lost cache changes nothing. Returns { items, notes }.
 export function mergeItems({ existing, seeds, llm, causeHash = () => "", sha }) {
   const notes = [], prev = new Map(existing.map(i => [i.id, i])), out = new Map();
-  const hashOf = (it) => (it.source === "script" ? it.cause_hash : (it.cause_files || []).map(causeHash).filter(Boolean).join("+"));
+  const hashOf = (it) => (it.source === "script" ? it.cause_hash : (it.cause_files || []).filter(f => f !== it.file).map(causeHash).filter(Boolean).join("+"));
   const reopen = (it, why) => { notes.push(`reopened ${it.file} ${it.anchor}: ${why}`); return { ...it, status: "open", prev_status: it.status, prev_reason: it.reason || "", reason: "", by: "", ts: "" }; };
   const carry = (fresh, old) => {   // fresh = new data, old = stored status
     const now = hashOf(fresh), it = { ...fresh, scoured_sha: old.scoured_sha || fresh.scoured_sha, status: old.status, reason: old.reason || "", by: old.by || "", ts: old.ts || "", cause_hash: now || old.cause_hash || "" };
