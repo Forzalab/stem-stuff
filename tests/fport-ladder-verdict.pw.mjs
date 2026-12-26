@@ -205,9 +205,9 @@ try {
         assert.equal(slot.bg, "rgba(0, 0, 0, 0)", "the X slot (.vk) is no raised tile (ui-v7: glyph only)"); assert.equal(slot.bw, "0px");
         assert.ok(!slot.hitDrawer, "the tray must not show in the row's rounded bottom-right corner: " + JSON.stringify(slot));
         assert.ok(slot.dotR !== "50%" && slot.dotOutline === "0px", "the Cluck dot is no circle / no ring: " + slot.dotR + " " + slot.dotOutline);
-        const wait = await page.evaluate(() => { const b = document.querySelector("#q .ff.bad .btn-go"), cs = b && getComputedStyle(b, "::before"); return b && b.classList.contains("waiting") ? { bgi: cs.backgroundImage, h: cs.height, name: cs.animationName } : null; });
+        const wait = await page.evaluate(() => { const b = document.querySelector("#q .ff.bad .btn-go"), cs = b && getComputedStyle(b, "::before"); return b && b.classList.contains("waiting") ? { bgi: cs.backgroundImage, mask: cs.maskImage || cs.webkitMaskImage, comp: cs.maskComposite || cs.webkitMaskComposite, pad: cs.paddingTop, name: cs.animationName } : null; });
         if (SHOTS && wait) await page.screenshot({ path: join(SHOTS, `waiting-${w}.png`) });
-        assert.ok(!wait || (wait.bgi === "none" && wait.name === "vd-wait"), "the retry wait keeps its keyframes (ui-v7: a thin bar on the key): " + JSON.stringify(wait));
+        assert.ok(!wait || (wait.bgi.startsWith("conic-gradient") && /linear-gradient.*linear-gradient/.test(wait.mask) && /^(exclude|xor)/.test(wait.comp) && wait.pad === "3px" && wait.name === "vd-wait"), "the retry wait keeps its keyframes (ui-v7: a ring on the key): " + JSON.stringify(wait));
         const ln = await page.evaluate(() => { const l = document.querySelector("#q .ansl"), d = document.querySelector("#q .vdrawer:not([hidden])"); if (!l || !d || !l.getClientRects().length) return null; const a = l.getBoundingClientRect(), b = d.getBoundingClientRect(); return { a: a.toJSON(), b: b.toJSON(), hit: !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top + 0.5 || a.top >= b.bottom) }; });
         assert.ok(!ln || !ln.hit, "the verdict line is covered by the tray: " + JSON.stringify(ln));
         assert.notEqual(slot.shadow, "none", "the row casts a shadow onto the tray");
