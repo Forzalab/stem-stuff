@@ -151,14 +151,19 @@
      it is hidden) a buffering report keeps the loaded frame; past the grace, buffering skeletons as before. */
   const REENTRY_MS = 1500;
   let visAt = 0;
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) visAt = Date.now(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    visAt = Date.now();
+    // a player the browser paused while the tab was away does not start by itself: one playVideo per return
+    for (const s of slots) if (s.want && s.heard && !s.gone && !s.paused && s.last === 2) s.say({ event: "command", func: "playVideo", args: [] });
+  });
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
-    const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0 };
+    const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
     T.slots.push(s); slots.push(s);
     f.addEventListener("load", () => {
-      clearInterval(s.t); s.heard = s.gone = s.played = s.paused = false;
+      clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
       cover(s);   // a reload (a swap) starts on the skeleton and the hold again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
@@ -186,11 +191,13 @@
       s.heard = true;
       s.say({ event: "command", func: "addEventListener", args: ["onError"] });
       s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
-      if (!s.want) playing(s, false);
+      if (s.want) s.seen = true; else playing(s, false);
     }
     const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
+    if (typeof ps === "number") s.last = ps;
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
+      s.last = m.info;
       if (m.info === 1) { s.played = true; showVideo(s); }                   // playing: reveal, after the start glyph (TQ-F9EA74)
       else if (m.info === 3 && s.played) { clearTimeout(s.reveal); s.reveal = 0; if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }   // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
       else if (m.info === -1 || m.info === 0 || m.info === 2) cover(s);   // ended, looping or paused: the glyph is up until HOLD_MS after the next playing report
@@ -198,7 +205,7 @@
     if (m.event === "onError") { cover(s); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
   /* every live player plays only while the dock shows; the dock folded (or parked) pauses all of them after KEEP_MS, so a quick hide + show has no
-     new start: no glyph, no wait. Under 900px or closed for the session they stop at once. */
+     new start: no glyph, no wait. Never on screen (built parked), under 900px or closed for the session: they stop at once. */
   const KEEP_MS = 10000;
   const shouldPlay = () => on && !(el && el.classList.contains("docked") && stashed) && !NOROT.matches;
   function playAll() {
@@ -207,8 +214,8 @@
     for (const s of slots) { s.want = play; playing(s, play); }
   }
   function playing(s, on) {
-    if (on) { clearTimeout(s.stop); s.stop = 0; } else if (s.heard && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
-    if (on || NOROT.matches || off()) tell(s, on);
+    if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
+    if (on || !s.seen || NOROT.matches || off()) tell(s, on);
   }
   function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) cover(s); s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }

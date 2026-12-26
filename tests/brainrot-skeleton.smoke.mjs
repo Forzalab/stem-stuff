@@ -45,6 +45,7 @@ addEventListener("message", e => {
   if (m.event === "test-buffer") post("onStateChange", 3);
   if (m.event === "test-loop") for (const x of [-1, 3, 1]) post("onStateChange", x);   // the real player's own loop at the end of a video (filmed Dec 26)
   if (m.event === "test-error") post("onError", 150);
+  if (m.event === "test-pause") post("onStateChange", 2);   // the browser's own pause, no command of ours
   if (m.event === "command" && m.func === "pauseVideo") { if (!${code}) post("onStateChange", 2); fetch("/__paused/" + id); }
   if (m.event === "command" && m.func === "playVideo") { if (!${code}) post("onStateChange", 1); fetch("/__played/" + id); }
 });
@@ -57,8 +58,8 @@ const cats = "abcdefgh".split("").map((x, i) => [x.toUpperCase(), [v(x.repeat(10
 
 /* one desktop page on the sugar question; cats = the fixture CATS, deadCats = category indexes whose FIRST requested video is served as
    a 404 stub that reports onError. -> { c, page, playing, seen } */
-async function open(cats, deadCats = new Set(), autoCats = new Set()) {
-  const c = await b.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: "block", reducedMotion: "reduce" });
+async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }) {
+  const c = await b.newContext({ ...view, serviceWorkers: "block", reducedMotion: "reduce" });
   const playing = [], seen = [], told = [], paused = [], played = [], deadIds = new Set();
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
     const res = await r.fetch(), js = await res.text();
@@ -86,6 +87,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set()) {
   window.__state1 = 0;
   addEventListener("message", e => { try { const m = JSON.parse(e.data), info = m && m.info;
     if ((m && m.event === "onStateChange" && info === 1) || ((m && (m.event === "initialDelivery" || m.event === "infoDelivery")) && info && typeof info === "object" && info.playerState === 1)) window.__state1++; } catch { /* */ } }); });
+  if (parked) await c.addInitScript(() => { for (const [k, x] of [["stemBrainrotWanted", false], ["stemBrainrotWarm", true]]) Object.defineProperty(window, k, { get: () => () => x, set() {} }); });   // sugar, just not now: built off screen
   const page = await c.newPage();
   await page.clock.install();
   const cdp = await c.newCDPSession(page);
@@ -93,8 +95,8 @@ async function open(cats, deadCats = new Set(), autoCats = new Set()) {
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 120, downloadThroughput: 4 * 1024 * 1024 / 8, uploadThroughput: 1 * 1024 * 1024 / 8, connectionType: "cellular3g" });   // 4 not 2 Mbps: keeps the smoke proof under the 120 s worker limit
   await page.goto(BASE + "/?slow=0#" + Q, { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector("#ans", { timeout: 20000 });
-  await page.waitForFunction(n => document.querySelectorAll("#rot.docked .duo .vid").length === n, Math.min(8, cats.length), { timeout: 20000 });
-  await settled(page, "#rot");
+  await page.waitForFunction(([n, sel]) => document.querySelectorAll(sel).length === n, [Math.min(8, cats.length), parked ? "#rot .vid" : "#rot.docked .duo .vid"], { timeout: 20000 });
+  if (!parked) await settled(page, "#rot");
   return { c, page, playing, seen, told, paused, played };
 }
 const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
@@ -107,6 +109,18 @@ const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
     spin: !!v.querySelector('[class*="spin" i], [class*="loader" i], [class*="throbber" i], [role="progressbar"]') };
 }));
 const rects = page => page.$$eval("#rot.docked .duo .vid", es => es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }));
+/* Shorts: at least 52px (YouTube's 48px rail + 4) of the player past each side, and its letterboxed 9:16 picture still covers the tile */
+const railCropped = async page => {
+  const shorts = await page.$$eval("#rot.docked .duo .vid.short", vs => vs.map(v => {
+    const tr = v.getBoundingClientRect(), fr = v.querySelector("iframe").getBoundingClientRect();
+    return { th: tr.height, pw: fr.width, left: tr.left - fr.left, right: fr.right - tr.right };
+  }));
+  assert.ok(shorts.length >= 1, "the fixture has Short tiles");
+  for (const [i, s] of shorts.entries()) {
+    assert.ok(s.left >= 51.5 && s.right >= 51.5, `Short ${i} iframe passes the tile by ${s.left.toFixed(2)}px / ${s.right.toFixed(2)}px; need at least 52px`);
+    assert.ok(s.pw * 16 / 9 >= s.th, `Short ${i} picture (${(s.pw * 16 / 9).toFixed(0)}px) is lower than the tile (${s.th.toFixed(0)}px)`);
+  }
+};
 const visiblePlaying = page => page.evaluate(() => {
   const hits = [];
   for (const v of document.querySelectorAll("#rot .vid")) {
@@ -152,16 +166,13 @@ try {
     const vs = await rects(page);
     const hit = (x, y) => vs.filter(v => x >= v.x - 4.5 && x <= v.r + 4.5 && y >= v.y - 4.5 && y <= v.b + 4.5).length;
     for (let y = duo.y + 2; y < duo.b; y += 4) for (let x = duo.x + 2; x < duo.r; x += 4) assert.ok(hit(x, y) >= 1, `a hole in the bento at ${Math.round(x)},${Math.round(y)}`);
-    const shorts = await page.$$eval("#rot.docked .duo .vid.short", vs => vs.map(v => {
-      const tr = v.getBoundingClientRect(), fr = v.querySelector("iframe").getBoundingClientRect();
-      return { tw: tr.width, left: tr.left - fr.left, right: fr.right - tr.right };
-    }));
-    assert.ok(shorts.length >= 1, "the fixture has Short tiles");
-    for (const [i, s] of shorts.entries()) {
-      const want = 0.56 * s.tw;   // measured: docked Short player is 212% of its tile, centred -> 56% past each side
-      assert.ok(s.left >= want - 0.5, `Short ${i} iframe passes the tile's left edge by ${s.left.toFixed(2)}px; need at least ${want.toFixed(2)}px`);
-      assert.ok(s.right >= want - 0.5, `Short ${i} iframe passes the tile's right edge by ${s.right.toFixed(2)}px; need at least ${want.toFixed(2)}px`);
-    }
+    await railCropped(page);
+    await c.close();
+  });
+
+  await step("980 touch: every Short tile crops YouTube's 48px action rail", async () => {
+    const { c, page } = await open(cats, new Set(), new Set(), false, { viewport: { width: 980, height: 1400 }, hasTouch: true, isMobile: true });
+    await railCropped(page);
     await c.close();
   });
 
@@ -329,6 +340,30 @@ try {
     assert.equal(await state(), "skeleton", "a long hide + show holds past the sign");
     await page.clock.runFor(400);
     assert.equal(await state(), "video", "after the long hide's hold");
+    await c.close();
+  });
+  await step("a dock built parked (never on screen) pauses its player at once", async () => {
+    const { c, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]], new Set(), new Set(), true);
+    await until(() => paused.length === 1, "paused right after the first message, no 10 s keep");
+    assert.equal(played.length, 0, "never told to play");
+    await c.close();
+  });
+
+  await step("a player the browser paused while the tab was away gets one playVideo on return", async () => {
+    const { c, page, playing, played } = await open([["A", [v("aaaaaaaaaa1")]], ["B", [v("bbbbbbbbbb1")]]]);
+    await reveal(page, 2);
+    const tab = hidden => page.evaluate(h => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
+    await tab(true);
+    await post(page, "aaaaaaaaaa1", "test-pause");
+    await page.waitForFunction(() => document.querySelector('#rot iframe[src*="aaaaaaaaaa1"]').parentElement.dataset.state === "skeleton", null, { timeout: 8000 });
+    await tab(false);
+    await until(() => played.length === 1, "one playVideo");
+    await state1(page, 3); await page.clock.runFor(4350);
+    assert.equal(await page.$eval('#rot iframe[src*="aaaaaaaaaa1"]', f => f.parentElement.dataset.state), "video", "the video is back after the hold");
+    await tab(true); await tab(false);
+    const n = playing.length;   // a command of that return would reach a player before this later message does
+    await play(page); await until(() => playing.length === n + 2, "both players answered");
+    assert.deepEqual(played, ["aaaaaaaaaa1"], "a player that never stopped, or runs again, gets no command");
     await c.close();
   });
 } finally { await b.close(); srv.kill(); }
