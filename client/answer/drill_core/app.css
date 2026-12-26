@@ -1737,7 +1737,7 @@ html.side .sash:hover::before, html.side.mt-drag .sash::before { background: var
    set them with high specificity or !important. */
 :root { --drag-fade-in: 120ms; --drag-fade-out: 160ms; }
 /* top bar: the blur moves to a static ::before layer above the page (under .top's 45% --paper tint); ::before fades out and is
-   visibility:hidden for the hold, while .top keeps its flat tint. Scrolled, ::before also carries the 36px glass feather below the bar. */
+   visibility:hidden for the hold, while .top keeps its flat tint. The glass feather below the bar is its own element, .top-glass. */
 html.side.ui-v7:not(.start) body > .top { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html.side.ui-v7:not(.start) body > .top::before {
   content: "" !important; position: absolute; left: 0; right: 0; top: 0; bottom: 0; height: auto; z-index: -1; pointer-events: none;
@@ -1746,11 +1746,30 @@ html.side.ui-v7:not(.start) body > .top::before {
   opacity: 1; visibility: visible;
   transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s;
 }
-html.side.ui-v7.scrolled:not(.start):not(.ql-open) body > .top::before {
-  bottom: -36px;
-  background: linear-gradient(to bottom, transparent calc(100% - 36px), color-mix(in srgb, var(--paper) 45%, transparent) calc(100% - 36px)) !important;
+/* TQ-A26C5D: the feather (strip) is .top-glass, always there, faded 150 ms both ways, reduced motion too. Touch: its box starts at the bar's top
+   (z -2, under ::before) and the mask shows only the 36px below the bar, so the blur samples what one layer did. Mouse: --s5 below the bar. */
+.top-glass { display: none; }
+html.side.ui-v7:not(.start) body > .top > .top-glass {
+  display: block; position: absolute; left: 0; right: 0; top: 0; bottom: -36px; z-index: -2; pointer-events: none;
+  background-color: color-mix(in srgb, var(--paper) 45%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  -webkit-mask-image: linear-gradient(transparent calc(100% - 36px), #000 calc(100% - 36px), #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(transparent calc(100% - 36px), #000 calc(100% - 36px), #000 calc(100% - 24px), transparent);
+  opacity: 0; visibility: hidden; transition: opacity 150ms ease-in-out, visibility 0s linear 150ms !important;   /* !important: beats the reduced-motion * { transition: none } */
+}
+html.side.ui-v7:not(.dock-bottom):not(.start) body > .top > .top-glass {
+  top: 100%; bottom: auto; height: var(--s5); background: linear-gradient(color-mix(in srgb, var(--paper) 45%, transparent) 0 0);
   -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
 }
+html.side.ui-v7.scrolled:not(.start):not(.ql-open) body > .top > .top-glass { opacity: 1; visibility: inherit; transition: opacity 150ms ease-in-out !important; }
+html.side.ui-v7.scrolled.mt-drag:not(.start) body > .top > .top-glass {
+  opacity: 0; visibility: hidden;
+  transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in) !important;
+}
+@media (prefers-reduced-motion: reduce) { html.side.ui-v7.scrolled.mt-drag:not(.start) body > .top > .top-glass { transition: none !important; } }
+/* as before .top-glass: scrolled, mouse: the "scroll edges" rule above moves ::before under the bar, where it now draws nothing; list open: the bar blur keeps its ramp */
+html.side.ui-v7.scrolled:not(.dock-bottom):not(.start):not(.ql-open) body > .top::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.side.ui-v7.scrolled.ql-open:not(.start) body > .top::before { -webkit-mask-image: linear-gradient(#000 12px, transparent); mask-image: linear-gradient(#000 12px, transparent); }
 html.side.ui-v7.mt-drag:not(.start) body > .top::before {
   opacity: 0; visibility: hidden;
   transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in);
