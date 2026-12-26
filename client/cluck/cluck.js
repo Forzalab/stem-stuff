@@ -1658,14 +1658,14 @@ function clTop() {
   const idle = V7() && wish?.idle && !wish.chat.length && clPreTry();
   cl.el.style.setProperty("--cl-top", clRoomTop(idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
 }
-/* the half stop is never so low that 2 reply lines do not fit between the header and the fade over the ask bar (the pill stands under the
-   fade). Measured: the header, the footer's reservation (the body's bottom padding) and the reply's line height. A stop with that room stays;
+/* the half stop is never so low that 2 reply lines, a paragraph apart, are not clear of the pill to the 2nd one's baseline.
+   Measured: the header, the footer's reservation (the body's bottom padding) and the reply's line height; never the reply itself. A stop with that room stays;
    at least 40% of the screen stays free above the sheet, and that wins */
 function clRoomTop(top) {
   if (!V7()) return top;
-  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), bar = cl.el.querySelector(".cl-bar"), cs = getComputedStyle(cl.el.querySelector("#clTabEP .wtext")), rem = clPinRem();
-  const lh = parseFloat(cs.lineHeight), end = innerHeight - parseFloat(getComputedStyle(bd).paddingBottom) - 0.75 * rem;   // .75rem: the fade's run (ask-glass.css .below)
-  const max = Math.floor(end - (bar.offsetTop + bar.offsetHeight + CL_PIN_EM * rem + 2 * (lh < 4 ? lh * parseFloat(cs.fontSize) : lh)));
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), bar = cl.el.querySelector(".cl-bar"), wt = cl.el.querySelector("#clTabEP .wtext"), cs = getComputedStyle(wt), rem = clPinRem();
+  const raw = parseFloat(cs.lineHeight), lh = raw < 4 ? raw * parseFloat(cs.fontSize) : raw, end = innerHeight - parseFloat(getComputedStyle(bd).paddingBottom) - 0.5 * rem;   // the pill's top
+  const max = Math.floor(end - (bar.offsetTop + bar.offsetHeight + CL_PIN_EM * rem + lh + rem + clPinBase(wt, lh)));   // 1rem: the gap between two paragraphs
   return top <= max ? top : Math.max(max, Math.min(top, Math.ceil(innerHeight * 0.4)));
 }
 function clTab(tab, focus, openingPhone = false) {

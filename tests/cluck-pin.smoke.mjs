@@ -1065,6 +1065,7 @@ const keepHalf = async () => {
   await halfPill("long: the question stays whole under the header and 2 reply lines are clear of the pill", VP, HALF_LONG, (s, re, msg) => {
     assert.ok(s.q[0] >= s.hdr - 1 && s.q[0] - s.hdr < 30 && s.q[1] <= s.pill, "the question stands whole under the header: " + msg); twoFree(s, re, msg);
   });
+  await halfPill("long: 2 reply lines are clear of the pill", { width: 390, height: 664 }, HALF_LONG, twoFree);
   await halfPill("formula: the drawn formula is whole above the pill", VP, HALF_FORMULA, (s, re, msg) => {
     const f = re.find(l => l.box); assert.ok(f && f.b <= s.pill + 0.5, "the formula is whole: " + msg);
   });
