@@ -605,6 +605,35 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   await page.context().close();
 });
 
+/* after a reload or next + back a short newest turn leaves the list at its end at full: that is no chat read to its end, so it rides (TQ-23CFC2) */
+for (const how of ["reload", "reload, then next + back"]) await step(`TQ-23CFC2: ${how}, then half, full, half: the last question stays under the header`, async () => {
+  const page = await newSheetPage({ chat: true });
+  await openIdleSheet(page);
+  await sendStagedChat(page, ["Yes: the sign is negative."]);
+  const ready = () => page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  await page.reload(); await ready();   // nothing sent since this load: the one-time landing, no pin
+  if (how !== "reload") {
+    const was = await page.evaluate(() => location.hash);
+    for (const hash of [was === "#CALC1_CDR2" ? "#CALC1_CDR3" : "#CALC1_CDR2", was]) {
+      await page.evaluate(h => { location.hash = h; }, hash);
+      await page.waitForFunction(h => document.querySelector("#pcode")?.textContent === h.slice(1) && !document.getElementById("freeze").hidden, hash, { timeout: 8000 });
+    }
+  }
+  const at = stop => page.waitForFunction(s => { const el = document.getElementById("cluck"); return window.stemCluckOpen() && el.dataset.state === s && !el.classList.contains("cl-flat"); }, stop, { timeout: 8000 });
+  if (!await page.evaluate(() => window.stemCluckOpen())) await page.locator("#cluckBtn").tap();
+  await at("peek"); await animSettled(page, "#cluck");
+  const q = () => page.evaluate(() => { const el = document.getElementById("cluck"), me = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .msg.me")].at(-1); return me ? +(me.getBoundingClientRect().top - el.querySelector(".cl-bar").getBoundingClientRect().bottom).toFixed(1) : null; });
+  const under = async tag => { const v = await q(); assert.ok(v !== null && v >= -1 && v <= 16, `${tag}: the last question is ${v} px under the header (0 to 16)`); };
+  await page.waitForFunction(() => { const el = document.getElementById("cluck"), me = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .msg.me")].at(-1); if (!me) return false; const v = me.getBoundingClientRect().top - el.querySelector(".cl-bar").getBoundingClientRect().bottom; return v >= -1 && v <= 16; }, null, { timeout: 8000 });
+  await under("half");
+  await drag(page, [-500]); await at("full"); await animSettled(page, "#cluck");
+  const top = await q(); assert.ok(top !== null && top >= -1, `full: the last question is on the sheet (${top} px under the header)`);   // a short chat may sit low at full
+  const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")));
+  await drag(page, [Math.round(half)]); await at("peek"); await animSettled(page, "#cluck"); await under("half again");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAIL` : "all ok", "· shots:", SHOTS);
 process.exit(failures ? 1 : 0);

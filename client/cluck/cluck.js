@@ -849,9 +849,9 @@ function clDrag(el) {
     setKeep(keepRoom());
     bd.scrollTop = Math.max(0, st - (was - keep));
   };
-  /* everything rides, but a chat read to its end (it keeps its end above the ask bar) and a short reply ::before holds at the bottom.
+  /* everything rides, but a chat read to its end (clReadToEnd; it keeps its end above the ask bar) and a short reply ::before holds at the bottom.
      A pinned question is not "at the end": its spare room puts scrollTop there. */
-  const rides = () => !(keep > 0 || (!(cl.pin?.active && !cl.pin.free) && clAtEnd(bd)) || (parseFloat(getComputedStyle(bd, "::before").height) || 0) > inset + 1);
+  const rides = () => !(keep > 0 || (!(cl.pin?.active && !cl.pin.free) && clReadToEnd(bd)) || (parseFloat(getComputedStyle(bd, "::before").height) || 0) > inset + 1);
   const moveInset = (n, under) => {                                           // the spacer changes place, no line moves in the scroll body
     const st = bd.scrollTop;
     inset = n;
@@ -877,6 +877,7 @@ function clDrag(el) {
     if (n > 0) setKeep(0);                                                   // the dock's own spacer carries the reply again
     inset = n;
     bd.style.setProperty("--cl-bt", n + "px");
+    tail.style.height = "";                                                   // a ride's spare room would take this scroll too far
     bd.scrollTop = st;
     clPinSyncExpect(bd);
   };
@@ -1233,6 +1234,13 @@ function clPinTurn() {
   return q;
 }
 const clAtEnd = bd => bd.scrollTop > 1 && bd.scrollTop >= bd.scrollHeight - bd.clientHeight - 1;   // a long list scrolled to its end
+/* read to its end: there, the head of the newest turn (its question; without a chat the reply) above the reading top, and the last line down at the
+   ask bar. A list that is only short at full, or held up by spare room, is at its end too: it rides with the header like any other (TQ-23CFC2) */
+const clReadToEnd = bd => {
+  const t = clAtEnd(bd) && clPinTargets(); if (!t) return false;
+  const head = [...bd.querySelectorAll(".msg.me")].at(-1) || bd.querySelector("#clTabEP .wtext"), last = clPinLast();
+  return !!head && !!last && head.getBoundingClientRect().top < t.readingTop - 1 && last.getBoundingClientRect().bottom > t.readingBottom - 2 * clPinRem();
+};
 /* the first line that stands fully in the reading area, kept as element + offset (a height change keeps the line breaks) */
 function clPinAnchor(dLift = 0, dPin = 0, own = dPin) {                    // while the sheet is off its stop: the header has dLift to go, the box dPin, the text own (0 when it rides)
   const s = cl?.pin, t = s && clPinTargets(); if (!t) return;
