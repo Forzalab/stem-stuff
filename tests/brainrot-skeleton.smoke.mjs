@@ -43,6 +43,7 @@ addEventListener("message", e => {
   if (${code} && !told && m.event === "command" && m.func === "addEventListener" && m.args[0] === "onError") { told = true; post("onError", ${code}); fetch("/__told/" + id); }
   if (!${code} && m.event === "test-play") { post("onStateChange", 1); fetch("/__playing/" + id); }
   if (m.event === "test-buffer") post("onStateChange", 3);
+  if (m.event === "test-loop") for (const x of [-1, 3, 1]) post("onStateChange", x);   // the real player's own loop at the end of a video (filmed Dec 26)
   if (m.event === "test-error") post("onError", 150);
   if (m.event === "command" && m.func === "pauseVideo") { if (!${code}) post("onStateChange", 2); fetch("/__paused/" + id); }
   if (m.event === "command" && m.func === "playVideo") { if (!${code}) post("onStateChange", 1); fetch("/__played/" + id); }
@@ -237,9 +238,10 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
     for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "skeleton", `tile ${i} buffers skeleton`); assert.ok(t.sk && !t.video, `tile ${i} skeleton visible, video hidden`); }
     await play(page);
-    const tReplay = Date.now();
+    await state1(page, 16); await page.clock.runFor(4000);
+    assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "playing again after buffering holds past YouTube's sign (filmed Dec 26: states 3, 1 draw it too)");
+    await page.clock.runFor(400);
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
-    assert.ok(Date.now() - tReplay < 1500, "a tile that already played does not wait the first-show hold again: " + (Date.now() - tReplay) + "ms");
     for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "video", `tile ${i} plays again`); assert.ok(!t.sk && t.video, `tile ${i} video visible, skeleton gone`); }
     await c.close();
   });
@@ -257,9 +259,10 @@ try {
     await buffer();
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
     await play(page);
-    const tReturn = Date.now();
+    await state1(page, 16); await page.clock.runFor(4000);
+    assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "playing again after buffering holds past YouTube's sign (filmed Dec 26: states 3, 1 draw it too)");
+    await page.clock.runFor(400);
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
-    assert.ok(Date.now() - tReturn < 1500, "a tab return past the grace does not wait the first-show hold again: " + (Date.now() - tReturn) + "ms");
     await c.close();
   });
 
@@ -280,6 +283,7 @@ try {
     await play(page); await state1(page, 1); await page.clock.runFor(1000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "1 s into the first hold still skeleton");
     await page.evaluate(() => window.stemBrainrot.fold());
+    await page.clock.runFor(10100);   // a fold pauses after the 10 s keep
     await until(() => paused.length === 1, "paused in the first hold");
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "fold in the first hold does not reveal");
     await page.click("#rot .rot-link"); await state1(page, 2); await page.clock.runFor(4300);
@@ -294,9 +298,37 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "video"), null, { timeout: 12000 });
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     await page.evaluate(() => window.stemBrainrot.fold());
+    await page.clock.runFor(10100);   // a fold pauses after the 10 s keep
     await until(() => new Set(paused).size === 8, "all 8 primary players paused");
     await page.click("#rot .rot-link");
     await until(() => new Set(played).size === 8, "all 8 primary players played again");
+    await c.close();
+  });
+  await step("every new start hides YouTube's sign again: the video's own loop, and a long hide + show; a short hide + show has no new start", async () => {
+    const { c, page, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]]);
+    const state = async () => (await tiles(page))[0].state;
+    await reveal(page, 1);
+    assert.equal(await state(), "video", "first show");
+    await post(page, "aaaaaaaaaa1", "test-loop"); await state1(page, 2);
+    assert.equal(await state(), "skeleton", "the loop covers the tile at once");
+    await page.clock.runFor(4000);
+    assert.equal(await state(), "skeleton", "the loop holds past the sign (3.9-4.0 s)");
+    await page.clock.runFor(400);
+    assert.equal(await state(), "video", "after the loop's hold");
+    await page.evaluate(() => window.stemBrainrot.fold());
+    await page.clock.runFor(5000);
+    await page.click("#rot .rot-link");
+    assert.equal(await state(), "video", "a short hide + show: no wait");
+    await page.clock.runFor(11000);
+    assert.equal(paused.length + played.length, 0, "a short hide + show never stops the player");
+    await page.evaluate(() => window.stemBrainrot.fold());
+    await page.clock.runFor(10100);
+    await until(() => paused.length === 1, "a long hide pauses");
+    await page.click("#rot .rot-link"); await state1(page, 3);
+    await page.clock.runFor(4000);
+    assert.equal(await state(), "skeleton", "a long hide + show holds past the sign");
+    await page.clock.runFor(400);
+    assert.equal(await state(), "video", "after the long hide's hold");
     await c.close();
   });
 } finally { await b.close(); srv.kill(); }
