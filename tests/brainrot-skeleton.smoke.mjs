@@ -417,24 +417,25 @@ try {
     await c.close();
   });
 
-  await step("first frame: a 404's grey 120x90 body stays hidden (blue block); the black video asks for none; a swapped tile hides the old picture until the new one loads", async () => {
-    const BLACK = "mA5ShB4EmCo", deadPic = "bbbbbbbbbb1", asked = [];
+  await step("first frame: a 404's grey 120x90 body stays hidden (blue block); the black video asks for its thumbnail; a swapped tile hides the old picture until the new one loads", async () => {
+    const BLACK = "mA5ShB4EmCo", deadPic = "bbbbbbbbbb1", asked = [], paths = [];
     const mine = cats.map(([n, vs], i) => [n, i === 0 ? [vs[0], v("aaaaaaaaaa2")] : i === 2 ? [v(BLACK)] : vs]);
     let first = "", held = null;
-    const { c, page, seen } = await open(mine, new Set(), new Set(), false, undefined, (r, id) => {
+    const { c, page, seen } = await open(mine, new Set(), new Set(), false, undefined, (r, id, path) => {
       asked.push(id);
+      if (id === BLACK) paths.push(path);
       if (id === deadPic) return send(r, 120, 90, 404);
       if (catOf(mine, id) === 0) { if (!first) first = id; else if (id !== first) { held = r; return; } }
-      return send(r, 270, 480);
+      return id === BLACK ? send(r, 1280, 720) : send(r, 270, 480);
     });
-    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 6, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 7, null, { timeout: 8000 });
     await until(() => asked.includes(deadPic), "the dead picture was asked for");
     let st = await pics(page);
-    for (const id of [deadPic, BLACK]) {
-      const k = await page.$$eval("#rot.docked .duo .vid iframe", (fs, id) => fs.findIndex(f => f.src.includes(id)), id);
-      assert.ok(st[k].sk && !st[k].ok && !st[k].seen, `${id}: no picture on its cover, the block shows`);
-    }
-    assert.ok(!asked.includes(BLACK), "no request for the black video");
+    const tile = id => page.$$eval("#rot.docked .duo .vid iframe", (fs, id) => fs.findIndex(f => f.src.includes(id)), id);
+    const dead = st[await tile(deadPic)], black = st[await tile(BLACK)];
+    assert.ok(dead.sk && !dead.ok && !dead.seen, `${deadPic}: no picture on its cover, the block shows`);
+    assert.ok(black.ok && black.seen, "the black video shows a picture");
+    assert.deepEqual(paths, [`/vi/${BLACK}/maxresdefault.jpg`], "the black video's picture is its thumbnail");
     await reveal(page, 8);
     await post(page, first, "test-error");
     await until(() => held, "the new video's picture was asked for");
@@ -444,7 +445,7 @@ try {
     let t = await at();
     assert.ok(t.src.includes(next) && t.sk && !t.ok && !t.seen, `before its load the new picture is hidden: ${JSON.stringify(t)}`);
     await send(held, 270, 480);
-    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 6, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll("#rot .vid .sk img.ok").length === 7, null, { timeout: 8000 });
     t = await at();
     assert.ok(t.seen, "then it shows");
     await c.close();
