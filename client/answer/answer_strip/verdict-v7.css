@@ -242,6 +242,7 @@ html.ui-v7 #q :is(.ff#ff:not(.proof, .rbox) > :is(#ansGo, .nx), .mparts .part > 
   position: absolute; left: calc(100% + var(--key-gap)); right: auto; top: 50%; bottom: auto; margin-top: calc(var(--key-out) / -2);
 }
 html.ui-v7 #q .chk { margin-top: var(--s4); }
+html.ui-v7 #q .choices ~ .chk { --key-r-out: 1rem; }   /* KEY-16 (Tony Dec 26): the key under the tiles has the tiles' 1rem corners, not the card's */
 html.ui-v7 #q .choices ~ .chk { margin-top: var(--s5); }   /* CARD-GAPS (Tony Dec 1): answers -> feedback row (D) == card -> answers (C) == --s5; tile gutter == row gap == .5rem (bento.css) */
 html.ui-v7 #q .chk > :is(#mcGo, .nx) { position: relative; inset: auto; }
 /* glyph: one 24-grid path; the sprite i-go / i-tri and the word stay in the DOM for the flag-off page and the screen reader */
@@ -349,11 +350,11 @@ html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="beside"] .
   min-height: 4.5rem;
 }
 /* KEYFIX (Dec 22): the single-choice flow key corners match the mock: beside / tile keys plain round 1rem;
-   the below key keeps the mock's 1.5625rem radius (25px even when --r-k is 1) and is plain round too; pick-all keeps its squircle. */
+   the below key had the mock's 1.5625rem; Tony Dec 26: 1rem like the tiles above it (KEY-16). Pick-all keeps its squircle. */
 @supports (corner-shape: superellipse(2)) {
   html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > :is(#mcGo, .nx) { corner-shape: round; }
 }
-html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) > .chk.key-slot > :is(#mcGo, .nx) { border-radius: 1.5625rem; }
+html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) > .chk.key-slot > :is(#mcGo, .nx) { border-radius: 1rem; }
 /* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px + --mc-dim when the tile key waits (mock stroke-width 2 / --dim) in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go { width: 1.5rem; height: 1.5rem; }
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go path { stroke-width: 2; }

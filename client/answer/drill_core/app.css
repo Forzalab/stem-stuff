@@ -2063,6 +2063,7 @@ html.ui-v7 :is(input, textarea):focus::placeholder, html.ui-v7:is(.kb, .kbup, .m
 
 /* RE-ENTRY GUARD (shell.js): the answer controls rest for 1.5 s after the tab comes back */
 html.reentry :is(#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo) { opacity: .55; transition: opacity .2s ease-out; }
+html.reentry #q :is(#ansGo, #mcGo, .send, .nx):not(:disabled) { opacity: .55 !important; }   /* the key skin (verdict-v7.css §key) pins opacity 1: dim it with its tiles (TQ-18F925); an empty key stays at --key-off */
 /* HOW-KB (Tony Nov 17): while the keyboard is up (html.kb) or a proof/notes pane owns the screen (html.mt), the hint line above the answer goes: the field gets the room */
 html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow), html.ui-v7 #q:has(.ans:focus, textarea:focus, input:focus) > .how:not(.phow) { display: none !important; }   /* overrides verdict-v7.css:59 ("the hint line stays"), Tony reversed it Nov 17 */
 
