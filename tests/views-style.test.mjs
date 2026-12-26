@@ -34,7 +34,10 @@ test("views.css: colours are tokens only (no hex, rgb, hsl, named colours)", () 
 
 test("views.css: no px literals, except the STYLE radius list and the chrome-free 1px none (borders use --bw tokens)", () => {
   const RADII = new Set(["2px", "3px", "4px", "6px", "8px", "10px", "12px", "16px"]);
-  const bad = CSS.filter(d => (d.value.match(/\d*\.?\d+px\b/g) || []).some(px => !(d.prop === "border-radius" && RADII.has(px))));
+  // one named exception, accepted once: a comparison with the browser's default text size, not a size
+  let step = 0;
+  const isStep = d => d.prop === "--vw-step" && d.value === "calc((1rem - 16.5px) * 9999)" && !step++;
+  const bad = CSS.filter(d => !isStep(d) && (d.value.match(/\d*\.?\d+px\b/g) || []).some(px => !(d.prop === "border-radius" && RADII.has(px))));
   assert.deepEqual(bad.map(fmt), [], "sizes come from tokens (--s*, --btn, --ico, --bw*, --t-*) or rem");
 });
 

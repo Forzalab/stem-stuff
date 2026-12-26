@@ -5,6 +5,8 @@
    Motion (F18, STYLE §2.8): 120 / 200 / 300 ms, scoped to views until app.css closes STYLE §9 row 6. */
 
 .vw { --vw-chip: calc(var(--btn) * 2 / 3); --vw-fig: min(28svh, calc(var(--btn) * 5)); }
+/* the step: below 0 at the browser's default text size (root 16), huge with bigger text (root 17 and up). A comparison, not a size. */
+.vw { --vw-step: calc((1rem - 16.5px) * 9999); }
 .ai-box .vw { --c1: var(--help); --c1-hi: var(--help-on); --c2: var(--help-on); --c3: color-mix(in srgb, var(--help) 55%, var(--help-on)); --body: var(--help-sheet); }
 
 /* F8: slots in the root's order; an empty slot holds two lines so a late statement fills, never pushes what is above */
@@ -45,6 +47,8 @@
 .vw-fig svg { display: block; width: 100%; height: auto; max-height: var(--vw-fig); overflow: visible; }
 .vw-fig svg *:where(:not(.kf-svg *)), .vw-mark * { vector-effect: non-scaling-stroke; }   /* :where = a Diagram is left out, the weight of the rule stays */
 .vw-fig svg *, .vw-mark * { stroke-linecap: round; stroke-linejoin: round; }
+/* default text: a figure is 20 viewBox units a rem, never wider than its column, in the middle. Bigger text: the whole column */
+.vw-fig > svg:not([data-kind]) { width: max(var(--fig-w, 9999) / 20 * 1rem, min(100%, var(--vw-step))); max-width: 100%; margin-inline: auto; }
 .vw .nd circle { fill: var(--body); stroke: var(--muted); stroke-width: 1.5; }
 .vw .nd text { fill: var(--ink); font: 600 1rem var(--font); text-anchor: middle; dominant-baseline: central; }
 .vw .nd.front circle { stroke: var(--c1); stroke-width: 2; stroke-dasharray: 6 4; }
@@ -67,6 +71,11 @@
 .vw .el.tree { fill: var(--c1); }
 .vw .el.seen { fill: var(--ink); }
 .vw .col { fill: var(--muted); font: 400 0.8125rem var(--font); text-anchor: middle; }
+/* Graph words at default text: 20 units a label, 16 a tag, edge and column label (the sizes of PR #936); bigger text keeps the sizes above */
+.vw .nd text { font-size: max(1rem, min(1.25rem, -1 * var(--vw-step))); }
+.vw .nd text.tg, .vw .col { font-size: max(.8125rem, min(1rem, -1 * var(--vw-step))); }
+.vw .el { font-size: max(.875rem, min(1rem, -1 * var(--vw-step))); }
+.vw .cm text { font-size: max(.8125rem, min(1.25rem, -1 * var(--vw-step))); }
 /* Geometry (1:1 scale, y up): ink strokes, muted dims and arcs; fits the figure slot min(28svh, half the width) */
 .vw-geo svg { max-height: min(var(--vw-fig), 62vw); }   /* W340: 50vw drew labels under 0.8x the reply text at 390 once the frame took in the labels and their clearance */
 .vw .gm { fill: none; stroke: var(--ink); stroke-width: 1.75; }
@@ -202,6 +211,8 @@
 /* v6 mock title: spur-cluck-v6.html caption template line 117 + .caption span CSS line 32 (it is data.title, never the kind name). */
 .vw-fig.kf-v6 > .kf-title { display: block; font-size: 1rem; color: var(--fig2-m); margin-top: .35rem; margin-bottom: 1.2rem; padding-left: .3rem; }
 .vw-fig .kf-svg { height: auto; max-height: none; overflow: visible; }   /* its own box: the height cap of the other figures does not count here */
+/* default text: the drawing and its title stand in the middle as one block */
+.vw-fig:has(> svg[data-kind]) > * { margin-inline-start: max(0rem, min(-1 * var(--vw-step), (100% - var(--fig-w, 420) / 20 * 1rem) / 2)); }
 /* A diagram shrinks with a narrow column (320 on a 360 phone) down to 19.5rem, the height follows. Under 15rem the text is enlarged (200%): full width again, it scrolls */
 .vw-fig svg[data-kind] { width: max(clamp(19.5rem, 100%, var(--fig-w, 420) / 20 * 1rem), min(var(--fig-w, 420) / 20 * 1rem, (15rem - 100%) * 999)); }
 .vw-fig .kf-shape.plain { fill: var(--fig2-f); }

@@ -385,7 +385,9 @@ function drawGraph(doc, g, st = {}) {
       h(doc, "text", { x, y }, k ? k[1] : id), tags[id] != null && h(doc, "text", { class: "tg", x, y: y + R + 14 }, tags[id])));
   }
   for (const [x, t] of g.cols) kids.push(h(doc, "text", { class: "col", x, y: Hh - 8 }, t));
-  return h(doc, "svg", { viewBox: `0 0 ${W} ${Hh}`, "aria-hidden": "true", focusable: "false" }, kids);
+  const svg = h(doc, "svg", { viewBox: `0 0 ${W} ${Hh}`, "aria-hidden": "true", focusable: "false" }, kids);
+  svg._figW = W;
+  return svg;
 }
 // Geometry: named points "A 0,0; B 3,0" (y up, 1:1 scale) and marks seg(A,B) circle(O,r) right(at,from,to) dim(from,to,label[,left|right])
 // angle(at,from,to[,label]) arrow(from,to[,label]) label(at,text) poly(A,B,C,...[,label][,fill]) rect(A,B[,label][,fill]) (stepper iteration 2:
@@ -588,6 +590,7 @@ function drawGeometry(doc, g, t, opt = {}) {
   const vw = Math.max(...bx.map(p => p[0])) + m - vx0, vh = Math.max(...bx.map(p => p[1])) + m - vy0;
   const svg = h(doc, "svg", { viewBox: `${vx0.toFixed(1)} ${vy0.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`, "aria-hidden": "true", focusable: "false" }, kids);
   svg._findings = [...new Set(findings.map(f => f.id))].sort();
+  svg._figW = vw;
   return svg;
 }
 const SAMPLE_NODE = new Set(["cur", "done", "front", "rec", "idle"]);
@@ -627,13 +630,15 @@ register("Tug", (p, c) => table(c.doc, TUG_HEAD, (p.rows || []).map(r => {
 /* Flip is gone (Nov 26, Tony: "remove the cross tick flipcard in cluck"): an old cached reply that still holds a Flip draws as a plain Table (step | you did | the fix), never a failed statement */
 const FLIP_HEAD = ["step", "you did", "the fix"];
 register("Flip", (p, c) => table(c.doc, FLIP_HEAD, (p.rows || []).filter(r => Array.isArray(r) && r.length === 3)));
-register("Graph", (p, c) => c.h("div", { class: "vw-fig", role: "img", "aria-label": "figure" }, drawGraph(c.doc, graphModel(p))));
+register("Graph", (p, c) => { const svg = drawGraph(c.doc, graphModel(p)), el = c.h("div", { class: "vw-fig", role: "img", "aria-label": "figure" }, svg); setFigW(el, svg._figW); return el; });
 /* a finding (I-ANG-*) nothing fixed: the figure never draws (W340 §2; the U7 ladder): the statement fails, the chat shows its static image
    or alt text. Clean: data-fig-findings="" (codes only, shotqa / geomarks read it) */
 register("Geometry", (p, c) => {
   const svg = drawGeometry(c.doc, geoModel(p), c.t);
   if (svg._findings.length) throw Object.assign(new Error(`figure findings: ${svg._findings.join(" ")}`), { code: "fig-finding", findings: svg._findings });
-  return c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.alt || "figure", "data-fig-findings": "" }, svg);
+  const el = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.alt || "figure", "data-fig-findings": "" }, svg);
+  setFigW(el, svg._figW);
+  return el;
 });
 /** Mutable per-kind Diagram hook: diagram[kind](data, host); falsy return or throw = alt fallback. */
 export const diagram = {};
@@ -900,6 +905,7 @@ register("Steps", (p, c) => {
       const svg = drawGeometry(c.doc, wide, c.t, { names: false });
       if (svg._findings.length) throw new Error("findings");
       anchor = c.h("div", { class: "vw-fig vw-geo", role: "img", "aria-label": p.fig.props.alt || "figure", "data-fig-findings": "" }, svg);
+      setFigW(anchor, svg._figW);
     } catch { gm = null; }
   }
   if (!g && !anchor && p.fig) anchor = c.render(p.fig);                  // Doodle (or a Geometry that did not draw): its own error boundary
@@ -942,6 +948,7 @@ register("Steps", (p, c) => {
     const s = steps[st.i], nodes = Object.fromEntries(pairs(s.nodes));
     if (g) fig.replaceChildren(drawGraph(c.doc, g, { nodes, edges: Object.fromEntries(pairs(s.edges)), tags: Object.fromEntries(pairs(s.tags)),
       labels: Object.fromEntries((s.labels || []).map(t => { const i = t.indexOf(":"); return [t.slice(0, i), t.slice(i + 1)]; })) }));
+    if (g) setFigW(fig, fig.firstChild._figW);
     if (geo) {
       const L = litMarks(geo, s.lit, ptNames), H = litMarks(geo, s.hide, ptNames), say = sayMap(s.say);
       for (const el of marked) {
