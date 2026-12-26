@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LIVE_CLOSED_ARGS, liveClosedEnv } from "./pw-browser.mjs";   // a persistent context is a raw start: close the live host by hand
 import { shuffled } from "../client/pure_logic_modules/shuffle.mjs";
 import { skipRetryWait } from "./lib/clock.mjs";   // the second try waits 10 s (retry-wait.pw.mjs)
 const require = createRequire(import.meta.url);
@@ -35,7 +36,7 @@ const verdict = async (page, n = 0) => { await page.waitForFunction(n => window.
 
 async function run(type, label, launchOpts) {
   const dir = mkdtempSync(join(tmpdir(), "reload-"));
-  const launch = () => type.launchPersistentContext(dir, { ...launchOpts, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  const launch = () => type.launchPersistentContext(dir, { ...launchOpts, env: liveClosedEnv(), viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   let ctx;
   try { ctx = await launch(); } catch (e) { console.log(`NOT COVERED ${label}: no browser (${e.message.split("\n")[0]})`); return; }   // run-all counts these lines
   const pin = c => c.addInitScript(s => { window.__stemDice = () => 0.99; /* JEV-DET: fixed dice */ try { localStorage.setItem("stem-order", s); } catch { /* blocked */ } }, SEED);
@@ -128,7 +129,7 @@ async function run(type, label, launchOpts) {
   rmSync(dir, { recursive: true, force: true });
 }
 
-await run(pw.chromium, "chromium", { args: ["--no-sandbox"] });
+await run(pw.chromium, "chromium", { args: ["--no-sandbox", ...LIVE_CLOSED_ARGS] });
 await run(pw.firefox, "firefox", {});
 console.log(failures ? `${failures} failed` : "all ok");
 process.exit(failures ? 1 : 0);
