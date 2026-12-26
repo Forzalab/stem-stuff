@@ -151,6 +151,7 @@ function wishOnWrong() {
      number) restarts the stream with the latest try, so the box never keeps explaining the first one (C4a, "stream every miss") */
   if (wish && wish.code === S.code && !wish.idle && !(wish.started && wish.key && wish.key !== ckKey(wish.code, askTry()))) { wishPaint(); window.stemCluckBtn?.sheen("wrong"); return; }
   if (painting && V7() && idleStays()) return;
+  if (!painting) rpForget(S.tries.indexOf(askTry()) + 1);                  // a try just graded has no reply yet: a saved one is from a wiped record
   const w = wishNew();
   /* a wrong answer never opens Cluck by itself (B7 ii, Tony Oct 18):
      Desktop with the sheet already open (the free steps): it turns to Cluck's text, as before */
@@ -2079,6 +2080,10 @@ function rpSave(w, i, text, cmp) {                                        // i =
   const r = thGet(w.code) || { chat: w.chat.at(-1)?.role === "user" ? w.chat.slice(0, -1) : w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out };
   const e = { n: i, ...cmp, i, text, round: rpRound(w.code), s: rpSig(S.tries[i - 1]), c: cmp ? 1 : 0 };
   thPut(w.code, { ...r, replies: [...(r.replies || []).filter(x => !(x.i === e.i && x.round === e.round && x.c === e.c)), e], t: Date.now() });
+}
+function rpForget(i) {                                                   // saved replies of try i and later, this round
+  const r = i > 0 && thGet(S.code); if (!r?.replies) return;
+  thPut(S.code, { ...r, replies: r.replies.filter(e => e.round !== rpRound(S.code) || e.i < i) });
 }
 function rpPaint(w) {                                                     // the earlier replies this page has not drawn (a reload, a sheet built late)
   if (!cl) return;
