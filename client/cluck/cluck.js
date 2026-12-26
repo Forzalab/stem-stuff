@@ -1298,8 +1298,14 @@ function clPinFit(rested) {
   }
   if (Math.abs(S - bd.scrollTop) > 0.5) bd.scrollTop = S;
   s.expect = bd.scrollTop;
-  if (s.once === q) { s.placed = line.el; s.once = s.q = null; s.active = false; cl.el.classList.remove("cl-pin"); bd.style.removeProperty("overflow-anchor"); }   // placed one time; the spare room stays so the place holds
+  if (!wish || wish.done && wish.shown >= wish.text.length) clPinLetGo();   // a first reply still arriving or typing above (not cached) grows the list: hold until then
   if (s.free) { a.top = readingTop; a.bottom = readingBottom; }
+}
+/* the one-time landing (nothing sent since the load) lets go: placed, or the student's first touch, wheel or key. The spare room stays so the place holds */
+function clPinLetGo() {
+  const s = cl?.pin; if (!s?.once || s.once !== s.q) return;
+  s.placed = clPinLine(s.head).el; s.once = s.q = null; s.active = false;
+  cl.el.classList.remove("cl-pin"); cl.el.querySelector(".cl-bd:not(.ag-clone)").style.removeProperty("overflow-anchor");
 }
 /* how far the body must travel on top of the sheet's own move (the header moves dLift, the body's counter-shift dPin) so that the
    line clPinFit places at rest gets there with the sheet, not in a step after it */
@@ -1526,7 +1532,7 @@ function clCardShow() {
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
    (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
 function clCardRest() { if (cardDue) clCardShow(); }
-for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; }, { capture: true, passive: true });
+for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; if (e.target.closest?.(".cl")) clPinLetGo(); }, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 addEventListener("drill:problem", () => { cardDue = false; });
 function clScrollTopAt(el) {                                                // the message's top at the reading edge

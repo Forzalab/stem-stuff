@@ -56,7 +56,7 @@ const VP = { width: 390, height: 844 };
 const norm = s => String(s || "").replace(/\s+/g, " ").trim();
 const normExp = SCENARIOS.map(s => s.replies.map(norm));
 
-writeFileSync(join(banks, "BANK_NBCK.json"), JSON.stringify({ v: 20261022, problems: ["CALC1_NBCK1", "CALC1_NBCK2"].map(code => ({ code, title: code, type: "mc", shuffle: false, body: txt("Pick one."), correct: "a",
+writeFileSync(join(banks, "BANK_NBCK.json"), JSON.stringify({ v: 20261022, problems: ["CALC1_NBCK1", "CALC1_NBCK2"].map(code => ({ code, title: code, type: "mc", shuffle: false, body: txt("A gas cycle runs counterclockwise on a PV plot. Pick one."), correct: "a",
   choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: code, key: "Tick: a", slip: { b: "Two is not one." } } })) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-30", STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
 const kill = () => { try { srv.kill(); } catch { /* */ } };
@@ -1093,6 +1093,29 @@ for (const reload of [false, true]) for (const vp of [VP, { width: 390, height: 
     if (vp === VP) assert.ok(s.q[0] - s.hdr >= 0 && s.q[0] - s.hdr <= 16, "the question stands under the header: " + msg);
     else assert.ok(re[0].t - s.hdr <= 60, "the last question or its reply is at the header: " + msg);
     if (reload) { assert.equal(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), false, "placed, not pinned"); page.cdp = await ctx.newCDPSession(page); await halfTouch(page, "after a reload"); }
+    assert.deepEqual(page.errs, []);
+  } finally { await ctx.close(); }
+});
+/* the first reply above the question is not cached: after a reload it arrives after the one placement and grows the list */
+for (const [height, reducedMotion] of [[844, "reduce"], [844, "no-preference"], [664, "no-preference"]]) await step(`reload ${VP.width}x${height}, 2 verdict cards, 3 line first reply, motion ${reducedMotion}: the question ends under the header`, async () => {
+  const ctx = await browser.newContext({ viewport: { width: VP.width, height }, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-CALC1_NBCK1", "1"); } catch { /* */ }
+    window.__s = []; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), h = {}; window.__s.push(h);
+      return Promise.resolve(new Response(new ReadableStream({ start(c) { h.push = t => c.enqueue(enc.encode(t)); h.close = () => c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; });
+  await ctx.route(/\/explain$/, r => r.fulfill({ status: 200, contentType: "text/plain", body: "QUACK. Check the direction of the loop on the plot first. Then decide which way the area counts, and look at the sign once more before you pick." }));
+  try {
+    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    const at = () => page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    const typed = () => page.waitForFunction(() => /before you pick/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 20000 });
+    await page.goto(`${BASE}/?ui=v7#BANK_NBCK`); await at();
+    for (const [i, id] of ["b", "c"].entries()) { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); await page.waitForFunction(n => window.__drill.state.tries.length === n, i + 1, { timeout: 8000 }); }
+    await page.locator("#cluckBtn").tap(); await typed(); await keepSend(page, HALF_LONG);
+    await page.reload(); await at(); await framesFor(page, 60); await page.locator("#cluckBtn").tap(); await typed(); await keepRest(page);
+    const s = await halfSee(page), re = s.re.filter(l => l.t >= s.hdr - 1), msg = JSON.stringify({ hdr: s.hdr, pill: s.pill, q: s.q });
+    assert.equal(await page.locator("#clTabEP .vc-slot").count(), 2, "2 cards");
+    if (height === 844) assert.ok(s.q[0] - s.hdr >= 0 && s.q[0] - s.hdr <= 16, "the question stands under the header: " + msg);
+    else assert.ok(s.q[0] - s.hdr <= 16 && re.length >= 2 && re[0].t - s.hdr <= 60 && re[1].base <= s.pill + 0.5, "the question or its reply is at the header, 2 lines free: " + msg);
+    assert.equal(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), false, "no pin left");
     assert.deepEqual(page.errs, []);
   } finally { await ctx.close(); }
 });
