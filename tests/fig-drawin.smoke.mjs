@@ -1,7 +1,8 @@
 // FIG-DRAW-IN smoke (Nov 25): a fresh Cluck reply figure draws in like a construction site (pen trace), and nothing else ever does.
 // (a) mid-animation some stroke is part-drawn (a live dashoffset), (b) after total + 100 ms no inline dash is left and every
 // stroke is final, (c) prefers-reduced-motion: reduce -> zero running animations, (d) a cached / history draw -> zero animations.
-// (e) dash units are the screen px of a non-scaling-stroke path (ratio 1.0 at ~2x and ~0.6x), a waiting stroke paints nothing at
+// (e) dash units are the screen px of a non-scaling-stroke path (ratio 1.0 at the forced wide/narrow scales: Geometry 600/200 px
+// on its 281-unit box = ~2.13x/~0.71x, Doodle 240/72 px on its 120-unit box = 2x/0.6x), a waiting stroke paints nothing at
 // t=0, the painted length only grows (30/60/90% of the first stroke), and the last frame before clear() is the full figure
 // (pixel-equal after clear); a bars render leaves TIER at 1; a fresh openui reply still animates when `wish` moves on before the
 // async views.js import resolves.
@@ -139,7 +140,7 @@ const diffPx = (a, b) => {
 };
 const shotOf = async (page, i) => pngOf(await page.screenshot({ clip: await page.evaluate(i => window.__dw[i].box, i) }));
 
-/** Render at a forced scale (wide 600 -> ~2x, narrow 200 -> ~0.6x); the caller screenshots and starts the pen. */
+/** Render at a forced scale: Geometry 600/200 px on its 281-unit viewBox (~2.13x/~0.71x), Doodle 240/72 px on 120 units (2x/0.6x); the caller screenshots and starts the pen. */
 const mountSized = (page, src, wide, doodle) => page.evaluate(async ({ src, wide, doodle }) => {
   const V = await import("/client/cluck/openui_views/views.js");
   const W = wide ? 600 : 200;
@@ -211,7 +212,7 @@ try {
       await drop(page, c.i);
     });
     if (w === 1280) {
-      await step("1280: dash units follow the screen scale (Geometry + Doodle at ~2x and ~0.6x)", async () => {
+      await step("1280: dash units follow the screen scale (Geometry ~2.13x/~0.71x, Doodle 2x/0.6x)", async () => {
         for (const [name, src, doodle] of [["Geometry", SRC, false], ["Doodle", DOODLE_SRC, true]]) {
           for (const wide of [true, false]) {
             const tag = `${name} ${wide ? "wide" : "narrow"}`;

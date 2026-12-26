@@ -102,6 +102,21 @@ try {
     });
     await ctx.close();
   }
+  // a normal figure (no Diagram) is a live drawing in the reply's column, in Cluck's own colours; never a cut one, never the static picture
+  for (const [name, prog, mark] of [
+    ["Graph, 5 in a row", 'g = Graph("A 40 100, B 140 40, C 240 100, D 340 40, E 440 100", "A>B, B>C, C>D, D>E", null, "A:done")', [".nd.done circle", "fill", "--help"]],
+    ["Graph, 6 in a row", 'g = Graph("A 40 100, B 140 40, C 240 100, D 340 40, E 440 100, F 540 40", "A>B, B>C, C>D, D>E, E>F", null, "A:done")', [".nd.done circle", "fill", "--help"]],
+    ["Geometry, flat", 'g = Geometry("A 0,0; B 12,0; C 12,1.5", ["seg(A,B)", "seg(B,C)", "seg(A,C)", "dim(A,B,12 m)"], "A long, flat ramp.")', [".gm", "stroke", "--ink"]]]) await step(`390: ${name}: live svg, inside the column, nothing cut, the panel's colour`, async () => {
+    REPLY = ["POOF! A wish is a wish.\n", "Here it is:\n", "```openui\nroot = View([g])\n" + prog + "\n```\n", "\n\nSo the answer is close, **try once more**."];
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", reducedMotion: "reduce" }), page = await ctx.newPage(); await ctx.addInitScript(init);
+    await wish(page); await page.waitForFunction(() => /once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret") && document.querySelector("#cluck .wview")?.childElementCount, null, { timeout: 10000 });
+    const g = await page.evaluate(([sel, prop, token]) => {
+      const ph = document.querySelector("#cluck .wview"), svg = ph.querySelector(".vw-fig > svg"); if (!svg) return { live: false, picture: !!ph.querySelector("img") };
+      const c = ph.getBoundingClientRect(), out = r => r.left < c.left - 1 || r.right > c.right + 1, probe = ph.querySelector(".vw").appendChild(document.createElement("i")); probe.style.color = `var(${token})`; const want = getComputedStyle(probe).color; probe.remove();
+      return { live: true, picture: !!ph.querySelector("img"), column: out(svg.getBoundingClientRect()), full: Math.abs(svg.getBoundingClientRect().width - svg.parentElement.clientWidth) < 1, cut: [...svg.querySelectorAll("text,circle,path,line,polygon")].filter(e => out(e.getBoundingClientRect())).length, side: [ph, svg.parentElement].some(e => e.scrollWidth > e.clientWidth + 1), colour: getComputedStyle(svg.querySelector(sel))[prop] === want };
+    }, mark); await ctx.close();
+    assert.deepEqual(g, { live: true, picture: false, column: false, full: true, cut: 0, side: false, colour: true });
+  });
   for (const [w, h, tag] of [[390, 844, "390"], [1280, 900, "1280"]]) {
     REPLY = TUGREPLY;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 500, isMobile: w < 500, serviceWorkers: "block" });

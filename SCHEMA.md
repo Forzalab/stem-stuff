@@ -380,12 +380,13 @@ Marks (the only state words): `cur`, `done`, `front`, `rec`, `idle`, `tree`, `se
 | Chips | L0 | layout | planned | `Chips(items: string≤32[]≤8)` |  |
 | Callout | L1 | layout | P1.1 | `Callout(tag: string≤24, text: string≤400)` |  |
 | Steps | L1 | interaction | P1.1 | `Steps(fig?: Graph | Geometry | Doodle, steps: Step[]≤8, front?: string≤32, head?: string≤24[]≤5)` |  |
-| Step | L1 | layout | P1.1 | `Step(cap: string≤140, nodes?: string≤200, edges?: string≤300, tags?: string≤200, labels?: string≤40[]≤12, front?: string≤8[]≤8, rows?: string≤40[]≤5[]≤12, tex?: string≤120, lit?: string≤120, title?: string≤40, hide?: string≤120, say?: string≤40[]≤4)` |  |
+| Step | L1 | layout | P1.1 | `Step(cap: string≤140, nodes?: string≤200, edges?: string≤300, tags?: string≤200, labels?: string≤40[]≤12, front?: string≤8[]≤8, rows?: string≤40[]≤5[]≤12, tex?: string≤120, lit?: string≤120, title?: string≤40, hide?: string≤120, say?: string≤40[]≤4, fig?: Graph | Geometry | Doodle)` |  |
 | Hints | L1 | interaction | P1.1 | `Hints(hints: string≤200[]≤3)` |  |
 | Predict | L1 | interaction | P1.1 | `Predict(tag?: string≤24, q: string≤140, choices: string≤24[]≤5, struck?: string≤24[]≤4, tries?: number, answer: key.<id>)` |  |
 | Reveal | L1 | interaction | P1.1 | `Reveal(lock: string≤80, body?: Component[]≤4)` |  |
 | Answer | L1 | layout | P1.1 | `Answer(value: string≤40, text?: string≤140)` |  |
 | Doodle | L1 | layout | P1.1 | `Doodle(kind: "duck" | "heart" | "star" | "spark", text?: string≤80)` |  |
+| Diagram | L1 | layout | P1.1 | `Diagram(source: string≤1600, alt: string≤160, emphasis?: string≤64[]≤6, data?: object)` |  |
 | Compare | L1 | layout | planned | `Compare(children: Component[]≤2)` |  |
 | Slider | L1 | interaction | planned | `Slider(value: any, min: number, max: number, step?: number, label?: string≤40)` |  |
 | Choice | L1 | interaction | planned | `Choice(q: string≤140, options: string≤60[]≤3)` |  |

@@ -34,6 +34,16 @@ const GEO = 'root = View([ramp])\nramp = Geometry("A 0,0; B 4,0; C 4,2.3; P 2,1.
 const TABLE = 'root = View([t])\nt = Table(["step", "you", "the fix"], [["friction", "added", "taken away"], ["spring", "x", "x squared"]])';
 // W340: a stepper carries its figure (a figure-less Steps is dropped by the gate, re-asked, else plain lines: shotqa stepper / stepper-plain)
 const STEPS = 'root = View([s])\ns = Steps(g, [s1, s2, s3])\ng = Graph("W 40 40, F 160 40, S 280 40", "W>F, F>S")\ns1 = Step("Push in: **48 J**.", "W:cur")\ns2 = Step("Friction takes some away.", "W:done F:cur", "W-F:tree")\ns3 = Step("The spring gets what is left.", "W:done F:done S:cur", "W-F:tree F-S:tree")';
+/* A8 nestable Step.fig (FIG_DIAGRAM=1 + ?diagram=1): Graph anchor + Geometry / Doodle / Graph inside steps (13th Step arg) */
+const NEST = 'root = View([s])\n' +
+  's = Steps(g, [a, b, c])\n' +
+  'g = Graph("W 40 40, F 160 40, S 280 40", "W>F, F>S")\n' +
+  'g2 = Geometry("A 0,0; B 3,0; C 3,4", ["seg(A,B)", "seg(B,C)", "seg(C,A)", "right(B,A,C)"], "A right triangle in the step.")\n' +
+  'd = Doodle("star")\n' +
+  'g3 = Graph("A 40 40, B 160 40", "A>B")\n' +
+  'a = Step("First: **geometry** in the step.", null, null, null, null, null, null, null, null, null, null, null, g2)\n' +
+  'b = Step("Second: **doodle** in the step.", null, null, null, null, null, null, null, null, null, null, null, d)\n' +
+  'c = Step("Third: **graph** in the step.", null, null, null, null, null, null, null, null, null, null, null, g3)';
 /* physics-b plus a second block in the first one: the server passes it (livefig.check has no overlap rule), Graph.fix rests both on the
    ramp, figcheck still finds I-BODY-1 (no auto-fix): the student gets the alt text, never the interpenetrating drawing */
 const CLASH = { ...FIX.valid[0], alt: "Two blocks on the ramp, drawn inside each other.", marks: [...FIX.valid[0].marks, { mark: "body", at: [0.25, 1.3], shape: "box", w: 0.8, h: 0.5, angle: 30 }] };
@@ -43,6 +53,7 @@ const REPLIES = {
   two: ["Not quite.\n\nForces on the block:\n", fence("fig", JSON.stringify(FIX.valid[0])) + "\n", "\nAnd the ramp:\n", fence("openui", GEO) + "\n", "\nTry once more."],
   table: ["Not quite.\n\nYour move next to the fix:\n", fence("openui", TABLE) + "\n", "\nTry once more."],
   steps: ["Not quite.\n\nClick through it:\n", fence("openui", STEPS) + "\n", "\nTry once more."],
+  nest: ["Not quite.\n\nFigures inside the steps:\n", fence("openui", NEST) + "\n", "\nTry once more."],
   geo: ["Not quite.\n\nThe ramp:\n", fence("openui", GEO) + "\n", "\nTry once more."],
   // W113 vet: mc-a's own triangle (the AFTER run), whose labels drew at ~12 px on a 1440 desktop
   tri: ["Not quite.\n\nThe slope:\n", fence("openui", 'root = View([fig])\nfig = Geometry("A 0,0; B 4,0; C 4,3", ["seg(A,B)", "seg(B,C)", "seg(A,C)", "right(B,A,C)", "angle(B,A,C,θ)", "dim(A,C,d + x)", "dim(B,C,h = ?)"], "The slope and the height.")') + "\n", "\nTry once more."],
@@ -64,7 +75,7 @@ const fake = createServer(async (req, res) => {
 await new Promise(r => fake.listen(0, "127.0.0.1", r));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"),
   OPENROUTER_API_KEY: "unused", CLAUDE_API: "fake", CLAUDE_BASE: `http://127.0.0.1:${fake.address().port}`, CLUCK_ARM: "claude",
-  CLUCK_LIVE_FIGS: "1", CLUCK_VIEWS: "1", CLUCK_REWRITE: "0" }, stdio: "ignore" });
+  CLUCK_LIVE_FIGS: "1", CLUCK_VIEWS: "1", CLUCK_REWRITE: "0", FIG_DIAGRAM: "1" }, stdio: "ignore" });
 await serverUp(BASE);
 
 let failures = 0;
@@ -79,13 +90,13 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const init = () => { window.__figT = [];
   addEventListener("load", () => setTimeout(() => { const f = window.stemT; window.stemT = (n, p) => { if (n === "fig_check") window.__figT.push(JSON.parse(JSON.stringify(p))); return f && f(n, p); }; }));
   try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } };
-async function wish(which, w, h) {
+async function wish(which, w, h, query = "") {
   reply = which;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 500, isMobile: w < 500, serviceWorkers: "block", reducedMotion: "reduce" });
   await ctx.addInitScript(init);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(e.message));
-  await page.goto(BASE + "/#CALC1_VS1");
+  await page.goto(BASE + "/" + query + "#CALC1_VS1");
   await page.waitForFunction(() => location.hash === "#CALC1_VS1" && !document.querySelector("#freeze").hidden, null, { timeout: 8000 });
   await page.click('#q .opt[data-id="a"]'); await page.click('#q .ch[data-id="a"] .send');
   await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 8000 });
@@ -130,6 +141,36 @@ try {
       const [back, next] = [...f.querySelectorAll("button")].map(b => getComputedStyle(b));
       return [back.backgroundColor !== "rgba(0, 0, 0, 0)", back.borderTopColor === "rgba(0, 0, 0, 0)", next.backgroundColor === hex(r.getPropertyValue("--action"))]; });
     assert.deepEqual(look, [true, true, true], "W113 vet: Back a solid quiet fill, Next the solid --action fill, neither edged");
+    assert.deepEqual(page.errs, []);
+    await page.context().close();
+  });
+  await step("nestable Step.fig (?diagram=1, FIG_DIAGRAM=1): step figures draw, only current visible, Next/Back toggle hidden", async () => {
+    const page = await wish("nest", 1280, 900, "?diagram=1");
+    await page.waitForSelector("#cluck .wtext .wview .vw-steps .vw-stepfig", { timeout: 5000 });
+    const st = page.locator("#cluck .wtext .wview .vw-steps").first();
+    assert.equal(await st.locator(".vw-stepfig").count(), 3, "three Step.fig wrappers");
+    assert.equal(await st.locator(".vw-stepfig svg").count(), 3, "three nested figure SVGs drawn (Geometry, Doodle, Graph)");
+    assert.equal(await st.locator(".vw-stepfig:not([hidden])").count(), 1, "only the current step's wrapper is visible");
+    assert.equal(await page.locator("#cluck .wtext .wview .vw-steps > .vw-fig svg").count(), 1, "Graph anchor still drawn");
+    const first = st.locator(".vw-stepfig").nth(0), second = st.locator(".vw-stepfig").nth(1), third = st.locator(".vw-stepfig").nth(2);
+    const hidden = l => l.evaluate(e => e.hasAttribute("hidden"));
+    assert.equal(await hidden(first), false, "step 1 wrapper visible");
+    assert.equal(await hidden(second), true, "step 2 wrapper hidden");
+    assert.ok(await first.locator("svg .gm").count() > 0, "step 1 Geometry marks drawn");
+    assert.equal(await second.locator("figure.vw-doodle svg").count(), 1, "step 2 Doodle svg drawn");
+    assert.ok(await third.locator("svg .nd").count() > 0, "step 3 Graph nodes drawn");
+    await st.locator(".vw-next").click();
+    assert.equal(await hidden(first), true, "Next hides step 1's figure");
+    assert.equal(await hidden(second), false, "Next shows step 2's figure");
+    assert.equal(await st.locator(".vw-stepfig:not([hidden])").count(), 1);
+    await st.locator(".vw-next").click();
+    assert.equal(await hidden(second), true);
+    assert.equal(await hidden(third), false, "step 3 wrapper visible");
+    await st.locator(".vw-back").click();
+    assert.equal(await hidden(second), false, "Back shows step 2's figure again");
+    assert.equal(await hidden(third), true);
+    await noRaw(page);
+    assert.doesNotMatch(await page.textContent("#cluck .wtext"), /Steps\(|Step\(|Graph\(|Geometry\(|Doodle\(/, "no raw source");
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });

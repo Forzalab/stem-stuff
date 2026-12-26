@@ -14,7 +14,7 @@ for (let i = 0; i < argv.length; i++) {
     console.log([
       "usage: tests/rails/side-artifacts.mjs [--base <sha>]",
       "  default base: origin/main",
-      "  rule: every new client .js/.mjs must be in sw.js BASE; index.html too unless some file imports it",
+      "  rule: every new client .js/.mjs must be in sw.js BASE; served HTML loads it (direct script/modulepreload) unless some client file imports it",
       "  fonts: a new client .woff2, or a .woff2 in an added @font-face line, must be in sw.js BASE + preloaded in index.html; existing faces exempt (added entries only)",
       "  smoke (real miss): --base bd79fc0^   (bd79fc0 adds login.js; mycluck.mjs is missing from sw.js)",
     ].join("\n"));
@@ -27,7 +27,7 @@ process.chdir(git("rev-parse", "--show-toplevel").trim());
 const head = git("rev-parse", "HEAD").trim();
 try { git("rev-parse", "--verify", `${base}^{commit}`); } catch { die(`bad base '${base}'`); }
 
-const norm = (p) => p.replace(/^\.\/+/, "").replace(/^\/+/, "").split(/[?#]/)[0];
+const norm = (p) => path.posix.normalize(p.split(/[?#]/)[0]).replace(/^\.\/+/, "").replace(/^\/+/, "");
 const isClient = (p) => /\.m?js$/.test(p) && !/^(tests|tools|\.github|api|node_modules)\//.test(p);
 // App fonts only: KaTeX faces (client/vendor/katex/) are precached via the KATEX_FONTS map in sw.js
 // and are never preloaded in index.html, so they are outside the BASE+preload rule.
@@ -45,14 +45,24 @@ function swBase() {
   return set;
 }
 
-function indexLists() {
+// Served HTML pages: anything build_public.py copies (exclude archive/tests/tools/server/docs/api and dot dirs).
+const isServedHtml = (p) => /\.html$/i.test(p) && !/^(archive|tests|tools|server|docs|api|author|banks|k|log|math_engine|node_modules|public|scratch|__pycache__)(\/|$)/.test(p) && !/(^|\/)\.[^/]+(\/|$)/.test(p);
+function servedHtmlLists() {
   const set = new Set();
-  const text = show("index.html");
-  for (const m of text.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) set.add(norm(m[1]));
-  for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
-    if (!/\brel\s*=\s*["'][^"']*\bmodulepreload\b[^"']*["']/i.test(m[0])) continue;
-    const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
-    if (h) set.add(norm(h[1]));
+  const add = (dir, ref) => {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(ref) || ref.startsWith("//")) return;
+    const p = norm(dir + ref);
+    if (/\.m?js$/.test(p)) set.add(p);
+  };
+  for (const page of git("ls-files", "-z").split("\0").filter(isServedHtml)) {
+    const dir = page.includes("/") ? page.slice(0, page.lastIndexOf("/") + 1) : "";
+    const text = show(page);
+    for (const m of text.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) add(dir, m[1]);
+    for (const m of text.matchAll(/<link\b[^>]*>/gi)) {
+      if (!/\brel\s*=\s*["'][^"']*\bmodulepreload\b[^"']*["']/i.test(m[0])) continue;
+      const h = m[0].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+      if (h) add(dir, h[1]);
+    }
   }
   return set;
 }
@@ -110,12 +120,12 @@ const imported = new Set();
 for (const f of git("ls-files", "-z").split("\0")) if (isClient(f)) for (const p of importsOf(f, show(f))) imported.add(p);
 
 const sw = swBase();
-const html = indexLists();
+const html = servedHtmlLists();
 const fontHtml = fontPreloads();
 const missing = [];
 for (const p of [...candidates].sort()) {
   const importOnly = imported.has(p);
-  const why = [!sw.has(p) && "sw.js BASE", !importOnly && !html.has(p) && "index.html"].filter(Boolean).join(" + ");
+  const why = [!sw.has(p) && "sw.js BASE", !importOnly && !html.has(p) && "served HTML pages"].filter(Boolean).join(" + ");
   if (why) missing.push({ p, why });
 }
 // fonts key on added entries only (above), so faces that already exist never fail here

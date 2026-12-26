@@ -99,6 +99,169 @@ class Shapes(unittest.TestCase):
         self.assertEqual(views_gate.geometry({"pts": "A 0,0; B 1,1", "marks": ["poly(A,B,fill)"]})[0], "geo-mark")
 
 
+class Nestable(unittest.TestCase):
+    """FIG_DIAGRAM (default off): Step.fig (a figure inside one step), Steps with 0/1/several figures, nested checks, figure cap.
+    Step has 13 props: cap, nodes, edges, tags, labels, front, rows, tex, lit, title, hide, say, fig -> cap + 11 nulls + fig ref."""
+    NULLS = ", ".join(["null"] * 11)
+    KINDS = (
+        ("Graph", "g", 'g = Graph("A 40 40, B 140 40", "A-B")'),
+        ("Geometry", "g", 'g = Geometry("A 0,0; B 3,0", ["seg(A,B)"])'),
+        ("Doodle", "d", 'd = Doodle("duck", "a duck")'),
+    )
+    CAP = 'cap = Text("The legs are 3 m and 4 m.")'
+
+    def step(self, sid, cap, fig="null"):
+        return f'{sid} = Step("{cap}", {self.NULLS}, {fig})'
+
+    def test_diagram_flag_truthiness(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FIG_DIAGRAM", None)
+            self.assertFalse(views_gate.diagram_on())
+            for v in ("", "0", "off", "false", "no", "2"):
+                os.environ["FIG_DIAGRAM"] = v
+                self.assertFalse(views_gate.diagram_on(), v)
+            for v in ("1", "on", "true", "yes", " ON ", "True"):
+                os.environ["FIG_DIAGRAM"] = v
+                self.assertTrue(views_gate.diagram_on(), v)
+
+    def test_flag_off_anchor_head_and_null_fig_steps_pass(self):
+        anchor = 'root = View([s])\ns = Steps(g, [a])\na = Step("We look.")\ng = Graph("A 40 40, B 140 40", "A-B")'
+        head = 'root = View([s])\ns = Steps(null, [a, b], null, ["i", "s"])\na = Step("We look.")\nb = Step("We look again.")'
+        null_fig = 'root = View([s])\ns = Steps(g, [a])\n' + self.step("a", "We look.") + '\ng = Graph("A 40 40, B 140 40", "A-B")'
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FIG_DIAGRAM", None)
+            for body in (anchor, head, null_fig):
+                prog, log = views_gate.gate(body, CTX)
+                self.assertEqual((prog, log), (body, ["ok"]))
+
+    def test_flag_off_step_fig_drops_the_statement(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FIG_DIAGRAM", None)
+            for kind, ref, stmt in self.KINDS:
+                body = 'root = View([s])\ns = Steps(null, [a])\n' + self.step("a", "We look.", ref) + "\n" + stmt
+                prog, log = views_gate.gate(body, CTX)
+                self.assertIsNone(prog, kind)
+                self.assertIn("fig-off", " ".join(log), kind)
+                self.assertIn("empty", log, kind)
+            # with an anchor figure the Step.fig is still the reason the Steps statement drops; a sibling Text survives
+            body = ('root = View([s, cap])\ns = Steps(g, [a])\n' + self.step("a", "We look.", "g2")
+                    + '\ng = Graph("A 40 40, B 140 40", "A-B")\ng2 = Graph("A 40 40, B 140 40", "A-B")\n' + self.CAP)
+            prog, log = views_gate.gate(body, CTX)
+            self.assertEqual(log, ["s:fig-off"])
+            self.assertEqual(prog, "root = View([cap])\n" + self.CAP)
+
+    def test_flag_on_step_fig_passes_each_kind(self):
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for kind, ref, stmt in self.KINDS:
+                body = 'root = View([s])\ns = Steps(null, [a])\n' + self.step("a", "We look.", ref) + "\n" + stmt
+                prog, log = views_gate.gate(body, CTX)
+                self.assertEqual(log, ["ok"], kind)
+                self.assertIn(kind + "(", prog, kind)
+                self.assertIn(self.step("a", "We look.", ref), prog, kind)
+
+    def test_flag_on_steps_0_1_several_figures(self):
+        mixed = "\n".join([
+            "root = View([s])",
+            "s = Steps(anchor, [a, b, c])",
+            self.step("a", "We look.", "g"),
+            self.step("b", "We look again.", "geo"),
+            self.step("c", "We look once more.", "d"),
+            'anchor = Graph("A 40 40, B 140 40", "A-B")',
+            'g = Graph("A 40 40, B 140 40", "A-B")',
+            'geo = Geometry("A 0,0; B 3,0", ["seg(A,B)"])',
+            'd = Doodle("duck", "a duck")',
+        ])
+        two_steps = "\n".join([
+            "root = View([s])",
+            "s = Steps(null, [a, b])",
+            self.step("a", "We look.", "g"),
+            self.step("b", "We look again.", "d"),
+            'g = Graph("A 40 40, B 140 40", "A-B")',
+            'd = Doodle("duck", "a duck")',
+        ])
+        head = ('root = View([s])\ns = Steps(null, [a, b], null, ["i", "s"])\n'
+                'a = Step("We look.")\nb = Step("We look again.")')
+        bare = 'root = View([s])\ns = Steps(null, [a, b])\na = Step("We look.")\nb = Step("We look again.")'
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            prog, log = views_gate.gate(mixed, CTX)
+            self.assertEqual(log, ["ok"])
+            self.assertEqual(prog, mixed)
+            prog, log = views_gate.gate(two_steps, CTX)
+            self.assertEqual(log, ["ok"])
+            self.assertEqual(prog, two_steps)
+            prog, log = views_gate.gate(head, CTX)
+            self.assertEqual(log, ["ok"])
+            prog, log = views_gate.gate(bare, CTX)
+            self.assertIsNone(prog)
+            self.assertEqual(log, ["s:steps-nofig", "empty"])
+
+    def test_flag_on_nested_leaks_drop_the_statement(self):
+        geo_leak = "\n".join([
+            "root = View([s, cap])",
+            "s = Steps(null, [a])",
+            self.step("a", "We look.", "g"),
+            'g = Geometry("A 0,0; B 3,0", ["dim(A,B,5 m)"])',
+            self.CAP,
+        ])
+        doodle_leak = "\n".join([
+            "root = View([s, cap])",
+            "s = Steps(null, [a])",
+            self.step("a", "We look.", "d"),
+            'd = Doodle("duck", "5 m duck")',
+            self.CAP,
+        ])
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            prog, log = views_gate.gate(geo_leak, CTX)
+            self.assertEqual(log, ["s:leak:Geometry.label=5"])
+            self.assertEqual(prog, "root = View([cap])\n" + self.CAP)
+            prog, log = views_gate.gate(doodle_leak, CTX)
+            self.assertEqual(log, ["s:leak:Doodle.text=5"])
+            self.assertEqual(prog, "root = View([cap])\n" + self.CAP)
+
+    def test_flag_on_nested_figure_errors_drop_the_statement(self):
+        bad_mark = ('root = View([s])\ns = Steps(null, [a])\n' + self.step("a", "We look.", "g")
+                    + '\ng = Geometry("A 0,0; B 3,0", ["blob(A,B)"])')
+        seventeen = "[" + ", ".join(['"seg(A,B)"'] * 17) + "]"
+        too_many = ('root = View([s])\ns = Steps(null, [a])\n' + self.step("a", "We look.", "g")
+                    + f'\ng = Geometry("A 0,0; B 3,0", {seventeen})')
+        bad_scalar = 'root = View([s])\ns = Steps(null, [a])\n' + self.step("a", "We look.", '"oops"')
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            prog, log = views_gate.gate(bad_mark, CTX)
+            self.assertIsNone(prog)
+            self.assertEqual(log, ["s:geo-mark", "empty"])
+            prog, log = views_gate.gate(too_many, CTX)
+            self.assertIsNone(prog)
+            self.assertEqual(log, ["s:too-long:Geometry.marks", "empty"])
+            prog, log = views_gate.gate(bad_scalar, CTX)
+            self.assertIsNone(prog)
+            self.assertIn("type-mismatch", " ".join(log))
+
+    def test_flag_on_figure_instance_cap(self):
+        def build(n, anchor):
+            figs = [f"f{i}" for i in range(n)]
+            lines = ["root = View([s])"]
+            lines += [f'{f} = Doodle("duck", "a duck")' for f in figs]
+            steps = [f"s{i}" for i in range(n - 1 if anchor else n)]
+            for i, sid in enumerate(steps):
+                lines.append(f'{sid} = Step("We look.", {self.NULLS}, {figs[i + (1 if anchor else 0)]})')
+            anchor_arg = figs[0] if anchor else "null"
+            lines.insert(1, f's = Steps({anchor_arg}, [{", ".join(steps)}])')
+            return "\n".join(lines)
+        with mock.patch.dict(os.environ, {"FIG_DIAGRAM": "1"}):
+            for anchor in (True, False):
+                prog, log = views_gate.gate(build(6, anchor), CTX)
+                self.assertEqual(log, ["ok"], anchor)
+                self.assertIsNotNone(prog, anchor)
+                prog, log = views_gate.gate(build(7, anchor), CTX)
+                self.assertIsNone(prog, anchor)
+                self.assertEqual(log, ["figs"], anchor)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FIG_DIAGRAM", None)
+            prog, log = views_gate.gate(build(7, True), CTX)
+            self.assertIsNone(prog)
+            self.assertNotIn("figs", log)
+
+
 class TugFlip(unittest.TestCase):
     """TUG-VIEW.md: Tug rows are `label | move | up|down|same [size] [| why]`, <= 6; net is post-only. Flip is gone (Nov 26): the gate no longer accepts it"""
     def one(self, stmt):

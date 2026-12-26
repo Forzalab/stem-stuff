@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<style>:root{color-scheme:dark}</style>
+<style>body.fig2 { padding: 0; }</style>
+<title>Figure style gallery</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../answer/drill_core/app.css">
+<link rel="stylesheet" href="../../vendor/fonts/v6-diagram.css">
+<link rel="stylesheet" href="figstyle.css">
+<script type="module" src="figure-gallery.js"></script>
+</head>
+<body class="fig2">
+<main class="fig2" id="gallery">
+  <header class="fig2-gallery-head">
+    <h1 class="fig2-gallery-title">Figure style gallery</h1>
+  </header>
+  <div class="fig2-gallery-list" id="figures"></div>
+</main>
+<script type="application/json" id="fig-fixtures">
+{
+  "figures": [
+    {
+      "id": "state",
+      "title": "State",
+      "alt": "When does Cluck open?",
+      "case": "State-rest",
+      "source": "stateDiagram-v2\n  [*] --> Trying\n  Trying --> Checking\n  Checking --> Solved: right\n  Solved --> [*]\n  state \"Cluck unlocks\" as C\n  Checking --> C: wrong\n",
+      "data": {"ok": true, "v": 1, "kind": "state", "nodes": [{"id": "n0", "label": "", "type": "start"}, {"id": "n1", "label": "Trying", "type": "plain"}, {"id": "n2", "label": "Checking", "type": "plain"}, {"id": "n3", "label": "Solved", "type": "plain"}, {"id": "n4", "label": "", "type": "end"}, {"id": "n5", "label": "Cluck unlocks", "type": "plain"}], "edges": [{"from": "n0", "to": "n1", "label": ""}, {"from": "n1", "to": "n2", "label": ""}, {"from": "n2", "to": "n3", "label": "right"}, {"from": "n3", "to": "n4", "label": ""}, {"from": "n2", "to": "n5", "label": "wrong"}]}
+    },
+    {
+      "id": "flowchart",
+      "title": "Flowchart",
+      "alt": "Which equation fits this process?",
+      "case": "Flowchart-rest",
+      "source": "flowchart TD\n  T{T constant?}\n  U[ΔU = 0]\n  Q[Q = W]\n  F[Find ΔU]\n  T -->|yes| U\n  U --> Q\n  T -->|no| F\n  F --> Q\n",
+      "data": {"ok": true, "v": 1, "kind": "flowchart", "dir": "TB", "nodes": [{"id": "n0", "label": "T constant?", "shape": "diamond"}, {"id": "n1", "label": "ΔU = 0", "shape": "rect"}, {"id": "n2", "label": "Q = W", "shape": "rect"}, {"id": "n3", "label": "Find ΔU", "shape": "rect"}], "edges": [{"from": "n0", "to": "n1", "label": "yes", "style": "solid", "arrow": true}, {"from": "n1", "to": "n2", "label": "", "style": "solid", "arrow": true}, {"from": "n0", "to": "n3", "label": "no", "style": "solid", "arrow": true}, {"from": "n3", "to": "n2", "label": "", "style": "solid", "arrow": true}]}
+    },
+    {
+      "id": "wardley",
+      "title": "Wardley map",
+      "alt": "Service dependencies",
+      "vbW": 420,
+      "vbH": 248,
+      "elements": [
+        {"type": "edge", "kind": "guide", "dashed": false, "x1": 43, "y1": 23, "x2": 43, "y2": 213},
+        {"type": "edge", "kind": "guide", "dashed": false, "x1": 43, "y1": 213, "x2": 405, "y2": 213},
+        {"type": "edge", "kind": "chain", "x1": 151.6, "y1": 32.5, "x2": 205.9, "y2": 76.2},
+        {"type": "edge", "kind": "chain", "x1": 205.9, "y1": 76.2, "x2": 278.3, "y2": 123.7},
+        {"type": "edge", "kind": "chain", "x1": 278.3, "y1": 123.7, "x2": 312, "y2": 184.5},
+        {"type": "edge", "kind": "drop", "x1": 151.6, "y1": 213, "x2": 151.6, "y2": 44.5},
+        {"type": "edge", "kind": "drop", "x1": 205.9, "y1": 213, "x2": 205.9, "y2": 88.2},
+        {"type": "edge", "kind": "drop", "x1": 278.3, "y1": 213, "x2": 278.3, "y2": 135.7},
+        {"type": "edge", "kind": "drop", "x1": 312, "y1": 213, "x2": 312, "y2": 196.5},
+        {"type": "bead", "x": 151.6, "y": 32.5, "r": 12, "role": "tone=c1 layer=1"},
+        {"type": "bead", "x": 205.9, "y": 76.2, "r": 9},
+        {"type": "bead", "x": 278.3, "y": 123.7, "r": 9},
+        {"type": "bead", "x": 312, "y": 184.5, "r": 9},
+        {"type": "label", "face": "diagram", "x": 173.6, "y": 27.5, "text": "Student", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 224.9, "y": 71.2, "text": "Cluck", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 297.3, "y": 118.7, "text": "Grader", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 331, "y": 179.5, "text": "Hosting", "size": "base", "anchor": "start"},
+        {"type": "label", "face": "diagram", "x": 19, "y": 106, "rotate": -90, "text": "Visibility ↑", "size": "base", "role": "tone=c2 layer=1"},
+        {"type": "label", "face": "diagram", "x": 45, "y": 237, "text": "New", "size": "tick", "anchor": "start", "role": "tone=c2 layer=1"},
+        {"type": "label", "face": "diagram", "x": 222, "y": 237, "text": "Evolution →", "size": "tick"},
+        {"type": "label", "face": "diagram", "x": 410, "y": 237, "text": "Standard", "size": "tick", "anchor": "end", "role": "tone=c2 layer=1"}
+      ]
+    }
+  ]
+}
+</script>
+</body>
+</html>

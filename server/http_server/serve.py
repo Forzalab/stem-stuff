@@ -4027,8 +4027,17 @@ V4_MATH = ("Math, row by row (easy to read): each step is a row: a short line of
            "one step per line, the = signs lined up (&=, a \\\\ between steps).")
 # W340 (Tony, Oct 29 17:3x, on a captions-only stepper's generic bubbles: "it needs an Opus-drawn picture per step"): the rule + an example
 # that carries its figure; views_gate drops a figure-less Steps (steps-nofig), the reply re-asks once in place, else plain numbered lines
-V4_STEPS_RULE = ("A stepper MUST carry a figure that changes in every step: a Graph as its first argument with each Step's node / edge marks, "
-                 "and a table (head + rows) when the slip is a trace; never captions alone.")
+# A8: Step.fig is only taught when FIG_DIAGRAM is on (off = exact pre-A8 rule, same prompt as main)
+V4_STEPS_RULE = (
+    "A stepper MUST carry a figure that changes in every step: a Graph as its first argument with each Step's node / edge marks, "
+    "or a Graph, Geometry or Doodle as a per-step figure in that Step's fig prop (Step.fig; shown only while the step is current), "
+    "and a table (head + rows) when the slip is a trace; never captions alone. A stepper may pair an anchor figure with per-step "
+    "Step.fig figures, or carry 0 figures when it has a head table or its steps carry Step.fig. Step.fig is Step's optional last "
+    "argument: Step(cap, ..., say?, fig?); fig?: Graph | Geometry | Doodle."
+    if views_gate.diagram_on() else
+    "A stepper MUST carry a figure that changes in every step: a Graph as its first argument with each Step's node / edge marks, "
+    "and a table (head + rows) when the slip is a trace; never captions alone."
+)
 V4_FIG_POS = ("Positions count as numbers too: an x, y, vline or hline you place is a given number or 0. A factor or ratio you worked out (a quarter, one and a half) never becomes a coordinate or a bar value; show it as a Tug pull instead.\n")
 V4_VIEWS = ("\n" + V4_FIG_POS + "VISUALS: a visual is REQUIRED in each reply to a wrong pick, in each answer to \"Why does this work?\", and on a forces question (buoyancy, tension, weight, normal force: a ```fig scene, every force an arrow) on a right answer too; anywhere else it is "
             "welcome. Put it right after your first line; then at most 3 short lines that say what the picture can't.\n"

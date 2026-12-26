@@ -570,6 +570,10 @@ class Fence:
         self.plain, self.slot_plain = "", ""
         self.prose = ""                          # the reply text streamed so far (tail): it names friction's ramp direction (BUG-FRIC)
 
+    def fence_max(self, lang=""):
+        """Longest unread fence buffer before it is dropped; a gate subclass may raise it for its language (default FENCE_MAX)."""
+        return FENCE_MAX
+
     def _block(self, lang, body):
         if self.ctx is None:
             return self.log.append("off") or ""
@@ -604,7 +608,8 @@ class Fence:
             self.prev, self.buf = (self.buf[:i] or self.prev)[-1], self.buf[i:]
             m = FENCE.match(self.buf)
             if not m:
-                if len(self.buf) > FENCE_MAX:            # never closes in reach: drop it and what it held
+                lm = re.match(r"```[ \t]*([A-Za-z]*)", self.buf)
+                if len(self.buf) > self.fence_max(lm.group(1).lower() if lm else ""):   # never closes in reach: drop it and what it held
                     self.log.append("size")
                     self.buf = ""
                 break

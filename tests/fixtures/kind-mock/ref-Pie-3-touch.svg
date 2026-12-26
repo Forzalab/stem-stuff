@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 216" role="img" aria-label="Pie-3-touch">
+<defs><pattern id="Pie-3-touch-p1" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0) rotate(-45)"><rect x="0" y="0" width="13" height="13" fill="#3d571a"/><rect x="0" y="2.6" width="13" height="7.8" fill="#2f470f"/></pattern>
+<pattern id="Pie-3-touch-p2" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 64.5) rotate(-45)"><rect x="0" y="0" width="13" height="13" fill="#3d571a"/><rect x="0" y="2.6" width="13" height="7.8" fill="#2f470f"/></pattern>
+<pattern id="Pie-3-touch-p3" width="9.8" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0)"><rect x="0" y="0" width="9.8" height="13" fill="#2d2722"/><circle cx="4.9" cy="6.5" r="3.3" fill="#7e766e"/></pattern>
+<pattern id="Pie-3-touch-p4" width="9.8" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 98.5)"><rect x="0" y="0" width="9.8" height="13" fill="#2d2722"/><circle cx="4.9" cy="6.5" r="3.3" fill="#7e766e"/></pattern></defs>
+<path d="M114.5 27.35A81 81 0 1 1 89.21 187.02L101.05 150.59A43 43 0 0 0 114.5 65.66Z" fill="url(#Pie-3-touch-p1)" stroke="url(#Pie-3-touch-p1)" stroke-width="10" stroke-linejoin="round"/>
+<text x="168.24" y="123.7" font-family='"Geist Mono"' font-size="17" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">55%</text>
+<text x="256" y="80.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" fill="#f3ece3">Units</text>
+<text x="418.5" y="80.5" font-family='"Geist Mono"' font-size="18" font-weight="700" text-anchor="end" fill="#f3ece3">55%</text>
+<path d="M223 64H241a5 5 0 0 1 5 5V79a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V69a5 5 0 0 1 5 -5Z" fill="url(#Pie-3-touch-p2)"/>
+<path d="M74.94 182.39A81 81 0 0 1 37.34 66.66L68.34 89.18A43 43 0 0 0 86.78 145.95Z" fill="url(#Pie-3-touch-p3)" stroke="url(#Pie-3-touch-p3)" stroke-width="10" stroke-linejoin="round"/>
+<rect x="28.73" y="116.16" width="38.6" height="22" rx="7" fill="#1e1813"/>
+<text x="48.03" y="133.16" font-family='"Geist Mono"' font-size="17" font-weight="530" text-anchor="middle" fill="#9f9386">30%</text>
+<text x="256" y="114.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" fill="#cfc6ba">Sign</text>
+<text x="418.5" y="114.5" font-family='"Geist Mono"' font-size="18" font-weight="620" text-anchor="end" fill="#9f9386">30%</text>
+<path d="M223 98H241a5 5 0 0 1 5 5V113a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V103a5 5 0 0 1 5 -5Z" fill="url(#Pie-3-touch-p4)"/>
+<path d="M46.16 54.53A81 81 0 0 1 99.5 27.35L99.5 65.66A43 43 0 0 0 77.15 77.05Z" fill="#ffa63e" stroke="#ffa63e" stroke-width="10" stroke-linejoin="round"/>
+<text x="256" y="148.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" fill="#f3ece3">Moles</text>
+<text x="418.5" y="148.5" font-family='"Geist Mono"' font-size="18" font-weight="700" text-anchor="end" fill="#f3ece3">15%</text>
+<path d="M223 132H241a5 5 0 0 1 5 5V147a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V137a5 5 0 0 1 5 -5Z" fill="#ffa63e"/>
+<text x="107" y="118.5" font-family='"Space Grotesk", sans-serif' font-size="30" font-weight="700" text-anchor="middle" letter-spacing="-0.6" fill="#f3ece3">15%</text>
+</svg>

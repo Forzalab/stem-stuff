@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 248" role="img" aria-label="Wardley">
+<!-- spur-cluck-v6.html draw.wardley (last definition) + the fixes of mermaid-figure-spec/06-locked-drawings.md: two rules, drops end on the bottom rule, labels 10 from the bead, Hosting moved left -->
+<path d="M43 23L43 213" stroke="#8a7d70" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M43 213L405 213" stroke="#8a7d70" stroke-width="1.875" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M151.6 32.5L205.9 76.2" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M151.6 213L151.6 44.5" stroke="#8a7d70" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 7" fill="none"/>
+<circle cx="151.6" cy="32.5" r="12" fill="#ffa63e"/>
+<circle cx="151.6" cy="32.5" r="4.32" fill="#120e0b"/>
+<text x="173.6" y="27.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="530" letter-spacing="-0.014em" fill="#f3ece3" text-anchor="start">Student</text>
+<path d="M205.9 76.2L278.3 123.7" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M205.9 213L205.9 88.2" stroke="#8a7d70" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 7" fill="none"/>
+<circle cx="205.9" cy="76.2" r="9" fill="#cfc6ba"/>
+<circle cx="205.9" cy="76.2" r="3.2399999999999998" fill="#120e0b"/>
+<text x="224.9" y="71.2" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="530" letter-spacing="-0.014em" fill="#f3ece3" text-anchor="start">Cluck</text>
+<path d="M278.3 123.7L312 184.5" stroke="#cfc6ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M278.3 213L278.3 135.7" stroke="#8a7d70" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 7" fill="none"/>
+<circle cx="278.3" cy="123.7" r="9" fill="#cfc6ba"/>
+<circle cx="278.3" cy="123.7" r="3.2399999999999998" fill="#120e0b"/>
+<text x="297.3" y="118.7" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="530" letter-spacing="-0.014em" fill="#f3ece3" text-anchor="start">Grader</text>
+<path d="M312 213L312 196.5" stroke="#8a7d70" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 7" fill="none"/>
+<circle cx="312" cy="184.5" r="9" fill="#cfc6ba"/>
+<circle cx="312" cy="184.5" r="3.2399999999999998" fill="#120e0b"/>
+<text x="331" y="179.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="530" letter-spacing="-0.014em" fill="#f3ece3" text-anchor="start">Hosting</text>
+<g transform="translate(19 106) rotate(-90)">
+<text x="0" y="0" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="530" letter-spacing="-0.014em" fill="#cfc6ba" text-anchor="middle">Visibility ↑</text></g>
+<text x="45" y="237" font-family='"Space Grotesk", sans-serif' font-size="16" font-weight="530" letter-spacing="0em" fill="#cfc6ba" text-anchor="start">New</text>
+<text x="222" y="237" font-family='"Space Grotesk", sans-serif' font-size="16" font-weight="530" letter-spacing="0em" fill="#f3ece3" text-anchor="middle">Evolution →</text>
+<text x="410" y="237" font-family='"Space Grotesk", sans-serif' font-size="16" font-weight="530" letter-spacing="0em" fill="#cfc6ba" text-anchor="end">Standard</text>
+</svg>

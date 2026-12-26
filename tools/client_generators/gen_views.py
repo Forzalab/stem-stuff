@@ -151,9 +151,9 @@ def ts(s, caps=False):
     return {"integer": "number", None: "any"}.get(t, t)
 
 
-def sig(reg, name, caps=False):
+def sig(reg, name, caps=False, skip=()):
     c = reg["components"][name]
-    return f"{name}(" + ", ".join(p + ("" if p in c["required"] else "?") + ": " + ts(expand(reg, s), caps) for p, s in c["props"].items()) + ")"
+    return f"{name}(" + ", ".join(p + ("" if p in c["required"] else "?") + ": " + ts(expand(reg, s), caps) for p, s in c["props"].items() if p not in skip) + ")"
 
 
 def library(reg):
@@ -202,7 +202,7 @@ def prompt(reg, recipe=None):
     for layer, note in reg["layers"].items():
         here = [n for n in names if reg["components"][n]["layer"] == layer]
         if here:
-            lines += [f"### {layer}: {note}"] + [f"- `{sig(reg, n, caps=True)}`: {reg['components'][n]['desc']}" for n in here]
+            lines += [f"### {layer}: {note}"] + [f"- `{sig(reg, n, caps=True, skip=reg['components'][n].get('prompt_hidden', ()))}`: {reg['components'][n]['desc']}" for n in here]
     gp = reg.get("geo_prompt")
     if "Geometry" in names and gp:                            # stepper iteration 2: shapes, in the upstream OpenUI prompt's form (rules, then tiny programs)
         lines += ["", "## Shapes (poly, rect)"] + [f"{i}. {r}" for i, r in enumerate(gp["rules"], 1)]

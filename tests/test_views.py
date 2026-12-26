@@ -16,7 +16,7 @@ sys.path.insert(0, paths.tool("client_generators"))
 import gen_views as gv  # noqa: E402
 
 REG = gv.load()
-P11 = ["View", "Head", "Text", "Legend", "Table", "Callout", "Steps", "Step", "Hints", "Predict", "Reveal", "Answer", "Doodle", "Graph", "Geometry", "Tug", "Flip"]
+P11 = ["View", "Head", "Text", "Legend", "Table", "Callout", "Steps", "Step", "Hints", "Predict", "Reveal", "Answer", "Doodle", "Diagram", "Graph", "Geometry", "Tug", "Flip"]
 
 
 def outputs(reg=REG):
@@ -131,6 +131,13 @@ class Generated(unittest.TestCase):
         self.assertEqual(steps["props"]["required"], ["steps"])
         self.assertEqual(steps["signature"], "Steps(fig?: Graph | Geometry | Doodle, steps: Step[], front?: string, head?: string[])")
         self.assertEqual(lib["schema"]["$defs"]["Steps"]["properties"], steps["props"]["properties"])
+        step = lib["components"]["Step"]
+        self.assertEqual(list(step["props"]["properties"])[-2:], ["say", "fig"])   # appended last: positional args stay safe
+        self.assertEqual(step["props"]["required"], ["cap"])
+        self.assertEqual(step["props"]["properties"]["fig"], {"anyOf": [
+            {"$ref": "#/$defs/Graph"}, {"$ref": "#/$defs/Geometry"}, {"$ref": "#/$defs/Doodle"}]})
+        self.assertEqual(lib["schema"]["$defs"]["Step"]["properties"]["fig"], step["props"]["properties"]["fig"])
+        self.assertTrue(step["signature"].endswith("say?: string[], fig?: Graph | Geometry | Doodle)"))
         view = lib["components"]["View"]["props"]["properties"]["children"]["items"]["anyOf"]
         self.assertEqual(view, [{"$ref": f"#/$defs/{n}"} for n in gv.shipped(REG)])
         self.assertEqual(lib["components"]["Doodle"]["props"]["properties"]["kind"], {"type": "string", "enum": REG["doodles"]})
@@ -152,6 +159,14 @@ class Generated(unittest.TestCase):
         text = gv.prompt(REG, "answer-table")
         self.assertEqual(offered(text), (set(REG["base"]) | set(REG["recipes"]["answer-table"]["components"])) & set(gv.shipped(REG)))
         self.assertNotIn("`Steps(", text)
+
+    def test_prompt_hides_step_fig_until_flag_on(self):
+        for recipe in (None, "steps"):
+            text = gv.prompt(REG, recipe)
+            self.assertNotIn("Step.fig", text)
+            self.assertNotIn("per-step figures", text)
+            self.assertNotIn("fig?: Graph | Geometry | Doodle)", text)
+            self.assertIn("Step(cap: string≤140,", text)
 
     def test_pre_prompt_hides_key(self):
         self.assertRegex(gv.prompt(REG, "hint-line"), r"`key\.\*`.*Stages: none here, never use")   # stages pre, wrong

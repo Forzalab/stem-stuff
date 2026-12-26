@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 216" role="img" aria-label="Pie-5-touch">
+<defs><pattern id="Pie-5-touch-p1" width="9.8" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0)"><rect x="0" y="0" width="9.8" height="13" fill="#3d571a"/><circle cx="4.9" cy="6.5" r="3.3" fill="#2f470f"/></pattern>
+<pattern id="Pie-5-touch-p2" width="9.8" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 64.5)"><rect x="0" y="0" width="9.8" height="13" fill="#3d571a"/><circle cx="4.9" cy="6.5" r="3.3" fill="#2f470f"/></pattern>
+<pattern id="Pie-5-touch-p3" width="18" height="26" patternUnits="userSpaceOnUse" patternTransform="translate(0 0)"><rect x="0" y="0" width="18" height="26" fill="#2d2722"/><rect x="2.7" y="4.4" width="12.6" height="4.2" rx="1" fill="#7e766e"/><rect x="-6.3" y="17.4" width="12.6" height="4.2" rx="1" fill="#7e766e"/><rect x="11.7" y="17.4" width="12.6" height="4.2" rx="1" fill="#7e766e"/></pattern>
+<pattern id="Pie-5-touch-p4" width="18" height="26" patternUnits="userSpaceOnUse" patternTransform="translate(218 98.5)"><rect x="0" y="0" width="18" height="26" fill="#2d2722"/><rect x="2.7" y="4.4" width="12.6" height="4.2" rx="1" fill="#7e766e"/><rect x="-6.3" y="17.4" width="12.6" height="4.2" rx="1" fill="#7e766e"/><rect x="11.7" y="17.4" width="12.6" height="4.2" rx="1" fill="#7e766e"/></pattern>
+<pattern id="Pie-5-touch-p5" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0) rotate(90)"><rect x="0" y="0" width="13" height="13" fill="#2c2620"/><rect x="0" y="3.5" width="13" height="6" fill="#746d65"/></pattern>
+<pattern id="Pie-5-touch-p6" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 132.5) rotate(90)"><rect x="0" y="0" width="13" height="13" fill="#2c2620"/><rect x="0" y="3.5" width="13" height="6" fill="#746d65"/></pattern>
+<pattern id="Pie-5-touch-p7" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(0 0)"><rect x="0" y="0" width="13" height="13" fill="#2a241f"/><circle cx="6.5" cy="6.5" r="2.4" fill="#6b645c"/></pattern>
+<pattern id="Pie-5-touch-p8" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="translate(218 166.5)"><rect x="0" y="0" width="13" height="13" fill="#2a241f"/><circle cx="6.5" cy="6.5" r="2.4" fill="#6b645c"/></pattern></defs>
+<path d="M114.5 27.35A81 81 0 0 1 160.47 168.84L137.95 137.85A43 43 0 0 0 114.5 65.66Z" fill="#ffa63e" stroke="#ffa63e" stroke-width="10" stroke-linejoin="round"/>
+<text x="256" y="46.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" fill="#f3ece3">Units</text>
+<text x="418.5" y="46.5" font-family='"Geist Mono"' font-size="18" font-weight="700" text-anchor="end" fill="#f3ece3">40%</text>
+<path d="M223 30H241a5 5 0 0 1 5 5V45a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V35a5 5 0 0 1 5 -5Z" fill="#ffa63e"/>
+<path d="M148.34 177.66A81 81 0 0 1 46.16 161.47L77.15 138.95A43 43 0 0 0 125.82 146.66Z" fill="url(#Pie-5-touch-p1)" stroke="url(#Pie-5-touch-p1)" stroke-width="10" stroke-linejoin="round"/>
+<text x="97.3" y="175.24" font-family='"Geist Mono"' font-size="17" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">25%</text>
+<text x="256" y="80.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" fill="#f3ece3">Sign</text>
+<text x="418.5" y="80.5" font-family='"Geist Mono"' font-size="18" font-weight="700" text-anchor="end" fill="#f3ece3">25%</text>
+<path d="M223 64H241a5 5 0 0 1 5 5V79a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V69a5 5 0 0 1 5 -5Z" fill="url(#Pie-5-touch-p2)"/>
+<path d="M37.34 149.34A81 81 0 0 1 27.98 90.21L64.41 102.05A43 43 0 0 0 68.34 126.82Z" fill="url(#Pie-5-touch-p3)" stroke="url(#Pie-5-touch-p3)" stroke-width="10" stroke-linejoin="round"/>
+<rect x="26.46" y="106.7" width="38.6" height="22" rx="7" fill="#1e1813"/>
+<text x="45.76" y="123.7" font-family='"Geist Mono"' font-size="17" font-weight="530" text-anchor="middle" fill="#9f9386">15%</text>
+<text x="256" y="114.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" fill="#cfc6ba">Moles</text>
+<text x="418.5" y="114.5" font-family='"Geist Mono"' font-size="18" font-weight="620" text-anchor="end" fill="#9f9386">15%</text>
+<path d="M223 98H241a5 5 0 0 1 5 5V113a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V103a5 5 0 0 1 5 -5Z" fill="url(#Pie-5-touch-p4)"/>
+<path d="M32.61 75.94A81 81 0 0 1 61.57 40.94L80.03 74.51A43 43 0 0 0 69.05 87.78Z" fill="url(#Pie-5-touch-p5)" stroke="url(#Pie-5-touch-p5)" stroke-width="10" stroke-linejoin="round"/>
+<text x="27.09" y="47.89" font-family='"Geist Mono"' font-size="17" font-weight="530" text-anchor="middle" fill="#9f9386">12%</text>
+<text x="256" y="148.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" fill="#cfc6ba">Vector</text>
+<text x="418.5" y="148.5" font-family='"Geist Mono"' font-size="18" font-weight="620" text-anchor="end" fill="#9f9386">12%</text>
+<path d="M223 132H241a5 5 0 0 1 5 5V147a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V137a5 5 0 0 1 5 -5Z" fill="url(#Pie-5-touch-p6)"/>
+<path d="M73.64 33.35A81.77 81.77 0 0 1 100.27 26.51L100.27 66.31A42.23 42.23 0 0 0 92.81 68.22Z" fill="url(#Pie-5-touch-p7)" stroke="url(#Pie-5-touch-p7)" stroke-width="8.46" stroke-linejoin="round"/>
+<text x="82.99" y="20.49" font-family='"Geist Mono"' font-size="17" font-weight="530" text-anchor="middle" fill="#9f9386">8%</text>
+<text x="256" y="182.5" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" fill="#cfc6ba">Rounding</text>
+<text x="418.5" y="182.5" font-family='"Geist Mono"' font-size="18" font-weight="620" text-anchor="end" fill="#9f9386">8%</text>
+<path d="M223 166H241a5 5 0 0 1 5 5V181a5 5 0 0 1 -5 5H223a5 5 0 0 1 -5 -5V171a5 5 0 0 1 5 -5Z" fill="url(#Pie-5-touch-p8)"/>
+<text x="107" y="118.5" font-family='"Space Grotesk", sans-serif' font-size="30" font-weight="700" text-anchor="middle" letter-spacing="-0.6" fill="#f3ece3">40%</text>
+</svg>

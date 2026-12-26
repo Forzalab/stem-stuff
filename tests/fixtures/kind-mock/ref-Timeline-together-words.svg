@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 222" role="img" aria-label="Timeline-together-words">
+<defs><pattern id="Timeline-together-words-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern>
+<pattern id="Timeline-together-words-p2" width="6.25" height="6.25" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="6.25" height="6.25" fill="#3d571a"/><rect y="1.875" width="6.25" height="2.5" fill="#2f470f"/></pattern></defs>
+<path d="M117 18A6.5 6.5 0 0 1 110.5 24.5L77.5 24.5A24.5 24.5 0 0 0 53 49A24.5 24.5 0 0 0 77.5 73.5L110.5 73.5A6.5 6.5 0 0 1 117 80A6.5 6.5 0 0 1 110.5 86.5L77.5 86.5A24.5 24.5 0 0 0 53 111A24.5 24.5 0 0 0 77.5 135.5L110.5 135.5A6.5 6.5 0 0 1 117 142A6.5 6.5 0 0 1 110.5 148.5L77.5 148.5A24.5 24.5 0 0 0 53 173A24.5 24.5 0 0 0 77.5 197.5L110.5 197.5A6.5 6.5 0 0 1 117 204" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M121.5 18A11 11 0 0 1 110.5 29L77.5 29A20 20 0 0 0 57.5 49A20 20 0 0 0 77.5 69L110.5 69A11 11 0 0 1 121.5 80A11 11 0 0 1 110.5 91L77.5 91A20 20 0 0 0 57.5 111A20 20 0 0 0 77.5 131L110.5 131A11 11 0 0 1 121.5 142A11 11 0 0 1 110.5 153L77.5 153A20 20 0 0 0 57.5 173A20 20 0 0 0 77.5 193L110.5 193A11 11 0 0 1 121.5 204" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M126 18A15.5 15.5 0 0 1 110.5 33.5L77.5 33.5A15.5 15.5 0 0 0 62 49A15.5 15.5 0 0 0 77.5 64.5L110.5 64.5A15.5 15.5 0 0 1 126 80A15.5 15.5 0 0 1 110.5 95.5L77.5 95.5A15.5 15.5 0 0 0 62 111A15.5 15.5 0 0 0 77.5 126.5L110.5 126.5A15.5 15.5 0 0 1 126 142A15.5 15.5 0 0 1 110.5 157.5L77.5 157.5A15.5 15.5 0 0 0 62 173A15.5 15.5 0 0 0 77.5 188.5L110.5 188.5A15.5 15.5 0 0 1 126 204" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M130.5 18A20 20 0 0 1 110.5 38L77.5 38A11 11 0 0 0 66.5 49A11 11 0 0 0 77.5 60L110.5 60A20 20 0 0 1 130.5 80A20 20 0 0 1 110.5 100L77.5 100A11 11 0 0 0 66.5 111A11 11 0 0 0 77.5 122L110.5 122A20 20 0 0 1 130.5 142A20 20 0 0 1 110.5 162L77.5 162A11 11 0 0 0 66.5 173A11 11 0 0 0 77.5 184L110.5 184A20 20 0 0 1 130.5 204" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<path d="M135 18A24.5 24.5 0 0 1 110.5 42.5L77.5 42.5A6.5 6.5 0 0 0 71 49A6.5 6.5 0 0 0 77.5 55.5L110.5 55.5A24.5 24.5 0 0 1 135 80A24.5 24.5 0 0 1 110.5 104.5L77.5 104.5A6.5 6.5 0 0 0 71 111A6.5 6.5 0 0 0 77.5 117.5L110.5 117.5A24.5 24.5 0 0 1 135 142A24.5 24.5 0 0 1 110.5 166.5L77.5 166.5A6.5 6.5 0 0 0 71 173A6.5 6.5 0 0 0 77.5 179.5L110.5 179.5A24.5 24.5 0 0 1 135 204" fill="none" stroke="#8a7d70" stroke-width="1.4"/>
+<text x="158" y="26.4" font-family='"Geist Mono"' font-size="24" font-weight="530" fill="#9f9386">First</text>
+<text x="246" y="24.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#cfc6ba">Read the graph</text>
+<circle r="12" fill="#1e1813" transform="translate(126 18)"/>
+<circle r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5" transform="translate(126 18)"/>
+<rect x="150" y="64" width="73.6" height="32" rx="10" fill="#ffa63e"/>
+<text x="158" y="88.4" font-family='"Geist Mono"' font-size="24" font-weight="700" fill="#16110d">Then</text>
+<text x="246" y="76" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="700" fill="#f3ece3">Find the slope</text>
+<text x="246" y="97" font-family='"Space Grotesk", sans-serif' font-size="17" font-weight="530" fill="#9f9386">rise over run</text>
+<circle r="12" fill="#1e1813" transform="translate(126 80) matrix(1.6 0 0 1.6 0 0)"/>
+<circle r="6.1" fill="#ffa63e" stroke="#ffa63e" stroke-width="5" transform="translate(126 80) matrix(1.6 0 0 1.6 0 0)"/>
+<text x="158" y="150.4" font-family='"Geist Mono"' font-size="24" font-weight="530" fill="#cfc6ba">Next</text>
+<text x="246" y="148.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="620" fill="#f3ece3">Check the sign</text>
+<circle r="12" fill="#1e1813" transform="translate(126 142)"/>
+<circle r="6.1" fill="#1e1813" stroke="#cfc6ba" stroke-width="5" transform="translate(126 142)"/>
+<rect x="150" y="188" width="73.6" height="32" rx="10" fill="url(#Timeline-together-words-p1)"/>
+<text x="158" y="212.4" font-family='"Geist Mono"' font-size="24" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" fill="#f3ece3">Last</text>
+<text x="246" y="210.5" font-family='"Space Grotesk", sans-serif' font-size="20" font-weight="700" fill="#f3ece3">Write the units</text>
+<circle r="12" fill="#1e1813" transform="translate(126 204) matrix(1.6 0 0 1.6 0 0)"/>
+<circle r="6.1" fill="url(#Timeline-together-words-p2)" stroke="url(#Timeline-together-words-p2)" stroke-width="5" transform="translate(126 204) matrix(1.6 0 0 1.6 0 0)"/>
+</svg>
