@@ -332,7 +332,8 @@ export function mountStream(scroller, opts = {}) {
   addEventListener('resize', refresh);
   document.fonts?.ready.then(refresh).catch(() => {});
   // every open and size change of the box (button, header, rotation, sheet height), before its first paint; not per scroll
-  if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(scroller);
+  // and every growth of the list: a reply typed above a card moves its place, and a stale place cut a strip out of that reply
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(refresh); ro.observe(scroller); ro.observe(container); }
   refresh();
   return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }

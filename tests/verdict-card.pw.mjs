@@ -896,6 +896,16 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); } }
   });
+  await step("1280x800 card on: a try graded while a long chat reply types leaves no card painted from a stale place", async () => {
+    const { ctx, page } = await deskPage("PHYS_DESKL"); try {
+      await deskTry(page, "2.5", 1);
+      await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill("Why is that?"); await ta.press("Enter");
+      await page.waitForFunction(() => !!window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent.trim(), null, { timeout: 8000 });
+      await answerSeq(page, "3.5", 2); await waitCards(page, 2); await page.waitForFunction(() => /End mark\./.test(window.__live.one("#cluck .cl-thread .wtext.wreply")?.textContent || ""), null, { timeout: 20000 }); await deskRest(page);
+      const paint = () => page.evaluate(() => window.__live.all("#cluck #clTabEP .vc-slot").map(s => { const r = s.getBoundingClientRect(), m = /inset\(([\d.]+)px/.exec(getComputedStyle(s).clipPath); return `${Math.round(r.top + (m ? +m[1] : 0))}..${Math.round(r.bottom)}`; }));
+      const seen = await paint(); await page.evaluate(() => dispatchEvent(new Event("resize"))); await deskRest(page); assert.deepEqual(seen, await paint(), "a stale place paints a strip of a card over the reply");
+    } finally { await ctx.close(); }
+  });
   await step("1280x800 card on: no reply text shows through a faded stacked card", async () => {
     const { ctx, page } = await deskPage("PHYS_DESK"); try {
       const chat = async msg => { await page.waitForFunction(() => !!document.querySelector("#cluck .cl-ft .ask textarea:not(:disabled)"), null, { timeout: 8000 }); const ta = page.locator("#cluck .cl-ft .ask textarea"); await ta.fill(msg); await ta.press("Enter"); await page.waitForFunction(m => window.__live.all("#cluck .cl-thread .msg.me").some(e => e.textContent.includes(m)) && /End mark\./.test(window.__live.all("#cluck .cl-thread .wtext.wreply").at(-1)?.textContent || ""), msg, { timeout: 15000 }); await deskRest(page); };
