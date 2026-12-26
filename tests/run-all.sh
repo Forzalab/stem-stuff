@@ -341,6 +341,7 @@ tags() {
     kind-flow) echo "@layout @real-time" ;;   # TQ-63D9B9
     kind-draw) echo "@layout @real-time" ;;
     kind-pixel) echo "@layout @real-time" ;;
+    fig-centre) echo "@layout @real-time" ;;   # TQ-7E849C
     kind-seq) echo "@layout @real-time" ;;   # TQ-63D9B9
     kind-time) echo "@layout @real-time" ;;
     toast-gap) echo "@layout @real-time" ;;   # TOAST-GAP, own server

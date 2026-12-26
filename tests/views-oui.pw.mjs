@@ -113,9 +113,9 @@ try {
     const g = await page.evaluate(([sel, prop, token]) => {
       const ph = document.querySelector("#cluck .wview"), svg = ph.querySelector(".vw-fig > svg"); if (!svg) return { live: false, picture: !!ph.querySelector("img") };
       const c = ph.getBoundingClientRect(), out = r => r.left < c.left - 1 || r.right > c.right + 1, probe = ph.querySelector(".vw").appendChild(document.createElement("i")); probe.style.color = `var(${token})`; const want = getComputedStyle(probe).color; probe.remove();
-      return { live: true, picture: !!ph.querySelector("img"), column: out(svg.getBoundingClientRect()), full: Math.abs(svg.getBoundingClientRect().width - svg.parentElement.clientWidth) < 1, cut: [...svg.querySelectorAll("text,circle,path,line,polygon")].filter(e => out(e.getBoundingClientRect())).length, side: [ph, svg.parentElement].some(e => e.scrollWidth > e.clientWidth + 1), colour: getComputedStyle(svg.querySelector(sel))[prop] === want };
+      return { live: true, picture: !!ph.querySelector("img"), column: out(svg.getBoundingClientRect()), mid: Math.abs((svg.getBoundingClientRect().left - svg.parentElement.getBoundingClientRect().left) - (svg.parentElement.getBoundingClientRect().right - svg.getBoundingClientRect().right)) < 1, cut: [...svg.querySelectorAll("text,circle,path,line,polygon")].filter(e => out(e.getBoundingClientRect())).length, side: [ph, svg.parentElement].some(e => e.scrollWidth > e.clientWidth + 1), colour: getComputedStyle(svg.querySelector(sel))[prop] === want };
     }, mark); await ctx.close();
-    assert.deepEqual(g, { live: true, picture: false, column: false, full: true, cut: 0, side: false, colour: true });
+    assert.deepEqual(g, { live: true, picture: false, column: false, mid: true, cut: 0, side: false, colour: true });
   });
   for (const [w, h, tag] of [[390, 844, "390"], [1280, 900, "1280"]]) {
     REPLY = TUGREPLY;
