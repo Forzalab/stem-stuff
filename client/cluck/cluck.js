@@ -877,9 +877,9 @@ function clDrag(el) {
     inset = n;
     bd.style.setProperty("--cl-bt", n + "px");
     tail.style.height = under ? under + "px" : "";
-    const lack = st - (bd.scrollHeight - bd.clientHeight);                    // near the end of a list the taller reading room would pull it down: spare room holds the line
-    if (lack > 0.5) tail.style.height = under + lack + "px";
     bd.scrollTop = st;
+    /* near the end of a list the taller reading room would pull it down: spare room holds the line. Twice: ::before takes the free room out of the first spare */
+    for (let i = 0, lack; i < 2 && (lack = st - bd.scrollTop) > 0.5; i++) { tail.style.height = (parseFloat(tail.style.height) || 0) + lack + "px"; bd.scrollTop = st; }
     clPinSyncExpect(bd);
   };
   const unseat = () => {                                                      // the sheet is about to move

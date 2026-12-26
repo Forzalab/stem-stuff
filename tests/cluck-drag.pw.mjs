@@ -634,6 +634,33 @@ for (const how of ["reload", "reload, then next + back"]) await step(`TQ-23CFC2:
   await page.context().close();
 });
 
+/* a move between the stops never keeps px it took: full and back ends where it started, after a reload too (TQ-23CFC2) */
+for (const [name, vp, chat] of [["a miss, a chat, reload", VP, 6]]) await step(`TQ-23CFC2: ${name}: four round trips half, full, half move nothing`, async () => {
+  const page = await openSheet({ ui: "v7", vp });
+  const at = stop => page.waitForFunction(s => { const el = document.getElementById("cluck"); return window.stemCluckOpen() && el.dataset.state === s && !el.classList.contains("cl-flat"); }, stop, { timeout: 8000 });
+  const typed = () => page.waitForFunction(() => { const el = document.getElementById("cluck"); return !el.querySelector(".wrun") && /Egg-cellent/.test(el.querySelector(".cl-bd:not(.ag-clone)").textContent); }, null, { timeout: 15000 });
+  await typed();
+  if (chat) {
+    await page.evaluate(n => { const f0 = window.fetch; window.fetch = (u, o) => /(^|\/)chat$/.test(String(u)) ? Promise.resolve(new Response(Array.from({ length: n }, (_, i) => `Line ${i + 1} of the work says to look at the pressure here.\n\n`).join("") + "Endk.", { status: 200, headers: { "content-type": "text/plain" } })) : f0(u, o); }, chat);
+    const field = page.locator("#cluck .cl-ft .ask textarea"); await field.fill("why one"); await field.press("Enter");
+    await page.waitForFunction(() => /Endk/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 15000 });
+  }
+  await page.reload();
+  await page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  await page.evaluate(() => window.stemClOpen("explain", null)); await at("peek"); await typed(); await animSettled(page, "#cluck");
+  const line = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.getElementById("cluck"), w = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .wtext")].filter(e => e.textContent.trim()).at(-1); r(+(w.getBoundingClientRect().top - el.querySelector(".cl-bar").getBoundingClientRect().bottom).toFixed(1)); }))));
+  const start = await line(), seen = [];
+  for (let i = 0; i < 4; i++) {
+    await drag(page, [-600]); await at("full"); await animSettled(page, "#cluck");
+    const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")));
+    await drag(page, [Math.round(half)]); await at("peek"); await animSettled(page, "#cluck");
+    seen.push(await line());
+  }
+  assert.ok(seen.every(v => Math.abs(v - start) <= 1), `the newest reply moved under the header: ${start} -> ${seen.join(", ")}`);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAIL` : "all ok", "· shots:", SHOTS);
 process.exit(failures ? 1 : 0);
