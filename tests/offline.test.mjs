@@ -26,7 +26,7 @@ test("shell: cache-first", () => {
     "client/vendor/katex/katex.min.js", "client/vendor/katex/fonts/KaTeX_Main-Regular.woff2", "client/answer/explain_box/explain-box.css",
     "client/rewards/engine.js", "client/rewards/fx.js", "client/rewards/icons.js", "client/rewards/rewards.css", "client/vendor/confetti.browser.js", "client/vendor/fonts/press-start-2p-latin-400-normal.woff2"])
     assert.equal(r(p), "shell", p);
-  for (const p of ["sw.js", "_vercel/insights/script.js", "tests/x.js", "tools/build_and_ship/bundle.py", "problems.json", "SCHEMA.md", "serve.py"]) assert.equal(r(p), "pass", p);
+  for (const p of ["sw.js", "_vercel/insights/script.js", "tests/x.js", "tools/build_and_ship/bundle.py", "problems.json", "server/data/problems.json", "SCHEMA.md", "serve.py"]) assert.equal(r(p), "pass", p);
 });
 test("offline.js never stores or reads k/", () => {
   const off = readFileSync(new URL("../client/shell/offline.js", import.meta.url), "utf8");

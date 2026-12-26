@@ -159,6 +159,6 @@ test("serve.py: HEAD and GET on k/ and problems.json are 404", { skip, timeout: 
   try {
     for (const method of ["GET", "HEAD"]) assert.equal((await fetch(s.url + "k/x.json", { method })).status, 404, method);
     assert.equal((await fetch(s.url + "serve.py", { method: "HEAD" })).status, 404);
-    assert.equal((await fetch(s.url + "problems.json")).status, 404);
+    for (const p of ["problems.json", "server/data/problems.json"]) assert.equal((await fetch(s.url + p)).status, 404, p);
   } finally { await stop(s); }
 });
