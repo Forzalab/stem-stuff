@@ -99,7 +99,7 @@ function wishFromCache(w) {                                                // a 
   const cands = [...new Set(at?.v === "wrong" ? [at] : [at, wrong, ...[...S.tries].reverse()].filter(Boolean))];
   for (const t of cands) {
     const i = S.tries.indexOf(t) + 1, mine = rpList(w.code).find(e => !e.c && e.i === i);
-    if (mine) { const text = mine.text; Object.assign(w, { key: ckKey(w.code, t, i), n: i, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 }); return true; }
+    if (mine) { const text = mine.text; Object.assign(w, { key: ckKey(w.code, t, i), n: i, tr: clTry(t), text, quack: mine.q, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 }); return true; }
     for (const key of [...new Set([ckKey(w.code, t, S.tries.indexOf(t) + 1), ckKey(w.code, t)])]) {
       if (w._thCmp?.text && key === w._thCmp.key) continue;
       const text = ckGet(key);
@@ -620,8 +620,8 @@ function wishFrame(now) {
   w.shown = Math.max(w.shown, wishCut(t, w.pos, w.done));
   const end = w.done && w.shown >= t.length;
   if (w.drawn !== w.shown || end !== w.ended) {
-    if (!w.quack && w.shown > 0) {   // D72: Cluck's message opens with a QUACK, as its first body line (not in the name row)
-      w.quack = bridge.lastQuack = quack(w.code + ":cluck", bridge.lastQuack);
+    if (w.shown > 0 && !x.parentElement.querySelector(":scope > .cl-quack")) {   // D72: Cluck's message opens with a QUACK, as its first body line (not in the name row)
+      if (!w.quack) { w.quack = bridge.lastQuack = quack(w.code + ":cluck", bridge.lastQuack); if (w.done && !w.failed) rpSave(w, w.n, w.text); }
       const msg = x.parentElement;   // the reply's first line, above the body (x itself is re-set on every draw, so the QUACK sits beside it)
       if (msg) { msg.querySelector(".cl-quack")?.remove(); x.insertAdjacentHTML("beforebegin", `<p class="cl-quack">${esc(w.quack)}</p>`); }
     }
@@ -2078,7 +2078,7 @@ const rpList = code => code === S?.code ? (thGet(code)?.replies || []).filter(e 
 function rpSave(w, i, text, cmp) {                                        // i = tries counted at the try it explains; cmp = { n: group, at: turns before it, key }
   if (!w || w.code !== S?.code || !S.tries[i - 1] || !text) return;
   const r = thGet(w.code) || { chat: w.chat.at(-1)?.role === "user" ? w.chat.slice(0, -1) : w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out };
-  const e = { n: i, ...cmp, i, text, round: rpRound(w.code), s: rpSig(S.tries[i - 1]), c: cmp ? 1 : 0 };
+  const e = { n: i, ...cmp, i, text, q: cmp ? "" : w.quack, round: rpRound(w.code), s: rpSig(S.tries[i - 1]), c: cmp ? 1 : 0 };
   thPut(w.code, { ...r, replies: [...(r.replies || []).filter(x => !(x.i === e.i && x.round === e.round && x.c === e.c)), e], t: Date.now() });
 }
 function rpForget(i) {                                                   // saved replies of try i and later, this round
@@ -2092,6 +2092,7 @@ function rpPaint(w) {                                                     // the
     const re = clOldBox(e.i); if (!re) continue;
     const tr = clTry(S.tries[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
     re.innerHTML = wishHTML(e.text, true); wishFigs(re);
+    if (e.q) re.insertAdjacentHTML("beforebegin", `<p class="cl-quack">${esc(e.q)}</p>`);
   }
 }
 function clThreadSave(w) {
