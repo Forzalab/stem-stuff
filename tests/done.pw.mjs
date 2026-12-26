@@ -238,6 +238,8 @@ try {
     assert.equal(await a.evaluate(() => window.stemOffline.doneGet("CALC1_D03").done), "out");
     const shows = (p, want) => p.waitForFunction(w => window.__drill.state.tries.map(t => t.a + ":" + t.v).join() === w, want, { timeout: 4000 });
     await shows(a, "1:wrong,2:wrong");   // the refused tab repaints from the record: both tabs' tries
+    await a.evaluate(() => new Promise(r => { const t0 = performance.now(); (function f() { performance.now() - t0 < 300 ? requestAnimationFrame(f) : r(); })(); }));
+    assert.match(await a.evaluate(() => document.querySelector("#preview .ansl")?.textContent || ""), /4/, "out of tries: the answer is shown and stays");
     await go(a, "CALC1_D01"); await go(b, "CALC1_D01"); await typed(a, "2"); await typed(b, "9");
     await shows(b, "2:correct");
     assert.equal((await qstate(b)).mark, "i-ok", "solved in the other tab: the tick, not the lock");
