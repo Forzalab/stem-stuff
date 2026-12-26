@@ -529,16 +529,17 @@
      stroke is marked knock (its --knock background covers the line). The first two passes may place a label up to 60 px outside the
      svg, so the padding grows as before; the last pass keeps every label inside the svg. Without FigCheck: the anchors as given. */
   const SLACK = 60;
-  /* the shortest axis-cross arrow on screen (todo 136): 1.5 label heights, never under 25 px (a 15 px label: 25 px) */
+  /* the shortest axis-cross arrow on screen (todo 136): 1.5 label heights, never under 25 px (a 15 px label: 25 px);
+     W = the width of the figure, read in the same style pass */
   function axisMinOf(el) {
     const sp = document.createElement("span"); sp.className = "lbl"; sp.style.visibility = "hidden"; el.appendChild(sp);
-    const fs = parseFloat(getComputedStyle(sp).fontSize) || 15; sp.remove();
-    return Math.max(25, 1.5 * fs);
+    const fs = parseFloat(getComputedStyle(sp).fontSize) || 15, W = el.clientWidth; sp.remove();
+    return { axisMin: Math.max(25, 1.5 * fs), W };
   }
   function mount(el, build) {
-    const pad = { l: PAD, r: PAD, t: PAD, b: PAD }, FC = root.FigCheck, axisMin = axisMinOf(el);
+    const pad = { l: PAD, r: PAD, t: PAD, b: PAD }, FC = root.FigCheck; let { axisMin, W: next } = axisMinOf(el);
     for (let pass = 0; pass < 3; pass++) {
-      const W = el.clientWidth, labels = [], strokes = [];
+      const W = next, labels = [], strokes = [];
       const k = { axisMin, label: (text, at, anchor, color, cls = "", html = false, dirs = null) => labels.push({ text, at, anchor, color, cls, html, dirs, id: CUR, layer: LAY }) };
       REC = strokes; CUR = -1;
       let built;
@@ -561,6 +562,7 @@
         const dx = a.includes("e") ? o : a.includes("w") ? -o : 0, dy = a.includes("n") ? -o : a.includes("s") ? o : 0;
         items.push({ L, sp, w, h, a, fixed: a === "c" || !!L.cls || !DIRS8.includes(a), x: L.at[0] + dx + fx * w, y: L.at[1] + dy + fy * h });
       }
+      next = el.clientWidth;                                           // the width for the next round, still the same style pass
       let placed = null;
       if (FC && items.length) {
         const R = pass < 2 ? { x: -SLACK, y: -SLACK, w: W + 2 * SLACK, h: H + 2 * SLACK } : { x: 0, y: 0, w: W, h: H };
