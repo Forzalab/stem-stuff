@@ -43,6 +43,7 @@ const stub = createServer(async (req, res) => {
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const tick = (/Tick: ([a-d])/.exec(body) || [, "b"])[1];                // the stub's reply names the item's own key letter (the server's leak gate checks it)
   const parts = [`POOF! A reply with some words in it, ${WORDS[explained++ % WORDS.length]}.\n`, `Tick: ${tick}. Egg-cellent.`]; let i = 0;
+  if (globalThis.oneLine && explained === 1) return res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: parts[0].trim() + " Then the energy keeps growing and " } }] })}\n\n`);   // held inside its first line
   const t = setInterval(() => {
     if (i < parts.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: parts[i++] } }] })}\n\n`);
     else { res.end("data: [DONE]\n\n"); clearInterval(t); }
@@ -481,6 +482,22 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     } finally { await page.context().close(); }
   });
 }
-await browser.close(); srv.kill(); stub.close();
+for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) {
+  await step(`${tag}: order: second miss inside reply 1's first line keeps its finished sentence: live and after a reload`, async () => {
+    explained = 0; globalThis.oneLine = true;
+    const page = await fresh(vp), pick = async id => {
+      if (vp.width < 500 && await page.evaluate(() => !!window.stemCluckOpen?.())) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); }
+      await skipRetryWait(page); await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); await openCluck(page);
+    };
+    try {
+      await pick("c"); await page.waitForFunction(() => /keeps growing/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 8000 });
+      await pick("d"); await page.waitForFunction(() => /BRAVO\./.test(document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || ""), null, { timeout: 8000 });
+      await sees(page, "ALPHA card BRAVO card", "live");
+      await page.reload(); await onQ(page, "CALC1_CHIST1"); await openCluck(page); await sees(page, "ALPHA card BRAVO card", "after reload");
+      assert.deepEqual(page.errs, []);
+    } finally { globalThis.oneLine = false; await page.context().close(); }
+  });
+}
+await browser.close(); srv.kill(); stub.closeAllConnections(); stub.close();
 console.log(failures ? `${failures} failed` : "all ok", "· shots:", SHOTS);
 process.exit(failures ? 1 : 0);

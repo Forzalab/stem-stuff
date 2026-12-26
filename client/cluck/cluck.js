@@ -259,6 +259,17 @@ function cutClean(t) {
   while (lines.length && (LEADIN.test(lines.at(-1)) || !lines.at(-1).trim())) lines.pop();
   return lines.join("\n").replace(/\n{3,}/g, "\n\n");
 }
+function keepShown(t, n) {                                                 // no whole line yet (TQ-BD99C4): the typed text up to its last sentence, else word; never inside $..$ or **..**
+  let s = t.slice(0, n), open = -1;
+  if ((s.match(/```/g) || []).length % 2) s = s.slice(0, s.lastIndexOf("```"));
+  let m = s.replace(/(\$\$)(?:[\s\S]*?\$\$)?|(\$)(?:[^$\n]*\$)?|(\*\*)(?:[\s\S]*?\*\*)?/g, (x, a, b, c, i) => { if (x === (a || b || c) && open < 0) open = i; return "x".repeat(x.length); });
+  if (open >= 0) { s = s.slice(0, open); m = m.slice(0, open); }
+  const end = [...m.matchAll(/(?<!^\s*\d+)[.!?](?=\s|$)/gm)].at(-1);
+  if (end) return s.slice(0, end.index + 1);
+  if (open < 0 && !/^\s/.test(t.slice(s.length))) m = m.replace(/\S+$/, "");   // the last word is still being typed
+  const kept = s.slice(0, m.trimEnd().length);
+  return /[\p{L}\p{N}]/u.test(kept) ? kept + " ..." : "";
+}
 function wishRetry(w) {                                                    // the chip and the sheet's "Try again": a fresh request
   Object.assign(w, { failed: 0, lost: false, capped: false, inc: null, stg: null, text: "", done: false, shown: 0, pos: 0, at: 0, tick: 0, skip: false, said: false, drawn: 0, ended: false });
   wishStart(false); clPinReply(w);
@@ -2063,7 +2074,7 @@ function clOldBox(k) {                                                    // the
   return msg.lastChild;
 }
 function clFreeze(p) {                                                    // the reply p showed stays where it stood; half typed: its whole lines
-  const text = p.done ? p.text : cutClean(p.text), x = clBox();
+  const text = p.done ? p.text : cutClean(p.text) || keepShown(p.text, p.shown || 0), x = clBox();
   if (!x) return rpSave(p, p.n, text);
   if (!text) { x.innerHTML = ""; return; }
   if (cl.pin?.q && cl.pin.q === x.parentElement) clPinReset();            // the pin was for this reply: it moves on; a new reply pins itself (clPinReply)
