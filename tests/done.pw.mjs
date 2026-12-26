@@ -236,6 +236,11 @@ try {
     await typed(a, "4");   // the right answer, from the tab that saw one try only
     const s = await qstate(a); assert.equal(s.mark, "i-lock", "refused"); assert.ok(s.finished);
     assert.equal(await a.evaluate(() => window.stemOffline.doneGet("CALC1_D03").done), "out");
+    const shows = (p, want) => p.waitForFunction(w => window.__drill.state.tries.map(t => t.a + ":" + t.v).join() === w, want, { timeout: 4000 });
+    await shows(a, "1:wrong,2:wrong");   // the refused tab repaints from the record: both tabs' tries
+    await go(a, "CALC1_D01"); await go(b, "CALC1_D01"); await typed(a, "2"); await typed(b, "9");
+    await shows(b, "2:correct");
+    assert.equal((await qstate(b)).mark, "i-ok", "solved in the other tab: the tick, not the lock");
     await c.close();
   });
 

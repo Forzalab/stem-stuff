@@ -2356,11 +2356,15 @@ function record(a, r) {
   if (r.verdict === "wrong" && hintOf(r) && !r.repeat) S.hints.push({ t, ...(a.part != null ? { part: a.part } : {}), n: S.tries.filter(x => x.v === "wrong" && mine(x)).length, kind: r.shown === "spot" ? "spot" : r.error || "nudge", ...(a.part != null || !ladderDue(r) ? { h: hintOf(r) } : {}) });   // h = the sentence the box shows (none under a ladder); the verdict card echoes it (TQ-14034F)
   if (typeof r.triesLeft === "number") S.triesLeft = r.triesLeft;
   if (r.verdict === "correct" || r.verdict === "wrong") saveDone(r);
-  else if (r.verdict === "locked") syncServer(S);              // the server knows more than this page: ask it
+  else if (r.verdict === "locked") off() ? queueMicrotask(() => setTimeout(showKept, 0, S)) : syncServer(S);   // the server (upload: the record) knows more than this page; after the caller's own paint
   if (r.verdict === "correct" || r.verdict === "wrong") dispatchEvent(new CustomEvent("drill:answer", { detail: { code: S.code, right: r.verdict === "correct", ms: t - S.start } }));   // nav.js: the queue re-ranks
   bridge.rewardTry(a, r);
   if (r.verdict === "wrong") startWait();                                                                                       // the second try costs 10 s (sugar, 2-try items: startWait gates)
 }
+
+/* upload "locked" (TQ-FA5B0F): another tab used the tries. Repaint from the record check() just read, as a reload would. */
+const showKept = mine => { const rec = doneStore().doneGet(mine.code); if (S !== mine || busy || !rec) return;
+  repaint(rec); dispatchEvent(new CustomEvent("drill:marks", { detail: { code: mine.code } })); if (S.finished && document.activeElement === document.body) $("#q .nx")?.focus({ preventScroll: true }); };
 
 /* ---------- done questions: kept per bank + code across reloads (docs/design/DONE.md) ----------
    Record: { v: 2, units: [{ x, done, hint, gen, sigs? }], x, done, tries, hints }. One unit per problem, one per part for a multi.
