@@ -52,6 +52,8 @@ before(async () => {
   console.log("# app under test:", real ? "repo index.html" : "tests/e2e/fixture");
   symlinkSync(join(repo, "tests"), join(site, "tests"));
   browser = await pw.launch({ executablePath: exe, args: ["--no-sandbox"] });
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async o => { const c = await open(o); await c.addInitScript(() => { window.__stemDice = () => 0.99; }); return c; };   // JEV-DET: Jev stays on, its dice are fixed
 });
 after(async () => { await browser?.close(); if (site) rmSync(site, { recursive: true, force: true }); });
 
