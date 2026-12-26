@@ -1615,7 +1615,7 @@ function clShow(re, q) {                                                  // the
 /* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. A graded try is the student's own action, like a send, so the list
    follows even after a scroll up by hand. While a chat reply types the list stays; at its end the same scroll, if the end of that reply is on screen. verdict_card.js mounts the card inside drill:answer, so this runs after it. */
 let cardDue = false;                                                        // a graded try's card waits for its reply to be typed
-let listHand = false;                                                      // the list was moved by hand since the last send (the down arrow is a hand too): the finished reply then moves nothing (TQ-9D9FF8)
+let listHand = false;                                                      // the student moved the list since the last send (the down arrow too): the finished reply then moves nothing (TQ-9D9FF8)
 function clCardShow() {
   cardDue = false;
   if (!cl?.open || !bridge.sideMQ.matches) return;
@@ -1629,7 +1629,31 @@ function clCardShow() {
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
    (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
 function clCardRest(re) { if (cardDue && (!re || re.isConnected && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top)) clCardShow(); }   // a chat reply (re): only with its end on screen
-for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; if (e.target.closest?.(".cl-bd, .cl-more")) listHand = true; if (e.target.closest?.(".cl")) clPinLetGo(); }, { capture: true, passive: true });
+for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; if (e.target.closest?.(".cl")) clPinLetGo(); }, { capture: true, passive: true });
+/* listHand: an input AND a list it can move, never one of the two alone (the browser scrolls by itself; a click or a text mark scrolls nothing) */
+let clListAt = 0;                                                            // the list's scrollTop at its last scroll event: a passive wheel / touch can run after its own scroll
+addEventListener("scroll", e => { if (e.target.classList?.contains("cl-bd")) clListAt = e.target.scrollTop; }, { capture: true, passive: true });
+const clHand = (e, dy) => {
+  const bd = e.target.closest?.(".cl-bd"); if (!bd || !dy) return;
+  const at = [clListAt, bd.scrollTop];
+  if (dy < 0 ? Math.max(...at) > 0.5 : Math.min(...at) < bd.scrollHeight - bd.clientHeight - 0.5) listHand = true;
+};
+let clTouchY = 0;
+const CL_KEYS = { ArrowUp: -1, PageUp: -1, Home: -1, ArrowDown: 1, PageDown: 1, End: 1, " ": 1 };
+for (const [type, fn] of Object.entries({
+  wheel: e => clHand(e, e.deltaY),
+  touchstart: e => { clTouchY = e.touches[0].clientY; },
+  touchmove: e => { const y = e.touches[0].clientY; clHand(e, clTouchY - y); clTouchY = y; },
+  keydown: e => { if (e.key !== " " || !e.target.closest?.("button, textarea, input")) clHand(e, (CL_KEYS[e.key] || 0) * (e.key === " " && e.shiftKey ? -1 : 1)); },
+  click: e => { if (e.target.closest?.(".cl-more")) listHand = true; },
+  pointerdown: e => {                                                        // the scrollbar: a press counts once the list moves under it
+    const bd = e.target;
+    if (!bd.matches?.(".cl-bd") || e.offsetX < bd.clientWidth) return;
+    const moved = () => { listHand = true; };
+    bd.addEventListener("scroll", moved);
+    addEventListener("pointerup", () => bd.removeEventListener("scroll", moved), { once: true, capture: true });
+  },
+})) addEventListener(type, fn, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 addEventListener("drill:problem", () => { cardDue = false; });
 function clScrollTopAt(el) {                                                // the message's top at the reading edge

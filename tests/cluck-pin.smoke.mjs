@@ -1008,7 +1008,7 @@ const deskWidth = async () => {
 };
 /* desktop: once the student moves the list by hand while a reply types, the finished reply moves nothing; with no hand it stops at the question (TQ-9D9FF8) */
 const deskHand = async () => {
-  for (const hand of ["no hand", "wheel down", "wheel up", "tap on the arrow"]) await step(`desktop, ${hand} while the reply types: the end of the reply ${hand === "no hand" ? "puts the question at the top" : "moves nothing"}`, async () => {
+  for (const hand of ["no hand", "a click in the list", "wheel down", "wheel up", "tap on the arrow"]) await step(`desktop, ${hand} while the reply types: the end of the reply ${/no hand|click/.test(hand) ? "puts the question at the top" : "moves nothing"}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce" });
     await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ }
       const f0 = window.fetch; window.fetch = (u, o) => { const m = /(^|\/)(explain|chat)$/.exec(String(u)); if (!m) return f0(u, o); if (m[2] === "explain") return Promise.resolve(new Response("First text. Done.", { status: 200, headers: { "content-type": "text/plain" } }));
@@ -1027,12 +1027,13 @@ const deskHand = async () => {
       await send();
       const before = await see();
       if (hand === "tap on the arrow") await page.locator("#cluck .cl-more").click();
+      else if (hand === "a click in the list") await page.locator("#cluck > .cl-bd:not(.ag-clone) .cl-thread .wreply").last().click({ position: { x: 20, y: 8 } });
       else if (hand !== "no hand") { const r = await page.locator("#cluck > .cl-bd:not(.ag-clone)").boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.wheel(0, hand === "wheel up" ? -3000 : 3000); }
-      if (hand !== "no hand") await page.waitForFunction(v => Math.abs(document.querySelector("#clTabEP").parentElement.scrollTop - v) > 20, before.st, { timeout: 5000 });
+      if (!/no hand|click/.test(hand)) await page.waitForFunction(v => Math.abs(document.querySelector("#clTabEP").parentElement.scrollTop - v) > 20, before.st, { timeout: 5000 });
       await page.evaluate(() => new Promise(r => { const bd = document.querySelector("#clTabEP").parentElement; let was = -1, same = 0; const f = () => { same = bd.scrollTop === was ? same + 1 : 0; was = bd.scrollTop; same > 20 ? r() : requestAnimationFrame(f); }; requestAnimationFrame(f); }));   // the hand's own scroll has ended
       const held = await see(); await end(); const after = await see();
       console.log(`     ${hand}: ${JSON.stringify({ before, held, after })}`);
-      if (hand === "no hand") assert.ok(Math.abs(after.q) <= 2, "the question is not at the top: " + JSON.stringify(after));
+      if (/no hand|click/.test(hand)) assert.ok(Math.abs(after.q) <= 2, "the question is not at the top: " + JSON.stringify(after));
       else assert.ok(Math.abs(after.st - held.st) <= 1, `the finished reply moved the list: scrollTop ${held.st} -> ${after.st}`);
       assert.deepEqual(errs, []);
     } finally { await ctx.close().catch(() => {}); }
