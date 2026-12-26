@@ -953,12 +953,12 @@ const keepHand = vp => step(`keep ${vp.width}x${vp.height} a real scroll up to a
     await keepFull(page); await keepSend(page, KEEP_REPLY, "And now?");
     await keepSwipe(page, 195, 200, 420); await framesFor(page, 30); await keepRest(page);
     assert.ok((await keepSee(page)).q[0] > vp.height / 3, "the swipe scrolled to older text: " + JSON.stringify(await keepSee(page)));
-    await keepReading(page);
+    const from = await keepReading(page);   // where the swipe's momentum left the line, px under the header
     const y = await keepBarY(page); await keepSwipe(page, 195, y, y + 330); await keepRest(page);
     assert.equal(await page.evaluate(() => document.getElementById("cluck").dataset.state), "peek");
-    const a = await keepLineNow(page); assert.ok(a >= -1 && a < 30, "after the drag the line being read stands under the header, got " + a);
+    const a = await keepLineNow(page); assert.ok(Math.abs(a - from) <= 2, `after the drag the line being read keeps its place under the header: ${from} px before, got ${a}`);
     await page.evaluate(() => document.querySelector("#cluck .cl-x").click()); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 4000 }); await page.evaluate(() => window.stemClOpen("explain", null)); await keepRest(page);
-    const b = await keepLineNow(page); assert.ok(b >= -1 && b < 30, "after a reopen the line being read stands under the header, got " + b);
+    const b = await keepLineNow(page); assert.ok(Math.abs(b - from) <= 2, `after a reopen the line being read keeps its place under the header: ${from} px before, got ${b}`);
     const pinned = () => page.evaluate(() => document.getElementById("cluck")?.classList.contains("cl-pin") ?? false);
     const open = async () => { await page.evaluate(() => window.stemClOpen("explain", null)); await page.waitForFunction(() => document.getElementById("cluck")?.dataset.state === "peek", null, { timeout: 8000 }); await framesFor(page, 30); };
     if (vp !== VP) return;                                             // once is enough: the reload path has no size in it
