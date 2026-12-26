@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 168" role="img" aria-label="Mindmap-fan-1x4-next">
+<defs><pattern id="Mindmap-fan-1x4-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
+<path d="M105 84C135.75 84 135.75 84 166.5 84" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M246.5 84C277.25 84 277.25 21 308 21L315.19 21" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M246.5 84C277.25 84 277.25 63 308 63L315.47 63" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M246.5 84C277.25 84 277.25 105 308 105L315.44 105" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M246.5 84C277.25 84 277.25 147 308 147L315.17 147" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0" y="59" width="105" height="50" rx="14" fill="#33291f"/>
+<text x="52.5" y="90.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">First law</text>
+<rect x="166.5" y="63" width="80" height="42" rx="14" fill="url(#Mindmap-fan-1x4-next-p1)"/>
+<text x="206.5" y="90.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">Signs</text>
+<text x="340.5" y="27.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Q in</text>
+<text x="348" y="69.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Q out</text>
+<rect x="308" y="86" width="112" height="38" rx="14" fill="#ffa63e"/>
+<text x="364" y="111.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">W by gas</text>
+<text x="363.5" y="153.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">W on gas</text>
+</svg>
