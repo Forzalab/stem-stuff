@@ -169,6 +169,21 @@ await step("gecko: a Firefox UA gets the plain frost: no lens filter, empty .g-c
     } finally { await ctx.close(); }
   }
 });
+await step("side frost while busy (TQ-9FCB94): the frost ::before stays the size of the bar, no gradient, no translate (app.css turning rim: .cl.wbusy, .cl:has(.wtext.wrun))", async () => {
+  const page = await open(1280);
+  try {
+    await showBox(page, 1280);
+    const r = await page.evaluate(sel => { const f = document.querySelector(sel), c = document.getElementById("cluck"), run = Object.assign(document.createElement("span"), { className: "wtext wrun" });
+      const read = () => { const s = getComputedStyle(f, "::before"); return { w: parseFloat(s.width), h: parseFloat(s.height), bg: s.backgroundImage, tr: s.translate, anim: s.animationName, bf: s.backdropFilter, after: getComputedStyle(f, "::after").content, bar: [f.offsetWidth, f.offsetHeight] }; };
+      f.classList.add("ag-frost"); c.classList.add("wbusy"); const wbusy = read(); c.classList.remove("wbusy");
+      c.append(run); const wrun = read(); run.remove();
+      return { side: document.documentElement.classList.contains("side"), wbusy, wrun }; }, FORM);
+    assert.ok(r.side, "not the side layout");
+    for (const k of ["wbusy", "wrun"]) { const x = r[k], why = k + " " + JSON.stringify(x);
+      assert.ok(Math.abs(x.w - x.bar[0]) <= 1 && Math.abs(x.h - x.bar[1]) <= 1, "::before is not the size of the bar: " + why);
+      assert.equal(x.bg, "none", why); assert.equal(x.tr, "none", why); assert.equal(x.anim, "none", why); assert.equal(x.after, "none", why); assert.match(x.bf, /blur\(16px\)/, why); }
+  } finally { await page.context().close(); }
+});
 /* THINK-GAP: /chat answers after 2.6 s (the server's NOTE call runs before the first word); sampled in that gap (CI lane budget: 5 locked engine cases + 2 ready ones, not 10) */
 const FFUA = "Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0";
 async function gap({ ua, dim, locked, calm }) {
