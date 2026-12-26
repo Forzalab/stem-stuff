@@ -620,6 +620,45 @@ test("a PR's life, whole script against a fake API: each piece of content is pai
   } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
 });
 
+test("review cost: every run, green or red, ends with what it, its PR and all PRs did cost, in the log and in the step summary", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-cost-")), repo = path.join(d, "repo"), summary = path.join(d, "summary.md"); fs.mkdirSync(repo);
+  let calls = 0;
+  const usage = { ["prompt_" + "tokens"]: 1e6, ["completion_" + "tokens"]: 1e6 };   // one call: a million in, a million out
+  const server = createServer((q, s) => { q.resume(); q.on("end", () => {
+    if (q.method === "GET") { s.statusCode = 404; s.end(); return; }
+    calls++;
+    s.end(JSON.stringify({ choices: [{ message: { content: ANSWER }, finish_reason: "stop" }], usage }));
+  }); });
+  await new Promise(ok => server.listen(0, "127.0.0.1", ok));
+  const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); };
+  const commit = (f, t) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); git("add", "-A"); git("commit", "-qm", "c"); };
+  const now = Date.parse("2026-12-19T12:00:00Z");   // a Saturday: no peak price, so the sums below are literal
+  const saved = (...list) => JSON.stringify({ actions_caches: list.map(([pr, cents]) => ({ key: `blast-scour-v2-${pr}-1-1-c${cents}`, created_at: new Date(now - 6e4).toISOString() })) });
+  const run = async (caches) => {   // -> [exit code, the cost lines of the log, the step summary]
+    const env = { ...process.env, OPENCODE_API_KEY: "k", SCOUR_BASE_URL: `http://127.0.0.1:${server.address().port}`, SCOUR_CACHE_DIR: path.join(d, "cache"), SCOUR_HEAVY: "off", SCOUR_CACHES_JSON: caches, GITHUB_STEP_SUMMARY: summary };
+    for (const k of ["SCOUR_QUIET_MIN", "HEAD_SHA", "LABELS", "GITHUB_OUTPUT"]) delete env[k];
+    fs.rmSync(summary, { force: true });
+    const clock = `data:text/javascript,Date.now=()=>${now}`; let err = "";
+    const code = await new Promise(ok => { const c = spawn(process.execPath, ["--import", clock, path.join(HERE, "../tools/operations/blast-scour.mjs"), "--repo", repo, "--pr", "7", "--base", "main"], { env, stdio: ["ignore", "ignore", "pipe"] }); c.stderr.on("data", x => (err += x)); c.on("close", ok); });
+    return [code, err.split("\n").filter(l => l.startsWith("review cost: ")), fs.existsSync(summary) ? fs.readFileSync(summary, "utf8") : ""];
+  };
+  const tail = "; limits $1.00 and $5.00; price per million tokens $0.15 in, $0.003 cached, $0.6 out";
+  const line = (s) => "review cost: " + s + tail;
+  try {
+    git("init", "-q", "-b", "main"); commit("client/z.js", "0\n"); git("checkout", "-q", "-b", "pr"); commit("client/a.js", "export const a = 1;\n");
+    let want = line("this run $0.75, this PR $0.95 in 24 h, all PRs $1.25 in 24 h");
+    assert.deepEqual(await run(saved([7, 20], [8, 30])), [0, [want], want + "\n"], "20 cents saved for this PR, 30 for another, one call");
+    want = line("this run $0.00, this PR $0.00 in 24 h, all PRs $0.00 in 24 h");
+    assert.deepEqual(await run(saved()), [0, [want], want + "\n"], "all read, nothing saved: a zero is a zero");
+    want = line("this run $0.00, 24 h sum unknown");
+    assert.deepEqual(await run("unreadable"), [0, [want], want + "\n"], "no counter: unknown, never 0");
+    commit("client/b.js", "export const b = 2;\n");
+    want = line("this run $0.00, this PR $1.00 in 24 h, all PRs $1.00 in 24 h");
+    assert.deepEqual(await run(saved([7, 100])), [1, [want], want + "\n"], "a red run shows the line");
+    assert.equal(calls, 1);
+  } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
+});
+
 test("a piece that failed two paid calls is not sent again until it changes", async () => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "blast-scour-dead-")); let calls = 0, clock = 0;
   const go = (t, ms) => scour({ pr: "5", headSha: "a", baseSha: "b", now: 0, model: "m", existingText: "", blastJson: null, diff: `diff --git a/client/a.js b/client/a.js\n@@ -1 +1 @@\n-a\n+${t}\n`, fileList: [], readFile: () => "", sleep: async () => {}, cacheDir, clock: () => clock,
