@@ -54,12 +54,13 @@ html.ui-v7.qnav-on:not(.dock-bottom):not(.start) .top {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 8px; align-items: center;
   padding: calc(env(safe-area-inset-top) + 12px) var(--gut) 12px;
 }
-/* TOPBAR-SNAP: the desktop bar content ends on the same edges as main's content box (#problem left, #work right) */
-html.ui-v7.side.qnav-on:not(.dock-bottom):not(.start) .top {
+/* TOPBAR-SNAP: side by side (mouse and wide touch, TQ-9FD7C9) the bar content ends on the same edges as main's content box (#problem left, #work right) */
+html.ui-v7.side.qnav-on:not(.start) .top {
   --bar-main-w: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55)));
   padding-left: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut)));
   padding-right: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut)));
 }
+html.ui-v7.side.qnav-on.dock-bottom:not(.start) .qnav { padding-inline: 0; }   /* touch: the padding on .top is the whole inset */
 html.ui-v7:not(.dock-bottom) .pb-list { --pb-list-max: 320px; grid-row: 1; grid-column: 1; justify-self: start; }
 html.ui-v7:not(.dock-bottom) .pb { flex: none; min-width: 0; grid-row: 1; grid-column: 2; padding: 0 12px; }
 html.ui-v7:not(.dock-bottom) .pb-n { flex: none; width: var(--pb-n-w); min-width: 0; }

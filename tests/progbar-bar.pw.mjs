@@ -195,6 +195,16 @@ try {
     }
   });
 
+  // TQ-9FD7C9: a wide touch window (classes side + dock-bottom) gets the same column edges as the desktop bar.
+  await step("TOPBAR-SNAP touch @980: .pb-list left = #problem left, .pb-nav right = #work right", async () => {
+    const [c, p] = await fresh(browser, "on", 980, 1400, { hasTouch: true, isMobile: true });
+    const m = await p.evaluate(() => { const b = s => document.querySelector(s).getBoundingClientRect();
+      return { cls: ["side", "dock-bottom"].filter(k => document.documentElement.classList.contains(k)).join(" "), list: b(".pb-list").left, nav: b(".pb-nav").right, left: b("#problem").left, right: b("#work").right }; });
+    assert.equal(m.cls, "side dock-bottom");
+    assert.ok(Math.abs(m.list - m.left) <= 1 && Math.abs(m.nav - m.right) <= 1, `tiles ${m.list}..${m.nav} vs columns ${m.left}..${m.right}`);
+    await c.close();
+  });
+
   await step("flag toggles at runtime: ON mounts, OFF puts the 3 buttons back in their order; ?ui=v7 sets the class and keeps it", async () => {
     const [c, p] = await fresh(browser, "off");
     await p.evaluate(() => document.documentElement.classList.add("ui-v7")); await p.waitForSelector("#pbTile");
