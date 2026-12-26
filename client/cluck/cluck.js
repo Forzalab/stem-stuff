@@ -1237,8 +1237,8 @@ function clPinTrim() {
 /* the question sent in this page session, while its turn is still the newest thing in the thread (phone only) */
 function clPinTurn() {
   const q = cl?.pin?.q; if (!q?.isConnected || bridge.sideMQ.matches) return null;
-  for (let e = q.nextElementSibling; e; e = e.nextElementSibling) if (e.matches(".me, .cl-cmp")) return null;
-  return q;
+  const later = [...cl.el.querySelectorAll("#clTabEP > .msg, #clTabEP > .cl-thread > :is(.me, .cl-cmp)")];   // a newer reply stands outside q's group
+  return later.some(e => q.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) ? null : q;
 }
 const clAtEnd = bd => bd.scrollTop > 1 && bd.scrollTop >= bd.scrollHeight - bd.clientHeight - 1;   // a long list scrolled to its end
 /* the first line that stands fully in the reading area, kept as element + offset (a height change keeps the line breaks) */
@@ -1568,7 +1568,8 @@ function clCardShow() {
   if (wish?.busy) { cardDue = S.tries.length > 1; return; }               // a chat reply types: the list stays, clSend asks again at its end
   const card = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")).at(-1);
   if (!card) return;
-  clShow(card);
+  const re = clBox()?.parentElement;
+  clShow(card, re && re.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? re : null);   // the reply above the card keeps its first line on screen
   cardDue = S.tries.length > 1 && !!wish && !wishTyped(wish);             // only a retyped reply: the first one is read from its top and the list stays (caret.pw, mock 8)
 }
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
