@@ -46,6 +46,19 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   await page.route(`**/p/${CA.code}.json`, r => r.fulfill({ json: CA }));
   const T = `${W}x${H}`;
   const openPad = async () => { await page.locator("#padFab").tap(); await page.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 5000 }); await settled(page); };
+  /* TQ-AB0FB2: q | a was once covered by <main> for the whole 6 s tap limit, and local runs did not make it again. A failed tap prints the page's state, then fails as before. */
+  const tapMode = () => page.locator("#mtMode").tap().catch(async e => {
+    console.log("     #mtMode tap facts", await page.evaluate(() => {
+      const $ = s => document.querySelector(s), root = document.documentElement, k = $("#mtMode"), vv = visualViewport;
+      const box = s => { const e = $(s); if (!e) return null; const q = e.getBoundingClientRect(); return [q.x, q.y, q.width, q.height].map(Math.round); };
+      const q = k.getBoundingClientRect(), hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+      return JSON.stringify({ hit: hit && hit.tagName + (hit.id ? "#" + hit.id : ""), hidden: k.hidden,
+        key: box("#mtMode"), main: box("main"), tool: box("#xbField"), tile: box("#freeze"), work: box("#work"),
+        rows: getComputedStyle($("main")).gridTemplateRows, vars: ["--tile-h", "--vv-h", "--kb-top", "--dock-h", "--swap-doc-h"].map(v => v + "=" + root.style.getPropertyValue(v)),
+        y: scrollY, vv: [vv.width, vv.height, vv.offsetTop].map(Math.round), cls: root.className, st: history.state, anims: document.getAnimations().length });
+    }).catch(x => "not read: " + x.message));
+    throw e;
+  });
   const shot = async () => { if (SHOTS && W === 390) { n++; await settled(page); await page.screenshot({ path: `${SHOTS}/flow-${n}-390.png` }); } };
   /* keyboard up/down: the app lays the page out on the resize (layoutDock), so wait for the new viewport height to be the page's, not a fixed time */
   const kbUp = async () => { const h = Math.round(H * KB); await page.setViewportSize({ width: W, height: h }); await page.waitForFunction(h => Math.round(visualViewport ? visualViewport.height : innerHeight) === h, h, { timeout: 5000 }); await settled(page); };
@@ -170,18 +183,18 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
 
   await step(`${T} q | a: a shows the answer only, q the problem only; keyboard up never closes; tap the problem = closed, caret in the answer`, async () => {
     await openPad();
-    await page.locator("#mtMode").tap(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a"), null, { timeout: 5000 });
+    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a"), null, { timeout: 5000 });
     assert.ok(await has("mt-a"), "a");
     assert.ok(await page.locator('#q .opt[data-id="a"]').isVisible() && await page.locator("#problem").isHidden(), "a: answer only");
     await shot();   // 8: the pad page on a
-    await page.locator("#mtMode").tap(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
+    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
     assert.ok(await has("mt-q") && await page.locator("#problem").isVisible() && await page.locator("#q").isHidden(), "q: problem only");
     await page.locator("#scratch").focus(); await kbUp();
     assert.ok(await has("mt") && !(await has("swap")), `still the pad page (${await cls()})`);
     assert.ok(await page.locator("#mtMode").isVisible(), "q | a hidden with the keyboard up on the pad page");
-    await page.locator("#mtMode").tap(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a") && document.activeElement.id === "scratch", null, { timeout: 5000 });
+    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a") && document.activeElement.id === "scratch", null, { timeout: 5000 });
     assert.ok(await has("mt-a") && await page.evaluate(() => document.activeElement.id) === "scratch", "q | a with the keyboard up: a, and the pad keeps focus");
-    await page.locator("#mtMode").tap(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
+    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
     await kbDown();
     assert.ok(await has("mt"), "keyboard down never closes");
     await page.locator("#problem").tap({ position: { x: 30, y: 20 } }); await page.waitForFunction(() => !document.documentElement.classList.contains("mt") && !!document.activeElement.closest("#q"), null, { timeout: 5000 });
