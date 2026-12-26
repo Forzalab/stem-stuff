@@ -1006,6 +1006,38 @@ const deskWidth = async () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 };
+/* desktop: once the student moves the list by hand while a reply types, the finished reply moves nothing; with no hand it stops at the question (TQ-9D9FF8) */
+const deskHand = async () => {
+  for (const hand of ["no hand", "wheel down", "wheel up", "tap on the arrow"]) await step(`desktop, ${hand} while the reply types: the end of the reply ${hand === "no hand" ? "puts the question at the top" : "moves nothing"}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce" });
+    await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ }
+      const f0 = window.fetch; window.fetch = (u, o) => { const m = /(^|\/)(explain|chat)$/.exec(String(u)); if (!m) return f0(u, o); if (m[2] === "explain") return Promise.resolve(new Response("First text. Done.", { status: 200, headers: { "content-type": "text/plain" } }));
+        const enc = new TextEncoder(); return Promise.resolve(new Response(new ReadableStream({ start(c) { window.__h = { push: t => c.enqueue(enc.encode(t)), close: () => c.close() }; } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE });
+    const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
+    try {
+      await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+      await page.click('#q .opt[data-id="b"]'); await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 }); await page.click("#mcGo");
+      await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 }); await page.evaluate(() => window.stemClOpen("explain", null));
+      await page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"); return !!t && !t.disabled && !document.querySelector("#cluck .wrun") && /Done\./.test(document.querySelector("#cluck .wtext")?.textContent || ""); }, null, { timeout: 15000 });
+      const body = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the work.`).join("\n") + "\n";
+      const send = async () => { await page.evaluate(() => { window.__h = null; }); const t = page.locator("#cluck .cl-ft .ask textarea"); await t.fill("Why is the work negative?"); await t.press("Enter"); await page.waitForFunction(() => !!window.__h, null, { timeout: 5000 }); await page.evaluate(b => window.__h.push(b), body); await page.waitForFunction(() => /Line 30 of/.test([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1)?.textContent || ""), null, { timeout: 25000 }); };
+      const end = async () => { await page.evaluate(() => { window.__h.push("Endk."); window.__h.close(); }); await page.waitForFunction(() => /Endk\./.test([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1)?.textContent || "") && !document.querySelector("#cluck .wrun") && !document.querySelector("#cluck .cl-thread > .msg:last-child .stg-line[data-state=run]"), null, { timeout: 25000 }); await framesFor(page, 4); };
+      const see = () => page.evaluate(() => { const bd = document.querySelector("#clTabEP").parentElement; return { st: Math.round(bd.scrollTop), q: +([...document.querySelectorAll("#clTabEP .cl-thread .msg.me")].at(-1).getBoundingClientRect().top - bd.getBoundingClientRect().top - parseFloat(getComputedStyle(bd).paddingTop)).toFixed(1) }; });
+      if (hand === "wheel up") { await send(); await end(); }   // older text to scroll up to
+      await send();
+      const before = await see();
+      if (hand === "tap on the arrow") await page.locator("#cluck .cl-more").click();
+      else if (hand !== "no hand") { const r = await page.locator("#cluck > .cl-bd:not(.ag-clone)").boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.wheel(0, hand === "wheel up" ? -3000 : 3000); }
+      if (hand !== "no hand") await page.waitForFunction(v => Math.abs(document.querySelector("#clTabEP").parentElement.scrollTop - v) > 20, before.st, { timeout: 5000 });
+      await page.evaluate(() => new Promise(r => { const bd = document.querySelector("#clTabEP").parentElement; let was = -1, same = 0; const f = () => { same = bd.scrollTop === was ? same + 1 : 0; was = bd.scrollTop; same > 20 ? r() : requestAnimationFrame(f); }; requestAnimationFrame(f); }));   // the hand's own scroll has ended
+      const held = await see(); await end(); const after = await see();
+      console.log(`     ${hand}: ${JSON.stringify({ before, held, after })}`);
+      if (hand === "no hand") assert.ok(Math.abs(after.q) <= 2, "the question is not at the top: " + JSON.stringify(after));
+      else assert.ok(Math.abs(after.st - held.st) <= 1, `the finished reply moved the list: scrollTop ${held.st} -> ${after.st}`);
+      assert.deepEqual(errs, []);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+};
 /* the phone's half stop: a touch moves nothing, and 2 lines stand whole above the "N lines" pill */
 const HALF_LONG = Array.from({ length: 13 }, (_, i) => `Point ${i + 1}: more work goes in than comes out here.`).join("\n\n");
 const HALF_FORMULA = "The work over one cycle is the loop area:\n\n$$W = -\\oint P\\,dV$$\n\nSo the net work done by the gas is negative and heat flows out into the room around it, which is why the sign is negative.\n\nThe loop runs counterclockwise, so more work goes in than comes out.";
@@ -1072,7 +1104,7 @@ const keepHalf = async () => {
     const f = re.find(l => l.box); assert.ok(f && f.b <= s.pill + 0.5, "the formula is whole: " + msg);
   });
 };
-await Promise.all([deskWidth(), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
+await Promise.all([deskWidth().then(deskHand), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
 /* TQ-D07A96: chat, next problem, back: the sheet opens on the student's question with the reply under it, not on the oldest text */
 for (const reload of [false, true]) for (const vp of [VP, { width: 390, height: 664 }]) await step(`${reload ? "reload" : "next + back"} ${vp.width}x${vp.height}: the sheet opens on the last question and its reply`, async () => {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });

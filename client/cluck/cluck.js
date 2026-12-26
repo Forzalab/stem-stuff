@@ -1562,6 +1562,7 @@ function clShow(re, q) {                                                  // the
 /* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. A graded try is the student's own action, like a send, so the list
    follows even after a scroll up by hand. While a chat reply types the list stays; at its end the same scroll, if the end of that reply is on screen. verdict_card.js mounts the card inside drill:answer, so this runs after it. */
 let cardDue = false;                                                        // a graded try's card waits for its reply to be typed
+let listHand = false;                                                      // the list was moved by hand since the last send (the down arrow is a hand too): the finished reply then moves nothing (TQ-9D9FF8)
 function clCardShow() {
   cardDue = false;
   if (!cl?.open || !bridge.sideMQ.matches) return;
@@ -1574,7 +1575,7 @@ function clCardShow() {
 /* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
    (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
 function clCardRest(re) { if (cardDue && (!re || re.isConnected && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top)) clCardShow(); }   // a chat reply (re): only with its end on screen
-for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; if (e.target.closest?.(".cl")) clPinLetGo(); }, { capture: true, passive: true });
+for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; if (e.target.closest?.(".cl-bd, .cl-more")) listHand = true; if (e.target.closest?.(".cl")) clPinLetGo(); }, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
 addEventListener("drill:problem", () => { cardDue = false; });
 function clScrollTopAt(el) {                                                // the message's top at the reading edge
@@ -2156,6 +2157,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   window.stemT?.("cluck_ask", { kind: "ask", ...ckTel(), item: w.code, text: msg });   // telemetry: the student's typed question (telemetry.js scrubs it)
   /* SLICE M: scroll the chat container only (clScrollTarget: .cl-bd / the scroll wrapper), never the document. */
   const scrollReply = () => clShow(re);
+  listHand = false;                                                         // a starter chip's own tap came before this
   /* Q1: the thinking row is visible at send (no hidden holder during the v7 morph flight); both the question and the
      thinking line are in the DOM before the first paint of the send frame. The wrapper only keeps the SLICE M structure
      (no direct :scope > .stg in the box until the flight lands, send-morph check c). */
@@ -2247,7 +2249,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   clAsk();
   const ta = err && err !== "limit" && o.typed ? cl.el.querySelector(".cl-fi .ask textarea") : null;
   if (ta && !ta.value) { ta.value = msg; drPut(w.code, msg); askFit(ta); sendOn(ta.closest(".ask")); }   // TQ-0703A8: a failed reply gives the words back, unless new ones were typed
-  if (bridge.sideMQ.matches && box.isConnected) clShow(re, err || cardDue ? null : me);   // desktop: the finished reply (or the error line) ends above the ask bar, a long one stops with its question at the top; a waiting card goes on as before
+  if (bridge.sideMQ.matches && box.isConnected && (err || cardDue || !listHand)) clShow(re, err || cardDue ? null : me);   // desktop: the finished reply (or the error line) ends above the ask bar, a long one stops with its question at the top; a waiting card goes on as before
   clCardRest(re);                                                           // a try graded while this reply typed (after that scroll, which leaves the card under the bar)
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
