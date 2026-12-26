@@ -1081,7 +1081,7 @@ function welcomeQ(q) {
   fcardGlassOff();
   $("#fcard")?.remove();                                                         // the Key formulas card would answer its sheet step
   const mine = S, code = S.code, saved = wlPosLoad(code);
-  let unjudged = false;                                                          // the last grade never came back (network, server error): repair.js still ends the welcome, but nobody judged that try
+  let unjudged = false;                                                          // the last grade never came back (network, server error): repair.js still ends the welcome, but nobody judged that try, so the bar is not re-read
   const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
     credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : null, () => null).then(r => { unjudged = !r; return r; });   // no answer: a hint, never a dead tap
   let w = null;
@@ -1089,10 +1089,10 @@ function welcomeQ(q) {
     if (S !== mine) return;
     forceWelcome = false;
     window.stemToast?.clear();                                                    // the reward start line queued before Q1 is stale once Q1 is done; it would land on the freed foot after the answer row's key goes, one 8px slide outside the card (desk-layout 4_answer)
-    try { localStorage.setItem(wlKey(), "1"); if (!unjudged) localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
+    try { localStorage.setItem(wlKey(), "1"); localStorage.setItem(wlDoneKey(code), "1"); localStorage.removeItem(wlPosKey(code)); } catch { /* blocked: it shows again next visit */ }
     S.wl = null;
     window.stemCluckBtn?.sync();
-    queueMicrotask(() => bridge.clLockSync?.());                                  // TQ-E457CC: both endings, once S is final below: no drill:answer fires here, and on desktop the ask bar was built at boot, so read its lock again
+    if (!unjudged) queueMicrotask(() => bridge.clLockSync?.());                   // TQ-E457CC: both judged endings, once S is final below: no drill:answer fires here, and on desktop the ask bar was built at boot, so read its lock again
     window.stemT?.("welcome_done", { code, bank: bank && bank.code, why_ok: !!d.why_ok, final_wrong: !!d.final_wrong });
     if (d.final_wrong) {                                                          // V3: end the welcome, unlock Cluck, leave the question answerable (not solved, grading untouched)
       S.finished = false;

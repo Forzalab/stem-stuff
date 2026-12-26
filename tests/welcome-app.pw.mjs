@@ -311,11 +311,11 @@ try {
   });
 
   /* TQ-E457CC: the ask bar's lock around the welcome's end. Desktop builds the bar at boot (locked) and keeps it; the phone builds it at the tap on Ask Cluck.
-     The final answer's grade is faked: { ok: false } = a judged wrong one, abort = a network error (nobody judged it) */
+     The final answer's grade is faked: { ok: false } = a judged wrong one, abort = a network error (nobody judged it): as before TQ-E457CC, the phone's bar (built at the tap) opens, the desktop's (built at boot) opens at the next reload */
   const BAR = "#cluck .cl-ft .ask.ag";
   const bar = page => page.evaluate(sel => { const f = document.querySelector(sel); return f && { locked: f.classList.contains("locked"), disabled: f.querySelector("textarea").disabled }; }, BAR);
   for (const [width, height] of [[1280, 800], [390, 844]]) for (const judged of [true, false])
-    await step(`${width}: a wrong final answer ${judged ? "opens the ask bar with no reload, the next question locks it" : "nobody judged (network error) keeps the ask bar locked"}`, async () => {
+    await step(`${width}: a wrong final answer ${judged ? "opens the ask bar with no reload, the next question locks it" : width < 500 ? "nobody judged (network error) opens the ask bar at the tap" : "nobody judged (network error) keeps the desktop bar locked until a reload"}`, async () => {
       const r = await fresh({ "stem-ui": "v7" }, { width, height }), p = r.page, phone = width < 500;
       await p.route(`**/repair/${WLC}/check`, x => judged ? x.fulfill({ json: { ok: false } }) : x.abort());
       await p.route(/\/(explain|chat)$/, x => x.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: "A canned reply.\n" }));
@@ -342,8 +342,12 @@ try {
         await p.evaluate(() => { location.hash = "#PHYS_WA2"; }); await opened(p, "PHYS_WA2");
         await openBar();
         await p.waitForSelector(BAR + ".locked", { timeout: 8000 });
+        assert.deepEqual(await bar(p), { locked: true, disabled: true }, "the next question, no try yet");
+      } else {
+        const open = () => p.waitForFunction(sel => { const f = document.querySelector(sel); return !f.classList.contains("locked") && !f.querySelector("textarea").disabled; }, BAR, { timeout: 8000 });
+        if (phone) await open(); else assert.deepEqual(await bar(p), { locked: true, disabled: true }, "after a network error, no reload");
+        await p.reload(); await opened(p, WLC); await openBar(); await open();
       }
-      assert.deepEqual(await bar(p), { locked: true, disabled: true }, judged ? "the next question, no try yet" : "after a network error");
       assert.deepEqual(r.errs, [], "page errors: " + r.errs.join(" | "));
       await r.ctx.close();
     });
