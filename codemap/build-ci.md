@@ -119,6 +119,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - blast-scour pays by content: put only what changes the answer in `unitKey` -> head sha, file list, codemap or known items in it make every push pay for the whole PR again. A blast-scour skipped on a pull_request is red in ci-all-verdict.sh; `blast-scour STOPPED` and the raw `blast-scour: STOPPED, ...` line are verdicts in ci-retry.mjs (no rerun).
 - blast-scour unit keys: bank summaries, binary and mode-only units have an empty body; `unitsOf()` hashes the normalized raw block (no `@@` numbers, binary blob id only), while body units keep the old key bytes except head `old mode` + `new mode` lines, which enter the key; pure rename/empty new/deleted keep theirs.
 - blast-scour saved entry `blast-scour-v2-<pr>-<run>-<attempt>-c<cents>` -> its name is the spend counter `spentToday` reads; rename both together. `scoured_sha` is information only.
+- blast-scour reopens an answered LLM note only when ANOTHER cause file changed: `mergeItems` hashOf leaves the note's own file out -> else the fix itself opens the note again (TQ-69D474). Price: a new fault with the same file, anchor and kind stays answered.
 - Deploy shows the old page -> sw.js shell is cache-first -> check the VERSION stamp (build_public.py) and the update bar.
 
 ## Why
