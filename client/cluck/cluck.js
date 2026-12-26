@@ -102,7 +102,7 @@ function wishFromCache(w) {                                                // a 
       if (w._thCmp?.text && key === w._thCmp.key) continue;
       const text = ckGet(key);
       if (!text) continue;
-      Object.assign(w, { key, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 });
+      Object.assign(w, { key, n: S.tries.indexOf(t) + 1, tr: clTry(t), text, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 });
       return true;
     }
   }
@@ -126,17 +126,20 @@ function wishNew(ex) {                                                       // 
   const prev = wish && wish.code === S.code && (!wish.idle || wish.busy) ? wish : null;
   const spent = wish && wish.idle && !prev && wish.code === S.code ? wish.chat.filter(t => t.role === "user").length + (wish.spent || 0) - (wish.free || 0) : 0;   // free: the starter chip's one ask is not counted (the server does not count it either)
   if (wish && wish.ctl && !(prev && prev.busy)) wish.ctl.abort();
-  if (wish && wish.idle && cl) { if (!prev) { cl.el.querySelectorAll("#clTabEP > .cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); }); } cl.el.querySelector(".wtext").innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); clPinReset(); }
+  if (wish && wish.idle && cl) { if (!prev) clEmpty(); clBox().innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); clPinReset(); }
   const w = (wish = Object.assign(newWish(), { spent }, ex));
   if (prev) Object.assign(w, { chat: prev.chat, cmp: prev.cmp, _thCmp: prev._thCmp, _thDone: prev._thDone || prev.idle, busy: !!prev.busy, spent: prev.spent ?? spent, free: prev.free || 0, out: !!prev.out });
   else clThreadLoad(w);   // TQ-5F5478: this question's saved thread (chat turns + Compare) rides along, so a reload / switch-back shows it again
+  w.n = S.tries.indexOf(askTry()) + 1;
+  if (prev && prev.n && prev.n !== w.n) clFreeze(prev);                    // a new try: the old reply stays, the live box moves on
+  clFlow(w);
   return w;
 }
 const idleWish = () => Object.assign(newWish(), { text: CL_COPY.idle, done: true, started: true, shown: CL_COPY.idle.length, pos: CL_COPY.idle.length, skip: true, at: 1, said: true, idle: true, key: "idle|" + S.code });
 /* TQ-EE2ECF: saved tries come back (a reload, a switch back) and this browser has no reply for them: the idle wish stays, as it does live after a multi's try.
    Dropping it, or an unstarted wish in its place, leaves the ask field off for good. Looks on a spare wish, so a miss clears nothing */
 const idleStays = () => { if (!wish || !wish.idle || wish.code !== S.code) return false; const p = Object.assign(newWish(), { started: false }); clThreadLoad(p); return !wishFromCache(p); };
-const newWish = () => ({ code: S.code, text: "", started: true, done: false, open: false, failed: 0, shown: 0, at: 0, said: false, chat: [], busy: false, out: false });
+const newWish = () => ({ code: S.code, n: 0, text: "", started: true, done: false, open: false, failed: 0, shown: 0, at: 0, said: false, chat: [], busy: false, out: false });
 /* One text source: the box always shows the live /explain stream (saccharine.narration is no longer read here). */
 function wishOnWrong() {
   if (mockHold()) return;
@@ -162,6 +165,7 @@ const wishRound = code => (window.stemRedo.has(code) ? { round: window.stemRedo.
 const ckTel = () => ({ code: bank ? bank.code : null, item: S ? S.code : null, tries_left: S ? Math.max(0, maxTries(S.prob) - S.tries.length) : null, after_wrong: !!S && S.tries.some(x => x.v === "wrong") });
 async function wishStart(auto) {
   const w = wish, t = askTry(), key = ckKey(w.code, t, S.tries.indexOf(t) + 1 || S.tries.length);   // a multi: the part that was missed (the newest try may be a later right part: the drawer's Ask Cluck came after it); the count is the explained try's own index, so a re-entry probes back to it (TQ-12C8AE)
+  w.n = S.tries.indexOf(t) + 1 || S.tries.length; clFlow(w);
   w.fresh = true;                                         // FIG-DRAW-IN: this reply is being streamed now (a cache hit never sets it: static)
   w.key = key; w.tr = clTry(t);                                                           // the try this text explains (Compare: a later right one needs its own)
   w.started = true; w.ctl = new AbortController();
@@ -222,7 +226,7 @@ async function wishStart(auto) {
    swapped for the fixed one. Same lines (the server checks); a line that changed and holds no math, fence or table is re-drawn in place with
    a short fade (.wswap); figures, math and views keep their DOM. Still typing (or the sheet is closed): the next draw just uses the new text. */
 function wishSwap(w, t) {
-  const a = w.text.split("\n"), b = t.split("\n"), x = wish === w && w.open && w.ended ? $("#cluck .wtext") : null;
+  const a = w.text.split("\n"), b = t.split("\n"), x = wish === w && w.open && w.ended ? clBox() : null;
   w.text = t;
   if (!x || a.length !== b.length) return;
   a.forEach((o, i) => {
@@ -581,7 +585,7 @@ function wishText() { if (!wishRaf) wishRaf = requestAnimationFrame(wishFrame); 
 function wishDraw() { cancelAnimationFrame(wishRaf); wishRaf = 0; wishFrame(performance.now()); }
 function wishFrame(now) {
   wishRaf = 0;
-  const x = $("#cluck .wtext"), w = wish;
+  const x = clBox(), w = wish;
   if (!x || !w || !w.open) return;
   if (!w.at) w.at = now + (w.shown || V7() ? 0 : WISH_DOTS);              // v7: the first word starts when it arrives, no extra wait (mock 8)
   const t = w.text;
@@ -632,7 +636,7 @@ function wishFrame(now) {
 }
 /* the stage rows' home: above the reply in the open sheet (null = closed: stages.js paints when asked again, so opening shows the state so far) */
 function wishStgHost(w) {
-  const x = wish === w && w.open && $("#cluck .wtext"); if (!x) return null;
+  const x = wish === w && w.open && clBox(); if (!x) return null;
   const p = x.parentElement; let h = p.querySelector(":scope > .stg");
   if (!h) { h = document.createElement("div"); h.className = "stg"; h.setAttribute("aria-live", "off"); (p.querySelector(":scope > .cl-quack") || x).before(h); }
   return h;
@@ -658,7 +662,7 @@ function wishPaint(skipPhoneLayout = false) {
   const room = Math.max(0, ...[...document.querySelectorAll(".cl-peek, .cl-room")].map(p => p.getBoundingClientRect().height));   // the room the peek had (W129 L4)
   document.querySelectorAll(".cl-peek, .cl-room").forEach(p => p.remove());
   el.classList.remove("gone");
-  if (!w || w.idle || [404, 503].includes(w.failed)) {                    // (the idle wish is the box's own opener: nothing on the page yet)
+  if (!w || w.idle || [404, 503].includes(w.failed) && !clOld()) {                    // (the idle wish is the box's own opener: nothing on the page yet)
     el.hidden = true;
     if (w && cl && cl.open && cl.tab === "explain" && !w.off && !(V7() && w.idle)) { if (bridge.origEl) clTab("steps", false); else clClose(); }   // (v7: the idle wish on a phone sheet is the pre-try box: the opener, the starter chip, the locked strip; it stays) the auto-open found nothing to explain (a press: the sheet says Cluck is off)
     window.stemCluckBtn?.sync(); return;
@@ -1531,8 +1535,8 @@ function clPinInit() {
   s.ro.observe(bd);
   new MutationObserver(ms => {
     for (const m of ms) {
-      for (const a of m.addedNodes) if (a.nodeType === 1 && (a.classList.contains("vc-slot") || a.classList.contains("cl-thread"))) s.ro.observe(a);
-      for (const a of m.removedNodes) if (a.nodeType === 1 && (a.classList.contains("vc-slot") || a.classList.contains("cl-thread"))) s.ro.unobserve(a);
+      for (const a of m.addedNodes) if (a.nodeType === 1 && (a.matches(".vc-slot, .cl-thread, .msg"))) s.ro.observe(a);
+      for (const a of m.removedNodes) if (a.nodeType === 1 && (a.matches(".vc-slot, .cl-thread, .msg"))) s.ro.unobserve(a);
     }
   }).observe(ep, { childList: true });
   bd.addEventListener("scroll", clPinOnScroll, { passive: true });
@@ -1757,7 +1761,7 @@ function clRoomTop(top) {
   return top <= max ? top : Math.max(max, Math.min(top, Math.ceil(innerHeight * 0.4)));
 }
 function clTab(tab, focus, openingPhone = false) {
-  const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line
+  const has = { explain: !!wish && !!(clOld() || (wish.off || ![404, 503].includes(wish.failed)) && wish.started), steps: !!bridge.origEl };   // off: the sheet holds the one line
   if (!has[tab]) tab = has.explain ? "explain" : "steps";
   cl.tab = tab;
   if (!has.explain) cl.fold = true;                                         // nothing above it: the steps are the content
@@ -1768,6 +1772,7 @@ function clTab(tab, focus, openingPhone = false) {
   cl.el.querySelector("#clTabSP").hidden = !has.steps || !cl.fold;
   cl.el.querySelector(".cl-ft").hidden = !has.explain || !!wish.off;           // off: no ask field (/chat has no key either)
   const w = wish, was = !!(w && w.open);
+  if (w) clFlow(w);
   if (w) w.open = cl.open && has.explain;
   if (w && w.open && !was) { w.said = false; w.drawn = w.ended = undefined; wishDraw(); }   // reopened: w.shown is kept, so the text is redrawn whole, not typed again
   if (w && w.open && !w._thDone) clThreadPaint(w);   // TQ-5F5478: a restored thread paints under the box text before the history folds it
@@ -1798,9 +1803,7 @@ function clReset() {                                                        // a
   if (!cl) return;
   cl.y = null;                                                              // a new question: no scroll back to the old one
   clClose(true);
-  cl.el.querySelector(".wtext").innerHTML = "";
-  cl.el.querySelectorAll("#clTabEP > .cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); });
-  cl.el.querySelector("#clTabEP > .cl-st")?.remove();
+  clEmpty();
   cl.el.querySelectorAll("#clTabEP [hidden]").forEach(e => { e.hidden = false; });
   cl.el.querySelector(".cl-fi").innerHTML = "";
 }
@@ -1990,27 +1993,64 @@ function thPut(code, rec) {
 }
 const thMark = s => String(s || "").replace(/ [✓✗]$/, "");
 function clThreadBase() { return cl?.el?.querySelector("#clTabEP > .cl-thread"); }
-function clThreadPlace(ep, th, k) {
-  const cards = [...ep.querySelectorAll(":scope > .vc-slot")], card = cards[k - 1];
-  if (card) { card.after(th); return; }
-  const idx = new Map(cards.map((c, i) => [c, i + 1]));
-  let ref = ep.querySelector(":scope > .cl-pin-rs");
-  for (const el of ep.children) {
-    const g = el.classList.contains("cl-thread") ? +(el.dataset.k || 1) : idx.get(el);
-    if (g != null && g > k) { ref = el; break; }
-  }
-  ep.insertBefore(th, ref);
+/* the list in time order (TQ-BD99C4): chat before a miss, reply 1, card 1, chat after try 1, reply 2, card 2, ... One group of turns per try
+   count (.cl-thread[data-k]; base = before any), one LIVE reply box; earlier replies stand frozen (.msg.cl-old, .wtext.wold). The keys order them */
+const clBox = () => cl?.el.querySelector("#clTabEP > .msg:not(.cl-old) > .wtext") || null;
+const clOld = () => cl?.el.querySelector("#clTabEP > .msg.cl-old") || null;
+function clKey(e, cards) {
+  if (e.classList.contains("vc-slot")) return 3 * (cards.indexOf(e) + 1);
+  if (e.classList.contains("cl-thread")) return 3 * +(e.dataset.k || 0) + 1;
+  if (e.classList.contains("msg")) return 3 * +(e.dataset.k || 0) - 1;
+  if (e.classList.contains("cl-st")) return e.nextElementSibling ? clKey(e.nextElementSibling, cards) : -1;
+  return e.classList.contains("cl-pin-rs") ? Infinity : 0;
 }
-function clThreadFor(n) {                                                 // the thread for turns sent after n graded tries: base for 0/1, own thread after card n for 2+
+function clPut(ep, el) {                                                  // a reply takes its status line along; nothing moves when in order
+  const st = el.classList.contains("msg") && el.previousElementSibling?.matches(".cl-st") ? el.previousElementSibling : null;
+  const cards = [...ep.querySelectorAll(":scope > .vc-slot")], k = clKey(el, cards);
+  const rest = [...ep.children].filter(e => e !== el && e !== st), ref = rest.find(e => clKey(e, cards) > k) || null;
+  if (el.parentElement === ep && [...ep.children].filter(e => e !== st).indexOf(el) === (ref ? rest.indexOf(ref) : rest.length)) return;
+  ep.insertBefore(el, ref);
+  if (st) ep.insertBefore(st, el);
+}
+function clFlow(w) {                                                      // the live box stands above the card of the try it explains
+  const msg = clBox()?.parentElement; if (!msg || w.code !== S?.code) return;
+  msg.dataset.k = String(w.n || 0);
+  clPut(msg.parentElement, msg);
+}
+function clEmpty() {                                                      // no turns, no old replies, the box back on top
+  const ep = cl.el.querySelector("#clTabEP");
+  ep.querySelectorAll(":scope > .cl-thread").forEach((th, i) => { th.innerHTML = ""; if (i) th.remove(); });
+  ep.querySelectorAll(":scope > .msg.cl-old, :scope > .cl-st, .cl-quack").forEach(e => e.remove());
+  const msg = clBox().parentElement; delete msg.dataset.k; clBox().innerHTML = "";
+  if (ep.firstElementChild !== msg) ep.prepend(msg);
+}
+function clOldBox(k) {                                                    // the frozen reply of try k: made once
+  const ep = cl.el.querySelector("#clTabEP");
+  if (ep.querySelector(`:scope > .msg.cl-old[data-k="${k}"]`)) return null;
+  const msg = document.createElement("div"); msg.className = "msg cl-old"; msg.dataset.k = String(k);
+  msg.innerHTML = clWho(false) + '<div class="wtext wold"></div>';
+  clPut(ep, msg);
+  return msg.lastChild;
+}
+function clFreeze(p) {                                                    // the reply p showed stays where it stood; half typed: its whole lines
+  const text = p.done ? p.text : cutClean(p.text), x = clBox();
+  if (!x) return;
+  if (!text) { x.innerHTML = ""; return; }
+  const msg = x.parentElement, st = msg.previousElementSibling?.matches(".cl-st") ? msg.previousElementSibling : null;
+  msg.querySelector(":scope > .stg")?.remove();
+  const old = clOldBox(p.n); if (!old) return;
+  if (st) old.parentElement.before(st);
+  const q = msg.querySelector(":scope > .cl-quack"); if (q) old.before(q);
+  if (p.ended && !p.lost && !p.failed) old.append(...x.childNodes);        // typed whole: the same nodes, figures and all
+  else { old.innerHTML = wishHTML(text, true); wishFigs(old); }
+  x.innerHTML = "";
+}
+function clThreadFor(n) {                                                 // the group for turns sent after n graded tries
   const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"); if (!base) return null;
-  const want = Number.isInteger(n) ? n : 0;
-  if (want < 2) return base;
-  const dom = ep.querySelectorAll(":scope > .vc-slot").length;
-  const avail = document.documentElement.classList.contains("vc-on") ? Math.max(dom, S && S.code && Array.isArray(S.tries) ? S.tries.length : 0) : dom;
-  const k = Math.min(want, avail);
-  if (k < 2) return base;
-  let th = [...ep.querySelectorAll(":scope > .cl-thread[data-k]")].find(t => t.dataset.k === String(k));
-  if (!th) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); th.dataset.k = String(k); clThreadPlace(ep, th, k); }
+  const k = Math.min(Number.isInteger(n) ? n : 0, Math.max(ep.querySelectorAll(":scope > .vc-slot").length, S?.tries?.length || 0));
+  if (k < 1) return base;
+  let th = ep.querySelector(`:scope > .cl-thread[data-k="${k}"]`);
+  if (!th) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); th.dataset.k = String(k); clPut(ep, th); }
   return th;
 }
 function clThreadSave(w) {
@@ -2027,7 +2067,7 @@ function clThreadLoad(w) {
     const a = Math.max(0, r.after || 0), k = S && S.code === w.code ? (S.tries?.length || 0) : 0;
     let cut = turns.length;
     if (a) { let seen = 0; for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === "user" && ++seen === a) { cut = i; break; } }
-    turns.forEach((t, i) => { if (!Number.isInteger(t.n)) t.n = i < cut ? 0 : k; });
+    turns.forEach((t, i) => { if (!Number.isInteger(t.n)) t.n = i < cut ? Math.min(1, k) : k; });
   }
   /* a student turn with no answer (a Compare saved it in the wait, then a reload) must not go back to the server: two student turns in a row are a 400 for good.
      It moves to the draft entry (field or bubble) and stays counted, in spent */
@@ -2069,7 +2109,8 @@ function clThreadPaint(w) {
 function clHist(land) {                                                     // idempotent: add the first line, fold/open each turn, land on the latest
   if (!cl) return;
   const pane = cl.el.querySelector("#clTabEP");
-  if (wish?.tr && !pane.querySelector(":scope > .cl-st")) pane.querySelector(":scope > .msg")?.before(clStatus(wish.tr));
+  const live = clBox()?.parentElement;
+  if (wish?.tr && live && !live.previousElementSibling?.matches(".cl-st")) live.before(clStatus(wish.tr));   // one line per reply
   const segs = [], vcOn = document.documentElement.classList.contains("vc-on");
   for (const e of pane.querySelectorAll(":scope > .cl-st, :scope > .msg, .cl-thread > *")) {
     if (e.classList.contains("cl-st")) segs.push({ st: e, items: [] }); else segs.at(-1)?.items.push(e);
@@ -2101,7 +2142,7 @@ async function clCompare(w) {
   const t = S.tries.at(-1) || {}, key = ckKey(w.code, t), top = el => clScrollTopAt(el);   // top: the message's top at the reading edge
   if (!w._thDone) clThreadPaint(w);
   if (w.cmp && w.cmp.key === key && w.cmp.el.isConnected) { top(w.cmp.st || w.cmp.el); return; }
-  const th = clThreadFor((S?.tries?.length || 0) - 1) || clThreadBase();
+  const n = S?.tries?.length || 0, th = (clThreadFor(n)?.childElementCount ? clThreadFor(n) : clThreadFor(n - 1)) || clThreadBase();   // time order: after a later chat turn, else above its card
   const tr = clTry(t), st = tr && clStatus(tr);
   const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;

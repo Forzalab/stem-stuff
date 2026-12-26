@@ -474,27 +474,18 @@ export async function initApp() {
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
   let stream = null, pending = [], zi = 0, syncedCode = null, drawn = [], slots = [], pend = null, cycleOn = false, pendDone = false;   // by try: drawn = what its card says, slots = the card
-  /* First try's card sits after the pane's first .msg reply and its starter chips; later cards go after
-     the earlier try groups and before their own try's .cl-thread[data-k] (so a card
-     mounting after the chat paint does not move any turn, and cards stay direct children
-     of #clTabEP for mountStream's sticky slots / clHist's fold / clReset's clears). */
+  /* Card k stands under reply k and above the chat turns sent after try k (order keys as cluck.js clKey). Cards stay direct
+     children of #clTabEP, and a card mounting after the chat paint moves no turn. */
   const placeOpts = i => {
-    const flow = document.querySelector('#cluck #clTabEP'), k = i + 1, o = { zi: ++zi };
-    if (i === 0) {
-      const first = flow?.querySelector(':scope > .msg'), chips = flow?.querySelector(':scope > .cl-starters'), th0 = flow?.querySelector(':scope > .cl-thread');
-      const moved = first && th0 && (first.compareDocumentPosition(th0) & Node.DOCUMENT_POSITION_PRECEDING);
-      if (moved) o.before = th0; else if (first) o.after = chips || first;   // the starter chips keep their place under the opening text
-      return o;
-    }
-    const own = flow?.querySelector(`:scope > .cl-thread[data-k="${k}"]`);
-    if (own) { o.before = own; return o; }
-    let after = null, n = 0;
+    const flow = document.querySelector('#cluck #clTabEP'), o = { zi: ++zi };
+    let cards = 0, after = null;
     for (const el of flow ? flow.children : []) {
-      if (el.classList.contains('vc-slot')) { n++; if (n < k) after = el; else break; }
-      else if (el.classList.contains('cl-thread')) {
-        const g = +(el.dataset.k || 1);
-        if (g < k) after = el; else if (g > k) break;
-      }
+      const k = +(el.dataset.k || 0);
+      const key = el.classList.contains('vc-slot') ? 3 * ++cards : el.classList.contains('cl-thread') ? 3 * k + 1
+        : el.classList.contains('msg') ? 3 * k - 1 : el.classList.contains('cl-starters') ? 0 : null;
+      if (key == null) continue;
+      if (key > 3 * (i + 1)) break;
+      after = el;
     }
     if (after) o.after = after;
     return o;
