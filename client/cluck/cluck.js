@@ -2225,7 +2225,8 @@ function clThreadPaint(w) {
       w.cmp = { key: e.key, el: box, st };
     }
   };
-  const at = [], rd = rpRound(w.code); w.chat.reduceRight((m, t, i) => (at[i] = (t.rd ?? rd) === rd ? Math.min(t.n ?? m, m) : 0), S?.tries?.length || 0);   // time order wins: a redo counts from 1 again, so a turn of another round (rd) stands first, and none stands after a later one
+  /* time order wins: a redo counts its tries from 1 again, so a turn of an earlier round (rd) stands first, one of a later round last, and none stands after a later one */
+  const at = [], k = S?.tries?.length || 0, rd = rpRound(w.code); w.chat.reduceRight((m, t, i) => (at[i] = Math.min(m, (t.rd ?? rd) > rd ? k : (t.rd ?? rd) < rd ? 0 : t.n ?? m)), k);
   w.chat.forEach((t, i) => {
     paintCmp(i);
     const host = clThreadFor(at[i]) || clThreadBase(); if (!host) return;

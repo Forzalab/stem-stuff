@@ -476,20 +476,32 @@ await step("390: order: chats of a redo round keep their time order after a relo
     assert.ok(at.every((x, k) => x >= 0 && (!k || at[k - 1] < x)), "place of each text in the list: " + at.join(" "));
   } finally { await page.context().close(); }
 });
-/* no chat after the redo: only the round saved with a turn (rd) can tell the old ones */
+/* no chat after the redo: only the round saved with a turn (rd) can tell the old ones. This page has no bank, so its round is 0: rd -1 = an earlier round, 7 = a later one */
 await step("390: order: chats of the round before stand above this round's replies", async () => {
   explained = 0;
   const page = await fresh({ width: 390, height: 844 });
   try {
     await answer(page, "c", "ALPHA"); await answer(page, "d", "BRAVO");
     await page.evaluate(() => { const all = JSON.parse(localStorage.getItem("stem-cluck-thread") || "{}"), T = (q, n, rd) => [{ role: "user", content: q, n, rd }, { role: "assistant", content: "ZEBRA " + q, n, rd }];
-      all.CALC1_CHIST1 = { ...all.CALC1_CHIST1, chat: [...T("old one", 1, 7), ...T("old two", 2, 7)], spent: 0, free: 0, out: false, t: Date.now() }; localStorage.setItem("stem-cluck-thread", JSON.stringify(all)); });
+      all.CALC1_CHIST1 = { ...all.CALC1_CHIST1, chat: [...T("old one", 1, -1), ...T("old two", 2, -1)], spent: 0, free: 0, out: false, t: Date.now() }; localStorage.setItem("stem-cluck-thread", JSON.stringify(all)); });
     await reload(page); await page.waitForFunction(() => /ZEBRA old two/.test(document.querySelector("#clTabEP")?.textContent || ""), null, { timeout: 8000 });
     if (await page.evaluate(() => document.getElementById("cluck").dataset.state === "peek")) await page.click("#cluck .cl-grab");
     await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "full" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
     const empty = await page.evaluate(() => { const bd = document.querySelector("#cluck .cl-bd:not(.ag-clone)"); return [bd.querySelector(".cl-tail").offsetHeight, bd.scrollHeight - bd.clientHeight - bd.scrollTop].map(Math.round); });
     assert.ok(Math.min(...empty) <= 1, "after a move to full the drag's spare block leaves empty room to scroll into: " + empty.join(", "));
     const at = await page.evaluate(() => { const t = document.querySelector("#clTabEP").textContent; return ["ZEBRA old one", "ZEBRA old two", "ALPHA", "BRAVO"].map(w => t.indexOf(w)); });
+    assert.ok(at.every((x, k) => x >= 0 && (!k || at[k - 1] < x)), "place of each text in the list: " + at.join(" "));
+  } finally { await page.context().close(); }
+});
+await step("390: order: after the redo has ended its chats stand last", async () => {
+  explained = 0;
+  const page = await fresh({ width: 390, height: 844 });
+  try {
+    await answer(page, "c", "ALPHA"); await answer(page, "d", "BRAVO");
+    await page.evaluate(() => { const all = JSON.parse(localStorage.getItem("stem-cluck-thread") || "{}"), T = (q, n, rd) => [{ role: "user", content: q, n, rd }, { role: "assistant", content: "ZEBRA " + q, n, rd }];
+      all.CALC1_CHIST1 = { ...all.CALC1_CHIST1, chat: [...T("main", 1, 0), ...T("redo", 1, 7)], spent: 0, free: 0, out: false, t: Date.now() }; localStorage.setItem("stem-cluck-thread", JSON.stringify(all)); });
+    await reload(page); await page.waitForFunction(() => /ZEBRA redo/.test(document.querySelector("#clTabEP")?.textContent || ""), null, { timeout: 8000 });
+    const at = await page.evaluate(() => { const t = document.querySelector("#clTabEP").textContent; return ["ALPHA", "ZEBRA main", "BRAVO", "ZEBRA redo"].map(w => t.indexOf(w)); });
     assert.ok(at.every((x, k) => x >= 0 && (!k || at[k - 1] < x)), "place of each text in the list: " + at.join(" "));
   } finally { await page.context().close(); }
 });
