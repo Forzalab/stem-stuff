@@ -1520,13 +1520,14 @@ function clCardShow() {
   const card = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")).at(-1);
   if (!card) return;
   clShow(card);
-  cardDue = !!wish && !wishTyped(wish);
+  cardDue = S.tries.length > 1 && !!wish && !wishTyped(wish);             // only a retyped reply: the first one is read from its top and the list stays (caret.pw, mock 8)
 }
-/* the reply above the card is emptied and typed again after a try: the same scroll once more when it is typed. Not after the student's own hand on the list
+/* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
    (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
 function clCardRest() { if (cardDue) clCardShow(); }
 for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; }, { capture: true, passive: true });
 addEventListener("drill:answer", () => queueMicrotask(clCardShow));
+addEventListener("drill:problem", () => { cardDue = false; });
 function clScrollTopAt(el) {                                                // the message's top at the reading edge
   clPinReset();                                                             // an explicit landing (restore / Compare) ends the pin (R10)
   const bd = cl.el.querySelector(".cl-bd");
