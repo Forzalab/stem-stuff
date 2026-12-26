@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { settled } from "./lib/wait.mjs";   // CI-ARCH D1: wait on state, not on time
+import { skipRetryWait } from "./lib/clock.mjs";
 import { serverUp } from "./lib/boot.mjs";   // CI-ARCH B3: a dead serve.py fails at once, with its URL
 const require = createRequire(import.meta.url);
 let pw;
@@ -66,7 +67,7 @@ async function flow(vp) {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = [];
   page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_CHIST");
+  await page.goto(BASE + "/?vc=0#BANK_CHIST");   // the fold of an old wrong turn is the card-off flow; card on, it never folds (verdict-card.pw.mjs)
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await pick(page, "c");                                                  // wrong: 2.40 J
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
@@ -116,7 +117,7 @@ async function openAt(vp, code) {
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
-  await page.goto(BASE + "/#BANK_CHIST");
+  await page.goto(BASE + "/?vc=0#BANK_CHIST");   // the fold of an old wrong turn is the card-off flow; card on, it never folds (verdict-card.pw.mjs)
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await page.evaluate(c => { location.hash = "#" + c; }, code);
   await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !!document.querySelector("#q .opt"), code, { timeout: 8000 });
@@ -195,6 +196,138 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
     assert.equal(api.length, apiBeforeReload, "no new /explain or /chat after the reload: " + JSON.stringify(api));
     assert.deepEqual(page.errs, []);
     await page.context().close();
+  });
+}
+/* TQ-0703A8, a sent question never vanishes without an answer. /chat is faked in the page: __mode "ok" answers, "mid" sends a first half and holds,
+   "first" holds before any word, "fail" is a 500; __release() ends a held one; __chats counts the calls. Every check reads the screen */
+const fakeChat = () => {
+  window.__mode = "ok"; window.__chats = 0; const f0 = window.fetch;
+  window.fetch = (u, o) => {
+    if (!/(^|\/)chat$/.test(String(u))) return f0(u, o);
+    if (window.__mode === "real") return f0(u, o);
+    window.__chats++; const mode = window.__mode, enc = new TextEncoder();
+    if (mode === "fail") return Promise.resolve(new Response("", { status: 500 }));
+    return new Promise((res, rej) => {
+      let ctl; o.signal?.addEventListener("abort", () => { const e = new DOMException("aborted", "AbortError"); rej(e); try { ctl.error(e); } catch { /* closed */ } });
+      const body = new ReadableStream({ start(c) { ctl = c; const put = t => c.enqueue(enc.encode(t));
+        if (mode === "ok") { put("ZEBRA whole answer."); c.close(); return; }
+        if (mode === "mid") put("ZEBRA half ");
+        window.__release = () => { put(mode === "mid" ? "answer." : "ZEBRA whole answer."); c.close(); }; } });
+      res(new Response(body, { status: 200, headers: { "content-type": "text/plain" } }));
+    });
+  };
+};
+const Q = "why is it zebra?", LIVE = "#cluck .ask textarea";
+const screen = page => page.evaluate(() => {
+  const all = s => [...document.querySelectorAll(s)].filter(e => !e.closest(".g-copy") && e.getBoundingClientRect().height > 1);
+  return { me: all("#cluck .cl-thread .msg.me .md").map(e => e.textContent.trim()), a: all("#cluck .cl-thread .wtext.wreply").map(e => e.textContent.trim()), field: document.querySelector("#cluck .ask textarea")?.value ?? null };
+});
+const openCluck = async page => {
+  if (!(await page.evaluate(() => !!window.stemCluckOpen?.()))) await page.evaluate(() => { const b = document.getElementById("cluckBtn"); if (b?.getClientRects().length) b.click(); else window.stemCluckAsk.enter(); });
+  await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .ask textarea, #cluck .cl-fi .done-row"), null, { timeout: 8000 });
+};
+const onQ = (page, code) => page.waitForFunction(c => !document.getElementById("splash") && window.__drill?.state?.code === c && !!document.querySelector("#q .opt"), code, { timeout: 15000 });
+async function fresh(vp) {
+  const phone = vp.width < 500, ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
+  await ctx.addInitScript(fakeChat); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  await page.goto(BASE + "/?ui=v7#CALC1_CHIST1"); await onQ(page, "CALC1_CHIST1");
+  return page;
+}
+async function miss(page, id = "c") {                                              // a phone student closes the sheet to reach the choices
+  if (page.viewportSize().width < 500 && await page.evaluate(() => !!window.stemCluckOpen?.())) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); }
+  await skipRetryWait(page);
+  const n = await page.evaluate(() => window.__drill.state.tries.length);
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
+  await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 }); await openCluck(page);
+  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck #clTabEP > .msg .wtext")?.textContent || ""), null, { timeout: 10000 });
+}
+async function send(page, mode, text = Q) {
+  await page.evaluate(m => { window.__mode = m; delete window.__release; }, mode);
+  await page.waitForSelector(LIVE + ":not(:disabled)", { timeout: 8000 });
+  await page.fill(LIVE, text); if (mode === "enter") { await page.evaluate(() => { window.__mode = "ok"; }); await page.press(LIVE, "Enter"); } else await page.click("#cluck .ask .send");
+  if (mode === "mid" || mode === "first") await page.waitForFunction(m => !!window.__release && (m === "first" || /ZEBRA half/.test(document.querySelector("#cluck .cl-thread")?.textContent || "")), mode, { timeout: 8000 });
+}
+const answered = page => page.waitForFunction(() => /ZEBRA.*answer\./.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 });
+const reload = async page => { await page.reload(); await onQ(page, "CALC1_CHIST1"); await openCluck(page); };
+const away = async page => { for (const c of ["CALC1_CHIST2", "CALC1_CHIST1"]) { await page.evaluate(h => { location.hash = "#" + h; }, c); await onQ(page, c); } await openCluck(page); };
+const fieldIs = (page, v) => page.waitForFunction(v => document.querySelector("#cluck .ask textarea")?.value === v, v, { timeout: 4000 }).catch(async () => assert.fail("field: want " + JSON.stringify(v) + ", screen " + JSON.stringify(await screen(page))));
+/* the question stands in the field; one tap = one call, answered, on screen once */
+async function oneTap(page) {
+  await fieldIs(page, Q);
+  const n = await page.evaluate(() => { window.__mode = "ok"; return window.__chats; });
+  await page.click("#cluck .ask .send"); await answered(page);
+  const s = await screen(page);
+  assert.deepEqual([s.me, s.a, s.field], [[Q], ["ZEBRA whole answer."], ""], JSON.stringify(s));
+  assert.equal(await page.evaluate(() => window.__chats), n + 1, "one /chat call for one tap");
+}
+async function lost(tag, name, vp, fn) {
+  await step(`${tag}: ${name}`, async () => { const page = await fresh(vp); try { await fn(page); assert.deepEqual(page.errs, []); } finally { await page.context().close(); } });
+}
+for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) {
+  await lost(tag, "(h) a typed question streams through a 2nd miss: once, ends, also after a reload", vp, async page => {
+    await miss(page); await send(page, "mid"); await miss(page, "a");
+    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem("stem-cluck") || "{}")).length >= 2, null, { timeout: 15000 });   // sync only: a reload before the 2nd reply is cached shows no thread yet (today's restore rule)
+    await page.evaluate(() => { try { window.__release(); } catch { /* aborted: the screen check says it */ } });
+    await answered(page).catch(() => {});
+    const once = async when => { const s = await screen(page); assert.deepEqual([s.me, s.a, s.field], [[Q], ["ZEBRA half answer."], ""], when + ": " + JSON.stringify(s)); };
+    await once("live"); await reload(page); await page.waitForFunction(() => document.querySelector("#cluck .cl-thread .msg.me"), null, { timeout: 5000 }).catch(() => {}); await once("after reload");
+  });
+  await lost(tag, "(g) the 5th question is lost and sent again: the server's limit shows the wound-down line, once and for good", vp, async page => {
+    await miss(page);
+    const real = async text => { await page.evaluate(() => { window.__mode = "real"; }); await page.waitForSelector(LIVE + ":not(:disabled)", { timeout: 8000 }); await page.fill(LIVE, text); await page.click("#cluck .ask .send"); };
+    for (let i = 1; i <= 4; i++) { await real("question " + i); await page.waitForFunction(i => document.querySelectorAll("#cluck .cl-thread .msg.me").length >= i && !document.getElementById("cluck").classList.contains("wbusy") && !document.querySelector("#cluck .wcaret"), i, { timeout: 15000 }); }
+    let counted; const took = new Promise(r => { counted = r; });
+    await page.route("**/chat", async route => { const res = await route.fetch(); counted(res.status()); });   // the server takes and counts it, the browser never gets a word
+    await real(Q); assert.equal(await took, 200); await reload(page); await page.unroute("**/chat"); await fieldIs(page, Q);
+    await real(Q);
+    const down = when => page.waitForFunction(() => /wound down/.test(document.querySelector("#cluck .cl-fi .done-row")?.textContent || ""), null, { timeout: 8000 }).catch(async () => assert.fail(when + ": no wound-down line, screen " + JSON.stringify(await screen(page)) + " " + await page.evaluate(() => JSON.stringify([window.stemCluckOpen(), document.querySelector("#cluck .cl-fi")?.innerText]))));
+    await down("after the tap"); await page.reload(); await onQ(page, "CALC1_CHIST1");
+    if (vp.width < 500) await page.waitForSelector('#cluckBtn[aria-disabled="true"]', { timeout: 8000 });   // today's rule (clAvail): a spent question's sheet does not reopen on a phone
+    else { await openCluck(page); await down("after a reload"); }
+    assert.equal((await screen(page)).field, null, "no field, no draft coming back");
+  });
+  await lost(tag, "(a) no word yet, reload: the question is back in the field", vp, async page => {
+    await miss(page); await send(page, "first"); await page.focus(LIVE); await page.evaluate(() => document.activeElement.blur());   // a tap elsewhere while waiting
+    await reload(page); await oneTap(page);
+  });
+  await lost(tag, "(b) no word yet, next + previous: the question is back in the field", vp, async page => { await miss(page); await send(page, "first"); await away(page); await oneTap(page); });
+  await lost(tag, "(b2) half an answer, next + previous: the question is back in the field", vp, async page => { await miss(page); await send(page, "mid"); await away(page); await oneTap(page); });
+  for (const [mode, what] of [["mid", "mid-stream"], ["first", "before the first word"]]) {
+    await lost(tag, `(c) starter chip ${what}, then the first miss: it goes on and stands once`, vp, async page => {
+      await openCluck(page); await page.evaluate(m => { window.__mode = m; }, mode); await page.locator("#cluck .cl-starter").first().click();
+      await page.waitForFunction(() => !!window.__release, null, { timeout: 8000 });
+      await miss(page); await page.evaluate(() => { try { window.__release(); } catch { /* aborted: the screen check says it */ } });
+      await answered(page).catch(() => {});
+      const s = await screen(page);
+      assert.deepEqual([s.me.length, s.a.length, /^ZEBRA.*answer\.$/.test(s.a[0] || ""), s.field], [1, 1, true, ""], JSON.stringify(s));
+      assert.equal(await page.evaluate(() => window.__chats), 1, "one /chat call for one tap");
+      await page.waitForFunction(() => !!document.querySelector("#cluck .ask textarea:not(:disabled)"), null, { timeout: 5000 });
+    });
+  }
+  await lost(tag, "(d) the reply fails: the same words are back in the field", vp, async page => { await miss(page); await send(page, "fail"); await fieldIs(page, Q); const n = await page.evaluate(() => { window.__mode = "ok"; return window.__chats; }); await page.click("#cluck .ask .send"); await answered(page); const s = await screen(page); assert.deepEqual([s.me.at(-1), s.a.at(-1), s.field, await page.evaluate(() => window.__chats)], [Q, "ZEBRA whole answer.", "", n + 1], JSON.stringify(s)); });
+  await lost(tag, "(d2) the reply fails after new text was typed: the new text stays", vp, async page => {
+    await miss(page); await page.evaluate(() => { const f0 = window.fetch; window.fetch = (u, o) => /(^|\/)chat$/.test(String(u)) ? new Promise(r => { window.__release = () => r(new Response("", { status: 500 })); }) : f0(u, o); });
+    await send(page, "first"); await page.fill(LIVE, "a new one"); await page.evaluate(() => window.__release());
+    await page.waitForFunction(() => /didn't load/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 8000 });
+    await fieldIs(page, "a new one");
+  });
+  await lost(tag, "(e) answered, reload: the field is empty, the turn is there once", vp, async page => {
+    await miss(page); await send(page, "ok"); await answered(page); await reload(page);
+    await page.waitForFunction(() => document.querySelector("#cluck .cl-thread .msg.me"), null, { timeout: 8000 });
+    const s = await screen(page);
+    assert.deepEqual([s.me, s.a, s.field], [[Q], ["ZEBRA whole answer."], ""], JSON.stringify(s));
+  });
+  await lost(tag, "(e2) sent with Enter (the field keeps the focus), answered, reload: the field is empty", vp, async page => {
+    await miss(page); await send(page, "enter"); await answered(page); await reload(page);
+    await page.waitForFunction(() => document.querySelector("#cluck .cl-thread .msg.me"), null, { timeout: 8000 });
+    const s = await screen(page);
+    assert.deepEqual([s.me, s.a, s.field], [[Q], ["ZEBRA whole answer."], ""], JSON.stringify(s));
+  });
+  await lost(tag, "(f) new text typed while the answer comes: it stays, also after a reload", vp, async page => {
+    await miss(page); await send(page, "mid"); await page.fill(LIVE, "a new one"); await page.evaluate(() => window.__release()); await answered(page);
+    await fieldIs(page, "a new one"); await reload(page); await fieldIs(page, "a new one");
   });
 }
 await browser.close(); srv.kill(); stub.close();

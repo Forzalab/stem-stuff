@@ -63,7 +63,7 @@ async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}#BANK_CDRAG`);
+  await page.goto(`${BASE}/${ui ? "?ui=v7&vc=0" : "?vc=0"}#BANK_CDRAG`);   // vc=0: phone sheet drag spec, not the verdict card spec
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   if (code) {
     await page.evaluate(c => { location.hash = "#" + c; }, code);
@@ -101,7 +101,7 @@ async function newSheetPage({ chat = false } = {}) {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(`${BASE}/?ui=v7#BANK_CDRAG`);
+  await page.goto(`${BASE}/?ui=v7&vc=0#BANK_CDRAG`);   // vc=0: staged-chat thread helper, not the verdict card
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   return page;
 }

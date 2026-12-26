@@ -190,7 +190,7 @@ weight() {
     retry-wait) echo 68 ;;   # CI-measured 68.4 s (run 51449063645, #938: the ui-v7 wait bar steps)
     tab-countdown) echo 20 ;;   # local estimate, shares the retry-wait clock setup (not CI-measured)
     cluck-drag) echo 20 ;;   # local estimate (not CI-measured)
-    smokes) echo 1266 ;; smokes@1) echo 169 ;; smokes@2) echo 193 ;; smokes@3) echo 179 ;; smokes@4) echo 173 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = medians of 3 CI runs of the 35-smoke split (with cluck-type, #928: 8f24d93, 40f222a, bc7708c)
+    smokes) echo 1266 ;; smokes@1) echo 169 ;; smokes@2) echo 193 ;; smokes@3) echo 188 ;; smokes@4) echo 189 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the higher of two measured splits (#925 with cluck-pin, #928 with cluck-type) until CI measures both together
     calc) echo 18 ;;   # Calc Coach smoke (calc-coach.js), own server + fixture bank, 390 only
     calc-pick) echo 8 ;;   # the calculator model picker smoke (calc-pick.js), own server, 390 only; local ~6 s
     welcome-first) echo 8 ;;   # the once-per-user welcome redirect (welcome-first.js), own server; local ~5 s
@@ -211,7 +211,7 @@ weight() {
     tap-targets) echo 20 ;;   # TAP-TARGETS (sabotage findings): 44 px hit areas + the level star digit, own serve.py, fixture banks; estimate until CI timing
     ladder-ui) echo 30 ;;   # LADDER-UI (Nov 3): the welcome ladder at 393 / 1280 / 721 x sugar / diet, own server; local ~25 s (estimate until CI timing)
     window-surface) echo 15 ;;   # W152 window names after the split: 4 runs (2 sizes x sugar/diet), own serve.py; estimate until CI timing
-    cluck-history) echo 20 ;;   # W2 Cluck history status lines + folds at 390 / 1280, own serve.py, stub OpenRouter; estimate until CI timing
+    cluck-history) echo 150 ;;   # W2 Cluck history status lines + folds at 390 / 1280, own serve.py, stub OpenRouter; + the TQ-0703A8 lost-question steps (local 150 s), estimate until CI timing
     w3) echo 40 ;;   # W3 polish items 1-8 at 390 / 1280, own serve.py, page.clock for the 30 s ladder; estimate until CI timing
     reveal-tray) echo 45 ;;   # REVEAL-TRAY (Nov 3): reveal under the drawer, its duck, tags row, Cluck box, brainrot fold, toast; own server + stub; local ~40 s
     reveal-duck) echo 45 ;;
@@ -248,7 +248,7 @@ weight() {
     toast-calc) echo 35 ;;   # BUG-TOAST-CALC: toast rect vs #q cards at 1280 + 390, own server (estimate until CI timing)
     cluck-btn) echo 45 ;;   # CLUCK-BTN (ui-v7) smoke, own server (estimate until CI timing)
     qcard) echo 30 ;;   # QCARD-SWISS v2 (ui-v7) smoke, own server (estimate until CI timing)
-    verdict-card) echo 40 ;;   # VERDICT-CARD (ui-v7) smoke, own server (estimate until CI timing)
+    verdict-card) echo 130 ;;   # VERDICT-CARD (ui-v7) smoke, own server; 50 steps, local 277 to 312 s on a busy box (CI estimate until its timing; 44.7 s with the old steps)
     calc-toast) echo 30 ;;   # CALC-TOAST: calc card -> toast (ui-v7), own server (estimate until CI timing)
     cram-cta-off) echo 15 ;;   # CRAM-CTA-OFF, own server
     toast-gap) echo 25 ;;   # DUCK-V8-TOAST / TOAST-GAP: row toast geometry at 390 + 1366 + flag-off, own server (estimate until CI timing)

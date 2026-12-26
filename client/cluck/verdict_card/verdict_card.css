@@ -1,5 +1,5 @@
 /* verdict_card.css: Cluck verdict card (locked spec 2026-12-20, mock v22 = geometry truth).
-   App-wide UI primitive, behind the default-off ?vc=1 / localStorage stem-verdict-card flag.
+   App-wide UI primitive, on by default; ?vc=0 / localStorage stem-verdict-card=0 turns it off.
    Every length is rem (no pixel literals); colours are the locked CLUCK role tokens below, no #000/#fff.
    Scoped under .vc-root / .vc-* so it never touches verdict-v7.css or the answer strip. */
 /* registered mask lengths for the expand/collapse hand-off (mock v22 @property, rem) */
@@ -25,16 +25,26 @@
 .vc-card { position: relative; display: flex; background: var(--vc-a); border-radius: 1rem; color: var(--vc-w); font: 400 .9375rem/1.25rem var(--vc-f); }
 .vc-bd { flex: 1; min-width: 0; padding: 1rem; }
 .vc-top { display: flex; justify-content: space-between; gap: .5rem; min-height: 4.5rem; }
+.vc-top > div { flex: 1; min-width: 0; }   /* a long line never pushes the duck out */
 .vc-one { color: var(--vc-b); display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
-.vc-one span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-one > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* > : never KaTeX's own spans */
+.vc-one .katex { font-size: 1em; }   /* the line's 15px, so x_i^2 or a text-style 1/2 fits its 20px box */
 .vc-one b { color: var(--vc-w); font-weight: 600; }
 .vc-k-right .vc-one b { color: var(--vc-ok); }
 .vc-hero { font: 700 2.5rem/2.75rem var(--vc-n); letter-spacing: -.01em; white-space: nowrap; margin-top: .25rem; display: flex; align-items: baseline; }
+.vc-hero.vc-ans .vc-a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vc-hero .katex { font-size: 1em; line-height: 1; }   /* 40px like the number; fitHero shrinks it */
+.vc-hint.vc-ans { overflow-wrap: anywhere; }
+.vc-hint .vc-u { color: var(--vc-b); margin-left: .375rem; }
+.vc-wait .katex { visibility: hidden; }   /* until KaTeX's fonts are in and the size is final */
+.vc-hero.vc-many { font-size: 1.5rem; }   /* more than 4 letters */
+.vc-hint.vc-math { display: block; overflow-x: auto; }   /* a formula is never clamped away: the whole hint, wrapped */
 .vc-hero .vc-u { font: 400 1.25rem/1 var(--vc-f); color: var(--vc-b); letter-spacing: 0; margin-left: .375rem; }
 .vc-bad { display: inline-block; background: var(--vc-hit); color: var(--vc-hitink); border-radius: .5rem; padding: 0 .375rem; margin-right: .375rem; transform-origin: 50% 60%; }
 .vc-hero > .vc-bad { display: inline-flex; align-items: center; justify-content: center; height: 1.8125rem; padding: 0 .375rem; line-height: 1; align-self: flex-end; margin-bottom: var(--db, .46875rem); }
 .vc-hero > .vc-bad svg { width: 1.1875rem; height: 1.1875rem; fill: none; stroke: currentColor; stroke-width: 5.6; }
 .vc-hero .vc-u .vc-bad { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.8125rem; padding: 0 .375rem .0625rem .4375rem; margin: 0; font-weight: 700; line-height: 1; }
+.vc-hero > .vc-u.vc-ub { align-self: flex-end; margin-bottom: var(--db, .46875rem); }
 .vc-hint { font: 600 1.25rem/1.5rem var(--vc-f); color: var(--vc-w); margin-top: .5rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vc-k-pending .vc-hero { color: var(--vc-b); }
 .vc-el i { font-style: normal; }
@@ -46,6 +56,7 @@
 .vc-parts i.vc-okp { background: var(--vc-okg); color: var(--vc-b); font-weight: 600; }
 .vc-parts i.vc-okp svg { color: var(--vc-ok); }
 .vc-parts i.vc-x { background: var(--vc-nog); color: var(--vc-b); font-weight: 600; }
+.vc-parts i.vc-none { background: var(--vc-paper); }
 .vc-parts i.vc-x svg { color: var(--vc-wrong); }
 
 /* duck: the mock's drawn mallard (new state set TQ-2FB1C9 is LATER) */
@@ -116,11 +127,18 @@
 
 /* chat stream: sticky verdict leaves */
 .vc-slot { container-type: inline-size; }
+/* one step above the thread's --s5 turn gap: --s6 (2rem) between the reply text and the first
+   card, and between two stacked cards; the card itself is untouched */
+.cl #clTabEP > .vc-slot, .cl .msg > .vc-slot { margin-top: var(--s6); }
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
-.vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); opacity: var(--o); }
+.vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); }
+/* the fade is on the card, over a solid ground of the panel colour with the card's own shape (roll-up included): no text shows through */
+.vc-stack > .vc-slot.vc-stuck::before { content: ""; position: absolute; inset: 0 0 var(--vc-cut, 0px); border-radius: 1rem; background: var(--sheet, #120e0b); }
 .vc-stack > .vc-slot:has(> .vc-card.vc-lift) { z-index: 99; }
 .vc-stack > .vc-slot { filter: drop-shadow(0 -.0625rem .1875rem rgba(0, 0, 0, .26)) drop-shadow(0 .0625rem .09375rem rgba(0, 0, 0, .22)) drop-shadow(0 .375rem .4375rem rgba(0, 0, 0, .18)); }
-.vc-stack > .vc-slot.vc-stuck > .vc-card { background: color-mix(in srgb, var(--vc-a) calc(100% - 30% * min(var(--vc-d, 0), 2)), var(--vc-k)); }
+/* the shadow fades with the card, as when the whole slot faded */
+.vc-stack > .vc-slot.vc-stuck { filter: drop-shadow(0 -.0625rem .1875rem rgba(0, 0, 0, calc(.26 * var(--o)))) drop-shadow(0 .0625rem .09375rem rgba(0, 0, 0, calc(.22 * var(--o)))) drop-shadow(0 .375rem .4375rem rgba(0, 0, 0, calc(.18 * var(--o)))); }
+.vc-stack > .vc-slot.vc-stuck > .vc-card { opacity: var(--o); background: color-mix(in srgb, var(--vc-a) calc(100% - 30% * min(var(--vc-d, 0), 2)), var(--vc-k)); }
 .vc-stream, .vc-stream * { box-sizing: border-box; }
 .vc-stream { position: relative; height: 40rem; max-width: 24rem; overflow-y: auto; background: var(--vc-k); border-radius: 1rem; padding: 0 .75rem; }
 .vc-stream .vc-msg { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; }
@@ -178,7 +196,6 @@
   .vc-el i:nth-child(3) { animation: vc-el3 1.5s linear infinite; }
   .vc-sw { background: linear-gradient(100deg, var(--vc-b) 35%, var(--vc-swp) 50%, var(--vc-b) 65%) 0 0/300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vc-sweep 1.8s linear infinite; }
   .vc-k-pending .vc-dk-eye { animation: vc-peek 3.6s ease-in-out infinite; }
-  .vc-parts .vc-x { animation: vc-breathe 2.8s ease-in-out 2; }
 }
 @keyframes vc-bob { 50% { transform: translateY(-.125rem); } }
 @keyframes vc-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
@@ -194,3 +211,17 @@
 @keyframes vc-el3 { 0%, 66% { opacity: 0; } 67%, 100% { opacity: 1; } }
 @keyframes vc-sweep { from { background-position: 120% 0; } to { background-position: -20% 0; } }
 @keyframes vc-rise { from { opacity: 0; transform: translateY(.25rem); } }
+
+/* Rewards FX (rewards/fx.js settle) waits for every finite running document animation outside
+   .rw-chip/.fx-layer/.fx-ov/.fx-toast-host/#rwHud. Pause only the card's finite animations while
+   an answer's reward is busy (html.fx-busy); the looping duck/eye/caret animations have infinite
+   end time, so fx.js never waited on them and they must keep running. */
+html.fx-busy .vc-root :is(.vc-row, .vc-draw, .vc-bad, .vc-trk .bx, .vc-k-right .vc-dk-all) { animation-play-state: paused !important; }
+
+/* Verdict card on: the card carries the try verdict, so hide Cluck's plain try status line (.cl-st)
+   with its rules; folded history lines (button.cl-st-b) stay as their reply toggle. thMark/history
+   data is untouched and the line returns when the card flag is off. */
+/* collapsed, not display:none: cluck.js still scrolls to this line (clScrollTopAt, Compare re-press) and reads its rect, so it keeps a real top at zero height */
+html.vc-on #cluck .cl-st:not(:has(> button)) { display: block; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+/* the card owns the reply -> card gap (2rem, mock v22): a chat turn's own bottom margin (app.css "pinfix AC6") does not add to it */
+html.ui-v7:not(.side) .cl .cl-thread:has(+ .vc-slot) > :last-child { margin-bottom: 0; }

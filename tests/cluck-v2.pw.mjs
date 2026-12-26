@@ -74,12 +74,24 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(w, hash = "#BANK_CVT", v7 = false) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); if (v) localStorage.setItem("stem-ui", "v7"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7);
+  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); if (v) localStorage.setItem("stem-ui", "v7"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
+    window.__idleTrace = { soft: 0, softWithChips: 0, texts: [], maxLen: 0 };
+    const note = () => {
+      const w = document.querySelector("#cluck .wtext"), st = document.querySelector("#cluck .cl-starters"); if (!w) return;
+      const txt = (w.innerText || "").replace(/\s+/g, " ").trim(), n = w.querySelectorAll(".wsoft").length;
+      if (n) { window.__idleTrace.soft += n; if (st && !st.hidden && st.querySelectorAll(".cl-starter").length >= 3) window.__idleTrace.softWithChips += n; }
+      if (txt) {
+        if (window.__idleTrace.texts.at(-1) !== txt && window.__idleTrace.texts.length < 40) window.__idleTrace.texts.push(txt);
+        if (txt.length > window.__idleTrace.maxLen) window.__idleTrace.maxLen = txt.length;
+      }
+    };
+    new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true }); note();
+  }, v7);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   page.chats = []; page.on("request", r => { if (/\/chat$/.test(r.url()) && r.method() === "POST") page.chats.push(JSON.parse(r.postData() || "{}")); });
-  await page.goto(BASE + "/" + hash);
+  await page.goto(BASE + "/?vc=0" + hash);   // vc=0: permanent-box content/budget spec, not the verdict card
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 }).catch(async e => { throw new Error(e.message.split("\n")[0] + " " + JSON.stringify(await page.evaluate(() => ({ h: location.hash, b: window.stemBank && window.stemBank.code, f: document.getElementById("freeze")?.hidden, s: !!document.getElementById("splash") })))); });
   await settled(page);
   return page;
@@ -112,6 +124,35 @@ for (const w of W.filter(w => w >= 720)) {
     });
     assert.ok(fit.bottom + fit.fade <= fit.ft, `all 3 chips sit clear of the ask field's ${+fit.fade.toFixed(2)}px (${+(fit.fade / fit.fs).toFixed(2)}em) typing fade: gap ${+fit.gap.toFixed(2)}px (${+(fit.gap / fit.fs).toFixed(2)}em) < fade: ` + JSON.stringify(fit));
     await page.screenshot({ path: join(SHOTS, `cv2-idle-${w}.png`) });
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
+  await step(`@desk ${w}: idle greeting is whole at once—no typing fade while the starter chips show`, async () => {
+    const page = await open(w);
+    const samples = await page.evaluate(async () => {
+      const out = [], t0 = performance.now();
+      while (performance.now() - t0 < 500) {
+        const st = document.querySelector("#cluck .cl-starters"), wt = document.querySelector("#cluck .wtext");
+        const txt = wt ? (wt.innerText || "").replace(/\s+/g, " ").trim() : "";
+        out.push({ t: Math.round(performance.now() - t0), chips: !!st && !st.hidden ? st.querySelectorAll(".cl-starter").length : 0,
+          wtext: txt, len: txt.length, soft: wt ? wt.querySelectorAll(".wsoft").length : 0, caret: wt ? wt.querySelectorAll(".wcaret").length : 0 });
+        await new Promise(r => requestAnimationFrame(r));
+      }
+      return out;
+    });
+    const tr = await page.evaluate(() => window.__idleTrace);
+    assert.equal(tr.soft, 0, "no typing-fade span ever appeared on the idle greeting during load: " + JSON.stringify(tr));
+    assert.equal(tr.softWithChips, 0, "no fade span ever coexisted with the 3 starter chips: " + JSON.stringify(tr));
+    assert.ok(tr.texts.length > 0 && tr.texts.every(t => t.length === tr.maxLen), "idle greeting never types in growth steps (all seen DOM texts are full length): " + JSON.stringify(tr));
+    assert.ok(samples.length >= 5, "sampled frames: " + samples.length);
+    const base = samples[0].wtext;
+    assert.ok(base.length > 0, "idle greeting text shown: " + JSON.stringify(samples[0]));
+    for (const s of samples) {
+      assert.ok(s.chips >= 3, "starter chips stay visible through the idle sample: " + JSON.stringify(s));
+      assert.equal(s.soft, 0, "idle greeting never gets typing-fade spans while chips show: " + JSON.stringify(s));
+      assert.equal(s.caret, 0, "idle greeting has no typing caret: " + JSON.stringify(s));
+      assert.equal(s.wtext, base, "idle greeting never grows/types while chips show (chip check uses the CSS ramp, not max(ramp, newest 3 words)): " + JSON.stringify(s));
+    }
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
