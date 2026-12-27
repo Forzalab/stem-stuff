@@ -1661,7 +1661,7 @@ html.mt #scratch { min-height: var(--pad-max, 8rem); }
 
 /* round 3b: the tile shows the problem (q) or the answer control (a), never both */
 html.mt.mt-q #q, html.mt.mt-q #fb { display: none; }
-html.mt.mt-a #problem { display: none; }
+html.mt.mt-a #problem, html.mt.mt-a #problem.qc7.qbr { display: none; }   /* .qc7.qbr: the v7 card's own display (qcard.css) is stronger */
 .mt-mode .qa-l { position: relative; width: 24px; text-align: center; font-weight: var(--w-em);
   font-size: var(--t-lg); line-height: 1; color: var(--muted); transition: color .33s var(--ease-out); }   /* STYLE.md §2.2: the q | a letters, UI face 20/600 upright (PICKER 7) */
 /* phones: the pad is off the page until the Scratchpad button opens the pad page */

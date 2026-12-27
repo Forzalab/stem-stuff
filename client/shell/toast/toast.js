@@ -258,7 +258,12 @@
     if (busy()) { clearTimeout(wait); wait = setTimeout(next, 250); return; }  // after the FX: the toast is the last word
     var o = q[0];
     if (o.until && (o.kind === 'curfew' ? Date.now() >= o.until : Date.now() > o.until)) { q.shift(); next(); return; }   // stale (the start line after the student moved on; a curfew never shows at 0 s)
-    if (yields() || !anchor(o)) { clearTimeout(wait); wait = setTimeout(next, 250); return; }
+    if (yields()) { clearTimeout(wait); wait = setTimeout(next, 250); return; }
+    if (!anchor(o)) {   // no place for this one now: the first note that has one goes before it, the others keep their order
+      for (var k = 1; k < q.length && !anchor(q[k]);) k++;
+      if (k < q.length) { q.unshift(q.splice(k, 1)[0]); next(); } else { clearTimeout(wait); wait = setTimeout(next, 250); }
+      return;
+    }
     var v = o.kind === 'curfew' ? curfewLeft(o) : (o.num ? o.num[1] : '');
     if (o.kind === 'curfew' && v <= 0) { q.shift(); next(); return; }   // the wait has ended: never show "0s"
     cur = o; mount();

@@ -212,6 +212,25 @@ try {
     await c.close();
   });
 
+  /* TQ-799F8A: the first note in the queue can have no place for a while (its key is not on the page): those behind it that have one pass it, the others keep their order */
+  await step("a note with no place does not hold the notes behind it; order kept", async () => {
+    const { c, p } = await open(390, 844, { seen: true });
+    const seen = await p.evaluate(async () => {
+      const Q = document.querySelector("#q"), out = [], at = () => open ? Q : null, say = (text, at, more) => stemToast.show({ row: true, text, ms: 400, at, ...more }); let open = false;
+      localStorage.setItem("stem-key-moved-1", "1");
+      say("late 1", at); say("late 2", at); say("never", () => null, { until: Date.now() + 3000 }); say("now", () => Q);
+      const t0 = performance.now();
+      while (out.length < 3 && performance.now() - t0 < 12000) {
+        const t = document.querySelector(".stoast.on .stoast-t")?.textContent.trim();
+        if (/^(now|never|late \d)$/.test(t) && out.at(-1) !== t) { out.push(t); if (t === "now") open = true; }
+        await new Promise(requestAnimationFrame);
+      }
+      return out;
+    });
+    assert.deepEqual(seen, ["now", "late 1", "late 2"]);
+    await c.close();
+  });
+
   /* kept choice A: the note lies on the kept row's own words (a dead control), caret at its badge, no X */
   await step("kept choice A: on the kept row, no X, over no other control (390, 1440)", async () => {
     for (const [w, h] of [[390, 844], [1440, 900]]) {
