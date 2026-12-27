@@ -184,8 +184,8 @@ async function close(page, type, outcome, { code } = {}) {
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const CASES = [["num", "PHYS_TNM"], ["text", "PHYS_TTX"], ["expr", "PHYS_TEX"], ["mc", "PHYS_TMC"], ["mc-pill", "PHYS_TTF"], ["multi", "PHYS_TMU"], ["pick-all", "PHYS_TPA"]];
 const field = "rgb(2, 6, 12)";   // --field = --page (Deep navy, Nov 2)
-/* TQ-F203BB: the look asserts (48 tall, face, ring, rim, one motion group) are the old look's and run with ui off by name; v7 runs the behaviour at one height (60px square key, verdict-v7.css) */
-for (const [ui, W, H] of [["off", 393, 852], ["off", 393, 659], ["v7", 393, 852]]) for (const mode of MODES) {
+/* TQ-F203BB: the look asserts (48 tall, face, ring, rim, one motion group) are the old look's and run with ui off by name; v7, the look students see, runs the behaviour at both heights (60px square key, verdict-v7.css) */
+for (const [ui, W, H] of [["off", 393, 852], ["v7", 393, 852], ["v7", 393, 659]]) for (const mode of MODES) {
   const O = { mode, W, H, ui };
   for (const [type, code] of CASES) for (const outcome of ["right", "out"]) {
     const v7 = ui === "v7", T = `${v7 ? "v7" : "old look"} ${mode} ${W}x${H} ${type} ${outcome}`;
