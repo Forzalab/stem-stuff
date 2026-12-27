@@ -352,7 +352,7 @@ try {
     await c.close();
   });
 
-  for (const [dur, spares] of [[4.7, 2], [4, 3]]) await step(`a ${dur} s clip gets ${spares} spare players`, async () => {
+  for (const [dur, spares] of [[4.7, 2], [4, 3], [3, 3]]) await step(`a ${dur} s clip gets ${spares} spare players`, async () => {
     const { c, page } = await open([["A", [v("aaaaaaaaaa1", 1)]]]);
     await reveal(page, 1);
     await to(page, FRONT, { event: "test-time", currentTime: 0.5, duration: dur });
@@ -608,6 +608,32 @@ try {
     await post(page, first, "test-error");
     await until(() => seen.includes(other), "the next video was requested");
     assert.deepEqual(asked, [first]);
+    await c.close();
+  });
+
+  await step("a spare player that never answers is dropped after 15 s and not made again; the tile stays as before", async () => {
+    const { c, page } = await withBack(["aaaaaaaaaa1"]);
+    await page.clock.runFor(13000);
+    assert.equal(await page.$$eval(BACK, fs => fs.length), 1, "a slow one keeps its place");
+    await page.clock.runFor(3000);
+    await to(page, FRONT, { event: "test-time", currentTime: 22, duration: 30 });
+    await page.clock.runFor(1000);
+    assert.deepEqual([await page.$$eval(BACK, fs => fs.length), (await tiles(page))[0].state], [0, "video"]);
+    await c.close();
+  });
+
+  await step("a warmed spare that buffers for 5 s is kept", async () => {
+    const { c, page, log } = await taken();
+    await until(() => log.some(x => x.startsWith("seek0")), "the old front is parked");
+    const n = await page.evaluate(() => window.__state1);
+    await to(page, FRONT, { event: "test-time", currentTime: 22, duration: 30 });
+    await page.clock.runFor(2000);
+    await state1(page, n + 1);   // it was told to play, and did
+    await page.evaluate(() => { window.__buf = 0; addEventListener("message", e => { if (String(e.data).includes('"info":3')) window.__buf++; }); });
+    await to(page, BACK, { event: "test-buffer" });
+    await page.waitForFunction(() => window.__buf === 1, null, { timeout: 5000 });
+    await page.clock.runFor(5000);
+    assert.equal(await page.evaluate(() => window.__first.isConnected && window.__first.className), "back", "the same spare still waits");
     await c.close();
   });
 

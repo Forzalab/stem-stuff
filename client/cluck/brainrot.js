@@ -164,7 +164,7 @@
     if (!back) { T.slots.push(s); slots.push(s); }
     f.addEventListener("load", () => {
       clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
-      s.since = s.dur = s.pos = s.go = 0; s.rate = 1; s.st = "load"; delete s.slow;
+      s.since = s.dur = s.pos = 0; s.go = Date.now(); s.rate = 1; s.st = "load"; delete s.slow;
       if (!s.back) cover(s);   // a reload (a swap) starts on the skeleton and the hold again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
@@ -194,11 +194,12 @@
   const LEAD = 8, CAP = 6, WARM = 4.45;
   const startOf = a => a === undefined ? undefined : Math.max(0, Math.floor(a - 2));
   const posOf = s => s.pos + (s.last === 1 ? (Date.now() - s.at) / 1000 * s.rate : 0);
-  const part = (A, B) => { const P = B - A, lead = A - startOf(A); return { A, B, P, lead, K: P > 0 ? Math.max(2, 1 + Math.ceil((lead + HOLD_MS / 1000) / P)) : 99 }; };
+  const part = (A, B, wait = HOLD_MS / 1000) => { const P = B - A, lead = A - startOf(A); return { A, B, P, lead, K: P > 0 ? Math.max(2, 1 + Math.ceil((lead + wait) / P)) : 99 }; };
   function plan(f) {   // from the front's latest duration (it comes rounded up first, exact once it plays)
     const { a, b } = f.T, A = f.dur < 8 ? 1.5 : 2, B = f.dur - .1;
     const own = (a !== undefined || b !== undefined) && part(a ?? A, b ?? B);
-    return own && own.K <= 4 ? own : part(A, B);   // a chosen part that is too short is our data error: the default part, not a reject
+    const p = own && own.K <= 4 ? own : part(A, B);   // a chosen part that is too short is our data error: the default part, not a reject
+    return p.K <= 4 ? p : part(1.15, B, .75 * WARM + .5);   // under 3.6 s: show from 1.15 s, all of the way there in slow motion; 4 players carry it down to 3 s
   }
   const left = f => plan(f).B - posOf(f);
   const clean = b => !!b?.since && Date.now() - b.since >= HOLD_MS;
@@ -241,6 +242,7 @@
       [...f.T.backs].forEach((b, n) => {
         const turn = now + n * p.P;
         if (b.st === "park") { if (turn <= p.lead + .75 * WARM + 1) warm(b); }
+        else if (b.st === "load") { if (Date.now() - b.go > 15000) { b.T.stuck = true; drop(b); } }   // it never answered: its place goes to another tile
         else if (b.st === "warm") {
           if (posOf(b) - p.A > .3 && now > .5) park(b);                 // it missed its turn
           else if (!b.since && Date.now() - b.go > 3000) { b.T.stuck ||= !b.pz; drop(b); }   // told to play, never did; its pause never reported either: no more spares for this video, else one is made for ever
@@ -284,7 +286,7 @@
         Object.assign(s, { st: "warm", pz: true, since: Date.now(), go: Date.now() }); rate(s, .25);
       } else if (st === 2) { if (s.pz) park(s); else s.pz = true; }          // the park's own pause, else the browser paused it
       else if (st === 1) { if (s.pz && m.event === "onStateChange") s.since ||= Date.now(); }   // the sign's 4 s start here
-      else if (typeof st === "number") s.since = 0;                          // buffering: they start again
+      else if (typeof st === "number") { s.since = 0; s.go = Date.now() + 5000; }   // buffering: they start again, and it gets 8 s to go on
       return;
     }
     const head = s.T.backs[0];
