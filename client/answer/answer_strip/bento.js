@@ -99,6 +99,7 @@
   function rowH(u, rows) { return rows.map(function (r) { return Math.max.apply(null, r.map(function (i) { return u.chs[i].getBoundingClientRect().height; })); }); }
   /* PAD-AWARE: the room for the words is the tile's real content box (its computed padding, which includes the letter-clear --lg), not a fixed 11.5px */
   function padV(o) { var cs = getComputedStyle(o); return (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0); }
+  function txtBox(t) { var r = t.getBoundingClientRect(), cs = getComputedStyle(t), mt = parseFloat(cs.marginTop) || 0, mb = parseFloat(cs.marginBottom) || 0; return { top: r.top + mt, bottom: r.bottom + mb, height: r.height + mt + mb, right: r.right, left: r.left }; }   // TQ-EC3CFA: .txt margin box hides the padding-block room offset by equal negative margins (plain tiles: margins 0, unchanged numbers)
   function over(o) {
     var t = o.querySelector(".txt"), tr = t.getBoundingClientRect();
     return tr.height > o.clientHeight - padV(o) + 0.5 || t.scrollWidth > t.clientWidth + 1 || o.scrollWidth > o.clientWidth + 1;
@@ -147,7 +148,7 @@
   function grow(u) {
     if (!u.hs) return;
     var hs = u.hs.map(function (h, ri) {
-      var need = Math.max.apply(null, u.rows[ri].map(function (i) { var o = u.chs[i].querySelector(".opt"), t = o.querySelector(".txt"); return Math.ceil(t.getBoundingClientRect().height + padV(o)); }));
+      var need = Math.max.apply(null, u.rows[ri].map(function (i) { var o = u.chs[i].querySelector(".opt"), t = o.querySelector(".txt"); return Math.ceil(txtBox(t).height + padV(o)); }));
       return Math.max(h, need);
     });
     var css = hs.map(function (h) { return h.toFixed(2) + "px"; }).join(" ");
@@ -320,7 +321,7 @@
   }
   function clipped(el) {
     var o = el.querySelector(".opt"), t = o && o.querySelector(".txt"); if (!t) return false;
-    var r = o.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    var r = o.getBoundingClientRect(), tr = txtBox(t);
     return o.scrollHeight > o.clientHeight + 1 || o.scrollWidth > o.clientWidth + 1 || t.scrollWidth > t.clientWidth + 1 ||
       tr.bottom > r.bottom - 3.5 || tr.top < r.top + 3.5 || tr.right > r.right - 3.5 || tr.left < r.left + 3.5;
   }

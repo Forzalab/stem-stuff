@@ -23,7 +23,7 @@ Tony, Oct 23: "make the popover a reusable rich-context popup". The look follows
 
 | what | value | why |
 |---|---|---|
-| surface | `--float` (the raised surface), 1px `--line`, radius 6px, `--shadow-3` | shadcn "rounded-md border shadow-md"; STYLE.md two-part shadows for elevation |
+| surface | flag off: `--float` (the raised surface), 1px `--line`, radius 6px, `--shadow-3`; `html.ui-v7`: border 0, `--float`, radius `--r-surface` 16px (same as toast, TOAST-R3), `--shadow-3` | shadcn "rounded-md border shadow-md" (flag off); STYLE.md two-part shadows / DL §9 float = `--shadow-3` for v7 |
 | padding | `--s3` (12px); note `--s2 --s3` | shadcn p-3 |
 | width | max-content, max `min(18rem, 100vw − 32px)`; note and term 16rem; media a fixed `min(20rem, 100vw − 32px)` | shadcn w-72 = 18rem; 16px gutters at 360 |
 | text | `--t-sm` / 1.45, body `--muted`, title and labels `--ink` weight `--w-em` | RUI p.33-35: hierarchy by colour and weight |
