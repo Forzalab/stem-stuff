@@ -154,8 +154,9 @@
       if (o.saved.missed) missed = true;
       if (typeof o.saved.autos === "number") autos = o.saved.autos;
     }
-    const liveSeen = new Set();                                                 // VK-DRAW: a mark animates on the draw that earns it, not on every later redraw
-    const firstLive = key => { if (liveSeen.has(key)) return false; liveSeen.add(key); return true; };
+    const liveSeen = new Set();                                                 // VK-DRAW: a mark animates on the draw that earns it, not on a later redraw
+    let drawn = false;                                                          // nor on the first draw: a reload and a worked step are still
+    const firstLive = key => { if (liveSeen.has(key)) return false; liveSeen.add(key); return drawn; };
     const optsOf = st => st.opts || (st.kind === "pick" && item.choices) || [];
     const emit = (name, data) => { if (o.on) o.on(name, data); };
     function hint() {                                                            // welcome: tap 1 far, 2 two, 3+ three; old shape: the one hint
@@ -283,7 +284,7 @@
       (box ? [li, box] : [li]).forEach(x => x.querySelectorAll("input, button.rp-chip, .rp-check").forEach(c => { c.disabled = true; }));
       if (box) box.querySelectorAll(".rp-chip").forEach(c => {
         const k = c.dataset.why != null ? c.dataset.why : c.dataset.v;
-        if (k === hd.v) { c.classList.add("rp-tried"); if (!c.querySelector(".rp-vg")) c.insertAdjacentHTML("beforeend", mark("i-x")); }
+        if (k === hd.v) { c.classList.add("rp-tried"); if (!c.querySelector(".rp-vg")) c.insertAdjacentHTML("beforeend", mark("i-x", firstLive(`x:${s.st.id}:${k}`))); }
         if (right != null && k === right) { c.classList.add("rp-right"); c.insertAdjacentHTML("beforeend", mark("i-ok")); }
       });
       const inp = box && box.querySelector(".rp-in"); if (inp) { inp.value = hd.v; inp.classList.add("rp-in-bad"); }
@@ -318,7 +319,7 @@
       const opens = s.state === "done" && !!val, nd = h("span", "nd"), tx = h(opens ? "button" : "span", "tx"), mine = ok && !s.auto && !s.skipped && (!s.worked || s.why != null);
       nd.innerHTML = "<i></i>";
       if (s === act && !why && tried) { nd.classList.add("x"); nd.firstChild.innerHTML = ico("i-x"); }
-      else if (mine) { nd.classList.add("y"); nd.firstChild.innerHTML = ico("i-ok"); }
+      else if (mine) { nd.classList.add("y"); nd.firstChild.innerHTML = mark("i-ok", s.state === "done" && firstLive(`h:${st.id}`)); }
       if (val) tx.append(h("span", "rp-val", val));
       else if (s === act && !why && st.kind === "fill") { const t = h("span", null, fillTex(st, null)); t.querySelectorAll(".amsrm, .mord").forEach(e => { if (e.textContent === "□") { e.className = "bk"; e.textContent = "?"; } }); tx.append(t); }
       else if (s === act && !why) tx.append(h("span", "bk", "?"));
@@ -665,7 +666,7 @@
       if (ans) solved = { wrong: null, answer: ans };
     }
     if (full) timer = setTimeout(() => { timer = 0; const nx = el.querySelector(".rp-next"); if (nx) nx.disabled = false; }, STUDY_MS);
-    advance(); draw();
+    advance(); draw(); drawn = true;
     if (el.dataset.look) document.fonts?.ready.then(() => { if (!gone) fitStep(el); });
     return { el, destroy() { gone = true; clearTimeout(timer); watch && watch.disconnect(); root.visualViewport?.removeEventListener("resize", onView); el.remove(); } };
   }

@@ -188,7 +188,7 @@ html.ui-v7 .rp [data-state="active"] .nd i { width: calc(.875 * var(--u)); heigh
 html.ui-v7 .rp [data-state] .nd:is(.x, .y) i { width: calc(1.5 * var(--u)); height: calc(1.5 * var(--u)); border-radius: calc(.5 * var(--u)); box-shadow: none; }
 html.ui-v7 .rp [data-state] .nd.x i { background: var(--wrong-deep); color: var(--wrong); }
 html.ui-v7 .rp [data-state] .nd.y i { background: var(--correct-deep); color: var(--correct); }
-html.ui-v7 .rp .nd svg { width: calc(.9375 * var(--u)); height: calc(.9375 * var(--u)); }
+html.ui-v7 .rp .nd svg { width: calc(.9375 * var(--u)); height: calc(.9375 * var(--u)); margin: 0; }   /* the rail tick is the drawn-on inline glyph (vk-in) */
 html.ui-v7 .rp .bk { background: var(--chip); color: var(--ink); border-radius: calc(.4 * var(--u)); padding: .05em .45em; }
 
 /* head */
