@@ -137,6 +137,13 @@ html.ui-v7.dock-bottom.ql-open #entry > .code-box.code-box {
   border-radius: var(--v7-r) var(--v7-r) 0 0;
   box-shadow: inset 0 1px 0 var(--v7-line), inset 1px 0 0 var(--v7-line), inset -1px 0 0 var(--v7-line);
 }
+/* TQ-1AC52D (UIUX A-10): the glass .top is a backdrop root, so a fixed .dock anchors to the 68px bar box; the error row grew the dock
+   upward and pushed the code field to y=-24. With a problem open, an error showing and the list closed, pin the dock to the top of .top:
+   the well sits at --v7-bar-top (8px) with the message under it, both fully on screen. The strip tab is off-screen here anyway. */
+html.ui-v7.dock-bottom:not(.side):not(.start):not(.ql-open) .top:has(#entryMsg:not(:empty), #retryLoad:not([hidden])) > .dock {
+  position: absolute; top: 0; bottom: auto; left: 0; right: 0; padding-top: var(--v7-bar-top);
+}
+html.ui-v7.dock-bottom:not(.side):not(.start):not(.ql-open) .top:has(#entryMsg:not(:empty), #retryLoad:not([hidden])) > .dock > .bar-tab { display: none; }
 /* ICK 14 (D1 colour): the rows keep D1's tile colours: hover lifts the fill, the current row adds the hairline */
 html.ui-v7 #qlist a:hover, html.ui-v7 #qlist a[aria-current] { background: var(--float); }
 html.ui-v7 #qlist a[aria-current] { box-shadow: inset 0 0 0 1px var(--v7-line-hi); }
