@@ -78,6 +78,7 @@ async function goTo(page, code) {
   }
   assert.equal(await page.textContent("#pcode"), code);
   await page.waitForSelector("#q .opt, #q .ans");
+  await page.waitForFunction(() => !document.querySelector("#splash:not(.out)"));   // the loading wireframe is off, else it covers the dot
 }
 const tap = (page, sel) => page.evaluate(s => document.querySelector(s).click(), sel);   // a DOM click: an open drawer may sit over the row (it is not what this spec tests)
 const pickMC = async (page, id) => { await skipRetryWait(page); await tap(page, `#q .opt[data-id="${id}"]`); await tap(page, `#q .ch:has(.opt[data-id="${id}"]) .send`); };
