@@ -1681,10 +1681,11 @@ function fitChoices() {
   if (!g || !S || S.prob.type !== "mc") return;
   if (!g.offsetWidth || g.offsetWidth < 120) return;             // laid out at (near) zero width (Swap hides it): keep the last answer
   const was = g.classList.contains("inline");
-  let fits = !g.classList.contains("all") && g.children.length >= 2 && g.children.length <= 3;   // pick all: never one row
+  const n = g.querySelectorAll(":scope > .ch").length;
+  let fits = !g.classList.contains("all") && n >= 2 && n <= 3;   // pick all: never one row
   if (fits) {
     g.classList.add("inline");
-    for (const c of g.children) {
+    for (const c of g.querySelectorAll(":scope > .ch")) {   // the Check key can be a tile of this grid
       c.classList.add("probe");
       const o = c.querySelector(".opt"), t = o.querySelector(".txt");
       if (g.scrollWidth > g.clientWidth + 0.5 || o.scrollWidth > o.clientWidth + 0.5 || t.scrollWidth > t.clientWidth + 0.5) fits = false;
@@ -1693,7 +1694,7 @@ function fitChoices() {
     }
   }
   g.classList.toggle("inline", fits);
-  fitMath(g);
+  if (!(root.classList.contains("ui-v7") && window.stemBento && g.dataset.cs === "math" && !g.querySelector(".fix"))) fitMath(g);   // v7 formula tiles: bento.js mathFit owns the size; an inline shrink here gave four sizes and a wrong column count
   g.querySelectorAll(".fix").forEach(fitFix);
   if (fits !== was) bridge.layoutFreeze();
 }
