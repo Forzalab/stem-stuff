@@ -88,9 +88,9 @@ async function tenPresses(page, tag) {
 }
 const silent = rows => rows.filter(r => !r.moved && !r.said);
 
-async function ctxFor(browser, vp) {
+async function ctxFor(browser, vp, ui = "v7") {
   const phone = vp.width < 600;
-  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: "block", hasTouch: phone, isMobile: phone });
+  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: "block", hasTouch: phone, isMobile: phone, ui });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem("stem-ob")) localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
   return ctx;
 }
@@ -260,11 +260,13 @@ try {
   });
   /* (d) the list is open and Next is tapped: the outside-tap handler closes the list on pointerdown; the bar must not move under the finger
      before the click lands (a tap that slides off its button is no click at all) */
-  await step("393: list open, tap Next: the button holds still between pointerdown and the click, and the press moves", async () => {
-    const ctx = await ctxFor(browser, { width: 393, height: 852 }), page = await ctx.newPage();
+  /* TQ-F203BB: only the old look can tap Next with the list open; on v7 the open list lies over the bar, so there Escape shuts it first */
+  for (const ui of ["off", "v7"]) await step(`${ui === "off" ? "old look 393: list open" : "v7 393: list opened and shut by Escape"}, tap Next: the button holds still between pointerdown and the click, and the press moves`, async () => {
+    const ctx = await ctxFor(browser, { width: 393, height: 852 }, ui), page = await ctx.newPage();
     await page.goto(BASE + "/#BANK_P2X"); await settled(page);
     await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
     await page.waitForFunction(() => getComputedStyle(document.querySelector("#qlDim")).opacity === "1", null, { timeout: 3000 });   // the list's dim has faded in: the bar is at rest
+    if (ui === "v7") { await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" }); await page.waitForFunction(() => getComputedStyle(document.querySelector("#qlDim")).visibility === "hidden", null, { timeout: 3000 }); }
     const from = await pcode(page);
     const box = await page.evaluate(() => { const r = document.querySelector("#qnext").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const moved = page.evaluate(() => new Promise(res => {
