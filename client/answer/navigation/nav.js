@@ -692,6 +692,7 @@ function init() {
 
   btn.addEventListener("click", () => { if (panel.hidden) open(); else close(false); });
   document.getElementById("entry")?.addEventListener("submit", () => close(false));   // a code typed in the list's box: you picked, the list goes
+  document.getElementById("upload")?.addEventListener("click", () => { if (root.matches(".dock-bottom:not(.side)")) close(false); });   // phone: the same for a file picked there, its message needs the box at the bottom
   btn.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); open(); } });
   prev.addEventListener("click", () => go(-1));
   mix.addEventListener("click", () => { const st = Q(); st.mix = !st.mix; save(); update(cur); });   // the student switches the order (Tony #3)

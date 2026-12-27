@@ -56,9 +56,8 @@ html.ui-v7.qnav-on:not(.dock-bottom):not(.start) .top {
 }
 /* TOPBAR-SNAP: the desktop bar content ends on the same edges as main's content box (#problem left, #work right) */
 html.ui-v7.side.qnav-on:not(.dock-bottom):not(.start) .top {
-  --bar-main-w: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55)));
-  padding-left: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut)));
-  padding-right: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut)));
+  padding-left: max(var(--gut), calc((100% - var(--pair-w)) / 2 + var(--gut)));
+  padding-right: max(var(--gut), calc((100% - var(--pair-w)) / 2 + var(--gut)));
 }
 html.ui-v7:not(.dock-bottom) .pb-list { --pb-list-max: 320px; grid-row: 1; grid-column: 1; justify-self: start; }
 html.ui-v7:not(.dock-bottom) .pb { flex: none; min-width: 0; grid-row: 1; grid-column: 2; padding: 0 12px; }
@@ -81,6 +80,10 @@ html.ui-v7.dock-bottom .qnav { --pb-n-min: 8px; --pb-n-gap: 4px; --pb-pad: 8px; 
 html.ui-v7.dock-bottom .pb-list { flex: 0 0 auto; max-width: 45%; }
 /* BAR-GLASS (Tony Nov 16): under ui-v7 the pinned top bar is see-through + blurred (frosted), not a solid bar with a --paper fade under it */
 html.ui-v7:not(.start) .top { background: color-mix(in srgb, var(--paper, #050a18) 45%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
+/* a blur on .top makes .top the frame of its fixed children: the phone's code box, fixed at the bottom of the screen, then lies over the bar. While the box is up
+   without the list (a message, Retry, typing) the bar is solid instead; also for a question with no list (:not(.qnav-on)): its strip is the only way on */
+html.ui-v7.dock-bottom:not(.start):not(.ql-open):is(.entry-open, :not(.qnav-on), :has(#entryMsg:not(:empty), #retryLoad:not([hidden]))) .top { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--paper) !important; }
+html.ui-v7.dock-bottom.ql-open:not(.side) .entry-msg { display: none; }   /* an old message would push the well off the bar */
 html.ui-v7:not(.scrolled) .top::before { content: none !important; }
 html.ui-v7:not(.start) .top { border-image: none; }   /* the base bar paints an OPAQUE full-bleed --paper through border-image (app.css .top); it hid the glass */
 /* BAR-FEATHER (Tony Nov 16 "abrupt"): a 24 px strip under the bar carries the same glass and fades out (mask), so the blur ramps in instead of a hard line */
