@@ -2068,3 +2068,20 @@ html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow), html.ui-v7 #q:has(.ans:focu
 
 /* SCROLL-HANDOFF 2a (Tony Nov 17): the card now hands scroll to the page; the page itself never pulls-to-refresh (a fling past the top would reload and lose state) */
 html.ui-v7 { overscroll-behavior-y: contain; }
+
+/* == load shapes == (app.js §load-shapes): grey shapes while a bank or question loads. The old content stays under them, hidden.
+   Block classes and sweep: index.html SK:css (the splash); the same colours. Reduced motion: SK:css stops the sweep. */
+html.ui-v7 [data-sk] > :not(.stem-sk):not(.q-label) { visibility: hidden !important; }
+html.ui-v7 [data-sk] * { transition: none !important; }
+html.ui-v7 [data-sk] > :not(.stem-sk):not(.q-label) * { visibility: hidden !important; }
+html.ui-v7 .pb[data-sk] { position: relative; }
+/* from the start page: the code box goes to the top bar's place at once, so it takes no row above the card (phones already do this) */
+html.ui-v7.sk-page #work > *, html.ui-v7.sk-page #qnav > * { visibility: hidden; }
+html.ui-v7.sk-page #freeze { min-height: 30rem; }
+@media (min-width: 1100px) { html.ui-v7.sk-page.qnav-on #entry { position: fixed; top: .75rem; left: 50%; translate: -50% 0; width: min(22rem, 100% - 2rem); z-index: 6; } }
+html.ui-v7 .stem-sk.auto-skeleton { position: absolute; inset: 0; width: auto; overflow: visible; contain: layout style; pointer-events: none;
+  --auto-skeleton-color: #141d36; --auto-skeleton-highlight: #29385e; --auto-skeleton-duration: 2s; animation: stem-sk-in .12s ease-out both; }
+html.ui-v7 .stem-sk .sk-card { background-color: var(--card); }
+html.ui-v7 .stem-sk .sk-card::after { display: none !important; }
+@keyframes stem-sk-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html.ui-v7 .stem-sk.auto-skeleton { animation: none; } }

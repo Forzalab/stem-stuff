@@ -7,6 +7,7 @@
 //   §markdown-tex    markdown + TeX
 //   §grading         grading: the one place
 //   §entry-box       code bar + upload
+//   §load-shapes    grey shapes while a bank or question loads
 //   §banks           practice banks
 //   §problem-state   problem state
 //   §twist-chip      the Twist chip + its one-time toast
@@ -718,6 +719,84 @@ addEventListener("DOMContentLoaded", () => {
 });
 
 const retryLoad = $("#retryLoad");
+/* == §load-shapes == */
+/* grey shapes while a bank or a question loads (TQ-80C2FF, SKELETON-STAGGER). Three regions, each on and off by itself: "bar" (the top
+   bar's notches; the start page has no top bar, the code box sits there), "list" (its rows, only while the list is open), "card" (question + answer
+   tiles). The old page stays under the shapes, hidden, so an error brings it back as it was. Only the newest ask calls these.
+   Colours, sweep and block classes are the splash's (index.html SK:css). Nothing shows for a wait under SK_WAIT ms. */
+const SK_WAIT = 300;
+const skOn = new Set();
+let skT = 0, skCap = 0, skShown = false, skFocus = null;
+const skHosts = r => r === "card" ? [$("#freeze")] : r === "list" ? ($("#qlist").hidden ? [] : [$("#qlist")])
+  : (S || bank) ? [$("#pbTile")] : [];
+addEventListener("drill:qlist", e => { if (e.detail.open && skShown && skOn.has("list")) requestAnimationFrame(() => skOn.has("list") && skPaint("list")); });
+function skWait(regions) {                         // the newest ask: exactly these regions are still to come
+  if (!root.classList.contains("ui-v7")) return;
+  for (const r of [...skOn]) if (!regions.includes(r)) skDone(r);
+  for (const r of regions) if (!skOn.has(r)) { skOn.add(r); if (skShown) skPaint(r); }
+  if (skOn.size && !skShown && !skT) skT = setTimeout(skShow, SK_WAIT);
+  if (skShown) { clearTimeout(skCap); skCap = setTimeout(() => skDone(), TIMEOUT); }   // the 8 s limit starts again with each new ask
+}
+function skShow() {
+  skT = 0; skShown = true;
+  for (const r of skOn) skPaint(r);
+  say("Loading");
+  skCap = setTimeout(() => skDone(), TIMEOUT);     // a load that never settles (p/ down: offline.js waits for a file) must not leave shapes up
+}
+function skPaint(r) {
+  if (r === "card" && !S) {                        // start page: take the working layout, so the shapes sit where the card will
+    root.classList.add("sk-page"); root.classList.remove("start");
+    $("#freeze").hidden = false; $("#work").hidden = false;
+    if (!bank && skOn.has("bar")) { $("#qnav").hidden = false; root.classList.add("qnav-on"); }   // a bank has a top bar: its row, empty (a lone question has none)
+    bridge.applyMT();                              // shell.js sizes the two columns
+  }
+  for (const host of skHosts(r)) {
+    if (!host || host.querySelector(":scope > .stem-sk")) continue;
+    const rem = parseFloat(getComputedStyle(root).fontSize), a = document.activeElement;
+    if (a && a !== document.body && host.contains(a)) skFocus = a;
+    host.dataset.sk = r;
+    const box = document.createElement("div");
+    box.className = "auto-skeleton stem-sk"; box.dataset.animate = "true"; box.setAttribute("aria-hidden", "true");
+    host.append(box);
+    const o = box.getBoundingClientRect(), u = v => (v / rem).toFixed(3) + "rem";
+    box.style.setProperty("--auto-skeleton-w", u(o.width));
+    const add = (x, y, w, h, radius, tone) => {
+      const k = document.createElement("div");
+      k.className = "auto-skeleton__block" + (tone ? " " + tone : "");
+      k.style.cssText = `left:${u(x)};top:${u(y)};width:${u(w)};height:${u(h)};border-radius:${radius};--_x:${u(x)}`;
+      box.append(k);
+    };
+    const at = (el, tone) => { const b = el.getBoundingClientRect(); if (b.width && b.height) add(b.x - o.x, b.y - o.y, b.width, b.height, getComputedStyle(el).borderRadius, tone); };
+    if (r === "bar") { const p = 0.5 * rem; add(p, p, o.width - 2 * p, o.height - 2 * p, "1rem"); }
+    else if (r === "list") host.querySelectorAll("li > a, li > .qrow").forEach(e => { if (e.parentElement.querySelector(":scope > .qrow") && e.tagName === "A") return; at(e); });
+    else {
+      const pr = $("#problem").getBoundingClientRect(), x = pr.x - o.x, y = pr.y - o.y, w = pr.width, h = S ? pr.height : 16 * rem;
+      add(x, y, w, h, "1.25rem", "sk-card");
+      add(x + 1.5 * rem, y + h - 7 * rem, w * 0.55, 1.25 * rem, "0.4rem");
+      add(x + 1.5 * rem, y + h - 4.5 * rem, w * 0.75, 0.75 * rem, "0.4rem");
+      add(x + 1.5 * rem, y + h - 2.75 * rem, w * 0.45, 0.75 * rem, "0.4rem");
+      const tiles = S ? [...$("#q").querySelectorAll(".opt, input, textarea")].filter(e => e.getBoundingClientRect().width > 4 * rem) : [];
+      if (tiles.length) tiles.forEach(e => at(e));
+      else { const g = 0.5 * rem, tw = (w - g) / 2, th = 4.5 * rem; for (let i = 0; i < 4; i++) add(x + (i % 2) * (tw + g), y + h + 1.5 * rem + Math.floor(i / 2) * (th + g), tw, th, "1rem"); }
+    }
+  }
+}
+function skUnpaint(r) {
+  document.querySelectorAll(`[data-sk="${r}"]`).forEach(h => { h.querySelector(":scope > .stem-sk")?.remove(); delete h.dataset.sk; });
+  /* start page: put back what only the shapes turned on (a bank or question that arrived keeps it) */
+  if (r === "card" && root.classList.contains("sk-page")) {
+    root.classList.remove("sk-page");
+    if (!bank && !S) { $("#qnav").hidden = true; root.classList.remove("qnav-on"); }
+    if (!S) { $("#freeze").hidden = true; $("#work").hidden = true; root.classList.add("start"); bridge.applyMT(); }
+  }
+}
+function skDone(...regions) {                      // no argument: everything
+  for (const r of regions.length ? regions : [...skOn]) if (skOn.delete(r) && skShown) skUnpaint(r);
+  if (skOn.size) return;
+  clearTimeout(skT); clearTimeout(skCap); skT = 0; skShown = false;
+  const f = skFocus; skFocus = null;
+  if (f && f.isConnected && document.activeElement === document.body) f.focus({ preventScroll: true });
+}
 /* == §banks == */
 /* ================= practice banks (docs/design/BANK.md) =================
    BANK_XXX = a file on the server (banks/BANK_XXX.json). The server keeps the answers, this browser's progress (marks) and
@@ -781,6 +860,7 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   const ask = quiet ? 0 : ++askN, mine = quiet ? 0 : ++bankN;
   /* quiet (the boot restore) still fills the list when a question was asked meanwhile; it only does not move the card (below) */
   const stale = () => mine !== bankN || (!quiet && ask !== askN);
+  if (!quiet || !askN) skWait(code === "last" ? [] : go ? ["bar", "list", "card"] : ["bar", "list"]);   // "last": a new browser may have no bank at all
   try {
     r = await net(`b/${code}.json`, { headers: { traceparent: tp } });
     if (r.ok) b = await r.json(); else r.text().catch(() => {});
@@ -788,6 +868,7 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   } catch (e) {
     const inc = reqInc("bank", path, t0, e === r ? { r, tp } : r ? { e, phase: "parse", tp } : { e, tp });
     if (stale()) return false;
+    if (ask === askN) skDone(); else skDone("bar", "list");
     if (!quiet) {
       entryMsg(timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
       retryLoad.hidden = false; retryLoad.onclick = () => openBank(code, { go });
@@ -795,6 +876,7 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
     return false;
   }
   if (stale()) return false;
+  if (!b || !b.problems.length || codes.bankNotice(b).dropped) { if (ask === askN) skDone(); else skDone("bar", "list"); }
   const nb = codes.bankNotice(b), at = { status: r && r.status, path };   // the three bank outcomes that said nothing (docs/design/BANKCHECK.md)
   if (nb.dropped) { incident("bank", "dropped", at); if (!quiet) entryMsg(nb.dropped, "warn"); return false; }   // past its sunset (SCHEMA.md Version table): the message, not "not found"
   if (!b) {   // 404: a typo is not a failure (app.js:297): one console line, no beacon. A 200 null (no last bank) is a normal answer
@@ -806,10 +888,11 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   src(b.code);
   remembered(b.code);
   bankChanged();
+  skDone("bar", "list");
   if (!go || ask !== askN) return true;
   const to = bank.codes.includes(b.at) ? b.at : bank.codes.find(c => welcomeDue(bank.get.get(c)))   // resume where you were, else the welcome Q1 (once),
     || (window.stemOrder ? window.stemOrder(bank.codes) : bank.codes)[0];                            // else the queue's pick (nav.js)
-  if (S && S.code === to && !modeFlip) { putCode(""); entryMsg(""); } else await load(to);
+  if (S && S.code === to && !modeFlip) { skDone(); putCode(""); entryMsg(""); } else await load(to);
   return true;
 }
 /* == §problem-state == */
@@ -913,6 +996,7 @@ async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
   let prob;
   const ask = ++askN;
+  skWait(["card"]);
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
@@ -920,12 +1004,13 @@ async function load(code) {
     try { prob = await getProblem(code); } finally { if (f) modeFlip = false; }
     if (ask !== askN) return;
     if (window.stemOffline && window.stemOffline.has(code)) {             // an upload: the server's mode rules, applied here
-      if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); return; }
+      if (modeHidden(prob, modeOf())) { skDone(); entryMsg(`Can't open ${code} here.`); return; }
       prob = modeView(prob, modeOf());
     }
   }
   catch (e) {
     if (ask !== askN) return;
+    skDone();
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
@@ -938,6 +1023,7 @@ async function load(code) {
   if (location.hash !== "#" + code) history.replaceState(history.state && history.state.stemD != null ? { stemD: history.state.stemD } : null, "", "#" + code);   // keeps the in-app depth (nav.js iOS Back)
   if (!S || S.code !== code) bridge.barOpen(false);                        // another problem opened: the bar goes back to its strip
   if (!S || S.code !== code) bridge.wishReset();                                  // a new question: Cluck's wish stops
+  skDone();
   $("#rpHost")?.remove();                                                  // the last question's repair ladder
   waitLeave();
   S = { code, prob, start: Date.now(), tries: [], hints: [], triesLeft: maxTries(prob), finished: false, selected: null, box: null, wl };

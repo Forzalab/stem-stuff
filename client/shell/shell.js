@@ -45,6 +45,7 @@ Object.defineProperties(bridge, {   // read (or set) from another part as bridge
   origRender: { get: () => origRender, enumerable: true },
   padPeekText: { get: () => padPeekText, enumerable: true },
   padRule: { get: () => padRule, enumerable: true },
+  applyMT: { get: () => applyMT, enumerable: true },   // app.js §load-shapes: the two columns before the first question
   reduceMQ: { get: () => reduceMQ, enumerable: true },
   rewardMulti: { get: () => rewardMulti, enumerable: true },
   rewardTry: { get: () => rewardTry, enumerable: true },
@@ -576,7 +577,7 @@ function layoutDock() {
   root.classList.toggle("bar-mini", bottom && !!S && !freeze.hidden);
   /* start page: no problem open. The entry stands alone, centred under its title (app.css html.start); on phones in the area
      above the keyboard, so --kb-top follows the visual viewport here too (layoutFreeze owns it once a problem is open) */
-  root.classList.toggle("start", !S);
+  root.classList.toggle("start", !S && !root.classList.contains("sk-page"));   // sk-page: app.js §load-shapes
   if (!S) root.style.setProperty("--kb-top", kb && inDock && vv ? Math.max(0, vv.offsetTop) + "px" : "0px");
   root.style.setProperty("--dock-h", bottom ? dockRoom(true) + "px" : "0px");
 }
@@ -836,11 +837,11 @@ let dragR = null, mtFit = true, mtNeed = 0;                                     
    (Tony, Oct 5: "otherwise default to the scratchpad"; Oct 4's "NO SCRATCHPAD" held for questions with a layer). Diet keeps the pad.
    Phone sugar: no pad at all, so no Scratchpad button, no pad page, no pad peek (Tony, Oct 14: "HIDE THE SCRATCHPAD ON MOBILE SUGAR MODE"). */
 function padRule() {
-  root.classList.toggle("no-pad", !!S && modeOf() === "sugar" && (!sideMQ.matches || !!origEl || !!(bridge.cl && bridge.cl.open)));
+  root.classList.toggle("no-pad", (!!S || root.classList.contains("sk-page")) && modeOf() === "sugar" && (!sideMQ.matches || !!origEl || !!(bridge.cl && bridge.cl.open)));
 }
 const padGone = () => !sideMQ.matches && root.classList.contains("no-pad");   // phone sugar: the pad has no way in
 function applyMT() {
-  const side = sideMQ.matches && !!S, k = mtKind();
+  const side = sideMQ.matches && (!!S || root.classList.contains("sk-page")), k = mtKind();
   if (sideMQ.matches || !S) bridge.mtOpen = false;
   const pf = isProof();
   if (pf && !sideMQ.matches && proofTyping()) { bridge.mtOpen = true; bridge.mtForced = true; }   // a proof item while typing: the split (question tile on top, the proof pane below)

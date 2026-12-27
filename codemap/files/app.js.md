@@ -17,6 +17,7 @@ L2 page: section anchors only; edges live in the area page [drill](../drill.md).
 - §markdown-tex: markdown + TeX render (renderMath, tok, hl, codeblock, md) — open when question text or math renders wrong
 - §grading: the one on-device grading place (frReq, net, check, staged, same, sig3, unitOk, exactInt, answerOf) — open when a verdict or sig-fig rule is wrong
 - §entry-box: code bar + upload + suggestions (isProof, oneBox, syncCode, putCode, knownCodes, sugShow, sugPick) — open when code entry or suggestions break
+- §load-shapes: grey shapes while a bank or question loads (skWait, skShow, skPaint, skDone) — open when shapes stay up, miss or sit wrong
 - §banks: practice banks (bankChanged, leaveBank, openBank, openBankIn); the last code asked wins (askN, bankN, asked) — open when switching banks
 - §problem-state: load and render one problem (setBusy, getProblem, load, render, proofHome) — open when a problem loads or draws wrong
 - §twist-chip: Twist chip + its one-time toast (twistChip, twistPop, twistToast, snackChg, drawFigures) — open when the Twist chip acts up
