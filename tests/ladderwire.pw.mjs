@@ -53,7 +53,7 @@ try {
     const { ctx, page, log, errs } = await open("PHYS_LW1", { width: w, height: h });
     await step(`${w}: before any try nothing asks for the ladder`, async () => {
       assert.deepEqual(log.filter(l => /repair/.test(l)), [], "a /repair request before a try");
-      assert.equal(await page.$(".rp"), null);
+      assert.equal(await page.locator(".rp").count(), 0);
     });
     await step(`${w}: miss 1 -> /check, then GET /repair; the ladder is drawn under the verdict`, async () => {
       await miss(page, "3");

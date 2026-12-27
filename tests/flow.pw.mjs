@@ -45,7 +45,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   page.on("pageerror", e => errors.push(String(e)));
   await page.route(`**/p/${CA.code}.json`, r => r.fulfill({ json: CA }));
   const T = `${W}x${H}`;
-  const openPad = async () => { await page.locator("#padFab").tap(); await page.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 5000 }); await settled(page); };
+  const openPad = async () => { if (!(await page.evaluate(() => document.documentElement.classList.contains("mt")))) await page.locator("#padFab").tap(); /* open already = a red step before must not take this one down */ await page.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 5000 }); await settled(page); };
   /* TQ-AB0FB2: q | a was once covered by <main> for the whole 6 s tap limit, and local runs did not make it again. A failed tap prints the page's state, then fails as before. */
   const tapMode = () => page.locator("#mtMode").tap().catch(async e => {
     console.log("     #mtMode tap facts", await page.evaluate(() => {
@@ -69,7 +69,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   const fix = '#q .ch[data-id="b"] .fix input';
   const inView = sel => page.evaluate(s => {
     const r = document.querySelector(s).getBoundingClientRect(), vv = visualViewport, dock = document.querySelector("#dock").getBoundingClientRect();
-    const bottom = Math.min(vv.height, getComputedStyle(document.querySelector("#dock")).position === "fixed" ? dock.top : vv.height);
+    const bottom = Math.min(vv.height, getComputedStyle(document.querySelector("#dock")).position === "fixed" && dock.bottom > 0 ? dock.top : vv.height);   // v7: no bar strip (#dock sits above the screen)
     return { ok: r.height > 0 && r.top >= -0.5 && r.bottom <= bottom + 0.5, top: Math.round(r.top), bottom: Math.round(r.bottom), vh: Math.round(bottom) };
   }, sel);
 
@@ -147,7 +147,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     assert.ok(await page.locator("#work").isHidden(), "pad on the plain page");
     const g = await page.evaluate(() => { const f = document.querySelector("#padFab").getBoundingClientRect(), d = document.querySelector("#dock").getBoundingClientRect();
       const hits = [...document.querySelectorAll("#q .opt, #q .ff, #q .send, #mcGo")].map(e => e.getBoundingClientRect()).filter(q => q.width && q.right > f.left && q.left < f.right && q.bottom > f.top && q.top < f.bottom).length;
-      return { h: f.height, w: f.width, bottom: f.bottom, dockTop: d.top, hits }; });
+      return { h: f.height, w: f.width, bottom: f.bottom, dockTop: d.bottom > 0 ? d.top : innerHeight, hits }; });   // v7: no bar strip: the floor is the screen's edge
     assert.ok(g.h >= 48 && g.w >= 48, `size ${g.w}x${g.h}`);
     assert.ok(g.bottom <= g.dockTop + 0.5, `over the bar: ${g.bottom} > ${g.dockTop}`);
     assert.equal(g.hits, 0, "rests over an answer control");
@@ -185,7 +185,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     await openPad();
     await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a"), null, { timeout: 5000 });
     assert.ok(await has("mt-a"), "a");
-    assert.ok(await page.locator('#q .opt[data-id="a"]').isVisible() && await page.locator("#problem").isHidden(), "a: answer only");
+    const aOnly = await page.locator('#q .opt[data-id="a"]').isVisible() && await page.locator("#problem").isHidden();   // asserted last: the rest of the step still runs
     await shot();   // 8: the pad page on a
     await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
     assert.ok(await has("mt-q") && await page.locator("#problem").isVisible() && await page.locator("#q").isHidden(), "q: problem only");
@@ -201,6 +201,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     assert.equal(await has("mt"), false, "tap the problem closes");
     assert.equal(await page.evaluate(() => !!document.activeElement.closest("#q")), true, `caret in the answer (${await active()})`);
     await page.evaluate(() => document.activeElement.blur()); await page.waitForFunction(() => document.querySelector("#padFab").hidden === false, null, { timeout: 5000 });
+    assert.ok(aOnly, "a: answer only (the question is still drawn over the choices)");
   });
 
   await step(`${T} the thin bar: tap = an anchor (the hug ends); a drag follows the finger and snaps`, async () => {
@@ -273,7 +274,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     assert.equal(await toastText(), "", "shown again");
   });
   await step("390 wrong MC answer: no toast over the choices; no try pips (Tony, Nov 3 16:23)", async () => {
-    await page.locator('.opt[data-id="a"]').tap(); await page.locator('.ch[data-id="a"] .send').tap(); await page.waitForSelector("#q .opt.wrong", { timeout: 5000 });
+    await page.locator('.opt[data-id="a"]').tap(); await page.locator("#mcGo").tap();   /* v7: the one key sends a choice */ await page.waitForSelector("#q .opt.wrong", { timeout: 5000 });
     assert.equal(await toastText(), "");
     assert.equal(await page.locator("#q .pips").count(), 0, "try pips are back");
   });
