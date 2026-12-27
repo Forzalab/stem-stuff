@@ -205,9 +205,11 @@ test("praise: four Cluck lines, picked by Math.random; a common drop on LINES[3]
 
 /* Tony #36: the 3-in-a-row note is his line; 5 and every 10 stay "N cracked" */
 test("streak notes: 3 = Tony's line, 5 and 10 = N cracked, others none", () => {
-  const notes = [];
-  for (let i = 1; i <= 10; i++) { script = [0.99, 0.99]; notes.push(ok("S" + i).streakNote ?? null); }
+  const notes = [], subs = [];
+  for (let i = 1; i <= 10; i++) { script = [0.99, 0.99]; const r = ok("S" + i); notes.push(r.streakNote ?? null); subs.push(r.streakSub ?? null); }
   assert.deepEqual(notes, [null, null, "Baby a tripleeee, QUACKKKK", null, "5 eggs cracked!", null, null, null, null, "10 eggs cracked!"]);
+  const two = "Enough for two omelettes.";
+  assert.deepEqual(subs, [null, null, null, null, two, null, null, null, null, two]);
 });
 
 /* B4 conquered (DESIGN-v3 §5; Tony #1, #10, #25.5): repaired + solo `a` twin + solo `b` twin where one exists */

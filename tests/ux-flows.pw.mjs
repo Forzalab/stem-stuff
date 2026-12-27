@@ -469,10 +469,24 @@ flow(28, "retry-tag", async (page, w) => {
   /* the retry tag (lane d, PICKER 9 "Agreed"): a Redeem showing says "Pity roll" at the top of the card; right -> "Avenged!" at once,
      and the Comeback toast still plays. Walk the BANK_UXS fixture (rewards on). Two walks: streak 0, then the streak seeded to 4 so the
      right Redeem is "5 eggs cracked!" (a count note wants the toast slot on that answer): Comeback must still show, and the streak still counts. */
+  /* the 5th right answer in a row, not a Redeem: the v7 row toast shows the title AND the line under it (go() sets minDwell so high that no drop rolls) */
+  await go(page, `${C.bank}`);
+  await page.goto(`${BASE}/?ui=v7#${C.bank}`); await opened(page, "");
+  await page.waitForFunction(() => window.Rewards?.state() && window.stemToast);
+  const code = await page.textContent("#pcode");
+  await page.evaluate(bank => { window.Rewards.config({ minDwell: 1e12 }); localStorage.setItem("stem-rw:" + bank, JSON.stringify({ ...window.Rewards.state(), streak: 4 })); window.stemToast.clear(); }, C.bank);
+  await tap(page, `#q .opt[data-id="${[KEY.get(code).correct].flat()[0]}"]`);
+  await page.waitForSelector("#q .opt.right, #mcGo:not([disabled])");   // v7: the tap may only pick; the Check key then sends
+  if (!(await page.$("#q .opt.right"))) await tap(page, "#mcGo");
+  const line = page.locator(".stoast.on .stoast-s", { hasText: "Enough for two omelettes." });
+  await line.waitFor({ state: "visible", timeout: 8000 })
+    .catch(async () => { throw new Error(`no visible line under the 5-eggs toast: ${JSON.stringify(await page.evaluate(() => document.querySelector(".stoast")?.innerText ?? null))}`); });
+  assert.equal(await page.locator(".stoast.on .stoast-t").textContent(), "5 eggs cracked!");
+  await page.evaluate(() => localStorage.clear()); await page.goto("about:blank");   // back to flag off for the two walks
   const a = await walk28(page, 0);
   await page.evaluate(() => localStorage.clear()); await page.goto("about:blank");   // a real reload: same-hash goto would keep the old queue
   const b = await walk28(page, 4);
-  return `${a} | streak sub-check: ${b}`;
+  return `${a} | streak sub-check: ${b} | 5th in a row: title + line`;
 }, { time: "fast" });   // 26 dwells of 2.1 s each, jumped (CEO-arch idea 12)
 async function walk28(page, seed) {
   await go(page, C.bank);
