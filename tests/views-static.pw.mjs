@@ -88,22 +88,23 @@ async function wish(which, w, h) {
   await page.goto(BASE + "/#CALC1_VS1");
   await page.waitForFunction(() => location.hash === "#CALC1_VS1" && !document.querySelector("#freeze").hidden, null, { timeout: 8000 });
   await page.click('#q .opt[data-id="a"]'); await page.click("#mcGo");
-  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 8000 });
-  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
-  await page.waitForFunction(() => /once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 15000 });
+  // v7 (2026-12-26): no verdict tray. A phone opens Cluck by the card's #cluckBtn, a wide window (.side) has his column. #clTabEP = the real reply (the ask bar's glass keeps a clone, .g-copy, of the sheet body: ask_glass)
+  if (!(await page.evaluate(() => document.documentElement.classList.contains("side")))) await page.click("#cluckBtn");
+  await page.waitForSelector("#clTabEP .wtext", { timeout: 8000 });
+  await page.waitForFunction(() => /once more/.test(document.querySelector("#clTabEP .wtext")?.textContent || "") && !document.querySelector("#clTabEP .wcaret"), null, { timeout: 15000 });
   await settled(page, "#cluck");                                      // views.js is imported lazily; the reply's draw settles
   return page;
 }
-const noRaw = async page => assert.doesNotMatch(await page.evaluate(() => document.querySelector("#cluck .wtext").textContent), /```|Geometry\(|Table\(|root =/);
+const noRaw = async page => assert.doesNotMatch(await page.evaluate(() => document.querySelector("#clTabEP .wtext").textContent), /```|Geometry\(|Table\(|root =/);
 
 try {
   await step("two visuals in one reply (a fig and a view): both draw", async () => {
     const page = await wish("two", 1280, 900);
-    await page.waitForSelector("#cluck .wtext .wview .vw-geo svg", { timeout: 5000 });
-    assert.equal(await page.locator("#cluck .wtext .wfig").count(), 2, "two figure slots");
-    assert.ok(await has(page, "#cluck .wtext .wfig:not(.wview) svg"), "the fig drew");
-    assert.equal(await page.getAttribute("#cluck .wtext .wfig:not(.wview)", "data-fig-findings"), "", "physics-b is finding-free");
-    assert.equal(await has(page, "#cluck .wtext .wfig.fig-alt"), false, "a finding-free figure is never degraded");
+    await page.waitForSelector("#clTabEP .wtext .wview .vw-geo svg", { timeout: 5000 });
+    assert.equal(await page.locator("#clTabEP .wtext .wfig").count(), 2, "two figure slots");
+    assert.ok(await has(page, "#clTabEP .wtext .wfig:not(.wview) svg"), "the fig drew");
+    assert.equal(await page.getAttribute("#clTabEP .wtext .wfig:not(.wview)", "data-fig-findings"), "", "physics-b is finding-free");
+    assert.equal(await has(page, "#clTabEP .wtext .wfig.fig-alt"), false, "a finding-free figure is never degraded");
     assert.deepEqual(await page.evaluate(() => window.__figT), [], "no fig_check for a clean figure");
     await noRaw(page);
     assert.deepEqual(page.errs, []);
@@ -111,21 +112,21 @@ try {
   });
   await step("a Table-only view draws its table (not blanked to the alt text)", async () => {
     const page = await wish("table", 1280, 900);
-    await page.waitForSelector("#cluck .wtext .wview table.vw-tb", { timeout: 5000 });
-    assert.equal(await page.locator("#cluck .wtext .wview table.vw-tb tbody tr").count(), 2);
-    assert.equal(await has(page, "#cluck .wtext .wview.fig-off"), false, "never the off state");
+    await page.waitForSelector("#clTabEP .wtext .wview table.vw-tb", { timeout: 5000 });
+    assert.equal(await page.locator("#clTabEP .wtext .wview table.vw-tb tbody tr").count(), 2);
+    assert.equal(await has(page, "#clTabEP .wtext .wview.fig-off"), false, "never the off state");
     await noRaw(page);
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
   await step("a stepper in a chat view clicks through Back / Next", async () => {
     const page = await wish("steps", 1280, 900);
-    await page.waitForSelector("#cluck .wtext .wview .vw-steps .vw-cap", { timeout: 5000 });
-    assert.match(await page.textContent("#cluck .wview .vw-n"), /Step 1 of 3/);
-    await page.click("#cluck .wview .vw-foot button:nth-child(2)");
-    assert.match(await page.textContent("#cluck .wview .vw-cap"), /Friction/);
+    await page.waitForSelector("#clTabEP .wtext .wview .vw-steps .vw-cap", { timeout: 5000 });
+    assert.match(await page.textContent("#clTabEP .wview .vw-n"), /Step 1 of 3/);
+    await page.click("#clTabEP .wview .vw-foot button:nth-child(2)");
+    assert.match(await page.textContent("#clTabEP .wview .vw-cap"), /Friction/);
     await page.mouse.move(0, 0);                                         // not hovered: the resting look
-    const look = await page.$eval("#cluck .wview .vw-foot", f => { const r = getComputedStyle(document.querySelector("#cluck"));
+    const look = await page.$eval("#clTabEP .wview .vw-foot", f => { const r = getComputedStyle(document.querySelector("#cluck"));
       const hex = v => v.trim().replace(/^#(..)(..)(..)$/, (m, x, y, z) => `rgb(${[x, y, z].map(h => parseInt(h, 16)).join(", ")})`);
       const [back, next] = [...f.querySelectorAll("button")].map(b => getComputedStyle(b));
       return [back.backgroundColor !== "rgba(0, 0, 0, 0)", back.borderTopColor === "rgba(0, 0, 0, 0)", next.backgroundColor === hex(r.getPropertyValue("--action"))]; });
@@ -135,35 +136,35 @@ try {
   });
   await step("`code` in a reply is a code span (no backticks); an aligned $$ derivation is one display, one row per step", async () => {
     const page = await wish("code", 1280, 900);
-    assert.equal(await page.textContent("#cluck .wtext code.wcode"), "lo = mid");
-    assert.doesNotMatch(await page.textContent("#cluck .wtext"), /`/);
-    assert.equal(await page.locator("#cluck .wtext .katex-display").count(), 1, "one display block");
-    assert.equal(await page.locator("#cluck .wtext .katex-display .mtable").count(), 1, "the aligned block renders as one table");
-    assert.match(await page.textContent("#cluck .wtext .katex-display annotation"), /\\begin\{aligned\}[\s\S]*40\(1\.2\)[\s\S]*\\\\[\s\S]*48/, "both steps, in order");
+    assert.equal(await page.textContent("#clTabEP .wtext code.wcode"), "lo = mid");
+    assert.doesNotMatch(await page.textContent("#clTabEP .wtext"), /`/);
+    assert.equal(await page.locator("#clTabEP .wtext .katex-display").count(), 1, "one display block");
+    assert.equal(await page.locator("#clTabEP .wtext .katex-display .mtable").count(), 1, "the aligned block renders as one table");
+    assert.match(await page.textContent("#clTabEP .wtext .katex-display annotation"), /\\begin\{aligned\}[\s\S]*40\(1\.2\)[\s\S]*\\\\[\s\S]*48/, "both steps, in order");
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
   for (const [w, h] of [[1440, 900], [390, 844]]) await step(`proof rows (W340 vf-proof-b): prose row / one centred display line, alternating, ${w}`, async () => {
     const page = await wish("rows", w, h);
-    const rows = await page.$$eval("#cluck .wtext > .wl:not(.wgap)", els => els.map(e => ({ math: e.classList.contains("wmath"), n: e.querySelectorAll(".katex-display").length,
+    const rows = await page.$$eval("#clTabEP .wtext > .wl:not(.wgap)", els => els.map(e => ({ math: e.classList.contains("wmath"), n: e.querySelectorAll(".katex-display").length,
       align: getComputedStyle(e).textAlign, text: e.textContent.trim().slice(0, 40) })));
     const at = rows.findIndex(r => /Take the case/.test(r.text));
     assert.ok(at >= 0, JSON.stringify(rows));
     assert.deepEqual(rows.slice(at, at + 5).map(r => r.math), [false, true, false, true, false], JSON.stringify(rows));
     for (const r of rows.slice(at, at + 5).filter(r => r.math)) { assert.equal(r.n, 1, "ONE display line per row"); assert.equal(r.align, "center"); }
-    assert.equal(await page.textContent("#cluck .wtext b"), "breaks", "markdown bold in a prose row");
+    assert.equal(await page.textContent("#clTabEP .wtext b"), "breaks", "markdown bold in a prose row");
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
   await step("a tiny phone (280 px) gets a static image of the same view: an img with the alt, no error box, no horizontal scroll", async () => {
     const page = await wish("geo", 280, 640);
-    await page.waitForSelector("#cluck .wtext .wview img.vw-static", { timeout: 6000 });
-    const im = await page.$eval("#cluck .wtext .wview img.vw-static", i => ({ alt: i.alt, src: i.src.slice(0, 24), ok: i.complete && i.naturalWidth > 0, w: i.getBoundingClientRect().width }));
+    await page.waitForSelector("#clTabEP .wtext .wview img.vw-static", { timeout: 6000 });
+    const im = await page.$eval("#clTabEP .wtext .wview img.vw-static", i => ({ alt: i.alt, src: i.src.slice(0, 24), ok: i.complete && i.naturalWidth > 0, w: i.getBoundingClientRect().width }));
     assert.equal(im.alt, "The ramp at 30 degrees, the push up it.");
     assert.equal(im.src, "data:image/svg+xml;chars");
     assert.ok(im.ok, "the image decodes");
     assert.ok(im.w > 100, `drawn wide enough: ${im.w}`);
-    assert.equal(await has(page, "#cluck .wtext .wview.fig-off"), false);
+    assert.equal(await has(page, "#clTabEP .wtext .wview.fig-off"), false);
     const sc = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.ok(sc[0] <= sc[1], `no horizontal scroll: ${sc}`);
     assert.deepEqual(page.errs, []);
@@ -171,18 +172,18 @@ try {
   });
   for (const [w, h] of [[1440, 900], [390, 844]]) await step(`${w} px keeps the live view (no static image); its labels draw at 0.8x the reply's text or more (W113 vet: mc-a's labels were tiny)`, async () => {
     const page = await wish("tri", w, h);
-    await page.waitForSelector("#cluck .wtext .wview .vw-geo svg", { timeout: 5000 });
-    assert.equal(await has(page, "#cluck .wtext img.vw-static"), false);
+    await page.waitForSelector("#clTabEP .wtext .wview .vw-geo svg", { timeout: 5000 });
+    assert.equal(await has(page, "#clTabEP .wtext img.vw-static"), false);
     // the drawn size: the label's font in user units x the svg's scale (meet: the smaller of width and height ratios)
-    const [label, body] = await page.$eval("#cluck .wview .vw-geo svg", s => { const t = s.querySelector(".gm-t:not(.gm-name)"), r = s.getBoundingClientRect(), v = s.viewBox.baseVal;
-      return [parseFloat(getComputedStyle(t).fontSize) * Math.min(r.width / v.width, r.height / v.height), parseFloat(getComputedStyle(document.querySelector("#cluck .wtext")).fontSize)]; });
+    const [label, body] = await page.$eval("#clTabEP .wview .vw-geo svg", s => { const t = s.querySelector(".gm-t:not(.gm-name)"), r = s.getBoundingClientRect(), v = s.viewBox.baseVal;
+      return [parseFloat(getComputedStyle(t).fontSize) * Math.min(r.width / v.width, r.height / v.height), parseFloat(getComputedStyle(document.querySelector("#clTabEP .wtext")).fontSize)]; });
     assert.ok(label >= 0.8 * body, `label ${label.toFixed(1)} px vs reply text ${body} px`);
     await page.context().close();
   });
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     await step(`a figure figcheck can't fix (two blocks in each other) never draws: nothing shown (0 height, no description box), no svg; fig_check has codes only, ${w}`, async () => {
       const page = await wish("clash", w, h);
-      const sel = "#cluck .wtext .wfig:not(.wview)";
+      const sel = "#clTabEP .wtext .wfig:not(.wview)";
       await page.waitForSelector(sel, { timeout: 5000, state: "attached" }); await page.waitForSelector(sel + "[data-fig-degraded]", { state: "attached", timeout: 5000 });
       const f = await page.$eval(sel, e => ({ svg: !!e.querySelector("svg"), lbl: e.querySelectorAll(".lbl").length, text: e.textContent.trim(), cls: e.className, find: e.dataset.figFindings,
         h: e.getBoundingClientRect().height }));
