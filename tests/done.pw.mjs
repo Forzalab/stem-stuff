@@ -107,6 +107,7 @@ try {
     hint: p.querySelector(".phint").textContent })));
   await step("upload multi: parts keep their own state across a reload", async () => {
     await go(page, "CALC1_D08"); await part(page, 0, "1"); await part(page, 1, "3");
+    await page.evaluate(() => window.stemOffline?.doneFresh?.("CALC1_D08"));   // the save is in before the reload
     await page.reload(); await opened(page, "CALC1_D08");
     const ps = await partState(page);
     assert.ok(ps[0].shut && ps[0].ok && ps[0].dis, "part a right, closed");
@@ -115,11 +116,12 @@ try {
     await openList(page); const r = await rows(page);
     assert.equal(r[7].x, 1); assert.equal(r[7].gone, false);
     await part(page, 1, "5");
+    await page.evaluate(() => window.stemOffline?.doneFresh?.("CALC1_D08"));
     await page.reload(); await opened(page, "CALC1_D08");
     const s2 = await qstate(page); assert.ok(s2.finished); assert.match(s2.fb, /1 of 2 right/);
     await openList(page); const r2 = await rows(page);
     assert.equal(r2[7].x, 2); assert.equal(r2[7].gone, true); assert.match(r2[7].label, /No tries left\.$/);
-    await page.click('#qlistBtn');
+    await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" });   // v7: the open list lies over its button
   });
 
   const expectRows = async () => {
