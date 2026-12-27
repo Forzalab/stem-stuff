@@ -101,7 +101,7 @@
 /* Steps (F14): figure, frontier, a 2-line caption slot, table, footer under the content (never floating) */
 .vw-steps > * + * { margin-top: var(--s3); }
 .vw-steps.wait { min-height: var(--vw-fig); }
-.vw-cap { text-wrap: pretty; min-height: calc(2 * var(--lh) * 1em); }
+.vw-cap { text-wrap: pretty; overflow-wrap: anywhere;   /* a long word must break: cluck.js tooNarrow() reads a wider line as "no room" and freezes the words that hold the place of a late drawing */ min-height: calc(2 * var(--lh) * 1em); }
 .vw-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 /* stepper (Nov 8, iteration 2): never a box (it sits on Cluck's sheet); --s4 gaps frame it. Top row: Predict's pips (the only counter) + Show all;
    the anchor stays, parts take their layer-3 shade when unlit (never opacity), hide = gone; a bold title with no number; Back / Next filled, no edge */
