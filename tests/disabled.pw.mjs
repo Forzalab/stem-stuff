@@ -70,7 +70,7 @@ async function run(w, h) {
      moment later (app.js load → paint → syncServer); CI was red once on this race (docs/design/TESTING.md) */
   const pickMC = async i => { await page.waitForFunction(n => document.querySelectorAll("#q .opt:not(:disabled)").length > n, i, { timeout: 5000 });
     const t0 = await page.evaluate(() => window.__drill.state.tries.length);
-    const o = (await page.$$("#q .opt:not(:disabled)"))[i]; await o.click(); await page.click("#q .ch:has(.opt[aria-checked=true]) .send"); await graded(page, t0 + 1); };
+    const o = (await page.$$("#q .opt:not(:disabled)"))[i]; await o.click(); await page.click("#mcGo"); await graded(page, t0 + 1); };
 
   await step(`${w} mc: locked after two wrong`, async () => {
     await open(page, "CALC1_X2P", WRONG2);

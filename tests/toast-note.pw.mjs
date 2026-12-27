@@ -58,7 +58,7 @@ const rig = (p, q) => p.evaluate(q => { const R = window.Rewards, A = R.answer; 
   try { return A(o); } finally { Math.random = r; R.answer = A; } }; }, q);
 async function pick(p, id) {
   const n = await p.evaluate(() => window.__drill.state.tries.length);
-  await p.click(`#q .opt[data-id="${id}"]`); await p.click(`#q .ch[data-id="${id}"] .send`);
+  await p.click(`#q .opt[data-id="${id}"]`); await p.click("#mcGo");
   await p.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 /* the note with this text, held (a pointer rests on it, so its 2 s timer waits), read in the same in-page poll that finds it */

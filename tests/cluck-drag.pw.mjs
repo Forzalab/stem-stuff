@@ -74,7 +74,7 @@ async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
     await page.click('#q .opt[data-id="b"]');
     await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 });
     await page.click("#mcGo");
-  } else { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); }
+  } else { await page.click('.opt[data-id="b"]'); await page.click("#mcGo"); }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   if (ui === "v7") await page.waitForFunction(() => !!document.querySelector("#blocks > .qtext"), null, { timeout: 5000 });   // qcard.js builds on the rAF after #blocks fills (no fixed sleep)

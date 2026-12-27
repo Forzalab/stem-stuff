@@ -82,7 +82,7 @@ async function wrong(page, id) {
   const k = await page.evaluate(() => window.__drill.state.tries.length);
   if (await page.locator(".vdrawer:not([hidden]) .vd-x").first().isVisible()) await page.click(".vdrawer:not([hidden]) .vd-x", { timeout: 2000 }).catch(() => {});
   if (await page.locator("#toast.on").first().isVisible()) await page.click("#toast.on", { timeout: 2000 }).catch(() => {});
-  await page.click(`.opt[data-id="${id}"]`); await page.click(`.ch[data-id="${id}"] .send`);
+  await page.click(`.opt[data-id="${id}"]`); await page.click("#mcGo");
   await page.waitForFunction(k => window.__drill.state.tries.length > k, k, { timeout: 5000 });
 }
 const helped = page => page.evaluate(() => window.stemT("cluck_open", { tab: "explain" }));   // Jev only: q.help = true, so S6 stays quiet and the lock is the trigger

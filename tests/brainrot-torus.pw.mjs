@@ -32,7 +32,7 @@ const b = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(vp, flag) {
   const c = await b.newContext({ viewport: vp, serviceWorkers: "block", reducedMotion: "reduce" });   // reduce: the idle drift (brainrot.js DRIFT) rests, so tiles hold still between measuring and wheeling
   await c.route(/youtube|ytimg|googlevideo/, r => r.fulfill({ contentType: "text/html", body: "<!doctype html><body style='margin:0;background:#234'></body>" }));
-  await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-welcome-BANK_DSK", "1"); if (f) localStorage.setItem("stem-ui", "v7");
+  await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-welcome-BANK_DSK", "1"); localStorage.setItem("stem-ui", f ? "v7" : "off");
     for (const k of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + k, "9"); } catch { /* */ } }, flag);
   const page = await c.newPage();
   await page.goto(BASE + "/#" + Q); await page.waitForSelector("#ans", { timeout: 10000 });

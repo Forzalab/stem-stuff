@@ -86,7 +86,7 @@ async function open(which, w, h) {
   const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(e.message));
   await page.goto(BASE + "/#CALC1_VS1");
   await page.waitForFunction(() => location.hash === "#CALC1_VS1" && !document.querySelector("#freeze").hidden, null, { timeout: 8000 });
-  await page.click('#q .opt[data-id="a"]'); await page.click('#q .ch[data-id="a"] .send');
+  await page.click('#q .opt[data-id="a"]'); await page.click("#mcGo");
   await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 8000 });
   if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
   await page.waitForFunction(() => /once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 15000 });

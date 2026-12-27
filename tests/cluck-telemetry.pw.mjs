@@ -65,7 +65,7 @@ await step("a still tap on the question text is a dead_tap (travel_px 0); a 40 p
 });
 
 await step("a wrong pick: Cluck's chip is the entry (no duck); the background explain starts", async () => {
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(() => window.__drill.state.tries.length >= 1, null, { timeout: 8000 });
 });
 

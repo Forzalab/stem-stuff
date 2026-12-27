@@ -52,7 +52,7 @@ const leaks = page => page.evaluate(() => {
   }
   return out;
 });
-const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
+const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); };
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {

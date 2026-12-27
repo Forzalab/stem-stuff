@@ -50,7 +50,7 @@ async function typeCode(page, code) {
 }
 async function pick(page, id) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`);
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 })
     .catch(async e => { throw new Error(e.message + " | pick " + id + " | " + JSON.stringify(await page.evaluate(() => [window.__drill.state.tries, document.querySelector("#q").className,
       document.querySelector("#fb").textContent, document.querySelector("#toast")?.textContent]))); });

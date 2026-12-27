@@ -38,7 +38,7 @@ const opened = (page, code) => page.waitForFunction(c => document.querySelector(
 const go = async (page, code) => { await page.evaluate(c => { location.hash = c; }, code); await opened(page, code); };
 async function pick(page, id) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`);
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 async function typePart(page, i, v) {

@@ -62,7 +62,7 @@ async function answer(page, code, right) {
   const tap = sel => page.$eval(sel, b => b.click());                // a DOM click: a send bubble from the last pick may sit over the row
   for (const id of pickIds) await tap(`#q .opt[data-id="${id}"]`);
   await page.waitForFunction(ids => ids.every(i => document.querySelector(`#q .opt[data-id="${i}"]`)?.getAttribute("aria-checked") === "true"), pickIds, { timeout: 5000 });   // the picks registered (their send bubble up)
-  if (all) await tap("#mcGo"); else await tap(`#q .ch[data-id="${pickIds[0]}"] .send`);
+  if (all) await tap("#mcGo"); else await tap("#mcGo");
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 8000 });
   await quiet(page);
   return page.evaluate(() => window.__drill.state.tries.at(-1).v);

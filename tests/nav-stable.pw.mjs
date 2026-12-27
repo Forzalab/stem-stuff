@@ -120,7 +120,7 @@ try {
     await pg.click("#padFab");
     await pg.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 3000 });
     if (!(await pg.isVisible('.opt[data-id="a"]'))) await pg.click("#mtMode");                // the a tile
-    await pg.click('.opt[data-id="a"]'); await pg.click('.ch[data-id="a"] .send');
+    await pg.click('.opt[data-id="a"]'); await pg.click("#mcGo");
     await pg.waitForFunction(() => !document.documentElement.classList.contains("mt"), null, { timeout: 3000 });
     await pg.waitForFunction(() => { const t = document.querySelector("#qnext").getBoundingClientRect().top; return t >= 0 && t < 100; }, null, { timeout: 5000 });   // the row's smooth scroll has landed on Next
     const g = await pg.evaluate(() => ({ next: document.querySelector("#qnext").getBoundingClientRect().top, y: scrollY }));

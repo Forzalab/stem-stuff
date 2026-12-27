@@ -6,7 +6,7 @@
 //   (iv)  typing sets the send button .on (the tangerine circle), clearing takes it off
 //   gecko Firefox UA (engine 'gecko'): no lens, no copy of the reply, the bar is ag-frost (backdrop-filter blur(16px) saturate(1.5)); gate dim keeps ag-solid
 //   think from the tap on a send (the locked strip's free starter chip AND the ready bar) until the first reply text, the bar wears the thinking sign (.think: ring opacity > .5 + glow), in lens / frost (gecko UA) / solid (fx-dim) and reduced motion
-//   off   without ?ui=v7 nothing of the glass bar exists
+//   off   with ?ui=off nothing of the glass bar exists
 //   repro the bug-log repro, RED on origin/main (button data-st="first" while the desktop Cluck box is open before a try), GREEN here:   node tests/ask-glass.smoke.mjs 8890 repro
 // Own serve.py + a throwaway bank; /explain and /chat are stubbed in the page (no LLM).   node tests/ask-glass.smoke.mjs [port] [repro]
 import { createRequire } from "node:module";
@@ -44,7 +44,7 @@ let browser;
 try { browser = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true }); }
 catch { browser = await launchBrowser(pw, { args: ["--no-sandbox"], motion: true, executablePath: "/opt/pw-browsers/chromium" }); }
 const TA = "#cluck .ask textarea", SEND = "#cluck .ask .send", FORM = "#cluck .cl-fi .ask";   // .cl-fi is the slot clAsk fills (ask field or done row); pointing at the slot waits for the real form, not any .ask in the footer
-// a page on the bank's item n (ui: "?ui=v7" or ""): /explain and /chat are stubbed, /chat bodies are kept in page.chats, /explain calls in page.explains
+// a page on the bank's item n (ui: "?ui=v7" or "?ui=off"): /explain and /chat are stubbed, /chat bodies are kept in page.chats, /explain calls in page.explains
 async function open(w, n = 1, ui = "?ui=v7") {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 844 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block", reducedMotion: "no-preference" });
@@ -206,8 +206,8 @@ for (const [c, locked] of [[{ n: "blink lens" }, true], [{ n: "firefox UA (frost
         assert.equal(x.locked, locked, "the strip changed state");
       }
     });
-await step("off: without ?ui=v7 there is no glass bar (today's footer field)", async () => {
-  const page = await open(1280, 1, "");
+await step("off: with ?ui=off there is no glass bar (today's footer field)", async () => {
+  const page = await open(1280, 1, "?ui=off");
   try {
     await wrongTry(page, 1280).catch(async () => { /* the field state of the old look: only the markup is checked */ });
     const r = await page.evaluate(() => ({ ag: document.querySelectorAll("#cluck .ask.ag, #cluck .g-copy").length, pos: getComputedStyle(document.querySelector("#cluck .cl-ft")).position }));

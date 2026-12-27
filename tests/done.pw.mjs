@@ -58,7 +58,7 @@ async function typed(page, v) { const n = await tries(page); await page.fill("#a
 async function pick(page, id) {
   const n = await tries(page);
   await page.click(`.opt[data-id="${id}"]`);
-  await page.click(`.ch[data-id="${id}"] .send`);
+  await page.click("#mcGo");
   await graded(page, n); await settled(page, "#ff, #q");
 }
 /* the rows in code order (CALC1_D01 = r[0] ...): the list is file order (docs/design/NAV.md); sorted by code to stay independent of that */

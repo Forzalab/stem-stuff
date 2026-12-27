@@ -135,7 +135,7 @@ async function pick(page, id, armed) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
   await page.click(`#q .opt[data-id="${id}"]`);
   if (armed) await armed();
-  await page.click(`#q .ch[data-id="${id}"] .send`);
+  await page.click("#mcGo");
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 const quiet = page => page.waitForFunction(() => !document.querySelector(".fx-ov, .fx-toast"), null, { timeout: 12000 }).catch(() => {});

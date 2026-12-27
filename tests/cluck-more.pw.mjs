@@ -84,7 +84,7 @@ async function cluck(vp, watch = false) {
     window.__more = []; const o = window.stemT; window.stemT = (n, p) => { if (n === "cluck_more") window.__more.push(p.act); return o && o(n, p); };
   });
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   await page.evaluate(() => window.stemIdleTap());

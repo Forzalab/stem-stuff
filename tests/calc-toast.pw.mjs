@@ -105,7 +105,7 @@ try {
     await page.screenshot({ path: join(SHOTS, "calc-toast-btn-1366.png") }); await ctx.close();
   });
   await step("flag off: the card is unchanged, no toast", async () => {
-    const { ctx, page } = await fresh({ "stem-calc-model": "ti-36x-pro" }, AFTER);
+    const { ctx, page } = await fresh({ "stem-ui": "off", "stem-calc-model": "ti-36x-pro" }, AFTER);
     await page.goto(BASE + "/"); await anyUp(page); await page.waitForSelector("#q .cc-welcome");
     assert.equal(await page.textContent("#q .cc-welcome .cc-wt"), "Calculator moves");
     assert.equal(await page.textContent("#q .cc-welcome .cc-btn"), "Show me the keys");

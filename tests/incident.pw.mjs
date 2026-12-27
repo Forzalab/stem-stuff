@@ -83,7 +83,7 @@ async function wrong({ explain, debug = false, off = false } = {}) {
   page.on("request", r => { if (new URL(r.url()).pathname === "/log/incident") page.beacons.push(JSON.parse(r.postData() || "{}")); });
   await page.goto(BASE + (debug ? "/?debug=1" : "/") + "#BANK_INC");
   await page.waitForFunction(() => !document.getElementById("splash") && /^#CALC1_INC1/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(() => /Send Tony this code/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 10000 });
   return page;
 }
@@ -184,7 +184,7 @@ await step("/check times out twice in a row (P2): the 2nd is its own incident, t
   page.on("request", r => { if (new URL(r.url()).pathname === "/log/incident") page.beacons.push(JSON.parse(r.postData() || "{}")); });
   await page.goto(BASE + "/#BANK_INC");
   await page.waitForFunction(() => !document.getElementById("splash") && /^#CALC1_INC1/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(() => document.querySelector(".verdict.wait .inc") && /Timeout!/.test(document.body.innerText), null, { timeout: 15000 });
   const first = await page.evaluate(() => document.querySelector(".verdict.wait .inc").dataset.inc);
   await page.click(".verdict.wait .retry");

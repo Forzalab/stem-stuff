@@ -49,7 +49,7 @@ for (const w of [1280, 393]) {
     await page.goto(BASE + "/#BANK_CLS");
     await page.waitForFunction(() => !document.getElementById("splash") && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
     await settled(page, "#q");
-    await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+    await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
     await page.waitForFunction(() => asks => true, null, { timeout: 3000 });
     if (phone) { await page.waitForSelector(".vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 }); await page.click(".vdrawer .wchip"); }
     await page.click("#cluck .wtext").catch(() => {});                 // a tap skips the typing

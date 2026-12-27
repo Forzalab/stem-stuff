@@ -74,7 +74,7 @@ async function answer(page, right) {
     await settled(page, "#q .choices"); await tap("#mcGo");
   } else {
     const id = right ? "a" : await page.$eval("#q .opt:not(:disabled):not([data-id=a])", o => o.dataset.id);
-    await tap(`#q .opt[data-id="${id}"]`); await settled(page, `#q .ch[data-id="${id}"]`); await tap(`#q .ch[data-id="${id}"] .send`);
+    await tap(`#q .opt[data-id="${id}"]`); await settled(page, `#q .ch[data-id="${id}"]`); await tap("#mcGo");
   }
   await page.waitForFunction(k => { const t = window.__drill.state.tries; return t.length > k && t.at(-1).v !== "pending"; }, n, { timeout: 8000 });   // the verdict is in
   await settle(page);

@@ -74,7 +74,7 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(w, hash = "#BANK_CVT", v7 = false) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); if (v) localStorage.setItem("stem-ui", "v7"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7);
+  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
@@ -86,8 +86,8 @@ async function open(w, hash = "#BANK_CVT", v7 = false) {
 }
 const vis = (page, sel) => page.evaluate(s => [...document.querySelectorAll(s)].some(e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"), sel);
 const boxText = page => page.evaluate(() => document.querySelector("#cluck")?.innerText || "");
-const wrong = async page => { await skipRetryWait(page); await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); };
-const right = async page => { await skipRetryWait(page); await page.click('.opt[data-id="a"]'); await page.click('.ch[data-id="a"] .send'); };
+const wrong = async page => { await skipRetryWait(page); await page.click('.opt[data-id="b"]'); await page.click("#mcGo"); };
+const right = async page => { await skipRetryWait(page); await page.click('.opt[data-id="a"]'); await page.click("#mcGo"); };
 const num = async (page, v) => { await skipRetryWait(page); await page.fill("#ans", v); await page.press("#ans", "Enter"); };
 const streamedPick = (page, v) => page.waitForFunction(v => { const t = document.querySelector("#cluck")?.innerText || "", p = document.querySelector("#fb")?.innerText || ""; return t.includes("You picked " + v + ".") && /Egg-cellent/.test(t + p); }, v, { timeout: 10000 });
 const toNum = async page => { await page.evaluate(() => { location.hash = "#CALC1_CVT4"; }); await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_CVT4" && !!document.querySelector("#ans"), null, { timeout: 8000 }); await settled(page, "#q"); };
@@ -247,7 +247,7 @@ for (const w of W) for (const early of [true, false]) {
 // matched (wrong[] hint) or generic (a value no wrong[] row names), the only Cluck entry is the tray's Ask Cluck chip. No peek card, no "okay, but how?" anywhere.
 const generic = async page => { await skipRetryWait(page); if (await page.locator('.vdrawer:not([hidden]) .vd-x').count()) await page.click('.vdrawer:not([hidden]) .vd-x'); if (await page.locator('#toast.on').count()) await page.click('#toast.on'); await page.click('.opt[data-id="c"]');   // the one-time tray tip (a tap closes it)
      // the tray may lie over the rows (Tony, Nov 3 19:31): dismiss it first
-   await page.click('.ch[data-id="c"] .send'); };
+   await page.click("#mcGo"); };
 const numMiss = async page => { await toNum(page); await num(page, "7"); };
 const mcOut = async page => { await wrong(page); await page.waitForSelector(".vdrawer:not([hidden]) .vd-x", { state: "visible", timeout: 6000 }).catch(() => { /* the tray may be absent: generic() handles it */ }); await generic(page); };
 const numOut = async page => { await numMiss(page); await page.waitForFunction(() => window.__drill.state.tries.length >= 1, null, { timeout: 5000 }); await num(page, "8"); };

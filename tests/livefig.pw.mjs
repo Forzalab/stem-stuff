@@ -60,7 +60,7 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 900)); }
 }
 const opened = (page, code) => page.waitForFunction(c => location.hash === "#" + c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
-const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
+const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); };
 const wtext = page => page.evaluate(() => document.querySelector("#cluck .wtext")?.textContent || "");
 async function wish(page) {
   await page.goto(BASE + "/#CALC1_LF1"); await opened(page, "CALC1_LF1");

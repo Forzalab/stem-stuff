@@ -153,7 +153,7 @@ await step("1280 diet: no #qback; #qlistBtn closes the list, never Cluck", async
 
 await step("1280 diet: the strip drawer's Escape closes the drawer, Cluck stays", async () => {
   const page = await open();                                     // sugar first: the verdict drawer needs its chip
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(() => { const d = document.querySelector(".vdrawer:not([hidden])"); return !!d && d.getClientRects().length > 0; }, null, { timeout: 5000 });
   await page.evaluate(() => { document.cookie = "stem-mode=diet; Path=/; SameSite=Lax"; document.cookie = "stem-mode-v=2; Max-Age=31536000; Path=/; SameSite=Lax"; });   // the drawer is still up; Cluck re-opens as diet (perm false)
   await cluckOpen(page);

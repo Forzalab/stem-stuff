@@ -185,7 +185,7 @@ await step('formula card row with a "?": the "?" keeps a 44px tap area, no copy 
 await step("Cluck reply: a drag over a sentence with math copies plain text", async () => {
   const { ctx, page } = await open(PHONE, "CALC1_CM3", true);
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   await page.evaluate(() => window.stemIdleTap());
@@ -244,7 +244,7 @@ for (const [tag, vp, touch] of [["1280", DESK, false], ["390", PHONE, true]]) {
 
 await step("Copy my work: a choice try's math goes out as the same plain text (one converter)", async () => {
   const { ctx, page } = await open(DESK, "CALC1_CM3", false, true);
-  await page.click('.opt[data-id="a"]'); await page.click('.ch[data-id="a"] .send');
+  await page.click('.opt[data-id="a"]'); await page.click("#mcGo");
   await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 });
   await page.fill("#scratch", "kept as typed: $x^2$");
   await page.waitForSelector("#copy:not([hidden])", { timeout: 3000 });

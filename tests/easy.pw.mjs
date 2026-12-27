@@ -267,7 +267,7 @@ try {
       { role: "note", label: "Key formulas", notch: "Key formulas", onBorder: true, n: 1, arrows: 0, centred: true, frame: "rgb(94, 120, 153) 1px", tinted: true, tex: true, old: false }, "one formula: the same box, no arrow");
     assert.match(await page.textContent("#blocks"), /True or false: second\./);
     assert.ok(!/Tap a row/.test(await page.textContent("#blocks")), "the parent's tick instructions");
-    await page.click('.opt[data-id="t"]'); await page.click('.ch[data-id="t"] .send');
+    await page.click('.opt[data-id="t"]'); await page.click("#mcGo");
     await page.waitForFunction(() => /Second is false/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 4000 });
     await page.waitForSelector("#q.closed", { timeout: 4000 });                                    // one try
     /* BIG PLAN V1: the box is open from load and the miss streams into it: no chip to tap */

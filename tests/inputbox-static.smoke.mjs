@@ -103,7 +103,7 @@ catch { browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"]
 async function fresh(ui, vp, opts = {}) {
   const phone = vp.width < 500, ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", deviceScaleFactor: 2, ...opts });
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);   // sugar, flag in the URL
-  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}`);
+  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "ib1.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
   await page.waitForFunction(() => !!document.querySelector("#pcode") && !document.querySelector("#freeze").hidden

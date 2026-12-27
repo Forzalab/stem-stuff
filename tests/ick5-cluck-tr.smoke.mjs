@@ -40,7 +40,7 @@ async function step(name, fn) { try { await fn(); console.log("ok  ", name); } c
 async function fresh(ui, vp) {
   const phone = vp.width < 500, ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);   // flag only: no diet cookie, so sugar
-  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}`);
+  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "ick5.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
   await page.waitForFunction(() => (document.querySelector("#pcode")?.textContent || "") === "PSY_T51" && !document.querySelector("#freeze").hidden

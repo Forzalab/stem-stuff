@@ -74,7 +74,7 @@ async function explain(w, reduced) {
   const page = await mk(w, reduced), before = held.explain.length;
   await page.goto(BASE + "/#BANK_STG");
   await ready(page, "#CALC1_STG1", '.opt[data-id="b"]');
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   const req = await until(() => held.explain[before], "the /explain request");
   await page.evaluate(() => window.stemIdleTap());
   await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .stg .stg-tx"), null, { timeout: 4000 });   // phone builds the sheet one frame late (afterPaint): freeze only after the first status line exists
@@ -132,7 +132,7 @@ for (const w of WIDTHS) {
     const page = await mk(w), before = held.explain.length;
     await page.goto(BASE + "/#BANK_STG");
     await ready(page, "#CALC1_STG1", '.opt[data-id="b"]');
-    await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+    await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
     const req = await until(() => held.explain[before], "the /explain request");
     req.write(ev("note", "start") + ev("note", "end") + ev("write", "start") + "QUACK. Done early.\n" + ev("write", "end")); req.end();
     await new Promise(r => setTimeout(r, 400));
