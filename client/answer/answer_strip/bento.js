@@ -90,6 +90,11 @@
     var z = Math.floor(room / w * 1000) / 1000;
     if (z >= lo) o.style.setProperty("--mz", z); else { o.style.setProperty("--mz", lo); o.setAttribute("data-x", "1"); t.style.whiteSpace = "nowrap"; }
   }
+  function oneSize(chs) {   // one question, one formula size: every tile takes the smallest shrink (a tile that scrolls, data-x, keeps its own)
+    var os = chs.map(function (c) { return c.querySelector(".opt"); }).filter(function (o) { return o && !o.hasAttribute("data-x"); });
+    var z = Math.min.apply(null, os.map(function (o) { return +o.style.getPropertyValue("--mz") || 1; }));
+    if (z < 1) os.forEach(function (o) { o.style.setProperty("--mz", z); });
+  }
   /* ---- PHONE-FILL: justified rows ---- */
   function lenOf(c) {
     var t = c.querySelector(".opt .txt"), w = 0;
@@ -280,6 +285,7 @@
     if (!txt) g.getBoundingClientRect();   // force layout: mathFit measures the final tile width (--mc-w flex basis / beside key column)
     keyNotify();                           // place the key before mathFit: its slot (and host) is part of the final tile box
     chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) mathFit(o, MZ_MIN); });
+    if (!txt) oneSize(chs);
     if (!txt) clearLetter(g);
     keyNotify();
     void g.offsetWidth; g.classList.remove("key-still");
@@ -351,6 +357,13 @@
   addEventListener("resize", late);
   D.addEventListener("drill:problem", soon);
   if (D.fonts && D.fonts.ready) D.fonts.ready.then(function () { key = ""; soon(); });
-  if (D.fonts && D.fonts.addEventListener) D.fonts.addEventListener("loadingdone", function () { requestAnimationFrame(function () { if (cur && cur.flow) cur.chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) { unfit(o); mathFit(o, MZ_MIN); } }); }); });   // KaTeX fonts land after ready: re-fit the natural formula widths, keep the chosen columns
+  /* FONT ORDER (TQ-4F0EFE): the column count needs the real KaTeX widths. Ask for the font after the first paint fonts (never before: the loading picture waits for them), so it is here before a question is opened from the list. When it lands: behind the loading picture count again;
+     once the tiles are seen keep the columns (no jump, PR 812) and only fit the formulas. */
+  if (D.fonts && D.fonts.ready && on()) D.fonts.ready.then(function () { D.fonts.load("20px KaTeX_Main").catch(function () {}); });
+  if (D.fonts && D.fonts.addEventListener) D.fonts.addEventListener("loadingdone", function () {
+    if (!cur || !cur.flow) return;
+    if (cur.g.dataset.cs === "math" && D.getElementById("splash")) { key = ""; soon(); return; }
+    requestAnimationFrame(function () { cur.chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) { unfit(o); mathFit(o, MZ_MIN); } }); if (cur.g.dataset.cs === "math") oneSize(cur.chs); });
+  });
   soon();
 })();
