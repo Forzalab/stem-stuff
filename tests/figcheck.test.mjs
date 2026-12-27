@@ -147,6 +147,20 @@ test("I-BODY-1 interpenetration: two overlapping boxes found with depth and a sn
   assert.equal(F.checkOverlap([F.circle("ball", [0, 0.4], 0.5), F.surface("g", [-2, 0], [2, 0])]).length, 1, "ball through a width-0 surface");
 });
 
+test("I-BODY-1 / I-FORCE-1: a hub in its wheel, a rounded tangent point and a tail inside its body are fine", () => {
+  const wheel = F.circle("wheel", [0, 0], 3);
+  assert.deepEqual(F.checkOverlap([wheel, F.circle("hub", [0, 0], 1)]), []);
+  assert.equal(F.checkOverlap([wheel, F.box("blk", [1.5, 0], 0.6, 0.4)]).length, 1, "a block off centre inside a circle stays a clash");
+  assert.equal(F.checkOverlap([F.circle("A", [0, 0], 2), F.circle("B", [0.6, 0], 1.2)]).length, 1, "a puck wholly inside another puck stays a clash");
+  assert.deepEqual(F.checkOverlap([F.circle("ball", [0, 0], 1), F.box("step", [1.499, 0], 1, 1)]), [], "0.001 deep on a 1 wide box");
+  assert.equal(F.checkOverlap([wheel, F.box("out", [3, 0], 1, 1)]).length, 1, "half out of the wheel");
+  assert.equal(F.checkOverlap([F.box("big", [0, 0], 4, 4), F.box("in", [0, 0], 1, 1)]).length, 1, "a box inside a box stays a clash");
+  assert.equal(F.checkOverlap([F.circle("a", [0, 0], 0.3), F.circle("b", [0.55, 0], 0.35)]).length, 1, "two pucks sunk into each other");
+  const arm = { id: "arm", shape: F.box("arm", [0, 0], 10, 0.8), size: 0.8 };
+  assert.deepEqual(F.checkAnchor([{ id: "F", at: [3, 0], body: "arm" }], [arm]), []);
+  assert.equal(F.checkAnchor([{ id: "F", at: [3, 0.9], body: "arm" }], [arm]).length, 1, "starts above the arm");
+});
+
 test("I-FORCE-1 anchor: a force tail 0.5 off its box is found with a re-anchor point; centre / face / rim tails are fine", () => {
   const blk = { id: "blk", shape: F.box("blk", [0, 0], 1, 1), size: 1 };
   const f = F.checkAnchor([{ id: "F", at: [1, 0], body: "blk" }], [blk]);

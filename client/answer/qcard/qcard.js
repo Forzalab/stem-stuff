@@ -403,6 +403,8 @@
       if (f.style.marginTop) f.style.marginTop = "";                       // measure from the CSS state (21px), then write once
       var r = btn.getBoundingClientRect(), ink = inkBox(svg);
       push = figPush(ink, { l: r.left, t: r.top, r: r.right, b: r.bottom }, CLEAR);
+      /* the labels are HTML spans over the svg, so inkBox never sees them: each one is checked alone (their union would reach the key from two far labels) */
+      [].forEach.call(f.querySelectorAll(".lbl"), function (l) { var q = l.getBoundingClientRect(); push = Math.max(push, figPush({ l: q.left, t: q.top, r: q.right, b: q.bottom }, { l: r.left, t: r.top, r: r.right, b: r.bottom }, 0)); });
     }
     if (!applies) { f.style.marginTop = ""; return; }
     if (push) f.style.marginTop = "calc(21px + " + push + "px)";

@@ -180,15 +180,21 @@ export function checkTilt(bodies, surfaces, opts = {}) {
   }
   return clean(out);
 }
-/** I-BODY-1: no two solids interpenetrate beyond tol (1 px on screen). opts.allow = id pairs that may; opts.static = ids never paired together */
+/* the thinnest width of a shape, and "s lies wholly inside the circle C around the same centre" (a hub in its wheel) */
+const thin = s => s.kind === "circle" ? 2 * s.r : Math.min(...edges(s.pts).map(([a, b]) => { const n = unit([a[1] - b[1], b[0] - a[0]]), r = project(s.pts, n); return r[1] - r[0]; }), Infinity);
+const mid = s => s.kind === "circle" ? s.c : mul(s.pts.reduce((a, p) => add(a, p), [0, 0]), 1 / s.pts.length);
+const within = (s, C, tol) => C.kind === "circle" && len(sub(mid(s), C.c)) <= tol && (s.kind === "circle" ? s.r <= C.r + tol : s.pts.every(p => len(sub(p, C.c)) <= C.r + tol));
+/** I-BODY-1: no two solids interpenetrate beyond tol (1 px on screen; in world units 1 % of the thinner shape, so a rounded tangent
+ *  point is a touch). A shape wholly inside a circle on the same centre is not a clash. opts.allow = id pairs that may; opts.static = ids never paired together */
 export function checkOverlap(shapes, opts = {}) {
-  const space = opts.space || "world", tol = opts.tol ?? (space === "screen" ? 1 : EPS), out = [];
+  const space = opts.space || "world", out = [];
   const allow = new Set((opts.allow || []).flatMap(([a, b]) => [`${a}\0${b}`, `${b}\0${a}`])), st = new Set(opts.static || []);
   for (let i = 0; i < shapes.length; i++) for (let j = i + 1; j < shapes.length; j++) {
     const A = shapes[i], B = shapes[j];
     if (allow.has(`${A.id}\0${B.id}`) || (st.has(A.id) && st.has(B.id))) continue;
+    const w = Math.min(thin(A), thin(B)), tol = opts.tol ?? (space === "screen" ? 1 : Math.max(EPS, 0.01 * (Number.isFinite(w) ? w : 0)));
     const r = collide(A, B);
-    if (r.hit && r.depth > tol) out.push({ id: "I-BODY-1", ids: [A.id, B.id], amount: r.depth, unit: unitOf(space), fix: { move: B.id, snap: mul(r.normal, r.depth) } });
+    if (r.hit && r.depth > tol && !within(A, B, tol) && !within(B, A, tol)) out.push({ id: "I-BODY-1", ids: [A.id, B.id], amount: r.depth, unit: unitOf(space), fix: { move: B.id, snap: mul(r.normal, r.depth) } });
   }
   return clean(out);
 }
@@ -202,7 +208,8 @@ export function checkAnchor(forces, bodies, opts = {}) {
     let rim;
     if (b.shape.kind === "circle") { const u = unit(sub(f.at, c)); rim = { d: Math.abs(dc - b.shape.r), q: add(c, mul(u[0] || u[1] ? u : [1, 0], b.shape.r)) }; }
     else rim = closestOn(f.at, b.shape.pts);
-    const amount = Math.min(dc, rim.d), tol = opts.tol ?? 0.25 * sizeOf(b);
+    const inside = b.shape.kind === "circle" ? dc <= b.shape.r : inConvex(f.at, b.shape.pts);   // a tail inside its body is on it
+    const amount = inside ? 0 : Math.min(dc, rim.d), tol = opts.tol ?? 0.25 * sizeOf(b);
     if (amount > tol) out.push({ id: "I-FORCE-1", ids: [f.id, b.id], amount, unit: unitOf(space), fix: { reanchor: dc <= rim.d ? c : rim.q } });
   }
   return clean(out);
