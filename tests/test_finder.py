@@ -475,6 +475,16 @@ class Bench(NoNet):
         self.assertTrue(0 < len(calls) < 20, len(calls))
         self.assertLessEqual(float(out.split("spent $")[1].split()[0]), 1.0)
 
+    def test_h4_good_asks_two_numbers(self):
+        asks = finder_bench.good_asks(finder_bench.load())
+        self.assertEqual(len(asks), 20)
+        self.assertEqual([(x[0], x[3]) for x in asks if x[3]], [("salt-05", "ask_stem"), ("sweat-06", "ask_nothing"), ("echo-04", "ask_copy")])
+        self.assertEqual([x for x in asks if x[3] and not x[4]], [])           # each of the three holds a word of a hidden line
+        self.assertTrue(finder_bench.hidden_word("What about wet air?", "Why does sweat cool you?", "it dries", ["Wet days are worse."]))
+        self.assertFalse(finder_bench.hidden_word("What about wet air?", "Why does wet skin cool?", "in the air", ["Wet days are worse."]))
+        out = self.bench()[1]
+        self.assertIn("good asks dropped: 3/20 15%; without a hidden word in the ask: 0/20 0% (limit 10%: pass)", out)
+
     def test_unknown_price_refuses(self):
         calls = []
         rc, out = self.bench(["--really-spend"], post=lambda *a: calls.append(a), prices={finder_bench.MODELS[0]: None, finder_bench.MODELS[1]: (1, 1, "t")})

@@ -201,6 +201,24 @@ def run(data, calls, prices, post, say):
     return rows, spent[0], False
 
 
+def hidden_word(ask, question, answer, must):
+    """H4: does the ask hold a word that stands in a MUST line but in no text the student sees? Such a drop is right, not a loss"""
+    said, small = {w[:4] for w in finder._words(question) + finder._words(answer)}, finder._STOP | finder._FREE
+    return any(w not in small and w[:4] not in said and w[:4] in {m[:4] for line in must for m in finder._words(line)} for w in finder._words(ask))
+
+
+def good_asks(data):
+    """[(answer id, idea, ask, why the linter drops it or None, holds a hidden word)]: 20 asks a person wrote to the prompt's rules"""
+    out = []
+    for g in data["good_asks"]:
+        a = next(a for a in data["answers"] if a["id"] == g["id"])
+        q, hole = data["questions"][a["q"]], next(e["hole"] for e in a["expect"] if e.get("idea") == g["idea"])
+        entry = {"type": "missing_idea", "quote": "", "before": "", "idea": g["idea"], "secret": q["must"][g["idea"] - 1], "hole": hole, "ask": g["ask"]}
+        drops = finder.lint(json.dumps({"errors": [entry]}), a["answer"], q["question"], q["reference"], q["must"], serve)["drops"]
+        out.append((g["id"], g["idea"], g["ask"], drops[0] if drops else None, hidden_word(g["ask"], q["question"], a["answer"], q["must"])))
+    return out
+
+
 def _rate(hit, of):
     return f"{hit}/{of} {100 * hit / of:.0f}%" if of else "-"
 
@@ -293,6 +311,13 @@ def main(argv=None, post=None, prices=None):
         say("refusing to run: a price is UNKNOWN")
         return 2
     say(f"answers: {len(data['answers'])}\n" + "\n".join(f"  {name}: {n}" for name, n in groups(data).items()))
+    asks = good_asks(data)
+    lost = [x for x in asks if x[3]]
+    free = [x for x in lost if not x[4]]
+    say(f"good asks dropped: {_rate(len(lost), len(asks))}; without a hidden word in the ask: {_rate(len(free), len(asks))} "
+        f"(limit 10%: {'pass' if 10 * len(free) <= len(asks) else 'miss'})")
+    for name, idea, ask, why, hidden in lost:
+        say(f"  {name} idea {idea}: {why}{', holds a hidden word' if hidden else ''}: {ask}")
     runs = max(1, args.runs)
     while True:
         calls = plan(data, runs)
