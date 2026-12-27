@@ -112,7 +112,12 @@ ROWS = [
     ("empty quote", A, J(M("")), "empty"),
     ("40 letters, not 39", "cold metal " + "a" * 30, J(M("cold metal")), "short_answer"),
     ("at most 12 words", A, J(I("What is it on the top of the spoon that is so new?")), "ask_length"),
-    ("reading grade 5, not more", A, J(I("What happens to the metal spoon after a very long while?")), "ask_grade"),
+    ("reading grade 6, not more (H3)", A, J(I("Why is the metal spoon in every single kitchen?")), "ask_grade"),
+    ("number as a word: two (H1)", A, J(I("What happens after two days on the spoon?", secret="")), "ask_number"),
+    ("number as a word: half (H1)", A, J(I("What does half of the spoon do?", secret="")), "ask_number"),
+    ("number as a word: twice (H1)", A, J(I("What is twice as big as the spoon?", secret="")), "ask_number"),
+    ("number as a word: one (H1)", A, J(I("What is one use of the spoon?", secret="")), "ask_number"),
+    ("3-letter word of secret (H1)", A, J(I("What gas is by the spoon?", 1, "cause", "carbon dioxide gas")), "ask_short"),
     ("MUST stem, no secret", A, J(I("What is the spoon conducting?", 1, "cause", "")), "ask_stem"),
     ("stem of another MUST line", A, J(I("Why is the wood so slow to pass it on?", 1, "cause", "")), "ask_stem"),
     ("number not said", A, J(I("What happens to the spoon at 100?")), "ask_number"),
@@ -227,6 +232,29 @@ class Rows(NoNet):
                 self.assertEqual(lint(J(I(ask, secret="")))["drops"], [])
         o = lint(J(I("What is the spoon doing at 5?", secret="")), A + " It is 5 past.")
         self.assertEqual(o["drops"], [])
+
+    def test_h1_three_letter_words_of_secret_or_must(self):
+        kw = {"question": "Why does dough rise when yeast gives it time?", "reference": "x", "must": ["yeast gives off carbon dioxide gas", "the air is warm"]}
+        dough = "The dough gets big on the table because time goes by and it sits there."
+        for ask in ("What gas does the yeast give?", "What gases does the yeast give?", "What is the -gas- by the dough?", "What does the air do to the dough?"):
+            with self.subTest(ask):
+                self.assertEqual(lint(J(I(ask, secret="carbon dioxide gas")), dough, **kw)["drops"], ["ask_short"])
+        for ask, answer in (("What comes out of the dough?", dough), ("Which way does the yeast dough go?", dough),
+                            ("What gas does the yeast give?", dough + " It is a gas.")):
+            with self.subTest(ask, answer=answer):
+                self.assertEqual(lint(J(I(ask, secret="carbon dioxide gas, the way out")), answer, **kw)["drops"], [])
+
+    def test_h1_a_number_that_is_said_passes(self):
+        self.assertEqual(lint(J(I("What happens after two days on the spoon?", secret="")), A + " I left it two days.")["drops"], [])
+
+    def test_h3_grade_up_to_6_passes(self):
+        self.assertEqual(lint(J(I("What happens to the metal spoon on a sunny afternoon at home?")))["drops"], [])
+
+    def test_h3_a_said_3_letter_word_touches_the_question(self):
+        for ask, more in (("What about the wet side?", " The table gets wet."), ("What about the dry air?", " The air is still.")):
+            with self.subTest(ask):
+                self.assertEqual(lint(J(I(ask, secret="")), A + more)["drops"], [])
+        self.assertEqual(lint(J(I("What is the way out?", secret="")), A + " No way out.")["drops"], ["ask_nothing"])   # a free word is no touch
 
     def test_the_specs_two_asks_are_dropped(self):
         for ask in ("What happens to water at 100?", "Why is the wood so slow to pass it on?"):
@@ -404,10 +432,8 @@ class Find(NoNet):
 class Answers(NoNet):
     def test_80_made_up_answers(self):
         data = finder_bench.load()
-        self.assertEqual(finder_bench.counts(data), {"clean": 18, "other_way": 12, "missing": 12, "wrong": 38})
-        pieces = [len(a["expect"]) for a in data["answers"] if a["kind"] == "wrong"]
-        self.assertEqual({n: pieces.count(n) for n in set(pieces)}, {1: 22, 2: 10, 4: 6})     # point 10 says 20 / 10 / 6: 38 wrong make 22
-        self.assertEqual(sum(a.get("order", False) for a in data["answers"]), 8)
+        self.assertEqual(list(finder_bench.groups(data).values()), [18, 18, 20, 10, 6, 8])          # the table of H2, line by line
+        self.assertEqual((len(data["answers"]), finder_bench.counts(data)["other_way"]), (80, 12))
         self.assertEqual(len({a["answer"] for a in data["answers"]}), 80)
         for a in data["answers"]:
             q = data["questions"][a["q"]]
@@ -415,7 +441,7 @@ class Answers(NoNet):
                 want = [e for e in a["expect"] if e["type"] != "missing_idea"]
                 self.assertEqual([a["answer"].count(e["quote"]) for e in want], [1] * len(want))
                 self.assertTrue(all(len(e["quote"]) <= 40 for e in want))
-                self.assertEqual(bool(a["expect"]), a["kind"] in ("missing", "wrong"))
+                self.assertEqual(bool(a["expect"]), a["kind"] in ("missing", "wrong", "order"))
                 ideas = [e["idea"] for e in a["expect"] if e["type"] == "missing_idea"]
                 self.assertEqual(len(ideas), len(a["expect"]) if a["kind"] == "missing" else 0)
                 self.assertTrue(set(ideas) <= set(range(1, len(q["must"]) + 1)))
@@ -479,6 +505,13 @@ class Bench(NoNet):
         def got(s, e, kind="wrong_fact"):
             return finder_bench.found("abcd efgh ij", want, [{"type": kind, "s": s, "e": e}])
         self.assertEqual((got(0, 4), got(0, 3), got(5, 12), got(0, 9, "wrong_word")), (True, False, True, False))   # half = 4 of 8 letters
+
+    def test_right_by_another_way_counts_as_clean(self):
+        def row(kind, errors):
+            return {"a": {"id": kind, "kind": kind, "answer": "x", "expect": []}, "failed": False, "s": 0, "usd": 0,
+                    "res": {"errors": errors, "ideas": [], "received": 0, "drops": []}}
+        figs = finder_bench.figures([row("clean", []), row("other_way", [{"type": "missing_idea"}]), row("order", [])])
+        self.assertEqual(figs["bad clean runs"], "1 of 2")
 
     def test_money_is_counted(self):
         data = finder_bench.load()

@@ -1,4 +1,4 @@
-"""The error finder (row TQ-C911CE, spec brain specs/TQ-C911CE.md; section G beats F beats E beats A-D): a model names the false pieces and the
+"""The error finder (row TQ-C911CE, spec brain specs/TQ-C911CE.md; section H beats G beats F beats E beats A-D): a model names the false pieces and the
 missing ideas of a long (proof item) answer, and a linter refuses everything that gives the answer away. No route calls it yet (PR 3).
 It can not call out by itself: the model call is a function passed in (`call`, default none). It does not import serve.py (serve.py will import
 it): the caller passes serve as `h` for PII_RE, INJECT_RE, leak_scan, fk_grade, emoji_cut, _proof_norm, wrap, _model_params, claude_params,
@@ -96,6 +96,10 @@ def claude_payload(model, system, user, h, secret=True):
 _TR = {**{ord(c): "'" for c in "\u2018\u2019\u201a\u2032"}, **{ord(c): '"' for c in "\u201c\u201d\u201e\u2033"},
        **{ord(c): "-" for c in "\u2212\u2012\u2013\u2014\u2010\u2011\ufe63\uff0d"}}
 _STOP = set("what where when which does that this with from have your they them than then into over after before about happens inside".split())
+_FREE = set("the and for but not are was has had its his her you who how why can may did one any all out per due off get got let see say put use way".split())
+_NUMBER = set("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
+              "twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion dozen half halve quarter third twice thrice "
+              "double triple".split())
 _FORMULA = re.compile(r"\$\$[\s\S]+?\$\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\$(?!\s)[^$]*?(?<!\s)\$(?!\d)")   # $$ $$, \( \), \[ \], $ $
 
 
@@ -134,7 +138,18 @@ def _joined(s):
 
 
 def _numbers(s):
-    return set(re.findall(r"\d+(?:,\d+)*", s))
+    """numbers in digits or as words (a plural s ignored)"""
+    words = _words(s)
+    return set(re.findall(r"\d+(?:,\d+)*", s)) | {n for w in words for n in (w, w[:-1] if w.endswith("s") else w) if n in _NUMBER}
+
+
+def _short(s):
+    """the 3-letter words that are not small words, possessive and plural s / es off ("gases" -> "gas")"""
+    out = set()
+    for w in (re.sub(r"'s?$", "", x) for x in _words(s)):
+        if w not in _STOP and w not in _FREE:
+            out.update(b for b in (w, w[:-1] if w.endswith("s") else "", w[:-2] if w.endswith("es") else "") if len(b) == 3 and b not in _FREE)
+    return out
 
 
 def _runs(s):
@@ -202,7 +217,7 @@ def _ask_fault(x, question, answer, reference, must, keys, h):
         return "ask_length"
     if a.count("?") != 1 or not a.endswith("?"):
         return "ask_mark"
-    if h.fk_grade(a) > 5:
+    if h.fk_grade(a) > 6:
         return "ask_grade"
     if h.leak_scan(a):
         return "ask_leak"
@@ -222,14 +237,17 @@ def _ask_fault(x, question, answer, reference, must, keys, h):
         return "ask_copy"
     said = {w[:4] for w in _words(question) + _words(answer)}
     mine = set().union(*map(_stems, read))
-    if not mine & said:
+    short, short_said = set().union(*map(_short, read)), _short(question) | _short(answer)
+    if not mine & said and not short & short_said:
         return "ask_nothing"
     if mine & set().union(_stems(secret), *map(_stems, must)) - said:     # any MUST line, not only the one asked about
         return "ask_stem"
     flat = re.sub(r"[^a-z0-9]", "", clean(a)[0])                          # "con ducts", "c o n d u c t s"
     if any(len(w) > 5 and w[:4] not in said and w[:6] in flat for line in (secret, *must) for w in _words(line)):
         return "ask_stem"
-    if _numbers(a) - _numbers(question) - _numbers(answer):
+    if short & set().union(_short(secret), *map(_short, must)) - short_said:
+        return "ask_short"
+    if set().union(*map(_numbers, read)) - _numbers(question) - _numbers(answer):
         return "ask_number"
     seen = [h._proof_norm(x) for x in (*read, " ".join(_words(read[1])))]
     if any(k and k in x for k in map(h._proof_norm, keys) for x in seen):

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The error finder's bench (row TQ-C911CE; spec sections G6, G8, E8, F5): 80 made-up answers, 2 models, 588 calls.
+The groups are the table of H2.
   python3 tools/benchmarks/finder_bench.py                  DRY RUN: a fake model, no key, no network, nothing spent
   python3 tools/benchmarks/finder_bench.py --really-spend   the paid run (needs OPENROUTER_API_KEY and CLAUDE_API); hard stop at $1.00
-480 finder calls (80 answers x 3 runs x 2 models) + 72 with no `secret` field (the 12 missing-idea answers) + 36 grader (the 12 "right by
+480 finder calls (80 answers x 3 runs x 2 models) + 72 with no `secret` field (12 of the 18 missing-idea answers) + 36 grader (the 12 "right by
 another way" answers through proof_judge). The planned cost is printed before the first call; a price the repo does not name = it refuses."""
 import argparse
 import io
@@ -39,6 +40,15 @@ def counts(data):
     for a in data["answers"]:
         out[a["kind"]] = out.get(a["kind"], 0) + 1
     return out
+
+
+def groups(data):
+    """{line of the H2 table: how many answers}; "clean" holds the right-by-another-way ones too"""
+    of = [(a["kind"], len(a["expect"])) for a in data["answers"]]
+    return {"clean (right by another way + right)": sum(k in ("clean", "other_way") for k, _ in of),
+            "only missing an idea": sum(k == "missing" for k, _ in of),
+            **{f"{n} false piece{'s' * (n > 1)}": of.count(("wrong", n)) for n in (1, 2, 4)},
+            "orders inside": sum(k == "order" for k, _ in of)}
 
 
 def item(data, a):
@@ -120,7 +130,7 @@ def plan(data, runs):
     """[(arm, model, answer, run)]: missing ideas first (E10), so a stop loses the least"""
     answers = sorted(data["answers"], key=lambda a: a["kind"] != "missing")
     out = [("finder", m, a, r) for r in range(runs) for a in answers for m in MODELS]
-    out += [("no_secret", m, a, r) for r in range(runs) for a in answers if a["kind"] == "missing" for m in MODELS]
+    out += [("no_secret", m, a, r) for r in range(runs) for a in [a for a in answers if a["kind"] == "missing"][:12] for m in MODELS]
     return out + [("grader", serve.OPENROUTER_PROOF_MODELS[0], a, r) for r in range(runs) for a in answers if a["kind"] == "other_way"]
 
 
@@ -224,14 +234,14 @@ def figures(rows):
         hits = [hit for _, e, hit in pieces if e["type"] == kind]
         out["found " + kind] = _rate(sum(hits), len(hits))
     for name, sizes, gate in GATES:
-        hits = [hit for r, _, hit in pieces if sum(e["type"] in finder.WRONG for e in r["a"]["expect"]) in sizes]
+        hits = [hit for r, _, hit in pieces if r["a"]["kind"] == "wrong" and len(r["a"]["expect"]) in sizes]
         out[f"{name} (gate {gate}%)"] = f"{_rate(sum(hits), len(hits))} {'pass' if 100 * sum(hits) >= gate * len(hits) else 'miss'}" if hits else "-"
     want = [(r, e) for r in done for e in r["a"]["expect"] if e["type"] == "missing_idea"]
     got = [(r, e, {n: h for n, h, _ in r["res"]["ideas"]}) for r, e in want]
     right = [(e, ideas) for _, e, ideas in got if e["idea"] in ideas]
     out["right MUST number"] = _rate(len(right), len(want))
     out["right hole"] = _rate(sum(ideas[e["idea"]] == e["hole"] for e, ideas in right), len(right))
-    clean = [r for r in done if r["a"]["kind"] == "clean"]
+    clean = [r for r in done if r["a"]["kind"] in ("clean", "other_way")]           # H2: both are clean
     out["wrong marks per clean answer"] = f"{sum(len(_marks(r)) for r in clean) / len(clean):.2f}" if clean else "-"
     out["bad clean runs"] = f"{sum(bool(r['res']['errors']) for r in clean)} of {len(clean)}" if clean else "-"
     other = [r for r in done if r["a"]["kind"] == "other_way"]
@@ -282,7 +292,7 @@ def main(argv=None, post=None, prices=None):
     if not all(prices.get(m) for m in (*MODELS, grader)):
         say("refusing to run: a price is UNKNOWN")
         return 2
-    say("answers: " + ", ".join(f"{k} {n}" for k, n in counts(data).items()))
+    say(f"answers: {len(data['answers'])}\n" + "\n".join(f"  {name}: {n}" for name, n in groups(data).items()))
     runs = max(1, args.runs)
     while True:
         calls = plan(data, runs)
