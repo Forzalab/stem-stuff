@@ -761,7 +761,8 @@ try {
     await zp.waitForFunction(() => !document.querySelector("#qnav").hidden && /^CALC1_E0/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
     await zp.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(zp, "CALC1_E01");
     const gaps = () => zp.evaluate(() => {
-      const rs = ["#qlistBtn", "#qnext", "#freeze", "#work", "#cluck"].map(s => document.querySelector(s)).filter(e => e && e.getClientRects().length).map(e => e.getBoundingClientRect());
+      const rs = ["#qlistBtn", "#qnext", "#freeze", "#work", "#cluck"].map(s => document.querySelector(s)).filter(e => e && e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e), n = v => parseFloat(v) || 0, box = e.id === "freeze";   // the scroller may keep room for the wait ring in its padding: what the eye sees starts inside it
+        return { left: r.left + (box ? n(c.paddingLeft) : 0), right: r.right - (box ? n(c.paddingRight) : 0) }; });
       const L = Math.min(...rs.map(r => r.left)), R = Math.max(...rs.map(r => r.right));
       return { l: Math.round(L), r: Math.round(document.documentElement.clientWidth - R), cl: !!document.querySelector("#cluck")?.getClientRects().length };
     });
