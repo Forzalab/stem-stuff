@@ -36,7 +36,12 @@ const other = () => fs.writeFileSync(file("other.js"), "y\n");
 // main moved the block and was merged in: the base is main's new tip
 const mainMoved = () => { git("checkout", "-B", "m"); drop(); const tip = commit("main"); other(); return tip; };
 
-// name, wanted exit code, PR text, the change (may give back a new base)
+// a marked file with a non-ASCII name is in the base, then the exception is dropped
+const oddName = () => { fs.renameSync(file("a.js"), file("\u00e9.js")); const tip = commit("odd"); edit("\u00e9.js", ' && !b.classList.contains("nx")', "")(); return tip; };
+const nul = () => { drop(); fs.appendFileSync(file("a.js"), "\0\n"); };           // git calls it binary
+const noEnd = () => fs.writeFileSync(file("other.js"), `x\n// ${"WHY" + "(#7):"} a new choice\ny();\n`);
+
+// name, wanted exit code, PR text, the change (may give back a new base), wanted output
 const CASES = [
   ["another file changes", 0, "", other],
   ["same file, line outside the block", 0, "", edit("a.js", "swap(b);", "swap(b, 1);")],
@@ -54,9 +59,13 @@ const CASES = [
   ["reason only inside a hidden comment", 1, `<!--\n${R}\n-->`, rm],
   ["reason with Windows line ends", 0, `${R}\r\nmore\r`, rm],
   ["main moved the block and was merged in: not this PR's change", 0, "", mainMoved],
+  ["a marked file with a non-ASCII name", 1, "", oddName],
+  ["a NUL byte makes the file binary", 1, "", nul],
+  ["reason as a list item", 0, `- ${R}`, rm],
+  ["a comment mark with no WHY-END is warned", 0, "", noEnd, /^::warning::other\.js:2 WHY\(#7\) has no WHY-END: it guards only its own line$/m],
 ];
 
-for (const [name, code, text, change] of CASES) {
+for (const [name, code, text, change, out] of CASES) {
   test(name, () => {
     git("checkout", "-f", B); git("clean", "-fd");
     const base = change() || B;
@@ -65,5 +74,6 @@ for (const [name, code, text, change] of CASES) {
     const r = spawnSync(process.execPath, [CHECK, base, head, body], { cwd: repo, env, encoding: "utf8" });
     assert.equal(r.status, code, r.stdout + r.stderr);
     if (code) assert.match(r.stdout, /^RED .*was changed: "Next is a navigation key/m);   // red by the check, not by a crash
+    if (out) assert.match(r.stdout, out);
   });
 }

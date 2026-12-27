@@ -156,6 +156,7 @@ test("workflow: re-runs on a text edit, writes labels only, runs the base copy, 
   const runs = [...y.matchAll(/^( *)(?:- )?run: \|\n((?:\1 {2}.*\n| *\n)+)/gm)].map((m) => m[2]);   // the shell text only: a later step's env: may hold ${{ }}
   assert.equal(runs.length, 2);
   for (const r of runs) assert.doesNotMatch(r, /\$\{\{/);
+  assert.equal(y.match(/^ *(?:- )?run:|script:/gm).length, runs.length);   // no other form of shell or script text
 });
 
 // TQ-871302: without `opened` a new PR has no run of its own yet; a hand-started run or a draft on the same commit must not hold the required name `live-ok` for it (skipped = passed).

@@ -35,7 +35,7 @@ jobs:
           fi
           node "$script"
       # why-mark: a changed on-purpose choice needs a reason in the PR text. Advisory: this job is not a need of `all`.
-      - if: always()
+      - if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
