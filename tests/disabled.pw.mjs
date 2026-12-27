@@ -2,6 +2,7 @@
 //   python3 serve.py 8813 &   then   node tests/disabled.pw.mjs http://localhost:8813 [shotDir] [shotPrefix]
 // /check is answered by the test (route), so no answers are needed. Runs at 390x844 and 1920x1080.
 import { launchBrowser } from "./pw-browser.mjs";
+import { skipRetryWait } from "./lib/clock.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { settled } from "./lib/wait.mjs";   // CI-ARCH D1: hover/layout state, not fixed 150-200 ms
@@ -55,10 +56,12 @@ async function assertDead(page, keep, op = "1") {
   for (const el of await page.$$("#q .opt, #q .ans")) { await el.click({ force: true }); await page.keyboard.type("9"); await page.keyboard.press("Enter"); }
   await settled(page, "#q");
   assert.equal(await snap(), s0, "clicks changed something");
-  if (keep) {   // the right answer keeps its --correct ring; a right MC choice stays bright, a right box dims like every closed box (Tony, Oct 2)
-    const o = await page.$eval(keep, e => { const s = getComputedStyle(e); return { op: s.opacity, bc: s.borderColor }; });
+  if (keep) {   // the right answer keeps its right mark; a right MC choice stays bright, a right box dims like every closed box (Tony, Oct 2)
+    const o = await page.$eval(keep, e => { const s = getComputedStyle(e); return { op: s.opacity, bg: s.backgroundColor, bw: s.borderTopWidth }; });
     assert.equal(o.op, op, "correct one's opacity");
-    assert.equal(o.bc, "rgb(78, 230, 175)", "correct one keeps its --correct ring");
+    /* v7 draws no ring: a right choice keeps the green fill (--mc-right), a right typed box keeps its tick and its green ring */
+    if (/opt/.test(keep)) assert.equal(o.bg, "rgb(12, 44, 34)", "correct one keeps its green fill");
+    else assert.deepEqual(await page.$eval(keep, e => [!!e.querySelector('.vk[data-v="i-ok"]'), !!e.querySelector('.ib4-ring[data-v="ok"]')]), [true, true], "correct box keeps its tick and ring");
   }
 }
 
@@ -69,6 +72,7 @@ async function run(w, h) {
   /* wait for option i to be live: a reopened problem paints its cached record first and the /state reconcile re-enables it a
      moment later (app.js load → paint → syncServer); CI was red once on this race (docs/design/TESTING.md) */
   const pickMC = async i => { await page.waitForFunction(n => document.querySelectorAll("#q .opt:not(:disabled)").length > n, i, { timeout: 5000 });
+    await skipRetryWait(page);                                             // v7: the key sleeps 10 s after a miss (app.js startWait)
     const t0 = await page.evaluate(() => window.__drill.state.tries.length);
     const o = (await page.$$("#q .opt:not(:disabled)"))[i]; await o.click(); await page.click("#mcGo"); await graded(page, t0 + 1); };
 
@@ -86,7 +90,7 @@ async function run(w, h) {
   });
   await step(`${w} num: locked`, async () => {
     await open(page, "CALC1_T6B", WRONG2);
-    for (const [k, v] of ["1", "2"].entries()) { await page.fill("#ans", v); await page.click("#ansGo"); await graded(page, k + 1); }
+    for (const [k, v] of ["1", "2"].entries()) { await skipRetryWait(page); await page.fill("#ans", v); await page.click("#ansGo"); await graded(page, k + 1); }
     await waitFb(page);
     await shot("num-locked");
     if (!ONLY_SHOTS) await assertDead(page);
@@ -100,7 +104,7 @@ async function run(w, h) {
   await step(`${w} multi: locked`, async () => {
     await open(page, "CSCI26_M5V", [...WRONG2, ...WRONG2]);
     let k = 0;
-    for (const part of [0, 1]) for (const v of ["1", "2"]) { await page.locator("#q .ans").nth(part).fill(v); await page.click(`#go${part}`); await graded(page, ++k); }   // each part has its own tries
+    for (const part of [0, 1]) for (const v of ["1", "2"]) { await skipRetryWait(page); await page.locator("#q .ans").nth(part).fill(v); await page.click(`#go${part}`); await graded(page, ++k); }   // each part has its own tries
     await waitFb(page);
     await shot("multi-locked");
     if (!ONLY_SHOTS) await assertDead(page);
