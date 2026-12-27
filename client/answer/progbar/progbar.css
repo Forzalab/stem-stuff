@@ -66,6 +66,9 @@ html.ui-v7:not(.dock-bottom) .pb-n { flex: none; width: var(--pb-n-w); min-width
 html.ui-v7:not(.dock-bottom) .pb-nav { grid-row: 1; grid-column: 3; justify-self: end; }
 html.ui-v7.qnav-on:not(.dock-bottom):not(.start) .top .entry { grid-row: 3; grid-column: 1 / -1; width: 21rem; }
 html.ui-v7.qnav-on:not(.dock-bottom):not(.start) .top .entry-msg { grid-row: 4; grid-column: 1 / -1; }
+/* LIST-FLOAT (TQ-569448): with the list open the code box floats under the bar and the list under the box, so the bar keeps its height and the page stays put (Tony, Oct 6) */
+html.ui-v7.qnav-on.ql-open:not(.dock-bottom):not(.start) .top .entry { position: absolute; z-index: 31; top: 100%; grid-row: auto; background: var(--paper); }
+html.ui-v7.qnav-on.ql-open:not(.dock-bottom):not(.start) .top .qlist { margin-top: calc(var(--btn) + 2 * var(--s2)); }
 /* the HUD (still on until P6): its own row under the bar. The id lifts it over nav.css / rewards.css's long :not() placement rules */
 html.ui-v7.qnav-on:not(.dock-bottom):not(.start):not(.ql-open):not(.entry-open):not(:has(#entryMsg:not(:empty), #retryLoad:not([hidden]))) .top > #rwHud,
 html.ui-v7.qnav-on:not(.dock-bottom):not(.start) .top > #rwHud { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; width: auto; margin-top: 8px; }
@@ -141,6 +144,8 @@ html.ui-v7.dock-bottom.ql-open #entry > .code-box.code-box {
 html.ui-v7 #qlist a:hover, html.ui-v7 #qlist a[aria-current] { background: var(--float); }
 html.ui-v7 #qlist a[aria-current] { box-shadow: inset 0 0 0 1px var(--v7-line-hi); }
 /* ICK 14 (D2): the well's own dropdown, same surface */
+html.ui-v7.dock-bottom.ql-open.sug-down:not(.start) .code-sug { top: calc(100% + var(--s2)); bottom: auto; }   /* SUG-DOWN (TQ-A26169): app.js sugFit sees the box at the top: its suggestions open down, over the list */
+html.ui-v7 #q .part .ans { scroll-margin-bottom: 1rem; }   /* KEY-WHOLE (TQ-841147): a focused box brings its Check key along, the key ends lower than the box */
 html.ui-v7 #codeSug { border-radius: var(--v7-r); background: var(--v7-fill); box-shadow: inset 0 0 0 1px var(--v7-line), var(--shadow-3); }
 /* ICK 14 (D2): the start page already is one well; it only takes D1's fill and the hairline */
 html.ui-v7.start #entry.entry,

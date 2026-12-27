@@ -146,8 +146,8 @@ function note(text) {
   const at = $("#qnext"), there = at && !at.hidden && at.getClientRects().length;
   if (there && toast(text, at, NOTE_NEXT)) return;
   entryMsg(text);
-  const m = $("#entryMsg");
-  if (there && !(m && m.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }))) toast(text, at, { loose: true });
+  /* ONLY-NOTE (TQ-D96E48): the line opens its bar a moment later (shell.js barOpen); asked at once it is never "seen" and the same words came twice, over Cluck's button */
+  if (there) setTimeout(() => { const m = $("#entryMsg"); if (m && m.textContent === text && !m.checkVisibility?.({ visibilityProperty: true, opacityProperty: true })) toast(text, at, { loose: true }); }, 250);
 }
 addEventListener("drill:note", e => note(String(e.detail && e.detail.text || "")));
 addEventListener("keydown", e => { if (e.key !== "Escape") return; if (noteAt()) hideToast(); else if (bridge.cl && bridge.cl.open) bridge.clUserClose(true); });   // Escape: the note, then Cluck's sheet (phone only; desktop NO-CLOSE blocks it, and the strip drawer keeps its Escape)
@@ -613,15 +613,19 @@ function sugFit() {
   const vv = window.visualViewport;
   if (sugEl.hidden || !vv || !bridge.dockMQ.matches) { root.style.removeProperty("--sug-max"); return; }
   const e = $("#entry").getBoundingClientRect(), gap = 16;
-  const above = root.classList.contains("dock-bottom") && !root.classList.contains("start");
+  /* SUG-DOWN (TQ-A26169): v7 on a narrow window lifts the code box to the top with the list open: more room under it than over it = open down */
+  const down = root.matches(".ui-v7.dock-bottom.ql-open:not(.start)") && vv.offsetTop + vv.height - e.bottom > e.top - vv.offsetTop;
+  root.classList.toggle("sug-down", down);
+  const above = root.classList.contains("dock-bottom") && !root.classList.contains("start") && !down;
   const coding = root.classList.contains("coding");   // search mode hides the top bar + HUD: the list may rise to the top of the visual viewport
   const top = Math.max(vv.offsetTop, above && !coding ? ($(".top")?.getBoundingClientRect().bottom || 0) : 0);
   const room = above ? e.top - top - (coding ? 8 : gap) : vv.offsetTop + vv.height - e.bottom - gap;
   const cap = Math.floor(vv.height * (coding ? 1 : above ? 0.5 : 0.6));    // never more than about half the visible area: the question stays in sight above it (search mode hides it, so the list takes all the room)
   root.style.setProperty("--sug-max", Math.max(96, Math.min(cap, Math.floor(room))) + "px");
 }
-if (window.visualViewport) for (const ev of ["resize", "scroll"]) window.visualViewport.addEventListener(ev, () => sugFit());
-addEventListener("resize", () => sugFit());
+const sugLate = () => requestAnimationFrame(() => requestAnimationFrame(sugFit));   // after a rotate the box moves one frame later
+if (window.visualViewport) for (const ev of ["resize", "scroll"]) window.visualViewport.addEventListener(ev, sugLate);
+addEventListener("resize", sugLate);
 function sugHide() {
   root.style.removeProperty("--sug-max");
   sugList = []; sugAt = -1; sugEl.hidden = true; sugEl.innerHTML = "";

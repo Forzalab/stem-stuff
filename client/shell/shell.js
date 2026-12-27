@@ -546,8 +546,8 @@ function layoutDock() {
      the area above the keyboard, like a plain page (the question stays above it, reachable by scroll) */
   if (oneBox() && shrunk && inMain && editing() && a) requestAnimationFrame(() => {
     if (document.activeElement !== a) return;
-    const r = a.getBoundingClientRect(), top = vv ? vv.offsetTop : 0, bot = top + (vv ? vv.height : innerHeight);
-    if (r.top < top || r.bottom > bot) scrollBy(0, r.bottom > bot ? Math.min(r.bottom - bot + 8, r.top - top - 8) : r.top - top - 8);
+    const r = (a.closest(".ff") || a).getBoundingClientRect(), top = vv ? vv.offsetTop : 0, bot = top + (vv ? vv.height : innerHeight);
+    if (r.top < top || r.bottom > bot - 8) scrollBy(0, r.bottom > bot - 8 ? Math.min(r.bottom - bot + 12, r.top - top - 8) : r.top - top - 8);
   });
   /* NO-KB (ICK3 C6, Tony Nov 18): an Android back gesture grows the viewport back and the caret STAYS in the proof box. No keyboard = no typing mode:
      once the keyboard was seen up with the caret in a proof box (proofKb), the first pass where the page is no longer shrunk and that box still has
