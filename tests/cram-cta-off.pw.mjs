@@ -61,7 +61,8 @@ try {
   });
   await step("no ui-v7: the item card's .cc-row is visible (cram window + cc-calc-on)", async () => {
     const { ctx, page, errs } = await fresh();
-    await page.goto(BASE + "/#PHYS_PA1"); await anyUp(page);
+    await page.goto(BASE + "/?ui=off#PHYS_PA1"); await anyUp(page);   // old look on purpose: v7 never shows the row (step 1)
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")), false, "the flag is off");
     await page.waitForSelector("#problem .cc-row", { state: "visible", timeout: 8000 });
     assert.equal(await page.locator("#problem .cc-row").first().isVisible(), true, ".cc-row visible without ui-v7");
     assert.equal(await page.locator("#problem .cc-cta-calc").first().isVisible(), true, ".cc-cta-calc visible without ui-v7");

@@ -61,8 +61,8 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { jev: 1, args: ["--no-sandbox"] });
-async function open(vp, code, touch = false, diet = false) {
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
+async function open(vp, code, touch = false, diet = false, ui = undefined) {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, serviceWorkers: "block", ui });
   if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);   // sugar-hides-notes: desktop sugar has no #scratch / Copy my work
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
   await ctx.addInitScript(() => { window.__stemHelpRand = () => 1;   /* this spec fails items on purpose (HA is live): the help roll is pinned to miss so Jev's help modal (tests/lockhelp.pw.mjs) stays out of it */
@@ -78,7 +78,7 @@ async function open(vp, code, touch = false, diet = false) {
 const go = async (page, code) => {
   await page.evaluate(c => { location.hash = c; }, code);
   await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
-  await page.waitForFunction(() => document.querySelector("#blocks .katex, #blocks p"), null, { timeout: 4000 });
+  await page.waitForFunction(() => document.querySelector("#blocks .katex, #blocks p, #blocks .md"), null, { timeout: 4000 });
 };
 const clip = page => page.evaluate(() => navigator.clipboard.readText());
 const blank = page => page.evaluate(() => navigator.clipboard.writeText("<empty>"));
@@ -128,7 +128,7 @@ await step("half a formula: a drag from the start into the middle of (1/2)mv^2 s
 
 await step("text + math sentence: inline plain, the words pass through", async () => {
   const { ctx, page } = await open(DESK, "CALC1_CM1");
-  await drag(page, { sel: "#blocks .md p", at: 0 }, { sel: "#blocks .md p", at: "The speed is  here.".length });
+  await drag(page, { sel: "#blocks p", at: 0 }, { sel: "#blocks p", at: "The speed is  here.".length });
   assert.equal(await copyNow(page), "The speed is v = 3 m/s here.");
   /* intent.js still hears the copy in the stem (J6: never the text) */
   assert.ok(/copy\s+stem/.test(JSON.stringify(await page.evaluate(() => window.stemJev && window.stemJev.dump ? window.stemJev.dump() : ""))), "intent.js logged the copy");
@@ -202,8 +202,8 @@ await step("Cluck reply: a drag over a sentence with math copies plain text", as
 
 await step("phone long-press (touch context): the native Copy fires the same copy event, plain text", async () => {
   const { ctx, page } = await open(PHONE, "CALC1_CM1", true);
-  await page.locator("#blocks .md p .katex").first().tap();                   // a touch on the math, then the long-press selection
-  await selectAll(page, "#blocks .md p");
+  await page.locator("#blocks p .katex").first().tap({ force: true });   // a touch on the math (force: the paragraph, not the glyph span, takes the hit), then the long-press selection
+  await selectAll(page, "#blocks p");
   await blank(page);
   await page.evaluate(() => document.execCommand("copy"));               // what the long-press menu's Copy runs
   assert.equal(await clip(page), "The speed is v = 3 m/s here. Energy: (1/2)*m*v^2.");
@@ -213,7 +213,7 @@ await step("phone long-press (touch context): the native Copy fires the same cop
 /* out of tries in sugar: the answer shows (T19); its copy button and a drag over it copy the same plain text, which grades correct */
 for (const [tag, vp, touch] of [["1280", DESK, false], ["390", PHONE, true]]) {
   await step(`${tag}: revealed answer: copy button + paste-back grades correct on /check`, async () => {
-    const { ctx, page } = await open(vp, "CALC1_CM1", touch);
+    const { ctx, page } = await open(vp, "CALC1_CM1", touch, false, "off");   // old look on purpose: v7 shows no revealed answer to copy (verdict-v7.css #q .ansl is screen-reader only; twin: verdict-card.pw, out of tries)
     for (let i = 0; i < 6 && !(await page.evaluate(() => window.__drill.state.finished)); i++) {
       await skipRetryWait(page);
       const n = await page.evaluate(() => window.__drill.state.tries.length);
@@ -259,7 +259,7 @@ await step("Copy my work: a choice try's math goes out as the same plain text (o
 
 await step("a selection with no math is left to the browser", async () => {
   const { ctx, page } = await open(DESK, "CALC1_CM2");
-  await selectAll(page, "#blocks .md p");
+  await selectAll(page, "#blocks .md")   /* v7 makes a lone paragraph the lead line (div.md.qlead), no p */;
   assert.equal(await copyNow(page), "Type the same answer.");
   await ctx.close();
 });

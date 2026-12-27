@@ -62,8 +62,8 @@ const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`);
 async function wish(page) {
   await page.goto(BASE + "/#CALC1_FS1"); await opened(page, "CALC1_FS1");
   await pick(page, "a");
-  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 6000 });
-  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
+  if (page.viewportSize().width < 700) await page.click("#cluckBtn");   // v7: no verdict tray; on a phone Ask Cluck opens him, on a wide window he has his own column
+  await page.waitForSelector("#cluck .cl-bd:not(.ag-clone) .wtext", { state: "attached", timeout: 6000 });
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 // every frame: slugs, a caret with no words, the caret's place against the end of the last word
@@ -72,7 +72,7 @@ const init = () => {
   window.__bad = []; window.__s = { frames: 0, withCaret: 0, empty: 0 };
   const SLUG = /^\s*(Thinking|Drawing|Whipping|Splashing|Fluffing|Counting|Quacking|Shining)[^\n]{0,40}…\s*$/;
   const tick = () => {
-    const x = document.querySelector("#cluck .wtext"), S = window.__s;
+    const x = document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext"), S = window.__s;
     if (x) {
       S.frames++;
       const bad = m => { if (window.__bad.length < 8) window.__bad.push(m); };
@@ -100,7 +100,7 @@ const init = () => {
   };
   requestAnimationFrame(tick);
 };
-const final = page => page.waitForFunction(() => /try once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 20000 });
+const final = page => page.waitForFunction(() => /try once more/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 20000 });
 try {
   for (const [w, h] of [[393, 800], [1280, 800]]) {
     await step(`${w}: the caret follows the words inline; no slugs; no caret before the first word; gone at the end`, async () => {
@@ -109,13 +109,13 @@ try {
       await ctx.addInitScript(init);
       const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
       await wish(page);
-      await page.waitForFunction(() => /heat, height/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
+      await page.waitForFunction(() => /heat, height/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || ""), null, { timeout: 10000 });
       if (process.env.SHOT) {
-        await page.waitForFunction(() => /Friction turns/.test(document.querySelector("#cluck .wtext")?.textContent || "") && document.querySelector("#cluck .wcaret"), null, { timeout: 5000 });
+        await page.waitForFunction(() => /Friction turns/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || "") && document.querySelector("#cluck .wcaret"), null, { timeout: 5000 });
         await (await page.$("#cluck")).screenshot({ path: join(process.env.SHOT, `caret-${w}.png`) });
       }
-      await page.waitForFunction(() => /stored energy/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
-      assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 1, "one caret while the figure is pending");
+      await page.waitForFunction(() => /stored energy/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || ""), null, { timeout: 10000 });
+      assert.equal(await page.locator("#cluck .cl-bd:not(.ag-clone) .wtext .wcaret").count(), 1, "one caret while the figure is pending");
       const gap = await page.evaluate(() => { const rows = [...document.querySelectorAll("#cluck .stg .stg-line")], q = document.querySelector("#cluck .cl-quack");
         return rows.length && q ? q.getBoundingClientRect().top - rows.at(-1).getBoundingClientRect().bottom : null; });
       assert.ok(gap === null || gap >= 11.5, "a gap (>= --s3, 12px) between the last stage row and the reply opener (Tony, Nov 4): " + gap);
@@ -124,7 +124,7 @@ try {
       assert.deepEqual(S.bad, [], "violations");
       assert.ok(S.empty > 5, "frames before the first word were seen empty: " + S.empty);
       assert.ok(S.withCaret > 20, "the caret was checked on many frames: " + S.withCaret);
-      assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 0, "caret gone after the reply ends");
+      assert.equal(await page.locator("#cluck .cl-bd:not(.ag-clone) .wtext .wcaret").count(), 0, "caret gone after the reply ends");
       assert.deepEqual(errs, []);
       await ctx.close();
     });

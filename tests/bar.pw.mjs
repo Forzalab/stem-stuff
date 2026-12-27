@@ -68,32 +68,36 @@ for (const [W, H] of [[375, 667], [390, 844], [430, 932], [1920, 1080]]) {
       assert.ok(!(await page.isVisible("#barTab")));
     });
   } else {
+    /* the strip (#barTab) is the old look's: v7 puts it off the screen and has the top bar instead (v7 twin: progbar-bar.pw), so these two steps open the old look */
+    const octx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true, serviceWorkers: "block", ui: "off" });
+    await octx.addCookies(DIET);
+    const op = await octx.newPage();
     await step(`${W} (f) no problem: the full bar; problem open: a strip with the up-chevron`, async () => {
-      await page.goto(BASE + "/"); await page.locator("#code").waitFor({ state: "visible", timeout: 5000 });
-      assert.ok(await page.isVisible("#code"), "full bar with nothing open");
-      assert.ok(!(await page.isVisible("#barTab")));
-      await page.fill("#code", "CALC1_X2P"); await page.press("#code", "Enter"); await opened(page, "CALC1_X2P");
-      await page.waitForFunction(() => document.documentElement.classList.contains("bar-mini") && !document.documentElement.classList.contains("bar-open"), null, { timeout: 5000 });
-      assert.ok(!(await page.isVisible("#code")), "code box put away");
-      const tab = await page.locator("#barTab").boundingBox();
+      await op.goto(BASE + "/"); await op.locator("#code").waitFor({ state: "visible", timeout: 5000 });
+      assert.ok(await op.isVisible("#code"), "full bar with nothing open");
+      assert.ok(!(await op.isVisible("#barTab")));
+      await op.fill("#code", "CALC1_X2P"); await op.press("#code", "Enter"); await opened(op, "CALC1_X2P");
+      await op.waitForFunction(() => document.documentElement.classList.contains("bar-mini") && !document.documentElement.classList.contains("bar-open"), null, { timeout: 5000 });
+      assert.ok(!(await op.isVisible("#code")), "code box put away");
+      const tab = await op.locator("#barTab").boundingBox();
       assert.ok(tab.height <= 44 && tab.y + tab.height >= H - 2, `strip at the bottom: ${JSON.stringify(tab)}`);
-      assert.equal(await page.getAttribute("#barTab", "aria-expanded"), "false");
-      await shot("strip");
+      assert.equal(await op.getAttribute("#barTab", "aria-expanded"), "false");
+      if (SHOTS) await op.screenshot({ path: `${SHOTS}/bar-strip-${W}.png` });
     });
     await step(`${W} (f) tap and swipe up reveal it over the page (no reflow); tap and swipe down put it away`, async () => {
-      const at = () => page.$eval("#xb", e => Math.round(e.getBoundingClientRect().top + scrollY));
-      const y0 = await at(), docH = await page.evaluate(() => document.documentElement.scrollHeight);
-      await page.tap("#barTab"); await page.waitForFunction(() => document.documentElement.classList.contains("bar-open"), null, { timeout: 5000 });
-      assert.ok(await page.isVisible("#code"), "tap reveals");
-      assert.equal(await at(), y0, "nothing moved"); assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), docH, "page height kept");
-      await shot("revealed");
-      await page.tap("#barTab"); await page.waitForFunction(() => !document.documentElement.classList.contains("bar-open"), null, { timeout: 5000 });
-      assert.ok(!(await page.isVisible("#code")), "tap hides");
-      const swipe = async (dy, open) => { const r = await page.locator("#barTab").boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-        await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + dy, { steps: 4 }); await page.mouse.up();
-        await page.waitForFunction(o => document.documentElement.classList.contains("bar-open") === o, open, { timeout: 5000 }); };
-      await swipe(-40, true); assert.ok(await page.isVisible("#code"), "swipe up reveals");
-      await swipe(40, false); assert.ok(!(await page.isVisible("#code")), "swipe down hides");
+      const at = () => op.$eval("#xb", e => Math.round(e.getBoundingClientRect().top + scrollY));
+      const y0 = await at(), docH = await op.evaluate(() => document.documentElement.scrollHeight);
+      await op.tap("#barTab"); await op.waitForFunction(() => document.documentElement.classList.contains("bar-open"), null, { timeout: 5000 });
+      assert.ok(await op.isVisible("#code"), "tap reveals");
+      assert.equal(await at(), y0, "nothing moved"); assert.equal(await op.evaluate(() => document.documentElement.scrollHeight), docH, "page height kept");
+      if (SHOTS) await op.screenshot({ path: `${SHOTS}/bar-revealed-${W}.png` });
+      await op.tap("#barTab"); await op.waitForFunction(() => !document.documentElement.classList.contains("bar-open"), null, { timeout: 5000 });
+      assert.ok(!(await op.isVisible("#code")), "tap hides");
+      const swipe = async (dy, open) => { const r = await op.locator("#barTab").boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        await op.mouse.move(x, y); await op.mouse.down(); await op.mouse.move(x, y + dy, { steps: 4 }); await op.mouse.up();
+        await op.waitForFunction(o => document.documentElement.classList.contains("bar-open") === o, open, { timeout: 5000 }); };
+      await swipe(-40, true); assert.ok(await op.isVisible("#code"), "swipe up reveals");
+      await swipe(40, false); assert.ok(!(await op.isVisible("#code")), "swipe down hides");
     });
     /* phones since round 3b: the pad lives on the pad page (Scratchpad button), the code bar is away there; the pad fills to the
        bottom and scrolls inside itself, the caret always visible */
@@ -118,7 +122,7 @@ for (const [W, H] of [[375, 667], [390, 844], [430, 932], [1920, 1080]]) {
       await page.goto(BASE + "/#PHYS_ZZ1"); await opened(page, "PHYS_ZZ1");
       await page.evaluate(() => { localStorage.setItem("stem-codes", JSON.stringify(["PHYS_ZZ1", "PHYS_ZZ2", "PHYC_MCQ", "PHYC_AAA", "PHYC_BBB", "PHYC_CCC", ...Array.from({ length: 14 }, (_, i) => "PHYX_" + String.fromCharCode(65 + i))])); });
       const y0 = await page.evaluate(() => { scrollTo(0, 120); return scrollY; });
-      await page.click("#barTab").catch(() => {});
+      await page.click("#codeChip", { timeout: 5000 });                      // v7 has no strip (#barTab): the code label must open the box. RED = app bug, a v7 phone shows no label and no strip on a lone question
       await page.focus("#code");
       await page.setViewportSize({ width: 390, height: 450 });
       await page.fill("#code", "PHY");

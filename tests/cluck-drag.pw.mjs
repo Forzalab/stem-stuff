@@ -57,6 +57,8 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 const VP = { width: 390, height: 844 };
 
 /* a wrong pick streams Cluck's reply; the idle duck's tap opens the phone sheet on it (as cluck-more) */
+/* v7: the ask bar floats .75rem above the sheet's bottom (ask-glass.css html.ui-v7 .cl > .cl-ft, Tony Nov 28), so "on the screen bottom" is exactly 12px up */
+const GAP = 12;
 async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
@@ -227,18 +229,18 @@ await step("drag up: the real sheet moves by translateY, the ask bar stays on th
   assert.ok(before.top > 0 && before.height > 0 && before.opacity !== "0", "the real sheet is visible at the dock: " + JSON.stringify(before));
   await watchTop(page);
   const midDy = -Math.max(20, Math.min(140, Math.round((before.top + 20) / 2)));
-  const { snaps, ctDuring, release } = await drag(page, [midDy, -420]);
+  const { snaps, ctDuring, release } = await drag(page, [midDy, -Math.round(before.top + 20)]);   // past the top, from wherever the dock is (v7 docks at 464 of 844)
   const [mid, during] = snaps;
   assert.deepEqual(ctDuring.filter(v => v !== before.clTop), [], "--cl-top held during the drag: " + JSON.stringify([...new Set(ctDuring)]));
   assert.equal(mid.state, "dragging", "the sheet is dragging: " + JSON.stringify(mid));
   assert.ok(mid.top < before.top - 10, "the real sheet moved up with the finger: " + JSON.stringify({ dock: before.top, mid: mid.top }));
-  assert.ok(Math.abs(mid.ftBottom - mid.innerH) < 1.5, "the ask bar stays on the screen bottom while the sheet moves: " + JSON.stringify(mid));
+  assert.ok(Math.abs(mid.ftBottom - (mid.innerH - GAP)) < 1.5, "the ask bar stays on the screen bottom while the sheet moves: " + JSON.stringify(mid));
   assert.equal(during.top, 0, "the sheet reaches full under the finger: " + JSON.stringify(during));
   assert.match(during.transform, /^translateY\(/, "the real sheet is moved by a transform: " + during.transform);
   const matrix = await page.locator("#cluck").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).toString());
   assert.match(matrix, /^matrix\(1, 0, 0, 1,/, "no scale on the moving sheet: " + matrix);
   assert.ok(during.height > 0 && during.opacity !== "0", "the sheet stays visible while it moves: " + JSON.stringify(during));
-  assert.ok(Math.abs(during.ftBottom - during.innerH) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
+  assert.ok(Math.abs(during.ftBottom - (during.innerH - GAP)) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
   assert.equal(release.top, 0, "the release holds the finger's position: " + JSON.stringify(release));
   await settled(page);
   const after = await geo(page);
@@ -246,7 +248,7 @@ await step("drag up: the real sheet moves by translateY, the ask bar stays on th
   assert.equal(after.state, "full", "released up: full");
   assert.equal(after.top, 0, "full: the sheet's top edge is 0");
   assert.equal(after.clTop, before.clTop, "--cl-top stays the dock's source");
-  assert.ok(Math.abs(after.ftBottom - after.innerH) < 1.5, "the footer sits on the bottom at full: " + JSON.stringify(after));
+  assert.ok(Math.abs(after.ftBottom - (after.innerH - GAP)) < 1.5, "the footer sits on the bottom at full: " + JSON.stringify(after));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.screenshot({ path: join(SHOTS, "drag-up-full-390.png") });
   await page.context().close();
@@ -323,7 +325,7 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   console.log("     rest-shrink:", JSON.stringify(rest));
   assert.equal(rest.clH, 500, "resting resize refits --cl-h");
   assert.ok(Math.abs(rest.h - 500) < 1, "box height (rect.bottom minus its transform) is the viewport height at rest");
-  assert.ok(Math.abs(rest.ftBottom - 500) < 1.5, "the pinned footer sits on the shrunken viewport bottom: " + JSON.stringify(rest));
+  assert.ok(Math.abs(rest.ftBottom - (500 - GAP)) < 1.5, "the pinned footer sits on the shrunken viewport bottom: " + JSON.stringify(rest));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
   /* b) dropped resize: grow 500 -> 852 while the sheet is dragging (not resting); the fit must land at the next rest, never be dropped */
@@ -343,7 +345,7 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   console.log("     dropped-resize:", JSON.stringify(dropped));
   assert.equal(dropped.clH, 852, "a resize dropped mid-drag is applied at the next rest, not lost: " + JSON.stringify(dropped));
   assert.ok(Math.abs(dropped.h - 852) < 1, "box height follows the restored viewport: " + JSON.stringify(dropped));
-  assert.ok(Math.abs(dropped.ftBottom - 852) < 1.5, "the pinned footer sits on the restored viewport bottom");
+  assert.ok(Math.abs(dropped.ftBottom - (852 - GAP)) < 1.5, "the pinned footer sits on the restored viewport bottom");
   /* the skirt is the sheet's own box-shadow now, so overflow stays hidden and the ember ::before is cut to the rounded corners */
   assert.equal(dropped.overflow, "hidden", ".cl-live keeps the phone sheet's overflow:hidden, so nothing inside escapes the rounded clip");
   assert.ok(dropped.shadow.includes(dropped.sheetBg), "the shadow copy paints in the sheet's own colour: " + dropped.shadow);
@@ -427,7 +429,7 @@ await step("snapV1: from full, a slow drag short of 64px below the dock settles 
   const after = await geo(page);
   assert.equal(after.state, "peek", "nearest stop: the dock");
   assert.equal(after.top, dock, "back at the docked top: " + JSON.stringify({ dock, after }));
-  assert.ok(Math.abs(after.ftBottom - after.innerH) < 1.5, "the ask bar is on the screen bottom at the dock: " + JSON.stringify(after));
+  assert.ok(Math.abs(after.ftBottom - (after.innerH - GAP)) < 1.5, "the ask bar is on the screen bottom at the dock: " + JSON.stringify(after));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
@@ -453,7 +455,7 @@ if (BROWSER === "chromium") {
     assert.equal(during.state, "dragging", "the finger still owns the sheet: " + JSON.stringify(during));
     assert.equal(during.top, 0, "the sheet rose to full under the finger");
     assert.ok(during.scrollTop > 0, "the same finger scrolls the body at full: " + JSON.stringify(during));
-    assert.ok(Math.abs(during.ftBottom - during.innerH) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
+    assert.ok(Math.abs(during.ftBottom - (during.innerH - GAP)) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
     await touch("touchEnd");
     await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 5000 });
     await animSettled(page, "#cluck");
