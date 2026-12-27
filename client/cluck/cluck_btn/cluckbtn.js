@@ -12,7 +12,7 @@
    Reads cluck.js through window.stemCluckAsk { state, enter }; writes <html class="cluck-ready"> (app.css keeps the orange "Cluck has help here" dot on it). */
 (function (g) {
   "use strict";
-  var D = g.document, H = D.documentElement, btn = null, pend = null, why = null, raf = 0, enabledAt = 0, sheenT = 0, endT = 0;
+  var D = g.document, H = D.documentElement, btn = null, pend = null, nav = 0, why = null, raf = 0, enabledAt = 0, sheenT = 0, endT = 0;
   var MSG = { off: "Cluck isn't available here." };
   var on = function () { return H.classList.contains("ui-v7"); };
   var reduced = function () { try { return g.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
@@ -53,10 +53,10 @@
         requestAnimationFrame(function () { requestAnimationFrame(function () {
           if (pend !== me) return;
           pend = null;
-          var a = D.activeElement;
-          if (a && a.closest && a.closest("#q .ff.proof") && !btn.contains(a)) return;   // the student went back into the box
+          var n = nav, back = function () { var a = D.activeElement; return !!(a && a.closest && a.closest("#q .ff.proof") && !btn.contains(a)); };   // the student went back into the box
+          if (back()) return;
           if (!locked()) { act(); return; }
-          Promise.all(btn.getAnimations().map(function (x) { return x.finished.catch(function () {}); })).then(act);   // the note is placed from the button's box: after the FLIP
+          Promise.all(btn.getAnimations().map(function (x) { return x.finished.catch(function () {}); })).then(function () { if (n === nav && !back()) act(); });   // the note is placed from the button's box: after the FLIP, on the same question
         }); });
       })();
       return;
@@ -129,7 +129,7 @@
     new MutationObserver(function (recs) {
       for (var i = 0; i < recs.length; i++) if (!btn || !btn.contains(recs[i].target)) { later(); return; }
     }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
-    var drop = function () { pend = null; later(); }; g.addEventListener("drill:problem", drop); g.addEventListener("drill:bank", drop);
+    var drop = function () { pend = null; nav++; later(); }; g.addEventListener("drill:problem", drop); g.addEventListener("drill:bank", drop);
     new MutationObserver(later).observe(H, { attributes: true, attributeFilter: ["class"] });   // ICK3 C7: the phone's proof split (html.mt)
     later();
   }
