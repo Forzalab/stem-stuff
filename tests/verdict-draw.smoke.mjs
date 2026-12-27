@@ -147,38 +147,77 @@ try {
   });
 
   await step("repair ladder: the live chip cross draws, a redraw is still, the worked step's tick is still, the earned step tick draws", async () => {
-    const { ctx, page } = await open("CALC1_DV6");
-    await page.fill("#q #ans", "3"); await page.click("#ansGo");
-    await page.waitForSelector("section.rp .rp-step[data-state=active]", { timeout: 8000 });
-    const worked = await still(page, '.rp-step[data-id="given"] .rp-ok');
-    assert.equal(worked.name, "none", "a worked step's tick animated on mount: " + JSON.stringify(worked));
-    await page.click('.rp-step[data-state=active] .rp-chip[data-v="b"]');
-    const x = await anim(page, '.rp-chip.rp-tried .rp-vg[data-v=i-x]');
+    const miss = async o => {
+      const x = await open("CALC1_DV6", o);
+      await x.page.fill("#q #ans", "3"); await x.page.click("#ansGo");
+      await x.page.waitForSelector("section.rp .rp-step[data-state=active]", { timeout: 8000 });
+      return x;
+    };
+    const tile = (page, at) => page.click(`section.rp .choices .opt[${at}]`);
+    const cross = at => `section.rp .choices .opt[${at}].rp-tried .rp-vg[data-v=i-x]`, tick = '.rp-step[data-id="signs"] .nd .rp-vg[data-v=i-ok]';
+    const { ctx, page } = await miss();
+    // STEPS-SPEC: a given step is a plain square on the rail, it has no tick to draw
+    assert.equal(await page.locator('.rp-step[data-id="given"] :is(.rp-ok, .nd svg)').count(), 0, "a worked step has a tick element");
+    await tile(page, 'data-v="b"');
+    const x = await anim(page, cross('data-v="b"'));
     assert.equal(x.name, "vk-in", "the live chip cross is not vk-in: " + JSON.stringify(x));
-    await page.click('.rp-step[data-state=active] .rp-why .rp-chip[data-why="0"]');   // a wrong why: the step stays active and redraws its value chips
-    const again = await still(page, '.rp-chip.rp-tried .rp-vg[data-v=i-x]');
-    assert.equal(again.name, "none", "the chip cross replayed on a redraw: " + JSON.stringify(again));
-    await page.click('.rp-step[data-state=active] .rp-chip[data-v="a"]');
-    await page.click('.rp-step[data-state=active] .rp-why .rp-chip[data-why="2"]');
-    const earned = await anim(page, '.rp-step[data-id="signs"] .rp-ok[data-v=i-ok]');
+    await tile(page, 'data-v="a"');
+    await tile(page, 'data-why="0"');   // a wrong why
+    // STEPS-SPEC: one ask at a time, the why tiles replace the value tiles, so the value cross is gone with them
+    const w = await anim(page, cross('data-why="0"'));
+    assert.equal(w.name, "vk-in", "the wrong why tile's cross is not vk-in: " + JSON.stringify(w));
+    assert.equal(await page.locator("section.rp .choices .opt[data-v]").count(), 0, "the value tiles are still there");
+    await tile(page, 'data-why="2"');
+    const earned = await anim(page, tick);
     assert.equal(earned.name, "vk-in", "the earned step tick is not vk-in: " + JSON.stringify(earned));
+    await page.fill("section.rp .rp-in", "9"); await page.press("section.rp .rp-in", "Enter");   // a wrong final answer: the ladder redraws
+    await page.waitForSelector("section.rp .say.x");
+    const later = await still(page, tick);
+    assert.equal(later.name, "none", "the earned tick replayed on a redraw: " + JSON.stringify(later));
     assert.deepEqual(page.errs, []);
     await ctx.close();
+
+    const two = await miss();   // the second wrong why holds the step: a redraw with the first cross still on screen
+    await tile(two.page, 'data-v="a"'); await tile(two.page, 'data-why="0"');
+    await anim(two.page, cross('data-why="0"'));
+    await tile(two.page, 'data-why="1"');
+    await two.page.waitForSelector("section.rp .say .rp-go");
+    const again = await still(two.page, cross('data-why="0"'));
+    assert.equal(again.name, "none", "the chip cross replayed on a redraw: " + JSON.stringify(again));
+    assert.deepEqual(two.page.errs, []);
+    await two.ctx.close();
+
+    const rm = await miss({ reduced: true });
+    await tile(rm.page, 'data-v="b"');
+    assert.equal((await still(rm.page, cross('data-v="b"'))).name, "none", "reduced motion: the cross animated");
+    await tile(rm.page, 'data-v="a"'); await tile(rm.page, 'data-why="2"');
+    assert.equal((await still(rm.page, tick)).name, "none", "reduced motion: the rail tick animated");
+    await rm.ctx.close();
   });
 
   await step("welcome ladder: the live step tick draws, a redraw is still", async () => {
     const { ctx, page } = await open("");
     await page.waitForSelector("section.wl .rp-step[data-state=active]", { timeout: 8000 });
-    await page.click('.rp-step[data-state=active] .rp-chip[data-v="a"]');
-    const a = await anim(page, '.rp-step[data-id="one"] .rp-ok[data-v=i-ok]');
+    const tick = '.rp-step[data-id="one"] .nd .rp-vg[data-v=i-ok]', cross = 'section.wl .choices .opt.rp-tried .rp-vg[data-v=i-x]';
+    await page.click('section.wl .choices .opt[data-v="a"]');
+    const a = await anim(page, tick);
     assert.equal(a.name, "vk-in", "the live welcome tick is not vk-in: " + JSON.stringify(a));
-    const chip = await anim(page, '.rp-step[data-id="one"] .rp-chip.rp-picked .rp-vg[data-v=i-ok]');
-    assert.equal(chip.name, "vk-in", "the live welcome chip tick is not vk-in: " + JSON.stringify(chip));
-    await page.click('.rp-step[data-state=active] .rp-chip[data-v="b"]');   // welcome: a wrong tap is a hint, the ladder redraws
-    const s = await still(page, '.rp-step[data-id="one"] .rp-ok[data-v=i-ok]');
+    // STEPS-SPEC: the right tile does not stay, the next step takes its place; the tick is on the rail
+    await page.waitForSelector('section.wl .rp-step[data-id="two"][data-state="active"]');
+    assert.equal(await page.locator("section.wl .choices .opt:not(.rp-tried)").count(), 2, "the next step's tiles are not there");
+    await page.click('section.wl .choices .opt[data-v="b"]');   // welcome: a wrong tap is a hint, the ladder redraws
+    const x = await anim(page, cross);
+    assert.equal(x.name, "vk-in", "the live welcome cross is not vk-in: " + JSON.stringify(x));
+    const s = await still(page, tick);
     assert.equal(s.name, "none", "the welcome tick replayed on a redraw: " + JSON.stringify(s));
-    const cs = await still(page, '.rp-step[data-id="one"] .rp-chip.rp-picked .rp-vg[data-v=i-ok]');
-    assert.equal(cs.name, "none", "the welcome chip tick replayed on a redraw: " + JSON.stringify(cs));
+    await page.click('section.wl .choices .opt[data-v="b"]');   // the same tile again: a redraw, its cross stays still
+    const cs = await still(page, cross);
+    assert.equal(cs.name, "none", "the welcome cross replayed on a redraw: " + JSON.stringify(cs));
+    await page.reload();
+    await page.waitForSelector('section.wl .rp-step[data-id="one"][data-state="done"]', { timeout: 8000 });
+    const r = await still(page, tick);
+    assert.equal(r.name, "none", "the restored welcome tick replayed: " + JSON.stringify(r));
+    assert.ok(r.dash.every(d => d === "none"), "a restored path replayed: " + JSON.stringify(r));
     assert.deepEqual(page.errs, []);
     await ctx.close();
   });
