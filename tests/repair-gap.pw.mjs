@@ -57,25 +57,25 @@ try {
       const page = await ctx.newPage();
       try {
         await page.goto(BASE + "/");
-        await page.waitForSelector('#q .wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
+        await page.waitForSelector("#q .wl .rp-chip", { timeout: 10000 });
         await page.evaluate(() => document.fonts && document.fonts.ready);
-        const act = '#q .rp-step[data-state="active"]';
+        const act = "#q .wl";                                                  // both looks: the step page (ui-v7) has tiles and words under the rail, the list in the open row
         await page.click(`${act} .rp-chip[data-v="a"]`);
         await page.click(`${act} .rp-chip[data-v="PRESSURE"]`);
         await page.waitForSelector('#q .rp-step[data-id="area"][data-state="active"]');
         await page.click(`${act} .rp-chip[data-v="d"]`);                      // the wrong pick
-        await page.waitForSelector('#q .rp-step[data-id="area"] .rp-miss', { timeout: 5000 });
+        await page.waitForSelector("#q .wl .rp-miss", { timeout: 5000 });
         const m = await page.evaluate(() => {
-          const li = document.querySelector('#q .rp-step[data-id="area"]'), chips = [...li.querySelectorAll(".rp-opts .rp-chip")].filter(c => !c.closest(".rp-why"));
+          const li = document.querySelector("#q .wl .rp[data-look]") || document.querySelector('#q .rp-step[data-id="area"]'), chips = [...li.querySelectorAll(".rp-chip")].filter(c => !c.closest(".rp-why"));
           const hint = li.querySelector(".rp-miss"), cb = Math.max(...chips.map(c => c.getBoundingClientRect().bottom));
-          return { gap: hint.getBoundingClientRect().top - cb, text: hint.textContent, vis: getComputedStyle(hint).visibility, whyH: li.querySelector(".rp-why").getBoundingClientRect().height };
+          return { gap: (hint.closest(".say") || hint).getBoundingClientRect().top - cb, text: hint.textContent, vis: getComputedStyle(hint).visibility, whyH: li.querySelector(".rp-why")?.getBoundingClientRect().height ?? null };
         });
         assert.ok(m.text && m.vis === "visible", "the hint is not shown: " + JSON.stringify(m));
         assert.ok(m.gap >= 0 && m.gap <= MAX_GAP, `chips -> hint gap ${Math.round(m.gap)}px (max ${MAX_GAP}); the unseen why block is ${Math.round(m.whyH)}px tall`);
         console.log(`     ${sz.name} gap ${Math.round(m.gap)}px`);
         assert.equal(m.text, MISS_D, "a wrong chip with a miss line shows THAT line, not the generic hint");
         await page.click(`${act} .rp-chip[data-v="d/2"]`);
-        await page.click(`${act} .rp-why .rp-chip[data-why="0"]`);        // a wrong why chip with a line (todo 76)
+        await page.click(`${act} .rp-chip[data-why="0"]`);        // a wrong why chip with a line (todo 76)
         await page.waitForFunction(t => [...document.querySelectorAll("#q .rp-miss")].some(e => e.textContent === t && getComputedStyle(e).visibility === "visible"), MISS_W0, { timeout: 5000 });
       } finally { await ctx.close(); }
     });

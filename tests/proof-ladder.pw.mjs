@@ -76,7 +76,8 @@ const leaks = async (page, wire) => [...SECRET.filter(s => wire.some(b => b.incl
 const state = (page, id) => page.$eval(`#rpHost .rp-step[data-id="${id}"]`, li => li.dataset.state);
 async function answer(page, id, v) {
   const n = await page.evaluate(() => window.__wireN || 0);
-  await page.fill(`#rpHost .rp-step[data-id="${id}"] .rp-in`, v); await page.click(`#rpHost .rp-step[data-id="${id}"] .rp-check`);
+  await page.waitForSelector(`#rpHost .rp-step[data-id="${id}"][data-state="active"]`, { timeout: 5000 });
+  await page.fill("#rpHost .rp-in", v); await page.click("#rpHost .rp-check");         // one open step: on the step page (ui-v7) its field stands under the rail, not in the row
   await page.waitForFunction(n => (window.__wireN || 0) > n, n, { timeout: 5000 });   // the step's reply is in: the ladder has re-drawn
   await settled(page, "#rpHost");
 }
@@ -86,10 +87,11 @@ try {
     const { ctx, page, errs, wire, reqs } = await open();
     await miss(page);
     assert.equal(await page.$$eval("#rpHost .rp-step", x => x.length), 4);
-    assert.equal(await page.$$eval("#rpHost .rp-step .rp-in", x => x.map(i => i.value).join("")), "", "an input came pre-filled");
-    assert.equal(await page.$$eval("#rpHost .rp-ok, #rpHost .rp-val", x => x.length), 0, "a step shows done");
+    assert.equal(await page.$$eval("#rpHost .rp-in", x => x.map(i => i.value).join("")), "", "an input came pre-filled");
+    assert.equal(await page.$$eval("#rpHost :is(.rp-ok, .nd.y, .rp-val)", x => x.length), 0, "a step shows done");
     assert.ok(!reqs.some(r => r.startsWith("GET /repair/")), "GET /repair sent for a generated ladder");
-    assert.match(await page.textContent("#rpHost .rp-line"), /quack, let's prove it/i);
+    if (await page.locator("#rpHost .rp[data-look], #rpHost.rp[data-look]").count()) assert.match(await page.textContent("#rpHost .say"), /Fix step 1/);   // the step page: one line speaks
+    else assert.match(await page.textContent("#rpHost .rp-line"), /quack, let's prove it/i);
     assert.ok(wire.some(b => /"gen":\s*true/.test(b)), "the reply carried no gen ladder: " + JSON.stringify(wire).slice(0, 300));
     assert.deepEqual(await leaks(page, wire), []);
     assert.deepEqual(errs, []);
@@ -102,12 +104,12 @@ try {
     assert.equal(await state(page, "s_num"), "active", "a wrong number finished the step");
     await answer(page, "s_num", "7351");
     assert.equal(await state(page, "s_num"), "done");
-    assert.equal(await page.$$eval('#rpHost .rp-step[data-id="s_num"] .rp-ok', x => x.length), 1);
-    assert.equal(await page.$eval('#rpHost .rp-step[data-id="s_expr"] .rp-in', i => i.inputMode), "text");
+    assert.equal(await page.$$eval('#rpHost .rp-step[data-id="s_num"] :is(.rp-ok, .nd.y)', x => x.length), 1);
+    assert.equal(await page.$eval("#rpHost .rp-in", i => i.inputMode), "text");
     await answer(page, "s_expr", "(3*k^2+k)/2");
     assert.equal(await state(page, "s_expr"), "done");
     const nPick = await page.evaluate(() => window.__wireN || 0);
-    await page.click('#rpHost .rp-step[data-id="s_pick"] .rp-chip[data-v="optb"]');
+    await page.click('#rpHost .rp-chip[data-v="optb"]');
     await page.waitForFunction(n => (window.__wireN || 0) > n, nPick, { timeout: 5000 });   // the pick's reply is in
     await settled(page, "#rpHost");
     assert.equal(await state(page, "s_pick"), "done");
@@ -119,7 +121,7 @@ try {
     await miss(page);
     await answer(page, "s_num", "1"); await answer(page, "s_num", "2");
     assert.equal(await state(page, "s_num"), "skipped");
-    assert.equal(await page.$$eval('#rpHost .rp-step[data-id="s_num"] :is(.rp-ok, .rp-val)', x => x.length), 0, "a skipped step shows a check or a value");
+    assert.equal(await page.$$eval('#rpHost .rp-step[data-id="s_num"] :is(.rp-ok, .nd.y, .rp-val)', x => x.length), 0, "a skipped step shows a check or a value");
     assert.equal(await state(page, "s_expr"), "active", "the ladder did not move on");
     assert.deepEqual(await leaks(page, wire), []);
     await ctx.close();
