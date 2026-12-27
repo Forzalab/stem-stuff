@@ -111,7 +111,7 @@ const geo = page => page.evaluate(() => {
   const br = b.getBoundingClientRect(), disc = { left: br.left + 8, right: br.right - 8, top: br.top + 8, bottom: br.bottom - 8 };
   // the fade is a mask on the body (Tony Nov 12, #525): text is fully clear only above its 4rem ramp; --fb eases 0 <-> 4rem
   // box.bottom is the border-box edge the 4rem fade mask is drawn from, not the content edge: #919's bigger .cl-bd padding-bottom only moves text further from the fade (the safe direction), and this test follows the mask.
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fbv = parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect(), solid = box.bottom - 4 * rem;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fbv = parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect(), solid = box.bottom - (fbv || 4 * rem);   // the ramp is --fb: 4rem, or in v7 calc(3.5rem + 2.5rem + .75rem + 12px) under the floating ask bar (ask-glass.css)
   const lines = [], walk = document.createTreeWalker(bd, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {
     if (!t.textContent.trim() || !t.parentElement.checkVisibility()) continue;
@@ -175,9 +175,9 @@ for (const [tag, vp] of VPS) {
   await step(`${tag}: a table that is still typing out shows no raw bars at any moment, and ends as one table`, async () => {
     parts = TABLE3.match(/[^]{1,9}/g);                                  // 9-character pieces: the header, the separator and every row arrive cut
     const page = await cluck(vp, true);
-    const r = await page.evaluate(() => ({ bars: window.__bars, tables: document.querySelectorAll("#cluck .wtext .wtbl table").length }));
+    const r = await page.evaluate(() => ({ bars: window.__bars, tables: document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .wtext .wtbl table").length }));
     assert.deepEqual(r.bars, [], "no raw pipe text, ever, while it typed");
-    assert.equal(r.tables, 1);
+    assert.equal(r.tables, 1, "where: " + await page.evaluate(() => [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .wtbl")].map(t => { const p = []; for (let e = t; e && e.id !== "cluck"; e = e.parentElement) p.push(e.tagName + "." + e.className + (e.hidden ? "[hidden]" : "")); return p.join("<"); }).join(" || ")));
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
