@@ -612,7 +612,7 @@ html.ui-v7 .opt:not([aria-checked="true"]) .badge { border-width: 0; background:
 .opt .badge .ico { width: 1.1rem; height: 1.1rem; }
 .opt .txt { min-width: 0; overflow-wrap: anywhere; }
 .opt .txt .katex { white-space: nowrap; }                          /* a choice's formula is one unit: "d =" never alone on a line; app.js fitMath shrinks it to fit */
-.opt .txt .kx-scroll { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; scrollbar-width: thin; padding-block: .15em; margin-block: -.15em; }   /* app.js fitMath: too wide even at 85%. MATH ROOM (TQ-EC3CFA): the hidden overflow cut tall accents; .15em inside, taken back outside */
+.opt .txt .kx-scroll { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; scrollbar-width: thin; }   /* app.js fitMath: too wide even at 85% */
 .opt[aria-checked="true"] { border: var(--bw) solid var(--action); padding: var(--s2) calc(var(--btn) + 8px) var(--s2) var(--s3); }
 .opt[aria-checked="true"] .badge { background: var(--action); border-color: var(--action); color: var(--action-ink); }
 /* lock-in (Tony, Sep 30: "who wants to be a millionaire"; no glow): the other choices fade, the rest of the page dims */
@@ -860,7 +860,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .cue-chip .dk { display: block; flex: none; height: 48px; width: auto; }
 .boxed .p { border-radius: 10px 10px 0 0; padding-bottom: var(--s2); }
 .boxed .q { margin-top: 0; padding: var(--s1) 1.25rem var(--s4); background: var(--qbox); border-radius: 0 0 10px 10px; }
-.preview { margin: var(--s1) 0 0 var(--s3); color: var(--muted); font-size: var(--t-sm); line-height: 1.5; min-height: 1.5em; display: flow-root; clip-path: inset(-.15em 0); transition: height 150ms ease-out; }   /* MATH ROOM (TQ-EC3CFA): clips .15em outside the box, the box (pvFit's height) as before */
+.preview { margin: var(--s1) 0 0 var(--s3); color: var(--muted); font-size: var(--t-sm); line-height: 1.5; min-height: 1.5em; overflow: hidden; transition: height 150ms ease-out; }
 /* W91 (Tony, Oct 26: "the WHOLE LAYOUT add height suddenly for the latex math"): one line is reserved from the question's open (every num/expr key in the
    fixtures + banks renders in one line); app.js pvFit() ratchets the room up for taller math (animated, never shrinks while the question is open) and scales
    the math down inside .pvi past 3 lines */
@@ -904,7 +904,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rubric .rb:is(.ok, .correct) { border-color: var(--correct); }
 .rubric .rb:is(.ok, .correct) .ico { color: var(--correct); }
 .rubric .rb:is(.missing, .wrong, .partial) .ico { color: var(--wrong); }
-.preview.proofref { margin-left: 0; clip-path: none; }
+.preview.proofref { margin-left: 0; overflow: visible; }
 .proofref .refmd { margin-top: var(--s1); color: var(--ink); }
 
 /* feedback */
@@ -1159,10 +1159,10 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .mcopy:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 /* the revealed answer's line sits in the preview's one-line room (overflow: hidden, W91); the copy's 44px tap area would be clipped to it, so the room shows
    its overflow while it holds the answer at full size (a scaled answer keeps the clip). The question is closed then: the box above is disabled */
-.preview:has(.ansl .mcopy):not(:has(> .pvi.scaled)) { clip-path: none; }
+.preview:has(.ansl .mcopy):not(:has(> .pvi.scaled)) { overflow: visible; }
 .fd-sym { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .fd-sym li { display: grid; grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); }
-.fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); padding-block: .15em; margin-block: -.15em; }
+.fd-s { overflow-x: auto; overflow-y: hidden; color: var(--ink); }
 .fd-u { color: var(--muted); white-space: nowrap; }
 .pop .fd-sym { margin-top: var(--s2); }
 .fd-w, .fd-x { margin: var(--s2) 0 0; }
@@ -1185,9 +1185,7 @@ html.ui-v7 .fcard .fm.kf-sx { --kf-l: 0px; --kf-r: 0px; mask-image: linear-gradi
 .pop > :first-child { margin-top: 0; }
 .pop > :last-child { margin-bottom: 0; }
 .pop p { margin: var(--s1) 0 0; }
-.pop-h { margin: -.15em 0 calc(var(--s2) - .15em); overflow-x: auto; overflow-y: hidden; padding: .15em var(--s1); text-align: center; color: var(--ink); font-size: var(--t-md); line-height: 1.4; }   /* a formula header: the card row's size */
-.pop > .pop-h { margin-top: -.15em; }   /* MATH ROOM beats .pop > :first-child */
-.pop .pop-h + .fd-sym { margin-top: 0; }   /* MATH ROOM: the header's own bottom margin is the gap */
+.pop-h { margin: 0 0 var(--s2); overflow-x: auto; overflow-y: hidden; padding: 0 var(--s1); text-align: center; color: var(--ink); font-size: var(--t-md); line-height: 1.4; }   /* a formula header: the card row's size */
 .pop-h .katex { white-space: nowrap; }
 .pop .pop-t { margin: 0; color: var(--ink); font-weight: var(--w-em); }            /* the title line */
 .pop-x { color: var(--muted); }                                                     /* a tiny example, under the body */
@@ -1462,11 +1460,9 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 .wtext b { font-weight: var(--w-em); color: var(--ai-text); }
 .wtext em { font-style: italic; }                                         /* V2 (Tony Dec 8): the real italic face above; body keeps font-synthesis:none */
 .wtext u { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3.5px; text-decoration-color: var(--help-muted); }
-.wtext .wmath { margin: calc(20px - .15em) 0; padding-block: .15em; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation */
+.wtext .wmath { margin: 20px 0; text-align: center; overflow-x: auto; overflow-y: hidden; }   /* NO NESTED BOX (Tony, Oct 13): no well, no padding; V3: 20 around an equation */
 .wtext .weq + .weq { margin-top: 12px; }                                   /* V3: 12 between stacked equations */
-.wtext .wmath:has(+ .wmath) { margin-bottom: calc(20px - .3em); }
-.wtext .wmath + .wmath { margin-top: calc(20px - .3em); }   /* MATH ROOM: two in a row collapse to one margin and both rooms */
-.wtext .wmath.wans { background: none; border-color: transparent; padding: .15em 0; }
+.wtext .wmath.wans { background: none; border-color: transparent; padding: 0; }
 .wtext .katex:has(.fbox) { display: inline-block; padding: 0 var(--s1); border-radius: 6px; background: var(--ai-ct); color: var(--help-on); }   /* the boxed answer (RM3): the container pair */
 .wtext .katex .fbox { border-color: transparent; }
 .wtext .wmath .katex-display { margin: 0; }   /* the callout spaces its lines (.weq + .weq); KaTeX's 1em on top of that leaves holes */
@@ -1477,8 +1473,6 @@ html.ui-v7 .wtext { --w-fade: 4em; }   /* TQ-29B85E: typing-edge fade ramp lengt
 .wtext > .wl:first-child { margin-top: 0; }
 .wtext .wretry { min-height: 2.75rem; padding: 0 var(--s3); margin-left: var(--s1); font: inherit; font-weight: 600; color: var(--ai-text); background: none; border: 1px solid currentColor; border-radius: 10px; cursor: pointer; }   /* a failed explain: a real 44px tap target in the sheet */
 .wtext .wsbody > :last-child, .wtext > .wl:last-child { margin-bottom: 0; }   /* a step's last list/callout margin stays inside the grid item and doubled the step gap */
-.wtext > .wmath:first-child { margin-top: -.15em; }
-.wtext > .wmath:last-child, .wtext .wsbody > .wmath:last-child { margin-bottom: -.15em; }   /* MATH ROOM at the ends of a reply */
 /* steps (Gemini's widget, alt's mock): a numbered circle, a dotted line down to the next step, a bold title, a small mono subtitle */
 .wtext .wstep { position: relative; display: grid; grid-template-columns: 1.75rem 1fr; gap: var(--s3); margin-top: var(--s3); }
 .wtext .wstep:has(+ .wstep)::before { content: ""; position: absolute; left: calc(1.75rem / 2); top: 2rem; bottom: calc(-1 * var(--s3) + var(--s1)); border-left: 1px dotted var(--help); }
