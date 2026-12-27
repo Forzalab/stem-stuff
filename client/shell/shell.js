@@ -1180,7 +1180,7 @@ function resume(fromCache) {
   if (!editing()) { bridge.lostAt = 0; if (bridge.swapOn) setSwap(false); root.classList.remove("dock-away", "bar-off"); }
   if (S && !S.finished) {
     const ins = [...document.querySelectorAll("#q .ans")], go = $("#ansGo");
-    if (go && ins.length) { go.hidden = !!$("#ff .vk"); go.disabled = ins.some(x => !x.value.trim()); }   // a wrong mark holds the slot until typing
+    if (go && ins.length) { go.hidden = !!$("#ff .vk"); go.disabled = ins.some(x => bridge.cantSend(x.value)); }   // a wrong mark holds the slot until typing
     (S.parts || []).forEach((st, i) => { if (!st.shut) { const e = partEls(i); e.go.hidden = !e.inp.value.trim() || !!e.box.querySelector(".vk"); } });
     for (const o of opts()) if (!o.classList.contains("wrong")) { o.disabled = false; o.removeAttribute("aria-disabled"); }
     if (S.selected) { const o = opts().find(x => x.dataset.id === S.selected); if (o) select(o); }

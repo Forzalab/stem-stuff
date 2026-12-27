@@ -2172,7 +2172,7 @@ function wireProof() {
   sc.addEventListener("scroll", fade, { passive: true }); inp.addEventListener("input", fade); new ResizeObserver(fade).observe(sc);
   inp.addEventListener("input", () => {
     draftPut(S.code, null, inp.value);
-    go.disabled = !inp.value.trim() || inp.value.length > PROOF_MAX;
+    go.disabled = cantSend(inp.value);
     keyReset(go);
     proofLen(inp.value);
     const ff = $("#ff"); if (ff.classList.contains("bad")) { ff.classList.remove("bad"); go.hidden = false; }
@@ -2180,11 +2180,15 @@ function wireProof() {
   go.addEventListener("click", submitProof);
   proofLen("");
 }
+/* Check is off for an empty box, and for a written answer over PROOF_MAX (bridge: shell.js resume reads the same rule) */
+const cantSend = v => !v.trim() || (S?.prob.type === "proof" && v.length > PROOF_MAX);
+bridge.cantSend = cantSend;
 /* the line under the proof box: over PROOF_MAX = how much too long (Check is off, wireProof). Else the soft length guard (item.len.sentences
    [lo, hi]): a counter and a gentle note outside the range, never blocking */
 function proofLen(v) {
   const el = $("#plen"), r = S?.prob.len?.sentences; if (!el) return;
   const over = v.length - PROOF_MAX;
+  el.classList.toggle("over", over > 0);   // verdict-v7.css: stuck on screen
   if (over > 0) { el.hidden = false; el.textContent = `Too long by ${over} letter${over === 1 ? "" : "s"}. Split your answer.`; return; }
   if (!r) { el.hidden = true; return; }
   const n = (v.match(/[^.!?\n]+[.!?]*/g) || []).filter(x => /\w/.test(x)).length, [lo, hi] = r;
@@ -2199,7 +2203,7 @@ function rubricChips(g) {
 }
 async function submitProof() {
   const inp = $("#ans"), v = inp ? inp.value : "";
-  if (!v.trim() || v.length > PROOF_MAX || S.finished || busy) return;
+  if (cantSend(v) || S.finished || busy) return;
   dropCheck(); setBusy(true);
   try {
     const mine = S, host = () => (S === mine ? $("#stgp") : null), st = Stages.make({ host, cap: PROOF_TIMEOUT / 1000, initial: "read" });   // stages.js: the Check's real steps, live

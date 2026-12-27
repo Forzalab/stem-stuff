@@ -217,6 +217,42 @@ await step("too long: typing in the middle of a 4001 letter text keeps the caret
   await ctx.close();
 });
 
+for (const [w, h] of [[390, 844], [390, 664], [1280, 860]]) {
+  await step(`too long ${w}x${h}: typing at the end keeps the line on screen, off the keys and off the caret`, async () => {
+    const { ctx, page, errs } = await open("diet", { width: w, height: h }, "?ui=v7");
+    await page.fill("#ans", "Base case n is one. ".repeat(205));
+    await page.click("#ans"); await page.keyboard.press("Control+End"); await page.keyboard.type("x");
+    await settled(page, "#ans, #plen, #ansGo");
+    const r = await page.evaluate(() => {
+      const box = e => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom) }; };
+      const line = document.querySelector("#plen"), seen = { l: 0, t: 0, r: innerWidth, b: innerHeight };
+      for (let e = line.parentElement; e && e !== document.body; e = e.parentElement) {
+        if (getComputedStyle(e).overflowY === "visible") continue;
+        const b = box(e); seen.l = Math.max(seen.l, b.l); seen.t = Math.max(seen.t, b.t); seen.r = Math.min(seen.r, b.r); seen.b = Math.min(seen.b, b.b);
+      }
+      return { seen, line: box(line), caret: box(getSelection().getRangeAt(0)), go: box(document.querySelector("#ansGo")), duck: document.querySelector(".cb-inbox") && box(document.querySelector(".cb-inbox")) };
+    });
+    const cut = (a, b) => !!b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const at = JSON.stringify(r);
+    console.log("     ", at);
+    assert.ok(r.line.t >= r.seen.t && r.line.b <= r.seen.b && r.line.l >= r.seen.l && r.line.r <= r.seen.r, "the line is not on screen: " + at);
+    assert.ok(!cut(r.line, r.go) && !cut(r.line, r.duck), "the line lies on a key: " + at);
+    assert.ok(!cut(r.line, r.caret), "the line hides what is typed: " + at);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+}
+await step("too long: a page restored from the browser's memory keeps Check off; 4000 letters turn it on", async () => {
+  const { ctx, page, errs } = await open("diet", undefined, "?ui=v7");
+  const back = () => page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await page.fill("#ans", "a".repeat(4100)); await back();
+  assert.equal(await off(page), true, "Check looks on with 4100 letters");
+  await page.fill("#ans", "a".repeat(4000)); await back();
+  assert.equal(await off(page), false);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
 for (const mode of ["diet", "sugar"]) {
   await step(`${mode} 390: the proof field's nearest bordered ancestor is the pane (in #work), never the question card`, async () => {
     const { ctx, page, errs } = await open(mode, { width: 390, height: 844 });
