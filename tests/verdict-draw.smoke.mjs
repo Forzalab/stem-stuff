@@ -197,6 +197,24 @@ try {
     await rm.ctx.close();
   });
 
+  await step("repair ladder: a typed 2nd try that gets no reply stays in the box, and one more press sends it", async () => {
+    const { ctx, page } = await open("CALC1_DV6");
+    await page.fill("#q #ans", "3"); await page.click("#ansGo");
+    await page.click('section.rp .choices .opt[data-v="a"]'); await page.click('section.rp .choices .opt[data-why="2"]');
+    const box = "section.rp .rp-in", send = async v => { await page.fill(box, v); await page.press(box, "Enter"); };
+    await send("9"); await page.waitForSelector("section.rp .say.x");
+    await page.route("**/repair/*/check", r => r.abort());
+    await send("8"); await page.waitForSelector("section.rp .say .rp-miss >> text=Cluck could not check it. Tap to try again.");
+    assert.equal(await page.inputValue(box), "8", "the box lost the text of the 2nd try");
+    assert.notEqual(await page.evaluate(() => document.activeElement.className), "rp-in", "the touch keyboard opened by itself");
+    await page.unroute("**/repair/*/check");
+    const sent = page.waitForRequest("**/repair/*/check");
+    await page.tap("section.rp .rp-check");
+    assert.equal(String((await sent).postDataJSON().value), "8", "the next press did not send 8");
+    assert.deepEqual(page.errs, []);
+    await ctx.close();
+  });
+
   await step("welcome ladder: the live step tick draws, a redraw is still", async () => {
     const { ctx, page } = await open("");
     await page.waitForSelector("section.wl .rp-step[data-state=active]", { timeout: 8000 });

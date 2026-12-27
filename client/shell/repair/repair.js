@@ -68,6 +68,12 @@
     if (s.includes("$") && root.Graph && root.Graph.tex) el.innerHTML = root.Graph.tex(s);   // Graph.tex escapes everything outside $..$
     else el.textContent = s;
   }
+  /* "$x$." -> "$x.$": a mark alone wraps to the head of the next line. Pieces are paired as Graph.tex pairs them, so a mark inside a formula stays there */
+  function glue(s) {
+    const p = String(s).split("$");
+    for (let i = 1; i + 1 < p.length; i += 2) if (p[i] && /^[.,?]/.test(p[i + 1])) { p[i] += p[i + 1][0]; p[i + 1] = p[i + 1].slice(1); }
+    return p.join("$");
+  }
   const TEXOP = { "−": "-", "×": "\\times", "÷": "\\div", "·": "\\cdot" };
   const fillTex = (st, v) => "$" + String(st.tex).replace("▢", v == null ? "\\square" : (TEXOP[v] || v)) + "$";
   const num = s => parseFloat(String(s).replace(/−/g, "-").replace(/,/g, "").trim());
@@ -212,7 +218,12 @@
           }
           if (!r || typeof r.ok !== "boolean") {                                 // no verdict (500, timeout, offline, unreadable or no body): not a miss, not a try; the answer stays, one line says so
             s.n--; el.querySelectorAll("[aria-busy]").forEach(b => b.removeAttribute("aria-busy"));
-            if (s.hold) { s.hold = null; settle(); const i = el.querySelector('.rp-step[data-state="active"] .rp-in'); if (i) { i.value = String(v); i.dispatchEvent(new Event("input")); } }
+            if (s.hold) {
+              const a = document.activeElement, free = !a || a === document.body || el.contains(a), typed = st.kind === "num" || st.kind === "expr";
+              s.hold = null; settle(typed);
+              const i = el.querySelector('.rp-step[data-state="active"] .rp-in, :scope > .rp-val-ui .rp-in');   // step page: the field stands outside the rail
+              if (i) { i.value = String(v); i.dispatchEvent(new Event("input")); if (s.inField && free && !navigator.maxTouchPoints) i.focus({ preventScroll: true }); }   // never opens a touch keyboard by itself
+            }
             const line = el.querySelector(".say > div"), li = line || el.querySelector('.rp-step[data-state="active"]');
             const note = "Cluck could not check it. Tap to try again.";          // app.js proof check's words
             if (li) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); li.append(line ? h("p", "rp-miss", note) : hintEl(note, false)); if (line) fitStep(el); }
@@ -375,9 +386,8 @@
       /* the head: the question of the open step, the duck beside it */
       const st = h("div", end ? "st end" : "st"), hero = h("h2", end ? "hero big" : "hero"), wrap = h("div");
       const ask = item.ask || (item.body || []).filter(b => b.type === "text").map(b => [].concat(b.md)[0]).pop();
-      put(hero, String(end ? (!last.skipped && shown(last)) || last.st.label : why ? act.st.why.q || L().why
-        : act === last && /^(Pick the answer|Final answer)$/.test(act.st.label) && ask ? ask : act.st.ask || act.st.label)
-        .replace(/(\$[^$]+)\$([.,?])/g, "$1$2$$"));   // the mark goes into the formula: alone it wraps to the head of the next line
+      put(hero, glue(end ? (!last.skipped && shown(last)) || last.st.label : why ? act.st.why.q || L().why
+        : act === last && /^(Pick the answer|Final answer)$/.test(act.st.label) && ask ? ask : act.st.ask || act.st.label));
       wrap.append(hero); st.append(wrap);
       st.insertAdjacentHTML("beforeend", duck(end ? (auto || skipped ? "look" : "happy") : tried ? "x" : "look", end && !auto && !skipped ? "k-ok" : tried ? "k-no" : ""));
       const box = act ? tilesEl(act, why) : null;
@@ -427,12 +437,13 @@
       const line = el.querySelector(".say.y"), act = S.find(s => s.state === "active");
       if (!line || !act) return;
       const W = L().say || {}, k = act.st.kind;
-      line.className = "say n"; line.querySelector(":scope > svg")?.remove();
+      line.style.minHeight = line.getBoundingClientRect().height + "px";        // shorter words must not pull the page under the student
+      line.classList.replace("y", "n"); line.querySelector(":scope > svg")?.remove();
       line.querySelector("p").replaceWith(lead(act, act === S[S.length - 1] ? W.answer : k === "fill" ? W.fill : k === "num" || k === "expr" ? W.type : W.pick));
     }
     let parked = false;                                                          // the focus was on the step when its tiles locked for the grade
-    function settle() {
-      const a = document.activeElement, focusIn = el.contains(a) || parked && (!a || a === document.body), was = at && at.key;   // moved elsewhere in the wait: left there
+    function settle(stay) {                                                      // stay: the caller places the focus itself
+      const a = document.activeElement, focusIn = !stay && (el.contains(a) || parked && (!a || a === document.body)), was = at && at.key;   // moved elsewhere in the wait: left there
       parked = false;
       advance(); draw();
       if (focusIn) {
@@ -516,7 +527,9 @@
         inp.type = "text"; inp.inputMode = st.kind === "expr" ? "text" : "decimal"; inp.autocomplete = "off";
         if (st.kind === "expr") inp.placeholder = "e.g. 2" + (st.var || "k") + "+4"; inp.setAttribute("aria-label", st.label);
         go.type = "submit";
-        f.addEventListener("submit", e => { e.preventDefault(); if (inp.value.trim()) { go.setAttribute("aria-busy", "true"); tryValue(s, inp.value); } });   // Enter submits natively: no key handler
+        let at;                                                                 // did the field have the focus before the press? (a click moves it to the key first)
+        go.addEventListener("pointerdown", () => { at = document.activeElement === inp; });
+        f.addEventListener("submit", e => { e.preventDefault(); s.inField = document.activeElement === inp || !!at; at = false; if (inp.value.trim()) { go.setAttribute("aria-busy", "true"); tryValue(s, inp.value); } });   // Enter submits natively: no key handler
         const idle = () => { go.disabled = !inp.value.trim(); };                 // KEY-ALL: an empty box leaves the key dimmed + inert, full once there is text
         inp.addEventListener("input", idle); idle();
         fld.append(inp); if (st.unit) fld.append(h("span", "rp-unit", st.unit));   // the unit sits inside the box, like the typed answer's .unit
