@@ -109,9 +109,12 @@ async function warmFace(page, sel) {
   assert.notEqual(f.bg, raised, `${sel}: the navy --raised face`);
   assert.deepEqual([f.bg, f.line, f.ink], [help, help, ink], `${sel}: not the warm face`);
 }
+// OLD LOOK ON PURPOSE for the first six steps (one shared page) (2026-12-26): they pin the old welcome sheet's paint (warm Check / Next face, --ai-line rim, chip roles);
+// v7 repaints the ladder (client/shell/repair/ladder-v7.css). Twin for the v7 welcome flow: the reload / V3 / fits steps below, which run in v7
+let oldLook = false;
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function fresh(init = {}, viewport = { width: 1280, height: 860 }) {
-  const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport, serviceWorkers: "block", ...(oldLook ? { ui: "off" } : {}) });
   await ctx.addInitScript(init => { try {
     localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
     if (!sessionStorage.getItem("wl-init")) { sessionStorage.setItem("wl-init", "1"); for (const [k, v] of Object.entries(init)) localStorage.setItem(k, v); }
@@ -121,7 +124,9 @@ async function fresh(init = {}, viewport = { width: 1280, height: 860 }) {
   return { ctx, page, errs };
 }
 try {
+  oldLook = true;   // the six steps on this one page
   const { ctx, page, errs } = await fresh();
+  oldLook = false;
   await step("fresh '/': the bank's welcome item opens first, drawn by welcome.js in place of the answer box (warm, every step shown)", async () => {
     await page.goto(BASE + "/"); await anyOpen(page);
     assert.equal(await code(page), WLC, "not the welcome item first");
