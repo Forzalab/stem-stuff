@@ -18,7 +18,7 @@ html.ui-v7 .ff.bad input, html.ui-v7 .ff.rbox.cue:not(.ok) input { color: var(--
 html.ui-v7 #q .ff.bad, html.ui-v7 #q .ff.bad:focus-within, html.ui-v7 #q .ff.rbox.ok { box-shadow: var(--shadow-raise); outline: 0; }   /* the judged row sits above the tray: a tight shadow cast down (light from above); the caret says focus */
 html.ui-v7 .ff.bad *, html.ui-v7 .ff.rbox.cue:not(.ok) * { border: 0; box-shadow: none; }
 /* the status slot: the X (wrong) / tick (right) sits in a deep step of the row's own hue (REVIEW2 s3 item 4), glyph in --wrong / --correct, a small raise shadow, no edge */
-html.ui-v7 .ff { --mc-right: #0c2c22; --wrong-deep: #33141f; --correct-deep: #0b2a1f; }
+html.ui-v7 .ff { --mc-right: #0c2c22; }
 html.ui-v7 .ff.rbox.ok { background: var(--mc-right); }
 html.ui-v7 #q .ff.bad .btn-go { background: var(--wrong-deep); box-shadow: var(--shadow-raise); border: 0; border-radius: 12px; }
 html.ui-v7 .ff.rbox.ok .vk { width: 2.75rem; height: 2.75rem; align-self: center; border-radius: .75rem; background: var(--correct-deep); box-shadow: var(--shadow-raise); }

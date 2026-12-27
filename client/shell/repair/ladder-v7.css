@@ -84,7 +84,7 @@ html.ui-v7 .rp .rp-check { --key-g-arrow: path("M5 12 L8.5 12 L12 12 L15.5 12 L1
 html.ui-v7 .rp .rp-check .ib1-go { display: block; width: 24px; height: 24px; overflow: visible; }
 html.ui-v7 .rp .rp-check .ib1-go path { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; d: var(--key-g-arrow); transition: d 200ms cubic-bezier(0.2, 0, 0, 1); }
 html.ui-v7 .rp .rp-check .rp-check-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (hover: hover) { html.ui-v7 .rp .rp-check:not(:disabled):hover { background: color-mix(in srgb, var(--chip) 82%, #fff); color: var(--ink); } }
+@media (hover: hover) { html.ui-v7 .rp .rp-check:not(:disabled):hover { background: color-mix(in srgb, var(--chip) 82%, var(--key-hover-ink)); color: var(--ink); } }
 html.ui-v7 .rp .rp-check:not(:disabled):active { transform: scale(.96); }
 html.ui-v7 .rp .rp-check:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 html.ui-v7 .rp .rp-check:disabled { opacity: .35; cursor: default; }
@@ -119,7 +119,7 @@ html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--mc-rev
    read-only here; its tokens are scoped to #q .ff so the same three formulas are restated): 60px sink well, soft --line 40% 1.5px edge, 18px squircle, padding 0 17.5, gap 8, baseline row;
    the value is Atkinson 600 --fs-2 25px tabular; the unit is the .unit role (Atkinson 400 --fs-0 16/1, --muted) as the row's last flex item, i.e. pinned at the right inside the padding.
    Focus = the 75% --action edge (no lift). The input itself is bare (no fill, edge, ring). */
-html.ui-v7 .rp .rp-field { --ans-field: color-mix(in oklab, var(--cb-well, #060b1b) 60%, var(--page)); --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);
+html.ui-v7 .rp .rp-field { --ans-field: color-mix(in oklab, var(--cb-well) 60%, var(--page)); --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);
   --ib-well: inset 0 2px 5px rgb(0 0 0 / .5);
   display: flex; align-items: baseline; gap: .5rem; box-sizing: border-box; flex: 0 1 16rem; min-width: 0; height: 3.75rem; padding: 0 1.09375rem; background: var(--ans-field);
   border: 0; border-radius: calc(1.125rem * var(--r-k)); box-shadow: var(--ib-well); }   /* SHIPPED-KEY design review: no thin resting edge, no lit bottom lip */

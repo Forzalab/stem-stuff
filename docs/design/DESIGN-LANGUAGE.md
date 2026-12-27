@@ -92,3 +92,9 @@ Picked from five mockups (A–E); this is variant C, "pure ink". Tony first chos
 - Angle room: an angle arc's radius is about half its arrows' length or more. Two angles at one point use clearly different radii, so their labels do not stack. The label sits outside the arc and clear of the arrow labels. Check at 390px before shipping.
 - A label never states a value the question asks the student to find.
 - Stepper exception (Tony, Nov 8): inside a `Steps` anchor every labelled quantity gets its own hue (auto-hue W163 or `tone=`), one hue per quantity, the same hue on its symbol in the step formula. Problem figures stay pure ink.
+
+## 10. Step page fills (Tony, Dec 22 2026; tokens in app.css `html.ui-v7`)
+
+The verdict line of the step page has one box fill per state: idle `--step-idle-box` #070d24, wrong `--step-bad-box` #1a090f, right `--step-ok-box` #01120b. Button, Skip and the two text colours of each state are the `--step-<idle|bad|ok>-<btn|skip|title|text>` tokens beside them. Flat fills: no glow, border, gradient or shadow.
+
+The blue information fill is `--action-fill` #102542 (picked choice tile, ladder hint card).

@@ -139,6 +139,12 @@ html.ui-v7 {
   --r-surface: 16px;   /* the mock surface radius (v71), kept as the token name for new ui-v7 surfaces; rules write 16px (style.test radius list) */
   --press: inset 0 1px 2px rgb(0 0 0 / 0.4);
   --well: inset 0 2px 3px rgb(0 0 0 / 0.5);   /* colour-only well + a dark top inset; no lit bottom lip (it read as a border) */
+  /* STEP-PAGE tokens (Tony Dec 22, STEPS-SPEC section 2): the step page's verdict line, 15 colours, one row per state: box, big button, Skip, title text, body text. Tune only with ok.py */
+  --step-idle-box: #070d24; --step-idle-btn: #2c385d; --step-idle-skip: #202946; --step-idle-title: #f0f4fc; --step-idle-text: #c4cbe0;
+  --step-bad-box: #1a090f; --step-bad-btn: #572c3b; --step-bad-skip: #42202b; --step-bad-title: #fcf1f4; --step-bad-text: #dfc5cc;
+  --step-ok-box: #01120b; --step-ok-btn: #064230; --step-ok-skip: #043123; --step-ok-title: #ecf6f1; --step-ok-text: #b9d1c6;
+  --wrong-deep: #33141f; --correct-deep: #0b2a1f;   /* the judged typed box's status slot (verdict-v7.css), here so the ladder can read them too */
+  --key-hover-ink: #fff;   /* what a key's hover fill is mixed toward (ladder-v7.css LADDER-KEY) */
 }
 /* ICK4-SQUIRCLE-C (Tony Nov 18, option C): a superellipse(2) corner reads tighter than a round one; x1.25 keeps the visual size */
 @supports (corner-shape: superellipse(2)) { html.ui-v7 { --r-k: 1.25; } }
