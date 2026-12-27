@@ -48,12 +48,13 @@ for (const [W, H] of SIZES) {
   const T = `${W}x${H}`;
   const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // two painted frames: the last change is on screen
   const shot = async (name) => { if (SHOTS) { await settled(page); await page.screenshot({ path: `${SHOTS}/${name}-${W}.png` }); } };   // a shot is the record: take it once the last transition has landed
+  let oldLook = false;
   const open = async code => {
     await page.setViewportSize({ width: W, height: H });
     await page.context().clearCookies();   // a new sid = fresh server tries (tries.json now outlives a page; docs/design/DONE.md)
     await page.context().addCookies(DIET);
     await page.goto("about:blank");
-    await page.goto(`${BASE}/#${code}`, { waitUntil: "load" }); await page.waitForSelector("#entry, #pcode", { state: "attached" });
+    await page.goto(`${BASE}/?ui=${oldLook ? "off" : "v7"}#${code}`, { waitUntil: "load" }); await page.waitForSelector("#entry, #pcode", { state: "attached" });
     /* rendered, not just titled: render() sets #pcode first, then the body, the answer surface, the box and the layout (one task, then fonts) */
     await page.waitForFunction(c => {
       const el = document.querySelector("#pcode");
@@ -271,6 +272,8 @@ for (const [W, H] of SIZES) {
       wraps: chs.map(c => c.querySelector(".txt").getBoundingClientRect().height > lh * 1.5), badges: chs.map(c => getComputedStyle(c.querySelector(".badge")).display), gw: g.scrollWidth - g.clientWidth,
       role: g.getAttribute("role"), roles: chs.map(c => c.querySelector(".opt").getAttribute("role")), txt: chs.map(c => c.querySelector(".txt").textContent) };
   });
+  // OLD LOOK ON PURPOSE for the "mc row" steps (2026-12-26): one-row pills without badges are a layout v7 lacks (v7: bento tiles, tests/mc-bento.pw.mjs)
+  oldLook = true;
   for (const [code, expectRow] of [["CSCI26_TF3", true], ["CSCI26_TFM", true], ["CSCI26_LN3", false], ["CSCI26_LN2", false], ["CALC1_X2P", false]]) {
     await step(`${T} mc row: ${code} -> ${expectRow ? "one row, no badges" : "stacked list (does not fit / more than 3)"}`, async () => {
       await open(code);
@@ -360,6 +363,7 @@ for (const [W, H] of SIZES) {
   });
 
   /* ================= a bank upload replaces the problem: one scratchpad, the nav shows ================= */
+  oldLook = false;
   await step(`${T} upload a bank: the nav shows; a second problem load leaves one scratchpad`, async () => {
     await open("CALC1_T6B");
     const bank = JSON.parse(readFileSync(new URL("../server/data/problems.json", import.meta.url), "utf8"));
