@@ -7,6 +7,7 @@
 (() => {
   if (window.stemOffline) return;
   const FILE = location.protocol === "file:";
+  const WEB = location.protocol === "https:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);   // same rule as app.js
   const CAN_SW = !FILE && "serviceWorker" in navigator && window.isSecureContext;
   const IOS = document.documentElement.classList.contains("ios");   // fx.js (it runs first, index.html) holds the one iOS test
   const C = window.stemCodes;   // codes.mjs, set by app.js (it runs before this script, index.html): the one place that knows prefixes
@@ -224,6 +225,7 @@
     const answer = p => new Response(JSON.stringify(p), { status: 200, headers: { "Content-Type": "application/json" } });
     if (local.has(code)) return Promise.resolve(answer(local.get(code)));
     if (FILE) return pick(code).then(answer);
+    if (WEB) return nativeFetch(input, init);   // the real site: 5xx or no net goes back to app.js (Failed to load + Retry); a student has no problems.json
     return nativeFetch(input, init).then(
       r => r.status >= 500 ? pick(code).then(answer) : r,
       e => e && e.name === "AbortError" ? Promise.reject(e) : pick(code).then(answer));   // a timeout is not "offline"
