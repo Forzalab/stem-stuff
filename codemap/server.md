@@ -27,6 +27,8 @@ Sections: [serve.py](files/serve.py.md), [aiw.py](files/aiw.py.md), [oui.py](fil
 | `server/` | Python server and its data (serve, accounts, grading helpers, OpenUI parser). Covers all of server/. | server code, server layout |
 | `server/accounts/acct.py` | My Cluck accounts: token over the sid cookie. | accounts |
 | `server/answer_grading/expr.py` | Expression answers: ask for the student's work after a miss. | expression answers |
+| `server/answer_grading/finder.py` | Error finder for proof answers (TQ-C911CE): prompt, flat strict schema, linter that refuses what gives the answer away, UTF-16 places, store key. The model call is passed in (none by default), serve is passed as `h`; env `ERR_FINDER`, off; no route yet. Tests: tests/test_finder.py. | a mark or a missing-idea question, the finder prompt or a linter rule |
+| `tests/test_finder.py` | Unit tests of finder.py (41 reader cases, one case per linter row, secret leaks nowhere) and of finder_bench.py + its 80 answers. No network. | finder.py, finder_bench.py, finder_answers.json |
 | `server/answer_grading/slips.py` | Slip families for a wrong plain-number answer. | slip hints on server |
 | `server/cluck_reply_checks/livefig.py` | Live figures: one fig fence per reply as data; its direction repair snaps friction to the ramp direction the reply text/alt names (up/down the ramp), never against it (BUG-FRIC). | figures in replies |
 | `server/cluck_reply_checks/views_gate.py` | Server gate for Cluck's openui fences. | view fence gate |
