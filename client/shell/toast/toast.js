@@ -417,7 +417,8 @@
        card and the answer area's words, the HUD's own pieces beside its empty tap layer) */
     var free = function (x, y, w, h) {
       if (o.loose) return [];
-      var out = hits(x, y, w, h, skip, true), cs = o.clear ? d.querySelectorAll(o.clear) : [];
+      var out = hits(x, y, w, h, skip, true), cs = o.clear ? [].slice.call(d.querySelectorAll(o.clear)) : [];
+      if (a.classList.contains('opt')) cs = cs.concat([].slice.call(d.querySelectorAll('#q .opt .vk, #q .opt .badge')));
       for (var i = 0; i < cs.length; i++) {
         var r = cs[i].getBoundingClientRect();
         if (r.width < 2 || r.height < 2 || r.right <= x || r.left >= x + w || r.bottom <= y || r.top >= y + h) continue;
@@ -426,17 +427,23 @@
       }
       return out;
     };
-    t.classList.toggle('row', row);
-    if (row) {
-      t.classList.remove('up');
-      t.style.maxWidth = Math.max(120, b.right - m.right - 18) + 'px';
-      var rx = Math.round(m.right + 12), ry = Math.round(b.top + b.height / 2 - t.offsetHeight / 2);
-      if (free(rx, ry, t.offsetWidth, t.offsetHeight).length) return false;
-      t.style.left = rx + 'px'; t.style.top = ry + 'px';
-      return true;
-    }
     var vv = g.visualViewport, top = (vv ? vv.offsetTop : 0) + 4, bottom = (vv ? vv.offsetTop + vv.height : innerHeight) - footRoom();
     if (barB > top) top = barB + 8;
+    t.classList.toggle('row', row);
+    t.classList.remove('flip');
+    if (row) {
+      t.classList.remove('up');
+      var flip = mx > b.left + b.width / 2;                                // the badge ends the row (ui-v7): the note lies left of it, caret right
+      t.classList.toggle('flip', flip);
+      t.style.maxWidth = Math.max(120, flip ? m.left - b.left - 12 : b.right - m.right - 18) + 'px';
+      var rx = Math.round(flip ? m.left - 12 - t.offsetWidth : m.right + 12), ry = Math.round(b.top + b.height / 2 - t.offsetHeight / 2);
+      if (!flip && free(rx, ry, t.offsetWidth, t.offsetHeight).length) return false;   // box at the left (old look): as before
+      if (!flip || (rx >= Math.max(8, b.left) && rx + t.offsetWidth <= vw - 8 && t.offsetHeight <= b.height && ry >= top && ry + t.offsetHeight <= bottom && !free(rx, ry, t.offsetWidth, t.offsetHeight).length)) {
+        t.style.left = rx + 'px'; t.style.top = ry + 'px';
+        return true;
+      }
+      t.classList.remove('row', 'flip');                                   // a short tile: no room on its words, so above or under it, as every other note
+    }
     var right = mx > b.left + b.width / 2;                                 // which edge it lines up with: the anchor's side of the caret
     var sides = o.prefer === 'above' ? ['above', 'under'] : ['under', 'above'];
     if (o.loose) sides = [o.prefer === 'above' || b.bottom + 12 + t.offsetHeight > bottom ? 'above' : 'under'];   // the old rule
@@ -472,7 +479,7 @@
     if (!o || !o.text || !o.at) return false;
     nMount();
     clearTimeout(nT); nLeft = 0;
-    nEl.classList.remove('on', 'up', 'row');
+    nEl.classList.remove('on', 'up', 'row', 'flip');
     nEl.textContent = '';
     var s = d.createElement('span'); s.className = 'toast-t'; s.textContent = o.text; nEl.appendChild(s);
     nEl.classList.toggle('has-x', !!o.x);
@@ -489,6 +496,7 @@
   function reflow() { if (cur && cur.kind === 'curfew') curfewFit(); else place(); noteFollow(); }
   g.addEventListener('scroll', reflow, { passive: true });
   g.addEventListener('resize', reflow);
+  g.addEventListener('resize', function () { setTimeout(noteFollow, 200); });
 
   /* the curfew (app.js curfewNudge, only on a blocked answer attempt): the duck row toast (duck8-late.webp under ui-v7) with
      "Retry after Xs, quack." (X live, ceil, never 0s), replacing any snack. No close; no tap / outside / scroll dismissal; no auto-hide.

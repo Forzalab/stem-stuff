@@ -1851,6 +1851,7 @@ html.ui-v7 .cl-starter { font-size: var(--fs--1); }
 #toast.up::before { top: auto; bottom: -8px; transform: rotate(225deg); }                         /* above its anchor: caret on the bottom edge */
 #toast.row { min-height: 0; padding: var(--s2) var(--s3); }                                       /* MC: on the struck text, caret left at the X */
 #toast.row::before { top: calc(50% - 7px); left: -8px; transform: rotate(-45deg); }
+#toast.row.flip::before { left: auto; right: -8px; transform: rotate(135deg); }                   /* no room right of the badge: the mirror, caret on the right edge */
 /* B (Tony, Oct 28: HUD tips, the pad-mode note): the words left, then a 44px close button centred on the right, toast.css's .stoast-x look */
 #toast.has-x { justify-content: space-between; gap: var(--s2); padding-right: 4px; text-align: left; }
 #toast .toast-x {
