@@ -200,6 +200,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c, FQ.code, { timeout: 8000 });
   await page.waitForFunction(() => !document.querySelector("#padFab").hidden, null, { timeout: 8000 });
   await page.waitForFunction(() => document.fonts.status === "loaded" && document.querySelector("#padFab").style.bottom !== "", null, { timeout: 5000 });   // text metrics final, the button placed
+  await page.waitForFunction(() => { const f = document.querySelector("#padFab"), r = f.getBoundingClientRect(); return f.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }, null, { timeout: 5000 });   // the loading wireframe is off: a finger lands on the button, not on the wireframe
   await settle();
 
   await step(`${W}x${H} 5 choices + figure: the button (re)appears clear of the question text and of every choice`, async () => {
