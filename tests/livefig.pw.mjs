@@ -65,8 +65,8 @@ const wtext = page => page.evaluate(() => document.querySelector("#cluck .wtext"
 async function wish(page) {
   await page.goto(BASE + "/#CALC1_LF1"); await opened(page, "CALC1_LF1");
   await pick(page, "a");
-  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 6000 });
-  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");   // desktop opens by itself
+  await page.waitForFunction(() => !!document.querySelector("#cluck .wtext") || !!document.querySelector('#cluckBtn:not([aria-disabled="true"])')?.getClientRects().length, null, { timeout: 6000 });   // v7: a phone opens Cluck by #cluckBtn
+  if (!(await page.locator("#cluck .wtext").count())) await page.click("#cluckBtn");   // desktop opens by itself
 }
 const done = page => page.waitForFunction(() => /answer is/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 15000 });
 
@@ -82,18 +82,18 @@ try {
       await page.waitForFunction(() => /Here are the forces/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
       const mid = await wtext(page);
       assert.doesNotMatch(mid, /```|\{"type"|"kind"/, "no raw fence while it is open");
-      assert.equal(await page.locator("#cluck .wtext .wfig").count(), 0);
+      assert.equal(await page.locator("#cluck > .cl-bd .wtext .wfig").count(), 0);
       gate?.();
       await done(page);
       const t = await wtext(page);
       assert.doesNotMatch(t, /```|\{"type"|"marks"/);
-      assert.equal(await page.locator("#cluck .wtext .wfig").count(), 1, "the leaking figure is dropped, the good one drawn");
-      assert.ok(await page.locator("#cluck .wtext .wfig svg").count() === 1, "Graph.render drew it");
-      assert.doesNotMatch(await page.locator("#cluck .wtext .wfig").textContent(), /375/);
-      assert.equal(await page.locator("#cluck .wtext .wfig").getAttribute("aria-label"), FIX.valid[0].alt);
+      assert.equal(await page.locator("#cluck > .cl-bd .wtext .wfig").count(), 1, "the leaking figure is dropped, the good one drawn");
+      assert.ok(await page.locator("#cluck > .cl-bd .wtext .wfig svg").count() === 1, "Graph.render drew it");
+      assert.doesNotMatch(await page.locator("#cluck > .cl-bd .wtext .wfig").textContent(), /375/);
+      assert.equal(await page.locator("#cluck > .cl-bd .wtext .wfig").getAttribute("aria-label"), FIX.valid[0].alt);
       assert.deepEqual(errs, []);
       if (SHOTS) {
-        await page.locator("#cluck .wtext .wfig").scrollIntoViewIfNeeded();
+        await page.locator("#cluck > .cl-bd .wtext .wfig").scrollIntoViewIfNeeded();
         await page.screenshot({ path: join(SHOTS, `livefig-${tag}.png`) });
         await page.locator("#cluck .wtext").screenshot({ path: join(SHOTS, `livefig-${tag}-msg.png`) });
       }
@@ -107,7 +107,7 @@ try {
     const page = await ctx.newPage();
     await wish(page); setTimeout(() => gate?.(), 300);
     await done(page);
-    assert.equal(await page.locator("#cluck .wtext .wfig, #cluck .wtext .fig-off").count(), 0);
+    assert.equal(await page.locator("#cluck > .cl-bd .wtext .wfig, #cluck .wtext .fig-off").count(), 0);
     assert.doesNotMatch(await wtext(page), new RegExp(FIX.valid[0].alt.slice(0, 20)));
     await ctx.close();
   });

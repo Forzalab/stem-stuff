@@ -5,6 +5,8 @@
 //   right    the question ends right: no dot, not even on an earlier miss
 //   clip     the dot and its ring are fully inside the viewport and painted (elementFromPoint is the row, no ancestor clips them)
 //   dim      a dot is never inside a dimmed box (opacity of every ancestor up to #q is 1)
+// OLD LOOK ONLY (TQ-F203BB): v7 has no help dot (verdict-v7.css: "Tony Nov 23: drop the DOT-1 help dot on v7"), so the dot's rows open ?ui off by name;
+// the last step is the v7 side: a wrong answer draws no dot.
 // Own serve.py; the bank and /check are routed.   WIDTH=393|700 (default both; run-all splits them: dot1@phone, dot1@desk)   node tests/dot1.pw.mjs [port] [shotDir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -42,7 +44,7 @@ const RIGHT = { DOT_MCQ: "c", DOT_ALL: ["a", "c"], DOT_NUM: "3" };
 const BANK = "BANK_DOT1";
 async function pageFor(browser, W, H, o = {}) {
   const wide = W >= 1000;
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: !wide, isMobile: !wide, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: !wide, isMobile: !wide, serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference", ui: o.ui ?? "off" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-wish", JSON.stringify(Array(5).fill(Date.now()))); localStorage.setItem("stem-strip-badge", "1"); } catch { /* blocked */ } });   // this hour's auto asks spent: a miss shows the chip, nothing streams
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage(); page.ctx = ctx; page.setDefaultTimeout(8000);
@@ -147,7 +149,7 @@ for (const W of [393, 700].filter(w => !WANT || +WANT === w)) {
   for (const [kind, states] of CASES) {
     let pg = null;
     for (const [state, n] of Object.entries(states)) {
-      const T = `${W} ${kind} ${state}`;
+      const T = `old look ${W} ${kind} ${state}`;
       if (state !== "out") { if (pg) await pg.ctx.close(); pg = await pageFor(browser, W, SIZE[W]); }
       await reach(pg, kind, state);
       const ds = await dots(pg);
@@ -205,6 +207,16 @@ for (const reduced of [false, true]) {
   await step(`${W} fade: ${reduced ? "reduced motion = no transition" : "opacity .18 s"}`, async () => {
     const t = await pg.evaluate(() => getComputedStyle(document.querySelector("#q .ch:has(.opt.wrong)"), "::after").transitionDuration);
     assert.ok(reduced ? /^0s(, 0s)*$/.test(t) : t.startsWith("0.18s"), t);
+  });
+  await pg.ctx.close();
+}
+{
+  const W = +WANT || 393, pg = await pageFor(browser, W, SIZE[W], { ui: "v7" });
+  await step(`${W} v7: a wrong choice with Cluck help draws no dot`, async () => {
+    assert.ok(await pg.evaluate(() => document.documentElement.classList.contains("ui-v7")), "not on v7");
+    await pg.click('#q .opt[data-id="a"]'); await pg.click("#mcGo"); await verdictCount(pg, 1); await pg.waitForSelector("#q .ch:has(> .opt.wrong)");
+    await pg.waitForFunction(() => document.documentElement.classList.contains("cluck-ready"), null, { timeout: 5000 });   // help is there: the old look would dot this row
+    assert.equal((await dots(pg)).length, 0, "a help dot is drawn on v7");
   });
   await pg.ctx.close();
 }
