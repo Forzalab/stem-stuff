@@ -287,7 +287,7 @@
       if (o.clear) d.querySelectorAll(o.clear).forEach(function (c) { mo.observe(c, { childList: true, subtree: true, characterData: true, attributes: true }); });   // attributes: a clear card moved under it after it showed (the tall stem's margin, BUG-TOAST-CALC 1280) must not be painted over
       var sug = d.getElementById('codeSug'); if (sug) mo.observe(sug, { childList: true, subtree: true, characterData: true, attributes: true }); // the list opening under the toast re-places it off the list before the tap can land on the toast
     }
-    if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(2500, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives max(2500ms, 150ms/character) (was max(150,...), too fast to read) of its words (title + sub); the drain bar reads the same --life
+    if (o.kind !== 'curfew') arm(o.row && el.classList.contains('stoast-v7') ? Math.max(o.action && o.ms || 2500, 150 * (el.querySelector('.stoast-t').textContent + (el.querySelector('.stoast-s').hidden ? '' : el.querySelector('.stoast-s').textContent)).length) : (o.ms || 4000));   // PHONE-TOAST-FLOAT: a ui-v7 row toast lives max(2500ms, 150ms/character), one with a button at least its own ms (time to reach it) (was max(150,...), too fast to read) of its words (title + sub); the drain bar reads the same --life
     else left = 0;                                                       // the curfew lives until the wait ends (S2), never on its own timer
     if (o.onshow) try { o.onshow(); } catch (e) { /* the caller's */ }
   }

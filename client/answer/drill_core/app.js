@@ -854,6 +854,7 @@ async function openBank(code, o) {
 }
 async function openBankIn(code, { go = true, quiet = false } = {}) {
   retryLoad.hidden = true;
+  if (!quiet) dropFail();
   let b = null, r = null;
   const t0 = Date.now(), path = `/b/${code}.json`, tp = traceparent();
   /* the boot restore (quiet) takes no number of its own (0 = "the student asked nothing"): any ask of theirs, before or after it starts, outranks it */
@@ -992,10 +993,11 @@ const deadCode = code => {
   const pre = codes.prefixOf(code);
   return codes.isCustomPrefix(pre) && !knownPrefixes().has(pre) ? codes.needsBank(code) : "QUACKK, code not found.";
 };
-let failT = null;
+let failT = null;   // the "Failed to load." note of an open question; any new ask drops it, so its Retry never opens an older code
+const dropFail = () => { if (failT) { failT.until = 1; failT = null; if (document.querySelector(".stoast.on.stoast-c-load")) window.stemToast.hide(true); } };
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
-  if (failT) { failT.until = 1; failT = null; if (document.querySelector(".stoast.on.stoast-c-load")) window.stemToast.hide(true); }
+  dropFail();
   let prob;
   const ask = ++askN;
   skWait(["card"]);
