@@ -69,11 +69,24 @@
     }
     return out;
   }
-  /* TQ-CD0206 + TQ-A8FDD3 (Dec 19 handout E, default one rule): no toast lies over readable text — question/answer/hint/notes/Cluck reply
-     line rects are obstacles like live controls. The toast's own words / the active note are excluded; CSS-hidden/decorative/sr-only text is ignored. */
-  var TEXT_ROOTS = '#problem, #q .md, #fb .md, #work, .wtext';
-  function textTop(x, y, w, h) {
-    var best = Infinity, roots = d.querySelectorAll(TEXT_ROOTS);
+  /* TQ-CD0206 + TQ-A8FDD3: question/answer/hint/notes/Cluck reply lines are obstacles like live controls. The toast's own words / the active note are
+     excluded; CSS-hidden/decorative/sr-only text is ignored. Who must obey (plan, Dec 26): PRAISE (quiet or praise) never lies on text, it waits and
+     `until` drops it; every other toast takes a place without text first, none = the place it had before this rule (cur.onText, kept while it is up);
+     the curfew is as before (text is no obstacle to it). One walk per placing (textRects, cached in `rects`). */
+  var TEXT_ROOTS = '#problem, #q .md, #fb .md, #work, .wtext', rects = null, textOn = true;
+  function textRects() {
+    var out = [], cuts = new Map(), roots = d.querySelectorAll(TEXT_ROOTS);
+    var cut = function (e) {                                              // what of a line shows: cut by every scrolling / clipping parent
+      if (!e || e === d.body || e === d.documentElement) return null;
+      if (cuts.has(e)) return cuts.get(e);
+      var s = getComputedStyle(e), c = s.position === 'fixed' ? null : cut(e.parentElement);
+      if (s.display !== 'inline' && s.display !== 'contents' && s.overflowX + s.overflowY !== 'visiblevisible') {
+        var b = e.getBoundingClientRect();
+        c = { left: Math.max(b.left, c ? c.left : -Infinity), top: Math.max(b.top, c ? c.top : -Infinity), right: Math.min(b.right, c ? c.right : Infinity), bottom: Math.min(b.bottom, c ? c.bottom : Infinity) };
+      }
+      cuts.set(e, c);
+      return c;
+    };
     for (var i = 0; i < roots.length; i++) {
       var root = roots[i];
       if ((el && (root === el || el.contains(root))) || (nEl && (root === nEl || nEl.contains(root))) || root.closest('[hidden], [inert]')) continue;
@@ -86,10 +99,21 @@
         var rg = d.createRange(); rg.selectNodeContents(n);
         var rs = rg.getClientRects();
         for (var j = 0; j < rs.length; j++) {
-          var r = rs[j];
-          if (r.width > 1 && r.height > 1 && r.right > x && r.left < x + w && r.bottom > y && r.top < y + h && r.top < best) best = r.top;
+          var r = rs[j], c = cut(p);
+          if (c) r = { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) };
+          if (r.right - r.left > 1 && r.bottom - r.top > 1) out.push(r);
         }
       }
+    }
+    return out;
+  }
+  function textTop(x, y, w, h) {
+    var best = Infinity;
+    if (!textOn) return best;
+    if (!rects) rects = textRects();
+    for (var i = 0; i < rects.length; i++) {
+      var r = rects[i];
+      if (r.right > x && r.left < x + w && r.bottom > y && r.top < y + h && r.top < best) best = r.top;
     }
     return best;
   }
@@ -148,12 +172,19 @@
      no room at all (1280x720). A control at the foot (a long question, the brainrot corner): under its anchor, as on a phone. */
   function place() {
     if (!cur || !el) return false;
+    var was = el.classList.contains('on') && el.dataset.side === 'float' ? { y: parseFloat(el.style.top), w: parseFloat(el.style.width) } : null;
+    rects = null;
+    textOn = cur.kind !== 'curfew' && !cur.onText;
+    var ok = placeAt(was);
+    if (!ok && textOn && !cur.quiet && !cur.praise) { textOn = false; ok = placeAt(was); if (ok) cur.onText = true; }
+    return ok;
+  }
+  function placeAt(was) {
     var a = anchor(cur);
     if (!a) return false;
     var b = a.getBoundingClientRect(), cs = getComputedStyle(d.documentElement);
     var gut = parseFloat(cs.getPropertyValue('--gut')) || 16, vw = d.documentElement.clientWidth;
     var w = Math.round(Math.min(400, b.width, vw - 2 * gut));
-    var was = el.classList.contains('on') && el.dataset.side === 'float' ? { y: parseFloat(el.style.top), w: parseFloat(el.style.width) } : null;
     el.style.width = w + 'px';
     var h = el.offsetHeight, bar = d.querySelector('.top'), barB = 0;
     if (bar && getComputedStyle(bar).position === 'sticky') barB = bar.getBoundingClientRect().bottom;
@@ -284,7 +315,8 @@
     if (busy()) { clearTimeout(wait); wait = setTimeout(next, 250); return; }  // after the FX: the toast is the last word
     var o = q[0];
     if (o.until && (o.kind === 'curfew' ? Date.now() >= o.until : Date.now() > o.until)) { q.shift(); next(); return; }   // stale (the start line after the student moved on; a curfew never shows at 0 s)
-    if (yields() || !anchor(o)) { clearTimeout(wait); wait = setTimeout(next, 250); return; }
+    if (yields()) { clearTimeout(wait); wait = setTimeout(next, 250); return; }
+    if (!anchor(o)) { if (o.kind !== 'curfew') q.push(q.shift()); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no anchor or no place: to the back, never stays first
     var v = o.kind === 'curfew' ? curfewLeft(o) : (o.num ? o.num[1] : '');
     if (o.kind === 'curfew' && v <= 0) { q.shift(); next(); return; }   // the wait has ended: never show "0s"
     cur = o; mount();
@@ -294,7 +326,7 @@
     xPut(o);
     actionPut(o);
     render(el.querySelector('.stoast-t'), o, v);
-    if (!place()) { if (o.quiet) q.push(q.shift()); cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
+    if (!place()) { if (o.kind !== 'curfew') q.push(q.shift()); cur = null; actionPut({}); clearTimeout(wait); wait = setTimeout(next, 250); return; }   // no room under its anchor yet: wait for a scroll
     q.shift();
     el.querySelector('.sr-only').textContent = String(o.text).split('{#}').join(v);
     if (o.kind === 'curfew') { delete el.dataset.cbar; curfewBar(); } else count(o);
@@ -373,7 +405,11 @@
     if (quiet || busy() || !el.classList.contains('on')) { done(); return; } // reduced motion still plays (toast.css fade-only .out, animationend -> done); quiet (one-blink/no-room) and busy (FX moving) stay instant
     el.classList.add('out');
   }
-  function show(o) { if (!o || !o.text) return; q.push(o); next(); }
+  function show(o) {
+    if (!o || !o.text) return;
+    if (!o.until && o.kind !== 'curfew') o.until = Date.now() + 15000;   // a queued toast never waits for ever
+    q.push(o); next();
+  }
 
   d.addEventListener('keydown', function (e) {
     // only from inside the toast (its close button): a passive status line never eats the Escape that closes Cluck's sheet or an overlay

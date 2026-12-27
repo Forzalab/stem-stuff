@@ -115,7 +115,7 @@ function rewardGo(mine, o) {
   if (o.correct && o.firstTry && p.snack && p.original) RW().origSolved(p.original.q);
   if (!o.correct && !o.open && !p.dead) setTimeout(() => rwTip("miss", $("#rwHud .rw-streak")), 1050);   // T37: a closed miss (often a T19 reveal, 0 XP); the count waits. Dead-easy has no count
   const back = o.correct && window.stemRedo.has(mine.code) && window.stemRedo.get().redeem !== false;   // a past miss (a Redeem), now right
-  if (!res.xp) { RW().render(0); if (back) comeback(); return; }                 // a done code: the numbers change, nothing moves
+  if (!res.xp) { RW().render(0); if (back) comeback(mine.code); return; }                 // a done code: the numbers change, nothing moves
   if (back) mine.rwBack = true;
   if (res.tick) { if (o.open) mine.rwHeld = (mine.rwHeld || 0) + res.xp; else rewardTick(res, mine); return; }   // a wrong try: +1 for trying, tiny;
   // with a try left it waits, unshown (Tony, Oct 5 clutter pass C12: nothing moves up there while the eye belongs on the hint)
@@ -201,11 +201,11 @@ const rwSeen = el => { const r = el && rwHud && !rwHud.hidden ? el.getBoundingCl
    top edge) drew over the top bar on a phone. It now rides the normal row toast (shell/toast/toast.js) like a stage toast: no `dock`,
    because the justified phone bento fills to the foot and the row toast floats clear of its tiles (toast.js floatAt).
    Off ui-v7, or with no stemToast, the old banner is unchanged. */
-function rwBanner(text, sub, tier) {
+function rwBanner(text, sub, tier, code) {
   const fx = FXL();
   if (document.documentElement.classList.contains("ui-v7") && window.stemToast)
     window.stemToast.show({ text, sub: sub || undefined, row: true, duck: tier === "legend" ? "legend" : "landmark", cls: tier === "legend" ? "legend" : "",
-      bold: tier === "legend" ? (RW()?.LEGEND_KEYS || []).find(k => text.includes(k)) : undefined, at: () => $("#q"), until: Date.now() + 15000 });
+      bold: tier === "legend" ? (RW()?.LEGEND_KEYS || []).find(k => text.includes(k)) : undefined, praise: true, at: () => S && S.code === code ? $("#q") : null, until: Date.now() + 15000 });   // praise: never on text; bound to its question
   else if (fx.toast) fx.toast(text, sub, tier);
 }
 async function rewardShow(mine, res) {
@@ -224,19 +224,19 @@ async function rewardShow(mine, res) {
   const land = () => { RW().render(res.xp + held); landed = performance.now(); };
   fx.hud ? fx.hud(land) : setTimeout(land, 675);   // the +1s held back count up with it; fx.js: in the HUD step (one blink)
   say(`Correct! +${res.xp} XP.${res.levelUp ? ` Level ${res.level}.` : ""}${res.line ? " " + res.line : ""}${res.sub && res.sub !== "+50 XP" ? " " + res.sub : ""}`);
-  if (!res.drop && res.burst !== "levelup" && !res.streakNote) { if (mine.rwBack) comeback(); else if (!mine.prob.dead) { const tip = n => !landed && n < 60 ? setTimeout(() => tip(n + 1), 50) : setTimeout(() => rwTip("right", $("#rwCoin")), Math.max(0, landed + 950 - performance.now())); setTimeout(() => tip(0), 1050); } return; }
+  if (!res.drop && res.burst !== "levelup" && !res.streakNote) { if (mine.rwBack) comeback(mine.code); else if (!mine.prob.dead) { const tip = n => !landed && n < 60 ? setTimeout(() => tip(n + 1), 50) : setTimeout(() => rwTip("right", $("#rwCoin")), Math.max(0, landed + 950 - performance.now())); setTimeout(() => tip(0), 1050); } return; }
   /* flow C (Tony, Oct 21): one beat per answer, at most one overlay. A level up is the only overlay, with the slot reels spinning inside
      it when the same answer dropped; any other drop (WIN / BONUS / LEGEND) or a streak note is the banner (LEGEND: gold + small confetti) */
-  if (!RWUI.burst) { if (mine.rwBack) comeback(); return; }                  // the bar's flip: no overlay, no banner (the set-end overlay is P8)
+  if (!RWUI.burst) { if (mine.rwBack) comeback(mine.code); return; }                  // the bar's flip: no overlay, no banner (the set-end overlay is P8)
   if (res.burst === "levelup" && fx.burst) {                                 // engine.js: a level up from a +1 or a dead-easy one stays quiet
     await fx.burst("levelup", { title: "LEVEL UP", sub: `LEVEL ${res.level}`, drop: res.drop || null });
-    if (mine.rwBack) comeback();
+    if (mine.rwBack) comeback(mine.code);
     return;
   }
   const line = res.drop ? res.line : res.streakNote;
-  if (mine.rwBack) comeback();                                                   // a right Redeem owns the one toast slot (G2c row 28); the streak still counts, say() read it
+  if (mine.rwBack) comeback(mine.code);                                                   // a right Redeem owns the one toast slot (G2c row 28); the streak still counts, say() read it
   else if (line === res.streakNote && res.streak === 3 && rwTip("three", $("#rwHud .rw-star"))) { /* T37: the onboarding line says "3 cracked" itself */ }
-  else if (line && fx.toast) { hideToast(); rwBanner(line, res.drop ? res.sub || res.streakNote : null, res.drop || null); }
+  else if (line && fx.toast) { hideToast(); rwBanner(line, res.drop ? res.sub || res.streakNote : null, res.drop || null, mine.code); }
   else if (!mine.prob.dead) rwTip("right", $("#rwCoin"));
 }
 /* T37 sugar onboarding (Tony, Oct 15; brain chat-redesign-2026-10-13/sugar-onboard, V1 toast trail): the HUD explains itself the first
@@ -268,9 +268,9 @@ function rwTip(beat, at) {
 }
 
 /* a redo round's right answer on a past miss: a toast, no XP (the code paid once already; nothing to farm) */
-function comeback() {
+function comeback(code) {
   const fx = FXL();
-  if (fx.toast) { hideToast(); rwBanner("HONK HONK. Spacetime just applauded.", "Energy bounced BACK, quack!"); }
+  if (fx.toast) { hideToast(); rwBanner("HONK HONK. Spacetime just applauded.", "Energy bounced BACK, quack!", null, code); }
   say("Comeback. Missed it before, got it now.");
 }
 

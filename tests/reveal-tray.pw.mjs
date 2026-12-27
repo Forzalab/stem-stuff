@@ -32,6 +32,8 @@ const PROBS = [1, 2].map(n => ({ code: `PHYS_RT${n}`, title: `Roll ${n}`, type: 
   saccharine: { title: `Roll ${n}`, key: "Use: energy with spin\nAnswer: 1.38", slip: { "1.636": "Left out the spin." } }, ...(n === 2 ? { twist: true } : {}) }));
 mkdirSync(BANKS);
 writeFileSync(join(BANKS, "BANK_RTR.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
+/* a question with room: praise (the start line) never lies on text, so the long stem above has no place for it at 721 */
+writeFileSync(join(BANKS, "BANK_RTS.json"), JSON.stringify({ v: 20261022, problems: [{ ...PROBS[0], code: "PHYS_RT3", body: txt("A sphere rolls down a ramp. How fast is it?") }] }));
 const stub = createServer(async (req, res) => {                              // a stub OpenRouter (the tray needs a live Cluck), as cluck-v2
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
@@ -65,7 +67,7 @@ async function open(w, o = {}) {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_RTR");
+  await page.goto(BASE + "/#" + (o.bank || "BANK_RTR"));
   await page.waitForFunction(() => !document.getElementById("splash") && /^#PHYS_RT/.test(location.hash) && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 10000 });
   return page;
 }
@@ -225,7 +227,7 @@ try {
       } finally { await page.context().close(); }
     });
     await step(`${w}: the stage toast ("Ready when you are.") never lies on the hint card after a miss`, async () => {
-      const page = await open(w, { toast: true });
+      const page = await open(w, { toast: true, bank: "BANK_RTS" });
       try {
         await page.waitForFunction(() => window.__rtToast.length > 0, null, { timeout: 8000 });   // the start line is up
         await typeAnswer(page, "1.636");                                     // a miss while it shows: the hint card lands

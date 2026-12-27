@@ -2497,12 +2497,12 @@ function retryTag() {
   t.hidden = true;   // RTAG-TOAST (Tony, Nov 16): no chip on the card; the state lands as a toast, once per question + state (the hidden tag keeps its words for state reads)
   t.className = "qtag rtag" + (k ? " rt-" + k : "");
   t.textContent = k ? RTAG[k][0] : "";
-  const key = k && S.code + ":" + k;
+  const code = S && S.code, key = k && S.code + ":" + k;
   if (!k || key === rtagLast) return;
   rtagLast = key;
   const rd = k === "owe" && !painting ? bridge.rwRedoTip?.() : null, sub = rd && rd.line;   // the first Redeem on this device: "Gravity pulled you back for review."
   const v7 = document.documentElement.classList.contains("ui-v7");     // v7: the row toast's dim subtitle; else the plain toast's bold head + line
-  window.stemToast?.show({ text: sub && !v7 ? RTAG[k][0] + "\n" + sub : RTAG[k][0], sub: (v7 && sub) || undefined, row: true, dock: true, onshow: rd ? rd.take : undefined, duck: k === "won" || k === "kept" ? "landmark" : "twist", at: () => $("#q"), until: Date.now() + 15000 });
+  window.stemToast?.show({ text: sub && !v7 ? RTAG[k][0] + "\n" + sub : RTAG[k][0], sub: (v7 && sub) || undefined, row: true, dock: true, onshow: rd ? rd.take : undefined, duck: k === "won" || k === "kept" ? "landmark" : "twist", praise: k === "won" || k === "kept", at: () => S && S.code === code ? $("#q") : null, until: Date.now() + 15000 });
 }
 let rtagLast = null;
 /* PROGBAR-P4 (PORT-ARCH D2): a closed question = one notch submit, fed from finish() (settle() reaches it for a multi). State only, no DOM:

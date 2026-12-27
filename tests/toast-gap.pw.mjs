@@ -319,14 +319,14 @@ const textOverlap = p => p.evaluate(() => {
   }
   return { side: t.dataset.side, top: +a.top.toFixed(1), bottom: +a.bottom.toFixed(1), hits };
 });
-await step("TQ-CD0206: a desktop stage/answer toast never lies over readable question/hint text; long card yields to no-toast, short card still shows clear", async () => {
+await step("TQ-CD0206: a desktop praise toast never lies over readable question/hint text; long card yields to no-toast, short card still shows clear", async () => {
   const { ctx, p, errs } = await fresh(1280, true);
   const [, bank, code] = CLEAR.find(c => c[0] === "longest");
   await p.goto("about:blank"); await p.goto(`${BASE}/#${bank}`);
   await p.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.getElementById("freeze").hidden, code, { timeout: 10000 });
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
   await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
-  const showCard = () => p.evaluate(() => window.stemToast.show({ row: true, duck: "start", text: "Ready when you are", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#q"), ms: 60000 }));
+  const showCard = () => p.evaluate(() => window.stemToast.show({ row: true, duck: "start", praise: true, text: "Ready when you are", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#q"), ms: 60000 }));
   await showCard(); await settled(p);
   const long = await textOverlap(p);
   assert.ok(!long || long.hits.length === 0, "long desktop card: toast must not cover readable text: " + JSON.stringify(long));
@@ -341,7 +341,7 @@ await step("TQ-CD0206: a desktop stage/answer toast never lies over readable que
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
-await step("TQ-A8FDD3: a phone float toast never covers Cluck reply text (shared text obstacle includes #cluck .wtext)", async () => {
+await step("TQ-A8FDD3: a phone float praise toast never covers Cluck reply text (shared text obstacle includes #cluck .wtext)", async () => {
   const { ctx, p, errs } = await fresh(390, true);
   await shown(p);
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
@@ -351,14 +351,14 @@ await step("TQ-A8FDD3: a phone float toast never covers Cluck reply text (shared
     h.innerHTML = '<div class="wtext wreply" style="position:fixed;left:12px;right:12px;top:680px;bottom:0;overflow:hidden;font:16px/24px sans-serif;color:#ece6df;background:#17130f;padding:12px;z-index:2">The gas expands and does work while heat flows in over one full cycle the net change in internal energy is zero so the heat added equals the work done by the gas along the path from the first state back to the start where pressure and temperature return to their values before the cycle began.</div>';
     document.body.append(h);
   });
-  await p.evaluate(() => window.stemToast.show({ row: true, duck: "twist", text: "breathe~ read it once more", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#cluck .wtext"), ms: 60000 }));
+  await p.evaluate(() => window.stemToast.show({ row: true, duck: "twist", praise: true, text: "breathe~ read it once more", bar: false, clear: "#fb, #q .cc-welcome", at: () => document.querySelector("#cluck .wtext"), ms: 60000 }));
   await settled(p);
   const ov = await textOverlap(p);
   assert.ok(!ov || ov.hits.length === 0, "phone float toast must never cover Cluck reply text: " + JSON.stringify(ov));
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
-await step("TQ-CD0206: a float toast never covers a formula (the KaTeX glyphs the student sees are aria-hidden)", async () => {
+await step("TQ-CD0206: a float praise toast never covers a formula (the KaTeX glyphs the student sees are aria-hidden)", async () => {
   const { ctx, p, errs } = await fresh(390, true);
   await shown(p);
   await p.evaluate(() => window.stemToast && window.stemToast.clear());
@@ -371,11 +371,64 @@ await step("TQ-CD0206: a float toast never covers a formula (the KaTeX glyphs th
     document.body.append(h);
     h.lastChild.innerHTML = window.katex.renderToString("W = nRT\\ln\\frac{V_2}{V_1} = 8.314 \\cdot 300 \\cdot \\ln 2 = 1.73\\,\\mathrm{kJ}", { displayMode: true });
   });
-  await p.evaluate(() => window.stemToast.show({ text: "breathe~", bar: false, at: () => document.querySelector(".kx-at"), ms: 60000 }));
+  await p.evaluate(() => window.stemToast.show({ praise: true, text: "breathe~", bar: false, at: () => document.querySelector(".kx-at"), ms: 60000 }));
   await settled(p);
   const ov = await p.evaluate(() => { const t = document.querySelector(".stoast.on"); if (!t) return 0; const a = t.getBoundingClientRect();
     return [...document.querySelectorAll("#kx .katex-html .base")].filter(e => { const r = e.getBoundingClientRect(); return r.right > a.left && r.left < a.right && r.bottom > a.top && r.top < a.bottom; }).length; });
   assert.equal(ov, 0, "the toast lies on " + ov + " pieces of the formula");
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
+/* PRAISE vs TIPS (plan, Dec 26): a page with text everywhere = no free band. A sampler keeps every toast title that was on screen, with the question's code. */
+const cover = p => p.evaluate(() => { const c = document.createElement("div"); c.className = "wtext"; c.id = "cover";
+  c.style.cssText = "position:fixed;left:0;right:0;top:0;bottom:0;max-width:none;padding:0;overflow:hidden;font:16px/24px sans-serif;pointer-events:none";
+  c.textContent = "a line of text a toast could lie on ".repeat(200); document.body.append(c); });
+const sample = p => p.evaluate(() => { window.__seen = []; setInterval(() => { const t = document.querySelector(".stoast.on:not(.out) .stoast-t"); if (t) window.__seen.push([Date.now(), document.querySelector("#pcode").textContent, t.textContent]); }, 40); });
+const after = async (p, ms) => p.waitForFunction(t => Date.now() > t, await p.evaluate(ms => Date.now() + ms, ms), { timeout: ms + 5000 });   // the app's own clocks (a toast's end time)
+const quiet = async p => { await p.evaluate(() => window.stemToast.clear()); await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 }); };
+const titles = p => p.evaluate(() => [...new Set(window.__seen.map(s => s[2]))]);
+const say = (p, o) => p.evaluate(o => window.stemToast.show(Object.assign({ row: true, bar: false, ms: 60000, at: () => document.querySelector("#q") }, o, o.ttl ? { until: Date.now() + o.ttl } : {}, o.noAnchor ? { at: () => null } : {})), o);
+await step("PRAISE: on a page without a free band it never lies on text and is gone after its end time; a tip on the same page shows", async () => {
+  const { ctx, p, errs } = await fresh(390, true);
+  await shown(p); await quiet(p); await cover(p); await sample(p);
+  await say(p, { text: "praise line", praise: true, ttl: 1000 });
+  await after(p, 1500);
+  await p.evaluate(() => document.getElementById("cover").remove());
+  await after(p, 800);
+  assert.deepEqual(await titles(p), [], "praise: not on the text, and not once the room is back after its end time");
+  await cover(p);
+  await say(p, { text: "tip line" });
+  await p.waitForFunction(() => window.__seen.some(s => s[2] === "tip line"), null, { timeout: 3000 });
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
+await step("QUEUE: a toast with no place, and one with no anchor, do not hold back the next one", async () => {
+  const { ctx, p, errs } = await fresh(390, true);
+  await shown(p); await quiet(p); await cover(p); await sample(p);
+  await say(p, { text: "praise line", praise: true, ttl: 30000 });
+  await say(p, { text: "lost line", noAnchor: true });
+  await say(p, { text: "tip line" });
+  await p.waitForFunction(() => window.__seen.some(s => s[2] === "tip line"), null, { timeout: 4000 });
+  assert.deepEqual(await titles(p), ["tip line"]);
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
+await step("BOUND: a reward toast is not on the screen of the next question after a fast Next", async () => {
+  const { ctx, p, errs } = await fresh(390, true);
+  await shown(p); await quiet(p); await sample(p);
+  await p.evaluate(() => { const s = window.stemToast.show; window.__asked = []; window.stemToast.show = o => { if (o.praise) window.__asked.push(o.text); return s(o); };
+    window.Rewards.config({ minDwell: 0 }); const a = window.Rewards.answer; window.Rewards.answer = o => { const m = Math.random; Math.random = () => 0.43; try { return a(o); } finally { Math.random = m; } }; });
+  const first = await p.textContent("#pcode");
+  await p.click('#q .opt[data-id="a"]');
+  await p.waitForSelector("#q .opt.right, #mcGo:not([disabled])");
+  if (!(await p.$("#q .opt.right"))) await p.click("#mcGo");
+  await p.waitForFunction(() => window.__asked.length > 0, null, { timeout: 5000 });
+  await p.click("#qnext");
+  await p.waitForFunction(c => document.querySelector("#pcode").textContent !== c, first, { timeout: 5000 });
+  const moved = await p.evaluate(() => Date.now());
+  await after(p, 2000);
+  const late = await p.evaluate(([t, first]) => window.__seen.filter(s => s[1] !== first && s[0] > t + 700 && window.__asked.includes(s[2])).map(s => s[2]), [moved, first]);
+  assert.deepEqual([...new Set(late)], [], "the praise of " + first + " is still up on the next question");
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
