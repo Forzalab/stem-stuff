@@ -259,6 +259,27 @@ try {
     await noSideScroll();
   });
 
+  await step("a lost reply (grade gives null) is not a wrong try: no used try, the answer stays, one line says it was not checked", async () => {
+    await page.evaluate(() => {
+      window.__ns = [];
+      const steps = FIX.repair.steps.map(st => st.id === "answer" ? { id: st.id, label: st.label, kind: st.kind, unit: st.unit } : st);
+      Repair.mount(document.getElementById("host"), { ...FIX, repair: { steps } }, { variant: "repair", grade: (v, n) => { window.__ns.push(n); return Promise.resolve(window.__ns.length === 1 ? null : { ok: false }); } });
+    });
+    const line = '.rp-step[data-id="answer"] .rp-miss';
+    await act('.rp-why .rp-chip[data-why="0"]');
+    await page.fill('.rp-step[data-state="active"] input', "5");
+    await act(".rp-check");
+    await page.waitForSelector(line);
+    assert.equal(await page.textContent(line), "Cluck could not check it. Tap to try again.");
+    assert.equal(await page.inputValue('.rp-step[data-state="active"] input'), "5", "the typed answer stays");
+    assert.equal(await page.$$eval(".rp [aria-busy]", x => x.length), 0, "the key is ready again");
+    await act(".rp-check");
+    await page.waitForFunction(([sel, miss]) => document.querySelector(sel)?.textContent === miss, [line, await page.evaluate(() => __stemRepairLines.miss)]);
+    assert.deepEqual(await page.evaluate(() => window.__ns), [1, 1], "the lost send used no try");
+    assert.equal(await page.$$eval(line, x => x.length), 1);
+    assert.equal(await page.getAttribute('.rp-step[data-id="answer"]', "data-state"), "active");
+  });
+
   await step("a step that still carries ok grades locally: opts.grade is never called", async () => {
     await mount({ variant: "repair", error: "sign", grade: true });
     await act('.rp-val-opts .rp-chip[data-v="−"]');

@@ -164,7 +164,13 @@
             if (!r || typeof r.ok !== "boolean") return;                         // a network blip is not a wrong try
             return judged(s, v, r.ok);
           }
-          if (!r || r.ok === true || r.answer == null) return judged(s, v, !!r && r.ok === true, r && typeof r.hint === "string" ? r.hint : "");   // todo 130: the server's slip / wrong line
+          if (!r || typeof r.ok !== "boolean") {                                 // no verdict (500, timeout, offline): not a miss, not a try; the answer stays, one line says so
+            s.n--; el.querySelectorAll("[aria-busy]").forEach(b => b.removeAttribute("aria-busy"));
+            const li = el.querySelector('.rp-step[data-state="active"]');
+            if (li) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); li.append(hintEl("Cluck could not check it. Tap to try again.", false)); }   // app.js proof check's words
+            return;
+          }
+          if (r.ok === true || r.answer == null) return judged(s, v, r.ok === true, typeof r.hint === "string" ? r.hint : "");   // todo 130: the server's slip / wrong line
           const p = st.kind === "pick" && optsOf(st).find(p => p.id === v);         // the step fills in with it; no miss / auto line under it
           solved = { wrong: p ? p.md : String(v), answer: String(r.answer) };
           missed = true; ladderEmit(false); fillIn(s); s.miss = ""; s.shown = solved.answer; settle();
