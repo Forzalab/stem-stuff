@@ -241,7 +241,7 @@ try {
     assert.ok(r.innerR - r.titleR <= 24, `1280: title right ${r.titleR} vs card inner right ${r.innerR} (${r.title})`);
   });
   await dk.ctx.close();
-  await step("AC10: no ui-v7: the button does not exist or is not tangerine", async () => {
+  await step("AC10: the old look (?ui=off): the button does not exist or is not tangerine", async () => {
     const off = await fresh(false, { width: 1280, height: 800 });
     try { await off.page.waitForTimeout(300);   // keep: deferred cluckbtn.js mounts after load
       const r = await off.page.evaluate(() => { const b = document.getElementById("cluckBtn");
