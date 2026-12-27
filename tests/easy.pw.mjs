@@ -107,7 +107,7 @@ async function typeCode(page, code) {
   await showCode(page);
   await page.fill("#code", code); await page.press("#code", "Enter");
 }
-const listCodes = async page => { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); const r = await page.$$eval("#qlist a", as => as.map(a => a.getAttribute("href").slice(1)).sort()); await page.click("#qlistBtn"); return r; };
+const listCodes = async page => { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); const r = await page.$$eval("#qlist a", as => as.map(a => a.getAttribute("href").slice(1)).sort()); await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" }); return r; };
 const rows = page => page.$$eval("#q .opt .txt", xs => xs.map(x => x.textContent.trim()));
 /* The two conditions a sleep used to stand in for (no clock anywhere below):
    frames = two painted frames: the app's own event handlers have run (brainrot.js focusin/resize -> setTimeout 0 -> rAF place; the same
@@ -830,8 +830,8 @@ try {
       assert.ok(!z.parked && Math.abs(z.notes - a.notes) <= 1, `the corner did not come back: parked ${z.parked}, notes ${a.notes} -> ${z.notes}`);
     } finally { await c.close(); }
   });
-  for (const [w, h] of [[390, 844], [844, 390], [768, 1024]]) await step(`W101 touch ${w}x${h} (dock-bottom): the strip opens, the code box focus keeps it open and parks the corner, blur keeps it (today's strip)`, async () => {
-    const { c, p } = await w91({ width: w, height: h }, { hasTouch: true, isMobile: true });
+  for (const [w, h] of [[390, 844], [844, 390], [768, 1024]]) await step(`old look W101 touch ${w}x${h} (dock-bottom): the strip opens, the code box focus keeps it open and parks the corner, blur keeps it (today's strip)`, async () => {
+    const { c, p } = await w91({ width: w, height: h }, { hasTouch: true, isMobile: true, ui: "off" });   // TQ-F203BB: v7 has no bar strip (#barTab)
     const st = () => p.evaluate(() => ({ open: document.documentElement.classList.contains("bar-open"), exp: document.getElementById("barTab").getAttribute("aria-expanded"),
       parked: !!document.getElementById("rot")?.classList.contains("parked") }));
     try {
