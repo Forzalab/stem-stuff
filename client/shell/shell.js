@@ -449,6 +449,21 @@ function touchesMath(r) {
   const top = r.commonAncestorContainer;
   return top.nodeType === 1 && [...top.querySelectorAll(".katex")].some(k => r.intersectsNode(k));
 }
+/* MARK-MATH (TQ-A66597): a mouse drag that starts on a formula's glyphs often marks nothing (Chromium finds no text start in the KaTeX boxes, most under ui-v7).
+   The browser goes first; when its mark is still empty after two moves and 4 px, the drag is carried here: from the far side of the whole formula to the pointer. */
+let markMath = null;
+document.addEventListener("pointerdown", e => { const k = e.pointerType === "mouse" && e.button === 0 && !e.shiftKey && katexOf(e.target);
+  markMath = k && getComputedStyle(k).userSelect !== "none" && !k.closest("button, label") ? { k, x: e.clientX, y: e.clientY, n: 0 } : null; }, true);
+document.addEventListener("pointermove", e => {
+  const m = markMath; if (!m) return;
+  if (!(e.buttons & 1) || !m.k.isConnected) { markMath = null; return; }
+  const s = getSelection(), far = Math.hypot(e.clientX - m.x, e.clientY - m.y) >= 4;
+  if (!m.own && !(m.own = far && ++m.n > 1 && s.isCollapsed)) return;
+  const r = document.createRange(), c = document.caretRangeFromPoint?.(e.clientX, e.clientY); r.selectNode(m.k);
+  const side = c && !m.k.contains(c.startContainer) ? r.comparePoint(c.startContainer, c.startOffset) : 0, back = side ? side < 0 : e.clientX < m.x;
+  const base = back ? [r.endContainer, r.endOffset] : [r.startContainer, r.startOffset], end = side ? [c.startContainer, c.startOffset] : back ? [r.startContainer, r.startOffset] : [r.endContainer, r.endOffset];
+  s.setBaseAndExtent(...base, ...end);
+}, true);
 document.addEventListener("copy", e => {
   try {
     const sel = getSelection();
