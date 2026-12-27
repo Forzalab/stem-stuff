@@ -492,7 +492,7 @@ class Bench(NoNet):
         self.assertIn("UNKNOWN", out)
 
     def test_gate_rows(self):
-        def rows(pieces, answers, hits):
+        def rows(pieces, answers, hits, kind="wrong_fact"):
             out = []
             for i in range(answers):
                 text = "alpha beta gamma, delta epsilon zeta."
@@ -500,7 +500,7 @@ class Bench(NoNet):
                 got = []
                 for w in want:
                     if hits > 0:
-                        got.append({"type": "wrong_fact", "s": text.index(w["quote"]), "e": text.index(w["quote"]) + len(w["quote"]), "quote": w["quote"]})
+                        got.append({"type": kind, "s": text.index(w["quote"]), "e": text.index(w["quote"]) + len(w["quote"]), "quote": w["quote"]})
                         hits -= 1
                 out.append({"a": {"id": str(i), "kind": "wrong", "answer": text, "expect": want}, "failed": False, "s": 0, "usd": 0,
                             "res": {"errors": got, "ideas": [], "received": len(got), "drops": []}})
@@ -510,11 +510,14 @@ class Bench(NoNet):
                                                   (2, 5, 6, "pieces found in the 2 and 4 cases (gate 70%)", "miss")):
             with self.subTest(name=name, hits=hits):
                 self.assertEqual(rows(pieces, answers, hits)[name].split()[-1], word)
+        self.assertEqual(rows(1, 10, 8, "wrong_reason")["single errors found (gate 80%)"], "8/10 80%, type right too 0/10 0%: pass")   # H5: the place alone passes
+        self.assertEqual(rows(1, 10, 8, "missing_idea")["single errors found (gate 80%)"].split()[-1], "miss")                           # another card, never a swap
         want = {"type": "wrong_fact", "quote": "abcd efgh"}
 
-        def got(s, e, kind="wrong_fact"):
-            return finder_bench.found("abcd efgh ij", want, [{"type": kind, "s": s, "e": e}])
+        def got(s, e, kind="wrong_fact", typed=True):
+            return finder_bench.found("abcd efgh ij", want, [{"type": kind, "s": s, "e": e}], typed)
         self.assertEqual((got(0, 4), got(0, 3), got(5, 12), got(0, 9, "wrong_word")), (True, False, True, False))   # half = 4 of 8 letters
+        self.assertEqual((got(0, 9, "wrong_word", False), got(0, 9, "missing_idea", False), got(0, 3, "wrong_word", False)), (True, False, False))
 
     def test_right_by_another_way_counts_as_clean(self):
         def row(kind, errors):

@@ -230,12 +230,12 @@ def _marks(row):
 GATES = (("single errors found", (1,), 80), ("pieces found in the 2 and 4 cases", (2, 4), 70))   # spec point 10: name, pieces, percent
 
 
-def found(answer, want, errors):
-    """is this expected piece marked? the same type AND at least half of the quote's letters"""
+def found(answer, want, errors, typed):
+    """is this expected piece marked, at least half of the quote's letters? typed: by the same wrong_* type, else by any of the four (H5)"""
     at = answer.index(want["quote"])
     raw = answer.encode("utf-16-le")
     for e in errors:
-        if e["type"] != want["type"]:
+        if e["type"] not in ((want["type"],) if typed else finder.WRONG):
             continue
         s, end = (len(raw[:2 * i].decode("utf-16-le")) for i in (e["s"], e["e"]))
         if 2 * finder._letters(answer[max(s, at):min(end, at + len(want["quote"]))]) >= finder._letters(want["quote"]):
@@ -247,13 +247,14 @@ def figures(rows):
     """{metric: value} for one model and arm"""
     done = [r for r in rows if "res" in r]
     out = {"calls (failed)": f"{len(rows)} ({sum(r['failed'] for r in rows)})"}
-    pieces = [(r, e, found(r["a"]["answer"], e, r["res"]["errors"])) for r in done for e in r["a"]["expect"] if e["type"] in finder.WRONG]
+    pieces = [(r, e, [found(r["a"]["answer"], e, r["res"]["errors"], typed) for typed in (False, True)]) for r in done for e in r["a"]["expect"] if e["type"] in finder.WRONG]
     for kind in finder.WRONG:
-        hits = [hit for _, e, hit in pieces if e["type"] == kind]
+        hits = [typed for _, e, (_, typed) in pieces if e["type"] == kind]
         out["found " + kind] = _rate(sum(hits), len(hits))
     for name, sizes, gate in GATES:
         hits = [hit for r, _, hit in pieces if r["a"]["kind"] == "wrong" and len(r["a"]["expect"]) in sizes]
-        out[f"{name} (gate {gate}%)"] = f"{_rate(sum(hits), len(hits))} {'pass' if 100 * sum(hits) >= gate * len(hits) else 'miss'}" if hits else "-"
+        place, typed = map(sum, zip(*hits)) if hits else (0, 0)          # H5: the student never sees the wrong_* type, so the place alone passes
+        out[f"{name} (gate {gate}%)"] = f"{_rate(place, len(hits))}, type right too {_rate(typed, len(hits))}: {'pass' if 100 * place >= gate * len(hits) else 'miss'}" if hits else "-"
     want = [(r, e) for r in done for e in r["a"]["expect"] if e["type"] == "missing_idea"]
     got = [(r, e, {n: h for n, h, _ in r["res"]["ideas"]}) for r, e in want]
     right = [(e, ideas) for _, e, ideas in got if e["idea"] in ideas]
