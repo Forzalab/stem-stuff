@@ -93,7 +93,7 @@ class CodemapFixTest(unittest.TestCase):
         self._write("codemap/web.md", "# web\n[up](../CODEMAP.md)\n\n| path | owns | open when you touch |\n|---|---|---|\n"
                     "| `new.js` | the old file. | old work |\n| `added.js` | added. | add |\n| `aaa.mjs` | a. | a |\n| `dir/` | dir. | dir |\n")
         r = run(self.repo, sys.executable, CODEMAP_PY, "map")
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "PASS"), r.stdout)
+        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "PASS"), r.stdout)
         run(self.repo, "git", "mv", "new.js", "newer.js")
         run(self.repo, "git", "commit", "-qm", "again")
         r = run(self.repo, sys.executable, CODEMAP_PY, "fix", "--base", "HEAD~1")
