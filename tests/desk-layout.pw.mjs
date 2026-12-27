@@ -158,7 +158,7 @@ async function gate(page, label, size, tap, allowFn) {
   if (tap.prep) await tap.prep();                                          // the student scrolls to it first (Playwright's click would, inside the shots)
   await page.waitForTimeout(250);   // keep: layout settle
   const before = await page.screenshot({ caret: "hide" });
-  const q0 = await qCol(page), r0 = await rows(page);
+  const q0 = await qCol(page), r0 = await rows(page), top0 = tap.seat ? await tap.seat() : 0;
   const focus0 = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null;   // its focus ring leaves on a tap elsewhere: that box may change
     const r = (e.closest(".ff") || e).getBoundingClientRect(); return { x: r.x - 4, y: r.y - 4, w: r.width + 8, h: r.height + 8 }; });
   await page.evaluate(() => { window.__cls = []; });
@@ -166,7 +166,7 @@ async function gate(page, label, size, tap, allowFn) {
   for (const ms of AT) { const w = ms - (Date.now() - t0);
     if (w > 0) await page.waitForTimeout(w);                                  // keep: app timer L6 needs a shot at +50/+150/+300/+600 ms after the tap
     at.push(Date.now() - t0); frames.push(await page.screenshot({ caret: "hide" })); }
-  const q1 = await qCol(page), r1 = await rows(page);
+  const q1 = await qCol(page), r1 = await rows(page), by = tap.seat ? await tap.seat() - top0 : 0;   // tap.seat (step page only): the scroll that seats the next step is not a move of the pieces
   const allow = [...await allowFn({ r0, r1, q0, q1 }), ...(focus0 ? [focus0] : [])];
   const { res, worst, png } = await diff(before, frames, allow, size.zoom, !!tap.live);
   const tag = `${size.engine}-${size.name.replace(/[@.]/g, "_")}-${label.replace(/\W+/g, "_")}`;
@@ -175,8 +175,9 @@ async function gate(page, label, size, tap, allowFn) {
   const red = res.filter(r => r.outside.length || r.back.length).map(r => `+${AT[r.k]}ms(${at[r.k]}): outside ${JSON.stringify(r.outside.slice(0, 3))} back ${JSON.stringify(r.back.slice(0, 3))}`);
   /* L4: the question column's pieces (not #work, not the ladder card itself, which is the region meant to change) */
   const moved = [];
-  for (const k of [".top", "#problem", "#blocks"]) if (q0[k] && q1[k] && q0[k].some((v, i) => Math.abs(v - q1[k][i]) > 1)) moved.push(`${k} ${q0[k].map(Math.round)} -> ${q1[k].map(Math.round)}`);
-  for (const a of r0) { const b = r1.find(r => r.id === a.id); if (b && a.state === b.state && (Math.abs(a.y - b.y) > 1 || Math.abs(a.h - b.h) > 1)) moved.push(`row ${a.id} y ${Math.round(a.y)} -> ${Math.round(b.y)} h ${Math.round(a.h)} -> ${Math.round(b.h)}`); }
+  for (const k of [".top", "#problem", "#blocks"]) if (q0[k] && q1[k] && q0[k].some((v, i) => Math.abs(v - q1[k][i] - (i === 1 && k !== ".top" ? by : 0)) > 1)) moved.push(`${k} ${q0[k].map(Math.round)} -> ${q1[k].map(Math.round)}`);
+  const grew = a => !tap.seat ? 0 : r0.reduce((n, o) => n + (o.y < a.y ? (r1.find(r => r.id === o.id)?.h ?? o.h) - o.h : 0), 0);   // step page: a solved row shows its answer in place of its question, a 2 line question gets 1 line
+  for (const a of tap.end ? [] : r0) { const b = r1.find(r => r.id === a.id); if (b && a.state === b.state && (Math.abs(a.y + grew(a) - b.y - by) > 1 || Math.abs(a.h - b.h) > 1)) moved.push(`row ${a.id} y ${Math.round(a.y)} -> ${Math.round(b.y)} h ${Math.round(a.h)} -> ${Math.round(b.h)}`); }
   const cls = await page.evaluate(() => { const w = document.querySelector("#work"); return window.__cls.filter(e => !e.nodes.length || e.nodes.some(n => !w || !w.contains(n))).reduce((s, e) => s + e.v, 0); });
   assert.deepEqual({ red, moved, cls: cls > 0.01 ? cls : 0 }, { red: [], moved: [], cls: 0 }, `${tag}: jank ${JSON.stringify({ red, moved, cls }).slice(0, 600)} (diff: DIFF_DIR=<dir> keeps ${tag}-DIFF.png)`);
 }
@@ -226,37 +227,45 @@ try {
         const { ctx, page, errs } = await context(browser, size, {});
         await step(`${tag}: the welcome ladder, every tap: nothing moves outside the rows it changes (L4, L6)`, async () => {
           await page.goto(BASE + "/");
-          await page.waitForSelector('#q .wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
+          await page.waitForSelector('#q .wl .rp-chip', { timeout: 10000 });
           await settle(page);
-          const act = sel => `#q .rp-step[data-state="active"] ${sel}`;
+          /* step page (v7): tiles, field and Check stand under the rail, one step at a time. A tap may change the card under the rail; when the next step
+             is seated the question column scrolls, then all of that column repaints. The rail's rows may not move, nothing outside the column and the start note (it goes on the first tap) may repaint; end = the list turns into the summary with every question in it; live = the new tiles fade in (the mock's motion) */
+          const STEP = !!await page.$('#q .rp[data-look="step"]'), act = sel => STEP ? `#q .wl ${sel}` : `#q .rp-step[data-state="active"] ${sel}`;
+          const seen = () => page.evaluate(() => { const b = e => { const r = e.getBoundingClientRect(); return { x: r.x - 4, y: r.y - 4, w: r.width + 8, h: r.height + 8 }; }, sc = [...document.querySelectorAll("#freeze, #freezeIn")];
+            const rail = document.querySelector("#q .wl .rp-steps").getBoundingClientRect(), wl = b(document.querySelector("#q section.wl")); return { top: scrollY + sc.reduce((n, e) => n + e.scrollTop, 0), col: b(document.querySelector("#freeze")), rail: b(document.querySelector("#q .wl .rp-steps")), note: [...document.querySelectorAll(".stoast")].filter(e => e.checkVisibility()).map(b), under: { ...wl, y: rail.bottom, h: wl.y + wl.h - rail.bottom } }; });
+          const tapStep = async (label, tap, allow) => { if (!STEP) return gate(page, label, size, tap, allow);
+            let a; await gate(page, label, size, Object.assign(async () => { a = await seen(); await tap(); }, { prep: tap.prep, live: true, end: label === "4-answer", seat: async () => (await seen()).top }), async c => { const z = await seen(); return a.top !== z.top ? [z.col, ...a.note, ...z.note] : [...changedRows(c), ...c.r1.filter(r => r.state === "active"), ...(label === "4-answer" ? [a.rail, z.rail] : []), a.under, z.under, ...a.note, ...z.note]; }); };
           /* a tap where the student sees it: scrolled into view first (prep, before the shots), then a plain mouse click at its centre (page.click
              would scroll again inside the shots on WebKit) */
           const tapIn = sel => { let at = null; return Object.assign(async () => { await page.mouse.click(at.x, at.y); }, { prep: async () => {
             const l = page.locator(act(sel)).first(); await l.scrollIntoViewIfNeeded(); await page.waitForTimeout(100); const b = await l.boundingBox(); at = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } }); };   // keep: layout settle
           const chipAllow = sel => async c => [...changedRows(c), ...(await page.$$eval(act(sel), els => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })))];
-          await gate(page, "1-pick", size, tapIn('.rp-chip[data-v="a"]'), async c => changedRows(c));
-          await gate(page, "2-sheet", size, tapIn('.rp-chip[data-v="PRESSURE"]'), async c => changedRows(c));
+          await tapStep("1-pick", tapIn('.rp-chip[data-v="a"]'), async c => changedRows(c));
+          await tapStep("2-sheet", tapIn('.rp-chip[data-v="PRESSURE"]'), async c => changedRows(c));
           /* the fill step: its value, then its why, in the same row (the row stays active between: the row itself is what changes) */
           const row = id => async () => { const r = await rows(page); return r.filter(x => x.id === id); };
           /* a future step's follow-up does not leak its answer (W129 shot QA: "Why half?" showed before d/2): drawn for its room, unseen until the pick */
           const whyBox = () => page.evaluate(() => { const fz = document.querySelector("#freeze"), st = fz ? fz.scrollTop : 0; const e = document.querySelector('#q .rp-step[data-id="area"] .rp-why'); if (!e) return null; const r = e.getBoundingClientRect();
             return { vis: getComputedStyle(e).visibility, seen: !e.classList.contains("rp-mask") && [...e.querySelectorAll(".rp-q, .rp-chip")].some(c => getComputedStyle(c).visibility === "visible"), y: r.y + scrollY + st, h: r.height,   // LADDER-UI (Nov 3): before the pick a masked preview (words unseen), not an empty room; Tony Dec 2: + the QA column's scrollTop
               rows: [...document.querySelectorAll("#q .rp-step")].filter(l => l.dataset.id !== "area").map(l => l.getBoundingClientRect().y + scrollY + st) }; });
-          const w0 = await whyBox();
-          assert.ok(w0 && !w0.seen && w0.h > 0, `${tag}: before d/2 the area step's "why" row shows or has no room: ${JSON.stringify(w0)}`);
-          await gate(page, "3-fill", size, tapIn('.rp-chip[data-v="d/2"]'), async c => [...changedRows(c), ...(await row("area")())]);
-          const w1 = await whyBox();
-          assert.ok(w1.seen && w1.vis === "visible", `${tag}: after d/2 the "why" row is not shown: ${JSON.stringify(w1)}`);
-          assert.ok(Math.abs(w1.y - w0.y) <= 1 && Math.abs(w1.h - w0.h) <= 1 && w1.rows.every((y, k) => Math.abs(y - w0.rows[k]) <= 1),
+          const w0 = STEP ? null : await whyBox();
+          if (STEP) assert.equal(await page.locator("#q .wl .rp-chip[data-why]").count(), 0, `${tag}: the "why" tiles show before d/2`);
+          else assert.ok(w0 && !w0.seen && w0.h > 0, `${tag}: before d/2 the area step's "why" row shows or has no room: ${JSON.stringify(w0)}`);
+          await tapStep("3-fill", tapIn('.rp-chip[data-v="d/2"]'), async c => [...changedRows(c), ...(await row("area")())]);
+          const w1 = STEP ? null : await whyBox();
+          if (STEP) assert.ok(await page.locator("#q .wl .rp-chip[data-why]").count() > 1, `${tag}: after d/2 the "why" tiles are not shown`);
+          else assert.ok(w1.seen && w1.vis === "visible", `${tag}: after d/2 the "why" row is not shown: ${JSON.stringify(w1)}`);
+          if (!STEP) assert.ok(Math.abs(w1.y - w0.y) <= 1 && Math.abs(w1.h - w0.h) <= 1 && w1.rows.every((y, k) => Math.abs(y - w0.rows[k]) <= 1),
             `${tag}: the "why" row's reveal moved something: ${JSON.stringify({ w0, w1 })}`);
-          await gate(page, "3-why", size, tapIn('.rp-chip[data-why="2"]'), async c => changedRows(c));
+          await tapStep("3-why", tapIn('.rp-chip[data-why="2"]'), async c => changedRows(c));
           await page.fill(act(".rp-in"), "3.74");
           /* the last Check: the answer row, the done line and Next arrive at the card's foot (below the ladder: meant to change) */
-          await gate(page, "4-answer", size, tapIn(".rp-check"), async c => { const wl = await rectOf(page, "#q section.wl"), a = c.r0.find(r => r.id === "answer");
+          await tapStep("4-answer", tapIn(".rp-check"), async c => { const wl = await rectOf(page, "#q section.wl"), a = c.r0.find(r => r.id === "answer");
             return [...changedRows(c), { x: wl.x, y: a.y, w: wl.w, h: wl.b - a.y + 80 }]; });
           /* flag off: the answered typed row keeps its locked field in place (welcome.css W129 "the form stays put"). Dropping it frees the card's
              foot, where the start-line toast has been waiting for room: it slides in over the next frames and L6 reads that as a repaint. */
-          assert.ok(await page.$('#q .rp-step[data-id="answer"] .rp-in'), `${tag}: the answered typed row dropped its locked field (flag off)`);
+          if (!STEP) assert.ok(await page.$('#q .rp-step[data-id="answer"] .rp-in'), `${tag}: the answered typed row dropped its locked field (flag off)`);
           assert.ok(await page.$("#q section.wl .nx"), "no Next after the welcome");
           assert.deepEqual(errs, []);
         });
