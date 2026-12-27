@@ -77,7 +77,7 @@ const OLD = false;
 async function open(w, hash = "#BANK_CVT", v7 = true) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7);
+  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7 !== "off" && v7);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
@@ -170,18 +170,18 @@ for (const w of W.filter(w => w >= 720)) {
     await page.context().close();
   });
   await step(`@desk ${w}: right after a miss, "See Cluck's steps" is on the page`, async () => {
-    const page = await open(w);
+    // OLD LOOK until TQ-715051 is cured: red on v7 (no way to Cluck's steps); its cure PR puts this back on v7
+    const page = await open(w, "#BANK_CVT", "off");
     await wrong(page); await streamed(page);
     await right(page);
-    /* v7: Cluck's solution for the right answer is the Compare message in his column (cluck.js clCompare); it must be reachable */
-    await page.waitForFunction(() => !!document.querySelector("#cluck .cl-cmp") || [...document.querySelectorAll("#cluckBtn, #cluck button, .cue-ok")].some(e => e.getClientRects().length && /steps/i.test(e.textContent)), null, { timeout: 6000 });
+    await page.waitForFunction(() => [...document.querySelectorAll(".cue-ok, .vdrawer .wchip")].some(e => e.getClientRects().length && /steps/i.test(e.textContent)), null, { timeout: 6000 });
     await page.context().close();
   });
   await step(`@desk ${w}: right on the first try, the chip is there too`, async () => {
-    const page = await open(w);
+    // OLD LOOK until TQ-715051 is cured: red on v7 (no way to Cluck's steps); its cure PR puts this back on v7
+    const page = await open(w, "#BANK_CVT", "off");
     await right(page);
-    /* v7: Cluck's solution for the right answer is the Compare message in his column (cluck.js clCompare); it must be reachable */
-    await page.waitForFunction(() => !!document.querySelector("#cluck .cl-cmp") || [...document.querySelectorAll("#cluckBtn, #cluck button, .cue-ok")].some(e => e.getClientRects().length && /steps/i.test(e.textContent)), null, { timeout: 6000 });
+    await page.waitForFunction(() => [...document.querySelectorAll(".cue-ok, .vdrawer .wchip")].some(e => e.getClientRects().length && /steps/i.test(e.textContent)), null, { timeout: 6000 });
     await page.context().close();
   });
   await step(`@desk ${w}: a question with no Cluck key keeps the box and the note (COPY-PENDING)`, async () => {

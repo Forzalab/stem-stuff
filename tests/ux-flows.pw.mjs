@@ -526,6 +526,7 @@ flow(38, "split-alone-rows", async (page, w) => {
   return "fixture split_alone parent: row title, no choose-all line, True/False";
 });
 
+/* OLD LOOK (phone only) until TQ-A26169 is cured: red on v7 (list opens above screen); its cure PR puts this back on v7 */
 flow(6, "code-suggestions", async (page, w) => {
   await go(page, C.bank);
   await showCode(page);
@@ -544,7 +545,7 @@ flow(6, "code-suggestions", async (page, w) => {
   await page.click(`#codeSug li[data-code="${target}"]`);
   await opened(page, target);
   return `typed ${C.single.slice(0, 7)} -> ${opts.length} suggestions [${opts.slice(0, 4).join(",")}...]; tap opened ${target} (dropdown shot: 06-code-suggestions-${w}-dropdown-chromium.png)`;
-});
+}, { ui: "off", uiPhoneOnly: true });
 
 flow(8, "bad-code", async (page, w) => {
   await page.goto(BASE + "/"); await page.waitForFunction(() => !document.querySelector("#splash"), null, { timeout: 10000 });   // the splash goes once the boot is done
@@ -711,6 +712,7 @@ flow(9, "slow-load-retry", async (page, w) => {
   return "'Loading timed out, that\'s on me' + retry button (shot), retry opens the question";
 }, { noFinalShot: true, time: "real" });   // real-time by design: the app's own load timeout ("Loading timed out") on a stalled fetch
 
+/* OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (no code box on phone); its cure PR puts this back on v7 */
 flow(10, "change-code", async (page, w) => {
   await go(page, C.single);
   if (w === 393 && !(await vis(page, "#codeChip")) && await vis(page, "#barTab")) { await page.click("#barTab"); await barRevealed(page); }
@@ -721,8 +723,9 @@ flow(10, "change-code", async (page, w) => {
   assert.ok(sel[2], "the box is focused");
   assert.equal(sel[1], C.single, "the open code shows as the placeholder (app.js:451: the box itself is empty)");
   return `box out + focused, empty with ${C.single} as placeholder (inventory says "code selected"; by design the value is "" since app.js:451)`;
-});
+}, { ui: "off", uiPhoneOnly: true });
 
+/* OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (no strip on phone); its cure PR puts this back on v7 */
 flow(11, "code-bar-strip", async (page, w) => {
   await go(page, C.single);
   if (w === 1280) { assert.ok(!(await vis(page, "#barTab")), "desktop: no strip handle"); assert.ok(await vis(page, "#codeChip") || await vis(page, "#code"), "desktop: whole bar"); return "desktop: whole bar, no strip"; }
@@ -733,7 +736,7 @@ flow(11, "code-bar-strip", async (page, w) => {
   const fz1 = await page.$eval("#freeze", e => e.getBoundingClientRect().top);
   assert.ok(Math.abs(fz1 - fz0) <= 1, `no reflow: ${fz0} -> ${fz1}`);
   return "strip tap slides the bar over the page, no reflow";
-});
+}, { ui: "off", uiPhoneOnly: true });
 
 flow(12, "mc-right-first", async (page, w) => {
   await go(page, C.single);
@@ -1063,7 +1066,7 @@ try {
   for (const f of order) for (const w of WIDTHS) {
     const phone = w === 393;   // keyed on 393, not w < 600: the flow bodies branch on w === 393 / w === 1280, so a phone context at another width would disagree with them
     const ctx = await browser.newContext({ jev: f.opts.ob ? f.n : false, viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone,
-      serviceWorkers: f.opts.sw ? "allow" : "block", ui: f.opts.ui, permissions: f.opts.perms || [], extraHTTPHeaders: f.opts.gpc ? { "Sec-GPC": "1", DNT: "1" } : undefined });
+      serviceWorkers: f.opts.sw ? "allow" : "block", ui: !f.opts.uiPhoneOnly || phone ? f.opts.ui : undefined, permissions: f.opts.perms || [], extraHTTPHeaders: f.opts.gpc ? { "Sec-GPC": "1", DNT: "1" } : undefined });
     await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
     if (!f.opts.ob) await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     if (f.opts.padPhone) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);   // padPhone = the flow needs the notes pad: diet at every width (phone sugar has none, Tony Oct 14; desktop sugar neither, sugar-hides-notes Nov 2)

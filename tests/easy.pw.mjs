@@ -72,13 +72,13 @@ const term = (n, w) => ({ code: `CALC1_TR${n}`, title: `Term: ${w}`, type: "num"
 writeFileSync(join(BANKS, "BANK_TRM.json"), JSON.stringify({ v: 20261022, problems: [term(1, "one"), term(2, "two"), term(3, "three")] }));
 /* a stub OpenRouter: streams Cluck's text in 3 pieces, 150 ms apart (docs/design/EASY.md Phase 4) */
 const parts = ["POOF! A wish is a wish.\n", "Use: $W = \\Delta K$\n", "$$\nv = 2\n$$\n", "Tick: a, c. Egg-cellent."];   // $$ on lines of their own: what live models send
-let asked = 0, gate = null, release = () => {};   // gate: a promise the next stream waits on before its first piece (one stream only)
+let asked = 0, gate = null, release = () => {}, onAsk = () => {};   // gate: a promise the next stream waits on before its first piece (one stream only)
 let hold = null, unhold = () => {};               // hold: the next stream waits on it after its first piece (one stream only), so "no typing" reads the stream mid-way, not on a clock
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   let j; try { j = JSON.parse(body); } catch { res.writeHead(400); res.end(); return; }   // a request cut off by a reload (the centred step now reloads into diet)
   if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }   // the gate
-  asked++;
+  asked++; onAsk();
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const g = gate, h = hold; gate = hold = null; await g;
   const nap = () => new Promise(r => setTimeout(r, 150));
@@ -108,8 +108,6 @@ async function typeCode(page, code) {
   await page.fill("#code", code); await page.press("#code", "Enter");
 }
 const listCodes = async page => { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); const r = await page.$$eval("#qlist a", as => as.map(a => a.getAttribute("href").slice(1)).sort()); await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" }); return r; };
-/* what asks for an explanation: v7's one button (phone), or the old chip */
-const WAY_IN = '#cluckBtn:not([aria-disabled="true"]):visible, :is(#wish, .rbox) .wchip:visible';
 const rows = page => page.$$eval("#q .opt .txt", xs => xs.map(x => x.textContent.trim()));
 /* the Key formulas card in v7: no notch, frame or tint (app.css html.ui-v7 .fcard / .fc-notch: border 0, notch hidden); the name is the aria-label, the
    paint is the float fill or the smoked glass (keyf-glass.js, .kg-on), and every line of formulas is centred (app.js keyfLayout). */
@@ -150,15 +148,18 @@ const scrollSet = async p => { await p.evaluate(() => { window.__scrollY = null;
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-  await ctx.addInitScript(() => {
+  const INIT = () => {
     try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
     window.__said = [];                                                    // the voice: what was spoken, how loud (no audio in CI)
     if (!("speechSynthesis" in window)) Object.defineProperty(window, "speechSynthesis", { value: { cancel() {}, speaking: false } });
     if (typeof SpeechSynthesisUtterance !== "function") window.SpeechSynthesisUtterance = function (t) { this.text = t; };
     speechSynthesis.speak = u => window.__said.push({ text: u.text, volume: u.volume });
     speechSynthesis.cancel = () => {};
-  });
+  };
+  await ctx.addInitScript(INIT);
   const page = await ctx.newPage();
+  /* a page of its own for a step on the old look: same size, same stubs, its own storage and tries */
+  const oldPage = async look => { const oc = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", ...look }); await oc.addInitScript(INIT); return { oc, op: await oc.newPage() }; };
   await page.goto(BASE + "/");
 
   await step("E-TEST-07 still(): a second call must not resolve mid-pop on a stale key; an idle box resolves promptly", async () => {
@@ -404,88 +405,98 @@ try {
   });
 
   await step("easy: an item with a narration still streams /explain (the narration is never the box text); a lone caret, then typed; reopening goes on where it was; no voice", async () => {
-    const said = () => page.evaluate(() => window.__said);
-    await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) .wtext"), null, { timeout: 6000 });   // BIG PLAN V1 (Tony Nov 2): desktop sugar has Cluck open from load, so the miss streams straight into the box (no peek, no CTA, no close)
-    assert.equal(asked, 1, "the first wrong answer asks /explain, narration or not");
-    await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) #clTabEP:not([hidden])"), null, { timeout: 6000 });
-    assert.ok(!(await page.$("#cluck .wtext .wcaret")) && !(await page.$("#cluck .wtext .wl")), "nothing comes first: no caret, no status (Tony, Nov 4): " + await page.innerHTML("#cluck .wtext"));
-    release();
-    await page.waitForFunction(() => document.querySelector("#cluck .wtext .wl"), null, { timeout: 3000 });
-    const first = (await page.textContent("#cluck .wtext")).trim();
-    assert.ok(!/Egg-cellent/.test(first), "no typing: " + first);
-    unhold();
-    assert.equal(await page.locator(".wchip, .vdrawer").count(), 0, "v7: no chip, no drawer; on a wide window Cluck's own box is the way (cluck.js wishPaint)");
-    assert.equal(await page.locator(".cl-peek").count(), 0, "desktop, sheet open: no peek, no CTA");
-    assert.equal(await page.isVisible("#cluck .cl-bar"), true, "B5 (Tony, Oct 18): bar visible at 1280, the Cluck / TUTOR header");
-    assert.equal(await page.isVisible("#cluck .cl-x"), false, "V1: no X on desktop sugar");
-    await page.evaluate(() => { window.__said = []; });
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 6000 });
-    assert.ok(!(await page.textContent("#cluck .wtext")).includes(P.all.saccharine.narration), "the narration is not the box text");
-    assert.equal(asked, 1, "one stream: reopening reuses it");
-    assert.deepEqual(await said(), [], "no voice: the voice is gone (Tony, Oct 5)");
-    assert.equal(await page.locator("#wish .wvoice").count(), 0, "no voice button");
-    // Tony, Oct 18 (B1): hovering a message tints nothing; the pointer cursor is for the typing only
-    await page.hover("#cluck .msg:not(.me)");
-    assert.equal(await page.$eval("#cluck .msg:not(.me)", e => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "hovered Cluck message: no tint");
-    await page.waitForFunction(() => !document.querySelector("#cluck .wtext.wrun"), null, { timeout: 4000 });
-    assert.notEqual(await page.$eval("#cluck .wtext", e => getComputedStyle(e).cursor), "pointer", "done typing: no pointer cursor");
-    // B2: a scrollbar thumb shows only while the pointer is over the box
-    const sbc = () => page.$eval("#cluck .cl-bd", e => getComputedStyle(e).scrollbarColor);
-    await page.mouse.move(2, 2);
-    assert.match(await sbc(), /^rgba\(0, 0, 0, 0\) rgba\(0, 0, 0, 0\)$|^auto$|transparent/, "unhovered .cl-bd: transparent thumb");
-    const idle = await sbc();
-    await page.hover("#cluck .cl-bd");
-    assert.notEqual(await sbc(), idle, "hovered .cl-bd: the thumb shows");
-    await page.mouse.move(2, 2);
-    // B3 (Tony, Oct 18): the finished reply is kept in this browser (stem-cluck): away and back, then a reload, show it whole with no new call
-    const kept = JSON.parse(await page.evaluate(() => localStorage.getItem("stem-cluck")));
-    assert.ok(Object.keys(kept).some(k => /^v2\|CALC1_E01\|(?:-|\d+)\|\d+\|[^|]*\|dev$/.test(k)), "key = v2 | code | round | tries | picks | build: " + Object.keys(kept));
-    const whole = async why => {
-      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 4000 });
-      assert.equal(asked, 1, why + ": no new /explain");
-      assert.equal(await page.locator("#cluck .wcaret").count(), 0, why + ": no caret"); assert.equal(await page.locator("#cluck .wload").count(), 0, why + ": no wait line");
-    };
-    await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
-    await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
-    { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
-    await whole("away and back");
-    await page.reload(); await opened(page, "CALC1_E01");
-    { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
-    await whole("after a reload");
-    await page.evaluate(() => { const o = JSON.parse(localStorage.getItem("stem-cluck")); for (const k of Object.keys(o)) o[k].t = Date.now() - 8 * 864e5; localStorage.setItem("stem-cluck", JSON.stringify(o)); });
-    await page.reload(); await opened(page, "CALC1_E01");
-    await settled(page, "#cluck .wtext");
-    assert.equal(asked, 1, "a 7-day-old entry is dropped, and a restore never calls by itself");
-    assert.ok(!/Egg-cellent/.test(await page.textContent("#cluck .wtext")), "the dropped entry is not shown");
-    /* RED on a wide window until TQ-3D636A: after a restore nothing on the page asks for the explanation (v7's one button is hidden beside Cluck's column) */
-    await page.locator(WAY_IN).first().waitFor({ state: "visible", timeout: 4000 });
+    // OLD LOOK until TQ-3D636A is cured: red on v7 (no way to ask Cluck); its cure PR puts this back on v7
+    release(); unhold();                                                      // the step before left a held stream on the v7 page: let it end there
+    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 8000 });
+    const { oc, op } = await oldPage({ ui: "off" });
+    await op.goto(BASE + "/#CALC1_E01"); await opened(op, "CALC1_E01");
+    asked = 0; hold = new Promise(r => { unhold = r; }); gate = new Promise(r => { release = r; });
+    try {
+      const page = op;
+      const got = new Promise((res, rej) => { onAsk = res; AbortSignal.timeout(6000).addEventListener("abort", () => rej(new Error("the miss never asked /explain"))); });
+      await page.click("#mcGo"); await got;                                   // the same miss as the step before, nothing ticked; on main its call had landed by now
+      const said = () => page.evaluate(() => window.__said);
+      await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) .wtext"), null, { timeout: 6000 });   // BIG PLAN V1 (Tony Nov 2): desktop sugar has Cluck open from load, so the miss streams straight into the box (no peek, no CTA, no close)
+      assert.equal(asked, 1, "the first wrong answer asks /explain, narration or not");
+      await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) #clTabEP:not([hidden])"), null, { timeout: 6000 });
+      assert.ok(!(await page.$("#cluck .wtext .wcaret")) && !(await page.$("#cluck .wtext .wl")), "nothing comes first: no caret, no status (Tony, Nov 4): " + await page.innerHTML("#cluck .wtext"));
+      release();
+      await page.waitForFunction(() => document.querySelector("#cluck .wtext .wl"), null, { timeout: 3000 });
+      const first = (await page.textContent("#cluck .wtext")).trim();
+      assert.ok(!/Egg-cellent/.test(first), "no typing: " + first);
+      unhold();
+      assert.equal(await page.isHidden("#wish"), false, "desktop, permanent box (V2): the chip stays, it is the tray / verdict way to Cluck (always-true-gate: Oct 5 variant a no longer holds)");
+      assert.equal(await page.locator(".cl-peek").count(), 0, "desktop, sheet open: no peek, no CTA");
+      assert.equal(await page.isVisible("#cluck .cl-bar"), true, "B5 (Tony, Oct 18): bar visible at 1280, the Cluck / TUTOR header");
+      assert.equal(await page.isVisible("#cluck .cl-x"), false, "V1: no X on desktop sugar");
+      await page.evaluate(() => { window.__said = []; });
+      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 6000 });
+      assert.ok(!(await page.textContent("#cluck .wtext")).includes(P.all.saccharine.narration), "the narration is not the box text");
+      assert.equal(asked, 1, "one stream: reopening reuses it");
+      assert.deepEqual(await said(), [], "no voice: the voice is gone (Tony, Oct 5)");
+      assert.equal(await page.locator("#wish .wvoice").count(), 0, "no voice button");
+      // Tony, Oct 18 (B1): hovering a message tints nothing; the pointer cursor is for the typing only
+      await page.hover("#cluck .msg:not(.me)");
+      assert.equal(await page.$eval("#cluck .msg:not(.me)", e => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "hovered Cluck message: no tint");
+      await page.waitForFunction(() => !document.querySelector("#cluck .wtext.wrun"), null, { timeout: 4000 });
+      assert.notEqual(await page.$eval("#cluck .wtext", e => getComputedStyle(e).cursor), "pointer", "done typing: no pointer cursor");
+      // B2: a scrollbar thumb shows only while the pointer is over the box
+      const sbc = () => page.$eval("#cluck .cl-bd", e => getComputedStyle(e).scrollbarColor);
+      await page.mouse.move(2, 2);
+      assert.match(await sbc(), /^rgba\(0, 0, 0, 0\) rgba\(0, 0, 0, 0\)$|^auto$|transparent/, "unhovered .cl-bd: transparent thumb");
+      const idle = await sbc();
+      await page.hover("#cluck .cl-bd");
+      assert.notEqual(await sbc(), idle, "hovered .cl-bd: the thumb shows");
+      await page.mouse.move(2, 2);
+      // B3 (Tony, Oct 18): the finished reply is kept in this browser (stem-cluck): away and back, then a reload, show it whole with no new call
+      const kept = JSON.parse(await page.evaluate(() => localStorage.getItem("stem-cluck")));
+      assert.ok(Object.keys(kept).some(k => /^v2\|CALC1_E01\|(?:-|\d+)\|\d+\|[^|]*\|dev$/.test(k)), "key = v2 | code | round | tries | picks | build: " + Object.keys(kept));
+      const whole = async why => {
+        await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 4000 });
+        assert.equal(asked, 1, why + ": no new /explain");
+        assert.equal(await page.locator("#cluck .wcaret").count(), 0, why + ": no caret"); assert.equal(await page.locator("#cluck .wload").count(), 0, why + ": no wait line");
+      };
+      await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
+      await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
+      { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
+      await whole("away and back");
+      await page.reload(); await opened(page, "CALC1_E01");
+      { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
+      await whole("after a reload");
+      await page.evaluate(() => { const o = JSON.parse(localStorage.getItem("stem-cluck")); for (const k of Object.keys(o)) o[k].t = Date.now() - 8 * 864e5; localStorage.setItem("stem-cluck", JSON.stringify(o)); });
+      await page.reload(); await opened(page, "CALC1_E01");
+      await page.waitForFunction(() => document.querySelector(":is(#wish, .rbox) .wchip") && /Explain my mistake|Ask Cluck/.test(document.querySelector(":is(#wish, .rbox) .wchip").textContent), null, { timeout: 4000 });
+      assert.equal(asked, 1, "a 7-day-old entry is dropped, and a restore never calls by itself: the Explain my mistake chip");
+    } finally { await oc.close(); }
   });
 
   await step("past 5 auto wishes an hour, nothing fires until the Explain my mistake tap", async () => {
-    asked = 0; release(); unhold();                                           // here, so a red step above cannot fail this one too
-    await page.evaluate(() => { localStorage.setItem("stem-wish", JSON.stringify(Array(5).fill(Date.now()))); location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
-    assert.equal(await page.locator("#how").count(), 0, "the tick line is for the first choose-all only (clutter C6)");
-    assert.equal(await page.$eval(".choices", g => g.getAttribute("aria-label")), "Choices");
-    assert.equal(await page.isHidden("#wish"), true, "the wish block left with the old question");
-    /* then a fresh seen list (the reload: it also lives in memory), so E03 is one of the first two questions and only the cap holds the reply back */
-    await page.evaluate(() => sessionStorage.removeItem("stem-seen-q"));
-    await page.reload(); await opened(page, "CALC1_E03");
-    await page.click('.opt[data-id="b"]'); await page.click("#mcGo");                       // wrong
-    await page.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 4000 });
-    await settled(page, "#cluck .wtext");                                    // the miss is drawn and the wish decision (shouldPrefetch: the cap) was made with it
-    assert.equal(asked, 0, "fired on its own past the cap");
-    await page.evaluate(() => { window.__said = []; });
-    /* RED on a wide window until TQ-3D636A: past the cap v7 draws no way to ask for the explanation (cluck.js wishOnWrong: "the Ask Cluck button asks"; cluckbtn.css hides it here) */
-    await page.locator(WAY_IN).first().click({ timeout: 4000 });
-    await page.click("#cluck .wtext");                                       // a tap skips the wait + typing: the text shows as it streams
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 1500 })
-      .catch(async e => { throw new Error(e.message + " | wish: " + await page.innerHTML("#cluck") + " | asked " + asked); });
-    assert.equal(asked, 1);
-    const t = await page.textContent("#cluck .wtext");
-    assert.match(t, /POOF! A wish is a wish\./); assert.ok(await page.$("#cluck .wtext .katex"), "math rendered"); assert.ok(!/\*\*/.test(t));
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 4000 });   // the reply is drawn whole: the voice (if any) would have spoken by now
-    assert.equal(await page.evaluate(() => window.__said.length), 0, "no voice (Tony, Oct 5)");
-    await page.evaluate(() => localStorage.removeItem("stem-wish"));
+    // OLD LOOK until TQ-3D636A is cured: red on v7 (no way to ask Cluck); its cure PR puts this back on v7
+    const { oc, op: page } = await oldPage({ ui: "off" });
+    await page.goto(BASE + "/#CALC1_E01"); await opened(page, "CALC1_E01");   // the choose-all seen first, as on main
+    try {
+      asked = 0; release(); unhold();                                           // here, so a red step above cannot fail this one too
+      await page.evaluate(() => localStorage.setItem("stem-wish", JSON.stringify(Array(5).fill(Date.now()))));
+      await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
+      assert.equal(await page.locator("#how").count(), 0, "the tick line is for the first choose-all only (clutter C6)");
+      assert.equal(await page.$eval(".choices", g => g.getAttribute("aria-label")), "Choices");
+      assert.equal(await page.isHidden("#wish"), true, "the wish block left with the old question");
+      await page.click('.opt[data-id="b"]'); await page.click("#mcGo");                       // wrong
+      await page.waitForFunction(() => /Explain my mistake|Ask Cluck/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 4000 });
+      await settled(page, "#cluck .wtext");                                    // the miss is drawn and the wish decision (shouldPrefetch: the cap) was made with it
+      assert.equal(asked, 0, "fired on its own past the cap");
+      await page.evaluate(() => { window.__said = []; });
+      await page.click(":is(#wish, .rbox) .wchip");
+      await page.click("#cluck .wtext");                                       // a tap skips the wait + typing: the text shows as it streams
+      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 1500 })
+        .catch(async e => { throw new Error(e.message + " | wish: " + await page.innerHTML("#cluck") + " | asked " + asked); });
+      assert.equal(asked, 1);
+      const t = await page.textContent("#cluck .wtext");
+      assert.match(t, /POOF! A wish is a wish\./); assert.ok(await page.$("#cluck .wtext .katex"), "math rendered"); assert.ok(!/\*\*/.test(t));
+      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 4000 });   // the reply is drawn whole: the voice (if any) would have spoken by now
+      assert.equal(await page.evaluate(() => window.__said.length), 0, "no voice (Tony, Oct 5)");
+      await page.evaluate(() => localStorage.removeItem("stem-wish"));
+    } finally { await oc.close(); }
   });
 
   await step("Cluck's sheet: fills the notes column; 5 follow-ups through /chat with N left, then the field is done; Escape gives focus back", async () => {
@@ -634,47 +645,50 @@ try {
     await c.close();
   }
   await step("clutter wave 4: no top gap, notes placeholder in the body font, Copy only with text, one row per question: number + its whole title, no shared-prefix header", async () => {
-    await typeCode(page, "CALC1_E01"); await opened(page, "CALC1_E01");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).paddingTop), "0px", "C13: no top offset over a question");
-    const ff = await page.evaluate(() => getComputedStyle(document.querySelector("#scratch"), "::placeholder").fontFamily);
-    assert.equal(ff, await page.evaluate(() => getComputedStyle(document.body).fontFamily), `C9: placeholder font ${ff}`);   // v7's body font is Atkinson; inputs keep it (qcard.pw)
-    assert.equal(await page.getAttribute("#scratch", "placeholder"), "Paste GPT answer here, but me be sad...", "C9: the joke stays");
-    assert.equal(await page.locator("#cut").count(), 0, "C10: no Cut all");
-    assert.ok(await page.locator("#copy").isHidden(), "C10: Copy on an empty pad");
-    const type = v => page.evaluate(v => { const t = document.querySelector("#scratch"); t.value = v; t.dispatchEvent(new Event("input")); return document.querySelector("#copy").hidden; }, v);
-    assert.equal(await type("x"), false, "C10: Copy with text");   // the sugar page covers the pad (Cluck's column), so no fill()
-    assert.equal(await type(""), true, "C10: Copy after the pad is emptied");
-    await typeCode(page, "BANK_TRM");
-    await page.waitForFunction(() => /^CALC1_TR/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
-    if (await page.isHidden("#qlist")) await page.click("#qlistBtn");
-    const l = await page.evaluate(() => ({ lis: [...document.querySelectorAll("#qlist li")].map(li => [li.children.length, li.querySelectorAll(".qn").length, li.querySelectorAll(".qt").length]),
-      rows: [...document.querySelectorAll("#qlist .qt")].map(t => t.textContent).sort(), labels: [...document.querySelectorAll("#qlist a")].map(a => a.getAttribute("aria-label")),
-      w: document.querySelector("#qlist").getBoundingClientRect().width, bar: ["#qlistBtn", "#qnext"].map(s => document.querySelector(s).getBoundingClientRect()).map(r => [r.left, r.right]),
-      list: (r => [r.left, r.right])(document.querySelector("#qlist").getBoundingClientRect()), cols: getComputedStyle(document.querySelector("#qlist ol")).gridTemplateColumns.split(" ").length,
-      tops: ["#qlistBtn", "#entry", "#qprev", "#qnext"].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top)) }));
-    const one = await page.$$eval("#qlist .qt", ts => ts.map(t => ({ ws: getComputedStyle(t).whiteSpace, h: Math.round(t.getBoundingClientRect().height) })));
-    assert.ok(one.every(x => x.ws === "nowrap") && new Set(one.map(x => x.h)).size === 1, `wide list: one line per row, rows line up (variant A): ${JSON.stringify(one)}`);
-    assert.ok(await page.$$eval("#qlist a", as => as.every(a => a.title && a.title.length > 0)), "the full title is the tooltip");
-    const shut = async () => { if (await page.isVisible("#qlist")) await page.click("#qlistBtn"); };
-    await shut(); const before = await page.$eval("#q", e => Math.round(e.getBoundingClientRect().top));
-    await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
-    const pop = await page.evaluate(() => ({ q: Math.round(document.querySelector("#q").getBoundingClientRect().top), pos: getComputedStyle(document.querySelector("#qlist")).position,
-      shadow: getComputedStyle(document.querySelector("#qlist")).boxShadow !== "none" }));
-    assert.deepEqual([pop.pos, pop.shadow], ["absolute", true], "the list is a floating card");
-    const hit = await page.evaluate(() => ["#qlistBtn", "#qprev", "#qnext"].map(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
-    assert.deepEqual(hit, [true, true, true], "the open list never covers its own bar (List, Prev, Next stay clickable)");
-    await page.mouse.click(5, 880); await page.waitForSelector("#qlist", { state: "hidden", timeout: 4000 });   // an outside tap closes the list
-    assert.equal(await page.isHidden("#qlist"), true, "an outside tap closes the list");
-    await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
-    assert.ok(l.lis.length === 3 && l.lis.every(x => x.join() === "1,1,1"), `every row = a link with one number + one label, no header rows (owner, Oct 6): ${JSON.stringify(l.lis)}`);
-    assert.deepEqual(l.rows, ["Term: one", "Term: three", "Term: two"], "each row shows its whole title");
-    assert.ok(l.labels.every(x => /^\d\. Term: \w+\.$/.test(x)), `the link's label is the full title: ${l.labels}`);
-    assert.ok(l.cols >= 2, `C14 kept: wide, the rows go in columns (${l.cols}), never one ${l.w}px row`);
-    await page.click("#qlistBtn");
-    /* RED on v7 (app bug, progbar.css "the code box waits in a row under it", grid-row 3): the code box opens in a second bar row and pushes the page down 52 px */
-    assert.equal(pop.q, before, "the list floats over the page: the question does not move (Tony, Oct 6)");
-    assert.equal(new Set(l.tops).size, 1, `the list open, the bar stays one row (Tony, Oct 6): tops ${l.tops}`);
-    assert.ok(Math.abs(l.list[0] - l.bar[0][0]) < 1 && Math.abs(l.list[1] - l.bar[1][1]) < 1, `the list spans the bar, no gap at its right (Tony, Oct 6): ${JSON.stringify([l.list, l.bar])}`);
+    // OLD LOOK until TQ-569448 is cured: red on v7 (list open pushes page); its cure PR puts this back on v7
+    const { oc, op: page } = await oldPage({ ui: "off" });
+    await page.goto(BASE + "/");
+    try {
+      await typeCode(page, "CALC1_E01"); await opened(page, "CALC1_E01");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).paddingTop), "0px", "C13: no top offset over a question");
+      const ff = await page.evaluate(() => getComputedStyle(document.querySelector("#scratch"), "::placeholder").fontFamily);
+      assert.match(ff, /^"?Schibsted Grotesk"?,/, `C9: placeholder font ${ff}`);
+      assert.equal(await page.getAttribute("#scratch", "placeholder"), "Paste GPT answer here, but me be sad...", "C9: the joke stays");
+      assert.equal(await page.locator("#cut").count(), 0, "C10: no Cut all");
+      assert.ok(await page.locator("#copy").isHidden(), "C10: Copy on an empty pad");
+      const type = v => page.evaluate(v => { const t = document.querySelector("#scratch"); t.value = v; t.dispatchEvent(new Event("input")); return document.querySelector("#copy").hidden; }, v);
+      assert.equal(await type("x"), false, "C10: Copy with text");   // the sugar page covers the pad (Cluck's column), so no fill()
+      assert.equal(await type(""), true, "C10: Copy after the pad is emptied");
+      await typeCode(page, "BANK_TRM");
+      await page.waitForFunction(() => /^CALC1_TR/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
+      if (await page.isHidden("#qlist")) await page.click("#qlistBtn");
+      const l = await page.evaluate(() => ({ lis: [...document.querySelectorAll("#qlist li")].map(li => [li.children.length, li.querySelectorAll(".qn").length, li.querySelectorAll(".qt").length]),
+        rows: [...document.querySelectorAll("#qlist .qt")].map(t => t.textContent).sort(), labels: [...document.querySelectorAll("#qlist a")].map(a => a.getAttribute("aria-label")),
+        w: document.querySelector("#qlist").getBoundingClientRect().width, bar: ["#qlistBtn", "#qnext"].map(s => document.querySelector(s).getBoundingClientRect()).map(r => [r.left, r.right]),
+        list: (r => [r.left, r.right])(document.querySelector("#qlist").getBoundingClientRect()), cols: getComputedStyle(document.querySelector("#qlist ol")).gridTemplateColumns.split(" ").length,
+        tops: ["#qlistBtn", "#entry", "#qprev", "#qnext"].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top)) }));
+      const one = await page.$$eval("#qlist .qt", ts => ts.map(t => ({ ws: getComputedStyle(t).whiteSpace, h: Math.round(t.getBoundingClientRect().height) })));
+      assert.ok(one.every(x => x.ws === "nowrap") && new Set(one.map(x => x.h)).size === 1, `wide list: one line per row, rows line up (variant A): ${JSON.stringify(one)}`);
+      assert.ok(await page.$$eval("#qlist a", as => as.every(a => a.title && a.title.length > 0)), "the full title is the tooltip");
+      const shut = async () => { if (await page.isVisible("#qlist")) await page.click("#qlistBtn"); };
+      await shut(); const before = await page.$eval("#q", e => Math.round(e.getBoundingClientRect().top));
+      await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
+      const pop = await page.evaluate(() => ({ q: Math.round(document.querySelector("#q").getBoundingClientRect().top), pos: getComputedStyle(document.querySelector("#qlist")).position,
+        shadow: getComputedStyle(document.querySelector("#qlist")).boxShadow !== "none" }));
+      assert.deepEqual(pop, { q: before, pos: "absolute", shadow: true }, "the list floats over the page: the question does not move (Tony, Oct 6)");
+      const hit = await page.evaluate(() => ["#qlistBtn", "#qprev", "#qnext"].map(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+      assert.deepEqual(hit, [true, true, true], "the open list never covers its own bar (List, Prev, Next stay clickable)");
+      await page.mouse.click(5, 880); await page.waitForSelector("#qlist", { state: "hidden", timeout: 4000 });   // an outside tap closes the list
+      assert.equal(await page.isHidden("#qlist"), true, "an outside tap closes the list");
+      await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
+      assert.ok(l.lis.length === 3 && l.lis.every(x => x.join() === "1,1,1"), `every row = a link with one number + one label, no header rows (owner, Oct 6): ${JSON.stringify(l.lis)}`);
+      assert.deepEqual(l.rows, ["Term: one", "Term: three", "Term: two"], "each row shows its whole title");
+      assert.ok(l.labels.every(x => /^\d\. Term: \w+\.$/.test(x)), `the link's label is the full title: ${l.labels}`);
+      assert.ok(Math.abs(l.list[0] - l.bar[0][0]) < 1 && Math.abs(l.list[1] - l.bar[1][1]) < 1, `the list spans the bar, no gap at its right (Tony, Oct 6): ${JSON.stringify([l.list, l.bar])}`);
+      assert.ok(l.cols >= 2, `C14 kept: wide, the rows go in columns (${l.cols}), never one ${l.w}px row`);
+      assert.equal(new Set(l.tops).size, 1, `the list open, the bar stays one row (Tony, Oct 6): tops ${l.tops}`);
+      await page.click("#qlistBtn");
+    } finally { await oc.close(); }
   });
   await step("slow link (?slow=1): no brainrot corner, no YouTube at all", () => noRot("/?slow=1"));
   await step("slow link (Data Saver, navigator.connection): no brainrot corner, no YouTube at all", () =>

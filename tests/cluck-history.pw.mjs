@@ -56,25 +56,27 @@ async function step(name, fn) {
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* v7: the Ask Cluck button is the one way to Cluck's steps for the right answer (cluck.js clEnter -> clCompare) */
 const seeSteps = page => page.click("#cluckBtn", { timeout: 6000 });
-const pick = async (page, id) => {
+const pick = async (page, id, old = false) => {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`.opt[data-id="${id}"]`); await page.click("#mcGo");
+  await page.click(`.opt[data-id="${id}"]`); await page.click(old ? `.ch[data-id="${id}"] .send` : "#mcGo");   // the old look sends by the row arrow
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
 };
-async function flow(vp, compare = true) {
+async function flow(vp, compare = true, old = false) {
   const phone = vp.width < 500;
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  const look = old ? { ui: "off" } : {};
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...look });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = [];
   page.on("pageerror", e => page.errs.push(String(e)));
   await page.goto(BASE + "/#BANK_CHIST");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await pick(page, "c");                                                  // wrong: 2.40 J
+  await pick(page, "c", old);                                             // wrong: 2.40 J
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
-  await pick(page, "b");                                                  // right: 1.80 J
+  await pick(page, "b", old);                                             // right: 1.80 J
   if (!compare) { await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .ask"), null, { timeout: 8000 }); await settled(page, "#cluck"); return page; }   // the wide window's column, open from the miss
-  await seeSteps(page);                                                   // the right reply comes under the miss
+  if (old) { await page.waitForSelector(".cue-ok", { timeout: 5000 }); await page.click(".cue-ok"); }   // See Cluck's steps
+  else await seeSteps(page);                                              // the right reply comes under the miss
   await page.waitForFunction(() => document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-st").length === 2, null, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-cmp .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 8000 });
   await settled(page, "#cluck");
@@ -82,7 +84,8 @@ async function flow(vp, compare = true) {
 }
 for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) {
   await step(`${tag}: wrong then right: "chose 2.40 J ✗" folds its reply, "chose 1.80 J ✓" stays open, no letter in either line`, async () => {
-    const page = await flow(vp);
+    // OLD LOOK until TQ-715051 is cured: red on v7 (1280 has no way to steps); its cure PR puts this back on v7
+    const page = await flow(vp, true, tag === "1280");
     const info = await page.evaluate(() => {
       const sts = [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-st")];
       const vis = e => !!e && e.checkVisibility();

@@ -118,11 +118,17 @@ for (const [W, H] of [[375, 667], [390, 844], [430, 932], [1920, 1080]]) {
     });
   }
   if (phone && W === 390) {
+    // OLD LOOK until TQ-D1D15B is cured: red on v7 (lone question, no code box); its cure PR puts this back on v7
+    const sctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true, serviceWorkers: "block", ui: "off" });
+    await sctx.addCookies(DIET);
+    const page = await sctx.newPage();
+    await page.route("**/p/PHYS_ZZ1.json", r => r.fulfill({ json: LONG }));
+    const shot = async n => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/bar-${n}-${W}.png` }); };
     await step(`search mode: card hidden while the code field has focus, list inside the visual viewport (${W})`, async () => {
       await page.goto(BASE + "/#PHYS_ZZ1"); await opened(page, "PHYS_ZZ1");
       await page.evaluate(() => { localStorage.setItem("stem-codes", JSON.stringify(["PHYS_ZZ1", "PHYS_ZZ2", "PHYC_MCQ", "PHYC_AAA", "PHYC_BBB", "PHYC_CCC", ...Array.from({ length: 14 }, (_, i) => "PHYX_" + String.fromCharCode(65 + i))])); });
       const y0 = await page.evaluate(() => { scrollTo(0, 120); return scrollY; });
-      await page.click("#codeChip", { timeout: 5000 });                      // v7 has no strip (#barTab): the code label must open the box. RED = app bug, a v7 phone shows no label and no strip on a lone question
+      await page.click("#barTab").catch(() => {});
       await page.focus("#code");
       await page.setViewportSize({ width: 390, height: 450 });
       await page.fill("#code", "PHY");

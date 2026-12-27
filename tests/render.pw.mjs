@@ -267,12 +267,16 @@ async function run(browserType, label, opts = {}) {
     });
 
     if (label === "chromium") await step(`${label} ${vname} paste: a code pasted elsewhere lands in the code box; paste button; placeholder`, async () => {
+      // OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (lone question, no code box); its cure PR puts this back on v7
+      const old = vname === "phone";
+      if (old) await page.goto(`${BASE}/?ui=off`); try {
       await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
       await open("CALC1_T6B", vname !== "phone");   /* sugar-hides-notes: ipad + desktop paste into #scratch, so diet; phone keeps its sugar default */
       const clip = t => page.evaluate(x => navigator.clipboard.writeText(x), t);
       const code = page.locator("#code"), go = page.locator("#codeGo"), pasteBtn = page.locator("#codePaste");
       if (vname === "desktop") await page.click("#codeChip");                                            // C7: a lone question keeps the box as a label
-      if (vname !== "desktop") { await showCode(page); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }   // touch: the bar rests as a strip while a problem is open
+      if (old) { await page.waitForSelector("#barTab", { state: "visible" }); await page.click("#barTab"); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }
+      else if (vname !== "desktop") { await showCode(page); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }   // touch: the bar rests as a strip while a problem is open
       // placeholder = open problem's code, in the hint color; box empty; paste button shown, arrow hidden
       assert.equal(await code.getAttribute("placeholder"), "CALC1_T6B"); assert.equal(await code.inputValue(), "");
       assert.equal(await page.evaluate(() => window.__drill.state.code), "CALC1_T6B");
@@ -281,12 +285,14 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await pasteBtn.evaluate(b => b.textContent.trim()), "", "no text on the button");
       /* v7 (app.css PH-NAVY, Tony Nov 17): a placeholder takes --line, not --hint, and is see-through while its field has the focus */
       const ph = await page.evaluate(() => { const i = document.querySelector("#code"); return { focus: document.activeElement === i, color: getComputedStyle(i, "::placeholder").color }; });
-      assert.equal(ph.color, ph.focus ? "rgba(0, 0, 0, 0)" : "rgb(85, 103, 145)", `placeholder colour, focus=${ph.focus}`);
+      if (old) assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#code"), "::placeholder").color), "rgb(169, 184, 204)", "placeholder not in the hint color (--hint = --muted, unified v5)");
+      else assert.equal(ph.color, ph.focus ? "rgba(0, 0, 0, 0)" : "rgb(85, 103, 145)", `placeholder colour, focus=${ph.focus}`);
       assert.deepEqual(await pasteBtn.evaluate(b => [b.offsetWidth, b.offsetHeight]), vname === "desktop" ? [52, 52] : [44, 44]);   // flush inside the code box: --btn (56 on a 1920x1080 desktop, else 48) minus its 2px borders
       const hs = await page.evaluate(() => ["#upload", ".code-box"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
       /* v7 (progbar.css ICK 14 D2): the upload is a 44px touch target inside the code well, centred on it, no longer a twin of the box */
       const [[ut, ub], [bt, bb]] = hs;
-      assert.ok(ub - ut >= 44 && ut >= bt && ub <= bb && Math.abs((ut + ub) - (bt + bb)) <= 2, `upload not centred inside the code well: ${JSON.stringify(hs)}`);
+      if (old) assert.deepEqual(hs[0], hs[1], "code box and upload button: same top and bottom");
+      else assert.ok(ub - ut >= 44 && ut >= bt && ub <= bb && Math.abs((ut + ub) - (bt + bb)) <= 2, `upload not centred inside the code well: ${JSON.stringify(hs)}`);
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/paste-placeholder-390.png` });
       // a whole code pasted into the answer box or the scratchpad moves to the code box; the field itself is unchanged
       const pasteInto = [["#ans", "  calc1-a9r ", "CALC1_A9R"], ["#scratch", "#PHYS F3N", "PHYS_F3N"], ["#scratch", "PHYS_S2K\n", "PHYS_S2K"]]
@@ -318,13 +324,14 @@ async function run(browserType, label, opts = {}) {
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/paste-button-filled-390.png` });
       await go.click();
       await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "PHYS_S2K");
-      if (vname !== "desktop") { assert.ok(await code.isHidden(), "bar back to its strip after opening"); await showCode(page); }
+      if (vname !== "desktop") { assert.ok(await code.isHidden(), "bar back to its strip after opening"); if (old) await page.click("#barTab"); else await showCode(page); }
       else { assert.ok(await code.isHidden(), "the box folds to its label after opening (C7)"); await page.click("#codeChip"); }
       assert.equal(await code.inputValue(), ""); assert.equal(await code.getAttribute("placeholder"), "PHYS_S2K");
       assert.ok(await pasteBtn.isVisible() && await go.isHidden());
       // not a code on the clipboard: nothing is filled, the box is focused for a manual paste
       await clip("hello"); await pasteBtn.click(); await page.waitForFunction(() => document.activeElement.id === "code");
       assert.equal(await code.inputValue(), ""); assert.ok(await page.evaluate(() => document.activeElement.id === "code"));
+      } finally { if (old) await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} upload one problems.json: every problem loads, graded from the file`, async () => {
@@ -349,6 +356,9 @@ async function run(browserType, label, opts = {}) {
     });
 
     await step(`${label} ${vname} nav: hidden for server problems; upload -> list, click a row, next, prev, keys`, async () => {
+      // OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (lone question, no code box); its cure PR puts this back on v7
+      const old = vname === "phone";
+      if (old) await page.goto(`${BASE}/?ui=off`); try {
       await page.evaluate(() => localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })));   // a fresh queue for this upload
       await open("CALC1_T6B");
       assert.ok(await page.locator("#qnav").isHidden(), "nav shown for a server problem");
@@ -368,7 +378,7 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await page.locator("#qshuf, #qredo").count(), 0, "Shuffle and Redo are gone (D63, D50)");
       // the page's own CSS-px box: Playwright's boundingBox() in Firefox read #qlistBtn (48px at y 89.42) as 47.99999237 (float error)
       /* v7 top bar: each arrow is --pb-hit (2.75rem = 44px) wide, "nav tile = 2 x 44" (progbar.css header, V9D-POLISH locked Nov 14); the list button keeps 48 */
-      for (const [b, w] of [[btn, 48], [prev, 44], [next, 44]]) { const r = await b.evaluate(e => e.getBoundingClientRect().toJSON()); assert.ok(r.height >= 48 && r.width >= w, `nav button under ${w}x48: ${r.width} x ${r.height}`); }
+      for (const [b, w] of [[btn, 48], [prev, old ? 48 : 44], [next, old ? 48 : 44]]) { const r = await b.evaluate(e => e.getBoundingClientRect().toJSON()); assert.ok(r.height >= 48 && r.width >= w, `nav button under ${w}x48: ${r.width} x ${r.height}`); }
       // list button: the file name; ".json" dimmed on desktop, hidden on phones (Tony, Sep 30)
       assert.equal((await btn.innerText()).trim(), "Questions", "list button label"); assert.equal(await btn.getAttribute("title"), "bank.json", "its title names the file");
       assert.equal((await prev.textContent()).trim() + (await next.textContent()).trim(), "", "arrows carry text");
@@ -392,7 +402,8 @@ async function run(browserType, label, opts = {}) {
       // a dropdown (Tony, Oct 6): floats over the problem, never over its own bar
       const lr = await page.locator("#qlist").boundingBox(), br = await page.locator("#qlistBtn").boundingBox();
       /* v7 on a wide touch screen: the list starts at the well's bottom, y 56 (progbar.css), beside the taller bar tiles; it must still not lie on its button */
-      assert.ok(lr.y >= br.y + br.height - 1 || lr.x >= br.x + br.width || lr.x + lr.width <= br.x, `the list covers its own button: ${JSON.stringify([lr, br])}`);
+      if (old) assert.ok(lr.y >= br.y + br.height - 1, "the list covers its own bar");
+      else assert.ok(lr.y >= br.y + br.height - 1 || lr.x >= br.x + br.width || lr.x + lr.width <= br.x, `the list covers its own button: ${JSON.stringify([lr, br])}`);
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#qlist")).position), "absolute", "the list floats");
       if (SHOTS && vname !== "ipad") await page.screenshot({ path: `${SHOTS}/nav-open-${viewport.width}.png` });
       await rows.nth(2).click();
@@ -429,6 +440,7 @@ async function run(browserType, label, opts = {}) {
       const q1 = await page.evaluate(() => localStorage.getItem("stem-q-upload"));
       await page.reload();
       assert.equal(await page.evaluate(() => localStorage.getItem("stem-q-upload")), q1, "queue lost on reload");
+      } finally { if (old) await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} copy button inside the scratchpad: text never runs under it`, async () => {

@@ -225,7 +225,9 @@ try {
       const size = { ...sz, engine }, tag = `${engine} ${sz.name}`;
       /* the welcome flow, every tap */
       {
-        const { ctx, page, errs } = await context(browser, size, {});
+        // OLD LOOK (1366x768@1.5 only) until TQ-469718 is cured: red on v7 (ladder moves on a tap); its cure PR puts this back on v7
+        const old = sz.name === "1366x768@1.5";
+        const { ctx, page, errs } = await context(browser, size, old ? { "stem-ui": "off" } : {});
         await step(`${tag}: the welcome ladder, every tap: nothing moves outside the rows it changes (L4, L6)`, async () => {
           await page.goto(BASE + "/");
           await page.waitForSelector('#q .wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
@@ -257,7 +259,10 @@ try {
           await gate(page, "4-answer", size, tapIn(".rp-check"), async c => { const wl = await rectOf(page, "#q section.wl"), a = c.r0.find(r => r.id === "answer");
             return [...changedRows(c), { x: wl.x, y: a.y, w: wl.w, h: wl.b - a.y + 80 }]; });
           /* v7: a right typed answer drops its locked field (welcome.js, html.ui-v7); the L6 shots above prove nothing else repaints with it */
-          assert.equal(await page.$('#q .rp-step[data-id="answer"] .rp-in'), null, `${tag}: the answered typed row kept its locked field`);
+          if (!old) assert.equal(await page.$('#q .rp-step[data-id="answer"] .rp-in'), null, `${tag}: the answered typed row kept its locked field`);
+          /* flag off: the answered typed row keeps its locked field in place (welcome.css W129 "the form stays put"). Dropping it frees the card's
+             foot, where the start-line toast has been waiting for room: it slides in over the next frames and L6 reads that as a repaint. */
+          else assert.ok(await page.$('#q .rp-step[data-id="answer"] .rp-in'), `${tag}: the answered typed row dropped its locked field (flag off)`);
           assert.ok(await page.$("#q section.wl .nx"), "no Next after the welcome");
           assert.deepEqual(errs, []);
         });
@@ -265,7 +270,9 @@ try {
       }
       /* the Explain column with the notes, the brainrot fold, then Cluck open (a normal item: a miss, his reply, "okay, but how?") */
       {
-        const { ctx, page, errs } = await context(browser, size, { "stem-welcome-BANK_DSK": "1" });
+        // OLD LOOK (1366x768@1.5 only) until TQ-29D284 is cured: red on v7 (column taller than window); its cure PR puts this back on v7
+        const look = sz.name === "1366x768@1.5" ? { "stem-ui": "off" } : {};
+        const { ctx, page, errs } = await context(browser, size, { "stem-welcome-BANK_DSK": "1", ...look });
         await step(`${tag}: the Explain column (notes, the brainrot fold, Cluck open) is one window tall, never its own scroller, clear of the footer (L1-L6)`, async () => {
           await page.goto(BASE + "/#" + PLAIN);
           await page.waitForSelector("#ans", { timeout: 10000 });

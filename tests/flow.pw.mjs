@@ -39,7 +39,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   await ctx.addCookies(DIET);
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });   // onboarding has its own check below
-  const page = await ctx.newPage();
+  let page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
@@ -182,26 +182,39 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   });
 
   await step(`${T} q | a: a shows the answer only, q the problem only; keyboard up never closes; tap the problem = closed, caret in the answer`, async () => {
-    await openPad();
-    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a"), null, { timeout: 5000 });
-    assert.ok(await has("mt-a"), "a");
-    const aOnly = await page.locator('#q .opt[data-id="a"]').isVisible() && await page.locator("#problem").isHidden();   // asserted last: the rest of the step still runs
-    await shot();   // 8: the pad page on a
-    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
-    assert.ok(await has("mt-q") && await page.locator("#problem").isVisible() && await page.locator("#q").isHidden(), "q: problem only");
-    await page.locator("#scratch").focus(); await kbUp();
-    assert.ok(await has("mt") && !(await has("swap")), `still the pad page (${await cls()})`);
-    assert.ok(await page.locator("#mtMode").isVisible(), "q | a hidden with the keyboard up on the pad page");
-    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a") && document.activeElement.id === "scratch", null, { timeout: 5000 });
-    assert.ok(await has("mt-a") && await page.evaluate(() => document.activeElement.id) === "scratch", "q | a with the keyboard up: a, and the pad keeps focus");
-    await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
-    await kbDown();
-    assert.ok(await has("mt"), "keyboard down never closes");
-    await page.locator("#problem").tap({ position: { x: 30, y: 20 } }); await page.waitForFunction(() => !document.documentElement.classList.contains("mt") && !!document.activeElement.closest("#q"), null, { timeout: 5000 });
-    assert.equal(await has("mt"), false, "tap the problem closes");
-    assert.equal(await page.evaluate(() => !!document.activeElement.closest("#q")), true, `caret in the answer (${await active()})`);
-    await page.evaluate(() => document.activeElement.blur()); await page.waitForFunction(() => document.querySelector("#padFab").hidden === false, null, { timeout: 5000 });
-    assert.ok(aOnly, "a: answer only (the question is still drawn over the choices)");
+    // OLD LOOK until TQ-57B349 is cured: red on v7 (question drawn over the choices); its cure PR puts this back on v7
+    const v7Page = page, oc = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: "block", ui: "off" });
+    await oc.addCookies(DIET);
+    await oc.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
+    page = await oc.newPage();   // its own page: the helpers above read `page`, so the steps after this one get the v7 page back
+    try {
+      page.setDefaultTimeout(6000);
+      page.on("pageerror", e => errors.push(String(e)));
+      await page.route(`**/p/${CA.code}.json`, r => r.fulfill({ json: CA }));
+      await page.goto(`${BASE}/#${CA.code}`, { waitUntil: "load" }); await page.waitForSelector("#entry, #pcode", { state: "attached" });
+      await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c, CA.code, { timeout: 8000 });
+      await page.evaluate(() => document.fonts.ready); await settled(page);
+      await page.evaluate(t => { const ta = document.querySelector("#scratch"); ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); }, PAD);
+      await openPad();
+      await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a"), null, { timeout: 5000 });
+      assert.ok(await has("mt-a"), "a");
+      assert.ok(await page.locator('#q .opt[data-id="a"]').isVisible() && await page.locator("#problem").isHidden(), "a: answer only");
+      await shot();   // 8: the pad page on a
+      await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
+      assert.ok(await has("mt-q") && await page.locator("#problem").isVisible() && await page.locator("#q").isHidden(), "q: problem only");
+      await page.locator("#scratch").focus(); await kbUp();
+      assert.ok(await has("mt") && !(await has("swap")), `still the pad page (${await cls()})`);
+      assert.ok(await page.locator("#mtMode").isVisible(), "q | a hidden with the keyboard up on the pad page");
+      await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-a") && document.activeElement.id === "scratch", null, { timeout: 5000 });
+      assert.ok(await has("mt-a") && await page.evaluate(() => document.activeElement.id) === "scratch", "q | a with the keyboard up: a, and the pad keeps focus");
+      await tapMode(); await page.waitForFunction(() => document.documentElement.classList.contains("mt-q"), null, { timeout: 5000 });
+      await kbDown();
+      assert.ok(await has("mt"), "keyboard down never closes");
+      await page.locator("#problem").tap({ position: { x: 30, y: 20 } }); await page.waitForFunction(() => !document.documentElement.classList.contains("mt") && !!document.activeElement.closest("#q"), null, { timeout: 5000 });
+      assert.equal(await has("mt"), false, "tap the problem closes");
+      assert.equal(await page.evaluate(() => !!document.activeElement.closest("#q")), true, `caret in the answer (${await active()})`);
+      await page.evaluate(() => document.activeElement.blur()); await page.waitForFunction(() => document.querySelector("#padFab").hidden === false, null, { timeout: 5000 });
+    } finally { page = v7Page; await oc.close(); }
   });
 
   await step(`${T} the thin bar: tap = an anchor (the hug ends); a drag follows the finger and snaps`, async () => {

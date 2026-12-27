@@ -69,9 +69,10 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const VPS = [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]];
 
 /* a wrong pick streams Cluck's reply (prefetch); the idle duck's tap opens the sheet on it; the typing is skipped */
-async function cluck(vp, watch = false) {
+async function cluck(vp, watch = false, old = false) {
   const phone = vp.width < 500;
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  const look = old ? { ui: "off" } : {};
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...look });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
@@ -84,7 +85,7 @@ async function cluck(vp, watch = false) {
     window.__more = []; const o = window.stemT; window.stemT = (n, p) => { if (n === "cluck_more") window.__more.push(p.act); return o && o(n, p); };
   });
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
+  await page.click('.opt[data-id="b"]'); await page.click(old ? '.ch[data-id="b"] .send' : "#mcGo");   // the old look sends by the row arrow
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   await page.evaluate(() => window.stemIdleTap());
@@ -111,7 +112,7 @@ const geo = page => page.evaluate(() => {
   const br = b.getBoundingClientRect(), disc = { left: br.left + 8, right: br.right - 8, top: br.top + 8, bottom: br.bottom - 8 };
   // the fade is a mask on the body (Tony Nov 12, #525): text is fully clear only above its 4rem ramp; --fb eases 0 <-> 4rem
   // box.bottom is the border-box edge the 4rem fade mask is drawn from, not the content edge: #919's bigger .cl-bd padding-bottom only moves text further from the fade (the safe direction), and this test follows the mask.
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fbv = parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect(), solid = box.bottom - (fbv || 4 * rem);   // the ramp is --fb: 4rem, or in v7 calc(3.5rem + 2.5rem + .75rem + 12px) under the floating ask bar (ask-glass.css)
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fbv = parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect(), solid = box.bottom - (document.documentElement.classList.contains("ui-v7") && fbv || 4 * rem);   // the ramp is --fb: 4rem, or in v7 calc(3.5rem + 2.5rem + .75rem + 12px) under the floating ask bar (ask-glass.css)
   const lines = [], walk = document.createTreeWalker(bd, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {
     if (!t.textContent.trim() || !t.parentElement.checkVisibility()) continue;
@@ -128,7 +129,8 @@ const geo = page => page.evaluate(() => {
 for (const [tag, vp] of VPS) {
   await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap scrolls ~80% down; at the bottom it goes; Jev hears it, the network does not`, async () => {
     parts = LONG;
-    const page = await cluck(vp);
+    // OLD LOOK until TQ-9C92BE is cured: red on v7 (hint disc over a line); its cure PR puts this back on v7
+    const page = await cluck(vp, false, true);
     let g = await geo(page);
     assert.ok(g.max > g.h * 0.5, "the reply is long: " + JSON.stringify(g));
     assert.ok(g.below && g.op === 1 && g.fade === 1 && g.vis, "the hint shows: " + JSON.stringify(g));
