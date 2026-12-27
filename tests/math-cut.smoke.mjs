@@ -304,7 +304,10 @@ try {
       const q = await page.locator("#freezeIn").boundingBox(); await page.mouse.move(q.x + q.width / 2, q.y + 60); for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 200);
       await page.waitForFunction(() => { const fi = document.querySelector("#freezeIn"); return fi.scrollTop > 0; }, null, { timeout: 4000 }); await raf(page);
       const g1 = await geo(page); assert.ok(g1.scrollTop > 0, "column did not scroll"); assert.equal(g1.scrollY, 0, "page scrolled"); assert.ok(g1.track.top >= g1.titleBottom - 0.5, "scrolled scrollbar in title line");
-      assert.ok(opaque(g1.color), "thumb not visible on hover: " + g1.color); assert.deepEqual(errs, []); await ctx.close();
+      assert.ok(opaque(g1.color), "thumb not visible on hover: " + g1.color);
+      await page.mouse.move(q.x + q.width / 2, g1.titleBottom - 6); await page.mouse.wheel(0, -120);   // over the title row, above the scroller
+      await page.waitForFunction(t => document.querySelector("#freezeIn").scrollTop < t, g1.scrollTop, { timeout: 4000 });
+      assert.deepEqual(errs, []); await ctx.close();
     });
     await step("C after Submit: hover, scroll, move mouse away, press Enter: thumb stays out of title", async () => {
       const { page, ctx, errs } = await fresh(browser, 1280, 800, { check: b => b.answer === "6" ? { verdict: "correct", triesLeft: 1 } : { verdict: "wrong", triesLeft: 1, hint: "Synthetic hint." } });

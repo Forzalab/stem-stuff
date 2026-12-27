@@ -651,6 +651,8 @@ const topBar = $(".top");
 if (topBar && window.ResizeObserver) new ResizeObserver(() => root.style.setProperty("--top-h", topBar.offsetHeight + "px")).observe(topBar);
 document.addEventListener("focusin", onView);
 document.addEventListener("focusout", e => { if (!e.relatedTarget) bridge.lostAt = performance.now(); setTimeout(onView, 60); setTimeout(onView, 520); });
+/* desktop: the question's title row stands above the scroller, a wheel over it still scrolls the column (deltaMode: pixels, lines, pages) */
+freeze.addEventListener("wheel", e => { if (sideMQ.matches && !e.ctrlKey && !freezeIn.contains(e.target)) freezeIn.scrollTop += e.deltaY * [1, 16, freezeIn.clientHeight][e.deltaMode]; }, { passive: true });
 freezeIn.addEventListener("scroll", () => { if (bridge.swapOn) { swapFade(); return; } clippedRule(); if (sideMQ.matches) edge(); }, { passive: true });
 swipeTab(more, d => { const open = freeze.classList.contains("open"); if (d === "tap" || (d === "down") !== open) toggleMore(); });
 function toggleMore() {
