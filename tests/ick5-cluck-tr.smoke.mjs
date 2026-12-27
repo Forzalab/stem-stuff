@@ -31,6 +31,7 @@ const FILE = { v: 20261022, problems: [
   { code: "PSY_T52", type: "proof", wish: true, how: "Say it in your own words.", body: [{ type: "text", md: "Maya must pick a phone this week and has time to read about each one. Leo does not care and is tired. Both see the same ad. Predict who is moved more by strong facts and who by a famous star. Explain why." }],   // wish:true (E-TEST-47): the duck is ready, so a tap on it opens Cluck
     proof: { reference: "Maya is motivated and able, so she uses the central route. Leo is low in motivation and ability, so he uses the peripheral route.", must: ["central route for Maya", "peripheral route for Leo"], hint: "QUACK. Who is ready to think hard?" } },
   { code: "PSY_T55", type: "proof", wish: true, how: "Say it.", body: [{ type: "text", md: "Why is the sky blue?" }], proof: { reference: "x", must: ["x"], hint: "h" } },
+  { code: "PSY_T56", type: "proof", how: "Say it.", body: [{ type: "text", md: "Why does ice float?" }], proof: { reference: "x", must: ["x"], hint: "h" } },
   { code: "PSY_T53", type: "text", answer: "yes", accept: ["true"], how: "Type yes or no.", body: [{ type: "text", md: "Is the number 4 even?" }] },
   { code: "PSY_T54", type: "num", title: "Cart rolling down a straight ramp", answer: "42", tol: 0.01, how: "Number only.", body: [{ type: "text", md: "A cart starts from rest and rolls down a 3.5 meter ramp." }] },
 ] };
@@ -225,6 +226,20 @@ try {
     await settled(ph.page);
     const top = await ph.page.evaluate(() => Math.round(document.querySelector("#cluck").getBoundingClientRect().top));
     if (inboxTop == null) console.log("skip: no in-box top"); else { console.log("TOPS inbox", inboxTop, "card", top); assert.ok(Math.abs(inboxTop - top) <= 1, `in-box top ${inboxTop} != card top ${top}`); }
+  });
+  await step("390 E-TEST-47: off duck, the question changes while the duck moves back -> nothing opens on the next question", async () => {
+    await ph.page.evaluate(() => window.stemCluckClose());
+    await go(ph.page, "PSY_T56");
+    await ph.page.locator("#q .ff.proof .ans").focus(); await inbox(ph.page);
+    assert.equal(await ph.page.evaluate(() => document.getElementById("cluckBtn").getAttribute("aria-disabled")), "true", "PSY_T56 must have an off duck");
+    /* hold the move open: press waits for these animations, the test says when they end */
+    await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"); window.__end = null;
+      b.getAnimations = () => [{ finished: new Promise(r => { window.__end = r; }) }]; b.click(); });
+    await ph.page.waitForFunction(() => !!window.__end, null, { timeout: 5000 });
+    await ph.page.evaluate(() => { delete document.getElementById("cluckBtn").getAnimations; });
+    await go(ph.page, "PSY_T52");
+    const open = await ph.page.evaluate(async () => { window.__end(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return window.stemCluckOpen(); });
+    assert.equal(open, false, "the tap on the off duck opened Cluck on the next question");
   });
   await step("390x844 L2: the phone still shows Ask Cluck (no side layout)", async () => {
     const v = await ph.page.evaluate(() => { const b = document.getElementById("cluckBtn"); return { side: document.documentElement.classList.contains("side"), display: b && getComputedStyle(b).display, box: b && b.getBoundingClientRect().width }; });
