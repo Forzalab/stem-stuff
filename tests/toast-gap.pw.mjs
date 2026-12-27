@@ -100,6 +100,9 @@ await step("shuffle: each face once, then a new round, a reload keeps the round"
   const b = await draw("twist", 2); await p.reload(); await p.waitForFunction(() => window.stemToast && document.querySelector("#q")); const c = await draw("twist", N.twist - 2);
   assert.equal(new Set([...b, ...c]).size, N.twist, "a reload goes on with the round: " + b + " | " + c);
   for (const bad of ["{", "5", "null", "[]", '{"late":"999"}', '{"late":{"toString":1}}']) { await p.evaluate(v => localStorage.setItem("stem-ducks", v), bad); await p.reload(); await p.waitForFunction(() => window.stemToast && document.querySelector("#q")); assert.match((await draw("late", 1))[0], /^[1-6]$/, "storage " + bad); }
+  // a full storage with an old round in it: the round goes on on the page, no face over and over
+  await p.evaluate(() => { localStorage.setItem("stem-ducks", '{"late":"1"}'); window.setIt = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error("full"); }; });
+  const f = await draw("late", n - 1); await p.evaluate(() => { Storage.prototype.setItem = window.setIt; }); assert.equal(new Set(["1", ...f]).size, n, "storage full: " + f);
   // broken storage starts a round that is kept; a toast that never finds its place uses up no face; a second tab goes on with the same round
   await p.evaluate(() => localStorage.setItem("stem-ducks", "[]")); await p.reload(); await p.waitForFunction(() => window.stemToast && document.querySelector("#q")); await draw("late", 2); assert.match(await p.evaluate(() => localStorage.getItem("stem-ducks")), /"late":"[1-6]{1,2}"/, "[] is replaced");
   await p.evaluate(async () => { window.stemToast.clear();

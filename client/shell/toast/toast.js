@@ -306,15 +306,15 @@
     twist: '123456',
     late: '123456',
     legend: '123456'
-  }, ducks = {};
+  }, ducks = {}, full = false;
   function face(mood) {
     var all = FACES[mood]; if (!all) return 'duck8-' + mood;
-    try { var s = JSON.parse(g.localStorage.getItem('stem-ducks')); if (s && typeof s === 'object' && !Array.isArray(s)) ducks = s; } catch (e) { /* no storage or broken: the round lives on this page */ }
+    if (!full) try { var s = JSON.parse(g.localStorage.getItem('stem-ducks')); if (s && typeof s === 'object' && !Array.isArray(s)) ducks = s; } catch (e) { /* no storage or broken: the round lives on this page */ }
     var seen = typeof ducks[mood] === 'string' ? ducks[mood] : '', left = all.split('').filter(function (k) { return seen.indexOf(k) < 0; });
     if (!left.length) { left = all.split('').filter(function (k) { return k !== seen.slice(-1) || all.length < 2; }); seen = ''; }
     var k = left[Math.floor(Math.random() * left.length)];
     ducks[mood] = seen + k;
-    try { g.localStorage.setItem('stem-ducks', JSON.stringify(ducks)); } catch (e) { /* same */ }
+    try { g.localStorage.setItem('stem-ducks', JSON.stringify(ducks)); full = false; } catch (e) { full = true; }   // storage full: what it holds is old, the round goes on on this page
     return 'duck-' + mood + '-' + k;
   }
   function facePut(o) {                                                  // only a toast that has its place draws: a waiting one uses up no face
