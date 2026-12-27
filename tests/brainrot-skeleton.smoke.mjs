@@ -362,6 +362,23 @@ try {
     await c.close();
   });
 
+  await step("a 3 s clip loops before its first spare is clean: the spare takes over at the next loop", async () => {
+    const { c, page, log } = await open([["A", [v("aaaaaaaaaa1", 1)]]]);
+    await reveal(page, 1);
+    await to(page, FRONT, { event: "test-time", currentTime: 0.5, duration: 3 });
+    await page.waitForSelector(BACK, { state: "attached", timeout: 5000 });
+    await until(() => log.filter(x => x.startsWith("heard")).length === 4, "the three spares answered");
+    await page.evaluate(() => { window.__second = document.querySelector("#rot iframe.back"); });
+    await to(page, BACK, { event: "test-play" });
+    await until(() => log.includes("rate0.25 0"), "the first spare runs at 0.25x");
+    await page.clock.runFor(2400);
+    await to(page, FRONT, { event: "test-loop" });
+    await to(page, FRONT, { event: "test-time", currentTime: 0, duration: 3 });
+    await page.clock.runFor(3100);
+    assert.deepEqual(await page.$eval("#rot .vid", v => [v.querySelector("iframe:not(.back)") === window.__second, v.dataset.state, v.querySelectorAll("iframe.back").length]), [true, "video", 3]);
+    await c.close();
+  });
+
   await step("a chosen part: a front that passed B before a spare was clean is still taken over, late", async () => {
     const { c, page, log } = await open([["A", [["aaaaaaaaaa1", "v", 0, 43, 48]]]]);
     await reveal(page, 1);
@@ -611,7 +628,7 @@ try {
     await c.close();
   });
 
-  await step("a spare player that never answers is dropped after 15 s and not made again; the tile stays as before", async () => {
+  await step("a spare player that never answers is dropped after 15 s and not made again for a minute; the tile stays as before", async () => {
     const { c, page } = await withBack(["aaaaaaaaaa1"]);
     await page.clock.runFor(13000);
     assert.equal(await page.$$eval(BACK, fs => fs.length), 1, "a slow one keeps its place");
@@ -619,6 +636,20 @@ try {
     await to(page, FRONT, { event: "test-time", currentTime: 22, duration: 30 });
     await page.clock.runFor(1000);
     assert.deepEqual([await page.$$eval(BACK, fs => fs.length), (await tiles(page))[0].state], [0, "video"]);
+    await page.clock.runFor(60000);
+    await to(page, FRONT, { event: "test-time", currentTime: 22, duration: 30 });
+    await page.waitForSelector(BACK, { state: "attached", timeout: 5000 });
+    await c.close();
+  });
+
+  await step("a spare whose request hangs is dropped after 15 s too", async () => {
+    const { c, page } = await open([["A", [v("aaaaaaaaaa1", 1)]]]);
+    await reveal(page, 1);
+    await page.route(/\/embed\//, () => {});   // no answer, no load event
+    await to(page, FRONT, { event: "test-time", currentTime: 22, duration: 30 });
+    await page.waitForSelector(BACK, { state: "attached", timeout: 5000 });
+    await page.clock.runFor(16000);
+    assert.equal(await page.$$eval(BACK, fs => fs.length), 0);
     await c.close();
   });
 

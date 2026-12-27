@@ -160,7 +160,7 @@
   function listen(f, i, back) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
     const T = tl[i] ??= { c: PICK[i], left: 3, rej: 3, slots: [], backs: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2], a: VIDS[i][3], b: VIDS[i][4] };
-    const s = { f, say, T, i, back, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
+    const s = { f, say, T, i, back, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0, st: "load", go: Date.now() };
     if (!back) { T.slots.push(s); slots.push(s); }
     f.addEventListener("load", () => {
       clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
@@ -179,7 +179,7 @@
     if (!ks.length || T[budget] < 1) return false;
     T[budget]--; dropBacks(T.backs);
     const c = any(ks), [id, t, short, a, b] = any(free(c));
-    shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false, stuck: false });
+    shown.add(id); Object.assign(T, { c, id, title: t, short, a, b, failed: false, stuck: 0 });
     for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id, startOf(a)));
       const p = o.f.parentElement.querySelector(".sk img"); if (p) { p.classList.remove("ok"); if (NOROT.matches || off()) p.removeAttribute("src"); else p.src = frame(id); } }   // the tile's front takes the new video, and its picture; take() and a back never touch the picture
     return true;
@@ -203,6 +203,12 @@
   }
   const left = f => plan(f).B - posOf(f);
   const clean = b => !!b?.since && Date.now() - b.since >= HOLD_MS;
+  function untilTurn(f, p) {   // seconds until the head of the queue takes over: a clip shorter than the sign's 4.35 s loops first, so its turn is the first loop at which it can be clean
+    const h = f.T.backs[0], need = h?.since ? (HOLD_MS - Date.now() + h.since) / 1000 : WARM;
+    let t = left(f);
+    if (p.B > f.dur - .2) while (t < need) t += f.dur;   // a chosen part that ends early does not loop there: late is fine
+    return t;
+  }
   const cmd = (s, func, ...args) => s.say({ event: "command", func, args });
   function rate(s, r) { s.pos = posOf(s); s.at = Date.now(); s.rate = r; s.slow = r < 1; cmd(s, "setPlaybackRate", r); }
   function park(b) {
@@ -239,19 +245,20 @@
       const p = plan(f), now = left(f), head = f.T.backs[0];
       if (p.K > 4) { reject(f); continue; }
       if (now <= 0 && clean(head) && head.last === 1 && (Math.abs(posOf(head) - p.A) <= .3 || now < -1)) { take(head); continue; }   // now < -1: a chosen part, the front ran past B and will not loop: late is fine
+      const first = untilTurn(f, p);
       [...f.T.backs].forEach((b, n) => {
-        const turn = now + n * p.P;
-        if (b.st === "park") { if (turn <= p.lead + .75 * WARM + 1) warm(b); }
-        else if (b.st === "load") { if (Date.now() - b.go > 15000) { b.T.stuck = true; drop(b); } }   // it never answered: its place goes to another tile
+        const turn = first + n * p.P;
+        if (b.st === "park") { if (turn <= p.lead + .75 * WARM + 1 && (b.pz || Date.now() - b.go > 1000)) warm(b); }   // not before its pause is told: a play that overtakes the pause changes nothing and tells nothing
+        else if (b.st === "load") { if (Date.now() - b.go > 15000) { b.T.stuck = Date.now() + 60000; drop(b); } }   // it never answered: its place goes to another tile
         else if (b.st === "warm") {
-          if (posOf(b) - p.A > .3 && now > .5) park(b);                 // it missed its turn
-          else if (!b.since && Date.now() - b.go > 3000) { b.T.stuck ||= !b.pz; drop(b); }   // told to play, never did; its pause never reported either: no more spares for this video, else one is made for ever
+          if (posOf(b) - p.A > .3 && turn > .5) park(b);                 // it missed its turn
+          else if (!b.since && Date.now() - b.go > 3000) { if (!b.pz) b.T.stuck = Date.now() + 60000; drop(b); }   // told to play, never did; its pause never reported either: no spares for a minute, else one is made all the time
           else if (b.slow && p.A - posOf(b) >= turn) rate(b, 1);
         }
       });
     }
     const w = shelf.getBoundingClientRect(), inView = v => { const r = v.getBoundingClientRect(); return r.bottom > w.top && r.top < w.bottom; };
-    slots.filter(f => !f.gone && !f.T.out && !f.T.failed && !f.T.stuck && f.dur && f.last === 1 && f.T.backs.length < plan(f).K - 1 && (f.T.backs.length || left(f) <= LEAD && inView(f.f.parentElement)))
+    slots.filter(f => !f.gone && !f.T.out && !f.T.failed && !(f.T.stuck > Date.now()) && f.dur && f.last === 1 && f.T.backs.length < plan(f).K - 1 && (f.T.backs.length || left(f) <= LEAD && inView(f.f.parentElement)))
       .sort((x, y) => left(x) - left(y)).forEach(f => {   // least time left first; a tile gets all its spares or none
         let need = plan(f).K - 1 - f.T.backs.length;
         if (backs.length + need <= CAP) while (need--) makeBack(f);
@@ -278,15 +285,16 @@
     if (typeof st === "number" || typeof info.currentTime === "number") { s.pos = info.currentTime ?? posOf(s); s.at = Date.now(); }
     if (s.back) {
       if (m.event === "onError") { s.T.failed = true; return drop(s); }   // refused: one new try in the next round
+      const was = s.last;
       if (typeof st === "number") s.last = st;
       if (s.st === "load") {
         if (st !== 1) return;   // a new one's first playing report: too early for its turn = park it, else it warms from here
         const f = s.T.slots[0], p = plan(f);
-        if (left(f) + s.T.backs.indexOf(s) * p.P > p.lead + .75 * WARM + 1) return park(s);
+        if (untilTurn(f, p) + s.T.backs.indexOf(s) * p.P > p.lead + .75 * WARM + 1) return park(s);
         Object.assign(s, { st: "warm", pz: true, since: Date.now(), go: Date.now() }); rate(s, .25);
       } else if (st === 2) { if (s.pz) park(s); else s.pz = true; }          // the park's own pause, else the browser paused it
       else if (st === 1) { if (s.pz && m.event === "onStateChange") s.since ||= Date.now(); }   // the sign's 4 s start here
-      else if (typeof st === "number") { s.since = 0; s.go = Date.now() + 5000; }   // buffering: they start again, and it gets 8 s to go on
+      else if (typeof st === "number") { s.since = 0; if (st !== was) s.go = Date.now() + 5000; }   // buffering: they start again, and it gets 8 s to go on
       return;
     }
     const head = s.T.backs[0];
