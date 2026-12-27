@@ -410,7 +410,7 @@ try {
     assert.ok(!/Egg-cellent/.test(first), "no typing: " + first);
     unhold();
     assert.equal(await page.isHidden("#wish"), false, "desktop, permanent box (V2): the chip stays, it is the tray / verdict way to Cluck (always-true-gate: Oct 5 variant a no longer holds)");
-    assert.equal(await page.$(".cl-peek"), null, "desktop, sheet open: no peek, no CTA");
+    assert.equal(await page.locator(".cl-peek").count(), 0, "desktop, sheet open: no peek, no CTA");
     assert.equal(await page.isVisible("#cluck .cl-bar"), true, "B5 (Tony, Oct 18): bar visible at 1280, the Cluck / TUTOR header");
     assert.equal(await page.isVisible("#cluck .cl-x"), false, "V1: no X on desktop sugar");
     await page.evaluate(() => { window.__said = []; });
@@ -418,7 +418,7 @@ try {
     assert.ok(!(await page.textContent("#cluck .wtext")).includes(P.all.saccharine.narration), "the narration is not the box text");
     assert.equal(asked, 1, "one stream: reopening reuses it");
     assert.deepEqual(await said(), [], "no voice: the voice is gone (Tony, Oct 5)");
-    assert.equal(await page.$("#wish .wvoice"), null, "no voice button");
+    assert.equal(await page.locator("#wish .wvoice").count(), 0, "no voice button");
     // Tony, Oct 18 (B1): hovering a message tints nothing; the pointer cursor is for the typing only
     await page.hover("#cluck .msg:not(.me)");
     assert.equal(await page.$eval("#cluck .msg:not(.me)", e => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "hovered Cluck message: no tint");
@@ -438,7 +438,7 @@ try {
     const whole = async why => {
       await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 4000 });
       assert.equal(asked, 1, why + ": no new /explain");
-      assert.equal(await page.$("#cluck .wcaret"), null, why + ": no caret"); assert.equal(await page.$("#cluck .wload"), null, why + ": no wait line");
+      assert.equal(await page.locator("#cluck .wcaret").count(), 0, why + ": no caret"); assert.equal(await page.locator("#cluck .wload").count(), 0, why + ": no wait line");
     };
     await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
     await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
@@ -457,7 +457,7 @@ try {
     asked = 0; release(); unhold();                                           // here, so a red step above cannot fail this one too
     await page.evaluate(() => localStorage.setItem("stem-wish", JSON.stringify(Array(5).fill(Date.now()))));
     await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
-    assert.equal(await page.$("#how"), null, "the tick line is for the first choose-all only (clutter C6)");
+    assert.equal(await page.locator("#how").count(), 0, "the tick line is for the first choose-all only (clutter C6)");
     assert.equal(await page.$eval(".choices", g => g.getAttribute("aria-label")), "Choices");
     assert.equal(await page.isHidden("#wish"), true, "the wish block left with the old question");
     await page.click('.opt[data-id="b"]'); await page.click("#mcGo");                       // wrong
@@ -610,7 +610,7 @@ try {
     await p.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(p, "CALC1_E01");
     await p.waitForFunction(() => window.__warmUpRan === true, null, { timeout: 5000 });   // the idle slot that would have built the corner has run: past it, nothing may come
     await p.evaluate(() => window.stemBrainrot.sync());
-    assert.equal(await p.$("#rot"), null, "no corner");
+    assert.equal(await p.locator("#rot").count(), 0, "no corner");
     assert.equal(await p.$$eval('link[rel="preconnect"]', ls => ls.filter(l => /youtube|ytimg/.test(l.href)).length), 0, "no preconnect");
     assert.deepEqual(yt, [], "a request went to YouTube");
     await c.close();
