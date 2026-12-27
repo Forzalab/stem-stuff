@@ -1333,6 +1333,8 @@ html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grab
 /* the student: a --ai-ct bubble on the right, no edge */
 html .cl .msg.me { display: block; align-self: flex-end; max-width: 80%; margin: 0; padding: var(--s3) var(--s4); border-radius: 16px 16px 4px 16px; background: var(--ai-ct); }
 .cl .msg.me .md { margin: 0; color: var(--help-on); line-height: 1.4; overflow-wrap: anywhere; }
+/* TQ-AD081D (ui-v7; Tony Dec 19: "user reply color bubble bkg, i love that. apply it"): the mock's bubble wears the ask bar's fill; here that is --ai-pill */
+html.ui-v7 .cl .msg.me { background: var(--ai-pill); }
 /* "See reference solution": the original's steps, folded under Cluck's text after a miss (Tony's wording) */
 .cl-fold { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 48px; margin-top: var(--s5); padding: 0; border: 0; border-top: 1px solid var(--help-rule);
   background: none; color: var(--ai-text); font: inherit; font-weight: var(--w-em); font-size: var(--t-sm); text-align: left; cursor: pointer; }

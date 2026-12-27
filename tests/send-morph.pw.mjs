@@ -111,6 +111,16 @@ await step("fill: the clone wears the bubble's own fill at its last painted fram
   assert.ok(sameFill(last.bg, last.mbg), `clone fill ${last.bg} != bubble fill ${last.mbg}`);
 });
 
+await step("TQ-AD081D: the student bubble wears --ai-pill (not brown), text 4.5:1 or more; other --ai-ct users keep it", async () => {
+  const m = await page.evaluate(sel => { const me = document.querySelector(sel), ref = me.appendChild(document.createElement("i"));
+    const bg = v => { ref.style.background = `var(${v})`; return getComputedStyle(ref).backgroundColor; };
+    const pill = bg("--ai-pill"), ct = bg("--ai-ct"); ref.remove();
+    return { fill: getComputedStyle(me).backgroundColor, ink: getComputedStyle(me.querySelector(".md")).color, pill, ct, tag: getComputedStyle(document.querySelector("#cluck .tag")).backgroundColor }; }, BUB);
+  const lum = c => rgb(c).slice(0, 3).reduce((n, v, i) => { v /= 255; return n + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
+  assert.equal(m.fill, m.pill, "bubble fill " + JSON.stringify(m));
+  assert.ok((lum(m.ink) + .05) / (lum(m.fill) + .05) >= 4.5, "text contrast " + JSON.stringify(m));
+  assert.equal(m.tag, m.ct, "the TUTOR tag keeps --ai-ct " + JSON.stringify(m));
+});
 await step("land: the clone's last painted rect == the bubble's rect (+-1px)", async () => {
   assert.ok(near(last.flyR, last.me), `clone ${rect(last.flyR)} vs bubble ${meRect(last)}`);
 });
