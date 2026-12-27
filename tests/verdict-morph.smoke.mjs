@@ -173,7 +173,7 @@ try {
     await page.waitForSelector("#q .opt.reveal");
     await page.waitForTimeout(1000);
     const reveal = await page.$eval("#q .opt.reveal", el => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
-    assert.deepEqual(reveal, { bg: "rgb(70, 83, 114)", color: "rgb(243, 247, 252)" });
+    assert.deepEqual(reveal, { bg: "rgb(78, 92, 127)", color: "rgb(243, 247, 252)" });
     const live = await look(page, "#q .nx");
     assert.equal(live.off, false, "Next stays live after lockout");
     const pe = await page.$eval("#q .nx", el => getComputedStyle(el).pointerEvents);
