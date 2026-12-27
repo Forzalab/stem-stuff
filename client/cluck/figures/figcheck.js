@@ -183,7 +183,7 @@ export function checkTilt(bodies, surfaces, opts = {}) {
 /* the thinnest width of a shape, and "s lies wholly inside the circle C around the same centre" (a hub in its wheel) */
 const thin = s => s.kind === "circle" ? 2 * s.r : Math.min(...edges(s.pts).map(([a, b]) => { const n = unit([a[1] - b[1], b[0] - a[0]]), r = project(s.pts, n); return r[1] - r[0]; }), Infinity);
 const mid = s => s.kind === "circle" ? s.c : mul(s.pts.reduce((a, p) => add(a, p), [0, 0]), 1 / s.pts.length);
-const within = (s, C, tol) => C.kind === "circle" && len(sub(mid(s), C.c)) <= tol && (s.kind === "circle" ? s.r <= C.r + tol : s.pts.every(p => len(sub(p, C.c)) <= C.r + tol));
+const within = (s, C, tol) => C.kind === "circle" && len(sub(mid(s), C.c)) <= tol && (s.kind === "circle" ? s.r < C.r - tol : s.pts.every(p => len(sub(p, C.c)) <= C.r + tol));
 /** I-BODY-1: no two solids interpenetrate beyond tol (1 px on screen; in world units 1 % of the thinner shape, so a rounded tangent
  *  point is a touch). A shape wholly inside a circle on the same centre is not a clash. opts.allow = id pairs that may; opts.static = ids never paired together */
 export function checkOverlap(shapes, opts = {}) {

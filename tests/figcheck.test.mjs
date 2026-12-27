@@ -150,6 +150,7 @@ test("I-BODY-1 interpenetration: two overlapping boxes found with depth and a sn
 test("I-BODY-1 / I-FORCE-1: a hub in its wheel, a rounded tangent point and a tail inside its body are fine", () => {
   const wheel = F.circle("wheel", [0, 0], 3);
   assert.deepEqual(F.checkOverlap([wheel, F.circle("hub", [0, 0], 1)]), []);
+  assert.equal(F.checkOverlap([wheel, F.circle("twin", [0, 0], 3)]).length, 1, "two equal disks on one centre stay a clash");
   assert.equal(F.checkOverlap([wheel, F.box("blk", [1.5, 0], 0.6, 0.4)]).length, 1, "a block off centre inside a circle stays a clash");
   assert.equal(F.checkOverlap([F.circle("A", [0, 0], 2), F.circle("B", [0.6, 0], 1.2)]).length, 1, "a puck wholly inside another puck stays a clash");
   assert.deepEqual(F.checkOverlap([F.circle("ball", [0, 0], 1), F.box("step", [1.499, 0], 1, 1)]), [], "0.001 deep on a 1 wide box");
