@@ -253,7 +253,7 @@ try {
     const r = await fresh();
     await r.page.goto(BASE + "/"); await anyOpen(r.page);
     await r.page.waitForSelector("#q .wl .rp-step", { timeout: 4000 });
-    await r.page.click('#q .rp-step[data-state="active"] .rp-val-opts .rp-chip[data-v="a"]');
+    await r.page.click('#q .wl .rp-chip[data-v="a"]');
     await r.page.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 4000 });
     await r.page.reload(); await anyOpen(r.page);
     assert.equal(await code(r.page), WLC);
@@ -320,23 +320,23 @@ try {
   await step("unreadable input (HTTP 400) is a miss, not a lost reply: guided start and step list", async () => {
     const r = await fresh({}, { width: 390, height: 844 });
     await r.page.goto(BASE + "/"); await anyOpen(r.page);
-    const active = '#rpHost .rp-step[data-state="active"], #q .wl .rp-step[data-state="active"]';
-    const pick = v => r.page.click(`#q .rp-step[data-state="active"] ${v}`);
-    for (const v of ["a", "PRESSURE", "÷"]) await pick(`.rp-val-opts .rp-chip[data-v="${v}"]`);
-    await pick('.rp-why .rp-chip[data-why="0"]');
-    await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "four");
+    const pick = v => r.page.click(`#q .wl ${v}`);                             // both looks: on the step page the tiles stand under the rail, not in the row
+    for (const v of ["a", "PRESSURE", "÷"]) await pick(`.rp-chip[data-v="${v}"]`);
+    await pick('.rp-chip[data-why="0"]');
+    await r.page.fill("#q .wl .rp-in", "four");
     await pick(".rp-check");
     await r.page.click("#q .wl .rp-go", { timeout: 4000 });                    // held first, the button goes on
     await r.page.waitForSelector("#q #ans", { timeout: 4000 });                // one wrong final answer ends the welcome
     await r.page.fill("#q #ans", "123"); await r.page.press("#q #ans", "Enter");
-    const send = async v => { await r.page.fill(`:is(${active}) .rp-in`, v); await r.page.press(`:is(${active}) .rp-in`, "Enter"); };
+    const send = async v => { await r.page.fill("#rpHost .rp-in", v); await r.page.press("#rpHost .rp-in", "Enter"); };
     await r.page.waitForSelector("#rpHost .rp-in", { timeout: 4000 });
     await send("four");
-    await r.page.waitForSelector("#rpHost .rp-miss", { timeout: 4000 });
-    assert.doesNotMatch(await r.page.textContent("#rpHost .rp-miss"), /could not check/);
+    const miss = "#rpHost .say.x, #rpHost .rp-miss";                           // the step page says a plain miss in its line, the old list under the field
+    await r.page.waitForSelector(miss, { timeout: 4000 });
+    assert.doesNotMatch(await r.page.textContent(miss), /could not check/i);
     await send("five");
     await r.page.waitForSelector("#rpHost .rp-go", { timeout: 4000 });         // held; the server gave no answer, so none is named
-    assert.doesNotMatch(await r.page.textContent('#rpHost .rp-step[data-state="active"]'), /undefined|null|The answer is/);
+    assert.doesNotMatch(await r.page.textContent("#rpHost .rp"), /undefined|null|The answer is/);
     assert.equal(await r.page.textContent("#rpHost .rp-go"), "Go on");        // no "See the full answer" when there is none
     await r.page.click("#rpHost .rp-go");
     await r.page.waitForSelector('#rpHost .rp-step[data-id="answer"][data-state="done"]', { timeout: 4000 });   // the 2nd try was used
@@ -368,7 +368,7 @@ try {
       assert.equal(await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "sideways scroll");
       const box = await r.page.$eval("#q .wl", el => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right }; });
       assert.ok(box.l >= 0 && box.r <= w, `the welcome spills: ${JSON.stringify(box)}`);
-      await r.page.click('#q .rp-step[data-state="active"] .rp-val-opts .rp-chip[data-v="a"]');
+      await r.page.click('#q .wl .rp-chip[data-v="a"]');
       await r.page.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 3000 });
       await r.ctx.close();
     });

@@ -79,7 +79,7 @@ const chips = page => page.evaluate(() => {
     const cs = getComputedStyle(c), under = bgUnder(c.parentElement), fill = over(rgba(cs.backgroundColor), under);
     const t = over(rgba(cs.color), fill), mix = (a, b) => [0, 1, 2].map(i => a[i] * o + b[i] * (1 - o)).concat(1);
     const box = c.closest(".rp-val-ui, .rp-why");
-    return { step: c.closest(".rp-step").dataset.id, text: c.textContent.replace(/\s+/g, " ").trim().slice(0, 24), how: box.classList.contains("rp-ghost") ? "preview" : box.classList.contains("rp-locked") ? "done" : "live",
+    return { step: (c.closest(".rp-step") || document.querySelector('#q section.wl .rp-step[data-state="active"]')).dataset.id, text: c.textContent.replace(/\s+/g, " ").trim().slice(0, 24), how: !box ? "live" : box.classList.contains("rp-ghost") ? "preview" : box.classList.contains("rp-locked") ? "done" : "live",
       cr: +ratio(mix(t, under), mix(fill, under)).toFixed(2), bw: cs.borderTopWidth };
   });
 });
@@ -94,7 +94,8 @@ try {
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
     const page = await ctx.newPage(), errs = [];
     page.on("pageerror", e => errs.push(String(e)));
-    const act = '#q .rp-step[data-state="active"]';
+    const act = "#q section.wl";                                              // both looks: the step page (ui-v7) has its tiles under the rail, the list in the open row
+    const page7 = () => page.evaluate(() => !!document.querySelector("#q .rp[data-look]"));   // the step page: one step at a time, no preview of the why
     const noBand = async when => {
       const b = await bands(page), bad = b.filter(x => x.band > MAX_BAND);
       assert.deepEqual(bad, [], `${when}: a row taller than what it shows (max ${MAX_BAND}px): ${JSON.stringify(b)}`);
@@ -105,7 +106,7 @@ try {
     };
     try {
       await page.goto(BASE + "/");
-      await page.waitForSelector('#q .wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
+      await page.waitForSelector('#q .wl .rp-chip', { timeout: 10000 });
       await page.evaluate(() => document.fonts && document.fonts.ready);
       await step(`${T}: open: no empty band under any row (step 3's preview chips end its row); chips 4.5:1, 1px`, async () => {
         await noBand("open"); await readable("open");
@@ -115,21 +116,23 @@ try {
       await page.waitForSelector('#q .rp-step[data-id="area"][data-state="active"]');
       await step(`${T}: step 3 live (A = π(□)², d/2 · d · 2d): its row ends at its chips; done chips 4.5:1`, async () => {
         await noBand("step 3 live"); await readable("step 3 live");
+        if (await page7()) { assert.equal(await page.locator("#q .wl .rp-why, #q .wl [data-why]").count(), 0, "the why shows before d/2"); return; }
         const pv = await page.evaluate(() => { const w = document.querySelector('#q .rp-step[data-id="area"] .rp-why'), t = w && w.querySelector(".rp-mask-t"), r = w && w.querySelector(".rp-real");
           return { mask: !!w && w.classList.contains("rp-mask"), shown: t && getComputedStyle(t).visibility === "visible" ? t.textContent : null, real: r ? getComputedStyle(r).color : null, h: w ? Math.round(w.getBoundingClientRect().height) : 0 }; });
         assert.ok(pv.mask && pv.shown === "Why is that?" && pv.real === "rgba(0, 0, 0, 0)" && pv.h > 0, "before d/2 the why is a masked preview (no 'Why half?'): " + JSON.stringify(pv));
         if (SHOTS) await page.locator('#q .rp-step[data-id="area"]').screenshot({ path: join(SHOTS, `lu-area-${mode}-${w}.png`) });
       });
       await page.click(`${act} .rp-chip[data-v="d"]`);
-      await page.waitForSelector('#q .rp-step[data-id="area"] .rp-miss');
+      await page.waitForSelector("#q .wl .rp-miss");
       await page.click(`${act} .rp-chip[data-v="d/2"]`);
-      await page.waitForSelector('#q .rp-step[data-id="area"] .rp-why .rp-chip:not(:disabled)', { state: "visible" });
+      await page.waitForSelector("#q .wl .rp-chip[data-why]:not(:disabled)", { state: "visible" });
       await step(`${T}: wrong then right: the why shows its words in its own room (desk-layout pins that nothing moves); no band`, async () => {
-        const m = await page.evaluate(() => { const w = document.querySelector('#q .rp-step[data-id="area"] .rp-why'); return { mask: w.classList.contains("rp-mask"), q: w.querySelector(".rp-q").textContent }; });
+        const m = await page.evaluate(() => { const st = document.querySelector("#q .wl .st .hero"); if (st) return { mask: false, q: st.textContent };
+          const w = document.querySelector('#q .rp-step[data-id="area"] .rp-why'); return { mask: w.classList.contains("rp-mask"), q: w.querySelector(".rp-q").textContent }; });
         assert.deepEqual(m, { mask: false, q: "Why half?" }, "the why after d/2");
         await noBand("why open");
       });
-      await page.click(`${act} .rp-why .rp-chip[data-why="2"]`);
+      await page.click(`${act} .rp-chip[data-why="2"]`);
       await page.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"]');
       await step(`${T}: step 3 done: no band, every chip 4.5:1 and 1px; no sideways scroll; no page errors`, async () => {
         await noBand("step 3 done"); await readable("step 3 done");

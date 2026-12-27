@@ -163,7 +163,7 @@ html.ui-v7 :is(.rp, section.wl) .rp-head { flex-wrap: wrap; }
 /* STEP PAGE (brain picks/STEPS-SPEC.md, locked at mock v20): repair.js draws it under ui-v7 as .rp[data-look="step"]: rail box, question + duck, bento tiles, ONE verdict line .say.
    Sizes: text and touch heights in rem; everything else N x --u (1rem on a 390 phone, stops growing when the card is full). State by fill, flat. */
 html.ui-v7 .rp[data-look] { --u: min(1rem, 5cqi); container-type: inline-size; display: block; margin: var(--s3) 0 0; padding: min(1rem, 4vw); background: var(--card); border-radius: 1rem; line-height: 1.25rem; }
-html.ui-v7 section.wl:has(.rp[data-look]) { padding: min(1rem, 4vw); background: var(--card); box-shadow: var(--lift-drop); }
+html.ui-v7 section.wl:has(.rp[data-look]) { padding: min(1rem, 4vw); border-radius: 1rem; background: var(--card); box-shadow: var(--lift-drop); }
 html.ui-v7 section.wl .rp[data-look] { margin: 0; padding: 0; background: none; box-shadow: none; }
 html.ui-v7 section.wl:has(.st.end) > .nx { display: none; }   /* the verdict line holds the one Next */
 html.ui-v7 .rp .rp-steps { padding: calc(.5 * var(--u)) 0; background: var(--page); border-radius: calc(.75 * var(--u)); --rail: color-mix(in srgb, var(--mc-dim) 17%, var(--step-idle-btn)); }

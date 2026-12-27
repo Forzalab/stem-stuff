@@ -70,6 +70,7 @@ try {
       const m = await page.evaluate(() => {
         const ref = document.createElement("section"); ref.className = "wl ai-skin"; ref.innerHTML = '<div class="rp"><div class="rp-opts"><button class="rp-chip">x</button></div></div>';
         document.body.append(ref);
+        const look = document.querySelector("section.rp").dataset.look; if (look) ref.querySelector(".rp").dataset.look = look;   // ui-v7: both boxes are the step page
         const cs = e => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopColor, c.borderTopWidth, c.borderTopStyle, c.borderRadius]; };
         const box = document.querySelector("section.rp");
         /* this fixture's step is typed and its intro has no action: a choice row and the repair intro as repair.js draws them (introEl: <em>action</em>) */
