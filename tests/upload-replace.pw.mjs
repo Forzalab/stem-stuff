@@ -89,7 +89,9 @@ const memCodes = page => page.evaluate(() => window.stemOffline.codes());
 const listRows = async page => {
   if (await page.isHidden("#qlist")) await page.click("#qlistBtn");
   const rows = await page.$$eval("#qlist a", as => as.map(a => (a.getAttribute("href") || "").replace(/^#/, "")));
-  await page.click("#qlistBtn").catch(() => {});
+  // v7: the open list lies over #qlistBtn and its code box over #qnext, so it closes with Escape (a tap outside does the same for a student)
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#qlist", { state: "hidden" });
   return rows;
 };
 /* n Next presses: the codes shown, in order. Every press must move (the pool always has 2 or more here). */
