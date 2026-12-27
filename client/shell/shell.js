@@ -1149,7 +1149,8 @@ function fabEnd(e) {
   const dx = e ? e.clientX - d.x0 : 0, dy = e ? e.clientY - d.y0 : 0, b = fabBounds();
   /* the drop, measured against the bar on screen (both rects are visual): no guess at how tall a slid-away URL bar is. Firefox for
      Android moves fixed-bottom things with its bottom toolbar (bug 1880375), Chrome by resizing; innerHeight means different things */
-  const bar = dockRoom() ? dock.getBoundingClientRect().top : innerHeight, gap = bar - (d.r.bottom + dy);
+  const dt = dock.getBoundingClientRect().top;                                     // ui-v7: the bar is not at the bottom (parked above the screen), only its room is kept
+  const bar = !dockRoom() ? innerHeight : dt > innerHeight / 2 ? dt : innerHeight - dockRoom(), gap = bar - (d.r.bottom + dy);
   const cx = d.r.left + d.r.width / 2 + dx, top = Math.min(b.max, Math.max(b.min, root.clientHeight - dockRoom() - gap - b.h));
   mtMem.fab = { side: cx < innerWidth / 2 ? "l" : "r", y: b.max > b.min ? (top - b.min) / (b.max - b.min) : 1 };
   mtMem.fabMoved = 1; mtSave();
