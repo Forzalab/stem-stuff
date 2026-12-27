@@ -287,6 +287,13 @@ try {
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
     });
     await r.page.click('#q .rp-step[data-state="active"] .rp-check');
+    await r.page.waitForSelector("#q .wl .rp-go", { timeout: 4000 });       // TQ-D744A2: the guided start says it was wrong first
+    assert.equal(await r.page.textContent("#q .wl .rp-go"), "Next question");
+    assert.equal(await r.page.$("#q #ans"), null, "held");
+    await r.page.reload(); await r.page.waitForSelector("#q .wl .rp-go", { timeout: 8000 });   // a reload in the hold brings the hold back
+    await r.page.evaluate(() => { window.__btnAt = null; new MutationObserver(() => { if (!window.__btnAt && document.querySelector("#q #ans") && !document.querySelector("#q .wl")) {
+      const b = document.querySelector("#cluckBtn"); if (b) window.__btnAt = { dis: b.getAttribute("aria-disabled"), st: b.dataset.st || "" }; } }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] }); });
+    await r.page.click("#q .wl .rp-go");
     await r.page.waitForSelector("#q #ans", { timeout: 4000 });            // welcome ended -> the normal question is back
     const btnAt = await r.page.evaluate(() => window.__btnAt);
     assert.deepEqual(btnAt, { dis: null, st: "ready" }, "Ask Cluck is ready in the same task #ans appears (no next-frame race)");
@@ -319,6 +326,7 @@ try {
     await pick('.rp-why .rp-chip[data-why="0"]');
     await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "four");
     await pick(".rp-check");
+    await r.page.click("#q .wl .rp-go", { timeout: 4000 });                    // held first, the button goes on
     await r.page.waitForSelector("#q #ans", { timeout: 4000 });                // one wrong final answer ends the welcome
     await r.page.fill("#q #ans", "123"); await r.page.press("#q #ans", "Enter");
     const send = async v => { await r.page.fill(`:is(${active}) .rp-in`, v); await r.page.press(`:is(${active}) .rp-in`, "Enter"); };
@@ -327,6 +335,10 @@ try {
     await r.page.waitForSelector("#rpHost .rp-miss", { timeout: 4000 });
     assert.doesNotMatch(await r.page.textContent("#rpHost .rp-miss"), /could not check/);
     await send("five");
+    await r.page.waitForSelector("#rpHost .rp-go", { timeout: 4000 });         // held; the server gave no answer, so none is named
+    assert.doesNotMatch(await r.page.textContent('#rpHost .rp-step[data-state="active"]'), /undefined|null|The answer is/);
+    assert.equal(await r.page.textContent("#rpHost .rp-go"), "Go on");        // no "See the full answer" when there is none
+    await r.page.click("#rpHost .rp-go");
     await r.page.waitForSelector('#rpHost .rp-step[data-id="answer"][data-state="done"]', { timeout: 4000 });   // the 2nd try was used
     await r.ctx.close();
   });

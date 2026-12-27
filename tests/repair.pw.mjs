@@ -83,6 +83,8 @@ try {
     await mount({ variant: "repair", error: "sign" });
     await act('.rp-val-opts .rp-chip[data-v="+"]');
     await act('.rp-val-opts .rp-chip[data-v="×"]');
+    assert.equal(await page.getAttribute('.rp-step[data-id="signs"]', "data-state"), "active", "held");
+    await page.click(".rp-go");                                   // TQ-E7ADC4: the 2nd miss holds until the button
     assert.equal(await page.getAttribute('.rp-step[data-id="signs"]', "data-state"), "done");
     assert.match(await page.textContent('.rp-step[data-id="signs"]'), /opposite ways/, "its why is shown");
     await page.fill('.rp-step[data-state="active"] input', "1");
@@ -224,8 +226,9 @@ try {
       await page.fill('.rp-step[data-state="active"] input', "5");
       await act(".rp-check");
       await page.waitForFunction(k => window.__graded.length === k, k);
-      await page.waitForFunction(k => k === 1 ? !!document.querySelector('.rp-step[data-id="answer"] .rp-miss') : !!document.querySelector(".rp-solved"), k, { timeout: 5000 });   // the stub's round trip landed and the ladder re-drew (a miss, then the answer)
+      await page.waitForFunction(k => k === 1 ? !!document.querySelector('.rp-step[data-id="answer"] .rp-miss') : !!document.querySelector(".rp-go"), k, { timeout: 5000 });   // the stub's round trip landed and the ladder re-drew (a miss, then the answer)
     }
+    await page.click(".rp-go");                                   // TQ-E7ADC4: the 2nd miss holds until the button
     assert.deepEqual(await page.evaluate(() => window.__ns), [1, 2]);
   });
 
@@ -238,6 +241,10 @@ try {
     assert.equal(await page.$$eval(".rp-solved", x => x.length), 0, "a 1st miss is a plain miss");
     await page.fill('.rp-step[data-state="active"] input', "7");
     await act(".rp-check");
+    await page.waitForSelector(".rp-go");
+    assert.equal(await page.$$eval(".rp-solved", x => x.length), 0, "held: not revealed as a solved card yet");
+    assert.equal(await page.$$eval(".rp-skip", x => x.length), 1, "Skip stays in the hold");
+    await page.click(".rp-go");                                   // TQ-E7ADC4: the 2nd miss holds until the button
     await page.waitForSelector(".rp-solved");
     assert.deepEqual(await page.evaluate(() => window.__ns), [1, 2]);
     assert.equal(await page.$$eval(".rp-line", x => x.length), 0, "Cluck's opening line is gone");
@@ -368,8 +375,9 @@ try {
     for (const [k, v] of [[1, "5"], [2, "7"]]) {
       await page.fill('.rp-step[data-state="active"] input', v); await act(".rp-check");
       await page.waitForFunction(k => window.__graded.length === k, k);
-      await page.waitForFunction(k => k === 1 ? !!document.querySelector('.rp-step[data-id="answer"] .rp-miss') : !!document.querySelector(".rp-solved"), k, { timeout: 5000 });   // the stub's round trip landed and the ladder re-drew
+      await page.waitForFunction(k => k === 1 ? !!document.querySelector('.rp-step[data-id="answer"] .rp-miss') : !!document.querySelector(".rp-go"), k, { timeout: 5000 });   // the stub's round trip landed and the ladder re-drew
     }
+    await page.click(".rp-go");                                   // TQ-E7ADC4: the 2nd miss holds until the button
     await page.waitForSelector(".rp-solved");
     assert.equal(await page.textContent(".rp-done"), "D3! TAIL");
   });
@@ -390,6 +398,7 @@ try {
       await mount({ variant: "repair", error: "sign" });
       await act('.rp-val-opts .rp-chip[data-v="+"]');
       await act('.rp-val-opts .rp-chip[data-v="×"]');
+      await page.click(".rp-go");                                   // TQ-E7ADC4: the 2nd miss holds until the button
       assert.equal(await page.$$eval('.rp-step[data-id="signs"] .rp-miss', x => x.length), 0, "no auto line");
       assert.equal(await page.$eval('.rp-step[data-id="signs"] .rp-n', n => n.hasAttribute("data-auto")), true, "badge state");
       assert.equal(await page.textContent('.rp-step[data-id="signs"] .rp-n'), "3", "no text added");
@@ -422,7 +431,7 @@ try {
     assert.equal(await page.textContent(".rp-line"), "FULL");
     assert.equal(await page.textContent(".rp-solved .rp-ans"), "1.0 m/s");
     await mount({ variant: "repair", error: "sign" });
-    await act('.rp-val-opts .rp-chip[data-v="+"]'); await act('.rp-val-opts .rp-chip[data-v="×"]');
+    await act('.rp-val-opts .rp-chip[data-v="+"]'); await act('.rp-val-opts .rp-chip[data-v="×"]'); await page.click(".rp-go");
     assert.equal(await page.textContent('.rp-step[data-id="signs"] .rp-miss'), "AUTO");
     assert.equal(await page.$eval('.rp-step[data-id="signs"] .rp-n', n => n.hasAttribute("data-auto")), false);
     await v2off();

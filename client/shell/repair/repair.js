@@ -21,7 +21,8 @@
    A step: reveal one at a time (done = one ✓ line, active = open, future = a dim label). Welcome keeps the form instead (W129, PLAN L6 "no
    jank"): every step's input is drawn from the start and never leaves its place: future = an inert preview, active = live, done = locked
    with the pick marked (the ✓ in the head); a row never shrinks, so a tap changes its own row and the next one and moves nothing else. A wrong try: ✗ on it + the miss line; TRIES
-   wrong → it fills itself in with its why shown and moves on. ✓ / ✗ are glyphs, never hue alone. All text lands as textContent;
+   wrong → the step HOLDS (tap, right answer, reason, Skip) until the button, then fills itself in with its why shown and
+   moves on (a generated step has no key: no hold, it is skipped). ✓ / ✗ are glyphs, never hue alone. All text lands as textContent;
    `$..$` math goes through Graph.tex (escapes the text around it).
    Lines (copy/repair-lines.js, contract v2): doneBy{L1,L2,L3,tail} else done; hintBy{far[],two,three[]} by the welcome wrong-tap count else
    hint; auto / intro.<variant> "" or missing = no line (an auto-filled step's number badge gets data-auto instead). The fallback tab
@@ -95,6 +96,7 @@
       for (let i = 0; i < S.length; i++) {
         const sv = o.saved.steps[i]; if (!sv || sv.id !== S[i].st.id) continue;
         const s = S[i];
+        if (sv.hold && sv.state === "active") s.hold = sv.hold;
         if (sv.state === "done") {
           s.state = "done"; s.ok = true;
           if (sv.val !== undefined) s.val = sv.val;
@@ -141,7 +143,7 @@
         if (s.ok && (!s.ask || s.why != null)) { s.state = "done"; continue; }
         s.state = "active"; return;
       }
-      if (!finished) { finished = true; emit("repair_done", { why_ok: whyOk, variant, ladder: el.dataset.ladder, auto: autos, final_wrong: finalWrong }); }
+      if (!finished) { finished = true; if (!doneSent) emit("repair_done", { why_ok: whyOk, variant, ladder: el.dataset.ladder, auto: autos, final_wrong: finalWrong }); }
     }
     function fillIn(s) {                                                         // out of tries: the step fills itself in, its why shown
       if (o.gen) { s.ok = true; s.skipped = true; s.miss = ""; return; }         // a generated step has no answer here: it is skipped, nothing revealed
@@ -156,6 +158,7 @@
       if (st.ok == null && o.grade) {                                            // the key is on the server: one grade in flight at a time
         if (s.busy) return;
         s.busy = true; s.n = (s.n || 0) + 1;
+        if (!o.gen && !welcome && s.tried.size + 1 >= TRIES) { s.hold = { v: String(v), kind: "value", pending: true }; settle(); }   // 2nd try in flight: tap marked, step locked, no green yet, Skip stays
         let t; const late = o.gen ? [] : [new Promise(ok => { t = setTimeout(ok, 12000, null); })];   // net() stops its timer at the headers: a body that never comes is no verdict
         Promise.race([Promise.resolve(o.grade(v, s.n, st.id)).catch(() => null), ...late]).then(r => {   // a rejected grade (empty / HTML 200) = null
           clearTimeout(t); s.busy = false;
@@ -167,14 +170,18 @@
           }
           if (!r || typeof r.ok !== "boolean") {                                 // no verdict (500, timeout, offline, unreadable or no body): not a miss, not a try; the answer stays, one line says so
             s.n--; el.querySelectorAll("[aria-busy]").forEach(b => b.removeAttribute("aria-busy"));
+            if (s.hold) { s.hold = null; settle(); const i = el.querySelector('.rp-step[data-state="active"] .rp-in'); if (i) { i.value = String(v); i.dispatchEvent(new Event("input")); } }
             const li = el.querySelector('.rp-step[data-state="active"]');
             if (li) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); li.append(hintEl("Cluck could not check it. Tap to try again.", false)); }   // app.js proof check's words
             return;
           }
+          const waiting = !!s.hold; s.hold = null;
           if (r.ok === true || r.answer == null) return judged(s, v, r.ok === true, typeof r.hint === "string" ? r.hint : "");   // todo 130: the server's slip / wrong line
           const p = st.kind === "pick" && optsOf(st).find(p => p.id === v);         // the step fills in with it; no miss / auto line under it
-          solved = { wrong: p ? p.md : String(v), answer: String(r.answer) };
-          missed = true; ladderEmit(false); fillIn(s); s.miss = ""; s.shown = solved.answer; settle();
+          const why = (st.miss && st.miss[v]) || (typeof r.hint === "string" && r.hint) || "";
+          missed = true; s.tried.add(String(v)); ladderEmit(false);
+          s.hold = { v: String(v), kind: "value", answer: String(r.answer), wrong: p ? p.md : String(v) }; s.miss = why || (waiting ? L().miss || "" : s.miss);
+          told(s); settle();
         });
         return;
       }
@@ -190,11 +197,15 @@
         const h = welcome ? hint() : L().miss || "";
         s.miss = (st.miss && st.miss[v]) || said || h;
         if (welcome && s === S[S.length - 1]) {                                   // V3: ONE wrong FINAL answer ends the welcome and unlocks Cluck
-          finalWrong = true; whyOk = false; s.ok = true; s.auto = true; s.val = v;
+          s.miss = (st.miss && st.miss[v]) || said || "";                       // bank reason only: no "keep trying" line on a locked step
+          s.hold = { v: String(v), kind: "value", final: true, ...(st.ok != null ? { right: String(st.ok) } : {}) };
           settle();
           return;
         }
-        if (!welcome && s.tried.size >= TRIES) fillIn(s);
+        if (!welcome && s.tried.size >= TRIES) {
+          if (o.gen) fillIn(s);                                                   // generated step: no key ever, today's skip
+          else { s.hold = { v: String(v), kind: "value", ...(st.ok != null ? { right: String(st.ok) } : {}) }; told(s); }
+        }
       }
       settle();
     }
@@ -204,10 +215,48 @@
       else {
         whyOk = false; s.whyTried.add(i); missed = true; s.missGone = false;
         s.miss = (w.miss && w.miss[i]) || (welcome ? hint() : L().miss || "");   // the chip's own line (todo 76), else the generic one
-        if (!welcome && s.whyTried.size >= TRIES) fillIn(s);
+        if (!welcome && s.whyTried.size >= TRIES) {
+          if (o.gen) fillIn(s);
+          else { s.hold = { v: String(i), kind: "why", right: String(w.ok) }; told(s); }
+        }
       }
       settle();
     }
+    let doneSent = false;
+    function told(s) {                                                           // repair_done still fires when the 2nd miss lands on the last open step (same count as before, also under Skip)
+      if (welcome || doneSent || s !== S[S.length - 1] || (s.ask && s.hold.kind !== "why" && s.why == null && s.st.ok != null)) return;
+      doneSent = true; emit("repair_done", { why_ok: whyOk && !(s.ask && s.why == null), variant, ladder: el.dataset.ladder, auto: autos + 1, final_wrong: finalWrong });
+    }
+    function release(s) {                                                        // the button: from here on it is today's fill-in
+      const hd = s.hold; if (!hd || hd.pending) return;
+      s.hold = null;
+      if (hd.final) { finalWrong = true; whyOk = false; s.ok = true; s.auto = true; s.val = hd.v; }
+      else if (hd.answer != null) { solved = { wrong: hd.wrong, answer: hd.answer }; fillIn(s); s.miss = ""; s.shown = hd.answer; }
+      else fillIn(s);
+      settle();
+    }
+    function dressHold(s, li) {
+      const hd = s.hold, box = li.querySelector(hd.kind === "why" ? ".rp-why" : ".rp-val-ui");
+      li.dataset.hold = hd.pending ? "pending" : "shown";
+      let right = hd.right;
+      if (right == null && hd.answer != null) { const m = optsOf(s.st).find(p => p.md === hd.answer); if (m) right = String(m.id); }
+      li.querySelectorAll("input, button").forEach(c => { c.disabled = true; });
+      if (box) box.querySelectorAll(".rp-chip").forEach(c => {
+        const k = c.dataset.why != null ? c.dataset.why : c.dataset.v;
+        if (k === hd.v) { c.classList.add("rp-tried"); if (!c.querySelector(".rp-vg")) c.insertAdjacentHTML("beforeend", mark("i-x")); }
+        if (right != null && k === right) { c.classList.add("rp-right"); c.insertAdjacentHTML("beforeend", mark("i-ok")); }
+      });
+      const inp = box && box.querySelector(".rp-in"); if (inp) { inp.value = hd.v; inp.classList.add("rp-in-bad"); }
+      if (hd.pending) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); return; }
+      const green = li.querySelector(".rp-right");
+      const W = L().held || {}, say = x => String(W.answerIs || "").replace("{x}", () => String(x));   // a function: a $math$ answer is not a replace pattern
+      const head = hd.final ? W.notQuite : W.notThatEither;
+      const tail = green ? W.green : hd.answer != null ? say(hd.answer) : inp && right != null ? say(right) : "";
+      const why = hd.kind === "why" ? (s.st.why.miss && s.st.why.miss[hd.v]) || "" : !hd.final && s.miss === L().miss ? "" : s.miss;   // the generic "try again" line is not a reason
+      li.querySelectorAll(".rp-miss").forEach(m => m.remove());
+      li.append(hintEl([head, tail, why].filter(Boolean).join(" "), false));
+    }
+
     function settle() {
       const focusIn = el.contains(document.activeElement);
       advance(); draw();
@@ -402,7 +451,7 @@
       if (intro && intro.textContent) kids.push(intro);
       if (solved) kids.push(solvedEl());
       const ol = h("ol", "rp-steps");
-      for (const s of S) ol.append(stepEl(s));
+      for (const s of S) { const li = stepEl(s); if (s.hold && s.state === "active") dressHold(s, li); ol.append(li); }
       kids.push(ol);
       const foot = h("div", "rp-foot");
       if (finished && !full) foot.append(h("p", "rp-done", doneLine()));
@@ -416,10 +465,15 @@
         sk.type = "button"; sk.addEventListener("click", () => emit("repair_skip", { variant }));
         foot.append(sk);
       }
+      const held = S.find(s => s.hold && !s.hold.pending && s.state === "active");
+      if (held) {
+        const W = L().held || {}, go = h("button", "rp-next rp-go", held.hold.final ? W.nextQuestion : held !== S[S.length - 1] ? W.nextStep : held.hold.right == null && held.hold.answer == null ? W.goOn : W.seeFull);   // no key from the server (unreadable input): promise no answer
+        go.type = "button"; go.addEventListener("click", () => release(held)); foot.append(go);
+      }
       kids.push(foot);
       el.replaceChildren(...kids);
       if (welcome && o.onState && !gone) {                                        // V3: remember the guided-step position for a return
-        try { o.onState({ steps: S.map(s => ({ id: s.st.id, state: s.state, ok: s.ok, val: s.val, why: s.why, auto: s.auto, skipped: s.skipped, miss: s.miss, missGone: !!s.missGone })), whyOk, missed, autos }); } catch { /* best effort */ }
+        try { o.onState({ steps: S.map(s => ({ id: s.st.id, state: s.state, ok: s.ok, val: s.val, why: s.why, auto: s.auto, skipped: s.skipped, miss: s.miss, missGone: !!s.missGone, hold: s.hold && !s.hold.pending ? s.hold : undefined })), whyOk, missed, autos }); } catch { /* best effort */ }
       }
     }
 

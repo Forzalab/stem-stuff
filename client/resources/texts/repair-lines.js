@@ -43,5 +43,15 @@ window.__stemRepairLines = {
   later: "This can wait!",                         // full: under the worked solution
   check: "Check",
   next: "Next",
-  skip: "Skip for now"
+  skip: "Skip for now",
+  held: {                                          // a 2nd miss waits (TQ-E7ADC4, TQ-D744A2): Claude's drafts, seen by Tony in the mock, not yet approved one by one
+    notQuite: "Not quite.",                        // the guided start's one wrong final answer
+    notThatEither: "Not that one either.",
+    green: "The green one is right.",
+    answerIs: "The answer is {x}.",                // {x} = the answer's display string
+    nextStep: "Next step",
+    seeFull: "See the full answer",                // last step
+    goOn: "Go on",                                 // last step, no key to show
+    nextQuestion: "Next question"
+  }
 };
