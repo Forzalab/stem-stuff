@@ -501,7 +501,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(m.edgeStyle, "none", `SHIPPED KEY: the resting box has no edge (${m.edgeStyle} ${m.edgeW})`);
     assert.equal(m.edgeW, "0px", `rest edge width ${m.edgeW}`);
     assert.equal(m.skin.bw, "0px", `rest border width ${m.skin.bw}`);
-    assert.match(m.skin.sh, /0px 2px 5px 0px inset/, "rest keeps the dark inset well: " + m.skin.sh);
+    assert.match(m.skin.sh, /0px 0px 0px 1(\.\d+)?px inset/, "rest: one thin quiet line (Tony Dec 26 2026): " + m.skin.sh);
     assert.doesNotMatch(m.skin.sh, /-1px 0px 0px inset|0px -1px 0px inset/, "the 1px lit bottom lip is gone: " + m.skin.sh);
     assert.match(m.transition, /0\.18s/, `IB-2 transition at rest ${m.transition} (#759 feel-better, Tony: focus lift .42s -> .18s)`);
     assert.equal(m.animation, "none", `no animation at rest (${m.animation})`);
@@ -565,7 +565,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(m.edgeStyle, "none", `SHIPPED KEY: the resting box has no edge (${m.edgeStyle} ${m.edgeW})`);
     assert.equal(m.edgeW, "0px", `rest edge width ${m.edgeW}`);
     assert.equal(m.skin.bw, "0px", `rest border width ${m.skin.bw}`);
-    assert.match(m.skin.sh, /0px 2px 5px 0px inset/, "rest keeps the dark inset well: " + m.skin.sh);
+    assert.match(m.skin.sh, /0px 0px 0px 1(\.\d+)?px inset/, "rest: one thin quiet line (Tony Dec 26 2026): " + m.skin.sh);
     assert.doesNotMatch(m.skin.sh, /-1px 0px 0px inset|0px -1px 0px inset/, "the 1px lit bottom lip is gone: " + m.skin.sh);
     assert.match(m.transition, /0\.18s/, `IB-2 transition at rest ${m.transition} (#759 feel-better, Tony: focus lift .42s -> .18s)`);
     assert.equal(m.animation, "none", `no animation at rest (${m.animation})`);
