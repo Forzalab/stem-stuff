@@ -159,7 +159,7 @@ try {
     await page.goto(BASE + "/?ui=v7#PHYS_W01"); await opened(page, "PHYS_W01");
     assert.equal(await page.locator("#twistChip").count(), 0, "no chip under ui-v7");
     await waitToast(page);
-    assert.deepEqual(await page.evaluate(() => { const e = document.querySelector(".stoast.on"); return { row: e.classList.contains("stoast-v7"), duck: /duck8-twist/.test(e.querySelector(".stoast-duck img").src) }; }), { row: true, duck: true });
+    assert.deepEqual(await page.evaluate(() => { const e = document.querySelector(".stoast.on"); return { row: e.classList.contains("stoast-v7"), duck: /duck-twist-[1-6]/.test(e.querySelector(".stoast-duck img").src) }; }), { row: true, duck: true });
     await go(page, "PHYS_W02"); await page.waitForTimeout(400);   // keep: app timer toast lifetime (a non-twist item shows no toast)
     assert.equal(await twistToastOn(page), false, "a non-twist item: no toast");
     await go(page, "PHYS_W03"); await waitToast(page);

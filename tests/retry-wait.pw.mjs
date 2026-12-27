@@ -228,7 +228,7 @@ await step("(g) the wait is silent until an attempt; leaving hides the toast and
 
 /* (h) CONTRACT (TQ-29A163, rewritten for DUCK-TOAST, Tony Dec 18): the 10 s wait itself is unchanged and stays silent until
    the student tries to answer; then the curfew duck toast `.stoast[data-kind="curfew"]` pops with exactly `Retry after Xs, quack.`
-   (X live ceil, never 0 s, sr text matches), `duck8-late.webp` in `.stoast-duck` (ui-v7 row look), only X tinted `var(--reward)`;
+   (X live ceil, never 0 s, sr text matches), a late face in `.stoast-duck` (ui-v7 row look), only X tinted `var(--reward)`;
    no close / undismissable; driven by the same S.wait (stem-wait deadline); un-picked choices carry aria-disabled="true" and
    never :disabled (that is the struck-wrong state). */
 await step("(h) curfew duck toast: silent wait, then blocked attempt pops duck + live X; same deadline; gone at wait end", async () => {
@@ -262,7 +262,7 @@ await step("(h) curfew duck toast: silent wait, then blocked attempt pops duck +
     probe.remove(); return out;
   }, CURFEW);
   assert.equal(look.duck, true, "the duck box is in the toast");
-  assert.ok(/client\/rewards\/icons\/duck8-late\.webp$/.test(look.src || ""), "duck8-late.webp asset: " + look.src);
+  assert.ok(/client\/rewards\/icons\/duck-late-[1-6]\.webp$/.test(look.src || ""), "a late face: " + look.src);
   assert.ok(look.complete && look.natW > 0, "the duck asset loaded");
   assert.equal(look.nColor, look.reward, "X takes the existing --reward token");
   assert.notEqual(look.titleColor, look.reward, "only X is tinted, not the whole line");

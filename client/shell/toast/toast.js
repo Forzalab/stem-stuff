@@ -274,7 +274,7 @@
     if (o.kind === 'curfew') { delete el.dataset.cbar; curfewBar(); } else count(o);
     el.classList.toggle('stoast-fin', o.kind !== 'curfew' && (o.to || 0) >= 1);
     place();
-    void el.offsetWidth; el.classList.add('on'); openAt = Date.now();
+    facePut(o); void el.offsetWidth; el.classList.add('on'); openAt = Date.now();
     var follow = setInterval(function () {                               // the question may still be laying out under it
       if (cur !== o) { clearInterval(follow); if (mo) mo.disconnect(); return; }
       if (o.kind === 'curfew') { curfewFit(); return; }                  // S2: never auto-hides while the wait runs
@@ -297,6 +297,31 @@
   var PLAIN_B = '<p class="stoast-t" aria-hidden="true"></p><span class="stoast-bar" aria-hidden="true"><i></i></span><span class="sr-only" role="status"></span>';
   var ROW_B = '<p class="stoast-t" aria-hidden="true"></p><p class="stoast-s"></p><span class="stoast-bar" aria-hidden="true">' +
     [0, 1, 2, 3, 4].map(function (k) { return '<i style="--k:' + k + '"></i>'; }).join('') + '</span><span class="sr-only" role="status"></span>';
+  /* DUCK-SHUFFLE (TQ-5EFD7B): duck-<mood>-<digit>.webp. Each face of a mood comes once, in random order, then a new round starts that never opens
+     with the face shown last. To take a face out: delete its digit here and its file, keep one a mood. localStorage stem-ducks = the faces of this round, {"late":"314"},
+     read again on each draw (a second tab draws too). cram and miss have one picture each. */
+  var FACES = {
+    start: '123456',
+    landmark: '123456',
+    twist: '123456',
+    late: '123456',
+    legend: '123456'
+  }, ducks = {};
+  function face(mood) {
+    var all = FACES[mood]; if (!all) return 'duck8-' + mood;
+    try { var s = JSON.parse(g.localStorage.getItem('stem-ducks')); if (s && typeof s === 'object' && !Array.isArray(s)) ducks = s; } catch (e) { /* no storage or broken: the round lives on this page */ }
+    var seen = typeof ducks[mood] === 'string' ? ducks[mood] : '', left = all.split('').filter(function (k) { return seen.indexOf(k) < 0; });
+    if (!left.length) { left = all.split('').filter(function (k) { return k !== seen.slice(-1) || all.length < 2; }); seen = ''; }
+    var k = left[Math.floor(Math.random() * left.length)];
+    ducks[mood] = seen + k;
+    try { g.localStorage.setItem('stem-ducks', JSON.stringify(ducks)); } catch (e) { /* same */ }
+    return 'duck-' + mood + '-' + k;
+  }
+  function facePut(o) {                                                  // only a toast that has its place draws: a waiting one uses up no face
+    var i = el.querySelector('.stoast-duck img'); if (!i) return;
+    if (!o.face) o.face = face(o.duck || 'start');                       // one draw per toast
+    var n = new Image(80, 80); n.alt = ''; n.src = 'client/rewards/icons/' + o.face + '.webp'; i.replaceWith(n);   // a new node: the old src would show the duck of the toast before it until the file is here
+  }
   function rowPut(o) {
     var row = !!o.row && d.documentElement.classList.contains('ui-v7'), was = el.classList.contains('stoast-v7');
     el.classList.toggle('stoast-v7', row);
@@ -307,7 +332,6 @@
       return;
     }
     if (!duck) { duck = d.createElement('span'); duck.className = 'stoast-duck'; duck.setAttribute('aria-hidden', 'true'); duck.innerHTML = '<img alt="" width="80" height="80">'; el.insertBefore(duck, el.firstChild); }
-    duck.querySelector('img').src = 'client/rewards/icons/duck8-' + (o.duck || 'start') + '.webp';
     if (!b.querySelector('.stoast-s')) b.innerHTML = ROW_B;
     el.dataset.kind = o.kind === 'curfew' ? 'curfew' : 'row';
     var sub = el.querySelector('.stoast-s'); sub.textContent = o.sub || ''; sub.hidden = !o.sub;
@@ -490,7 +514,7 @@
   g.addEventListener('scroll', reflow, { passive: true });
   g.addEventListener('resize', reflow);
 
-  /* the curfew (app.js curfewNudge, only on a blocked answer attempt): the duck row toast (duck8-late.webp under ui-v7) with
+  /* the curfew (app.js curfewNudge, only on a blocked answer attempt): the duck row toast (a late face under ui-v7) with
      "Retry after Xs, quack." (X live, ceil, never 0s), replacing any snack. No close; no tap / outside / scroll dismissal; no auto-hide.
      It still obeys the overlap rule (`clear` + live controls, REVEAL-TRAY): no side with room = hidden, shown again when one appears.
      The text and bar read the caller's S.wait on every waitPaint (curfewTick); this component keeps no countdown timer of its own. */

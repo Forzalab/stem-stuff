@@ -5,7 +5,7 @@ import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,7 +68,7 @@ async function beat(p, o, w, mood, opts = {}) {
   await shown(p);
   const g = await geo(p);
   assert.ok(g && g.row, `${w} ${mood}: the row toast is on`);
-  assert.equal(g.src, `client/rewards/icons/duck8-${mood}.webp`, `${w} ${mood}: duck img`);
+  assert.match(g.src, new RegExp(`^client/rewards/icons/(duck-${mood}-[1-6]|duck8-${mood})\\.webp$`), `${w} ${mood}: duck img`);
   geom(g, `${w} ${mood}`);
   assert.ok(g.words.right <= g.card.right - 40 + 1, `${w} ${mood}: no word under the close`);
   if (w < 600) assert.ok(g.titleH <= ONE_LINE, `${w} ${mood}: title is one line at 390, got ${g.titleH}px`);
@@ -86,12 +86,42 @@ function geom(g, tag) {
 const ONE_LINE = 29;
 const SH = (p, name) => p.screenshot({ path: join(SHOTS, name) });
 
+/* DUCK-SHUFFLE (TQ-5EFD7B): 6 faces a mood, none twice in a round, no same face twice in a row, a reload goes on with the round, bad storage does no harm */
+await step("shuffle: each face once, then a new round, a reload keeps the round", async () => {
+  const { ctx, p, errs } = await fresh(390, true);
+  await shown(p);
+  const draw = (mood, n) => p.evaluate(async ([mood, n]) => { const out = []; for (let i = 0; i < n; i++) {
+    window.stemToast.clear(); while (document.querySelector(".stoast.on")) await new Promise(r => setTimeout(r, 30));
+    window.stemToast.show({ text: "Ready when you are", at: () => document.querySelector("#q"), ms: 60000, row: true, duck: mood }); while (!document.querySelector(".stoast.on")) await new Promise(r => setTimeout(r, 30));
+    out.push(document.querySelector(".stoast-duck img").getAttribute("src").slice(-6, -5)); } return out; }, [mood, n]);
+  const N = Object.fromEntries([...readFileSync(new URL("../client/shell/toast/toast.js", import.meta.url), "utf8").matchAll(/^    (\w+): '(\d+)',?$/gm)].map(m => [m[1], m[2].length])), n = N.late;   // read from the code: a struck face needs no change here
+  const a = await draw("late", 2 * n);
+  assert.match(a.join(""), /^[1-6]+$/, "each draw is a face: " + a); assert.equal(new Set(a.slice(0, n)).size, n, "round 1: " + a); assert.equal(new Set(a.slice(n)).size, n, "round 2: " + a); if (n > 1) assert.notEqual(a[n - 1], a[n], "no same face twice in a row: " + a);
+  const b = await draw("twist", 2); await p.reload(); await p.waitForFunction(() => window.stemToast && document.querySelector("#q")); const c = await draw("twist", N.twist - 2);
+  assert.equal(new Set([...b, ...c]).size, N.twist, "a reload goes on with the round: " + b + " | " + c);
+  for (const bad of ["{", "5", "null", "[]", '{"late":"999"}', '{"late":{"toString":1}}']) { await p.evaluate(v => localStorage.setItem("stem-ducks", v), bad); await p.reload(); await p.waitForFunction(() => window.stemToast && document.querySelector("#q")); assert.match((await draw("late", 1))[0], /^[1-6]$/, "storage " + bad); }
+  // broken storage starts a round that is kept; a toast that never finds its place uses up no face; a second tab goes on with the same round
+  await p.evaluate(() => localStorage.setItem("stem-ducks", "[]")); await p.reload(); await p.waitForFunction(() => window.stemToast && document.querySelector("#q")); await draw("late", 2); assert.match(await p.evaluate(() => localStorage.getItem("stem-ducks")), /"late":"[1-6]{1,2}"/, "[] is replaced");
+  await p.evaluate(async () => { window.stemToast.clear();
+    const c = document.createElement("div"); c.id = "wall"; c.style.cssText = "position:fixed;inset:0;z-index:99999;display:grid;grid-template-columns:repeat(8,1fr)"; c.innerHTML = "<button>x</button>".repeat(160); document.body.append(c);
+    window.stemToast.show({ text: "No room", at: () => document.querySelector("#q"), ms: 9000, row: true, duck: "legend", until: Date.now() + 700 }); await new Promise(r => setTimeout(r, 1600)); });
+  const wall = await p.evaluate(() => [!!document.querySelector(".stoast.on"), localStorage.getItem("stem-ducks")]); assert.equal(wall[0], false, "the wall leaves no room"); assert.ok(!/legend/.test(wall[1]), "a toast that never showed drew no face: " + wall[1]);
+  await p.evaluate(() => { document.querySelector("#wall").remove(); window.stemToast.clear(); });
+  const own = await draw("twist", N.twist); await p.evaluate(k => localStorage.setItem("stem-ducks", JSON.stringify({ twist: k })), own.slice(0, -1).join("")); assert.equal((await draw("twist", 1))[0], own.at(-1), "reads the round another tab wrote");
+  // a slow picture: the toast never shows the duck of the toast before it
+  // Chromium paints the old picture of an <img> until the new file is here (naturalWidth says 0 then), so each toast needs a new node
+  await draw("late", 1); await p.evaluate(() => { document.querySelector(".stoast-duck img").seen = true; }); await draw("landmark", 1);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".stoast-duck img")].map(i => [!!i.seen, i.alt, i.width])), [[false, "", 80]], "a new picture node for each toast");
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
+
 for (const w of [390, 1366]) {
-  await step(`${w}: start beat (0 done): duck8-start, the 80 px slot, words at box right + gap, title one line`, async () => {
+  await step(`${w}: start beat (0 done): a start face, the 80 px slot, words at box right + gap, title one line`, async () => {
     const { ctx, p, errs } = await fresh(w, true);
     await shown(p);
     const g = await geo(p);
-    assert.ok(g && g.row && g.src.endsWith("duck8-start.webp"), "start row");
+    assert.ok(g && g.row && /duck-start-[1-6]\.webp$/.test(g.src), "start row");
     assert.equal(g.text, "Ready when you are", "start line");
     geom(g, "start");
     if (w < 600) assert.ok(g.titleH <= ONE_LINE, "start title one line at 390");
@@ -99,7 +129,7 @@ for (const w of [390, 1366]) {
     assert.deepEqual(errs, [], "no page errors");
     await ctx.close();
   });
-  await step(`${w}: landmark beat (1 of 4 crossed): duck8-landmark, title + dim subtitle`, async () => {
+  await step(`${w}: landmark beat (1 of 4 crossed): a landmark face, title + dim subtitle`, async () => {
     const { ctx, p } = await fresh(w, true);
     await shown(p);
     await p.evaluate(() => window.Rewards.config({ goal: 4 }));
@@ -108,7 +138,7 @@ for (const w of [390, 1366]) {
     await p.evaluate(() => { const R = window.Rewards; R.mastery({ type: "miss", tpl: "Q1", b: false }); R.mastery({ type: "repair_done", tpl: "Q1" }); R.mastery({ type: "twin_a", tpl: "Q1", ok: true }); });
     await shown(p);
     const g = await geo(p);
-    assert.ok(g.src.endsWith("duck8-landmark.webp"), "landmark duck");
+    assert.ok(/duck-landmark-[1-6]\.webp$/.test(g.src), "landmark duck");
     assert.equal(g.text, "1 question done.", "title");
     geom(g, "landmark");
     if (w < 600) assert.ok(g.titleH <= ONE_LINE, "landmark title one line");
@@ -150,7 +180,7 @@ await step("360x640: the landmark row toast (title + subtitle) docks clear of th
   if (!await p.waitForFunction(() => document.querySelector(".stoast.on"), null, { timeout: 1500 }).then(() => true, () => false)) await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));   // CLEAR-FLOAT: no free spot at the top, so it waits for this scroll
   await shown(p);
   const g = await geo(p);
-  assert.ok(g && g.row && g.src.endsWith("duck8-landmark.webp"), "360: landmark row toast is on");
+  assert.ok(g && g.row && /duck-landmark-[1-6]\.webp$/.test(g.src), "360: landmark row toast is on");
   assert.equal(g.text, "1 question done.", "360: landmark title");
   geom(g, "360 landmark");
   assert.ok(g.words.right <= g.card.right - 40 + 1, "360: no word under the close");

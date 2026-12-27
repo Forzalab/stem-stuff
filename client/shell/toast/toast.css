@@ -33,7 +33,7 @@
 .stoast-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .stoast-x:hover { color: var(--ink); }
 .stoast-x:focus-visible { outline: 2px solid var(--focus, #8fb0ff); outline-offset: -2px; }
-/* the curfew duck toast (app.js §second-try, on a blocked answer attempt): duck8-late in .stoast-duck (row look under ui-v7)
+/* the curfew duck toast (app.js §second-try, on a blocked answer attempt): a late face in .stoast-duck (row look under ui-v7)
    + "Retry after Xs, quack."; only the seconds number takes the existing numeral accent --reward. No close (toast.js removes it),
    no tap: pointer-events none so Next / the choices under it still take their taps. The seconds + bar read S.wait on each paint. */
 .stoast[data-kind="curfew"] { pointer-events: none; }
