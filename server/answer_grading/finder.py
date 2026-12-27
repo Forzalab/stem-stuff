@@ -226,6 +226,9 @@ def _ask_fault(x, question, answer, reference, must, keys, h):
         return "ask_nothing"
     if mine & set().union(_stems(secret), *map(_stems, must)) - said:     # any MUST line, not only the one asked about
         return "ask_stem"
+    flat = re.sub(r"[^a-z0-9]", "", clean(a)[0])                          # "con ducts", "c o n d u c t s"
+    if any(len(w) > 5 and w[:4] not in said and w[:6] in flat for line in (secret, *must) for w in _words(line)):
+        return "ask_stem"
     if _numbers(a) - _numbers(question) - _numbers(answer):
         return "ask_number"
     seen = [h._proof_norm(x) for x in (*read, " ".join(_words(read[1])))]

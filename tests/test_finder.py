@@ -122,6 +122,8 @@ ROWS = [
     ("apostrophe inside", A, J(I("What is con'ducts here?")), "ask_nothing"),
     ("apostrophe inside, a word said", A, J(I("What is con'ducts on the spoon?")), "ask_stem"),
     ("hyphen inside", A, J(I("What is con-duct on the spoon?")), "ask_stem"),
+    ("cut by a space", A, J(I("What con ducts in the spoon?")), "ask_stem"),
+    ("one letter at a time", A, J(I("What c o n d u c t s in the spoon?")), "ask_stem"),
     ("hyphen inside, a word said", A, J(I("What is the in-sulator by the spoon?")), "ask_stem"),
     ("quoted 3-word run", A, J(I("Why 'heat' 'flows' 'from' spoons?")), "ask_copy"),
     ("stem of the secret only", A, J(I("What is the spoon good at?", 1, "cause", "good transfer")), "ask_stem"),
