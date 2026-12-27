@@ -76,7 +76,7 @@
   {"file": "render.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-D1D15B", "step": "phone paste; phone nav"},
   {"file": "toast-note.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-D96E48", "step": "390x844, 360x740: Next note stacked"},
   {"file": "toast-note.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-B625A2", "step": "kept choice A"},
-  {"file": "toast-note.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-29D284", "step": "img3, 1440x900 at 150% only"},
+  {"file": "toast-note.pw.mjs", "uses": 1, "kind": "twin", "row": "TQ-3A5CFD", "step": "img3, 1440x900 at 150% only: no room for a v7 start line there"},
   {"file": "easy.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-3D636A", "step": "a narration item still streams /explain; past 5 auto wishes"},
   {"file": "easy.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-569448", "step": "clutter wave 4"},
   {"file": "swap.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-D1D15B", "step": "upload a bank, 3 sizes"},

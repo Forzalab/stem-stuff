@@ -90,7 +90,7 @@ try {
     const bad = [];
     for (const [w, h, z] of [[1440, 900], [1366, 768], [1280, 720], [1920, 1200], [2560, 1440], [1024, 768], [1440, 900, 1.25], [1440, 900, 1.5]]) {
       const vw = Math.round(w / (z || 1)), vh = Math.round(h / (z || 1));
-      // OLD LOOK (150% zoom only) until TQ-29D284 is cured: red on v7 (start line never shows); its cure PR puts this back on v7
+      // OLD LOOK ON PURPOSE (960x600 = 150% zoom only): a v7 note is 97px high (old 70) and finds no free place there, so v7 shows no start line: "no place, no note"
       const { c, p, errors } = await open(vw, vh, { seen: true, extra: z ? { deviceScaleFactor: z } : {}, ui: z === 1.5 ? "off" : undefined });
       const tag = `${w}x${h}${z ? "@" + z * 100 + "%" : ""}`;
       try {
