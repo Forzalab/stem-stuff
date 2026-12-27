@@ -263,7 +263,7 @@ try {
     await page.evaluate(() => {
       window.__ns = [];
       const steps = FIX.repair.steps.map(st => st.id === "answer" ? { id: st.id, label: st.label, kind: st.kind, unit: st.unit } : st);
-      Repair.mount(document.getElementById("host"), { ...FIX, repair: { steps } }, { variant: "repair", grade: (v, n) => { window.__ns.push(n); return Promise.resolve(window.__ns.length === 1 ? null : { ok: false }); } });
+      Repair.mount(document.getElementById("host"), { ...FIX, repair: { steps } }, { variant: "repair", grade: (v, n) => { window.__ns.push(n); return Promise.resolve(window.__ns.length <= 2 ? null : { ok: false }); } });
     });
     const line = '.rp-step[data-id="answer"] .rp-miss';
     await act('.rp-why .rp-chip[data-why="0"]');
@@ -274,10 +274,57 @@ try {
     assert.equal(await page.inputValue('.rp-step[data-state="active"] input'), "5", "the typed answer stays");
     assert.equal(await page.$$eval(".rp [aria-busy]", x => x.length), 0, "the key is ready again");
     await act(".rp-check");
+    await page.waitForFunction(() => window.__ns.length === 2 && !document.querySelector(".rp [aria-busy]"));
+    assert.equal(await page.$$eval(line, x => x.length), 1, "lost twice: still one line");
+    await act(".rp-check");
     await page.waitForFunction(([sel, miss]) => document.querySelector(sel)?.textContent === miss, [line, await page.evaluate(() => __stemRepairLines.miss)]);
-    assert.deepEqual(await page.evaluate(() => window.__ns), [1, 1], "the lost send used no try");
+    assert.deepEqual(await page.evaluate(() => window.__ns), [1, 1, 1], "the lost send used no try");
     assert.equal(await page.$$eval(line, x => x.length), 1);
     assert.equal(await page.getAttribute('.rp-step[data-id="answer"]', "data-state"), "active");
+  });
+
+  /* the lost-reply mount, with the grade stub of the case: its 1st answer is `first`, later ones a miss */
+  const lostMount = (p, first) => p.evaluate(first => {
+    window.__ns = [];
+    const steps = FIX.repair.steps.map(st => st.id === "answer" ? { id: st.id, label: st.label, kind: st.kind, unit: st.unit } : st);
+    Repair.mount(document.getElementById("host"), { ...FIX, repair: { steps } }, { variant: "repair", grade: (v, n) => { window.__ns.push(n);
+      if (window.__ns.length > 1) return Promise.resolve({ ok: false });
+      return first === "rejects" ? Promise.reject(new SyntaxError("not JSON")) : new Promise(ok => { window.__late = ok; }); } });
+  }, first);
+  const LOST = "Cluck could not check it. Tap to try again.", lostLine = '.rp-step[data-id="answer"] .rp-miss';
+
+  await step("a grade that rejects (empty or HTML 200) = no verdict: the line, no busy sign, the try not counted", async () => {
+    await lostMount(page, "rejects");
+    await act('.rp-why .rp-chip[data-why="0"]');
+    await page.fill('.rp-step[data-state="active"] input', "5");
+    await act(".rp-check");
+    await page.waitForSelector(lostLine, { timeout: 3000 });
+    assert.equal(await page.textContent(lostLine), LOST);
+    assert.equal(await page.$$eval(".rp [aria-busy]", x => x.length), 0, "the busy sign is gone");
+    await act(".rp-check");
+    await page.waitForFunction(() => window.__ns.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.__ns), [1, 1]);
+  });
+
+  await step("a grade that never answers = no verdict after 12 s (page clock); a reply that comes later is dropped", async () => {
+    const p = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    try {
+      await p.clock.install(); await p.goto(LAB);
+      await lostMount(p, "hangs");
+      await p.click('.rp-why .rp-chip[data-why="0"]');
+      await p.fill('.rp-step[data-state="active"] input', "5");
+      await p.click(".rp-check");
+      await p.waitForFunction(() => window.__ns.length === 1);
+      await p.clock.fastForward(12000);
+      await p.waitForSelector(lostLine, { timeout: 3000 });
+      assert.equal(await p.textContent(lostLine), LOST);
+      assert.equal(await p.$$eval(".rp [aria-busy]", x => x.length), 0, "the busy sign is gone");
+      await p.evaluate(() => window.__late({ ok: true }));
+      assert.equal(await p.getAttribute('.rp-step[data-id="answer"]', "data-state"), "active", "the late reply is dropped");
+      await p.click(".rp-check");
+      await p.waitForFunction(() => window.__ns.length === 2);
+      assert.deepEqual(await p.evaluate(() => window.__ns), [1, 1]);
+    } finally { await p.close(); }
   });
 
   await step("a step that still carries ok grades locally: opts.grade is never called", async () => {

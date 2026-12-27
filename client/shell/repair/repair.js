@@ -156,15 +156,16 @@
       if (st.ok == null && o.grade) {                                            // the key is on the server: one grade in flight at a time
         if (s.busy) return;
         s.busy = true; s.n = (s.n || 0) + 1;
-        Promise.resolve(o.grade(v, s.n, st.id)).then(r => {
-          s.busy = false;
+        let t; const late = o.gen ? [] : [new Promise(ok => { t = setTimeout(ok, 12000, null); })];   // net() stops its timer at the headers: a body that never comes is no verdict
+        Promise.race([Promise.resolve(o.grade(v, s.n, st.id)).catch(() => null), ...late]).then(r => {   // a rejected grade (empty / HTML 200) = null
+          clearTimeout(t); s.busy = false;
           if (gone) return;
           if (o.gen) {                                                           // a generated proof step: the reply is {ok} only, never an answer
             if (r && r.expired) return emit("repair_expired", {});              // the keys are gone (404): the host says so and unmounts
             if (!r || typeof r.ok !== "boolean") return;                         // a network blip is not a wrong try
             return judged(s, v, r.ok);
           }
-          if (!r || typeof r.ok !== "boolean") {                                 // no verdict (500, timeout, offline): not a miss, not a try; the answer stays, one line says so
+          if (!r || typeof r.ok !== "boolean") {                                 // no verdict (500, timeout, offline, unreadable or no body): not a miss, not a try; the answer stays, one line says so
             s.n--; el.querySelectorAll("[aria-busy]").forEach(b => b.removeAttribute("aria-busy"));
             const li = el.querySelector('.rp-step[data-state="active"]');
             if (li) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); li.append(hintEl("Cluck could not check it. Tap to try again.", false)); }   // app.js proof check's words
@@ -174,7 +175,7 @@
           const p = st.kind === "pick" && optsOf(st).find(p => p.id === v);         // the step fills in with it; no miss / auto line under it
           solved = { wrong: p ? p.md : String(v), answer: String(r.answer) };
           missed = true; ladderEmit(false); fillIn(s); s.miss = ""; s.shown = solved.answer; settle();
-        }, () => { s.busy = false; });
+        });
         return;
       }
       judged(s, v, st.kind === "num" ? Math.abs(num(v) - Number(st.ok)) <= (st.tol != null ? st.tol : TOL) * (Math.abs(Number(st.ok)) || 1)
