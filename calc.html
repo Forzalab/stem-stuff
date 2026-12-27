@@ -6,13 +6,16 @@
 <script src="client/shell/welcome/welcome-first.js"></script><script>window.stemWelcomeFirst.check().then(function (go) { if (go) location.replace("./"); });</script><!-- a first-time user lands on the welcome page first, once -->
 <script src="client/calc/coach/calc-coach.js"></script>
 <script>
-/* Panel page: ?model=ti36xpro&routine=R1&step=3&theme=light (inline, for the impeccable pass and screenshots) */
-(function () {
+/* Panel page: ?model=ti36xpro&routine=R1&step=3&theme=light (inline, for the impeccable pass and screenshots)
+   Calc Coach is HIDDEN: without html.cc-calc-on this page goes to the start page. To show the coach again, put the class into index.html AND this page's <html>.
+   DOMContentLoaded, not earlier: the specs add the class when the document turns "interactive", after this script has run. */
+document.addEventListener('DOMContentLoaded', function () {
+  if (!document.documentElement.classList.contains('cc-calc-on')) { location.replace('./'); return; }
   var q = new URLSearchParams(location.search), theme = q.get('theme') === 'light' ? 'light' : 'dark';
   document.body.classList.toggle('light', theme === 'light');
   if (q.get('cram')) { CalcCoach.loadCram().then(function () { CalcCoach.buildCram(document.getElementById('host'), CalcCoach.cramFor(q.get('cram')), null); }); return; }
   CalcCoach.load().then(function (D) {
     CalcCoach.mount(document.getElementById('host'), { model: q.get('model') || CalcCoach.model() || 'ti36xpro', routine: q.get('routine'), bank: q.get('bank'), view: q.get('view'), step: +q.get('step') || 0, theme: theme });
   });
-})();
+});
 </script></body></html>
