@@ -240,31 +240,31 @@ try {
   writeFileSync(join(banks, "BANK_TNK.json"), JSON.stringify({ v: 20261022, problems: [["1", ["2", "4", "6", "8"]], ["2", ["a long choice that takes three lines on a phone, to give the note a tall row to lie on, and then a few words more", "4",
     "another long choice that also takes three lines on a phone screen, so that there are two of them to tap here", "8"]]].map(([n, md]) => ({ code: `CALC1_NK${n}`, type: "mc", pick: "all", shuffle: false,
     body: [{ type: "text", md: "Which are allowed?" }], choices: md.map((m, i) => ({ id: "abcd"[i], md: m })), correct: ["a", "b", "c", "d"], wrong: [], miss: "QUACK. One more.", saccharine: { title: "Kept", key: "Tick all" } })) }));
-  await step("KEPT-NOTE: ui-v7 kept note is whole, on no tick box, at its tile (390, 768, 1280 + a tile cut by the screen's edge)", async () => {
-    for (const [w, h, code, must, cut] of [[390, 844, "CALC1_NK1", "a", 0], [390, 844, "CALC1_NK2", "abc", 0], [768, 1024, "CALC1_NK1", "abc", 0], [1280, 800, "CALC1_NK2", "abc", 0], [390, 460, "CALC1_NK2", "", 1]]) {
-      const { c, p } = await open(w, h, { code: "BANK_TNK", ui: "v7" });
+  await step("KEPT-NOTE: ui-v7 kept note is whole, on no tick box, at its tile (390, 768, 1280 + a tile cut by the screen's edge, or half under the pinned bar)", async () => {
+    for (const [w, h, code, must, cut] of [[390, 844, "CALC1_NK1", "a", 0], [390, 844, "CALC1_NK2", "abc", 0], [768, 1024, "CALC1_NK1", "abc", 0], [1280, 800, "CALC1_NK2", "abc", 0], [390, 460, "CALC1_NK2", "", 1], [1280, 460, "CALC1_NK2", "", 2]]) {
+      const { c, p } = await open(w, h, { code: "BANK_TNK", ui: "v7", extra: cut > 1 ? { hasTouch: false, isMobile: false } : {} });   // the bar is pinned only for a mouse
       if (code !== await p.textContent("#pcode")) await go(p, code);
       for (const id of "abc") await p.evaluate(id => document.querySelector(`#q .opt[data-id="${id}"]`).click(), id);
       await p.evaluate(() => document.querySelector("#mcGo").click());
       await p.waitForSelector('#q .opt[data-id="c"].kept', { timeout: 6000 }); await still(p);
       for (const id of cut ? "ab" : "abc") {
         await p.evaluate(([id, cut]) => { const o = document.querySelector(`#q .opt[data-id="${id}"]`); o.scrollIntoView({ block: "nearest" });
-          if (cut) { const r = o.getBoundingClientRect(); scrollBy(0, r.top - (innerHeight - r.height / 2)); }
+          if (cut) { const r = o.getBoundingClientRect(); cut > 1 ? document.querySelector("#freeze").scrollBy(0, r.top + r.height / 2 - document.querySelector(".top").getBoundingClientRect().bottom) : scrollBy(0, r.top - (innerHeight - r.height / 2)); }
           window.__drill.state.keptTold = false; window.stemToast.noteHide(); }, [id, cut]);
         await still(p);
         await p.evaluate(id => document.querySelector(`#q .opt[data-id="${id}"]`).click(), id);
         await still(p);
         const m = await p.evaluate(id => {
           const t = document.querySelector("#toast.on"); if (!t) return null;
-          const r = t.getBoundingClientRect(), o = document.querySelector(`#q .opt[data-id="${id}"]`).getBoundingClientRect(), cl = t.classList;
+          const bar = document.querySelector(".top"), r = t.getBoundingClientRect(), o = document.querySelector(`#q .opt[data-id="${id}"]`).getBoundingClientRect(), cl = t.classList;
           const hit = [...document.querySelectorAll("#q .opt .vk, #q .opt .badge")].filter(e => { const b = e.getBoundingClientRect(); return Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0; }).length;
           const px = parseFloat(t.style.getPropertyValue("--px")) || r.width / 2;
           const [x, y] = cl.contains("row") ? [cl.contains("flip") ? r.right + 8 : r.left - 8, r.top + r.height / 2] : [r.left + px, cl.contains("up") ? r.bottom + 8 : r.top - 8];
-          return { left: r.left, right: innerWidth - r.right, top: r.top, bottom: innerHeight - r.bottom, hit, at: x >= o.left - 6 && x <= o.right + 6 && y >= o.top - 6 && y <= o.bottom + 6, inside: !cl.contains("row") || (r.left >= o.left && r.height <= o.height) };
+          return { left: r.left, right: innerWidth - r.right, top: r.top - (getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().bottom : 0), bottom: innerHeight - r.bottom, hit, at: x >= o.left - 6 && x <= o.right + 6 && y >= o.top - 6 && y <= o.bottom + 6, inside: !cl.contains("row") || (r.left >= o.left && r.height <= o.height) };
         }, id);
         const where = `${w}x${h} ${code} ${id}: ${JSON.stringify(m)}`;
         if (!m) { assert.ok(!must.includes(id), where + " no note"); continue; }
-        assert.ok(m.left >= 7.5 && m.right >= 7.5 && m.top >= 0 && m.bottom >= 0, where + " off the screen");
+        assert.ok(m.left >= 7.5 && m.right >= 7.5 && m.top >= 0 && m.bottom >= 0, where + " off the screen or under the bar");
         assert.ok(m.hit === 0 && m.at && m.inside, where);
         assert.deepEqual(await under(p, "#toast"), [], where + " over a control");
       }
