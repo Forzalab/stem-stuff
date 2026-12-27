@@ -105,6 +105,8 @@ const log = (n, slug, w, st, detail) => {
   results.push({ n, slug, w, st, detail }); appendFileSync(LOG, line + "\n"); console.log(line);
 };
 class Skip extends Error {}
+/* the only rows that may skip, flow@width; any other skip is a FAIL (flow 28 skipped half its walk and counted as green) */
+const MAY_SKIP = new Set(["23@1280", "32@393", "32@1280", "40@393", "40@1280", "47@1280", "48@1280", "57@1280"]);
 const skip = why => { throw new Skip(why); };
 
 /* ---------- helpers (from tests/*.pw.mjs) ---------- */
@@ -1093,7 +1095,7 @@ try {
     try {
       detail = await Promise.race([f.run(page, w, ctx), new Promise((_, no) => setTimeout(() => no(new Error("flow timeout 60 s")), 60000))]);   // keep: the row's 60 s timeout guard (not a wait)
     } catch (e) {
-      if (e instanceof Skip) { st = "SKIP"; detail = e.message; } else { st = "FAIL"; detail = String(e.message).replace(/\s+/g, " ").slice(0, 400); }
+      if (e instanceof Skip && MAY_SKIP.has(`${f.n}@${w}`)) { st = "SKIP"; detail = e.message; } else { st = "FAIL"; detail = (e instanceof Skip ? "skip that is not on MAY_SKIP: " : "") + String(e.message).replace(/\s+/g, " ").slice(0, 400); }
     }
     const custom = f.opts.noFinalShot && existsSync(png) || (f.opts.noFinalShot393 && phone && existsSync(png));
     if (!(custom && st === "ok")) await page.screenshot({ path: png }).catch(() => {});
