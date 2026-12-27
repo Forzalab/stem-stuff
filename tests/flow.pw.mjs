@@ -291,7 +291,9 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   await page.goto(`${BASE}/#CALC1_T6B`, { waitUntil: "load" }); await page.waitForSelector("#entry, #pcode", { state: "attached" });
   await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_T6B", null, { timeout: 8000 });
   await page.evaluate(() => document.fonts.ready); await settled(page);
-  const geo = () => page.evaluate(() => { const f = document.querySelector("#freeze").getBoundingClientRect(), w = document.querySelector("#work").getBoundingClientRect(), q = document.querySelector("#q").getBoundingClientRect();
+  /* the question column = the content box of its scroller: the scroller may be wider than what is seen (room for the ring of the key) */
+  const geo = () => page.evaluate(() => { const fe = document.querySelector("#freeze"), fs = getComputedStyle(fe), fb = fe.getBoundingClientRect(), pl = parseFloat(fs.paddingLeft), pr = parseFloat(fs.paddingRight);
+    const f = { left: fb.left + pl, right: fb.right - pr, width: fb.width - pl - pr }, w = document.querySelector("#work").getBoundingClientRect(), q = document.querySelector("#q").getBoundingClientRect();
     const m = document.querySelector("main"), cs = getComputedStyle(m), inner = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     return { fL: f.left, fR: f.right, fW: f.width, wL: w.left, wT: w.top, qB: q.bottom, inner, side: document.documentElement.classList.contains("side") }; });
   await step("1440 side by side by default: problem + answer left, pad right, 32px gap (Tony, Oct 5)", async () => {

@@ -178,10 +178,11 @@ await step("D 1280: the top bar's fade is there once scrolled, pointer-events no
   // Tony Dec 2: page never scrolls; .freeze is the only scroller
   await page.evaluate(() => { const s = document.createElement("div"); s.style.height = "2000px"; document.querySelector("#freezeIn").append(s); document.querySelector("#freeze").scrollTop = 300; });
   await page.waitForFunction(() => document.documentElement.classList.contains("scrolled") && document.querySelector("#freeze").scrollTop > 0, null, { timeout: 2000 });
-  const f = await page.evaluate(() => { const t = document.querySelector(".top"), cs = getComputedStyle(t, "::before"), r = t.getBoundingClientRect();
+  await page.waitForFunction(() => { const g = document.querySelector(".top > .top-glass"); return !g || getComputedStyle(g).opacity === "1"; }, null, { timeout: 2000 });   // the strip is its own element (TQ-A26C5D) and fades in over 150 ms; before that it was .top::before
+  const f = await page.evaluate(() => { const t = document.querySelector(".top"), g = t.querySelector(":scope > .top-glass"), cs = g ? getComputedStyle(g) : getComputedStyle(t, "::before"), r = t.getBoundingClientRect();
     const under = document.elementFromPoint(innerWidth / 2, r.bottom + 4);
-    return { content: cs.content, pe: cs.pointerEvents, bg: cs.backgroundImage, h: parseFloat(cs.height), bf: getComputedStyle(t).backdropFilter, underTop: !!under && !!under.closest(".top") }; });
-  assert.ok(f.content !== "none" && /gradient/.test(f.bg) && f.h > 0, "the fade is there: " + JSON.stringify(f));
+    return { shown: g ? cs.visibility === "visible" && cs.opacity === "1" : cs.content !== "none", pe: cs.pointerEvents, bg: cs.backgroundImage, h: parseFloat(cs.height), bf: getComputedStyle(t).backdropFilter, underTop: !!under && !!under.closest(".top") }; });
+  assert.ok(f.shown && /gradient/.test(f.bg) && f.h > 0, "the fade is there: " + JSON.stringify(f));
   assert.equal(f.pe, "none", "the fade never catches a click");
   assert.equal(f.underTop, false, "a tap just under the bar reaches the page");
   assert.ok(!f.bf || f.bf === "none", "no backdrop-filter");
