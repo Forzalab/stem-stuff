@@ -96,7 +96,7 @@ for (const [w, vp] of [["1280", { width: 1280, height: 900 }], ["390", { width: 
     assert.equal(r1, m1, "the missed one comes back");
     assert.match(await page.textContent("#rtag"), /Pity roll/);
     await page.evaluate(() => window.stemDuck?.down?.());   // the toast yields while Cluck's duck is up (toast.js yields()); the student moving on lowers it
-    await page.waitForFunction(n => { const t = document.querySelector(".stoast.on"); return !!t && t.textContent.includes(n); }, NOTE, { timeout: 8000 })
+    await page.waitForFunction(n => { const t = document.querySelector(".stoast.on"); return !!t && t.textContent.includes(n); }, NOTE, { timeout: 16000 })   // its own life in the queue is 15 s: up to two praise notes (random, about 5 s each) stand before it
       .catch(async () => { throw new Error("no redo note on the first Redeem; toasts: " + JSON.stringify(await page.evaluate(() => window.__notes))); });
     assert.match(await page.$eval(".stoast.on .stoast-t", e => e.textContent), /^Pity roll/, "the note rides on the Pity roll toast");
     assert.equal(await page.$eval("#rtag", e => e.hidden), true, "no retry chip on the card (RTAG-TOAST)");

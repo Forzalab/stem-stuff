@@ -102,7 +102,10 @@ for (const w of WIDTHS) {
     req.write("QUACK. Base case: clean.\nLine 3 teleports.\n");
     await page.clock.runFor(2000);
     await page.waitForFunction(() => /Base case: clean/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 5000 });
-    assert.equal(await page.locator("#clTabEP .stg-tx.stg-run").count(), 1, "text is flowing, still running: one sweep line");
+    /* mock 8 (Tony Dec 23, PR #925): with stages.js .quiet() the line goes quiet in the frame of the first word; without it the sweep runs to the end */
+    const quiet = await page.evaluate(() => typeof window.Stages.make({ host: () => null }).quiet === "function");
+    assert.equal(await page.locator("#clTabEP .stg-tx.stg-run").count(), quiet ? 0 : 1, quiet ? "first word drawn: the line is quiet" : "text is flowing, still running: one sweep line");
+    if (quiet) assert.match(await text(page, "#clTabEP .stg .stg-tx"), /Drafted the wish/, "the quiet line is past tense");
     req.write(ev("write", "end")); req.end();
     await page.waitForFunction(() => document.querySelector("#clTabEP .stg-line")?.getAttribute("data-state") === "ok", null, { timeout: 5000 });
     await page.click("#cluck .wtext").catch(() => {});
