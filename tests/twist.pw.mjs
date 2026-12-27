@@ -207,15 +207,19 @@ try {
         const r = o.getBoundingClientRect();
         if (r.width < 2 || r.height < 2 || r.top < 0 || r.bottom > innerHeight) continue;
         if (Math.min(tr.right, r.right) > Math.max(tr.left, r.left) && Math.min(tr.bottom, r.bottom) > Math.max(tr.top, r.top)) continue;   // the toast is not in the way
-        window.__twistPress = 0; o.addEventListener("pointerdown", () => { window.__twistPress++; });
+        /* "at once" is read inside the press itself: the toast's own capture listener has run by then (toast.js fltTap), while the 300 ms
+           tap-outside closer has not. A wall-clock wait for the exit fade raced a loaded machine. */
+        window.__twistPress = 0; window.__twistYield = null;
+        o.addEventListener("pointerdown", () => { window.__twistPress++; window.__twistYield = !toast.classList.contains("on") || toast.classList.contains("out"); });
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
       return null;
     });
     assert.ok(t, "an answer tile clear of the float toast");
     await page.touchscreen.tap(t.x, t.y);
-    await page.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 300 });
     assert.equal(await page.evaluate(() => window.__twistPress), 1, "the tile under the tap got the press");
+    assert.equal(await page.evaluate(() => window.__twistYield), true, "the float toast did not yield on the press");
+    await page.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 2000 });
     await ctx.close();
   });
   await step("390 ui-v7: a page scroll of 60 px yields the float toast", async () => {
