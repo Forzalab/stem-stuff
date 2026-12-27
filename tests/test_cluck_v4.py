@@ -719,6 +719,18 @@ class Handlers(unittest.TestCase):
         self.assertIn("REVEAL: no", c3[2]["content"][-1]["text"])
         self.assertNotIn("secret", json.dumps(c3))                                          # the model's notes are not replayed either
 
+    def test_a_cut_chat_reply_gives_the_question_back(self):          # TQ-CCC63D: the page does not count a reply that broke off; the server did, so the 6th ask met "limit" at "5 left"
+        k = ("d" * 32, "H_1")
+        ask = {"answer": None, "history": [{"role": "assistant", "content": "Ask me."}, {"role": "user", "content": "Which formula fits?"}]}
+        cut = lambda *a, **kw: Resp(sse_claude(["Power is work over time.\n", "Then"]).split(b"event: message_delta")[0])
+        for body in (ask, dict(ask, stages=True)):
+            with self.subTest(stages=body.get("stages", False)):
+                with mock.patch("urllib.request.urlopen", side_effect=cut):
+                    self.assertIn("Cluck stopped early", self.go(serve.chat, **body))
+                self.assertEqual(serve._chats.get(k, 0), 0)                             # cut: not counted
+                self.assertNotIn("stopped early", self.go(serve.chat, **body))
+                self.assertEqual(serve._chats.pop(k), 1)                                # whole: counted once
+
     def test_free_question_is_not_a_wrong_try(self):                   # Nov 3 prod: "Which formula fits?" with no attempt -> "Not quite, quack."
         for none in (None, ""):
             serve._chats.clear()                                                    # the per-item follow-up cap is shared by the cases

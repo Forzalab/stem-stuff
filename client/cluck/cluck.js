@@ -233,9 +233,10 @@ function wishSwap(w, t) {
 }
 /* a reply that died mid-way (an in-band error: 402, timeout, cut at max_tokens): drop the server's "stopped early" line, an unclosed fence,
    the half line at the end and a lead-in that promised a figure (ends with ":"), and the empty gaps a dropped figure left */
+const CUT = /\n?\(Cluck stopped early\. Sorry!\)\s*$/;   // serve.py STOPPED: the last line of a reply that broke off
 const LEADIN = /:\s*$/;   // a line that promised a figure; the one rule for cutClean, slotsResolve and figDrop
 function cutClean(t) {
-  let s = t.replace(/\n?\(Cluck stopped early\. Sorry!\)\s*$/, "");
+  let s = t.replace(CUT, "");
   if ((s.match(/```/g) || []).length % 2) s = s.slice(0, s.lastIndexOf("```"));
   const lines = s.replace(/\s+$/, "").split("\n");
   if (lines.length && !/[.!?)\]$]\s*$|[^\x00-\x7f]\s*$/.test(lines.at(-1))) lines.pop();
@@ -1540,7 +1541,8 @@ async function clCompare(w) {
       const rd = r.body.getReader(), dec = new TextDecoder();
       for (;;) { const { value, done } = await rd.read(); if (done) break; if (ftok == null) ftok = Date.now() - t0; bytes += value.length; fr.f(); ty.text += dec.decode(value, { stream: true }); }
       fr.e(bytes);
-      if (!ty.text.trim()) fail({ why: "empty", phase: "stream", bytes, status: r.status });
+      if (CUT.test(ty.text)) fail({ why: "cut", phase: "stream", bytes, status: r.status });   // CUT-REPLY: a piece is not kept, the next tap asks again
+      else if (!ty.text.trim()) fail({ why: "empty", phase: "stream", bytes, status: r.status });
     }
   } catch (e) { fr.x(e); fail(r ? { e, phase: "stream", bytes, status: r.status } : { e }); }
   window.stemT?.("cluck_reply", { kind: "other", ...ckTel(), item: w.code, ok: !!r && r.ok && !!ty.text.trim() && !inc, error: inc ? String(inc.why || inc.status || "fail") : r && r.status === 429 ? "429" : "", chars: ty.text.length, first_token_ms: ftok, total_ms: Date.now() - t0, auto: false, text: ty.text });   // telemetry

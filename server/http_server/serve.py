@@ -4837,9 +4837,9 @@ def _pumped(work):
         yield kind, v
 
 
-def _staged_relay(p, source, what):
+def _staged_relay(p, source, what, lost=None):
     """the staged /explain body: stage lines as the steps happen, the text through the same guards as _relay (no emoji, no prompt word,
-    no leading blanks, and the prose net for a prose bank)"""
+    no leading blanks, and the prose net for a prose bank). lost() runs once when no whole reply came (CUT-REPLY: /chat gives the question back)"""
     on = prose_bank(p)
 
     def work(emit):
@@ -4862,20 +4862,24 @@ def _staged_relay(p, source, what):
             log(f"{what} {p['code']}: {e}")
             why = "leak" if isinstance(e, PromptLeak) else "budget_cap" if is_budget(e) else "upstream"
             code = incident(what, why, err=e, phase="stream" if said else "headers", ms=(time.time() - t0) * 1000, q=p["code"], status=getattr(e, "code", None))
+            if lost:
+                lost()
             yield (RS + json.dumps({"error": code, "why": why}) + "\n").encode()
             yield STOPPED
             return
     if not said:
+        if lost:
+            lost()
         code = incident(what, "empty", phase="stream", ms=(time.time() - t0) * 1000, q=p["code"])
         yield (RS + json.dumps({"error": code, "why": "empty"}) + "\n").encode()
         yield STOPPED
 
 
-def _relay(p, chunks, what, head):
+def _relay(p, chunks, what, head, lost=None):
     """(status, headers, bytes iterator). The reply's first piece is read HERE, before any header goes out (Incidents): nothing came
     (a failure, or an empty reply) = an incident whose code rides in X-Incident ("S-XXXXX reason <trace id>"), 503 budget_cap when every provider
     is out of credit, else 502. A failure after the first piece: its incident line, and the stream ends with one line, not a cut socket.
-    A prompt word (prompt_guard, W92) is a failure too: reason "leak", the pattern id in err, never the text."""
+    A prompt word (prompt_guard, W92) is a failure too: reason "leak", the pattern id in err, never the text. lost(): as in _staged_relay."""
     tr(q=p["code"])
     t0 = time.time()
     # every arm, every reply: no emoji (kaomoji stay), no prompt word, and a prose bank's LaTeX-for-words rewritten before the client
@@ -4893,6 +4897,8 @@ def _relay(p, chunks, what, head):
     else:
         why, err = "empty", None
     if not first:
+        if lost:
+            lost()
         code = incident(what, why, err=err, phase="headers" if err and why != "leak" else "stream", ms=ms(), q=p["code"], status=getattr(err, "code", None))
         return (503 if why == "budget_cap" else 502), dict(head, **{"X-Incident": f"{code} {why} {trace_id()}"}), iter([STOPPED])
 
@@ -4907,6 +4913,8 @@ def _relay(p, chunks, what, head):
             log(f"{what} {p['code']}: {e}")
             incident(what, "leak" if isinstance(e, PromptLeak) else "budget_cap" if is_budget(e) else "upstream", err=e, phase="stream", ms=ms(),
                      bytes=sent, q=p["code"])
+            if lost:
+                lost()
             yield STOPPED
     return 200, head, rest()
 
@@ -5617,12 +5625,11 @@ def chat(cookie_header, body):
                     chat_untake(k)
     if over:
         return 429, dict(head, **{"Content-Type": "application/json"}), iter([b'{"error": "limit"}'])
-    if not explain_allowed(sid, False):      # the hourly cap /explain has, shared
+    def give_back():                         # a refused ask, or one without a whole reply, does not count: the page does not count it either
         with _asked_lock:
-            if free:
-                starter_give_back(k)         # a refused ask gives the free starter back
-            else:
-                chat_untake(k)
+            starter_give_back(k) if free else chat_untake(k)
+    if not explain_allowed(sid, False):      # the hourly cap /explain has, shared
+        give_back()
         return 429, dict(head, **{"Content-Type": "application/json"}), iter([b'{"error": "hourly"}'])
     pick = fail_closed_pick(p, nsid, wish_pick(p, b), store=store)   # F4: no recorded try = pre-try, never graded here
     pre = no_attempt(pick)                          # before the first try (the starter chip, or any ask with no pick): a nudge, never the answer, on every path
@@ -5653,8 +5660,8 @@ def chat(cookie_header, body):
         yield from pre_try_lines(st, p) if v4 is None and pre else st
         on("write", "end")
     if b.get("stages") is True:
-        return 200, head, _staged_relay(p, chunks, "chat")
-    return _relay(p, chunks, "chat", head)
+        return 200, head, _staged_relay(p, chunks, "chat", give_back)
+    return _relay(p, chunks, "chat", head, give_back)
 
 
 # == §routes ==
