@@ -236,7 +236,7 @@ async function rewardShow(mine, res) {
   const line = res.drop ? res.line : res.streakNote;
   if (mine.rwBack) comeback();                                                   // a right Redeem owns the one toast slot (G2c row 28); the streak still counts, say() read it
   else if (line === res.streakNote && res.streak === 3 && rwTip("three", $("#rwHud .rw-star"))) { /* T37: the onboarding line says "3 cracked" itself */ }
-  else if (line && fx.toast) { hideToast(); rwBanner(line, res.drop ? res.sub || res.streakNote : null, res.drop || null); }
+  else if (line && fx.toast) { hideToast(); rwBanner(line, res.drop ? res.sub || res.streakNote : res.streakSub, res.drop || null); }
   else if (!mine.prob.dead) rwTip("right", $("#rwCoin"));
 }
 /* T37 sugar onboarding (Tony, Oct 15; brain chat-redesign-2026-10-13/sugar-onboard, V1 toast trail): the HUD explains itself the first
@@ -270,7 +270,7 @@ function rwTip(beat, at) {
 /* a redo round's right answer on a past miss: a toast, no XP (the code paid once already; nothing to farm) */
 function comeback() {
   const fx = FXL();
-  if (fx.toast) { hideToast(); rwBanner("HONK HONK. Spacetime just applauded.", "Energy bounced BACK, quack!"); }
+  if (fx.toast) { hideToast(); rwBanner("HONK HONK!", "Spacetime just applauded."); }
   say("Comeback. Missed it before, got it now.");
 }
 

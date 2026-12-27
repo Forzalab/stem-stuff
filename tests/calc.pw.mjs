@@ -179,7 +179,7 @@ try {
     await page.waitForTimeout(1300); assert.equal(await shown(page), 0, "one wrong pick is not enough");   // keep: app timer 900 ms "miss2" offer delay (no offer before it)
     const code = await page.evaluate(() => document.getElementById("pcode").textContent);
     await wrong(page, code); await page.waitForFunction(() => window.__shown.some(t => /Guess smart/.test(t)), null, { timeout: 4000 });
-    assert.equal(await page.evaluate(() => window.__shown.find(t => /Guess smart/.test(t))), "Stuck? Guess smart.\nLearn 4 fast guess tricks. Go from 1 in 5 to up to 1 in 2.");
+    assert.equal(await page.evaluate(() => window.__shown.find(t => /Guess smart/.test(t))), "Stuck? Guess smart.\n4 tricks: from 1 in 5 up to 1 in 2.");
     await wrong(page, code); await page.waitForTimeout(1300); assert.equal(await shown(page), 1, "once per item");   // keep: app timer 900 ms "miss2" offer delay (the second offer must not come)
     for (const [i, c] of ["X2", "X3", "X4"].entries()) {
       await page.evaluate(c => { document.getElementById("pcode").textContent = c; window.CalcCoach.onItem("BANK_P3X"); }, c);

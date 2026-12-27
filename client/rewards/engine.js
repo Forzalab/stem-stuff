@@ -25,7 +25,7 @@
   var PRAISE = ["Cluck nods approvingly!", "Cluck gives a happy quack!", "Cluck is very proud!", "Cluck thinks that deserves a quack!"];
   var LINES = ["QUACK! Brain boost!", "You really quacked this one!", "Worth the brain juice.", PRAISE,
     "Math cracked, and duck's happy 🫡", "Physics is scared of you.", "Fresh, fresh brain juice. Respect.", "You nailed that one!",
-    "Momentum conserved, if you are lucky.", "Energy? Fully charged!", "Newton. Fruity, rolled, and hated.",
+    "Momentum? Conserved!", "Energy? Fully charged!", "Newton. Fruity, rolled, and hated.",
     "Friction can't slow you down!", "Forward momentum!", "Quack quack, combo pack.", "Golden feather incoming…",
     "Torque? More like tort-ure. Heh.", "Spring locked and loaded.", "Centripetal? I hardly know her!",
     "Egg-cellent work, Cluck approves!"];
@@ -132,7 +132,7 @@
   /* o: { code, correct, firstTry, reveal (T19: out of tries, the answer was shown: 0 XP, still a miss), snack, dead (T28 dead-easy), tf (2-choice True/False row), peeked, dwellMs } -> what to show */
   function answer(o) {
     o = o || {};
-    var r = { xp: 0, levelUp: false, level: 1, drop: null, line: null, sub: null, streakNote: null, burst: null, toast: false, streak: 0, paid: false, tick: false };
+    var r = { xp: 0, levelUp: false, level: 1, drop: null, line: null, sub: null, streakNote: null, streakSub: null, burst: null, toast: false, streak: 0, paid: false, tick: false };
     if (!s) return r;
     s = load();                                                    // another tab may have written since
     var code = o.code || '', first = !!o.firstTry, L0 = levelOf(s.xp), big = null;
@@ -165,7 +165,7 @@
       else if (r.drop === 'rare') { r.line = 'BONUS!'; r.sub = commonLine(); big = 'bonus'; }
       else if (r.drop === 'legend') { r.line = LEGEND[ri(0, LEGEND.length - 1)]; r.sub = '+50 XP'; r.xp += 50; big = 'legend'; }
       if (s.streak === 3) r.streakNote = "Baby a tripleeee, QUACKKKK";   // Tony #36
-      else if (s.streak === 5 || s.streak % 10 === 0) r.streakNote = s.streak + ' eggs cracked! Enough for two omelettes.';
+      else if (s.streak === 5 || s.streak % 10 === 0) { r.streakNote = s.streak + ' eggs cracked!'; r.streakSub = 'Enough for two omelettes.'; }
     }
     s.xp += r.xp;
     r.level = levelOf(s.xp); r.levelUp = r.level > L0;

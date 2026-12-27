@@ -499,14 +499,14 @@ async function walk28(page, seed) {
       while (await page.$("#q .opt:not(:disabled)")) { const v = await answerKey(page, code, true); if (v === "correct" || v === null) break; }
       await page.waitForFunction(() => /^Avenged!$/.test(document.querySelector("#rtag")?.textContent || ""), null, { timeout: 4000 })
         .catch(async () => { throw new Error(`no "Avenged!" tag on a right Redeem of ${code}: ${await page.textContent("#rtag")}`); });
-      await page.waitForFunction(() => window.__toasts.includes("HONK HONK. Spacetime just applauded."), null, { timeout: 8000 })
-        .catch(async () => { throw new Error(`no 'HONK HONK. Spacetime just applauded.' toast on a right Redeem of ${code}; fx toasts seen: ${JSON.stringify(await page.evaluate(() => window.__toasts))}`); });
+      await page.waitForFunction(() => window.__toasts.includes("HONK HONK!"), null, { timeout: 8000 })
+        .catch(async () => { throw new Error(`no 'HONK HONK!' toast on a right Redeem of ${code}; fx toasts seen: ${JSON.stringify(await page.evaluate(() => window.__toasts))}`); });
       const st = await page.evaluate(() => window.Rewards?.state()?.streak);
       if (seed) assert.equal(st, seed + 1, "the streak still counts the Redeem");
       const x1 = await xp(page);
       /* XP: app.js:1446 pays a never-paid code's first right as usual (+ the toast); "no XP" is only for a code already paid (!res.xp) */
       if (seed) return `${code} Redeem after ${i} others, streak seeded ${seed} -> ${st} ("${seed + 1} eggs cracked!" on this answer); toasts ${JSON.stringify(await page.evaluate(() => window.__toasts))}`;
-      return `${code} missed, back as a Redeem after ${i} others (streak kept at 0); right -> tag "Avenged!" + toast "HONK HONK. Spacetime just applauded."; XP ${x0} -> ${x1} (code never paid before, so it pays: inventory's "no XP" holds only for an already-paid code)`;
+      return `${code} missed, back as a Redeem after ${i} others (streak kept at 0); right -> tag "Avenged!" + toast "HONK HONK!"; XP ${x0} -> ${x1} (code never paid before, so it pays: inventory's "no XP" holds only for an already-paid code)`;
     }
     await dwell(page); if (await page.$("#q .opt:not(:disabled)")) await answerKey(page, code, false);   // wrong: the streak stays 0
   }

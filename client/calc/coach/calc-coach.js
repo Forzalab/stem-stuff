@@ -442,7 +442,7 @@
      or after 3 minutes on an item with no correct answer (one timer per item, re-armed by onItem; there is no polling loop). Once per item, 3 per session, never
      while a modal (the deck, the picker, lock-help, Cluck, reward FX) is up. It rides the toast queue (toast.js: one at a time) and expires (`until`) rather than
      wait behind another toast. The toast's own close button is "Not now". */
-  var OFFER = { text: 'Stuck? Guess smart.\nLearn 4 fast guess tricks. Go from 1 in 5 to up to 1 in 2.', act: 'Show me' };
+  var OFFER = { text: 'Stuck? Guess smart.\n4 tricks: from 1 in 5 up to 1 in 2.', act: 'Show me' };
   var itemT = 0, toastT = 0, offered = {}, offers = 0, wrongs = {}, finished = {}, curItem = null;
   var busyUI = function () { return !!(d.querySelector('.cc-ov') || (g.stemLockHelp && g.stemLockHelp.up) || (g.stemCluckOpen && g.stemCluckOpen()) || (g.stemCalcPick && g.stemCalcPick.up) || d.querySelector('.fx-ov')); };
   function offer(why) {

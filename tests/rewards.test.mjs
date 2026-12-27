@@ -207,7 +207,7 @@ test("praise: four Cluck lines, picked by Math.random; a common drop on LINES[3]
 test("streak notes: 3 = Tony's line, 5 and 10 = N cracked, others none", () => {
   const notes = [];
   for (let i = 1; i <= 10; i++) { script = [0.99, 0.99]; notes.push(ok("S" + i).streakNote ?? null); }
-  assert.deepEqual(notes, [null, null, "Baby a tripleeee, QUACKKKK", null, "5 eggs cracked! Enough for two omelettes.", null, null, null, null, "10 eggs cracked! Enough for two omelettes."]);
+  assert.deepEqual(notes, [null, null, "Baby a tripleeee, QUACKKKK", null, "5 eggs cracked!", null, null, null, null, "10 eggs cracked!"]);
 });
 
 /* B4 conquered (DESIGN-v3 §5; Tony #1, #10, #25.5): repaired + solo `a` twin + solo `b` twin where one exists */
