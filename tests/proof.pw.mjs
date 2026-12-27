@@ -177,7 +177,7 @@ for (const mode of ["diet", "sugar"]) {
     assert.equal(await page.$eval("#how", h => h.getClientRects().length), 0, "the hint stays while typing");
     await page.keyboard.type("Base case");
     await page.$eval("#ans", t => t.blur());
-    assert.ok((await rect(page, "#how")).h > 0, "the hint does not come back on blur");
+    await page.waitForFunction(() => document.querySelector("#how").getBoundingClientRect().height > 0, null, { timeout: 1000 }).catch(() => assert.fail("the hint does not come back on blur"));   // ui-v7 closes the typing layout a frame or two after the blur
     await ctx.close();
   });
 }
