@@ -199,13 +199,33 @@ def _marks(row):
     return [e["quote"] for e in row["res"]["errors"] if e["type"] != "missing_idea"] if "res" in row else []
 
 
+GATES = (("single errors found", (1,), 80), ("pieces found in the 2 and 4 cases", (2, 4), 70))   # spec point 10: name, pieces, percent
+
+
+def found(answer, want, errors):
+    """is this expected piece marked? the same type AND at least half of the quote's letters"""
+    at = answer.index(want["quote"])
+    raw = answer.encode("utf-16-le")
+    for e in errors:
+        if e["type"] != want["type"]:
+            continue
+        s, end = (len(raw[:2 * i].decode("utf-16-le")) for i in (e["s"], e["e"]))
+        if 2 * finder._letters(answer[max(s, at):min(end, at + len(want["quote"]))]) >= finder._letters(want["quote"]):
+            return True
+    return False
+
+
 def figures(rows):
     """{metric: value} for one model and arm"""
     done = [r for r in rows if "res" in r]
     out = {"calls (failed)": f"{len(rows)} ({sum(r['failed'] for r in rows)})"}
+    pieces = [(r, e, found(r["a"]["answer"], e, r["res"]["errors"])) for r in done for e in r["a"]["expect"] if e["type"] in finder.WRONG]
     for kind in finder.WRONG:
-        want = [(r, e["quote"]) for r in done for e in r["a"]["expect"] if e["type"] == kind]
-        out["found " + kind] = _rate(sum(any(q in m or m in q for m in _marks(r)) for r, q in want), len(want))
+        hits = [hit for _, e, hit in pieces if e["type"] == kind]
+        out["found " + kind] = _rate(sum(hits), len(hits))
+    for name, sizes, gate in GATES:
+        hits = [hit for r, _, hit in pieces if sum(e["type"] in finder.WRONG for e in r["a"]["expect"]) in sizes]
+        out[f"{name} (gate {gate}%)"] = f"{_rate(sum(hits), len(hits))} {'pass' if 100 * sum(hits) >= gate * len(hits) else 'miss'}" if hits else "-"
     want = [(r, e) for r in done for e in r["a"]["expect"] if e["type"] == "missing_idea"]
     got = [(r, e, {n: h for n, h, _ in r["res"]["ideas"]}) for r, e in want]
     right = [(e, ideas) for _, e, ideas in got if e["idea"] in ideas]

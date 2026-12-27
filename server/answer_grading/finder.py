@@ -96,7 +96,7 @@ def claude_payload(model, system, user, h, secret=True):
 _TR = {**{ord(c): "'" for c in "\u2018\u2019\u201a\u2032"}, **{ord(c): '"' for c in "\u201c\u201d\u201e\u2033"},
        **{ord(c): "-" for c in "\u2212\u2012\u2013\u2014\u2010\u2011\ufe63\uff0d"}}
 _STOP = set("what where when which does that this with from have your they them than then into over after before about happens inside".split())
-_FORMULA = re.compile(r"\$(?!\s)[^$]*?(?<!\s)\$(?!\d)")
+_FORMULA = re.compile(r"\$\$[\s\S]+?\$\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\$(?!\s)[^$]*?(?<!\s)\$(?!\d)")   # $$ $$, \( \), \[ \], $ $
 
 
 def clean(t):
@@ -124,7 +124,17 @@ def _letters(s):
 
 
 def _words(s):
-    return re.findall(r"[a-z0-9']+", clean(s)[0])
+    """a quote mark at a word's edge is not part of it"""
+    return [w for w in (x.strip("'") for x in re.findall(r"[a-z0-9']+", clean(s)[0])) if w]
+
+
+def _joined(s):
+    """"con'duct", "con-duct" -> "conduct": the ask is also read this way"""
+    return re.sub(r"(?<=[a-z0-9])['-]+(?=[a-z0-9])", "", clean(s)[0])
+
+
+def _numbers(s):
+    return set(re.findall(r"\d+(?:,\d+)*", s))
 
 
 def _runs(s):
@@ -145,6 +155,13 @@ def _wordy(c):
     return c.isalnum() or bool(unicodedata.combining(c))
 
 
+def _inside(t, i):
+    """would a cut before t[i] split a word or a number (2.5, 3,400)?"""
+    if not 0 < i < len(t):
+        return False
+    return _wordy(t[i - 1]) and _wordy(t[i]) or bool(re.fullmatch(r"\d[.,]\d", t[i - 2:i + 1]) or re.fullmatch(r"\d[.,]\d", t[i - 1:i + 2]))
+
+
 def _place(x, answer, cleaned, start, end):
     """one wrong_* entry: ((s, e), None) in the ORIGINAL text, or (None, why it is dropped)"""
     quote, before = x.get("quote"), x.get("before")
@@ -162,11 +179,10 @@ def _place(x, answer, cleaned, start, end):
     small = bool(re.fullmatch(r"[-+*/=<>^\u00d7\u00f7]|[\d.]+", qt)) and bool(bf.strip())
     if _letters(answer[s:e]) < 3 and not small:
         return None, "too_small"
-    if not small:
-        while s > 0 and _wordy(answer[s - 1]) and _wordy(answer[s]):
-            s -= 1
-        while e < len(answer) and _wordy(answer[e]) and _wordy(answer[e - 1]):
-            e += 1
+    while _inside(answer, s):                       # a number with its `before` too: "10" in "100" grows
+        s -= 1
+    while _inside(answer, e):
+        e += 1
     for f in _FORMULA.finditer(answer):
         if s < f.end() and e > f.start():
             s, e = min(s, f.start()), max(e, f.end())
@@ -200,16 +216,20 @@ def _ask_fault(x, question, answer, reference, must, keys, h):
         return "ask_or"
     if not re.fullmatch(r"[A-Za-z0-9 ,'?-]+", a):
         return "ask_ascii"
+    read = (a, _joined(a))
     hidden_runs = set().union(_runs(reference), *[_runs(m) for m in must]) - _runs(question) - _runs(answer)
-    if _runs(a) & hidden_runs:
+    if any(_runs(x) & hidden_runs for x in read):
         return "ask_copy"
     said = {w[:4] for w in _words(question) + _words(answer)}
-    mine = _stems(a)
+    mine = set().union(*map(_stems, read))
     if not mine & said:
         return "ask_nothing"
-    if mine & (_stems(secret) | _stems(must[n - 1])) - said:
+    if mine & set().union(_stems(secret), *map(_stems, must)) - said:     # any MUST line, not only the one asked about
         return "ask_stem"
-    if any(k and k in h._proof_norm(a) for k in map(h._proof_norm, keys)):
+    if _numbers(a) - _numbers(question) - _numbers(answer):
+        return "ask_number"
+    seen = [h._proof_norm(x) for x in (*read, " ".join(_words(read[1])))]
+    if any(k and k in x for k in map(h._proof_norm, keys) for x in seen):
         return "ask_key"
     return None
 
@@ -300,10 +320,16 @@ def find(p, answer, h, call=None, store=None, log=None):
     none = {"errors": []}
     if not enabled() or not isinstance(answer, str) or not answer.strip() or h.INJECT_RE.search(answer):
         return none
-    q, ref, must, keys, lenient = parts(p)
+    code = None
+    try:
+        code = p.get("code")
+        q, ref, must, keys, lenient = parts(p)
+        key = store_key(p, answer)
+    except Exception:  # noqa: BLE001 - no proof, no reference
+        log(f"finder {code}: bad_item")
+        return none
     if _letters(answer) < 40 and not must:
         return none
-    key, code = store_key(p, answer), p.get("code")
     try:
         got = store.get(key) if store is not None else None
         if got is not None:
@@ -322,8 +348,12 @@ def find(p, answer, h, call=None, store=None, log=None):
         log(f"finder {code}: {type(e).__name__}")
         return none
     drops = {d: res["drops"].count(d) for d in sorted(set(res["drops"]))}
-    log(f"finder {code}: model={meta.get('model')} ms={(time.time() - t0) * 1000:.0f} usd={meta.get('usd') or 0:.5f} "
-        f"received={res['received']} kept={len(res['errors'])} drops={json.dumps(drops)} store=no")
+    try:
+        log(f"finder {code}: model={meta.get('model')} ms={(time.time() - t0) * 1000:.0f} usd={meta.get('usd') or 0:.5f} "
+            f"received={res['received']} kept={len(res['errors'])} drops={json.dumps(drops)} store=no")
+    except Exception:  # noqa: BLE001 - meta is not {"model", "usd": a number}
+        log(f"finder {code}: bad_meta")
+        return none
     if res["ok"] and store is not None:
         try:
             store.put(key, _record(res))

@@ -110,6 +110,21 @@ ROWS = [
     ("found more than once", TWICE, J(M("the ice is")), "twice"),
     ("overlap", A, J(M("cold goes into the ice"), M("cold goes")), "overlap"),
     ("empty quote", A, J(M("")), "empty"),
+    ("40 letters, not 39", "cold metal " + "a" * 30, J(M("cold metal")), "short_answer"),
+    ("at most 12 words", A, J(I("What is it on the top of the spoon that is so new?")), "ask_length"),
+    ("reading grade 5, not more", A, J(I("What happens to the metal spoon after a very long while?")), "ask_grade"),
+    ("MUST stem, no secret", A, J(I("What is the spoon conducting?", 1, "cause", "")), "ask_stem"),
+    ("stem of another MUST line", A, J(I("Why is the wood so slow to pass it on?", 1, "cause", "")), "ask_stem"),
+    ("number not said", A, J(I("What happens to the spoon at 100?")), "ask_number"),
+    ("idea given as true", A, J(I("What is the spoon good at?", True)), "idea"),
+    ("quote marks around", A, J(I("What does 'conducts' mean for the spoon?")), "ask_stem"),
+    ("quote marks around, -ing", A, J(I("What is the metal 'conducting' here?")), "ask_stem"),
+    ("apostrophe inside", A, J(I("What is con'ducts here?")), "ask_nothing"),
+    ("apostrophe inside, a word said", A, J(I("What is con'ducts on the spoon?")), "ask_stem"),
+    ("hyphen inside", A, J(I("What is con-duct on the spoon?")), "ask_stem"),
+    ("hyphen inside, a word said", A, J(I("What is the in-sulator by the spoon?")), "ask_stem"),
+    ("quoted 3-word run", A, J(I("Why 'heat' 'flows' 'from' spoons?")), "ask_copy"),
+    ("stem of the secret only", A, J(I("What is the spoon good at?", 1, "cause", "good transfer")), "ask_stem"),
     ("unknown type", A, J(M("cold goes into", kind="wrong_tone")), "type"),
     ("idea is a whole number in MUST", A, J(I("What is the spoon good at?", 4)), "idea"),
     ("hole in list", A, J(I("What is the spoon good at?", hole="reason")), "hole"),
@@ -203,6 +218,50 @@ class Rows(NoNet):
         a = unicodedata.normalize("NFD", "La cr\u00e8me br\u00fbl\u00e9e spoon stays very cold, so the ice on it melts fast.")
         self.assertEqual(marks(lint(J(M("me br")), a)), [unicodedata.normalize("NFD", "cr\u00e8me br\u00fbl\u00e9e")])
 
+    def test_asks_that_reach_no_hidden_word_pass(self):
+        for ask in ("What doesn't move in the spoon?", "Why don't you say it's the spoon?", "What is the spoon good at?",
+                    "What is on top of the spoon?"):
+            with self.subTest(ask):
+                self.assertEqual(lint(J(I(ask, secret="")))["drops"], [])
+        o = lint(J(I("What is the spoon doing at 5?", secret="")), A + " It is 5 past.")
+        self.assertEqual(o["drops"], [])
+
+    def test_the_specs_two_asks_are_dropped(self):
+        for ask in ("What happens to water at 100?", "Why is the wood so slow to pass it on?"):
+            self.assertEqual(asks(lint(J(I(ask)))), [])
+
+    def test_the_two_asks_with_con_duct_alone(self):
+        for ask in ("What is con'ducts here?", "What is con-duct here?"):
+            self.assertEqual(asks(lint(J(I(ask)))), [])
+
+    def test_three_word_run_of_must_and_of_the_answer(self):
+        must = ["it can not be so"]
+        self.assertEqual(lint(J(I("Why can not be the spoon?", secret="")), must=must, reference="x")["drops"], ["ask_copy"])
+        self.assertEqual(lint(J(I("Why can not be the spoon?", secret="")), A + " It can not be.", must=must, reference="x")["drops"], [])
+
+    def test_joined_words_in_runs_and_keys(self):
+        self.assertIn("ask_copy", lint(J(I("Why can n-ot be the spoon?", secret="")), must=["it can not be so"], reference="x")["drops"])
+        self.assertIn("ask_key", lint(J(I("What is the spoon go-od at?")), keys=["good at"])["drops"])
+        self.assertIn("ask_key", lint(J(I("What is the spoon 'good' at?")), keys=["good at"])["drops"])
+
+    def test_every_formula_grows_whole(self):
+        for f in ("$Q = mc\\Delta T$", "$$Q = mc\\Delta T$$", "\\(Q = mc\\Delta T\\)", "\\[Q = mc\\Delta T\\]"):
+            with self.subTest(f):
+                self.assertEqual(marks(lint(J(M("mc\\Delta")), f"The heat is {f} and wood passes less of it to the ice each second.")), [f])
+
+    def test_a_dollar_that_is_no_formula(self):
+        for a in ("A metal spoon ($5) is colder than a wooden one ($2) so the ice melts faster on it.",   # money
+                  "Metal in $ is colder than wood$, so the ice on it melts much faster.",                  # a space after the first
+                  "The a$b spoon is colder than wood $ so the ice on it melts much faster."):               # a space before the last
+            with self.subTest(a):
+                self.assertEqual(marks(lint(J(M("is colder than")), a)), ["is colder than"])
+
+    def test_a_number_is_never_cut(self):
+        for number, quote, before in (("100", "10", "at "), ("3400", "340", "at "), ("3400", "340", ""), ("3,400", "400", ""), ("2.50", "2.5", "at ")):
+            a = f"The metal spoon stays at {number} units and the ice on it melts fast in the warm room."
+            with self.subTest(number=number, before=before):
+                self.assertEqual(marks(lint(J(M(quote, before, "wrong_math")), a)), [number])
+
     def test_order_marks_by_reading_then_missing_by_must(self):
         o = lint(J(I("What is the spoon good at?", 2, "step", ""), M("cold goes into"), I("What can the spoon do fast?", 1), M("The metal")))
         self.assertEqual([e.get("quote") or e.get("ask") for e in o["errors"]],
@@ -263,6 +322,7 @@ class Wire(NoNet):
 
     def test_provider_block_and_payload(self):
         d = finder.or_payload("deepseek/deepseek-v4.1-flash", "s", "u", serve)
+        self.assertIs(d["provider"]["allow_fallbacks"], False)
         self.assertEqual((d["max_tokens"], d["provider"]["zdr"], d["provider"]["data_collection"], d["response_format"]["json_schema"]["strict"]), (500, True, "deny", True))
         c = finder.claude_payload("claude-haiku-5-5", "s", "u", serve)
         self.assertEqual((c["max_tokens"], c["output_config"]["format"]["type"], c["messages"][0]["content"]), (500, "json_schema", "u"))
@@ -303,6 +363,7 @@ class Find(NoNet):
         k = finder.store_key(item(), A)
         self.assertNotEqual(k, finder.store_key(item(), A + " "))
         self.assertNotEqual(k, finder.store_key(item(proof={"reference": REF, "must": MUST[:2]}), A))
+        self.assertNotEqual(k, finder.store_key(item(code="FAKE_ICE2"), A))
         with unittest.mock.patch.object(finder, "PROMPT_VERSION", "other"):
             self.assertNotEqual(k, finder.store_key(item(), A))
 
@@ -321,6 +382,17 @@ class Find(NoNet):
                 self.assertEqual(self.run_find(answer, p), ({"errors": []}, []))
         self.assertEqual(len(self.run_find("cold metal")[1]), 1)               # short + MUST: runs, missing ideas only
 
+    def test_never_raises(self):
+        for why, meta, word in (("meta None", None, "bad_meta"), ("usd as text", {"usd": "1 cent"}, "bad_meta")):
+            with self.subTest(why):
+                store, logs = Mem(), []
+                out = finder.find(item(), A, serve, call=lambda *a: (self.REPLY, meta), store=store, log=logs.append)
+                self.assertEqual((out, store, logs), ({"errors": []}, {}, ["finder FAKE_ICE1: " + word]))
+        for p in ({"type": "proof", "code": "X"}, item(code="X", proof={"must": MUST})):
+            logs = []
+            self.assertEqual(self.run_find(p=p, logs=logs), ({"errors": []}, []))
+            self.assertEqual(logs, ["finder X: bad_item"])
+
     def test_off_and_no_call_function(self):
         self.assertEqual(finder.find(item(), A, serve), {"errors": []})        # default: nothing to call out with
         with unittest.mock.patch.dict(os.environ, {"ERR_FINDER": ""}):
@@ -331,6 +403,9 @@ class Answers(NoNet):
     def test_80_made_up_answers(self):
         data = finder_bench.load()
         self.assertEqual(finder_bench.counts(data), {"clean": 18, "other_way": 12, "missing": 12, "wrong": 38})
+        pieces = [len(a["expect"]) for a in data["answers"] if a["kind"] == "wrong"]
+        self.assertEqual({n: pieces.count(n) for n in set(pieces)}, {1: 22, 2: 10, 4: 6})     # point 10 says 20 / 10 / 6: 38 wrong make 22
+        self.assertEqual(sum(a.get("order", False) for a in data["answers"]), 8)
         self.assertEqual(len({a["answer"] for a in data["answers"]}), 80)
         for a in data["answers"]:
             q = data["questions"][a["q"]]
@@ -377,6 +452,51 @@ class Bench(NoNet):
         rc, out = self.bench(["--really-spend"], post=lambda *a: calls.append(a), prices={finder_bench.MODELS[0]: None, finder_bench.MODELS[1]: (1, 1, "t")})
         self.assertEqual((rc, calls), (2, []))
         self.assertIn("UNKNOWN", out)
+
+    def test_gate_rows(self):
+        def rows(pieces, answers, hits):
+            out = []
+            for i in range(answers):
+                text = "alpha beta gamma, delta epsilon zeta."
+                want = [{"type": "wrong_fact", "quote": q} for q in ("alpha beta", "delta epsilon")[:pieces]]
+                got = []
+                for w in want:
+                    if hits > 0:
+                        got.append({"type": "wrong_fact", "s": text.index(w["quote"]), "e": text.index(w["quote"]) + len(w["quote"]), "quote": w["quote"]})
+                        hits -= 1
+                out.append({"a": {"id": str(i), "kind": "wrong", "answer": text, "expect": want}, "failed": False, "s": 0, "usd": 0,
+                            "res": {"errors": got, "ideas": [], "received": len(got), "drops": []}})
+            return finder_bench.figures(out)
+        for pieces, answers, hits, name, word in ((1, 10, 8, "single errors found (gate 80%)", "pass"), (1, 10, 7, "single errors found (gate 80%)", "miss"),
+                                                  (2, 5, 7, "pieces found in the 2 and 4 cases (gate 70%)", "pass"),
+                                                  (2, 5, 6, "pieces found in the 2 and 4 cases (gate 70%)", "miss")):
+            with self.subTest(name=name, hits=hits):
+                self.assertEqual(rows(pieces, answers, hits)[name].split()[-1], word)
+        want = {"type": "wrong_fact", "quote": "abcd efgh"}
+
+        def got(s, e, kind="wrong_fact"):
+            return finder_bench.found("abcd efgh ij", want, [{"type": kind, "s": s, "e": e}])
+        self.assertEqual((got(0, 4), got(0, 3), got(5, 12), got(0, 9, "wrong_word")), (True, False, True, False))   # half = 4 of 8 letters
+
+    def test_money_is_counted(self):
+        data = finder_bench.load()
+        a = next(a for a in data["answers"] if a["kind"] == "other_way")
+        prices = finder_bench.repo_prices()
+        ds, haiku = finder_bench.MODELS
+        payload = finder_bench.request(data, "finder", ds, a)[1]
+        top = finder_bench.worst(prices[ds], payload)
+
+        def lost(vendor, payload):
+            raise TimeoutError
+        _, spent, _ = finder_bench.run(data, [("finder", ds, a, 0)], prices, lost, lambda line: None)
+        self.assertEqual(spent, top)                                                                  # a lost reply may be billed
+        self.assertEqual(finder_bench.spent_by(prices[ds], "openrouter", {}, payload), top)          # no usage numbers
+        reply = finder_bench.shaped("openrouter", "{}", 10, 10)
+        reply["usage"]["cost"] = 0.5
+        self.assertEqual(finder_bench.spent_by(prices[ds], "openrouter", reply, payload), 0.5)       # OpenRouter's own $
+        rows, spent, _ = finder_bench.run(data, [("grader", ds, a, 0)], prices, finder_bench.fake_post, lambda line: None)
+        self.assertGreater(spent, 0)
+        self.assertEqual(rows[0]["usd"], spent)
 
     def test_asks_list_has_no_secret(self):
         def post(vendor, payload):
