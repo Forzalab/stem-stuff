@@ -1067,6 +1067,7 @@ function clDrag(el) {
     flatRest();
   };
   bd.addEventListener("touchend", tend); bd.addEventListener("touchcancel", tend);
+  bridge.sideMQ.addEventListener?.("change", () => afterPaint(clIdleSync));   // the chip of a wide window comes and goes with the width
   bridge.sideMQ.addEventListener?.("change", () => {
     cl.sheetReset();
     if (phone() && cl.open) {
@@ -1224,7 +1225,7 @@ window.stemIdleTap = () => {
   }
   const said = !!wish && wish.started && !wish.failed;
   if (said || bridge.origEl) { clOpen(said ? "explain" : "steps", null); return; }
-  const b = [...document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #origHd, #cluckBtn:not([aria-disabled=\"true\"])")].find(x => x.getClientRects().length);
+  const b = [...document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #origHd, #cluckBtn:not([aria-disabled=\"true\"]), .cl-bd:not(.ag-clone) .cl-go")].find(x => x.getClientRects().length);
   if (b) { b.scrollIntoView({ block: "nearest", behavior: bridge.reduceMQ.matches ? "auto" : "smooth" }); b.focus({ preventScroll: true }); }
 };
 /* K1 (Tony, Oct 13): on a phone the sheet docks under the question's first two lines. The page goes to its top (nothing sticky
@@ -1251,7 +1252,7 @@ function clTop() {
   cl.el.style.setProperty("--cl-top", (idle ? Math.min(top, Math.max(0, innerHeight - 320)) : top) + "px");
 }
 function clTab(tab, focus, openingPhone = false) {
-  const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && wish.started, steps: !!bridge.origEl };   // off: the sheet holds the one line
+  const has = { explain: !!wish && (wish.off || ![404, 503].includes(wish.failed)) && (wish.started || (V7() && clPerm())), steps: !!bridge.origEl };   // off: the sheet holds the one line
   if (!has[tab]) tab = has.explain ? "explain" : "steps";
   cl.tab = tab;
   if (!has.explain) cl.fold = true;                                         // nothing above it: the steps are the content
@@ -1321,13 +1322,19 @@ function clMore(late) {
 function clIdleSync() {
   if (!cl) return;
   const st = cl.el.querySelector(".cl-starters"), nt = cl.el.querySelector(".cl-note"), w = wish, perm = !!(cl.open && (cl.perm || (V7() && w && w.idle)) && !!S);   // v7: a phone sheet on the idle wish (before the first try) is a home for the chip too
-  const idle = !!(perm && w && w.idle && w.code === S.code && !w.chat.length && !w.busy && !w.out && CHAT_TURNS - (w.spent || 0) > 0);
-  st.hidden = !idle;
+  const idle0 = !!(perm && w && w.idle && w.code === S.code && !w.chat.length && !w.busy && !w.out && CHAT_TURNS - (w.spent || 0) > 0);
+  /* v7, wide window: the Ask Cluck button is hidden there (qcard.css L2), so its press is one chip in the box while there is something to ask: a miss nobody explained yet, or a right answer without his steps */
+  const right = !!S && S.finished && cueRight(), t = S?.tries.at(-1);
+  const go = V7() && bridge.sideMQ.matches && perm && !!w && w.code === S.code && !!t && !w.busy && clAvail() === "ready"
+    && (w.idle ? (right || ["wrong", "locked"].includes(t.v)) && !w.chat.length : !w.started || (right && w.done && !!w.key && w.key !== ckKey(w.code, t) && w.cmp?.key !== ckKey(w.code, t))) ? (right ? "See Cluck's steps" : "Explain my mistake") : "";
+  const idle = idle0 && !go;
+  st.hidden = !idle && !go;
+  if (go) cl.el.querySelector(".cl-thread").after(st); else cl.el.querySelector(".cl-thread").before(st);
   cl.el.classList.toggle("cl-idle", idle);
   /* the bank's own `starter` (served by /p and /b): ONE chip, "Free" tag, its first ask is not counted (serve.py starter_free). No starter, or a try already made: the three generic chips */
   const own = V7() && preTry() && typeof S?.prob?.starter === "string" && S.prob.starter.trim() ? S.prob.starter.trim() : "";
-  const key = S ? `${S.code}|${own}` : "";
-  if (idle && st.dataset.k !== key) st.textContent = "";                     // a new question, or the first try landed: the chips are redrawn
+  const key = S ? `${S.code}|${own}|${go}` : "";
+  if (!st.hidden && st.dataset.k !== key) st.textContent = "";                     // a new question, or the first try landed: the chips are redrawn
   if (idle && !st.firstChild) {
     st.dataset.k = key;
     for (const t of own ? [own] : CL_COPY.starters) {
@@ -1337,7 +1344,12 @@ function clIdleSync() {
       st.append(b);
     }
   }
-  const text = !perm ? "" : (!S.prob.wish || cluckOff) ? CL_COPY.nokey : (!!w && !w.idle && !w.started && S.finished) ? CL_COPY.done : "";
+  if (go && !st.firstChild) {
+    st.dataset.k = key;
+    const b = document.createElement("button"); b.type = "button"; b.className = "cl-starter has-free cl-go"; b.textContent = go;
+    b.addEventListener("click", () => clEnter()); st.append(b);
+  }
+  const text = !perm || go ? "" : (!S.prob.wish || cluckOff) ? CL_COPY.nokey : (!!w && !w.idle && !w.started && S.finished) ? CL_COPY.done : "";
   nt.hidden = !text; nt.textContent = text;
 }
 /* the ask draft (TQ-E528ED): the typed-but-unsent ask, per question code, in this browser only (localStorage "stem-cluck-draft", 7 days like the
@@ -1397,6 +1409,10 @@ function clLockSync() {
   t.disabled = lk || !wish || !wishTyped(wish); b.disabled = lk || !wish || !wishTyped(wish) || wish.busy;
   window.stemAskGlass.setLocked(f, lk); sendOn(f); clIdleSync();
 }
+addEventListener("drill:problem", () => queueMicrotask(() => {              // the old tries of a question come in after the box was drawn: the chip is read again; a reply kept in this browser is drawn (opening draws it, and this box is open already)
+  const w = wish;
+  if (V7() && cl?.open && clPerm() && w?.done && !w.idle && !w.failed && w.code === S?.code && !cl.el.querySelector(".cl-thread .wtext")) clOpen("explain", null, true); else clIdleSync();
+}));
 addEventListener("drill:answer", () => queueMicrotask(clLockSync));
 /* G (Tony, Oct 21): the ask box wraps and grows with its text up to its CSS max-height (min(6 lines, 40vh)), then scrolls inside; no animation */
 function askFit(ta) {

@@ -55,7 +55,7 @@ async function step(name, fn) {
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 /* v7: the Ask Cluck button is the one way to Cluck's steps for the right answer (cluck.js clEnter -> clCompare) */
-const seeSteps = page => page.click("#cluckBtn", { timeout: 6000 });
+const seeSteps = page => page.click("#cluckBtn:visible, .cl-bd:not(.ag-clone) .cl-go:visible", { timeout: 6000 });
 const pick = async (page, id) => {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
   await page.click(`.opt[data-id="${id}"]`); await page.click("#mcGo");

@@ -826,7 +826,7 @@
       var code = info.code, t0 = Date.now();
       function chipEl() {                                            // the entry that starts a reply today: the wish chip / peek CTA, else the v7 Ask Cluck button (ready only)
         if (!document.querySelectorAll) return null;
-        var xs = document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluckBtn:not([aria-disabled=\"true\"])");
+        var xs = document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluckBtn:not([aria-disabled=\"true\"]), .cl-bd:not(.ag-clone) .cl-go");
         for (var i = 0; i < xs.length; i++) if (xs[i].getClientRects && xs[i].getClientRects().length) return xs[i];
         return null;
       }

@@ -204,7 +204,8 @@ try {
     if (!v7) assert.ok(near(hud0, page0), `the XP strip's row (${rgb(hud0)}) is not under the same dim as the page (${rgb(page0)})`);
     assert.ok(h.row1, "no list row");
     assert.equal(h.row1.hit, true, "row 1 is not above the dim");
-    if (phone) assert.ok(h.row1.top >= h.navBottom, `row 1 (top ${h.row1.top}) overlaps the nav row (bottom ${h.navBottom})`);   // phones: the list starts right under the nav row, over the XP strip (Tony, Oct 18 sketch)
+    if (phone && !v7) assert.ok(h.row1.top >= h.navBottom, `row 1 (top ${h.row1.top}) overlaps the nav row (bottom ${h.navBottom})`);   // phones: the list starts right under the nav row, over the XP strip (Tony, Oct 18 sketch)
+    if (phone && v7) assert.ok(h.row1.top < h.navBottom, `v7: the list (row 1 top ${h.row1.top}) does not lie over the bar (bottom ${h.navBottom})`);
     assert.equal(h.page, "qlDim", "the page is not under the dim");
     await pg.mouse.click(...spot);                                              // a tap on the dim
     await pg.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 5000 });

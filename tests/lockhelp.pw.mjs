@@ -100,10 +100,19 @@ async function primed(vp, code, o = {}) {
 }
 const noThanks = async page => { await page.click(`${DLG} button:has-text("No thanks")`); await page.waitForSelector(DLG, { state: "hidden", timeout: 5000 }); };
 
+/* v7 on a computer: Cluck's panel stands open and answers by itself on the first two questions, so the window has work only from the third question on */
+const third = async (vp, code) => { const page = await open(vp, "CALC1_LHP4"); await go(page, "CALC1_LHP3"); await wrong(page, "b"); await go(page, code); return page; };
+await step("(a0) desk, the first two questions: Cluck's reply is in the open panel after the lock, so no window", async () => {
+  const page = await open(VPS.desk, "CALC1_LHP1");
+  await wrong(page, "b"); await wrong(page, "c");
+  await page.waitForFunction(() => (window.stemJev()?.lines || []).some(l => /held reason=nohelp/.test(l)), null, { timeout: 8000 });
+  assert.ok(!(await shown(page))); assert.ok(await page.evaluate(() => !!document.querySelector("#cluck .wtext")?.textContent.trim()), "the reply is on the screen");
+  await page.context().close();
+});
 for (const [vn, vp] of Object.entries(VPS)) {
   await step(`(a) ${vn}: lock -> say-line, art, exactly 2 buttons, focus on Open help panel, the strip chip drawn, NO box`, async () => {
-    const page = await open(vp, "CALC1_LHP1");
-    await wrong(page, "b"); await wrong(page, "c");                      // 2 wrong submits, no help taken = HA by itself; the 1st (a fresh student's S6) held reason=scn
+    const page = vn === "desk" ? await third(vp, "CALC1_LHP1") : await open(vp, "CALC1_LHP1");
+    await wrong(page, "b"); if (vn === "phone") await wrong(page, "c");  // 2 wrong submits, no help taken = HA by itself; the 1st (a fresh student's S6) held reason=scn
     await up(page);
     const s = await page.evaluate(d => { const e = document.querySelector(d), a = document.activeElement, col = e.firstElementChild;
       const flat = [col, ...col.children];   // everything between the backdrop and the art / buttons (the buttons themselves are exempt)
@@ -114,7 +123,7 @@ for (const [vn, vp] of Object.entries(VPS)) {
         geo: (() => { const r = x => x.getBoundingClientRect(), im = r(e.querySelector("img")), bs = [...e.querySelectorAll("button")].map(r), colw = r(col).width;
           const sr = document.createRange(); sr.selectNodeContents(document.getElementById("lhSay")); const tx = sr.getBoundingClientRect();
           return { sayText: tx.left + tx.width / 2, art: im.left + im.width / 2, ys: bs.map(b => Math.round(b.top)), ws: bs.map(b => Math.round(b.width)), colw: Math.round(colw), lefts: bs.map(b => Math.round(b.left)) }; })(), kids: [...col.children].map(c => c.tagName), focus: a && a.textContent.trim(),
-        chip: !!document.querySelector(":is(#wish, .rbox) .wchip, #cluckBtn:not([aria-disabled=\"true\"])")?.getClientRects().length, img: !!e.querySelector("img[src*='duck-calm-nod-128']"), imgW: e.querySelector("img").getBoundingClientRect().width,
+        chip: [...document.querySelectorAll(":is(#wish, .rbox) .wchip, #cluckBtn:not([aria-disabled=\"true\"]), .cl-bd:not(.ag-clone) .cl-go")].some(x => x.getClientRects().length), img: !!e.querySelector("img[src*='duck-calm-nod-128']"), imgW: e.querySelector("img").getBoundingClientRect().width,
         scroll: getComputedStyle(document.body).overflow, boxed, bd: getComputedStyle(e).backgroundColor, bdA: (m => m ? +m[1] : 1)(getComputedStyle(e).backgroundColor.match(/\/\s*([\d.]+)\s*\)/)) }; }, DLG);
     assert.equal(s.say, "Let me help you with that!"); assert.equal(s.lab, s.say); assert.equal(s.modal, "true");
     assert.deepEqual(s.btns, ["Open help panel", "No thanks"]); assert.deepEqual(s.kids, ["P", "IMG", "DIV"]);
@@ -124,9 +133,11 @@ for (const [vn, vp] of Object.entries(VPS)) {
     assert.equal(s.scroll, "hidden"); assert.deepEqual(s.boxed, [], "no box / border / background between the backdrop and the art + buttons"); assert.notEqual(s.bd, "rgba(0, 0, 0, 0)");
     assert.ok(s.bdA >= 0.88, "Tony Nov 5 'darker': the backdrop is the page at 88%, so nothing behind reads through (alpha " + s.bdA + ")");
     if (vn === "phone") await page.screenshot({ path: join(SHOTS, "lockhelp-390-dpr2.png") });
-    const e = await lhev(page); assert.deepEqual(e.map(x => [x.phase, x.reason]), [["held", "scn"], ["shown", undefined]]); assert.equal(e[1].via, "lock");
-    assert.ok((await lines(page)).some(l => /help p=0\.95 via=lock scn=ha fired/.test(l)));
-    assert.deepEqual([e[0].scn, e[1].scn], ["none", "ha"]);
+    if (vn === "phone") {
+      const e = await lhev(page); assert.deepEqual(e.map(x => [x.phase, x.reason]), [["held", "scn"], ["shown", undefined]]); assert.equal(e[1].via, "lock");
+      assert.ok((await lines(page)).some(l => /help p=0\.95 via=lock scn=ha fired/.test(l)));
+      assert.deepEqual([e[0].scn, e[1].scn], ["none", "ha"]);
+    } else { const e = (await lhev(page)).at(-1); assert.deepEqual([e.phase, e.scn], ["shown", "ha"]); }
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
@@ -243,10 +254,11 @@ await step("(j) ?jev=0 -> never", async () => {
 });
 for (const [vn, vp] of Object.entries(VPS)) {
   await step(`(k) ${vn}: Open help panel -> closes, key cleared, the Cluck sheet opens on explain`, async () => {
-    const page = await primed(vp, "CALC1_LHP2");
+    const page = vn === "desk" ? await third(vp, "CALC1_LHP1") : await primed(vp, "CALC1_LHP2");
     await wrong(page, "b"); await up(page);
     await page.click(`${DLG} button:has-text("Open help panel")`);
     await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
+    if (vn === "desk") await page.waitForFunction(() => !!document.querySelector("#cluck .wtext")?.textContent.trim(), null, { timeout: 8000 });
     assert.ok(!(await shown(page))); assert.equal(await key(page), null);
     const ev = await page.evaluate(() => window.__ev.filter(e => e[0] === "cluck_open").map(e => e[1]));
     assert.ok(ev.some(e => e.tab === "explain" && !e.auto), "clOpen explain, not auto");

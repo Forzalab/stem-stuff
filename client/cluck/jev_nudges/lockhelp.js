@@ -54,7 +54,7 @@
     tel(kind, o); clear(); close();
     try { g.stemJev && g.stemJev.helpEnd && g.stemJev.helpEnd(kind); } catch (e) { /* */ }   // Jev: No thanks doubles the gap, Open help panel resets it
     if (kind === "open_help") {   // J1: press the entry that starts a reply (its own click handler asks when none is running); stemClOpen alone only opens an empty sheet
-      var chip = null, xs = document.querySelectorAll ? document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluckBtn:not([aria-disabled=\"true\"])") : [];
+      var chip = null, xs = document.querySelectorAll ? document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluckBtn:not([aria-disabled=\"true\"]), .cl-bd:not(.ag-clone) .cl-go") : [];
       for (var i = 0; i < xs.length; i++) if (xs[i].getClientRects && xs[i].getClientRects().length) { chip = xs[i]; break; }
       if (!chip && xs.length) chip = xs[0];   // the tap that dismissed this modal is an outside tap for the strip drawer, so its chip is momentarily hidden; a synthetic click still starts the reply
       var sheetUp = typeof g.stemCluckOpen === "function" && g.stemCluckOpen();   // already open: a chip tap could only close / refocus it, so re-open the explain tab instead
