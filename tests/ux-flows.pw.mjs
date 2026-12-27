@@ -482,12 +482,14 @@ flow(28, "retry-tag", async (page, w) => {
   await line.waitFor({ state: "visible", timeout: 8000 })
     .catch(async () => { throw new Error(`no visible line under the 5-eggs toast: ${JSON.stringify(await page.evaluate(() => document.querySelector(".stoast")?.innerText ?? null))}`); });
   assert.equal(await page.locator(".stoast.on .stoast-t").textContent(), "5 eggs cracked!");
-  await page.evaluate(() => localStorage.clear()); await page.goto("about:blank");   // back to flag off for the two walks
+  await fresh28(page);   // back to flag off for the two walks
   const a = await walk28(page, 0);
-  await page.evaluate(() => localStorage.clear()); await page.goto("about:blank");   // a real reload: same-hash goto would keep the old queue
+  await fresh28(page);   // a real reload: same-hash goto would keep the old queue
   const b = await walk28(page, 4);
   return `${a} | streak sub-check: ${b} | 5th in a row: title + line`;
 }, { time: "fast" });   // 26 dwells of 2.1 s each, jumped (CEO-arch idea 12)
+/* a new student: the server keeps the tries per browser cookie, so without this the first question is still answered and the walk SKIPs */
+const fresh28 = async page => { await page.evaluate(() => localStorage.clear()); await page.context().clearCookies(); await page.goto("about:blank"); };
 async function walk28(page, seed) {
   await go(page, C.bank);
   await page.evaluate(() => { window.__toasts = []; new MutationObserver(() => { for (const t of document.querySelectorAll(".fx-toast-t")) if (!t.__seen) { t.__seen = 1; window.__toasts.push(t.textContent); } }).observe(document.body, { childList: true, subtree: true }); });
