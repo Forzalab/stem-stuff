@@ -909,8 +909,10 @@ const deadCode = code => {
   const pre = codes.prefixOf(code);
   return codes.isCustomPrefix(pre) && !knownPrefixes().has(pre) ? codes.needsBank(code) : "QUACKK, code not found.";
 };
+let failT = null;
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
+  if (failT) { failT.until = 1; failT = null; if (document.querySelector(".stoast.on.stoast-c-load")) window.stemToast.hide(true); }
   let prob;
   const ask = ++askN;
   retryLoad.hidden = true;
@@ -925,9 +927,10 @@ async function load(code) {
     }
   }
   catch (e) {
-    if (ask !== askN) return;
+    if (ask !== askN) return;                                               // an older load failed late: the newer one owns the screen
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
+    if (e.status !== 404 && S && S.prob) window.stemToast?.show?.(failT = { cls: "load", row: true, duck: "late", text: timedOut(e) ? "Loading timed out." : "Failed to load.", bar: false, ms: 8000, until: Date.now() + 9000, clear: ".nx", action: { label: "Retry", run: () => load(code) }, at: () => $("#q") });   // a question is open: the line above sits in the closed list
     return;
   }
   const wl = welcomeDue(prob) ? await welcomeLadder(code) : null;         // the welcome Q1: its ladder (none: the item as a normal question)
