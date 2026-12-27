@@ -77,6 +77,9 @@ const drawerGone = page => page.waitForFunction(() => { const d = document.query
 async function open(w, hash = "#BANK_CVT", h) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: h || (phone ? 852 : 800) }, hasTouch: phone && !process.env.PW_BROWSER, isMobile: phone && !process.env.PW_BROWSER, serviceWorkers: "block" });
+  // OLD LOOK ON PURPOSE (stem-ui=off, 2026-12-26): this whole spec is the verdict tray and v7 has none (twin: tests/verdict-card.pw.mjs "no tray,
+  // the slot is the Cluck button")
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ui", "off"); } catch { /* blocked */ } });
   await ctx.addInitScript(() => { window.__stemDice = () => 0.99; /* JEV-DET: fixed dice */ window.__stemHelpRand = () => 1;   /* this spec fails items on purpose (HA is live): the help roll is pinned to miss so Jev's help modal (tests/lockhelp.pw.mjs) stays out of it */
     try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
@@ -115,8 +118,8 @@ const probe = page => page.evaluate(() => {
 const same = (a, b, what) => assert.deepEqual(a.near, b.near, what + " moved a neighbour");
 const kinds = {
   "figure": { go: async p => { await p.evaluate(() => { location.hash = "#CALC1_CVT6"; }); await p.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_CVT6" && !!document.querySelector('#q .opt[data-id="e"]')); await settled(p, "#q"); },
-    miss: async p => { await p.click('.opt[data-id="d"]'); await p.click("#mcGo"); }, second: "c" },
-  "MC": { second: "c", go: async (p) => {}, miss: async p => { await p.click('.opt[data-id="b"]'); await p.click("#mcGo"); } },
+    miss: async p => { await p.click('.opt[data-id="d"]'); await p.click('.ch[data-id="d"] .send'); }, second: "c" },
+  "MC": { second: "c", go: async (p) => {}, miss: async p => { await p.click('.opt[data-id="b"]'); await p.click('.ch[data-id="b"] .send'); } },
   "freeform": { go: async p => { await p.evaluate(() => { location.hash = "#CALC1_CVT4"; }); await p.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_CVT4" && !!document.querySelector("#ans")); await settled(p, "#q"); },
     miss: async p => { await p.fill("#ans", "7"); await p.press("#ans", "Enter"); } },
   "multi-part": { go: async p => { await p.evaluate(() => { location.hash = "#CALC1_CVT5"; }); await p.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_CVT5" && !!document.querySelector("#q .part .ans")); await settled(p, "#q"); },
@@ -153,7 +156,7 @@ for (const w of W) for (const kb of (w < 500 ? [0, 1] : [0])) for (const [kind, 
       await page.waitForFunction(() => Date.now() - window.__drill.state.start > 2100, null, { timeout: 6000 });   // the 2 s guess-spam window (nav.js SPAM_MS) is past
       if (await page.locator("#toast.on").count()) await page.click("#toast.on");   // the one-time tray tip (a tap closes it)
       await skipRetryWait(page);
-      await page.click('.opt[data-id="c"]'); await page.click("#mcGo");
+      await page.click('.opt[data-id="c"]'); await page.click('.ch[data-id="c"] .send');
       await page.waitForSelector(".vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 7000 });
       await drawerSettled(page);
       const c = await probe(page);

@@ -44,8 +44,8 @@ async function pick(page, id) {
   await skipRetryWait(page);
   const n = await nTries(page);
   await page.$eval(`#q .opt[data-id="${id}"]`, b => b.click());
-  await page.waitForFunction(id => document.querySelector(`#q .ch[data-id="${id}"] .send`)?.hidden === false, id, { timeout: 5000 });   // select() has shown this row's send
-  await page.$eval(`#q .ch[data-id="${id}"] .send`, b => b.click());
+  await page.waitForFunction(id => document.querySelector(`#q .opt[data-id="${id}"]`)?.getAttribute("aria-checked") === "true", id, { timeout: 5000 });
+  await page.$eval("#mcGo", b => b.click());   // v7: the one key under the tiles
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 8000 });
   await page.waitForFunction(() => !document.querySelector(".fx-ov"), null, { timeout: 9000 }).catch(() => {});
 }

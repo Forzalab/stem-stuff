@@ -34,9 +34,11 @@ await step("393 phone, a question open: list button -> 'privacy' link -> privacy
   assert.ok(await a.isVisible(), "privacy link not shown with the open list");
   assert.equal(await a.getAttribute("href"), "privacy.html");
   assert.equal(await a.getAttribute("aria-label"), "Privacy");
-  const g = { a: await box(page, "#privacy"), list: await box(page, "#qlist"), dock: await box(page, "#dock") };
+  const g = { a: await box(page, "#privacy"), list: await box(page, "#qlist"), code: await box(page, "#entry") };
   assert.ok(g.a.top >= g.list.bottom - 1, `link over the list: ${JSON.stringify(g)}`);
-  assert.ok(g.a.bottom <= g.dock.top + 1, `link over the code bar: ${JSON.stringify(g)}`);
+  // v7 (2026-12-26): the phone code bar is a well at the TOP, the list hangs off it (progbar.css §ick14-well, --v7-bar-top), so the two boxes must not overlap
+  assert.ok(g.a.bottom <= g.code.top + 1 || g.a.top >= g.code.bottom - 1, `link over the code bar: ${JSON.stringify(g)}`);
+  assert.ok(g.code.bottom > g.code.top, "the code bar is there to be covered");
   const hit = await page.evaluate(() => { const r = document.querySelector("#privacy").getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("#privacy") != null; });
   assert.ok(hit, "something (the dim?) sits over the link");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/privacy-reach-list-393.png` });
