@@ -93,7 +93,7 @@ html.ui-v7 #q .mparts .part > .ff:not(.rbox) {
   --ans-field: color-mix(in oklab, var(--cb-well, #060b1b) 60%, var(--page));   /* SINK (Tony Nov 25): the resting box is an inset dark well, darker than the card (the older #060b1b well, a touch deeper) */
   --hi: rgb(255 255 255 / .042);
   --lo: rgb(0 0 0 / .3);
-  --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);   /* SINK: kept as the focus / hover strength reference; the RESTING edge is gone (Tony Nov 26 shipped key review) */
+  --ib-edge: color-mix(in srgb, var(--line) 40%, transparent);   /* SINK: kept as the focus / hover strength reference; the RESTING edge of Nov 26 is gone, at rest the quiet line below stands in its place */
   --ib-well: inset 0 2px 5px rgb(0 0 0 / .5);   /* SHIPPED-KEY: only the dark top inset; the 1px lit bottom lip is gone (design review) */
   box-sizing: border-box; height: 3.75rem; padding: 0 1.09375rem; gap: .5rem; align-items: baseline;
 }
@@ -107,6 +107,9 @@ html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):not(:f
   box-shadow: inset 0 0 0 .0625rem color-mix(in srgb, var(--ink) 26%, transparent);   /* QUIET LINE (Tony Dec 26 2026): one thin line, the only exception to the no-border rule; the dark well could not be seen */
   transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .18s cubic-bezier(.22,.61,.36,1);   /* IB-2: the lift eases home on blur (.18s, feel-better pass) */
 }
+/* out of tries (one box: .lock, one part of a set: .shut): nothing to type there, so no line, the well as before */
+html.ui-v7 #q > .ff#ff.lock:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within),
+html.ui-v7 #q .mparts .part > .ff.shut:not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within) { box-shadow: var(--ib-well); }
 @supports (corner-shape: superellipse(2)) {
   html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within),
   html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within) { corner-shape: superellipse(var(--corner-k-s)); }
@@ -117,7 +120,7 @@ html.ui-v7 #q .mparts .part > .ff:is(.ok, .bad, .cue):not(.rbox) { padding-right
 html.ui-v7 #q > .ff#ff:not(.proof):is(.ok, .bad, .cue):not(.rbox) { padding-right: 48px; }
 /* the whole 60px box is a text target (the input is 54 inside 17.5px side pad): I-beam over the rim; app.js focuses the input on a press there */
 html.ui-v7 #q > .ff#ff:not(.proof, .rbox), html.ui-v7 #q .mparts .part > .ff:not(.rbox) { cursor: text; }
-/* hover: the resting well only, no edge (SHIPPED-KEY design review: the thin resting edge is gone); judged / cue / rbox keep their own look */
+/* hover: the resting look, nothing more (the quiet line stays, no second edge); judged / cue / rbox keep their own look */
 /* disabled (a shut part / a closed question): the live .ff.shut / .q.closed opacity carries the dim; only the cursor is ours */
 html.ui-v7 #q > .ff#ff:not(.proof):not(.rbox):has(input:disabled),
 html.ui-v7 #q .mparts .part > .ff:has(input:disabled) { cursor: not-allowed; }
