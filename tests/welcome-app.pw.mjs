@@ -310,6 +310,27 @@ try {
     await r.ctx.close();
   });
 
+  await step("unreadable input (HTTP 400) is a miss, not a lost reply: guided start and step list", async () => {
+    const r = await fresh({}, { width: 390, height: 844 });
+    await r.page.goto(BASE + "/"); await anyOpen(r.page);
+    const active = '#rpHost .rp-step[data-state="active"], #q .wl .rp-step[data-state="active"]';
+    const pick = v => r.page.click(`#q .rp-step[data-state="active"] ${v}`);
+    for (const v of ["a", "PRESSURE", "÷"]) await pick(`.rp-val-opts .rp-chip[data-v="${v}"]`);
+    await pick('.rp-why .rp-chip[data-why="0"]');
+    await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "four");
+    await pick(".rp-check");
+    await r.page.waitForSelector("#q #ans", { timeout: 4000 });                // one wrong final answer ends the welcome
+    await r.page.fill("#q #ans", "123"); await r.page.press("#q #ans", "Enter");
+    const send = async v => { await r.page.fill(`:is(${active}) .rp-in`, v); await r.page.press(`:is(${active}) .rp-in`, "Enter"); };
+    await r.page.waitForSelector("#rpHost .rp-in", { timeout: 4000 });
+    await send("four");
+    await r.page.waitForSelector("#rpHost .rp-miss", { timeout: 4000 });
+    assert.doesNotMatch(await r.page.textContent("#rpHost .rp-miss"), /could not check/);
+    await send("five");
+    await r.page.waitForSelector('#rpHost .rp-step[data-id="answer"][data-state="done"]', { timeout: 4000 });   // the 2nd try was used
+    await r.ctx.close();
+  });
+
   await step("a returner (stem-noob-BANK_P2X, from before the welcome shipped) never sees it", async () => {
     const r = await fresh({ "stem-noob-BANK_P2X": "1" });
     await r.page.goto(BASE + "/"); await anyOpen(r.page);

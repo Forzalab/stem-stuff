@@ -1082,7 +1082,7 @@ function welcomeQ(q) {
   $("#fcard")?.remove();                                                         // the Key formulas card would answer its sheet step
   const mine = S, code = S.code, saved = wlPosLoad(code);
   const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
-    credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : null, () => null);   // no answer: a hint, never a dead tap
+    credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : r.status === 400 ? { ok: false } : null, () => null);   // 400 = unreadable input, a miss; no answer = not a try
   let w = null;
   const finishWelcome = d => {
     if (S !== mine) return;
@@ -1140,7 +1140,7 @@ function repairAfterMiss(r) {
     if (S !== mine || mine.rp !== tok) return;
     if (!rp || !rp.steps) { mine.rp = null; return; }
     const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
-      credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(x => x.ok ? x.json() : null, () => null);
+      credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(x => x.ok ? x.json() : x.status === 400 ? { ok: false } : null, () => null);
     mine.rp.m = Repair.mount(host, { ...mine.prob, repair: rp }, { variant: "repair", error: fam || null, sheet: rp.sheet, grade, on: (name, d) => { if (name === "repair_answer") repairPick(mine, d); else if (name === "repair_skip") repairSkip(mine); } });
   });
 }
