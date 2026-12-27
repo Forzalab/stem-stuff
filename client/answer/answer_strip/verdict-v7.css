@@ -187,12 +187,12 @@ html.ui-v7 #q .ff.proof > .pwrap > .ans::before {
 html.ui-v7 #q .ff.proof > .pwrap > .ans.empty::after { content: attr(data-ph); color: var(--line); pointer-events: none; }   /* the placeholder (PH-NAVY) */
 html.ui-v7 #q .ff.proof > .pwrap > .ans.empty:focus::after, html.ui-v7:is(.kb, .kbup, .mt) #q .ff.proof > .pwrap > .ans.empty::after { color: transparent; }
 html.ui-v7 #q .ff.proof.done > .pwrap > .ans { color: var(--correct); }
-/* TOO LONG (app.js proofLen sets .over): the line sticks to the foot of whatever scrolls (#freeze, #work or the page), so it is seen while typing at
-   the end; scrolled to the end it sits under the box. Narrow enough to stay left of the keys (--pw-keys: Check, or duck + Check). scroll-padding =
-   two lines of it, so the line being typed stays above it. */
-html.ui-v7 #q > .proof-len.over { position: sticky; bottom: 0; z-index: 4; width: fit-content; max-width: calc(100% - 80px); background: var(--page); }
-html.ui-v7 #q > .ff.proof:has(> .cb-inbox) ~ .proof-len.over { max-width: calc(100% - 132px); }
-html.ui-v7:has(.proof-len.over), html.ui-v7:has(.proof-len.over) :is(#freeze, #work) { scroll-padding-bottom: 3.5rem; }
+/* TOO LONG (app.js proofLen sets .over): a full-width strip under the box, sticky at the foot of #freeze / #work / the page while that part
+   scrolls with the caret. NOT seen when the student leaves the box and scrolls to the middle of a phone page: it is under the box there.
+   scroll-padding = keys + strip: the typed row and the keys stay above it. Known limit, 360 wide at 200% text: the last row wraps above the
+   keys and the strip then lies on their foot (a bigger padding does not move Chrome further). */
+html.ui-v7 #q > .proof-len.over { position: sticky; bottom: 0; z-index: 4; margin: 0; padding: .25rem 0; line-height: 1.25; background: var(--page); }
+html.ui-v7:has(.proof-len.over), html.ui-v7:has(.proof-len.over) :is(#freeze, #work) { scroll-padding-bottom: 6rem; }
 
 /* == §verdict-morph == SHIPPED-KEY STAGES (Tony Nov 26): the old 1150 ms flood + drawn-icon timeline and the near-white key are gone.
    The key itself carries every stage (verdict-v7.css §key below): busy spins -> freeze + morph to disabled arrow / tick (120 ms) -> HOLD 600 ms ->

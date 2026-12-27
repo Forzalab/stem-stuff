@@ -2187,7 +2187,7 @@ bridge.cantSend = cantSend;
    [lo, hi]): a counter and a gentle note outside the range, never blocking */
 function proofLen(v) {
   const el = $("#plen"), r = S?.prob.len?.sentences; if (!el) return;
-  const over = v.length - PROOF_MAX;
+  const over = S.finished ? 0 : v.length - PROOF_MAX;
   el.classList.toggle("over", over > 0);   // verdict-v7.css: stuck on screen
   if (over > 0) { el.hidden = false; el.textContent = `Too long by ${over} letter${over === 1 ? "" : "s"}. Split your answer.`; return; }
   if (!r) { el.hidden = true; return; }
@@ -2536,6 +2536,7 @@ function finish() {
   pbFeed();
   $("#q").classList.add("closed");
   $("#q").classList.toggle("solved", isSolved(S));   // right: the Key formulas box goes (Tony Nov 13: "no one would need it anymore")
+  if ($("#plen")?.classList.contains("over")) proofLen($("#ans").value);   // a long text pasted while its Check ran: a shut question has no "Too long" line
   document.querySelectorAll("#q .opt, #q .ans, #q .send").forEach(x => { x.disabled = true; x.setAttribute("aria-disabled", "true"); });
   document.querySelectorAll("#q .send").forEach(b => { b._kA = keyAngle(b); b.hidden = true; });   // SHIPPED KEY: keep the spin angle for the Next that takes this slot
   placeKey();   // Next takes the Check slot in the final host (last try's tile / math last row / below row)
