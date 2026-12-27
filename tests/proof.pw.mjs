@@ -192,6 +192,29 @@ await step("phone touch: a tap on Check while the box has focus still sends the 
   assert.ok(before.t > 0 && before.b <= 844, "Check is on screen: " + JSON.stringify(before));
   await ctx.close();
 });
+await step("phone 390, keyboard up (the app sets html.mt): the hint gives its room away (display none), not only invisible", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
+  const page = await ctx.newPage(); await page.goto(BASE + "/?ui=v7#" + CODE); await opened(page);
+  await page.click("#ans"); await page.fill("#ans", GOOD); await settled(page, "#ansGo");
+  assert.equal(await page.$eval("#how", e => getComputedStyle(e).display), "none");
+  await ctx.close();
+});
+for (const [w, h, touch] of [[980, 800, true], [1280, 800, false]]) {
+  await step(`${w} ${touch ? "touch" : "mouse"}: one press near the top edge of Check, from inside the box, sends the proof; Check does not move`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
+    const page = await ctx.newPage(); await page.goto(BASE + "/?ui=v7#" + CODE); await opened(page);
+    await settled(page, "#ansGo"); const rest = await rect(page, "#ansGo");
+    const n = await page.evaluate(() => window.__drill.state.tries.length);
+    await page.click("#ans"); await page.fill("#ans", GOOD); await settled(page, "#ansGo");
+    assert.equal(await page.$eval("#how", e => getComputedStyle(e).visibility), "hidden", "the hint stays while typing");
+    assert.equal((await rect(page, "#ansGo")).t, rest.t, "Check moved when the box got the focus");
+    await page[touch ? "tap" : "click"]("#ansGo", { position: { x: 30, y: 8 } });
+    await page.waitForFunction(n => window.__drill.state.tries.length > n || document.querySelector("#fb .verdict.wait"), n, { timeout: 6000 });
+    await ctx.close();
+  });
+}
 /* PR2 (Nov 7): on a phone the proof column is clipped (html.mt grid, #work overflow visible): a ladder under the verdict pushed its last step and
    Skip off screen and squashed #q. Proofs get no ladder from the server now, so the test mounts the num ladder layout by hand under #fb. */
 for (const [w, h] of [[390, 700], [360, 640]]) {
