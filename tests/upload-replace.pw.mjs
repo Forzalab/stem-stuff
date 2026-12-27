@@ -178,6 +178,19 @@ try {
       await ctx.close();
     });
 
+    await step(`${V}: live look (v7): after a broken file the message shows and a finger still hits the list button and Next (TQ-DCC76C)`, async () => {
+      const ctx = await ctxFor(browser, vp), page = await ctx.newPage();
+      await page.goto(BASE + "/?ui=v7"); await page.waitForFunction(() => window.stemOffline); await page.evaluate(() => window.stemOffline.ready);
+      await upload(page, fA); await settled(page);
+      assert.ok(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")), "not the live look");
+      await upload(page, junk[0]);
+      const r = await page.evaluate(() => { const hit = s => { const e = document.querySelector(s), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!t && e.contains(t); };
+        const m = document.querySelector("#entryMsg"), b = m.getBoundingClientRect(); return { msg: m.textContent, seen: b.top >= 0 && b.bottom <= innerHeight && b.height > 0, list: hit("#qlistBtn"), next: hit("#qnext") }; });
+      assert.ok(r.msg && r.seen, "the message is not on the screen " + JSON.stringify(r));
+      assert.ok(r.list && r.next, "a button of the bar is covered " + JSON.stringify(r));
+      await ctx.close();
+    });
+
     await step(`${V}: several files in one pick add up to each other; the next pick replaces them all; a reload gives the same`, async () => {
       const ctx = await ctxFor(browser, vp), page = await ctx.newPage();
       await page.goto(BASE + "/"); await page.waitForTimeout(500);
