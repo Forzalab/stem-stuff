@@ -18,6 +18,9 @@
      alt      the item's `alt` ladder by the same rule (no authored alt → the main ladder, fallback only: never the same blank twice)
      welcome  every step blank, why on the fam step (else step 1); unfailable: a wrong tap is a hint, no red, no auto-fill
      full     the worked solution, every step ✓; Next dim for STUDY_MS, then "come back later" is the student's call
+   LOOK: html.ui-v7 (both variants, not `full`) draws the step page (.rp[data-look="step"], brain picks/STEPS-SPEC.md): a rail of step lines, the open
+   step's question + duck, its answers as bento tiles (bento.js stemBento.lay) and ONE verdict line .say holding the words, Skip and the one button.
+   Flag off and `full` draw the list described here.
    A step: reveal one at a time (done = one ✓ line, active = open, future = a dim label). Welcome keeps the form instead (W129, PLAN L6 "no
    jank"): every step's input is drawn from the start and never leaves its place: future = an inert preview, active = live, done = locked
    with the pick marked (the ✓ in the head); a row never shrinks, so a tap changes its own row and the next one and moves nothing else. A wrong try: ✗ on it + the miss line; TRIES
@@ -73,6 +76,35 @@
      (serve.py GRID_NONE); "a,b" = both, the id list /repair/<code>/check splits */
   const gridOpts = ([a, b]) => [{ id: "none", md: "Neither" }, { id: a.id, md: `${a.md} only` }, { id: b.id, md: `${b.md} only` }, { id: `${a.id},${b.id}`, md: "Both" }];
 
+  /* ---- the step look (ui-v7, brain picks/STEPS-SPEC.md): rail, question + duck, answer tiles, ONE verdict line ---- */
+  const EYE = { x: '<path d="M57 31l10 10M67 31L57 41" fill="none" stroke="#16110d" stroke-width="4.5" stroke-linecap="round"/>', happy: '<path d="M56 38q6-9 12 0" fill="none" stroke="#16110d" stroke-width="4.5" stroke-linecap="round"/>',
+    look: '<circle cx="60" cy="38" r="4.5" fill="#16110d"/><path d="M54 27l12-3" fill="none" stroke="#16110d" stroke-width="4.5" stroke-linecap="round"/>' };
+  const duck = (eye, k) => `<svg class="dk ${k}" viewBox="0 0 104 104" aria-hidden="true"><g class="da"><ellipse cx="46" cy="76" rx="38" ry="25" fill="#efedf7"/><path d="M84 76a38 25 0 0 1-19 21.6C58 90 56 76 60 60c10 1 20 6 24 16z" fill="#8d544b"/><path d="M22 74q16 14 34 0" fill="none" stroke="#cbc4da" stroke-width="5" stroke-linecap="round"/><g class="dh"><path d="M42 54q20 16 41 3" fill="none" stroke="#efedf7" stroke-width="6" stroke-linecap="round"/><circle cx="62" cy="40" r="25" fill="#5a9440"/><path d="M84 36l18 6-18 8z" fill="#f7ca57"/><g class="de">${EYE[eye]}</g></g></g></svg>`;
+  const ico = id => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"></use></svg>`;
+  const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const inkWidth = k => { const R = [...k.querySelectorAll(".katex-html .base, :scope > .base")].map(x => x.getBoundingClientRect()); return R.length ? Math.max(...R.map(r => r.right)) - Math.min(...R.map(r => r.left)) : 0; };
+  /* a formula stays on ONE line: shrunk to its box, down to 48%, then it scrolls sideways */
+  function fitMath(el) {
+    el.querySelectorAll(".opt, .tx, .st.end .hero").forEach(b => {
+      const k = b.querySelector(".katex");
+      if (!k || b.textContent.trim() && b.querySelectorAll(".katex").length !== 1) return;
+      k.style.fontSize = "";
+      const w = inkWidth(k); if (!(w > 0)) return;
+      const vg = b.classList.contains("opt") ? 2.6 * (b.querySelector(".rp-vg")?.getBoundingClientRect().width || Math.min(1.125 * remPx(), el.offsetWidth * .055)) : 0;
+      const room = (b.classList.contains("hero") ? b.closest(".st").clientWidth : b.clientWidth) - vg;
+      if (w > room) { const f = parseFloat(getComputedStyle(k).fontSize) / parseFloat(getComputedStyle(k.parentElement).fontSize); k.style.fontSize = (f * Math.max(.48, room / w * .985)).toFixed(3) + "em"; }
+    });
+  }
+  /* formulas, then the head (end: duck beside or on top; else the title takes the big size when it fits one line), then the verdict line's shape */
+  function fitStep(el) {
+    if (!el.isConnected) return;
+    fitMath(el);
+    const end = el.querySelector(".st.end"), t = el.querySelector(".hero:not(.big)"), s = el.querySelector(".say");
+    if (end) { const f = end.querySelector(".katex-html") || end.querySelector(".hero"); end.classList.toggle("stk", (end.clientWidth - (inkWidth(f) || f.scrollWidth)) / 2 < 1.08 * end.querySelector(".dk").getBoundingClientRect().width); }
+    if (t) { t.classList.add("lg"); if (t.getBoundingClientRect().height > 2.5 * remPx() || t.scrollWidth > t.clientWidth + 1) t.classList.remove("lg"); }
+    if (s) { s.classList.toggle("big", s.offsetWidth < 15 * remPx()); s.classList.toggle("flat", !!end || s.offsetHeight > innerHeight * .4); }
+  }
+
   function mount(host, item, o = {}) {
     const variant = o.variant || "repair";
     if (root.stemMock && root.stemMock.on() && variant !== "welcome") return { el: null, destroy() {} };   // the night-before mock (W103b): no ladder until it ends
@@ -92,6 +124,13 @@
     }));
     let whyOk = true, autos = 0, finished = full, timer = 0, gone = false, solved = null, finalWrong = false;   // solved = { wrong, answer } once the server sends it
     let missed = false, taps = 0;                                               // any wrong try (done level); welcome wrong taps on this item (hint tier)
+    let at = null, came = "", openId = "", fitQueued = 0;                        // step look: the step on screen, how the student got to it, the solved line that is open
+    const widths = new WeakMap();                                               // a tile's width changes (turn the phone, late layout): lay the tiles and fit again
+    const watch = root.ResizeObserver && new ResizeObserver(entries => {
+      let n = 0;
+      for (const e of entries) { const w = Math.round(e.contentRect.width); if (widths.get(e.target) !== w) { widths.set(e.target, w); n = 1; } }
+      if (n && !fitQueued) fitQueued = requestAnimationFrame(() => { fitQueued = 0; const g = el.querySelector(".choices"); if (g && root.stemBento) root.stemBento.lay(g); fitStep(el); });
+    });
     if (welcome && o.saved && Array.isArray(o.saved.steps)) {                    // V3: resume the guided-step position on return
       for (let i = 0; i < S.length; i++) {
         const sv = o.saved.steps[i]; if (!sv || sv.id !== S[i].st.id) continue;
@@ -171,8 +210,9 @@
           if (!r || typeof r.ok !== "boolean") {                                 // no verdict (500, timeout, offline, unreadable or no body): not a miss, not a try; the answer stays, one line says so
             s.n--; el.querySelectorAll("[aria-busy]").forEach(b => b.removeAttribute("aria-busy"));
             if (s.hold) { s.hold = null; settle(); const i = el.querySelector('.rp-step[data-state="active"] .rp-in'); if (i) { i.value = String(v); i.dispatchEvent(new Event("input")); } }
-            const li = el.querySelector('.rp-step[data-state="active"]');
-            if (li) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); li.append(hintEl("Cluck could not check it. Tap to try again.", false)); }   // app.js proof check's words
+            const line = el.querySelector(".say > div"), li = line || el.querySelector('.rp-step[data-state="active"]');
+            const note = "Cluck could not check it. Tap to try again.";          // app.js proof check's words
+            if (li) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); li.append(line ? h("p", "rp-miss", note) : hintEl(note, false)); if (line) fitStep(el); }
             return;
           }
           const waiting = !!s.hold; s.hold = null;
@@ -235,33 +275,148 @@
       else fillIn(s);
       settle();
     }
-    function dressHold(s, li) {
-      const hd = s.hold, box = li.querySelector(hd.kind === "why" ? ".rp-why" : ".rp-val-ui");
+    function dressHold(s, li, box) {                                             // marks the held step's tiles; returns { head, tail, why } (null while the reply is on its way)
+      const hd = s.hold;
       li.dataset.hold = hd.pending ? "pending" : "shown";
       let right = hd.right;
       if (right == null && hd.answer != null) { const m = optsOf(s.st).find(p => p.md === hd.answer); if (m) right = String(m.id); }
-      li.querySelectorAll("input, button").forEach(c => { c.disabled = true; });
+      (box ? [li, box] : [li]).forEach(x => x.querySelectorAll("input, button.rp-chip, .rp-check").forEach(c => { c.disabled = true; }));
       if (box) box.querySelectorAll(".rp-chip").forEach(c => {
         const k = c.dataset.why != null ? c.dataset.why : c.dataset.v;
         if (k === hd.v) { c.classList.add("rp-tried"); if (!c.querySelector(".rp-vg")) c.insertAdjacentHTML("beforeend", mark("i-x")); }
         if (right != null && k === right) { c.classList.add("rp-right"); c.insertAdjacentHTML("beforeend", mark("i-ok")); }
       });
       const inp = box && box.querySelector(".rp-in"); if (inp) { inp.value = hd.v; inp.classList.add("rp-in-bad"); }
-      if (hd.pending) { li.querySelectorAll(".rp-miss").forEach(m => m.remove()); return; }
-      const green = li.querySelector(".rp-right");
+      if (hd.pending) return null;
+      const green = box && box.querySelector(".rp-right");
       const W = L().held || {}, say = x => String(W.answerIs || "").replace("{x}", () => String(x));   // a function: a $math$ answer is not a replace pattern
       const head = hd.final ? W.notQuite : W.notThatEither;
       const tail = green ? W.green : hd.answer != null ? say(hd.answer) : inp && right != null ? say(right) : "";
       const why = hd.kind === "why" ? (s.st.why.miss && s.st.why.miss[hd.v]) || "" : !hd.final && s.miss === L().miss ? "" : s.miss;   // the generic "try again" line is not a reason
-      li.querySelectorAll(".rp-miss").forEach(m => m.remove());
-      li.append(hintEl([head, tail, why].filter(Boolean).join(" "), false));
+      return { head, tail, why };
+    }
+    const heldStep = () => S.find(s => s.hold && !s.hold.pending && s.state === "active");
+    function goLabel(held) {
+      const W = L().held || {};
+      return held.hold.final ? W.nextQuestion : held !== S[S.length - 1] ? W.nextStep : held.hold.right == null && held.hold.answer == null ? W.goOn : W.seeFull;   // no key from the server (unreadable input): promise no answer
+    }
+    function goBtn(label, icon, cls, onTap) {
+      const b = h("button", cls, label);
+      b.type = "button"; b.insertAdjacentHTML("beforeend", ico(icon)); b.addEventListener("click", onTap);
+      return b;
+    }
+    function nextQuestion() {                                                    // the guided start's own Next when the app gave one, else the top bar's
+      const own = el.closest("section.wl")?.querySelector(":scope > .nx");
+      if (own) own.click(); else if (root.stemNavNext) root.stemNavNext(); else document.querySelector("#qnext")?.click();
+    }
+
+    /* one line per step on the rail; a solved line is a button that opens its label and reason */
+    function railEl(s, act, why, tried, end) {
+      const st = s.st, li = h("li", "rp-step"), ok = s.state === "done" || (s === act && why), val = ok && !s.skipped ? shown(s) : "";
+      li.dataset.id = st.id; li.dataset.state = s.skipped ? "skipped" : s.state;
+      if (s === act) { li.setAttribute("aria-current", "step"); if (s.hold) li.dataset.hold = s.hold.pending ? "pending" : "shown"; }
+      const opens = s.state === "done" && !!val, nd = h("span", "nd"), tx = h(opens ? "button" : "span", "tx"), mine = ok && !s.auto && !s.skipped && (!s.worked || s.why != null);
+      nd.innerHTML = "<i></i>";
+      if (s === act && !why && tried) { nd.classList.add("x"); nd.firstChild.innerHTML = ico("i-x"); }
+      else if (mine) { nd.classList.add("y"); nd.firstChild.innerHTML = ico("i-ok"); }
+      if (val) tx.append(h("span", "rp-val", val));
+      else if (s === act && !why && st.kind === "fill") { const t = h("span", null, fillTex(st, null)); t.querySelectorAll(".amsrm, .mord").forEach(e => { if (e.textContent === "□") { e.className = "bk"; e.textContent = "?"; } }); tx.append(t); }
+      else if (s === act && !why) tx.append(h("span", "bk", "?"));
+      else tx.append(h("span", "rp-label", st.label));
+      li.append(nd, tx);
+      if (opens) {                                                              // a line that shows its label already has nothing to open
+        const mo = h("div", "mo");
+        mo.append(h("i", "rp-label", st.label));
+        if (s.ask && s.why != null) mo.append(h("i", "rp-because", st.why.opts[st.why.ok]));
+        mo.hidden = s === S[S.length - 1] || !end && openId !== st.id;
+        tx.type = "button"; tx.setAttribute("aria-expanded", String(!mo.hidden));
+        tx.addEventListener("click", () => { openId = openId === st.id ? "" : st.id; mo.hidden = !mo.hidden; tx.setAttribute("aria-expanded", String(!mo.hidden)); fitStep(el); });
+        li.append(mo);
+      }
+      return li;
+    }
+    /* the open step's answers as the main question's bento tiles (bento.js lays them out) */
+    function tilesEl(s, why) {
+      const src = why ? whyUi(s) : valueUi(s), opts = src.querySelector(".rp-opts");
+      if (!opts) return src;                                                      // a typed step: the number field, no tiles
+      const g = h("div", "choices rp-tiles"), tiles = [...opts.children];
+      g.setAttribute("role", "group");
+      tiles.forEach((b, i) => {
+        b.querySelectorAll(".rp-x").forEach(x => x.remove());
+        const t = h("span", "txt"), glyphs = [...b.querySelectorAll(":scope > .rp-vg")], c = h("div", "ch");
+        glyphs.forEach(x => x.remove());
+        t.append(...b.childNodes); b.append(t, ...glyphs); b.classList.add("opt"); c.dataset.id = String(i); c.append(b); g.append(c);
+      });
+      g.dataset.cs = tiles.every(b => { const c = b.firstChild.cloneNode(true); c.querySelectorAll(".katex").forEach(x => x.remove()); return c.textContent.trim().length <= 3; }) ? "math" : "text";
+      for (const type of ["click", "keydown"]) g.addEventListener(type, e => e.stopPropagation());   // the guided start sits inside #q: app.js must not take a step tile for an answer of the question
+      return g;
+    }
+    function drawStep() {
+      const W = L().say || {}, H = L().held || {}, last = S[S.length - 1];
+      const act = S.find(s => s.state === "active") || null, end = !act;
+      const why = !!(act && act.ask && act.ok && act.why == null);
+      const key = act ? act.st.id + (why ? "?" : "") : "";
+      const moved = at !== null && at.key !== key;
+      if (moved) {
+        const p = at.s, filled = p && (p.auto || p.skipped);
+        came = !p || p === act && !why ? "" : filled ? "filled" : "won";
+        if (filled && p !== last) openId = p.st.id;
+      }
+      at = { key, s: act };
+      const pending = !!(act && act.hold && act.hold.pending), held = act && act.hold && !act.hold.pending ? act : null;
+      const set = act && (why ? act.whyTried : act.tried), tried = !!(set && set.size && !pending);
+      const auto = !!(solved || finalWrong || last.auto), skipped = S.some(s => s.skipped);
+      const ol = h("ol", "rp-steps");
+      for (const s of S) ol.append(railEl(s, act, why, tried, end));
+      /* the head: the question of the open step, the duck beside it */
+      const st = h("div", end ? "st end" : "st"), hero = h("h2", end ? "hero big" : "hero"), wrap = h("div");
+      const ask = item.ask || (item.body || []).filter(b => b.type === "text").map(b => [].concat(b.md)[0]).pop();
+      put(hero, end ? (!last.skipped && shown(last)) || last.st.label : why ? act.st.why.q || L().why
+        : act === last && /^(Pick the answer|Final answer)$/.test(act.st.label) && ask ? ask : act.st.ask || act.st.label);
+      wrap.append(hero); st.append(wrap);
+      st.insertAdjacentHTML("beforeend", duck(end ? (auto || skipped ? "look" : "happy") : tried ? "x" : "look", end && !auto && !skipped ? "k-ok" : tried ? "k-no" : ""));
+      const box = act ? tilesEl(act, why) : null;
+      if (moved) { wrap.classList.add("in"); box?.classList.add("in"); }
+      const marked = act && act.hold ? dressHold(act, ol.querySelector(`[data-id="${act.st.id}"]`), box) : null, words = held && marked;
+      /* THE verdict line: the only place that speaks */
+      const cls = tried ? "x" : end ? (auto || skipped ? "n" : "y") : came === "won" ? "y" : "n";
+      const line = h("div", "say " + cls), body = h("div"), head = h("p");
+      line.setAttribute("role", "status");
+      if (cls !== "n") line.innerHTML = ico(cls === "x" ? "i-x" : "i-ok");
+      const nx = !act ? "" : why ? W.reason : act === last ? W.answer : act.st.kind === "fill" ? W.fill : act.st.kind === "num" || act.st.kind === "expr" ? W.type : W.pick;
+      const bold = t => head.append(h("b", null, t)), more = t => head.append(document.createTextNode(t));
+      if (words) bold(words.head);
+      else if (tried) {
+        const left = box.querySelectorAll(".rp-chip:not(.rp-tried)").length;
+        bold(H.notQuite);
+        if (left) more(" " + (left === 1 ? W.other : W.another));
+      } else if (end) bold(skipped && !auto ? doneLine() : auto ? W.shown : W.earned);
+      else if (came === "won") { bold(W.yes); more(" " + (why || act === last ? W.now : W.next) + " " + nx + "."); }
+      else if (came === "filled") { more((why ? W.now : act === last ? W.lastOne : W.nextStep) + " "); bold(nx); }
+      else { more((welcome ? W.step : W.fix) + " " + (act.i + 1) + ": "); bold(nx); }
+      body.append(head);
+      const reason = words ? [words.tail, words.why].filter(Boolean).join(" ") : tried && (welcome || act.miss !== L().miss) ? act.miss : "";
+      if (reason) body.append(h("p", "rp-miss", reason));
+      if (end && !(skipped && !auto)) body.append(h("p", "rp-done", auto ? W.read : doneLine()));
+      line.append(body);
+      if (!end && !welcome) {
+        const sk = h("button", "rp-skip", W.skip);
+        sk.type = "button"; sk.setAttribute("aria-label", L().skip); sk.addEventListener("click", () => emit("repair_skip", { variant }));
+        line.append(sk);
+      }
+      if (held) line.append(goBtn(goLabel(held), goLabel(held) === H.seeFull ? "i-key" : "i-go", "go rp-go", () => release(held)));
+      else if (end) line.append(goBtn(H.nextQuestion, "i-go", "go", nextQuestion));
+      el.replaceChildren(ol, st, ...(box ? [box] : []), line);
+      if (box && box.classList.contains("choices") && root.stemBento) root.stemBento.lay(box);
+      fitStep(el);
+      if (watch) { watch.disconnect(); el.querySelectorAll(".opt").forEach(b => watch.observe(b)); watch.observe(el); }
     }
 
     function settle() {
       const focusIn = el.contains(document.activeElement);
       advance(); draw();
       if (focusIn) {
-        let f = el.querySelector('.rp-step[data-state="active"] :is(button:not(:disabled), input:not(:disabled))') || el.querySelector(".rp-next");
+        let f = el.querySelector(':is(.rp-step[data-state="active"]:has(.rp-head), .choices, .rp-val-ui) :is(button:not(:disabled), input:not(:disabled))') || el.querySelector(".rp-next, .go");
         if (f && welcome && f.matches("input")) {                               // WebKit reveals a focused text box even with preventScroll: one off screen
           const r = f.getBoundingClientRect();                                  // takes the focus on its row instead (Tab goes on into it)
           if (r.top < 0 || r.bottom > innerHeight) { f = f.closest(".rp-step"); f.tabIndex = -1; }
@@ -447,11 +602,20 @@
     }
     function draw() {
       if (solved && !full) el.dataset.solved = "";                              // the server revealed it (#33 A): the ladder goes neutral
+      if (V7() && !full) { el.dataset.look = "step"; drawStep(); return save(); }
       const kids = [], intro = solved && !full ? null : introEl();
       if (intro && intro.textContent) kids.push(intro);
       if (solved) kids.push(solvedEl());
       const ol = h("ol", "rp-steps");
-      for (const s of S) { const li = stepEl(s); if (s.hold && s.state === "active") dressHold(s, li); ol.append(li); }
+      for (const s of S) {
+        const li = stepEl(s);
+        if (s.hold && s.state === "active") {
+          const w = dressHold(s, li, li.querySelector(s.hold.kind === "why" ? ".rp-why" : ".rp-val-ui"));
+          li.querySelectorAll(".rp-miss").forEach(m => m.remove());
+          if (w) li.append(hintEl([w.head, w.tail, w.why].filter(Boolean).join(" "), false));
+        }
+        ol.append(li);
+      }
       kids.push(ol);
       const foot = h("div", "rp-foot");
       if (finished && !full) foot.append(h("p", "rp-done", doneLine()));
@@ -465,13 +629,13 @@
         sk.type = "button"; sk.addEventListener("click", () => emit("repair_skip", { variant }));
         foot.append(sk);
       }
-      const held = S.find(s => s.hold && !s.hold.pending && s.state === "active");
-      if (held) {
-        const W = L().held || {}, go = h("button", "rp-next rp-go", held.hold.final ? W.nextQuestion : held !== S[S.length - 1] ? W.nextStep : held.hold.right == null && held.hold.answer == null ? W.goOn : W.seeFull);   // no key from the server (unreadable input): promise no answer
-        go.type = "button"; go.addEventListener("click", () => release(held)); foot.append(go);
-      }
+      const held = heldStep();
+      if (held) { const go = h("button", "rp-next rp-go", goLabel(held)); go.type = "button"; go.addEventListener("click", () => release(held)); foot.append(go); }
       kids.push(foot);
       el.replaceChildren(...kids);
+      save();
+    }
+    function save() {
       if (welcome && o.onState && !gone) {                                        // V3: remember the guided-step position for a return
         try { o.onState({ steps: S.map(s => ({ id: s.st.id, state: s.state, ok: s.ok, val: s.val, why: s.why, auto: s.auto, skipped: s.skipped, miss: s.miss, missGone: !!s.missGone, hold: s.hold && !s.hold.pending ? s.hold : undefined })), whyOk, missed, autos }); } catch { /* best effort */ }
       }
@@ -485,7 +649,8 @@
     }
     if (full) timer = setTimeout(() => { timer = 0; const nx = el.querySelector(".rp-next"); if (nx) nx.disabled = false; }, STUDY_MS);
     advance(); draw();
-    return { el, destroy() { gone = true; clearTimeout(timer); el.remove(); } };
+    if (el.dataset.look) document.fonts?.ready.then(() => { if (!gone) fitStep(el); });
+    return { el, destroy() { gone = true; clearTimeout(timer); watch && watch.disconnect(); el.remove(); } };
   }
 
   root.Repair = { mount, blankStep, TRIES, STUDY_MS };

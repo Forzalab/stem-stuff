@@ -247,17 +247,17 @@
     pr.remove();
     return c > 1 ? c : 1;
   }
-  function flowLayout(g, chs, R) {
-    if (mo) mo.disconnect();
+  function flowLayout(g, chs, R, side) {   // side = a second group (the step page's tiles): the question's own layout state and its key stay untouched
+    if (mo && !side) mo.disconnect();
     g.classList.add("key-still");   // a layout is no pick: the tiles take their C1 padding at once, so their height is final before a toast measures it
     clear(g);
     var txt = g.dataset.cs !== "math";   // MCX-1 / MCX-4: choice_style text (the default; pick-all too) = the equal-tile text grid (textCols), no letter-clear (the letter has its own grid column)
     var tc = txt ? textCols(chs, R) : 0, C = txt ? 1 : flowCols(chs, R);
-    cur = { g: g, chs: chs, R: R, flow: true };
+    if (!side) cur = { g: g, chs: chs, R: R, flow: true };
     var sizes = txt ? null : flowRows(chs.length, C), spans = [];
     if (sizes) sizes.forEach(function (k) { for (var j = 0; j < k; j++) spans.push(6 / k); });
     var rpx = rootPx(), mode;
-    if (g.classList.contains("all")) mode = "below";
+    if (side || g.classList.contains("all")) mode = "below";   // side: no Check key, so no key room and every tile the same width
     else if (txt) mode = (R - (tc - 1) * gapPx()) / tc >= 15 * rpx ? "beside" : "below";
     else mode = C >= 2 ? "tile" : "beside";
     g.dataset.key = mode;
@@ -278,17 +278,17 @@
       var o = c.querySelector(".opt"); if (o) { o.removeAttribute("data-brk"); o.removeAttribute("data-wide"); unfit(o); if (!txt && (!sizes || spans[i] === 6)) o.setAttribute("data-wide", "1"); }
     });   // MCX-1 math: a tile that spans the whole row centres its [letter + words] group (bento.css), never the letter alone on the left edge
     if (!txt) g.getBoundingClientRect();   // force layout: mathFit measures the final tile width (--mc-w flex basis / beside key column)
-    keyNotify();                           // place the key before mathFit: its slot (and host) is part of the final tile box
+    if (!side) keyNotify();                // place the key before mathFit: its slot (and host) is part of the final tile box
     chs.forEach(function (c) { var o = c.querySelector(".opt"); if (o) mathFit(o, MZ_MIN); });
     if (!txt) clearLetter(g);
-    keyNotify();
+    if (!side) keyNotify();
     void g.offsetWidth; g.classList.remove("key-still");
   }
   /* tile i of n in c columns on the 2c-track grid: a short last row of k tiles starts at track c - k, so it is CENTRED (1 orphan in 2 columns = the middle, 2 in 3 columns = the middle two) */
   function gridStart(i, n, c) { var row = Math.floor(i / c), k = Math.min(c, n - row * c); return (c - k) + 2 * (i - row * c) + 1 + " / span 2"; }
   function apply() {
     queued = false;
-    var g = D.querySelector("#q .choices");
+    var g = D.querySelector("#q .choices:not(.rp-tiles)");
     if (!g) { key = ""; return; }
     var chs = [].filter.call(g.children, function (c) { return c.classList.contains("ch"); });
     if (!on() || chs.length < 2 || chs.length > 8 || g.querySelector(".fix")) { if (g.dataset.bento) clear(g); else g.dataset.key = "below"; key = ""; keyNotify(); return; }   // pick-all + fix boxes (prove mode): the list stays
@@ -342,7 +342,8 @@
   }
   function soon() { if (!queued) { queued = true; requestAnimationFrame(apply); } }
   function late() { var g = D.querySelector("#q .choices"); if (g && g.dataset.fill) { clearTimeout(lateT); lateT = setTimeout(soon, 140); } else soon(); }   // resize: debounce the fill re-layout
-  window.stemBento = { layout: Cost.layout, phone: phone, colsFor: colsFor, guard: guard, now: apply };   // now: app.js renderQuestion lays a new question out before anything measures it (the start toast took a place that the final tiles then covered)
+  window.stemBento = { layout: Cost.layout, phone: phone, colsFor: colsFor, guard: guard, now: apply,
+    lay: function (g) { var chs = [].slice.call(g.children), R = Math.round(g.getBoundingClientRect().width); if (on() && chs.length > 1 && chs.length <= 8 && R >= 200) flowLayout(g, chs, R, true); } };   // now: app.js renderQuestion lays a new question out before anything measures it (the start toast took a place that the final tiles then covered)
 
   var q = D.getElementById("q");
   if (!q) return;

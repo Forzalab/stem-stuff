@@ -44,6 +44,11 @@ window.__stemRepairLines = {
   check: "Check",
   next: "Next",
   skip: "Skip for now",
+  say: {                                           // the step page's one verdict line (ui-v7, STEPS-SPEC section 4; Claude's drafts, seen by Tony in the mock)
+    fix: "Fix step", step: "Step", fill: "fill the gap", pick: "pick one", type: "type it", reason: "pick the reason", answer: "pick the answer",
+    other: "Tap the other.", another: "Pick another one.", yes: "Yes!", now: "Now", next: "Next,", lastOne: "Last one,", nextStep: "Next step:",
+    shown: "Here is the answer.", earned: "You got it right.", read: "Read the lines once. It comes back later, QUACK.", skip: "Skip"
+  },
   held: {                                          // a 2nd miss waits (TQ-E7ADC4, TQ-D744A2): Claude's drafts, seen by Tony in the mock, not yet approved one by one
     notQuite: "Not quite.",                        // the guided start's one wrong final answer
     notThatEither: "Not that one either.",

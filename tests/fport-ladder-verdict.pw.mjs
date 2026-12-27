@@ -84,7 +84,7 @@ const settled = async (page, sel) => { await page.waitForFunction(sel => {
   const el = document.querySelector(sel);
   /* a judged field: its ring must have closed first. strip.js pops the tick/cross in (vk-in, scale .9 -> 1) only then, so "nothing running" is also true just BEFORE the pop */
   if (el && el.matches(".ff:is(.ok, .bad)") && !el.querySelector(`:scope > .ib4-ring.ib4-done[data-v="${el.matches(".ok") ? "ok" : "bad"}"]`)) return false;
-  return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running" || a.animationName === "vd-wait");   // vd-wait: the 10 s second-try countdown on the key, a clock, nothing moves
+  return !!el && el.getClientRects().length > 0 && el.getAnimations({ subtree: true }).every(a => a.playState !== "running" || a.animationName === "vd-wait" || a.effect.getComputedTiming().iterations === Infinity);   // vd-wait: the 10 s second-try countdown on the key, a clock, nothing moves; an endless one is the step duck's idle bob (mock v20)
 }, sel, { timeout: 5000 });
   if (LATE) await page.waitForFunction(sel => { const el = document.querySelector(sel); return !el.matches(".ff:is(.ok, .bad)") || !!el.querySelector(":scope > .ib4-ring.ib4-done"); }, sel, { timeout: 5000 });
 };
@@ -112,45 +112,22 @@ const ZERO = "0px 0px 0px 0px", HAIR = "1px 1px 1px 1px";   // HAIR: ICK PR-A, t
 const W = [390, 1366];
 try {
   for (const w of W) {
-    await step(`${w}: flag on (LADDER-TYPE / BG / KEY): card on --cb-well; hint card shrink-wraps; the number step's Check is the 60px arrow key, dim when empty, unit inside the box`, async () => {
+    await step(`${w}: flag on (STEP-PAGE / KEY): card on --card; a wrong tap speaks in the one verdict line; the number step's Check is the 60px arrow key, dim when empty, unit inside the box`, async () => {
       const page = await open(w, "v7");
       try {
-        await page.waitForSelector('#q section.wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
+        await page.waitForSelector('#q section.wl .rp-chip', { timeout: 10000 });
         await settled(page, "#q section.wl");
-        const [bg, tokenBg, shadow] = await page.evaluate(() => { const c = document.querySelector("#q section.wl"), e = document.createElement("i"); e.style.background = getComputedStyle(c).getPropertyValue("--rp-bg"); document.body.append(e); const t = getComputedStyle(e).backgroundColor; e.remove(); return [getComputedStyle(c).backgroundColor, t, getComputedStyle(c).boxShadow]; });
-        assert.equal(bg, tokenBg, "the ladder card sits on --rp-bg (Tony Nov 28: a step lighter than --cb-well, no ring)");
+        const [bg, tokenBg, shadow] = await page.evaluate(() => { const c = document.querySelector("#q section.wl"), e = document.createElement("i"); e.style.background = "var(--card)"; c.append(e); const t = getComputedStyle(e).backgroundColor; e.remove(); return [getComputedStyle(c).backgroundColor, t, getComputedStyle(c).boxShadow]; });
+        assert.equal(bg, tokenBg, "the step card sits on --card (STEPS-SPEC, mock v20)");
         assert.ok(!/inset/.test(shadow) && shadow !== "none", "no 1px ring: the card is lifted by the soft drop shadow only: " + shadow);
-        await page.click('#q section.wl .rp-step[data-state="active"] .rp-chip >> nth=1');              // a wrong tap: the hint card
-        const hint = await page.waitForSelector("#q section.wl .rp-miss:not([hidden])", { state: "visible", timeout: 6000 });
-        /* the live hint is a random line (CI drew a long one that fills the row), so the shrink-wrap is asserted on a short probe card in the same ladder */
-        const hw = await hint.evaluate(e => {
-          const p = e.cloneNode(true); p.querySelector(".hintcard-t").textContent = "Hmm"; p.removeAttribute("aria-live"); e.after(p);
-          const out = { w: p.getBoundingClientRect().width, row: p.parentElement.getBoundingClientRect().width, c: getComputedStyle(e).color }; p.remove(); return out;
-        });
-        assert.ok(hw.w < hw.row - 8, "the hint card wraps its text, not the row: " + JSON.stringify(hw));
-        assert.ok(!/^(rgb\(243, 247, 252\)|color\(srgb 0\.9529)/.test(hw.c), "the hint text is tinted toward the card's hue: " + hw.c);
-        await page.click('#q section.wl .rp-step[data-state="active"] .rp-chip >> nth=0');
-        /* LADDER-UNIFY: no row-end tick (the chip carries the verdict); a collapsed repair row's value is the same green chip as the picked welcome chip, wrong = the red chip */
-        const uni = await page.evaluate(() => {
-          const okShown = [...document.querySelectorAll("#q section.wl .rp-ok")].filter(e => getComputedStyle(e).display !== "none").length;
-          const picked = document.querySelector("#q section.wl .rp-locked .rp-chip.rp-picked"), tried = document.querySelector("#q section.wl .rp-chip.rp-tried");
-          const probe = document.createElement("section"); probe.className = "rp";
-          probe.innerHTML = '<ol class="rp-steps"><li class="rp-step" data-state="done"><div class="rp-head"><span class="rp-n">1</span><span class="rp-label">q</span><span class="rp-val">y</span><span class="rp-ok">\u2713</span></div></li></ol><div class="rp-solved"><p class="rp-a"><del class="rp-wrong">w</del></p></div>';
-          document.querySelector("#q").append(probe);
-          const g = (e, p) => getComputedStyle(e)[p], v = probe.querySelector(".rp-val"), x = probe.querySelector(".rp-wrong");
-          const out = { okShown, probeOk: g(probe.querySelector(".rp-ok"), "display"), val: [g(v, "backgroundColor"), g(v, "borderTopLeftRadius"), parseFloat(g(v, "minHeight"))], wrong: [g(x, "backgroundColor"), g(x, "borderTopLeftRadius")],
-            picked: picked && [g(picked, "backgroundColor"), g(picked, "borderTopLeftRadius")], tried: tried && [g(tried, "backgroundColor"), g(tried, "borderTopLeftRadius")] };
-          probe.remove(); return out;
-        });
-        assert.equal(uni.okShown, 0, "a row-end tick is still shown: " + JSON.stringify(uni));
-        assert.equal(uni.probeOk, "none");
-        assert.deepEqual(uni.val.slice(0, 2), uni.picked, "a done value is not the green verdict chip: " + JSON.stringify(uni));
-        assert.ok(uni.val[2] >= 44, "value chip under 44px");
-        assert.deepEqual(uni.wrong, uni.tried, "a wrong value is not the red verdict chip: " + JSON.stringify(uni));
-        const inp = await page.waitForSelector('#q section.wl .rp-step[data-state="active"] .rp-in', { state: "visible", timeout: 6000 });
+        await page.click('#q section.wl .rp-chip >> nth=1');              // a wrong tap: the verdict line says so, nothing else does
+        await page.waitForSelector("#q section.wl .say.x .rp-miss", { state: "visible", timeout: 6000 });
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#q section.wl :is(.say, .hintcard, .rp-line, .rp-solved, .rp-foot)")].map(e => e.className)), ["say x"], "one verdict place");
+        await page.click('#q section.wl .rp-chip >> nth=0');
+        const inp = await page.waitForSelector('#q section.wl .rp-in', { state: "visible", timeout: 6000 });
         await settled(page, "#q section.wl");
         const read = () => page.evaluate(() => {
-          const key = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check'), fld = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-field'),
+          const key = document.querySelector('#q section.wl .rp-check'), fld = document.querySelector('#q section.wl .rp-field'),
             unit = fld.querySelector(".rp-unit"), k = key.getBoundingClientRect(), f = fld.getBoundingClientRect(), u = unit && unit.getBoundingClientRect(), cs = getComputedStyle(key);
           return { kw: Math.round(k.width), kh: Math.round(k.height), gap: +(k.left - f.right).toFixed(1), fh: Math.round(f.height), arrow: !!key.querySelector("svg.ib1-go") && getComputedStyle(key.querySelector("svg.ib1-go")).display !== "none",
             name: key.textContent.trim(), dis: key.disabled, op: cs.opacity, unitIn: !!u && u.left >= f.left && u.right <= f.right, radius: cs.borderTopLeftRadius };
@@ -158,7 +135,7 @@ try {
         const idle = await read();
         assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "0.35", true], "idle key: " + JSON.stringify(idle));
         await inp.fill("3.7");
-        await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check')).opacity >= .999, null, { timeout: 3000 });
+        await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-check')).opacity >= .999, null, { timeout: 3000 });
         const ready = await read();
         assert.deepEqual([ready.dis, ready.op], [false, "1"], "ready key: " + JSON.stringify(ready));
       } finally { await page.context().close(); }
@@ -166,7 +143,7 @@ try {
     await step(`${w}: flag on: ladder card, chips, input, Check have no border; chip text >= 4.5:1; tap >= 44`, async () => {
       const page = await open(w, "v7");
       try {
-        await page.waitForSelector('#q section.wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
+        await page.waitForSelector('#q section.wl .rp-chip', { timeout: 10000 });
         await settled(page, "#q section.wl");
         const m = await ladder(page);
         if (SHOTS) await page.locator("#q section.wl").screenshot({ path: join(SHOTS, `ladder-${w}.png`) });
@@ -179,7 +156,7 @@ try {
         const lines = await page.evaluate(() => [...document.querySelectorAll("#q section.wl, #q section.wl *")].filter(e => !e.closest(".katex") && e.getClientRects().length && !e.matches(":focus-visible, .bad")).map(e => { const cs = getComputedStyle(e); return { cls: String(e.className).slice(0, 30) || e.tagName, bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" ") }; }).filter(x => x.bw !== "0px 0px 0px 0px"));
         assert.deepEqual(lines, [], "a border left inside the ladder card at rest: " + JSON.stringify(lines));
         // type into the Final-answer path: pick a chip, the next step's input appears; focus ring is an outline, not a border
-        await page.click('#q section.wl .rp-step[data-state="active"] .rp-chip');
+        await page.click('#q section.wl .rp-chip');
         const inp = await page.waitForSelector("#q section.wl .rp-in", { state: "visible", timeout: 6000 });
         /* LADDER-FIELD: the field is the typed answer box (1.5px soft edge); the input inside is bare, and focus moves the FIELD's edge to the action blue (no ring on the input) */
         const edge = () => page.evaluate(() => { const e = document.querySelector("#q section.wl .rp-in"), cs = getComputedStyle(e), fc = getComputedStyle(e.closest(".rp-field")); return { bw: cs.borderTopWidth, ow: cs.outlineStyle, fbw: fc.borderTopWidth, fsh: fc.boxShadow }; });
@@ -236,30 +213,17 @@ try {
       } finally { await page.context().close(); }
     });
   }
-  for (const w of [390, 1280]) await step(`${w}: LADDER-DUCK / LADDER-FIELD: the hint duck centres on the first text line (<= 0.5px); the unit + field are the typed-answer field; a done typed step is a green verdict chip`, async () => {
+  for (const w of [390, 1280]) await step(`${w}: LADDER-FIELD / STEP-PAGE: the unit + field are the typed-answer field; a done typed step is a line on the rail under the one verdict line`, async () => {
     const page = await open(w, "v7");
     try {
-      await page.waitForSelector('#q section.wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
+      await page.waitForSelector('#q section.wl .rp-chip', { timeout: 10000 });
       await settled(page, "#q section.wl");
-      await page.click('#q section.wl .rp-step[data-state="active"] .rp-chip >> nth=1');            // a wrong tap: the hint card
-      const hint = await page.waitForSelector("#q section.wl .rp-miss:not([hidden])", { state: "visible", timeout: 6000 });
-      const duck = await hint.evaluate(e => {
-        const line = (card, t) => { const cs = getComputedStyle(t), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2, ir = card.querySelector(".hintcard-ico").getBoundingClientRect(), r = t.getBoundingClientRect();
-          return { d: +((ir.top + ir.height / 2) - (r.top + lh / 2)).toFixed(2), lh }; };
-        const out = [{ name: "live", ...line(e, e.querySelector(".hintcard-t")) }];
-        for (const [name, text] of [["short", "Hmm"], ["long", "QUACK. The air presses down too, so include it before you divide by the area."]]) {
-          const p = e.cloneNode(true); p.querySelector(".hintcard-t").textContent = text; p.removeAttribute("aria-live"); e.after(p);
-          out.push({ name, ...line(p, p.querySelector(".hintcard-t")) }); p.remove();
-        }
-        return out;
-      });
-      assert.deepEqual(duck.filter(x => Math.abs(x.d) > 0.5), [], "the duck is off the first text line's centre: " + JSON.stringify(duck));
-      await page.click('#q section.wl .rp-step[data-state="active"] .rp-chip >> nth=0');            // the right pick: the Final answer field
-      await page.waitForSelector('#q section.wl .rp-step[data-state="active"] .rp-in', { state: "visible", timeout: 6000 });
+      await page.click('#q section.wl .rp-chip >> nth=0');            // the right pick: the Final answer field
+      await page.waitForSelector('#q section.wl .rp-in', { state: "visible", timeout: 6000 });
       await settled(page, "#q section.wl");
       await page.evaluate(() => document.activeElement?.blur());   // compare the REST field styles (the focus ring is a state, not the skin)
       const m = await page.evaluate(() => {
-        const lf = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-field'), lu = lf.querySelector(".rp-unit"), li = lf.querySelector(".rp-in");
+        const lf = document.querySelector('#q section.wl .rp-field'), lu = lf.querySelector(".rp-unit"), li = lf.querySelector(".rp-in");
         if (document.querySelectorAll("#ff").length) throw new Error("the welcome item already has #ff");
         const pf = document.createElement("div"); pf.id = "ff"; pf.className = "ff";
         pf.innerHTML = '<input class="ans" value="3.74"><span class="unit">m/s</span>';
@@ -276,21 +240,14 @@ try {
       for (const k of ["uf", "us", "uw", "ulh", "uc"]) assert.equal(m.ladder[k], m.probe[k], "ladder unit " + k + ": " + JSON.stringify(m));
       assert.ok(Math.abs(m.ladder.ub - m.probe.ub) <= 0.5, "unit baseline off: " + JSON.stringify(m));
       assert.ok(Math.abs(m.ladder.it - m.probe.it) <= 0.5, "input top off: " + JSON.stringify(m));
-      await page.fill('#q section.wl .rp-step[data-state="active"] .rp-in', "3.74");
-      await page.press('#q section.wl .rp-step[data-state="active"] .rp-in', "Enter");
+      await page.fill('#q section.wl .rp-in', "3.74");
+      await page.press('#q section.wl .rp-in', "Enter");
       await page.waitForSelector('#q section.wl .rp-step[data-id="answer"][data-state="done"]', { timeout: 8000 });
-      const done = await page.evaluate(() => {
-        const li = document.querySelector('#q section.wl .rp-step[data-id="answer"]'), v = li.querySelector(".rp-val"),
-          picked = document.querySelector("#q section.wl .rp-step[data-id=\"who\"] .rp-locked .rp-chip.rp-picked"),
-          cs = getComputedStyle(v), pc = getComputedStyle(picked);
-        return { text: v.textContent.trim(), bg: cs.backgroundColor, r: cs.borderTopLeftRadius, ok: !!v.querySelector(".rp-vg"), pickBg: pc.backgroundColor, pickR: pc.borderTopLeftRadius,
-          field: li.querySelectorAll(".rp-val-ui").length, okShown: [...li.querySelectorAll(".rp-ok")].filter(e => getComputedStyle(e).display !== "none").length };
-      });
+      const done = await page.evaluate(() => ({ text: document.querySelector('#q section.wl .rp-step[data-id="answer"] .rp-val').textContent.trim(),
+        field: document.querySelectorAll("#q section.wl :is(.rp-val-ui, .choices)").length, say: [...document.querySelectorAll("#q section.wl .say")].map(e => e.className) }));
       assert.match(done.text, /3\.74\s*m\/s/, "the done value: " + JSON.stringify(done));
-      assert.deepEqual([done.bg, done.r], [done.pickBg, done.pickR], "a typed done value is not the welcome picked chip: " + JSON.stringify(done));
-      assert.ok(done.ok, "the verdict chip has no tick");
-      assert.equal(done.field, 0, "the locked field still sits under the verdict chip");
-      assert.equal(done.okShown, 0, "a row-end tick is still shown");
+      assert.equal(done.field, 0, "a field or tiles still on the end screen");
+      assert.equal(done.say.length, 1, "one verdict line: " + JSON.stringify(done));
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });

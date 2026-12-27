@@ -40,8 +40,8 @@ html.ui-v7 section.wl :is(.rp-line, .rp-step, .rp-head, .rp-val-ui, .rp-why, .rp
    Number + question = muted number, ink question (muted once done), in every state; the current step is marked by its ▸ shape, not a hue. */
 html.ui-v7 .rp .rp-step[data-state] .rp-n { color: var(--muted); }
 html.ui-v7 .rp .rp-step[data-state] .rp-n[data-auto] { background: var(--chip); }
-html.ui-v7 .rp .rp-step[data-state] .rp-label, html.ui-v7 .rp .rp-step[data-state] .rp-q { color: var(--ink); }
-html.ui-v7 .rp .rp-step[data-state="done"] .rp-label, html.ui-v7 .rp .rp-step[data-state="done"] .rp-q, html.ui-v7 .rp .rp-step .rp-ghost .rp-q { color: var(--muted); }
+html.ui-v7 .rp .rp-step[data-state] .rp-head > .rp-label, html.ui-v7 .rp .rp-step[data-state] .rp-q { color: var(--ink); }
+html.ui-v7 .rp .rp-step[data-state="done"] .rp-head > .rp-label, html.ui-v7 .rp .rp-step[data-state="done"] .rp-q, html.ui-v7 .rp .rp-step .rp-ghost .rp-q { color: var(--muted); }
 html.ui-v7 .rp .rp-vg { display: inline-block; width: 1.1rem; height: 1.1rem; margin-left: var(--s2); vertical-align: -0.2em; }
 html.ui-v7 .rp svg.rp-ok { width: 1.1rem; height: 1.1rem; align-self: center; }   /* VK-DRAW: the head ✓ is an inline svg under ui-v7 (repair.js okMark) so its (LADDER-UNIFY-hidden) glyph draws; the verdict chip carries the visible tick */
 html.ui-v7 .rp .rp-x { display: none; }                                  /* the text ✗ (locks the non-welcome chip) is the cross glyph now */
@@ -65,10 +65,10 @@ html.ui-v7 :is(.rp, section.wl) { font-family: var(--font); font-size: var(--fs-
 html.ui-v7 .rp .rp-line em { font-weight: 400; }                                  /* the *action* aside keeps its italic, lighter than the line it leads */
 html.ui-v7 .rp :is(.rp-label, .rp-ask, .rp-q, .rp-val, .rp-miss, .rp-done, .rp-later) { text-wrap: pretty; }
 html.ui-v7 .rp .rp-n { font-variant-numeric: tabular-nums; }
-html.ui-v7 .rp .rp-because { font-size: var(--fs--1); line-height: var(--lh--1); }
+html.ui-v7 .rp .rp-step > .rp-because { font-size: var(--fs--1); line-height: var(--lh--1); }
 html.ui-v7 .rp :is(.rp-chip, .rp-check, .rp-next, .rp-skip, .rp-in) { font-family: var(--font); font-size: var(--fs-0); }
 html.ui-v7 .rp :is(.rp-check, .rp-next) { letter-spacing: 0.005em; }
-html.ui-v7 .rp .rp-step[data-state="active"] .rp-label { font-weight: var(--w-em); }
+html.ui-v7 .rp .rp-step[data-state="active"] .rp-head > .rp-label { font-weight: var(--w-em); }
 
 /* LADDER-KEY (Tony Nov 26: "check button, please unify with the arrow button too"): the number step's Check is the typed answer's arrow key (verdict-v7.css §ib1-key /
    §ib5-key / KEY-ALL, read-only here): 60x60, the same 18px squircle, --chip fill, 24px arrow at stroke 2.25 (app.js IB1_GO), 13.5px right of the field, hover = a fill step,
@@ -107,13 +107,13 @@ html.ui-v7 .rp .rp-step > .hintcard { margin-left: calc(1.25rem + var(--s2)); } 
    ladder uses a neutral chip and tick. The wrong try of a solved card uses the red chip and cross. The chip sits beneath the label at the body indent and is the single verdict mark: the row-end tick
    (.rp-ok, both variants) is gone. The ghost / locked / picked rules above are shared by both variants (were section.wl only). */
 html.ui-v7 .rp .rp-ok { display: none; }
-html.ui-v7 .rp .rp-val, html.ui-v7 .rp .rp-wrong { display: inline-flex; align-items: center; gap: var(--s2); box-sizing: border-box; min-height: 44px; margin: var(--s1) 0 0 calc(1.25rem + var(--s2)); padding: var(--s1) var(--s3);
+html.ui-v7 .rp .rp-step > .rp-val, html.ui-v7 .rp .rp-wrong { display: inline-flex; align-items: center; gap: var(--s2); box-sizing: border-box; min-height: 44px; margin: var(--s1) 0 0 calc(1.25rem + var(--s2)); padding: var(--s1) var(--s3);
   border-radius: 12px; text-decoration: none; }
-html.ui-v7 .rp .rp-val { background: var(--mc-right); color: var(--correct-on); }
+html.ui-v7 .rp .rp-step > .rp-val { background: var(--mc-right); color: var(--correct-on); }
 html.ui-v7 .rp .rp-wrong { background: var(--mc-wrong); color: var(--wrong-on); margin-left: 0; }
 html.ui-v7 .rp :is(.rp-val, .rp-wrong) .rp-vg { margin: 0; }
-html.ui-v7 .rp .rp-step[data-state] .rp-val { color: var(--correct-on); }
-html.ui-v7 .rp .rp-step[data-state] .rp-val.rp-reveal { background: var(--mc-reveal); color: var(--ink); }
+html.ui-v7 .rp .rp-step[data-state] > .rp-val { color: var(--correct-on); }
+html.ui-v7 .rp .rp-step[data-state] > .rp-val.rp-reveal { background: var(--mc-reveal); color: var(--ink); }
 
 /* LADDER-FIELD (Tony Nov 26: "move the unit text into the box, SAME STYLE as the input box and the multi box too"): the number step's field IS the typed answer box (strip.css IB-1 / SINK,
    read-only here; its tokens are scoped to #q .ff so the same three formulas are restated): 60px sink well, soft --line 40% 1.5px edge, 18px squircle, padding 0 17.5, gap 8, baseline row;
@@ -149,7 +149,7 @@ html.ui-v7 .rp-tab .wl-duck { width: 1.125rem; height: 1.125rem; }
   html.ui-v7 :is(.rp, section.wl) { font-size: 1.125rem; line-height: 1.5rem; }
   html.ui-v7 .rp :is(.rp-check, .rp-next, .rp-skip) { font-size: 1.125rem; }
   html.ui-v7 .rp .rp-chip { font-size: var(--fs-0); min-height: 2.75rem; }
-  html.ui-v7 .rp :is(.rp-val, .rp-wrong) { min-height: 3rem; }
+  html.ui-v7 .rp :is(.rp-step > .rp-val, .rp-wrong) { min-height: 3rem; }
 }
 
 /* WELCOME = LADDER (Tony Nov 28: "the welcome card and the ladder card differ ONLY by colouring"): the welcome-only layout rules of welcome.css are shared by both cards, the
@@ -159,6 +159,118 @@ html.ui-v7 :is(.rp, section.wl) .rp-n { position: relative; }
 html.ui-v7 :is(.rp, section.wl) .rp-step[data-state="active"] .rp-n::before { position: absolute; right: 100%; margin-right: 2px; }
 html.ui-v7 :is(.rp, section.wl) .rp-head { flex-wrap: wrap; }
 
-/* STEP 3 trial: the held 2nd miss (behaviour only; STEP 2 paints the real look) */
-html.ui-v7 .rp .rp-chip.rp-right { background: var(--correct-fill); color: var(--correct-on); opacity: 1; }
-html.ui-v7 .rp .rp-in.rp-in-bad { background: var(--wrong-fill); color: var(--wrong-on); opacity: 1; }
+/* == §step-page == */
+/* STEP PAGE (brain picks/STEPS-SPEC.md, locked at mock v20): repair.js draws it under ui-v7 as .rp[data-look="step"]: rail box, question + duck, bento tiles, ONE verdict line .say.
+   Sizes: text and touch heights in rem; everything else N x --u (1rem on a 390 phone, stops growing when the card is full). State by fill, flat. */
+html.ui-v7 .rp[data-look] { --u: min(1rem, 5cqi); container-type: inline-size; display: block; margin: var(--s3) 0 0; padding: min(1rem, 4vw); background: var(--card); border-radius: 1rem; line-height: 1.25rem; }
+html.ui-v7 section.wl:has(.rp[data-look]) { padding: min(1rem, 4vw); background: var(--card); box-shadow: var(--lift-drop); }
+html.ui-v7 section.wl .rp[data-look] { margin: 0; padding: 0; background: none; box-shadow: none; }
+html.ui-v7 section.wl:has(.st.end) > .nx { display: none; }   /* the verdict line holds the one Next */
+html.ui-v7 .rp .rp-steps { padding: calc(.5 * var(--u)) 0; background: var(--page); border-radius: calc(.75 * var(--u)); --rail: color-mix(in srgb, var(--mc-dim) 17%, var(--step-idle-btn)); }
+html.ui-v7 .rp[data-look] .rp-step { display: grid; grid-template-columns: calc(2.5 * var(--u)) minmax(0, 1fr); min-height: 2.75rem; padding: 0 calc(.75 * var(--u)) 0 0; margin: 0; align-items: center; font-size: .9375rem; color: var(--mc-dim); opacity: 1; }
+html.ui-v7 .rp .tx { grid-column: 2; padding: calc(.5 * var(--u)) 0; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; background: none; border: 0; font: inherit; color: inherit; text-align: left; }
+html.ui-v7 .rp .tx:not(:has(.katex)) { white-space: normal; }
+html.ui-v7 .rp .tx .rp-val { overflow-wrap: normal; }
+html.ui-v7 .rp[data-look] :is(.tx, .opt, .hero.big) .katex { white-space: nowrap; }   /* one line, so fitMath measures the real width and shrinks it */
+html.ui-v7 .rp button.tx { cursor: pointer; min-height: 2.75rem; }
+html.ui-v7 .rp [data-state="done"] .tx { color: var(--muted); }
+html.ui-v7 .rp [data-state="active"] .tx { color: var(--ink); }
+html.ui-v7 .rp .mo { position: relative; grid-column: 2; color: var(--mc-dim); font-size: .8125rem; line-height: 1.125rem; padding-bottom: calc(.5 * var(--u)); }
+html.ui-v7 .rp .mo[hidden] { display: none; }
+html.ui-v7 .rp .mo i { display: block; font-style: normal; }
+html.ui-v7 .rp .mo::before { content: ""; position: absolute; left: calc(-1.25 * var(--u)); top: 0; bottom: 0; width: .125rem; margin-left: -.0625rem; background: var(--rail); }
+html.ui-v7 .rp .nd { grid-column: 1; align-self: stretch; position: relative; display: grid; place-items: center; }
+html.ui-v7 .rp .nd::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: .125rem; margin-left: -.0625rem; background: var(--rail); }
+html.ui-v7 .rp li:first-child .nd::before { top: 50%; }
+html.ui-v7 .rp li:last-child .nd::before { bottom: 50%; }
+html.ui-v7 .rp .nd i { position: relative; width: calc(.375 * var(--u)); height: calc(.375 * var(--u)); border-radius: .125rem; background: var(--mc-dim); display: grid; place-items: center; }
+html.ui-v7 .rp [data-state="active"] .nd i { width: calc(.875 * var(--u)); height: calc(.875 * var(--u)); border-radius: calc(.3125 * var(--u)); background: var(--page); box-shadow: inset 0 0 0 .15625rem var(--ink); }
+html.ui-v7 .rp [data-state] .nd:is(.x, .y) i { width: calc(1.5 * var(--u)); height: calc(1.5 * var(--u)); border-radius: calc(.5 * var(--u)); box-shadow: none; }
+html.ui-v7 .rp [data-state] .nd.x i { background: var(--wrong-deep); color: var(--wrong); }
+html.ui-v7 .rp [data-state] .nd.y i { background: var(--correct-deep); color: var(--correct); }
+html.ui-v7 .rp .nd svg { width: calc(.9375 * var(--u)); height: calc(.9375 * var(--u)); }
+html.ui-v7 .rp .bk { background: var(--chip); color: var(--ink); border-radius: calc(.4 * var(--u)); padding: .05em .45em; }
+
+/* head */
+html.ui-v7 .rp .st { display: flex; justify-content: space-between; align-items: center; gap: calc(.75 * var(--u)); min-height: min(4.5rem, 21cqi); margin-top: var(--u); scroll-margin: .75rem; }
+html.ui-v7 .rp .st > div { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+html.ui-v7 .rp .hero { margin: 0; font: 700 min(1.25rem, 10cqi)/1.2 "Schibsted Grotesk", var(--font); letter-spacing: -.01em; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; }
+html.ui-v7 .rp .hero.lg { font-size: min(1.75rem, 10cqi); line-height: 1.15; }
+html.ui-v7 .rp .hero.big { font-size: min(1.5rem, 11cqi); line-height: 1.35; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding-block: .5em; margin-block: -.25em; }
+html.ui-v7 .rp .hero :is(sup, .sr-only) { font-size: inherit; }
+html.ui-v7 .rp .st.end { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0; }
+html.ui-v7 .rp .st.end > div { grid-column: 2; }
+html.ui-v7 .rp .dk { flex: none; width: calc(4.5 * var(--u)); height: calc(4.5 * var(--u)); overflow: visible; }
+html.ui-v7 .rp .st.end .dk { grid-column: 3; justify-self: end; width: calc(3 * var(--u)); height: calc(3 * var(--u)); }
+html.ui-v7 .rp .st.end.stk { grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: calc(.25 * var(--u)); }
+html.ui-v7 .rp .st.end.stk > div { grid-column: 1; grid-row: 2; max-width: 100%; }
+html.ui-v7 .rp .st.end.stk .dk { grid-column: 1; grid-row: 1; justify-self: center; }
+
+/* tiles: the main question's bento tiles with the live fills; a typed step keeps the field + key */
+html.ui-v7 .rp[data-look] :is(.choices, .rp-val-ui) { margin-top: var(--u); }
+html.ui-v7 .rp[data-look] .choices .ch > .opt.opt { width: 100%; min-height: 3.5rem; background: var(--float); color: var(--ink); border: 0; box-shadow: none; opacity: 1; cursor: pointer; font-family: var(--font); }
+html.ui-v7 .rp[data-look] .choices .opt::before { content: none; }
+html.ui-v7 .rp[data-look] .choices.bento.flow .ch > .opt.opt.opt { border-radius: 1rem; corner-shape: round; }
+@media (hover: hover) { html.ui-v7 .rp[data-look] .choices .ch > .opt.opt:hover:not(:disabled) { background: var(--chip); } }
+html.ui-v7 .rp[data-look] .choices .ch > .opt.opt.rp-tried { background: var(--wrong-deep); color: var(--wrong-on); }
+html.ui-v7 .rp[data-look] .choices .ch > .opt.opt.rp-right { background: var(--correct-deep); color: var(--correct-on); }
+html.ui-v7 .rp[data-look] .choices .opt .rp-vg { position: absolute; right: calc(.5 * var(--u)); top: calc(.5 * var(--u)); width: calc(1.125 * var(--u)); height: calc(1.125 * var(--u)); margin: 0; color: var(--wrong); }
+html.ui-v7 .rp[data-look] .choices .opt.rp-right .rp-vg { color: var(--correct); }
+html.ui-v7 .rp[data-look] .choices.flow:not([data-cs="math"]) .ch > .opt.opt { display: flex; min-height: 3.5rem; justify-content: flex-start; align-items: center; padding: calc(.75 * var(--u)) var(--u); text-align: left; }
+html.ui-v7 .rp[data-look] .choices.flow:not([data-cs="math"]) .opt .txt { text-align: left; font-size: 1rem; line-height: 1.5rem; font-weight: 400; }
+html.ui-v7 .rp[data-look] .choices[data-cs="math"] .ch > .opt.opt.opt { column-gap: 0; min-height: 3.5rem; padding: calc(1.25 * var(--u)) calc(1.5 * var(--u)); }
+html.ui-v7 .rp[data-look] .choices .ch > .opt .txt { overflow: visible; pointer-events: none; }   /* KaTeX's invisible struts reach over the tile above and stole its taps */
+html.ui-v7 .rp .opt .kx-scroll { padding-block: .2em; margin-block: -.2em; }
+html.ui-v7 .rp .rp-in.rp-in-bad { background: var(--wrong-deep); color: var(--wrong-on); opacity: 1; }
+
+/* THE verdict line: one box per state, text tinted by it (app.css --step-*) */
+html.ui-v7 .rp .say { --bx: var(--step-idle-box); --gb: var(--step-idle-btn); --sk: var(--step-idle-skip); --tt: var(--step-idle-title); --tb: var(--step-idle-text);
+  position: sticky; bottom: calc(.5 * var(--u)); z-index: 3; display: grid; grid-template-columns: calc(1.25 * var(--u)) minmax(0, 1fr) auto; column-gap: calc(.625 * var(--u)); align-items: center;
+  margin: calc(.75 * var(--u)) 0 0; padding: calc(.5 * var(--u)) calc(.5 * var(--u)) calc(.5 * var(--u)) calc(.875 * var(--u)); border-radius: var(--u); background: var(--bx); color: var(--tt);
+  font-size: .9375rem; line-height: 1.375rem; transition: background-color .2s; scroll-margin-bottom: 6rem; }
+html.ui-v7 .rp .say.x { --bx: var(--step-bad-box); --gb: var(--step-bad-btn); --sk: var(--step-bad-skip); --tt: var(--step-bad-title); --tb: var(--step-bad-text); scroll-margin-bottom: .75rem; }
+html.ui-v7 .rp .say.y { --bx: var(--step-ok-box); --gb: var(--step-ok-btn); --sk: var(--step-ok-skip); --tt: var(--step-ok-title); --tb: var(--step-ok-text); }
+html.ui-v7 .rp .say.flat { position: static; }
+html.ui-v7 .rp .say > div { display: contents; }
+html.ui-v7 .rp .say > svg { grid-column: 1; grid-row: 1; width: calc(1.25 * var(--u)); height: calc(1.25 * var(--u)); }
+html.ui-v7 .rp .say.x > svg { color: var(--wrong); }
+html.ui-v7 .rp .say.y > svg { color: var(--correct); }
+html.ui-v7 .rp .say p { margin: 0; grid-column: 2 / -1; overflow-wrap: anywhere; text-wrap: wrap; }
+html.ui-v7 .rp .say p:first-child { grid-row: 1; min-height: 2rem; display: flow-root; align-content: center; }
+html.ui-v7 .rp .say:has(.rp-skip) p:first-child { grid-column: 2; }
+html.ui-v7 .rp .say p:not(:first-child) { color: var(--tb); padding: calc(.25 * var(--u)) calc(.5 * var(--u)) calc(.25 * var(--u)) 0; }
+html.ui-v7 .rp .say p:not(:first-child) .katex { color: inherit; }
+html.ui-v7 .rp .say b { font-weight: 700; }
+html.ui-v7 .rp .say .go { grid-column: 2 / -1; display: flex; align-items: center; justify-content: center; gap: calc(.5 * var(--u)); width: auto; min-height: 2.75rem; margin: calc(.5 * var(--u)) calc(.375 * var(--u)) calc(.375 * var(--u)) 0;
+  padding: calc(.25 * var(--u)) calc(.75 * var(--u)); border: 0; border-radius: calc(.75 * var(--u)); background: var(--gb); color: var(--tt); font: 700 .9375rem/1.375rem var(--font); cursor: pointer; scroll-margin-bottom: .75rem; }
+html.ui-v7 .rp .say .go svg { width: calc(1.125 * var(--u)); height: calc(1.125 * var(--u)); flex: none; }
+html.ui-v7 .rp .say .rp-skip { grid-column: 3; grid-row: 1; position: relative; min-width: 0; min-height: 2rem; margin: 0; padding: 0 calc(.75 * var(--u)); border: 0; border-radius: calc(.5 * var(--u)); background: var(--sk); color: var(--tt); font: 500 .875rem/1.25rem var(--font); text-decoration: none; text-align: center; cursor: pointer; }
+html.ui-v7 .rp .say .rp-skip::after { content: ""; position: absolute; inset: calc(-.375 * var(--u)); }
+@media (hover: hover) { html.ui-v7 .rp .say .rp-skip:hover { background: var(--gb); } html.ui-v7 .rp .say .go:hover { filter: brightness(1.12); } }
+html.ui-v7 .rp .say.n { grid-template-columns: minmax(0, 1fr) auto; }
+html.ui-v7 .rp .say.n p { grid-column: 1 / -1; }
+html.ui-v7 .rp .say.n:has(.rp-skip) p:first-child { grid-column: 1; }
+html.ui-v7 .rp .say.n .rp-skip { grid-column: 2; }
+html.ui-v7 .rp .say.n .go { grid-column: 1 / -1; }
+html.ui-v7 .rp .say.big p:not(:first-child), html.ui-v7 .rp .say.big .go { grid-column: 1 / -1; }
+html.ui-v7 .rp .say.big p:first-child { grid-column: 2 / -1; }
+html.ui-v7 .rp .say.n.big p:first-child { grid-column: 1 / -1; }
+html.ui-v7 .rp .say.big .rp-skip { grid-column: 1 / -1; grid-row: auto; justify-self: start; margin: calc(.25 * var(--u)) 0 calc(.375 * var(--u)); }
+html.ui-v7 .rp .say.big .go { display: block; margin-right: 0; }
+html.ui-v7 .rp .say.big .go svg { display: inline-block; vertical-align: -.15em; margin-left: .35em; }
+
+/* motion: the duck bobs, blinks, tilts (wrong), hops (earned); a new step appears softly. Reduced motion = at rest */
+html.ui-v7 .rp :is(.da, .dh, .de) { transform-box: fill-box; transform-origin: 50% 90%; }
+html.ui-v7 .rp .de { transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-v7 .rp .da { animation: rp-bob 3.2s ease-in-out infinite; }
+  html.ui-v7 .rp .de { animation: rp-blink 4.6s infinite; }
+  html.ui-v7 .rp .k-no .dh { animation: rp-tilt 1s ease-in-out 1; }
+  html.ui-v7 .rp .k-ok .da { animation: rp-hop 1.1s ease-out 1; }
+  html.ui-v7 .rp .in { animation: rp-soft .2s ease-out; }
+}
+@keyframes rp-bob { 50% { transform: translateY(-.125rem); } }
+@keyframes rp-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+@keyframes rp-tilt { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } }
+@keyframes rp-hop { 0%, 20%, 100% { transform: translateY(0); } 50% { transform: translateY(-.375rem); } }
+@keyframes rp-soft { from { opacity: 0; transform: translateY(.25rem); } }

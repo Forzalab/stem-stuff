@@ -267,16 +267,16 @@ try {
     const r = await fresh({ "stem-ui": "v7" }, { width: 390, height: 844 });
     await r.page.goto(BASE + "/"); await anyOpen(r.page);
     await r.page.waitForSelector("#q .wl .rp-step", { timeout: 4000 });
-    const act = sel => r.page.click(`#q .rp-step[data-state="active"] ${sel}`);
-    await act('.rp-val-opts .rp-chip[data-v="a"]');                        // who
+    const act = sel => r.page.click(`#q .wl ${sel}`);   // the step page (ui-v7): tiles and field sit under the rail, not in the row
+    await act('.rp-chip[data-v="a"]');                        // who
     await r.page.waitForSelector('#q .rp-step[data-id="sheet"][data-state="active"]', { timeout: 4000 });
-    await act('.rp-val-opts .rp-chip[data-v="PRESSURE"]');                 // sheet
+    await act('.rp-chip[data-v="PRESSURE"]');                 // sheet
     await r.page.waitForSelector('#q .rp-step[data-id="split"][data-state="active"]', { timeout: 4000 });
-    await act('.rp-val-opts .rp-chip[data-v="÷"]');                        // split
-    await act('.rp-why .rp-chip[data-why="0"]');
-    await r.page.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"] .rp-in', { timeout: 4000 });
+    await act('.rp-chip[data-v="÷"]');                        // split
+    await act('.rp-chip[data-why="0"]');
+    await r.page.waitForSelector('#q .wl .rp-in', { timeout: 4000 });
     assert.equal(await r.page.getAttribute("#cluckBtn", "aria-disabled"), "true", "Cluck stays off during the guided steps");
-    await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "0.25");  // wrong final answer
+    await r.page.fill('#q .wl .rp-in', "0.25");  // wrong final answer
     await r.page.evaluate(() => {                                          // catch the button state in the same task #ans appears (before any rAF runs)
       window.__btnAt = null;
       new MutationObserver(() => {
@@ -286,7 +286,7 @@ try {
         }
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
     });
-    await r.page.click('#q .rp-step[data-state="active"] .rp-check');
+    await r.page.click('#q .wl .rp-check');
     await r.page.waitForSelector("#q .wl .rp-go", { timeout: 4000 });       // TQ-D744A2: the guided start says it was wrong first
     assert.equal(await r.page.textContent("#q .wl .rp-go"), "Next question");
     assert.equal(await r.page.$("#q #ans"), null, "held");

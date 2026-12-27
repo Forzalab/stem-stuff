@@ -12,16 +12,16 @@
 .rp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
 .rp-n { flex: none; min-width: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rp-n[data-auto] { border-radius: 999px; background: var(--help-rule); color: var(--ink); text-align: center; }   /* #36: filled itself in (no line) */
-.rp-label { flex: 1 1 8rem; min-width: 0; }
+.rp-head > .rp-label { flex: 1 1 8rem; min-width: 0; }
 .rp-val { overflow-wrap: anywhere; }
 .rp-step > .rp-val { display: inline-block; margin: var(--s1) 0 0 calc(1.25rem + var(--s2)); }   /* LADDER-UNIFY: number + label keep their line; the verdict sits under it */
 .rp-step > .rp-val + .rp-ok { margin-left: var(--s2); }
 .rp-ok { flex: none; color: var(--correct); font-weight: var(--w-em); }
-.rp-step[data-state="done"] .rp-label { color: var(--muted); }
+.rp-step[data-state="done"] .rp-head > .rp-label { color: var(--muted); }
 .rp-step[data-state="skipped"] { color: var(--muted); opacity: 0.6; }           /* a generated step whose tries ran out: muted, no ✓, no value */
 .rp-ask { margin: 0 0 var(--s2); }
 .rp-step[data-state="future"] { color: var(--muted); opacity: 0.6; }
-.rp-step[data-state="active"] .rp-label { font-weight: var(--w-em); }
+.rp-step[data-state="active"] .rp-head > .rp-label { font-weight: var(--w-em); }
 .rp-step[data-state="active"] .rp-n::before { content: "▸ "; }
 .rp-body { margin: var(--s2) 0 0 calc(1.25rem + var(--s2)); }
 .rp-body.rp-open { animation: rp-in var(--d-move) ease-out both; }
@@ -50,10 +50,10 @@
 .rp-check, .rp-next { border-color: var(--action); background: var(--action); color: var(--field); font-weight: var(--w-em); }
 .rp-next:disabled { opacity: 0.45; cursor: default; }
 .rp-unit { color: var(--muted); }
-.rp-miss, .rp-because, .rp-done, .rp-later { margin: var(--s2) 0 0; }
+.rp-miss, .rp-step > .rp-because, .rp-done, .rp-later { margin: var(--s2) 0 0; }
 .rp-miss { color: var(--help-on); }
-.rp-because { margin-left: calc(1.25rem + var(--s2)); color: var(--muted); font-size: var(--t-xs); }
-.rp-because::before { content: "why: "; }
+.rp-step > .rp-because { margin-left: calc(1.25rem + var(--s2)); color: var(--muted); font-size: var(--t-xs); }
+.rp-step > .rp-because::before { content: "why: "; }
 /* solved (#33 A: the server sent the answer after the 2nd miss): the problem with the answer in, the wrong try struck; the ladder neutral */
 .rp-solved { margin: 0 0 var(--s3); }
 .rp-stem, .rp-a { margin: 0 0 var(--s2); }
@@ -63,7 +63,7 @@
 .rp[data-solved] .rp-ok { color: var(--muted); }
 .rp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s3); }
 .rp-foot:empty { display: none; }
-.rp-done { margin: 0; font-weight: var(--w-em); }
+.rp-foot > .rp-done { margin: 0; font-weight: var(--w-em); }
 .rp-later { margin: 0; color: var(--muted); }
 .rp-skip { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); min-width: 40px; color: var(--muted); border-color: transparent; background: none; }
 .rp-skip:hover { color: var(--ink); text-decoration-color: currentColor; }
