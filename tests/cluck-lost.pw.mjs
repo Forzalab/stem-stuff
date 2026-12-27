@@ -1,7 +1,7 @@
 // CLUCK-LOST (Tony 19:37 PST Nov 3, "Clean error line"; PHYS_LP5 ended "Use rotational Newton's 2n" under a blank figure gap): when /explain dies
 // mid-reply (the in-band {"error"} line, then the server's "(Cluck stopped early. Sorry!)"), the box keeps the whole lines so far, drops the half
 // line and the empty gap a dropped figure left, and ends on ONE line "Cluck lost signal. Tap to retry." whose tap asks /explain again.
-// 1280 (the box is open from load) + 393 (the tray's Ask Cluck opens it). Own serve.py, /explain mocked by page.route (no model call).
+// 1280 (the box is open from load) + 393 (the Ask Cluck button opens it). Own serve.py, /explain mocked by page.route (no model call).
 //   node tests/cluck-lost.pw.mjs <port> [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
@@ -51,7 +51,7 @@ for (const w of [1280, 393]) {
     await settled(page, "#q");
     await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
     await page.waitForFunction(() => asks => true, null, { timeout: 3000 });
-    if (phone) { await page.waitForSelector(".vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 }); await page.click(".vdrawer .wchip"); }
+    if (phone) await page.click("#cluckBtn");   // v7: no verdict tray; the Ask Cluck button opens him (at 1280 he has his own column)
     await page.click("#cluck .wtext").catch(() => {});                 // a tap skips the typing
     await page.waitForFunction(() => /lost signal|stopped early|2n/.test(document.querySelector("#cluck .wtext")?.innerText || ""), null, { timeout: 8000 });
     await page.waitForSelector("#cluck .wlost .wretry", { state: "visible", timeout: 8000 });

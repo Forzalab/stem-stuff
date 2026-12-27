@@ -64,7 +64,7 @@ await step("a still tap on the question text is a dead_tap (travel_px 0); a 40 p
   const d = (await evs("dead_tap"))[0]; assert.equal(d.travel_px, 0);
 });
 
-await step("a wrong pick: Cluck's chip is the entry (no duck); the background explain starts", async () => {
+await step("a wrong pick: the background explain starts", async () => {
   await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(() => window.__drill.state.tries.length >= 1, null, { timeout: 8000 });
 });
@@ -77,8 +77,7 @@ await step("the background explain ends: cluck_reply has ok, chars, timings, pla
 });
 
 await step("Ask box: cluck_ask carries the scrubbed text; its reply is a cluck_reply", async () => {
-  if (!(await page.evaluate(() => !!document.querySelector(".vdrawer:not([hidden]):not(.vd-shut) .wchip")))) await page.click("#q .vkb, #q .ff .vk[role=button]");
-  await page.click(".vdrawer .wchip");
+  await page.click("#cluckBtn");                        // v7: no verdict tray; the Ask Cluck button opens him
   await page.locator("#cluck .ask textarea:not(:disabled)").click({ timeout: 8000 });
   await page.keyboard.type("my email is a@b.co, why x=2?"); await page.keyboard.press("Enter");
   await wait("cluck_ask");
