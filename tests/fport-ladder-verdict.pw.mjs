@@ -272,7 +272,10 @@ try {
         const out = { ladder: read(lf, lu, li), probe: read(pf, pu, pi), unit: lu.textContent.trim() };
         pf.remove(); return out;
       });
-      for (const k of ["h", "pt", "pr", "pl", "bt", "br", "bg", "sh", "ai", "gap", "ifont", "isize", "iw", "ilh", "itab", "ih"]) assert.equal(m.ladder[k], m.probe[k], "ladder field/input " + k + ": " + JSON.stringify(m));
+      for (const k of ["h", "pt", "pr", "pl", "bt", "br", "bg", "ai", "gap", "ifont", "isize", "iw", "ilh", "itab", "ih"]) assert.equal(m.ladder[k], m.probe[k], "ladder field/input " + k + ": " + JSON.stringify(m));
+      /* the quiet line (Tony Dec 26 2026) is an exception for the answer box alone (spec TQ-E2EBFB): the step field keeps the dark well */
+      assert.match(m.ladder.sh, /^rgba\(0, 0, 0, 0\.5\) 0px 2px 5px 0px inset$/, "ladder field: the well: " + m.ladder.sh);
+      assert.match(m.probe.sh, /^color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.26\) 0px 0px 0px 1(\.\d+)?px inset$/, "answer field: the quiet line: " + m.probe.sh);
       for (const k of ["uf", "us", "uw", "ulh", "uc"]) assert.equal(m.ladder[k], m.probe[k], "ladder unit " + k + ": " + JSON.stringify(m));
       assert.ok(Math.abs(m.ladder.ub - m.probe.ub) <= 0.5, "unit baseline off: " + JSON.stringify(m));
       assert.ok(Math.abs(m.ladder.it - m.probe.it) <= 0.5, "input top off: " + JSON.stringify(m));
@@ -324,7 +327,7 @@ try {
         return { bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" "), shadow: cs.boxShadow, bg: cs.backgroundColor, tr: cs.transform, edge: cs.borderTopColor }; });
       const idle = await read();
       assert.equal(idle.bw, ZERO, "idle: the SHIPPED KEY field has no edge " + JSON.stringify(idle));
-      assert.match(idle.shadow, /rgba\(0, 0, 0, 0\.5\) 0px 2px 5px 0px inset/, "idle: the SINK inset dark well (Tony Nov 25, was the SOFT-LIFT §3 dish): " + idle.shadow);
+      assert.match(idle.shadow, /^color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.26\) 0px 0px 0px 1(\.\d+)?px inset$/, "idle: one thin quiet line (Tony Dec 26 2026, was the dark well): " + idle.shadow);
       assert.doesNotMatch(idle.shadow, /rgba\(0, 0, 0, 0\.45\) 0px 2px 3px 0px inset/, "idle: the old well is gone: " + idle.shadow);
       await page.locator("#ff :is(input, textarea)").first().focus();
       await page.waitForFunction(() => document.activeElement === document.querySelector("#ff :is(input, textarea)"));

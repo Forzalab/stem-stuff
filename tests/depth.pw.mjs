@@ -137,7 +137,7 @@ await step("flag on: the short-answer .ff rests with one thin quiet line and no 
   const [c, p] = await open("on", "BANK_DP1", 390, 844, 1, "CALC1_DP02");
   const g = await gate(p, "#q .ff");
   assert.ok(g, "a short-answer field is shown");
-  assert.match(g.shadow, /^[^,]*\([^)]*\) 0px 0px 0px 1(\.\d+)?px inset$/, "QUIET LINE: one thin inset line, nothing else in the shadow: " + g.shadow);
+  assert.match(g.shadow, /^color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.26\) 0px 0px 0px 1(\.\d+)?px inset$/, "QUIET LINE: one thin inset line, nothing else in the shadow: " + g.shadow);
   console.log(`     .ff rest border ${g.bw} ${g.bs} | outline ${g.ow} ${g.os} | fill ${g.fill} vs ${g.surround} (${g.via}): ${ratio(g.fill, g.surround).toFixed(2)}:1`);
   /* Tony Dec 26 2026 ("as an exception, one restarined thin border pls"): one quiet line, drawn as an inset shadow; the dark well could not be seen.
      Still no border and no outline ring (Tony Nov 26).

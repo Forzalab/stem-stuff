@@ -503,7 +503,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(m.skin.bw, "0px", `rest border width ${m.skin.bw}`);
     assert.match(m.skin.sh, /0px 0px 0px 1(\.\d+)?px inset/, "rest: one thin quiet line (Tony Dec 26 2026): " + m.skin.sh);
     const shutSh = await page.evaluate(() => { const f = document.querySelector("#q .mparts .part > .ff"); f.classList.add("shut"); f.style.transition = "none"; const v = getComputedStyle(f).boxShadow; f.classList.remove("shut"); f.style.transition = ""; return v; });
-    assert.doesNotMatch(shutSh, /0px 0px 0px 1(\.\d+)?px inset/, "out of tries: no quiet line, nothing to type there: " + shutSh);
+    assert.match(shutSh, /^rgba\(0, 0, 0, 0\.5\) 0px 2px 5px 0px inset$/, "out of tries: the well, no quiet line, nothing to type there: " + shutSh);
     assert.doesNotMatch(m.skin.sh, /-1px 0px 0px inset|0px -1px 0px inset/, "the 1px lit bottom lip is gone: " + m.skin.sh);
     assert.match(m.transition, /0\.18s/, `IB-2 transition at rest ${m.transition} (#759 feel-better, Tony: focus lift .42s -> .18s)`);
     assert.equal(m.animation, "none", `no animation at rest (${m.animation})`);
@@ -569,7 +569,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(m.skin.bw, "0px", `rest border width ${m.skin.bw}`);
     assert.match(m.skin.sh, /0px 0px 0px 1(\.\d+)?px inset/, "rest: one thin quiet line (Tony Dec 26 2026): " + m.skin.sh);
     const lockSh = await page.evaluate(() => { const f = document.querySelector("#q > .ff#ff"); f.classList.add("lock"); f.style.transition = "none"; const v = getComputedStyle(f).boxShadow; f.classList.remove("lock"); f.style.transition = ""; return v; });
-    assert.doesNotMatch(lockSh, /0px 0px 0px 1(\.\d+)?px inset/, "out of tries: no quiet line, nothing to type there: " + lockSh);
+    assert.match(lockSh, /^rgba\(0, 0, 0, 0\.5\) 0px 2px 5px 0px inset$/, "out of tries: the well, no quiet line, nothing to type there: " + lockSh);
     assert.doesNotMatch(m.skin.sh, /-1px 0px 0px inset|0px -1px 0px inset/, "the 1px lit bottom lip is gone: " + m.skin.sh);
     assert.match(m.transition, /0\.18s/, `IB-2 transition at rest ${m.transition} (#759 feel-better, Tony: focus lift .42s -> .18s)`);
     assert.equal(m.animation, "none", `no animation at rest (${m.animation})`);
