@@ -2113,7 +2113,7 @@ async function submitFF() {
 }
 
 /* ---------- proof (W107): a textarea (Enter = a new line, no new key handler), Check sends it to Cluck's grader ---------- */
-const PROOF_MAX = 3000;                                    // serve.py PROOF_MAX
+const PROOF_MAX = 4000;                                    // serve.py PROOF_MAX
 const PROOF_V = { correct: ["i-ok", "correct"], partial: ["i-x", "partly there"], wrong: ["i-x", "not yet"] };   // verdict text, sr-only (ui-v7: no visible chip; Nov 8: no rubric rows)
 /* ICK4-WRAP (Tony Nov 18, 3a): under ui-v7 the proof field is a contenteditable div, not a <textarea>: a textarea cannot flow its text around
    anything, a div can (verdict-v7.css §ick4-wrap: a float with shape-outside at the content's foot = the Check key + the in-box duck).
@@ -2123,9 +2123,9 @@ function proofField(p) {
   const a = `id="ans" class="ans" aria-label="Your answer"${p.how ? ' aria-describedby="how"' : ""} ${INPUT_ATTRS.replace(' enterkeyhint="send"', "")}`;
   return proofCE()
     ? `<div class="pwrap"><div ${a} contenteditable="plaintext-only" role="textbox" aria-multiline="true" tabindex="0" data-ph="Write your answer here"></div></div>`
-    : `<textarea ${a} rows="8" maxlength="${PROOF_MAX}" placeholder="Write your answer here"></textarea>`;
+    : `<textarea ${a} rows="8" placeholder="Write your answer here"></textarea>`;
 }
-/* the textarea API the ~30 readers use, on the div: .value (get / set), .disabled (get / set). Plain text only; maxlength by hand. */
+/* the textarea API the ~30 readers use, on the div: .value (get / set), .disabled (get / set). Plain text only; never cut. */
 function ceField(el) {
   if (el.contentEditable !== "plaintext-only") {   // an engine without plaintext-only (Firefox < 136): rich editing, pasted as text
     el.contentEditable = "true";
@@ -2160,7 +2160,7 @@ function ceField(el) {
   let raf = 0; const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const was = last; fit(); if (last !== was) el.dispatchEvent(new Event("pwrap")); }); };   // never write inside an observer delivery (bug class write-inside-observer-delivery)
   new ResizeObserver(later).observe(sc);
   new MutationObserver(later).observe(ff, { childList: true, attributes: true, attributeFilter: ["hidden", "class"], subtree: true });   // the duck moves in / out, Check <-> Next
-  el.addEventListener("input", () => { if (read().length > PROOF_MAX) { el.textContent = read().slice(0, PROOF_MAX); if (document.activeElement === el) end(); } mark(); fit(); });
+  el.addEventListener("input", () => { mark(); fit(); });
   const setV = Object.getOwnPropertyDescriptor(el, "value").set;
   Object.defineProperty(el, "value", { configurable: true, get: read, set(v) { setV(v); fit(); } });
   mark(); later();
@@ -2172,7 +2172,7 @@ function wireProof() {
   sc.addEventListener("scroll", fade, { passive: true }); inp.addEventListener("input", fade); new ResizeObserver(fade).observe(sc);
   inp.addEventListener("input", () => {
     draftPut(S.code, null, inp.value);
-    go.disabled = !inp.value.trim();
+    go.disabled = !inp.value.trim() || inp.value.length > PROOF_MAX;
     keyReset(go);
     proofLen(inp.value);
     const ff = $("#ff"); if (ff.classList.contains("bad")) { ff.classList.remove("bad"); go.hidden = false; }
@@ -2180,9 +2180,12 @@ function wireProof() {
   go.addEventListener("click", submitProof);
   proofLen("");
 }
-/* the soft length guard (item.len.sentences [lo, hi]): a counter and a gentle note outside the range; Check is never blocked */
+/* the line under the proof box: over PROOF_MAX = how much too long (Check is off, wireProof). Else the soft length guard (item.len.sentences
+   [lo, hi]): a counter and a gentle note outside the range, never blocking */
 function proofLen(v) {
   const el = $("#plen"), r = S?.prob.len?.sentences; if (!el) return;
+  const over = v.length - PROOF_MAX;
+  if (over > 0) { el.hidden = false; el.textContent = `Too long by ${over} letter${over === 1 ? "" : "s"}. Split your answer.`; return; }
   if (!r) { el.hidden = true; return; }
   const n = (v.match(/[^.!?\n]+[.!?]*/g) || []).filter(x => /\w/.test(x)).length, [lo, hi] = r;
   el.hidden = false;
@@ -2196,7 +2199,7 @@ function rubricChips(g) {
 }
 async function submitProof() {
   const inp = $("#ans"), v = inp ? inp.value : "";
-  if (!v.trim() || S.finished || busy) return;
+  if (!v.trim() || v.length > PROOF_MAX || S.finished || busy) return;
   dropCheck(); setBusy(true);
   try {
     const mine = S, host = () => (S === mine ? $("#stgp") : null), st = Stages.make({ host, cap: PROOF_TIMEOUT / 1000, initial: "read" });   // stages.js: the Check's real steps, live

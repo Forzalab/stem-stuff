@@ -639,6 +639,25 @@ test("schema: vary overlays on an mc item", () => {
   });
 }
 
+// code blocks in any md: a phone cannot read a long one, so schema-check warns bank writers (never fails)
+test("schema-check warns on a code block over 40 lines (string or list of lines); 40 lines is fine", () => {
+  const fx = JSON.parse(readFileSync(new URL("./fixtures/unit-twist.json", import.meta.url), "utf8"));
+  const dir = mkdtempSync(join(tmpdir(), "c40-")), code = n => ["```cpp", ...Array(n).fill("x++;"), "```"];
+  const run = md => {
+    const b = structuredClone(fx); b.problems[0].body = [{ type: "text", md }];
+    const f = join(dir, "BANK_C40.json"); writeFileSync(f, JSON.stringify(b));
+    const r = spawnSync("node", [fileURLToPath(new URL("../tools/bank_tools/schema-check.mjs", import.meta.url)), f], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stderr;
+  };
+  const warn = new RegExp(`BANK_C40: warn: code block over 40 lines, split it: ${fx.problems[0].code}$`, "m");
+  assert.match(run(code(41).join("\n")), warn);
+  assert.match(run(code(41)), warn);
+  assert.doesNotMatch(run(code(40).join("\n")), /code block/);
+  assert.doesNotMatch(run(code(40)), /code block/);
+  assert.doesNotMatch(run(["```", "```", ...Array(50).fill("plain words"), ...code(2)]), /code block/, "an empty block opens no long one");
+});
+
 // starter chip (SCHEMA.md Version table, row 20261123): a bank with v >= 20261123 needs a starter on every problem (3 to 9 words, <= 60 chars, no leak); older banks only warn
 test("starter (v 20261123): schema-check fails a missing / long / short / leaking starter and passes a good one; an older bank only warns", () => {
   const fx = JSON.parse(readFileSync(new URL("./fixtures/unit-twist.json", import.meta.url), "utf8"));

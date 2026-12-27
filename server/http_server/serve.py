@@ -4890,7 +4890,7 @@ def _relay(p, chunks, what, head):
 def explain(cookie_header, body):
     """POST /explain {code, answer, auto, round?}: (status, headers, iterator of bytes). Easy mode only; `round` = the redo round's tries namespace (the /check rule)."""
     sid, head = _stream_head(cookie_header)
-    b = _body(body, 8192)
+    b = _body(body, CHECK_MAX)                   # the whole answer rides along, as on /check
     p, key = _wish_problem(cookie_header, b), os.environ.get("OPENROUTER_API_KEY", "")
     if p is None:
         return 404, head, iter([b""])
@@ -5142,9 +5142,9 @@ def note_block(n):
 # unless it leaks a key, reads above grade PROOF_FK_MAX, or trips the leak guard, then the item's optional authored `hint`. A failure
 # (no key, the hourly cap, credit, the network, bad JSON) is "busy": no try used, an S- code when it was a failure. The proof text never
 # goes in a log or incident line; the grader gets it with e-mail / phone shapes blanked, fenced in a random tag.
-PROOF_MAX, PROOF_TRIES, PROOF_FK_MAX, PROOF_TIMEOUT = 3000, 3, 5.0, 20
+PROOF_MAX, PROOF_TRIES, PROOF_FK_MAX, PROOF_TIMEOUT = 4000, 3, 5.0, 20
 PROOF_BUDGET = 25    # seconds in TOTAL across every model tried for one Check (Tony, Nov 2); mirrors the client's 25 s give-up in app.js, so a try is never recorded after the student saw "timed out"
-CHECK_MAX = 16384                            # /check's body cap: PROOF_MAX characters as UTF-8 + JSON escapes fit (every other item: far less)
+CHECK_MAX = 16384                            # /check's and /explain's body cap: PROOF_MAX characters as UTF-8 + JSON escapes fit (every other item: far less)
 OPENROUTER_PROOF_MODELS = [m for m in os.environ.get("OPENROUTER_PROOF_MODELS", "deepseek/deepseek-v4.1-flash").split(",") if m.strip()]
 PROOF_GRADES = ("correct", "partial", "wrong")
 PROOF_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["verdict", "hint"],

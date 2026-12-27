@@ -115,6 +115,28 @@ class Proof(unittest.TestCase):
             self.assertEqual(r["verdict"], "invalid", repr(text)[:20])
             self.assertEqual(calls, [])
 
+    def test_4000_letters_are_graded_4001_are_not(self):
+        r, calls = self.check("x" * 4000)
+        self.assertEqual((r["verdict"], len(calls)), ("correct", 1))
+        r, calls = self.check("y" * 4001, sid=self.sid + "over")
+        self.assertEqual((r["verdict"], calls), ("invalid", []))
+
+    def test_cluck_takes_a_4000_letter_answer_of_two_byte_letters(self):
+        """/explain and /chat get the whole answer from the page (cluck.js): their body caps must hold 4000 letters"""
+        item = dict(P, saccharine={"key": "Add 3k+2 to both sides."})
+        sent = {"code": P["code"], "answer": "\u00e9" * 4000, "scratch": "z" * 1500, "stages": False}
+        chat = dict(sent, history=[{"role": "assistant", "content": "QUACK."}, {"role": "user", "content": "why?"}])
+        for path, b in (("explain", dict(sent, auto=False)), ("chat", chat)):
+            body = json.dumps(b, ensure_ascii=False, separators=(",", ":")).encode()
+            self.assertGreater(len(body), 9500)
+            with unittest.mock.patch.object(serve, "lookup", lambda code, mode: item), \
+                 unittest.mock.patch.object(serve, "mode_of", lambda cookie: "sugar"), \
+                 unittest.mock.patch.object(serve, "hidden", lambda p, mode: False), \
+                 unittest.mock.patch.object(serve, "_relay", lambda p, chunks, what, head: (200, head, iter([b"QUACK."]))):
+                status, _, chunks = getattr(serve, path)("sid=" + os.urandom(16).hex(), body)
+                text = b"".join(chunks)
+            self.assertEqual((path, status, text), (path, 200, b"QUACK."))
+
     def test_no_key_is_busy_and_no_try(self):
         with unittest.mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}):
             r, calls = self.check(GOOD)

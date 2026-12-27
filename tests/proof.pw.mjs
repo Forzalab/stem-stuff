@@ -63,13 +63,13 @@ const chips = page => page.$$eval("#rubric [data-v]", xs => xs.map(x => x.datase
 const GOOD = "Base case: n = 1, both sides are 2.\nAssume it for k.\nAdd 3k+2 and factor: (k+1)(3k+4)/2.";
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function open(mode, viewport = { width: 1280, height: 860 }) {
+async function open(mode, viewport = { width: 1280, height: 860 }, query = "") {
   const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
   if (mode === "diet") await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage(), errs = [];
   page.on("pageerror", e => errs.push(e.message));
-  await page.goto(BASE + "/#" + CODE);
+  await page.goto(BASE + "/" + query + "#" + CODE);
   await opened(page);
   return { ctx, page, errs };
 }
@@ -155,6 +155,68 @@ const nearestBordered = (page, sel) => page.$eval(sel, el => {
   return null;
 });
 const rect = (page, sel) => page.$eval(sel, e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
+/* a long written answer is never cut: the text stays, one line says how much is too long, nothing can send it (the ui-v7 field) */
+const value = page => page.$eval("#ans", x => x.value);
+const line = page => page.$eval("#plen", e => (e.hidden ? "" : e.textContent));
+const off = page => page.$eval("#ansGo", b => b.disabled);
+const over = n => `Too long by ${n} letter${n === 1 ? "" : "s"}. Split your answer.`;
+await step("too long: paste 4100 stays whole, the line counts, 4001 says 1, one less turns Check on; a draft comes back whole", async () => {
+  const { ctx, page, errs } = await open("diet", undefined, "?ui=v7");
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText("a".repeat(4100)));
+  await page.click("#ans"); await page.keyboard.press("Control+V");
+  assert.equal((await value(page)).length, 4100, "the paste was cut");
+  assert.equal(await line(page), over(100));
+  assert.equal(await off(page), true);
+  await page.reload(); await opened(page);
+  assert.equal((await value(page)).length, 4100, "the saved draft was cut");
+  assert.equal(await line(page), over(100));
+  assert.equal(await off(page), true);
+  await page.fill("#ans", "a".repeat(4001));
+  assert.equal(await line(page), over(1));
+  assert.equal(await off(page), true);
+  await page.click("#ans"); await page.keyboard.press("Control+End"); await page.keyboard.press("Backspace");
+  assert.equal((await value(page)).length, 4000);
+  assert.equal(await line(page), "");
+  assert.equal(await off(page), false);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+await step("too long: a click on Check, Enter and Space on Check, and the retry key send nothing", async () => {
+  const { ctx, page, errs } = await open("diet", undefined, "?ui=v7");
+  await page.fill("#ans", "DOWN " + GOOD); await page.click("#ansGo");
+  await page.waitForSelector("#retry", { timeout: 6000 });
+  await settled(page);
+  const sent = []; page.on("request", r => { if (/\/check$/.test(r.url())) sent.push(r.url()); });
+  await page.fill("#ans", "a".repeat(4001));
+  assert.equal((await value(page)).length, 4001, "the text was cut");
+  const b = await rect(page, "#ansGo");
+  await page.mouse.click(b.l + b.w / 2, b.t + b.h / 2);
+  await page.evaluate(() => { document.activeElement?.blur(); document.querySelector("#ansGo").focus(); });
+  await page.keyboard.press("Enter"); await page.keyboard.press("Space");
+  await page.click("#retry");
+  await settled(page);
+  assert.deepEqual(sent, [], "a too long answer was sent");
+  assert.equal(await off(page), true);
+  assert.equal(await page.evaluate(() => window.__drill.state.tries.length), 0);
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+await step("too long: typing in the middle of a 4001 letter text keeps the caret there", async () => {
+  const { ctx, page, errs } = await open("diet", undefined, "?ui=v7");
+  await page.fill("#ans", "a".repeat(4001));
+  await page.click("#ans");
+  await page.$eval("#ans", el => getSelection().collapse(el.firstChild, 2000));
+  await page.keyboard.type("ZZ");
+  const t = await value(page);
+  assert.equal(t.length, 4003, "the text was cut");
+  assert.equal(t.indexOf("ZZ"), 2000);
+  assert.equal(await page.evaluate(() => getSelection().anchorOffset), 2002, "the caret moved");
+  assert.equal(await line(page), over(3));
+  assert.deepEqual(errs, []);
+  await ctx.close();
+});
+
 for (const mode of ["diet", "sugar"]) {
   await step(`${mode} 390: the proof field's nearest bordered ancestor is the pane (in #work), never the question card`, async () => {
     const { ctx, page, errs } = await open(mode, { width: 390, height: 844 });

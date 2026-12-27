@@ -131,6 +131,11 @@ for (const f of args.filter(a => a !== "--repair")) {
         : p.type === "multi" ? p.parts.flatMap((q, i) => q.type === "num" && q.unit == null ? [`${p.code}.${q.label || "ABCDEFGHIJ"[i]}`] : []) : []);
       if (bare.length) console.error(`${basename(f, ".json")}: warn: ${bare.length} num without a unit: ${bare.slice(0, 8).join(", ")}${bare.length > 8 ? ` (+${bare.length - 8} more)` : ""}`);
     }
+    if (!why) {
+      const str = o => typeof o === "string" ? [o] : Array.isArray(o) ? (o.every(x => typeof x === "string") ? [o.join("\n")] : o.flatMap(str)) : o && typeof o === "object" ? Object.values(o).flatMap(str) : [];
+      const long = doc.problems.filter(p => str(p).some(t => [...t.matchAll(/^[ \t]*```[^\n]*\n([\s\S]*?)^[ \t]*```/gm)].some(m => m[1].split("\n").length - 1 > 40))).map(p => p.code);
+      if (long.length) console.error(`${basename(f, ".json")}: warn: code block over 40 lines, split it: ${long.join(", ")}`);
+    }
   } catch (e) { why = e.message; }   // not JSON, unreadable
   if (why) { bad++; console.log(`${basename(f, ".json")}: ${why}`); }
 }
