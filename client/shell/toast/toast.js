@@ -69,11 +69,11 @@
     }
     return out;
   }
-  /* TQ-CD0206 + TQ-A8FDD3: question/answer/hint/notes/Cluck reply lines are obstacles like live controls. The toast's own words / the active note are
+  /* TQ-CD0206 + TQ-A8FDD3: every text of the question area (no list of places: a list missed the step list, the welcome steps and the how lines), notes and Cluck reply lines are obstacles like live controls. The toast's own words / the active note are
      excluded; CSS-hidden/decorative/sr-only text is ignored. Who must obey (plan, Dec 26): PRAISE (quiet or praise) never lies on text, it waits and
      `until` drops it; every other toast takes a place without text first, none = the place it had before this rule (cur.onText, kept while it is up);
      the curfew is as before (text is no obstacle to it). One walk per placing (textRects, cached in `rects`). */
-  var TEXT_ROOTS = '#problem, #q .md, #howb, #fb .md, #rpHost, #work, .wtext', rects = null, textOn = true;
+  var TEXT_ROOTS = '#freeze, #work, .wtext', rects = null, textOn = true;
   function textRects() {
     var out = [], cuts = new Map(), roots = d.querySelectorAll(TEXT_ROOTS);
     var cut = function (e) {                                              // what of a line shows: cut by every scrolling / clipping parent

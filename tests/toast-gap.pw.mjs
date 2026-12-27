@@ -34,7 +34,9 @@ const CLEAR = Object.entries(LENS).map(([name, [md, c]], i) => { const code = `C
 writeFileSync(join(BANKS, "BANK_TG09.json"), JSON.stringify({ v: 20261022, problems: [
   { ...real("CALC1_S01", 1), repair: { steps: [{ id: "who", label: "Which one presses down on the gas in this cylinder, the load or the air?", kind: "pick", opts: ch("the load on the piston", "the air outside"), ok: "a",
     why: { q: "Why does that one press down on it?", opts: ["it has weight and it sits on top of it", "it is warmer than the gas inside"], ok: 0 } }, { id: "answer", label: "Final answer", kind: "pick", opts: ch("one", "two", "three"), ok: "a" }] } },
-  { ...real("CALC1_S02", 2), type: "num", answer: "4", choices: undefined, correct: undefined, wrong: undefined, how: "Type the number only, with no unit and no words after it. Use two decimals if it is not whole, and keep the sign in front." }] }));
+  { ...real("CALC1_S02", 2), type: "num", answer: "4", choices: undefined, correct: undefined, wrong: undefined, how: "Type the number only, with no unit and no words after it. Use two decimals if it is not whole, and keep the sign in front." },
+  { ...real("CALC1_S03", 3), type: "multi", choices: undefined, correct: undefined, wrong: undefined, how: "Type the number only, with no unit. Use two decimals if it is not whole, and keep the sign in front.",
+    parts: [{ type: "num", answer: "4", prompt: "First, find the work done on the gas in joules while the piston moves down." }, { type: "num", answer: "5", prompt: "Second, find the change of the internal energy of the gas in the same step." }] }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 
@@ -387,8 +389,8 @@ await step("TQ-CD0206: a float praise toast never covers a formula (the KaTeX gl
 const cover = p => p.evaluate(() => { const c = document.createElement("div"); c.className = "wtext"; c.id = "cover";
   c.style.cssText = "position:fixed;left:0;right:0;top:0;bottom:0;max-width:none;padding:0;overflow:hidden;font:16px/24px sans-serif;pointer-events:none";
   c.textContent = "a line of text a toast could lie on ".repeat(200); document.body.append(c); });
-for (const w of [390, 1280]) await step(`${w}: praise never lies on ANY text of the page: the step list after a miss, the how line of a number question (all of #freeze, not the list in toast.js)`, async () => {
-  const { ctx, p, errs } = await fresh(w, true);
+for (const [w, h] of [[390, 844], [360, 640], [1280, 800]]) await step(`${w}: praise never lies on ANY text of the page: the step list after a miss, the how lines of a number question and of parts`, async () => {
+  const { ctx, p, errs } = await fresh(w, true, h);
   let up = 0;
   const praise = async (what, sel) => { for (const f of [0, 0.3, 0.6, 1]) {
     await p.evaluate(() => window.stemToast.clear()); await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
@@ -401,9 +403,11 @@ for (const w of [390, 1280]) await step(`${w}: praise never lies on ANY text of 
   await p.click('#q .opt[data-id="b"]'); await p.waitForSelector("#rpHost .rp-step, #mcGo:not([disabled])"); if (!(await p.$("#rpHost .rp-step"))) await p.click("#mcGo");
   await p.waitForSelector("#rpHost .rp-step"); await settled(p);
   await praise("step list", "#fb"); await praise("step list, from the question", "#q");
-  await p.click("#qnext"); await p.waitForFunction(() => document.querySelector("#pcode").textContent === "CALC1_S02" && document.querySelector("#howb"), null, { timeout: 5000 }); await settled(p);
+  await p.evaluate(() => { location.hash = "CALC1_S02"; }); await p.waitForFunction(() => document.querySelector("#pcode").textContent === "CALC1_S02" && document.querySelector("#howb"), null, { timeout: 8000 }); await settled(p);
   await praise("how line", "#q"); await praise("how line, from itself", "#howb");
-  assert.ok(up > 0, "the praise shows where there is room, else this step proves nothing");
+  await p.evaluate(() => { location.hash = "CALC1_S03"; }); await p.waitForFunction(() => document.querySelector("#pcode").textContent === "CALC1_S03" && document.querySelector("#how1"), null, { timeout: 8000 }); await settled(p);
+  await praise("how lines of the parts", "#q");
+  assert.ok(up > 0 || w === 360, "the praise shows where there is room, else this step proves nothing");
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
