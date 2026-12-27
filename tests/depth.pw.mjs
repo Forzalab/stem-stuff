@@ -134,13 +134,14 @@ await step("flag on: the question card .p floats (ICK4-FLOAT: drop shadow, no li
   assert.match(card.shadow, DROP, "ICK4-FLOAT: the card floats: " + card.shadow); assert.doesNotMatch(card.shadow, LIT, "no lit top: " + card.shadow);
   await c.close();
 });
-await step("flag on: the short-answer .ff is the inset dark well with NO resting edge (Tony Nov 26: no thin edge)", async () => {
+await step("flag on: the short-answer .ff rests with one thin quiet line and no other edge (Tony Dec 26 2026, the one exception to Nov 26: no thin edge)", async () => {
   const [c, p] = await open("on", "BANK_DP1", 390, 844, 1, "CALC1_DP02");
   const g = await gate(p, "#q .ff");
   assert.ok(g, "a short-answer field is shown");
-  assert.match(g.shadow, DISH, "SINK: the inset dark well is still there: " + g.shadow);
+  assert.match(g.shadow, /^[^,]*\([^)]*\) 0px 0px 0px 1(\.\d+)?px inset$/, "QUIET LINE: one thin inset line, nothing else in the shadow: " + g.shadow);
   console.log(`     .ff rest border ${g.bw} ${g.bs} | outline ${g.ow} ${g.os} | fill ${g.fill} vs ${g.surround} (${g.via}): ${ratio(g.fill, g.surround).toFixed(2)}:1`);
-  /* Tony Nov 26 (newer, wins over Nov 25): the resting typed box has NO thin edge; only the dark well + inner shadow carry it.
+  /* Tony Dec 26 2026 ("as an exception, one restarined thin border pls"): one quiet line, drawn as an inset shadow; the dark well could not be seen.
+     Still no border and no outline ring (Tony Nov 26).
      Focus / thinking / verdict rings stay (IB-2..IB-4). */
   assert.ok(parseFloat(g.bw) === 0 || g.bs === "none", "no resting border (Tony Nov 26: no thin edge): " + g.bw + " " + g.bs);
   assert.ok(parseFloat(g.ow) === 0 || g.os === "none", "no resting outline ring (Tony Nov 26: no thin edge): " + g.ow + " " + g.os);
