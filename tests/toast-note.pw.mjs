@@ -40,9 +40,10 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const PHONE = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 /* seen = the onboarding notes already met (a returning device); fresh = a new device (stem-ob "1": the onboarding notes are due) */
 const DIET = [{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }];   // the phone pad is diet's (Tony, Oct 14)
-async function open(w, h, { code = "BANK_TNX", seen = true, diet = false, extra = {} } = {}) {
+async function open(w, h, { code = "BANK_TNX", seen = true, diet = false, extra = {}, ui = "" } = {}) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w < 600 || h < 600 ? PHONE : {}), ...extra });
   if (diet) await c.addCookies(DIET);
+  if (ui) await c.addInitScript(u => localStorage.setItem("stem-ui", u), ui);
   await c.addInitScript(seen => { try { localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     if (seen) { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); }
     else localStorage.setItem("stem-ob", "1"); } catch { /* */ } }, seen);
@@ -222,6 +223,23 @@ try {
       const n = await note(p, "That one's already correct!");
       assert.ok(n.row && n.x === null, w + ": A " + JSON.stringify(n));
       assert.deepEqual(await under(p, "#toast"), [], w + ": over a control");
+      await c.close();
+    }
+  });
+
+  /* TOAST-R2 (ui-v7): the note wears the v7 toast surface (no line, 16px, --float, --shadow-3, caret too, X 12px); flag off keeps the old look */
+  await step("TOAST-R2: ui-v7 note has no line, --float, --shadow-3, radius 16 and a 12px X; the old look is untouched (390, 1280)", async () => {
+    const look = p => p.evaluate(() => { const t = document.querySelector("#toast"), s = getComputedStyle(t), b = getComputedStyle(t, "::before"), x = t.querySelector(".toast-x");
+      const ref = document.body.appendChild(document.createElement("i")); ref.style.cssText = "background:var(--float);box-shadow:var(--shadow-3)";
+      const want = { fill: getComputedStyle(ref).backgroundColor, shadow: getComputedStyle(ref).boxShadow }; ref.remove();
+      return { got: { line: s.borderTopWidth, radius: s.borderTopLeftRadius, fill: s.backgroundColor, shadow: s.boxShadow, caretLine: b.borderTopWidth, caretFill: b.backgroundColor, x: x && getComputedStyle(x).borderTopLeftRadius }, want }; });
+    for (const [w, h] of [[390, 844], [1280, 800]]) for (const ui of ["v7", "off"]) {
+      const { c, p, errors } = await open(w, h, { ui });
+      assert.equal(await p.evaluate(() => window.stemToast.note({ text: "Copied", at: document.querySelector("#q .opt"), loose: true, x: true })), true, "note placed");
+      const { got, want } = await look(p), tag = `${w} ${ui} ` + JSON.stringify(got);
+      if (ui === "v7") assert.deepEqual(got, { line: "0px", radius: "16px", fill: want.fill, shadow: want.shadow, caretLine: "0px", caretFill: want.fill, x: "12px" }, tag);
+      else assert.deepEqual([got.line, got.radius, got.x], ["1px", "10px", "8px"], "old look untouched: " + tag);
+      assert.deepEqual(errors, []);
       await c.close();
     }
   });

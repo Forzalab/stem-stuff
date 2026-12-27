@@ -1860,6 +1860,9 @@ html.ui-v7 .cl-starter { font-size: var(--fs--1); }
 #toast .toast-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #toast .toast-x:hover { color: var(--ink); }
 #toast .toast-x:focus-visible { outline-offset: -3px; }   /* the global :focus-visible ring, drawn inside the 44px box */
+/* TOAST-R2 (ui-v7): the note uses the shared v7 toast surface: no border, --float, --shadow-3, radius --r-surface (16) and a 12 px close */
+html.ui-v7 #toast { border: 0; border-radius: 16px; background: var(--float); box-shadow: var(--shadow-3); }   /* 16px = --r-surface */
+html.ui-v7 #toast .toast-x { border-radius: 12px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes toast-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #toast.on { animation: toast-fade .2s linear backwards; } }
