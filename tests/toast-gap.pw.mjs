@@ -31,6 +31,10 @@ const kj = ["-1.73 kJ", "+1.73 kJ", "0 kJ", "-3.46 kJ"], says = ["The gas does w
 const LENS = { short: ["How much work is done on the gas?", kj], medium: [GAS, kj], long: [GAS + "\n\n" + GAS, kj], answers: [GAS, says], verylong: [[GAS, GAS, GAS].join("\n\n"), says], longest: [Array(7).fill(GAS).join("\n\n"), kj], typed: [GAS] };
 const CLEAR = Object.entries(LENS).map(([name, [md, c]], i) => { const code = `CALC1_F0${i}`, bank = `BANK_TF0${i}`, q = c ? { ...real(code, i + 1), choices: ch(...c) } : { ...real(code, i + 1), type: "num", answer: "42", choices: undefined, correct: undefined, wrong: undefined, shuffle: undefined };
   writeFileSync(join(BANKS, bank + ".json"), JSON.stringify({ v: 20261022, problems: [{ ...q, body: [{ type: "text", md }] }] })); return [name, bank, code]; });
+writeFileSync(join(BANKS, "BANK_TG09.json"), JSON.stringify({ v: 20261022, problems: [
+  { ...real("CALC1_S01", 1), repair: { steps: [{ id: "who", label: "Which one presses down on the gas in this cylinder, the load or the air?", kind: "pick", opts: ch("the load on the piston", "the air outside"), ok: "a",
+    why: { q: "Why does that one press down on it?", opts: ["it has weight and it sits on top of it", "it is warmer than the gas inside"], ok: 0 } }, { id: "answer", label: "Final answer", kind: "pick", opts: ch("one", "two", "three"), ok: "a" }] } },
+  { ...real("CALC1_S02", 2), type: "num", answer: "4", choices: undefined, correct: undefined, wrong: undefined, how: "Type the number only, with no unit and no words after it. Use two decimals if it is not whole, and keep the sign in front." }] }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)], { env: { ...process.env, STEM_BANKS: BANKS, STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_API_KEY: "" }, stdio: "ignore" });
 await serverUp(BASE);
 
@@ -302,9 +306,9 @@ await step("TQ-AD7167: a place() miss coinciding with a clear-box mutation does 
   assert.deepEqual(errs, [], "no page errors");
   await ctx.close();
 });
-const textOverlap = p => p.evaluate(() => {
+const textOverlap = (p, sel = "#problem, #q .md, #fb .md, #work, .wtext") => p.evaluate(sel => {
   const t = document.querySelector(".stoast.on"); if (!t) return null;
-  const a = t.getBoundingClientRect(), roots = document.querySelectorAll("#problem, #q .md, #fb .md, #work, .wtext"), hits = [];
+  const a = t.getBoundingClientRect(), roots = document.querySelectorAll(sel), hits = [];
   for (const root of roots) {
     if (root.closest("[hidden], [inert]")) continue;
     const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
@@ -318,7 +322,7 @@ const textOverlap = p => p.evaluate(() => {
     }
   }
   return { side: t.dataset.side, top: +a.top.toFixed(1), bottom: +a.bottom.toFixed(1), hits };
-});
+}, sel);
 await step("TQ-CD0206: a desktop praise toast never lies over readable question/hint text; long card yields to no-toast, short card still shows clear", async () => {
   const { ctx, p, errs } = await fresh(1280, true);
   const [, bank, code] = CLEAR.find(c => c[0] === "longest");
@@ -383,6 +387,26 @@ await step("TQ-CD0206: a float praise toast never covers a formula (the KaTeX gl
 const cover = p => p.evaluate(() => { const c = document.createElement("div"); c.className = "wtext"; c.id = "cover";
   c.style.cssText = "position:fixed;left:0;right:0;top:0;bottom:0;max-width:none;padding:0;overflow:hidden;font:16px/24px sans-serif;pointer-events:none";
   c.textContent = "a line of text a toast could lie on ".repeat(200); document.body.append(c); });
+for (const w of [390, 1280]) await step(`${w}: praise never lies on ANY text of the page: the step list after a miss, the how line of a number question (all of #freeze, not the list in toast.js)`, async () => {
+  const { ctx, p, errs } = await fresh(w, true);
+  let up = 0;
+  const praise = async (what, sel) => { for (const f of [0, 0.3, 0.6, 1]) {
+    await p.evaluate(() => window.stemToast.clear()); await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
+    await p.evaluate(f => { const s = document.querySelector("#freeze"), e = s.scrollHeight > s.clientHeight + 1 && getComputedStyle(s).overflowY !== "visible" ? s : document.documentElement; e.scrollTop = f * (e.scrollHeight - e.clientHeight); }, f); await settled(p);
+    await p.evaluate(sel => window.stemToast.show({ row: true, duck: "landmark", praise: true, text: "1 question done.", sub: "Keep going, quack.", bar: false, at: () => document.querySelector(sel), ms: 60000 }), sel); await settled(p);
+    const o = await textOverlap(p, "#freeze"); if (o) up++;
+    assert.deepEqual(o ? o.hits : [], [], `${what}, scrolled ${f}`); } };
+  await p.goto("about:blank"); await p.goto(`${BASE}/#BANK_TG09`);
+  await p.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_S01" && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  await p.click('#q .opt[data-id="b"]'); await p.waitForSelector("#rpHost .rp-step, #mcGo:not([disabled])"); if (!(await p.$("#rpHost .rp-step"))) await p.click("#mcGo");
+  await p.waitForSelector("#rpHost .rp-step"); await settled(p);
+  await praise("step list", "#fb"); await praise("step list, from the question", "#q");
+  await p.click("#qnext"); await p.waitForFunction(() => document.querySelector("#pcode").textContent === "CALC1_S02" && document.querySelector("#howb"), null, { timeout: 5000 }); await settled(p);
+  await praise("how line", "#q"); await praise("how line, from itself", "#howb");
+  assert.ok(up > 0, "the praise shows where there is room, else this step proves nothing");
+  assert.deepEqual(errs, [], "no page errors");
+  await ctx.close();
+});
 const sample = p => p.evaluate(() => { window.__seen = []; setInterval(() => { const t = document.querySelector(".stoast.on:not(.out) .stoast-t"); if (t) window.__seen.push([Date.now(), document.querySelector("#pcode").textContent, t.textContent]); }, 40); });
 const after = async (p, ms) => p.waitForFunction(t => Date.now() > t, await p.evaluate(ms => Date.now() + ms, ms), { timeout: ms + 5000 });   // the app's own clocks (a toast's end time)
 const quiet = async p => { await p.evaluate(() => window.stemToast.clear()); await p.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 }); };

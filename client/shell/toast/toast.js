@@ -73,7 +73,7 @@
      excluded; CSS-hidden/decorative/sr-only text is ignored. Who must obey (plan, Dec 26): PRAISE (quiet or praise) never lies on text, it waits and
      `until` drops it; every other toast takes a place without text first, none = the place it had before this rule (cur.onText, kept while it is up);
      the curfew is as before (text is no obstacle to it). One walk per placing (textRects, cached in `rects`). */
-  var TEXT_ROOTS = '#problem, #q .md, #fb .md, #work, .wtext', rects = null, textOn = true;
+  var TEXT_ROOTS = '#problem, #q .md, #howb, #fb .md, #rpHost, #work, .wtext', rects = null, textOn = true;
   function textRects() {
     var out = [], cuts = new Map(), roots = d.querySelectorAll(TEXT_ROOTS);
     var cut = function (e) {                                              // what of a line shows: cut by every scrolling / clipping parent
