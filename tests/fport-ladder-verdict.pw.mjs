@@ -148,7 +148,7 @@ try {
         const m = await ladder(page);
         if (SHOTS) await page.locator("#q section.wl").screenshot({ path: join(SHOTS, `ladder-${w}.png`) });
         assert.equal(m.card.bw, ZERO, "card border " + JSON.stringify(m.card));
-        assert.equal(m.card.radius, "16px");
+        assert.ok(Math.abs(parseFloat(m.card.radius) - 16 * ZOf(w)) < .1, "card radius = 1rem: " + m.card.radius);
         assert.notEqual(m.card.fill, "rgba(0, 0, 0, 0)", "the card is a fill");
         assert.ok(m.ctl.length >= 3, "chips + input + check shown: " + JSON.stringify(m.ctl));
         const bad = m.ctl.filter(c => c.bw !== ZERO || c.radius.includes("%") || (c.cr != null && c.cr < 4.5) || c.h < 44 || (/\brp-chip\b/.test(c.cls) && c.w < 44));

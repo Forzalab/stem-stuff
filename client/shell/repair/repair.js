@@ -454,15 +454,28 @@
         }
         if (f) f.focus({ preventScroll: true });                                // focus never scrolls the page under the student (W129 L6); a new step scrolls in seat()
       }
-      if (at) seat(at.key !== was || !!el.querySelector(".say.flat.x"));
+      if (at) seat(at.key !== was || !!heldStep() || !!el.querySelector(".say.flat.x"), at.key !== was);
+    }
+    /* the room for a message (tiles + 10rem) that the scroller lacks under the card: made once, when the step opens (the first one: at the start), so a wrong tap moves 0 px
+       and covers no tile (1280x800: the message lay over the tiles). It stays until the next step; the end card has none. */
+    function makeRoom() {
+      const card = el.closest("section.wl") || el, box = el.querySelector(".st:not(.end) + .choices, .st:not(.end) + *:not(.say)");
+      let sc = card.parentElement; while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      sc ??= document.scrollingElement;
+      const y = sc.scrollTop; card.style.marginBottom = "";
+      const low = sc === document.scrollingElement ? innerHeight : sc.getBoundingClientRect().bottom;
+      const lack = box ? box.getBoundingClientRect().bottom + 10 * remPx() - low - (sc.scrollHeight - sc.clientHeight - sc.scrollTop) : 0;
+      if (lack > 0) card.style.marginBottom = Math.ceil(lack) + "px";
+      sc.scrollTop = y;
     }
     /* the step page's own scroll, never on a wrong tap (giant text apart): a new step or the end card once, so its tiles and the room for a
-       message (.say scroll-margin) are on screen; with the keyboard up, the field and the message under it */
-    function seat(move) {
+       message (.say scroll-margin) are on screen; the held 2nd miss once, by what its message covers; with the keyboard up, the field and the message under it */
+    function seat(move, opens) {
       requestAnimationFrame(() => {
         const say = el.querySelector(".say"), head = el.querySelector(".st"), i = el.querySelector(".rp-in:focus");
         const kb = !!i && document.documentElement.classList.contains("kbup");
         if (gone || !say || !(move || kb)) return;
+        if (opens && !kb) makeRoom();
         const how = { block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" };
         say.style.position = "static";
         (kb ? say : head).scrollIntoView({ block: "nearest" });                 // first what may give way, last what must be seen
@@ -699,8 +712,8 @@
     }
     if (full) timer = setTimeout(() => { timer = 0; const nx = el.querySelector(".rp-next"); if (nx) nx.disabled = false; }, STUDY_MS);
     advance(); draw(); drawn = true;
-    if (el.dataset.look) document.fonts?.ready.then(() => { if (!gone) fitStep(el); });
-    return { el, destroy() { gone = true; clearTimeout(timer); watch && watch.disconnect(); root.visualViewport?.removeEventListener("resize", onView); el.remove(); } };
+    if (el.dataset.look) document.fonts?.ready.then(() => { if (gone) return; fitStep(el); if (el.isConnected) makeRoom(); });
+    return { el, destroy() { gone = true; clearTimeout(timer); watch && watch.disconnect(); root.visualViewport?.removeEventListener("resize", onView); el.closest("section.wl")?.style.removeProperty("margin-bottom"); el.remove(); } };
   }
 
   root.Repair = { mount, blankStep, TRIES, STUDY_MS };
