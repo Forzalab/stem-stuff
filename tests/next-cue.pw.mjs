@@ -324,10 +324,10 @@ for (const mode of MODES) {
          apart, and under reduced motion it may only fade (opacity keyframes, nothing moves). Everything else: g-next-fade only */
       await page.evaluate(() => { window.__rm = new Set(); window.__fx = new Set(); const t = setInterval(() => document.getAnimations().forEach(a => {
         const tg = a.effect && a.effect.target, n = a.animationName || ("transition:" + a.transitionProperty);
-        // A shell toast can expire during this sample. Check its reduced-motion fade
+        // A shell toast can come or expire during this sample. Check its reduced-motion fade
         // against the same opacity-only rule as a reward overlay (toast.css).
-        const toastExit = n === "stoast-fade-out" && tg?.matches?.(".stoast.out");
-        if (toastExit || tg?.closest?.(".fx-ov, .fx-toast-host")) window.__fx.add(n + "[" + [...new Set((a.effect.getKeyframes?.() || []).flatMap(k => Object.keys(k).filter(x => !["offset", "easing", "composite", "computedOffset"].includes(x))))].join(",") + "]");
+        const toastFade = n === "stoast-fade-out" && tg?.matches?.(".stoast.out") || n === "stoast-fade" && tg?.matches?.(".stoast.on");
+        if (toastFade || tg?.closest?.(".fx-ov, .fx-toast-host")) window.__fx.add(n + "[" + [...new Set((a.effect.getKeyframes?.() || []).flatMap(k => Object.keys(k).filter(x => !["offset", "easing", "composite", "computedOffset"].includes(x))))].join(",") + "]");
         else window.__rm.add(n);
       }), 10); window.__rmt = t; });
       await close(page, type, "right", { code });
