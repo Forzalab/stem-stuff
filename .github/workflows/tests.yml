@@ -429,7 +429,9 @@ jobs:
           # the 24 h spend of every PR is in the names of the saved entries (spentToday); an unreadable list is no zero
           SCOUR_CACHES_JSON="$(gh api "repos/$REPO/actions/caches?key=blast-scour-v2-&sort=created_at&direction=desc&per_page=100" --jq '{actions_caches: [.actions_caches[] | {key, created_at}]}' || echo unreadable)"
           export SCOUR_CACHES_JSON
-          LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt
+          # the base BRANCH TIP (the script takes its merge-base with the head): $BASE_SHA stays old, so a merge of main into the branch was read as this PR's own code
+          BASE="$(git rev-parse --verify -q "origin/$BASE_REF^{commit}" || echo "$BASE_SHA")"
+          LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE" --head "$HEAD_SHA" | tee scour-table.txt
       - id: spent
         if: always() && steps.scour.outcome != '' && steps.scour.outcome != 'skipped'
         run: echo "cents=$(cat "$RUNNER_TEMP/scour-cache/spent" 2>/dev/null || echo 0)" >> "$GITHUB_OUTPUT"
