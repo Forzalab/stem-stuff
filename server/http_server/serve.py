@@ -2772,11 +2772,16 @@ def explain_stream(p, answer, key, scratch="", sid=None, turn=None, on=None, sto
     on("write", "end")
 
 
+def stream_broke(j):
+    """a chunk of an OpenRouter stream that says the provider failed: a top-level error (finish_reason "error" comes with it)"""
+    return isinstance(j, dict) and bool(j.get("error"))
+
+
 def _or_one(model, messages, key, max_tokens):
     """one model, streamed, ZDR only; yields the text with markdown stripped (Plain)"""
     payload = dict(_model_params(model, max_tokens), stream=True, temperature=0.3,   # Tony, Oct 5: clamp the user-facing voice
                    provider={"zdr": True, "data_collection": "deny"}, messages=messages)
-    plain = Plain()
+    plain, end, said = Plain(), False, False
     with _or_post(payload, key, 25) as r:
         for raw in r:
             line = raw.decode("utf-8", "replace").strip()
@@ -2786,12 +2791,21 @@ def _or_one(model, messages, key, max_tokens):
             if data == "[DONE]":
                 break
             try:
-                delta = json.loads(data)["choices"][0]["delta"].get("content") or ""
-            except (ValueError, KeyError, IndexError, TypeError):
+                j = json.loads(data)
+                if said and not end and stream_broke(j):
+                    raise ReplyCut(f"{model}: the provider broke off")
+                ch = j["choices"][0]
+                end = end or bool(ch.get("finish_reason"))
+                delta = ch["delta"].get("content") or ""
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
                 continue
             text = plain.feed(delta)
             if text:
+                said = True
                 yield text
+        else:                                        # CUT-REPLY (TQ-CCC63D): the lines ran out with no end mark: a broken line, not a finished reply
+            if said and not end:
+                raise ReplyCut(f"{model}: the stream ended without its end mark")
 
 
 def _or_stream(messages, key, max_tokens, out=None):
@@ -3048,7 +3062,7 @@ def _claude_one(system, messages, max_tokens, arm="-", cut=False):
                                  headers={"x-api-key": os.environ.get("CLAUDE_API", ""), "anthropic-version": "2023-06-01",
                                           "content-type": "application/json"})
     plain, head, held, used = Plain(), True, "", {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "out": 0, "w1h": 0}
-    t0, said, stop = time.time(), False, ""
+    t0, said, stop, ended = time.time(), False, "", False
     try:
         with urllib.request.urlopen(req, timeout=25) as r:
             for raw in r:
@@ -3070,6 +3084,7 @@ def _claude_one(system, messages, max_tokens, arm="-", cut=False):
                 elif kind == "message_delta":
                     used["out"] = int((ev.get("usage") or {}).get("output_tokens") or used["out"])
                     d = ev.get("delta") or {}
+                    ended = ended or bool(d.get("stop_reason"))
                     if d.get("stop_reason") == "refusal":   # W113: Opus refuses some letter turns (reasoning_extraction): logged, the other arm answers
                         stop = "refusal:" + str((d.get("stop_details") or {}).get("category") or "-")
                     elif d.get("stop_reason") == "max_tokens":
@@ -3088,6 +3103,9 @@ def _claude_one(system, messages, max_tokens, arm="-", cut=False):
                         yield text
                 elif kind == "message_stop":
                     break
+            else:                                    # CUT-REPLY: as in _or_one
+                if said and not (stop or ended):
+                    raise ReplyCut("claude: the stream ended without message_stop")
             if head and held and not held.lstrip().startswith("NOTE:"):   # a one-line reply
                 text = plain.feed(held)
                 if text:
@@ -4289,7 +4307,7 @@ def _v4_deepseek_chunks(v4, key, max_tokens):
     # x3: reasoning (effort low) takes up to 60% of max_tokens; the reply + its <XYZ> note needs ~800 (bench Oct 23: x2 cut 10/90 mid-note)
     payload = dict(model=DS_MODEL, max_tokens=max_tokens * 3, reasoning={"effort": "low"}, stream=True, messages=msgs,
                    provider={"order": DS_PROVIDERS, "allow_fallbacks": False, "zdr": True, "data_collection": "deny"})
-    plain, usage, t0, said = Plain(), {}, time.time(), False
+    plain, usage, t0, said, end = Plain(), {}, time.time(), False, False
     last = t0                                    # the last progress: a reasoning or text delta (keepalive comments are not progress)
     try:
         with _or_post(payload, key, 25) as r:
@@ -4307,7 +4325,10 @@ def _v4_deepseek_chunks(v4, key, max_tokens):
                     continue
                 if isinstance(j.get("usage"), dict):
                     usage = j["usage"]
+                if said and not end and stream_broke(j):
+                    raise ReplyCut("deepseek: the provider broke off")
                 try:
+                    end = end or bool(j["choices"][0].get("finish_reason"))
                     d = j["choices"][0]["delta"]
                     delta = d.get("content") or ""
                 except (KeyError, IndexError, TypeError, AttributeError):
@@ -4318,6 +4339,9 @@ def _v4_deepseek_chunks(v4, key, max_tokens):
                 text = plain.feed(delta)
                 if text:
                     yield text
+            else:                                    # CUT-REPLY: as in _or_one
+                if said and not end:
+                    raise ReplyCut("deepseek: the stream ended without its end mark")
     finally:
         if usage:
             usd = usage.get("cost") if isinstance(usage.get("cost"), (int, float)) else 0.0   # OpenRouter's own $ for the call

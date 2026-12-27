@@ -938,6 +938,24 @@ class Fallbacks(unittest.TestCase):
         self.claude = lambda: Resp(sse_claude(["Use the torque law.\n"]))
         self.assertEqual(self.run_arm("claude", reveal=True), "Use the torque law.\n")   # end_turn: no error
 
+    def test_a_stream_without_its_end_mark_is_a_cut_reply(self):      # TQ-CCC63D: a broken line reads to its end with no error; the piece was kept as finished
+        lines = ["Use the torque law.\n", "Then find the arm.\n", "Look at the"]
+        claude, ds = sse_claude(lines), sse_or(lines)
+        broke = ds.split(b"data: [DONE]")[0]
+        for arm, reply in (("claude", claude.split(b"event: message_delta")[0]), ("deepseek", broke),
+                           ("deepseek", broke + b'data: {"error": {"code": 502}, "choices": [{"delta": {"content": ""}, "finish_reason": "error"}]}\n\n')):
+            with self.subTest(arm=arm):
+                self.calls.clear()
+                self.claude = self.ds = lambda r=reply: Resp(r)
+                with self.assertRaises(serve.ReplyCut):
+                    self.run_arm(arm, reveal=True)
+                self.assertEqual(self.calls, [arm])
+        self.ds = lambda: Resp(broke + b'data: {"choices": [{"delta": {"content": ""}, "finish_reason": "stop"}]}\n\n')
+        self.assertEqual(self.run_arm("deepseek", reveal=True), "".join(lines))   # a finish_reason is an end mark too
+        self.calls.clear()
+        self.claude, self.ds = lambda: Resp(sse_claude(lines[:1]).split(b"event: message_delta")[0]), lambda: Resp(sse_or(["Deep says hi.\n"]))
+        self.assertEqual(self.run_arm("claude", reveal=True), "Deep says hi.\n")   # cut before the student saw a word: the other model answers
+
     def test_no_word_by_the_cap_falls_back(self):
         with mock.patch.dict(os.environ, {"CLUCK_FIRST_TEXT_S": "0.1", "CLUCK_FIRST_TEXT_S_DEEPSEEK": "0.1"}):   # DeepSeek's own cap (todo 47)
             self.claude = lambda: Slow(PING * 6 + sse_claude(["Too late.\n"]), {i: 0.03 for i in range(18)})   # pings only for 0.5 s
