@@ -82,7 +82,6 @@ const col = s => {
 };
 const over = (fg, bg) => { const a = fg[3]; return [0, 1, 2].map(i => Math.round(fg[i] * a + bg[i] * (1 - a))); };
 const rgb = a => `rgb(${a[0]}, ${a[1]}, ${a[2]})`;
-const DISH = /rgba\(0, 0, 0, 0\.5\) 0px 2px 5px 0px inset/;   // SINK (Tony Nov 25): the resting typed box is an inset dark well (was the SOFT-LIFT §3 dish, 1px 1px 3px .3)
 /* the field's computed fill vs the nearest opaque ancestor surface (what the field sits on) */
 const gate = (p, sel) => p.evaluate(s => {
   const f = document.querySelector(s); if (!f) return null;
