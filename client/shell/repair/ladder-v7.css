@@ -230,7 +230,11 @@ html.ui-v7 .rp .say { --bx: var(--step-idle-box); --gb: var(--step-idle-btn); --
   font-size: .9375rem; line-height: 1.375rem; transition: background-color .2s; scroll-margin-bottom: 6rem; }
 html.ui-v7 .rp .say.x { --bx: var(--step-bad-box); --gb: var(--step-bad-btn); --sk: var(--step-bad-skip); --tt: var(--step-bad-title); --tb: var(--step-bad-text); scroll-margin-bottom: .75rem; }
 html.ui-v7 .rp .say.y { --bx: var(--step-ok-box); --gb: var(--step-ok-btn); --sk: var(--step-ok-skip); --tt: var(--step-ok-title); --tb: var(--step-ok-text); }
-html.ui-v7 .rp .say.flat { position: static; }
+html.ui-v7 .rp .say.flat, html.ui-v7.kbup .rp .say { position: static; }   /* keyboard up: stuck, it lay over the number field */
+/* Swap (keyboard up, a mc question): the pane does not scroll and cut the ladder off below the fold; typing in a step, the pane is the ladder's */
+html.ui-v7.swap-problem .freeze-in > #rpHost:focus-within { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+html.ui-v7.swap-problem .freeze-in:has(> #rpHost:focus-within) > #q { display: none; }
+html.ui-v7.swap-problem #main:has(#rpHost:focus-within)::after { content: none; }   /* nor the hidden question's key room (bento.css) */
 html.ui-v7 .rp .say > div { display: contents; }
 html.ui-v7 .rp .say > svg { grid-column: 1; grid-row: 1; width: calc(1.25 * var(--u)); height: calc(1.25 * var(--u)); }
 html.ui-v7 .rp .say.x > svg { color: var(--wrong); }

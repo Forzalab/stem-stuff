@@ -413,17 +413,34 @@
     }
 
     function settle() {
-      const focusIn = el.contains(document.activeElement);
+      const focusIn = el.contains(document.activeElement), was = at && at.key;
       advance(); draw();
       if (focusIn) {
         let f = el.querySelector(':is(.rp-step[data-state="active"]:has(.rp-head), .choices, .rp-val-ui) :is(button:not(:disabled), input:not(:disabled))') || el.querySelector(".rp-next, .go");
-        if (f && welcome && f.matches("input")) {                               // WebKit reveals a focused text box even with preventScroll: one off screen
+        if (f && f.matches("input") && !document.documentElement.classList.contains("kbup")) {   // WebKit reveals a focused text box even with preventScroll: one off screen
           const r = f.getBoundingClientRect();                                  // takes the focus on its row instead (Tab goes on into it)
-          if (r.top < 0 || r.bottom > innerHeight) { f = f.closest(".rp-step"); f.tabIndex = -1; }
+          if (r.top < 0 || r.bottom > innerHeight) { f = f.closest(".rp-step") || f.closest(".rp-val-ui"); f.tabIndex = -1; }
         }
-        if (f) f.focus(welcome ? { preventScroll: true } : undefined);         // welcome: focus never scrolls the page under the student (W129 L6); the page is the one scroller, theirs
+        if (f) f.focus({ preventScroll: true });                                // focus never scrolls the page under the student (W129 L6); a new step scrolls in seat()
       }
+      if (at) seat(at.key !== was || !!el.querySelector(".say.flat.x"));
     }
+    /* the step page's own scroll, never on a wrong tap (giant text apart): a new step or the end card once, so its tiles and the room for a
+       message (.say scroll-margin) are on screen; with the keyboard up, the field and the message under it */
+    function seat(move) {
+      requestAnimationFrame(() => {
+        const say = el.querySelector(".say"), head = el.querySelector(".st"), i = el.querySelector(".rp-in:focus");
+        const kb = !!i && document.documentElement.classList.contains("kbup");
+        if (gone || !say || !(move || kb)) return;
+        const how = { block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" };
+        say.style.position = "static";
+        (kb ? say : head).scrollIntoView({ block: "nearest" });                 // first what may give way, last what must be seen
+        (kb ? i : say).scrollIntoView(how);
+        say.style.position = "";
+      });
+    }
+    const onView = () => requestAnimationFrame(() => seat(false));              // the keyboard came up or went (after app.js layoutDock's own pass)
+    root.visualViewport?.addEventListener("resize", onView);
 
     /* ---- drawing ---- */
     function shown(s) {                                                          // a step's worked value, as text / $math$
@@ -650,7 +667,7 @@
     if (full) timer = setTimeout(() => { timer = 0; const nx = el.querySelector(".rp-next"); if (nx) nx.disabled = false; }, STUDY_MS);
     advance(); draw();
     if (el.dataset.look) document.fonts?.ready.then(() => { if (!gone) fitStep(el); });
-    return { el, destroy() { gone = true; clearTimeout(timer); watch && watch.disconnect(); el.remove(); } };
+    return { el, destroy() { gone = true; clearTimeout(timer); watch && watch.disconnect(); root.visualViewport?.removeEventListener("resize", onView); el.remove(); } };
   }
 
   root.Repair = { mount, blankStep, TRIES, STUDY_MS };
