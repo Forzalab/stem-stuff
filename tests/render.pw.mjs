@@ -110,6 +110,8 @@ async function run(browserType, label, opts = {}) {
     });
 
     await step(`${label} ${vname} MC: select shows arrow, reselect hides it, wrong strikes`, async () => {
+      // OLD LOOK ON PURPOSE (2026-12-26): the send arrow on the row / inside the field is a part v7 lacks (v7: one key #mcGo / #ansGo; tests/c1-key.pw.mjs)
+      await page.goto(`${BASE}/?ui=off`); try {
       await open(`CALC1_X2P`);
       await page.waitForSelector(".opt");
       const a = page.locator('.opt[data-id="a"]'), sendA = page.locator('.ch[data-id="a"] .send');
@@ -134,9 +136,12 @@ async function run(browserType, label, opts = {}) {
       await page.keyboard.press("Enter");
       await page.waitForSelector(".opt.right");
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/app-mc-graded-390.png`, fullPage: true });
+      } finally { await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} freeform: arrow inside input, wrong then right`, async () => {
+      // OLD LOOK ON PURPOSE (2026-12-26): the send arrow on the row / inside the field is a part v7 lacks (v7: one key #mcGo / #ansGo; tests/c1-key.pw.mjs)
+      await page.goto(`${BASE}/?ui=off`); try {
       await open(`CALC1_T6B`);
       const inp = page.locator("#ans"), go = page.locator("#ansGo");
       assert.ok(await go.isVisible(), "arrow must always show inside the field");
@@ -173,6 +178,7 @@ async function run(browserType, label, opts = {}) {
       await inp.press("Enter");
       await page.waitForSelector('#ff .vk[data-v="i-ok"]');
       assert.ok(await inp.isDisabled(), "a right answer closes the box");
+      } finally { await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} freeze: problem + question stay on top while scratchpad scrolls`, async () => {
@@ -266,7 +272,7 @@ async function run(browserType, label, opts = {}) {
       const clip = t => page.evaluate(x => navigator.clipboard.writeText(x), t);
       const code = page.locator("#code"), go = page.locator("#codeGo"), pasteBtn = page.locator("#codePaste");
       if (vname === "desktop") await page.click("#codeChip");                                            // C7: a lone question keeps the box as a label
-      if (vname !== "desktop") { await page.waitForSelector("#barTab", { state: "visible" }); await page.click("#barTab"); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }   // touch: the bar rests as a strip while a problem is open
+      if (vname !== "desktop") { await showCode(page); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }   // touch: the bar rests as a strip while a problem is open
       // placeholder = open problem's code, in the hint color; box empty; paste button shown, arrow hidden
       assert.equal(await code.getAttribute("placeholder"), "CALC1_T6B"); assert.equal(await code.inputValue(), "");
       assert.equal(await page.evaluate(() => window.__drill.state.code), "CALC1_T6B");
@@ -308,7 +314,7 @@ async function run(browserType, label, opts = {}) {
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/paste-button-filled-390.png` });
       await go.click();
       await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "PHYS_S2K");
-      if (vname !== "desktop") { assert.ok(await code.isHidden(), "bar back to its strip after opening"); await page.click("#barTab"); }
+      if (vname !== "desktop") { assert.ok(await code.isHidden(), "bar back to its strip after opening"); await showCode(page); }
       else { assert.ok(await code.isHidden(), "the box folds to its label after opening (C7)"); await page.click("#codeChip"); }
       assert.equal(await code.inputValue(), ""); assert.equal(await code.getAttribute("placeholder"), "PHYS_S2K");
       assert.ok(await pasteBtn.isVisible() && await go.isHidden());
