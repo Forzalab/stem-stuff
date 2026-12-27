@@ -142,7 +142,7 @@
           if (sv.why !== undefined && sv.why !== null) s.why = sv.why;
           if (sv.miss) s.miss = sv.miss;
           if (sv.missGone) s.missGone = true;
-          if (sv.auto) s.auto = true;
+          if (sv.auto) s.auto = s.given = true;
           if (sv.skipped) s.skipped = true;
         } else if (sv.state === "active") {
           s.state = "active";
@@ -187,6 +187,7 @@
     }
     function fillIn(s) {                                                         // out of tries: the step fills itself in, its why shown
       if (o.gen) { s.ok = true; s.skipped = true; s.miss = ""; return; }         // a generated step has no answer here: it is skipped, nothing revealed
+      if (!s.ok) s.given = true;                                                 // the value itself was filled in (not only its why)
       s.ok = true; s.auto = true; autos++;
       if (s.ask && s.why == null) { s.why = s.st.why.ok; whyOk = false; }
       s.miss = L().auto || "";
@@ -198,7 +199,8 @@
       if (st.ok == null && o.grade) {                                            // the key is on the server: one grade in flight at a time
         if (s.busy) return;
         s.busy = true; s.n = (s.n || 0) + 1;
-        if (!o.gen && !welcome && s.tried.size + 1 >= TRIES) { s.hold = { v: String(v), kind: "value", pending: true }; settle(); }   // 2nd try in flight: tap marked, step locked, no green yet, Skip stays
+        if (!o.gen && !welcome && s.tried.size + 1 >= TRIES) { const had = el.contains(document.activeElement); s.hold = { v: String(v), kind: "value", pending: true }; settle(); parked = had; }   // 2nd try in flight: tap marked, step locked, no green yet, Skip stays
+        else quiet();
         let t; const late = o.gen ? [] : [new Promise(ok => { t = setTimeout(ok, 12000, null); })];   // net() stops its timer at the headers: a body that never comes is no verdict
         Promise.race([Promise.resolve(o.grade(v, s.n, st.id)).catch(() => null), ...late]).then(r => {   // a rejected grade (empty / HTML 200) = null
           clearTimeout(t); s.busy = false;
@@ -271,7 +273,7 @@
     function release(s) {                                                        // the button: from here on it is today's fill-in
       const hd = s.hold; if (!hd || hd.pending) return;
       s.hold = null;
-      if (hd.final) { finalWrong = true; whyOk = false; s.ok = true; s.auto = true; s.val = hd.v; }
+      if (hd.final) { finalWrong = true; whyOk = false; s.ok = true; s.auto = s.given = true; s.val = hd.v; }
       else if (hd.answer != null) { solved = { wrong: hd.wrong, answer: hd.answer }; fillIn(s); s.miss = ""; s.shown = hd.answer; }
       else fillIn(s);
       settle();
@@ -316,10 +318,10 @@
       const st = s.st, li = h("li", "rp-step"), ok = s.state === "done" || (s === act && why), val = ok && !s.skipped ? shown(s) : "";
       li.dataset.id = st.id; li.dataset.state = s.skipped ? "skipped" : s.state;
       if (s === act) { li.setAttribute("aria-current", "step"); if (s.hold) li.dataset.hold = s.hold.pending ? "pending" : "shown"; }
-      const opens = s.state === "done" && !!val, nd = h("span", "nd"), tx = h(opens ? "button" : "span", "tx"), mine = ok && !s.auto && !s.skipped && (!s.worked || s.why != null);
+      const opens = s.state === "done" && !!val, nd = h("span", "nd"), tx = h(opens ? "button" : "span", "tx"), mine = ok && !s.given && !s.skipped && (!s.worked || s.why != null && !s.auto);
       nd.innerHTML = "<i></i>";
       if (s === act && !why && tried) { nd.classList.add("x"); nd.firstChild.innerHTML = ico("i-x"); }
-      else if (mine) { nd.classList.add("y"); nd.firstChild.innerHTML = mark("i-ok", s.state === "done" && firstLive(`h:${st.id}`)); }
+      else if (mine) { nd.classList.add("y"); nd.firstChild.innerHTML = mark("i-ok", firstLive(`h:${st.id}`)); }
       if (val) tx.append(h("span", "rp-val", val));
       else if (s === act && !why && st.kind === "fill") { const t = h("span", null, fillTex(st, null)); t.querySelectorAll(".amsrm, .mord").forEach(e => { if (e.textContent === "□") { e.className = "bk"; e.textContent = "?"; } }); tx.append(t); }
       else if (s === act && !why) tx.append(h("span", "bk", "?"));
@@ -364,6 +366,7 @@
         if (filled && p !== last) openId = p.st.id;
       }
       at = { key, s: act };
+      if (act && (act.hold || (why ? act.whyTried : act.tried).size)) came = "";   // the green praise for the step before ends at the first tap on this one
       const pending = !!(act && act.hold && act.hold.pending), held = act && act.hold && !act.hold.pending ? act : null;
       const set = act && (why ? act.whyTried : act.tried), tried = !!(set && set.size && !pending);
       const auto = !!(solved || finalWrong || last.auto), skipped = S.some(s => s.skipped);
@@ -372,8 +375,9 @@
       /* the head: the question of the open step, the duck beside it */
       const st = h("div", end ? "st end" : "st"), hero = h("h2", end ? "hero big" : "hero"), wrap = h("div");
       const ask = item.ask || (item.body || []).filter(b => b.type === "text").map(b => [].concat(b.md)[0]).pop();
-      put(hero, end ? (!last.skipped && shown(last)) || last.st.label : why ? act.st.why.q || L().why
-        : act === last && /^(Pick the answer|Final answer)$/.test(act.st.label) && ask ? ask : act.st.ask || act.st.label);
+      put(hero, String(end ? (!last.skipped && shown(last)) || last.st.label : why ? act.st.why.q || L().why
+        : act === last && /^(Pick the answer|Final answer)$/.test(act.st.label) && ask ? ask : act.st.ask || act.st.label)
+        .replace(/(\$[^$]+)\$([.,?])/g, "$1$2$$"));   // the mark goes into the formula: alone it wraps to the head of the next line
       wrap.append(hero); st.append(wrap);
       st.insertAdjacentHTML("beforeend", duck(end ? (auto || skipped ? "look" : "happy") : tried ? "x" : "look", end && !auto && !skipped ? "k-ok" : tried ? "k-no" : ""));
       const box = act ? tilesEl(act, why) : null;
@@ -381,7 +385,7 @@
       const marked = act && act.hold ? dressHold(act, ol.querySelector(`[data-id="${act.st.id}"]`), box) : null, words = held && marked;
       /* THE verdict line: the only place that speaks */
       const cls = tried ? "x" : end ? (auto || skipped ? "n" : "y") : came === "won" ? "y" : "n";
-      const line = h("div", "say " + cls), body = h("div"), head = h("p");
+      const line = h("div", "say " + cls), body = h("div"); let head = h("p");
       line.setAttribute("role", "status");
       if (cls !== "n") line.innerHTML = ico(cls === "x" ? "i-x" : "i-ok");
       const nx = !act ? "" : why ? W.reason : act === last ? W.answer : act.st.kind === "fill" ? W.fill : act.st.kind === "num" || act.st.kind === "expr" ? W.type : W.pick;
@@ -394,7 +398,7 @@
       } else if (end) bold(skipped && !auto ? doneLine() : auto ? W.shown : W.earned);
       else if (came === "won") { bold(W.yes); more(" " + (why || act === last ? W.now : W.next) + " " + nx + "."); }
       else if (came === "filled") { more((why ? W.now : act === last ? W.lastOne : W.nextStep) + " "); bold(nx); }
-      else { more((welcome ? W.step : W.fix) + " " + (act.i + 1) + ": "); bold(nx); }
+      else head = lead(act, nx);
       body.append(head);
       const reason = words ? [words.tail, words.why].filter(Boolean).join(" ") : tried && (welcome || act.miss !== L().miss) ? act.miss : "";
       if (reason) body.append(h("p", "rp-miss", reason));
@@ -413,8 +417,23 @@
       if (watch) { watch.disconnect(); el.querySelectorAll(".opt").forEach(b => watch.observe(b)); watch.observe(el); }
     }
 
+    function lead(act, nx) {                                                     // the neutral line: "Fix step 3: pick one"
+      const p = h("p", "", (L().say[welcome ? "step" : "fix"]) + " " + (act.i + 1) + ": ");
+      p.append(h("b", null, nx));
+      return p;
+    }
+    function quiet() {                                                           // a grade is on its way with no redraw: a green line goes neutral in place (the field keeps its text)
+      came = "";
+      const line = el.querySelector(".say.y"), act = S.find(s => s.state === "active");
+      if (!line || !act) return;
+      const W = L().say || {}, k = act.st.kind;
+      line.className = "say n"; line.querySelector(":scope > svg")?.remove();
+      line.querySelector("p").replaceWith(lead(act, act === S[S.length - 1] ? W.answer : k === "fill" ? W.fill : k === "num" || k === "expr" ? W.type : W.pick));
+    }
+    let parked = false;                                                          // the focus was on the step when its tiles locked for the grade
     function settle() {
-      const focusIn = el.contains(document.activeElement), was = at && at.key;
+      const a = document.activeElement, focusIn = el.contains(a) || parked && (!a || a === document.body), was = at && at.key;   // moved elsewhere in the wait: left there
+      parked = false;
       advance(); draw();
       if (focusIn) {
         let f = el.querySelector(':is(.rp-step[data-state="active"]:has(.rp-head), .choices, .rp-val-ui) :is(button:not(:disabled), input:not(:disabled))') || el.querySelector(".rp-next, .go");

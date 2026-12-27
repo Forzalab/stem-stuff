@@ -219,6 +219,7 @@ html.ui-v7 .rp[data-look] .choices .opt.rp-right .rp-vg { color: var(--correct);
 html.ui-v7 .rp[data-look] .choices.flow:not([data-cs="math"]) .ch > .opt.opt { display: flex; min-height: 3.5rem; justify-content: flex-start; align-items: center; padding: calc(.75 * var(--u)) var(--u); text-align: left; }
 html.ui-v7 .rp[data-look] .choices.flow:not([data-cs="math"]) .opt .txt { text-align: left; font-size: 1rem; line-height: 1.5rem; font-weight: 400; }
 html.ui-v7 .rp[data-look] .choices[data-cs="math"] .ch > .opt.opt.opt { column-gap: 0; min-height: 3.5rem; padding: calc(1.25 * var(--u)) calc(1.5 * var(--u)); }
+html.ui-v7 .rp[data-look] .choices[data-cs="math"] .ch > .opt.opt.opt.opt[data-wide] { column-gap: 0; }   /* a full-row tile has no letter here: bento.css's letter gap would push the formula off centre */
 html.ui-v7 .rp[data-look] .choices .ch > .opt .txt { overflow: visible; pointer-events: none; }   /* KaTeX's invisible struts reach over the tile above and stole its taps */
 html.ui-v7 .rp .opt .kx-scroll { padding-block: .2em; margin-block: -.2em; }
 html.ui-v7 .rp .rp-in.rp-in-bad { background: var(--wrong-deep); color: var(--wrong-on); opacity: 1; }

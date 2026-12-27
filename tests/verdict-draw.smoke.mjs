@@ -162,14 +162,16 @@ try {
     const x = await anim(page, cross('data-v="b"'));
     assert.equal(x.name, "vk-in", "the live chip cross is not vk-in: " + JSON.stringify(x));
     await tile(page, 'data-v="a"');
+    const earned = await anim(page, tick);   // the tick draws the moment the value is right, before its why
+    assert.equal(earned.name, "vk-in", "the earned step tick is not vk-in: " + JSON.stringify(earned));
     await tile(page, 'data-why="0"');   // a wrong why
     // STEPS-SPEC: one ask at a time, the why tiles replace the value tiles, so the value cross is gone with them
     const w = await anim(page, cross('data-why="0"'));
     assert.equal(w.name, "vk-in", "the wrong why tile's cross is not vk-in: " + JSON.stringify(w));
     assert.equal(await page.locator("section.rp .choices .opt[data-v]").count(), 0, "the value tiles are still there");
     await tile(page, 'data-why="2"');
-    const earned = await anim(page, tick);
-    assert.equal(earned.name, "vk-in", "the earned step tick is not vk-in: " + JSON.stringify(earned));
+    const right = await still(page, tick);
+    assert.equal(right.name, "none", "the earned tick drew again on the right why: " + JSON.stringify(right));
     await page.fill("section.rp .rp-in", "9"); await page.press("section.rp .rp-in", "Enter");   // a wrong final answer: the ladder redraws
     await page.waitForSelector("section.rp .say.x");
     const later = await still(page, tick);
