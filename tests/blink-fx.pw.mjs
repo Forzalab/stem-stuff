@@ -306,8 +306,10 @@ try {
     await unCap(rp); await rig(rp, [0, 0, 0, 0]);                               // 12 XP, a drop, common
     const r = await sampled(rp, "a", 6000);
     report("reduced motion: right + drop", r);
-    const moves = r.anims.filter(a => !/^waapi:opacity$|^transition:opacity$/.test(a.what));
-    check(r.anims.length <= 1, `${r.anims.length} animations under reduced motion (want at most one fade): ` + r.anims.map(a => a.k + ":" + a.what).join(", "));
+    /* v7: the note is the banner. In 6 s the note before may leave, the new one comes and leaves: one stoast-fade, at most two stoast-fade-out, never a slide (stoast-in) */
+    const moves = r.anims.filter(a => !/^waapi:opacity$|^transition:opacity$|^stoast-fade(-out)?$/.test(a.what)), n = w => r.anims.filter(a => a.what === w).length;
+    const note = n("stoast-fade") + n("stoast-fade-out");
+    check(n("stoast-fade") <= 1 && n("stoast-fade-out") <= 2 && r.anims.length - note <= 1 - Math.min(1, note), `${r.anims.length} animations under reduced motion (want one fade, or the fades of the notes): ` + r.anims.map(a => a.k + ":" + a.what).join(", "));
     check(!moves.length, "only opacity: " + moves.map(a => a.k + ":" + a.what).join(", "));
     await rc.close();
   });

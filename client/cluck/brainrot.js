@@ -207,7 +207,8 @@
   let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
   const desk = () => innerWidth >= 720;
   const docked = () => root.classList.contains("side");                // side by side: its own slot above the notes
-  let userMin = false;                                                   // the – button, the only way to fold it when docked
+  const TIGHT = matchMedia("(max-height: 36.75rem)");                    // v7, docked: too short for videos and Cluck's panel, so the wall starts folded; "Show" opens it
+  let userMin = null;                                                    // the – button, the only way to fold it when docked
   /* shown by default, muted, playing; only you fold it (Tony, Oct 6: "must mute autoplay and shown by default, u can hide later").
      Gone: the fold while Cluck's sheet is open (Oct 5) and the fold under reduced motion, which made "Show" a dead click */
   const width = () => (desk() && !v7() ? 320 : 176);   // v7: the corner is two 84px 9:16 players + 8 gap, whatever the screen
@@ -444,7 +445,7 @@
     else if (!dock && el.parentElement !== document.body) document.body.append(el);
     const was = el.classList.contains("docked");
     el.classList.toggle("docked", dock);
-    if (dock) { Object.assign(el.style, { left: "", right: "", top: "", bottom: "", transform: "" }); stashed = userMin; }
+    if (dock) { Object.assign(el.style, { left: "", right: "", top: "", bottom: "", transform: "" }); stashed = userMin ?? (v7() && TIGHT.matches); }
     else if (was) { stashed = userMin || innerHeight < 700; unwrap(); }   // back to the floating corner's own rule (a short window: it would cover the page)
   }
   function place(animate) {

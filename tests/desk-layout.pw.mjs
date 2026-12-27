@@ -114,6 +114,12 @@ async function diff(before, frames, allow, zoom, live) {
       for (let y = y0; y < y1; y++) ok.fill(1, y * W + x0, y * W + x1); }
     const changed = img => { const m = new Uint8Array(W * H); if (img.width !== W || img.height !== H) return m.fill(1);
       for (let i = 0, p = 0; i < m.length; i++, p += 4) if (Math.abs(img.data[p] - B.data[p]) > 16 || Math.abs(img.data[p + 1] - B.data[p + 1]) > 16 || Math.abs(img.data[p + 2] - B.data[p + 2]) > 16) m[i] = 1;
+      /* 1.25x / 1.5x: an edge on half a device pixel is drawn anew a little sharper when its fade ends (a tick, a card's top line). L4 allows <= 1 px, so there a
+         changed pixel counts only when neither picture holds its colour one device pixel away in the other one */
+      if (zoom % 1) { const near = (P, Q, x, y) => [0, 1, 2].every(c => { const v = P[(y * W + x) * 4 + c]; let lo = 255, hi = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const q = Q[(yy * W + xx) * 4 + c]; if (q < lo) lo = q; if (q > hi) hi = q; }
+          return v >= lo - 16 && v <= hi + 16; });
+        for (let i = 0; i < m.length; i++) if (m[i] && (near(img.data, B.data, i % W, i / W | 0) || near(B.data, img.data, i % W, i / W | 0))) m[i] = 0; }
       return m; };
     const clusters = mask => {                                               // 8-connected clusters of set pixels, > 64 px each: [{ n, x0, y0, x1, y1 }]
       const seen = new Uint8Array(W * H), out = [], st = [];
