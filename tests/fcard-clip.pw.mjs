@@ -5,7 +5,7 @@
 // (scrollHeight <= clientHeight + 1) and the KaTeX ink (every painted box under .katex-html) sits inside it (1 px slack). Kept: a wide formula
 // still scrolls inside .fm (never the page), and the "?" and the copy keep their 44px tap areas. Chromium is required; a missing firefox /
 // webkit prints NOT COVERED (run-all lists it). Own serve.py with a throwaway bank + formula sheet.   node tests/fcard-clip.pw.mjs <port> [shots dir]
-import { launchBrowser } from "./pw-browser.mjs";
+import { launchBrowser, LIVE_CLOSED_ARGS, liveClosedEnv } from "./pw-browser.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -70,14 +70,14 @@ const tap = (page, sel) => page.$$eval(sel, es => es.map(x => {
 const SIZES = [[1280, 800], [1440, 900], [390, 844], [360, 740]];
 for (const [label, type] of [["chromium", pw.chromium], ["firefox", pw.firefox], ["webkit", pw.webkit]]) {
   let b;
-  try { b = await type.launch(label === "chromium" ? { args: ["--no-sandbox"] } : {}); }
+  try { b = await type.launch(label === "chromium" ? { args: ["--no-sandbox", ...LIVE_CLOSED_ARGS], env: liveClosedEnv() } : { env: liveClosedEnv() }); }
   catch (e) {
     if (label === "chromium") { failures++; console.log("FAIL chromium: no browser", e.message.split("\n")[0]); continue; }
     console.log(`NOT COVERED ${label}: no browser (${e.message.split("\n")[0]})`); continue;
   }
   for (const [width, height] of SIZES) {
     const ctx = await b.newContext({ viewport: { width, height }, serviceWorkers: "block", deviceScaleFactor: SHOTS ? 2 : 1 });
-    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
+    await ctx.addInitScript(() => { window.__stemDice = () => 0.99; /* JEV-DET: fixed dice */ try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
     const page = await ctx.newPage();
     const errs = []; page.on("pageerror", e => errs.push(String(e)));

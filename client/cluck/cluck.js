@@ -473,9 +473,9 @@ function wishHTML(t, ended) {
   return out;
 }
 /* the ChatGPT feel (Tony, Oct 4: "bit delay feels gud"): ~900 ms of a lone blinking caret (STYLE.md bans pulsing dots), then the text
-   types out at ~35 chars/s word by word, a $..$ always whole, the caret riding the end. A tap on the box skips to the end; reduced motion =
+   types out at 120 chars/s (TQ-6033A8, any refresh rate) word by word, a $..$ always whole, the caret riding the end. A tap on the box skips to the end; reduced motion =
    no typing (the wait stays). */
-const WISH_DOTS = 900, WISH_CPS = 35;
+const WISH_DOTS = 900, WISH_CPS = 120;
 const WCARET = '<span class="wcaret" aria-hidden="true"></span>';
 /* the caret follows the words (Tony, Nov 4): it sits inline at the end of the last line that has text, never on a line of its own; no text yet = no caret */
 function wishBody(el, html, caret) {
@@ -483,6 +483,62 @@ function wishBody(el, html, caret) {
   if (!caret) return;
   const hosts = [...el.querySelectorAll(".wl:not(.wgap):not(.wlist), li")].filter(e => !e.closest(".wfig, .wtbl") && e.textContent.trim());
   hosts.at(-1)?.insertAdjacentHTML("beforeend", WCARET);
+}
+/* TQ-29B85E (?ui=v7 only; reduced motion = no fade): one continuous gradient fade over the newest PLAIN-TEXT words while the text types.
+   The ramp length is the --w-fade custom property (em/rem, default 4em, TQ-29B85E); it ends at the newest word at ~.25 opacity and rises
+   linearly to 1. Every word span carries the exact alpha at its left and right edge, taken from that ONE shared ramp, so adjacent word
+   edges meet (no hard 0/1 step at a word edge). Formulas, figures, tables and code are never wrapped, so they appear whole and unfaded. */
+const WF_MIN = 0.25, WF_EXCL = ".katex, mjx-container, .wmath, .wfig, .wtbl, .wstatic, .vw-slot, pre, .wcaret, .cl-quack, .wgap";
+function wishFade(el) {
+  if (!el || !V7() || bridge.reduceMQ.matches) return;
+  const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize) || 16;
+  const raw = (cs.getPropertyValue("--w-fade") || "").trim();
+  const m = /^(-?[0-9.]+)(em|rem)?$/.exec(raw);
+  const rootF = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const ramp = m ? Math.max(0, parseFloat(m[1]) * (m[2] === "rem" ? rootF : fs)) : 4 * fs;
+  if (!(ramp > 0.5)) return;
+  const flat = [], byNode = new Map();
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    const txt = n.nodeValue;
+    if (!txt || !/\S/.test(txt)) continue;
+    if (n.parentElement && n.parentElement.closest(WF_EXCL)) continue;
+    const re = /\S+/g; let mm;
+    while ((mm = re.exec(txt))) { const t = { n, start: mm.index, end: mm.index + mm[0].length, width: 0 }; flat.push(t); if (!byNode.has(n)) byNode.set(n, []); byNode.get(n).push(t); }
+  }
+  if (flat.length < 2) return;
+  for (const t of flat) {
+    const r = document.createRange(); r.setStart(t.n, t.start); r.setEnd(t.n, t.end);
+    let w = 0; for (const q of r.getClientRects()) w += q.width;
+    t.width = w > 0 ? w : (t.end - t.start) * fs * 0.55;
+  }
+  let need3 = 0; for (let i = flat.length - 1, n = 0; i >= 0 && n < 3; i--, n++) need3 += flat[i].width;
+  const span = Math.max(ramp, need3);                                    // at least the CSS ramp, and always the newest 3 words (ACCEPT: falling over >=3 words)
+  let acc = 0, first = flat.length;                                      // at least the ramp length and at least 3 newest words
+  for (let i = flat.length - 1; i >= 0 && (acc < span || flat.length - i < 3); i--) { acc += flat[i].width; first = i; }
+  const alpha = d => WF_MIN + (1 - WF_MIN) * Math.min(1, Math.max(0, d / span));
+  let dist = 0;
+  for (let i = flat.length - 1; i >= first; i--) {
+    const t = flat[i], aR = alpha(dist), aL = alpha(dist + t.width);
+    dist += t.width;
+    if (aL < 0.9999 || aR < 0.9999) { t.aL = aL; t.aR = aR; }
+  }
+  for (const [node, toks] of byNode) {
+    if (!toks.some(t => t.aL != null)) continue;
+    const txt = node.nodeValue, frag = document.createDocumentFragment();
+    let at = 0;
+    for (const t of toks) {
+      if (t.start > at) frag.append(txt.slice(at, t.start));
+      if (t.aL != null) {
+        const sp = document.createElement("span"); sp.className = "wsoft"; sp.textContent = txt.slice(t.start, t.end);
+        sp.style.setProperty("--w0", t.aL.toFixed(4)); sp.style.setProperty("--w1", t.aR.toFixed(4));
+        frag.append(sp);
+      } else frag.append(txt.slice(t.start, t.end));
+      at = t.end;
+    }
+    if (at < txt.length) frag.append(txt.slice(at));
+    node.parentNode.replaceChild(frag, node);
+  }
 }
 /* the wait: nothing on the page until the first word (Tony, Nov 4: no "Thinking…", no wait lines, no lone caret); the screen reader hears "Cluck is thinking." once */
 function wishCut(t, n, done) {                                            // n chars, moved to a word end; a half-open $..$ or **..** waits
@@ -499,13 +555,14 @@ function wishCut(t, n, done) {                                            // n c
 /* a /chat reply types out the same way as the steps (a chunk may be a whole line): one word at a time, a formula whole; resolves when all is shown */
 function wishType(el, s) {
   return new Promise(res => {
-    let last = performance.now(), drawn = -1;
+    let last = 0, drawn = -1;
     const f = now => {
       if (!el.isConnected || s.off) return res();
-      s.pos = bridge.reduceMQ.matches ? s.text.length : Math.max(s.pos, s.shown) + (now - last) * WISH_CPS / 1000; last = now;
+      const dt = last ? Math.max(0, now - last) : 0; last = now;
+      s.pos = bridge.reduceMQ.matches ? s.text.length : (s.pos || 0) + dt * WISH_CPS / 1000;   // TQ-6033A8: monotonic time cursor at WISH_CPS, never clamped to the last shown word end (one word per frame was a refresh-rate bug)
       s.shown = Math.max(s.shown, wishCut(s.text, s.pos, s.done));
       const end = s.done && s.shown >= s.text.length;
-      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); drawn = s.shown; }
+      if (drawn !== s.shown || end) { wishBody(el, wishHTML(s.text.slice(0, s.shown), end), !end); wishFigs(el); if (!end) wishFade(el); drawn = s.shown; }
       end ? res() : requestAnimationFrame(f);
     };
     requestAnimationFrame(f);
@@ -542,7 +599,7 @@ function wishFrame(now) {
     clWait();                                                             // T1: still waiting for the first word (or a retry after a failure)
     w.tick = now; x.classList.toggle("wrun", !w.done || now < w.at); if (!w.done || now < w.at) wishText(); return; }
   const dt = now - (w.tick || now); w.tick = now;
-  w.pos = w.skip || bridge.reduceMQ.matches ? t.length : Math.min(t.length, Math.max(w.pos || 0, w.shown) + dt * WISH_CPS / 1000);
+  w.pos = w.skip || bridge.reduceMQ.matches ? t.length : Math.min(t.length, (w.pos || 0) + dt * WISH_CPS / 1000);   // TQ-6033A8: monotonic time cursor (independent of refresh rate)
   w.shown = Math.max(w.shown, wishCut(t, w.pos, w.done));
   const end = w.done && w.shown >= t.length;
   if (w.drawn !== w.shown || end !== w.ended) {
@@ -555,6 +612,7 @@ function wishFrame(now) {
       : w.failed && w.inc ? `<div class="wl">${incHTML(w.inc).trim()}</div>` : ""), !end);   // the stream broke mid-reply: what came, then the clean line (+ its code)
     x.querySelector(".wlost .wretry")?.addEventListener("click", e => { e.stopPropagation(); wishRetry(w); wishDraw(); });
     wishFigs(x);
+    if (!end) wishFade(x);
     w.drawn = w.shown; w.ended = end;
     clWait();                                                             // T1: first content painted: the wheel is done
   }

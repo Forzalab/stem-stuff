@@ -41,6 +41,7 @@ try {
   console.log("engine", ENGINE, browser.version());
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...(ENGINE === "firefox" ? {} : { isMobile: true }), serviceWorkers: "block" });
   await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
+  await ctx.addInitScript(() => { window.__stemDice = () => 0.99; });   // JEV-DET: Jev stays on, its dice are fixed
   const page = await ctx.newPage();
   const check = async state => {
     const m = await page.evaluate(() => {

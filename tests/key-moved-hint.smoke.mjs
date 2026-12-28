@@ -16,7 +16,9 @@ let pw; try { pw = require("playwright"); } catch { pw = require("/opt/node22/li
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), PORT = +(process.argv[2] || 8851), BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = process.argv[3] || join(ROOT, "tests", "out"); mkdirSync(SHOTS, { recursive: true });
 const TRIES = join(mkdtempSync(join(tmpdir(), "keymoved-")), "tries.json");
-const mc = (code, md) => ({ code, type: "mc", how: "Pick one.", body: [{ type: "text", md }], choices: [{ id: "a", md: "The cart speeds up" }, { id: "b", md: "The cart slows down" }, { id: "c", md: "It stays at one speed" }], answer: "a" });
+/* short words = 2 columns on both phones, so the key keeps its row under the answers (C1 data-key "below"), the one place the hint is about */
+const mc = (code, md, words = ["Speeds up", "Slows down", "One speed"]) => ({ code, type: "mc", how: "Pick one.", body: [{ type: "text", md }], choices: words.map((w, i) => ({ id: "abc"[i], md: w })), answer: "a" });
+const LONG = ["The cart speeds up all the way down the ramp", "The cart slows down all the way down the ramp", "It stays at one speed all the way down the ramp"];
 const FILE = { v: 20261022, problems: [
   mc("PSY_K01", "A cart rolls down a ramp from rest. What happens to its speed as it rolls?"),
   mc("PSY_K02", "A ball is thrown straight up. At the top of its flight, what is true about its speed?"),
@@ -90,6 +92,15 @@ await step("typed item and flag off show none", async () => {
   assert.equal(await toastUp(p2), null, "typed item");
   assert.equal(await p2.evaluate(() => localStorage.getItem("stem-key-moved-1")), null);
   await c2.close();
+});
+await step("C1: the key sits by the picked answer (one long answer per row): no hint, and it is not used up", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+  await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
+  const page = await open(ctx, true, { v: 20261022, problems: [mc("PSY_K04", "A cart rolls down a ramp from rest. What happens to its speed?", LONG)] }, "PSY_K04");
+  await page.waitForFunction(() => document.querySelector("#q .choices")?.dataset.key === "beside", null, { timeout: 5000 });
+  assert.equal(await page.waitForFunction(() => /Looking for the key/.test(document.querySelector(".stoast.on")?.textContent || ""), null, { timeout: 1500 }).then(() => true, () => false), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem("stem-key-moved-1")), null);
+  await ctx.close();
 });
 await browser.close(); srv.kill();
 console.log(fails ? `${fails} failed` : "all ok"); process.exit(fails ? 1 : 0);

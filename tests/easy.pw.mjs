@@ -514,13 +514,15 @@ try {
       if (n === 1) {
         await page.waitForFunction(() => /Egg-cellent/.test(window.__rv.at(-1) || "") && !document.querySelector("#cluck .wreply:last-of-type .wcaret"), null, { timeout: 9000 });   // W141: wait for the end state (whole reply drawn, caret gone), not for a number of frames
         const [rv, rt, rf] = await page.evaluate(() => [window.__rv, window.__rt, window.__rf]), words = t => t.split(" ").filter(Boolean).length;
-        // the reveal runs on elapsed time (wishType: 35 chars/s): after a late frame (CPU load, 3 CI lanes) it shows what it owes, ~5 chars a word,
+        const cps = +(readFileSync(new URL("../client/cluck/cluck.js", import.meta.url), "utf8").match(/\bWISH_CPS = (\d+)/) || [])[1];   // the app's own typing speed, read from its source (no new window global: window-surface)
+        assert.ok(cps > 0, "cluck.js still declares WISH_CPS = <number>");
+        // the reveal runs on elapsed time (wishType: WISH_CPS chars/s, 120 since A2 / TQ-6033A8; read from the app so the budget follows it): after a late frame (CPU load, 3 CI lanes) it shows what it owes, ~5 chars a word,
         // in that frame or the next one: the budget counts the time since the state before the last
         // W141: not "~5 chars a word": this reply's words are short (3.8 on average) and the first 23 chars are 6 words, so the 5-char guess owed 5 and
         // read red under 3-lane load once the frame-count assert above stopped hiding it. Count the reply's own next words that fit in the chars owed,
         // plus one for the word the cut rounds up to (wishCut moves to a word end)
         const fw = rv.at(-1).split(" ").filter(Boolean);
-        const owed = i => { const j = Math.max(0, i - 2), B = (rt[i] - rt[j]) * 35 / 1000; let k = 0, c = 0;
+        const owed = i => { const j = Math.max(0, i - 2), B = (rt[i] - rt[j]) * cps / 1000; let k = 0, c = 0;
           while (words(rv[j]) + k < fw.length && c + fw[words(rv[j]) + k].length <= B) { c += fw[words(rv[j]) + k].length + 1; k++; } return 1 + k; };
         // W113: a state needs a frame to paint in; under 3-lane load the page got fewer than 10 frames for the whole reveal and the count read
         // 9 (red on main 5 in 6 at 6x load). Count the page's own frames over the reveal: at least 10 states, or one per frame when fewer

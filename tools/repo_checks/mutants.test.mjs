@@ -56,3 +56,29 @@ test('mutants: red base exits 3', () => {
   const r = spawnSync('node', [MUT, '--target', 'lib.mjs', '--test', 'false', '--k', '1', '--trace', path.join(fx, 'out', 't3.tsv')], { cwd: fx, encoding: 'utf8' });
   assert.equal(r.status, 3);
 });
+
+test('mutants: a linked folder in a git worktree is copied as a link (no EISDIR)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mutwt-'));
+  try {
+    const main = path.join(base, 'main'), wt = path.join(base, 'wt');
+    const g = (...a) => { const r = spawnSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+    fs.mkdirSync(path.join(main, 'real'), { recursive: true });
+    fs.writeFileSync(path.join(main, 'real', 'n.txt'), 'x');
+    fs.symlinkSync('real', path.join(main, 'linked'));
+    fs.writeFileSync(path.join(main, 'lib.mjs'), 'export const adult = a => a >= 18;\n');
+    fs.writeFileSync(path.join(main, 'check.mjs'), [
+      "import assert from 'node:assert/strict';",
+      "import fs from 'node:fs';",
+      "import { adult } from './lib.mjs';",
+      "assert.ok(fs.lstatSync('linked').isSymbolicLink());",
+      "assert.equal(fs.readFileSync('linked/n.txt', 'utf8'), 'x');",
+      'assert.equal(adult(18), true); assert.equal(adult(17), false);',
+      '',
+    ].join('\n'));
+    g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'x'); g('worktree', 'add', '-q', wt);
+    const r = spawnSync('node', [MUT, '--target', 'lib.mjs', '--test', 'node check.mjs', '--k', '1', '--seed', '1', '--trace', path.join(base, 't.tsv')], { cwd: wt, encoding: 'utf8' });
+    assert.doesNotMatch(r.stderr, /EISDIR/);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /valid=1 .*killed=1 /);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});

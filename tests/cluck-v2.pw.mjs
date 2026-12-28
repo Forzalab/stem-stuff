@@ -101,8 +101,16 @@ for (const w of W.filter(w => w >= 720)) {
     const chips = await page.$$eval("#cluck .cl-starters .cl-starter", els => els.filter(e => e.getClientRects().length).map(e => e.textContent));
     assert.deepEqual(chips, ["What is this asking?", "Which formula fits?", "Check my setup"], "the 3 starters");
     assert.match(t, /5 left/, "the budget shows: " + t);
-    const fit = await page.evaluate(() => { const cs = [...document.querySelectorAll("#cluck .cl-starter")].map(e => e.getBoundingClientRect()), ft = document.querySelector("#cluck .cl-ft").getBoundingClientRect(); return { bottom: Math.max(...cs.map(r => r.bottom)), ft: ft.top, rot: document.querySelector("#rot")?.getBoundingClientRect().height }; });
-    assert.ok(fit.bottom <= fit.ft - 12, "all 3 chips sit above the ask field's fade, videos on: " + JSON.stringify(fit));
+    const fit = await page.evaluate(() => {
+      const cs = [...document.querySelectorAll("#cluck .cl-starter")].map(e => e.getBoundingClientRect()), ft = document.querySelector("#cluck .cl-ft").getBoundingClientRect();
+      const wt = document.querySelector("#cluck .wtext"), wcs = wt && getComputedStyle(wt), fs = parseFloat(wcs?.fontSize) || 16;
+      const raw = (wcs?.getPropertyValue("--w-fade") || "").trim(), m = /^(-?[0-9.]+)(em|rem)?$/.exec(raw);
+      const rootF = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const fade = m ? Math.max(0, parseFloat(m[1]) * (m[2] === "rem" ? rootF : fs)) : 4 * fs;   // the same ramp as cluck.js wishFade (TQ-29B85E: --w-fade 4em = 4 * .wtext font-size)
+      const bottom = Math.max(...cs.map(r => r.bottom));
+      return { bottom, ft: ft.top, gap: ft.top - bottom, fade, fadeRaw: raw, fs, rot: document.querySelector("#rot")?.getBoundingClientRect().height };
+    });
+    assert.ok(fit.bottom + fit.fade <= fit.ft, `all 3 chips sit clear of the ask field's ${+fit.fade.toFixed(2)}px (${+(fit.fade / fit.fs).toFixed(2)}em) typing fade: gap ${+fit.gap.toFixed(2)}px (${+(fit.gap / fit.fs).toFixed(2)}em) < fade: ` + JSON.stringify(fit));
     await page.screenshot({ path: join(SHOTS, `cv2-idle-${w}.png`) });
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();

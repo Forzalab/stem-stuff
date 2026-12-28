@@ -410,7 +410,9 @@
   var figRaf = 0;
   function figSoon() { if (!figRaf) figRaf = requestAnimationFrame(function () { figRaf = 0; figClear(); }); }
   g.stemFigClear = { push: figPush, ink: inkBox, run: figClear };
-  function later() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; build(); rowAlign(); anchor(); pinMeasure(); shortText(); figSoon(); scrims(); frost(); }); }
+  function run() { build(); rowAlign(); anchor(); pinMeasure(); shortText(); figSoon(); scrims(); frost(); }
+  function later() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; run(); }); }
+  function opened() { if (on() && D.getElementById("blocks")) run(); later(); }   // a new question: the card has its real height before the start toast (app.js, right after drill:problem) picks a place under #q
 
   function start() {
     var blocks = D.getElementById("blocks");
@@ -421,7 +423,7 @@
     if (pr) new MutationObserver(function () { requestAnimationFrame(rowAlign); }).observe(pr, { childList: true });
     if (pr) { pr.addEventListener("click", pinTap); if (g.ResizeObserver) new g.ResizeObserver(function () { if (!pinRaf) pinRaf = requestAnimationFrame(function () { pinRaf = 0; anchor(); pinMeasure(); figSoon(); scrims(); frost(); }); }).observe(pr); }   // a figure / font landing changes the offset
     g.addEventListener("scroll", pinSoon, { passive: true });   // the Ask Cluck button lands after build (cluckbtn.js)
-    g.addEventListener("drill:problem", later); g.addEventListener("drill:bank", later); g.addEventListener("resize", function () { if (on()) later(); });
+    g.addEventListener("drill:problem", opened); g.addEventListener("drill:bank", later); g.addEventListener("resize", function () { if (on()) later(); });
     if (D.fonts && D.fonts.ready) D.fonts.ready.then(later);
     later();
   }

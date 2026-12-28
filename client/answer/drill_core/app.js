@@ -755,7 +755,7 @@ window.stemRedo = {
     /* T41: drop the "r:" record only when it is an older showing's. Prev / Next back to this showing (a step through an r = 0 item
        cleared the redo key on the way) keeps its own round's work; saveDone tags the record with its round */
     const st = doneStore(), rec = st && st.doneGet(code);
-    if (rec && rec.round !== n) st.doneDrop(code);
+    if (rec && rec.round !== n) { st.doneDrop(code); draftClear(code); }
   },
   clear() { try { localStorage.removeItem(REDO); } catch { /* blocked */ } }
 };
@@ -819,6 +819,63 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
+/* answer drafts (TQ-6E8B73): one localStorage key per question code + part, this browser only (stem-draft-<code>, stem-draft-<code>#<part>),
+   7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Restored on load only when there is no submitted/last
+   answer and the box is open; cleared when graded final, closed/read-only, reset, or the round changes. */
+const DRAFT_P = "stem-draft-", DRAFT_TTL = 7 * 864e5, DRAFT_MAX = 24;
+const draftKey = (code, part) => DRAFT_P + code + (part == null ? "" : "#" + part);
+const draftRound = code => { try { const r = window.stemRedo?.get?.(); return r && r.codes.includes(code) ? r.n : 0; } catch { return 0; } };
+function draftGet(code, part) {
+  try {
+    const k = draftKey(code, part), o = JSON.parse(localStorage.getItem(k));
+    if (!o) return null;
+    if (typeof o.v !== "string" || typeof o.t !== "number" || Date.now() - o.t >= DRAFT_TTL || (o.r || 0) !== draftRound(code)) { localStorage.removeItem(k); return null; }
+    return o.v;
+  } catch { return null; }
+}
+function draftPut(code, part, v) {
+  if (!code) return;
+  try {
+    const k = draftKey(code, part), now = Date.now(), text = String(v ?? "");
+    if (!text) { localStorage.removeItem(k); return; }
+    const rest = [];
+    for (const x of Object.keys(localStorage)) {
+      if (!x.startsWith(DRAFT_P) || x === k) continue;
+      let o = null; try { o = JSON.parse(localStorage.getItem(x)); } catch { /* broken entry */ }
+      if (!o || typeof o.t !== "number" || now - o.t >= DRAFT_TTL) localStorage.removeItem(x); else rest.push([x, o.t]);
+    }
+    rest.sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i <= rest.length - DRAFT_MAX; i++) localStorage.removeItem(rest[i][0]);
+    localStorage.setItem(k, JSON.stringify({ v: text, t: now, r: draftRound(code) }));
+  } catch { /* blocked or full */ }
+}
+function draftClear(code, part) {
+  if (!code) return;
+  try {
+    if (part != null) { localStorage.removeItem(draftKey(code, part)); return; }
+    for (const k of Object.keys(localStorage)) if (k === DRAFT_P + code || k.startsWith(DRAFT_P + code + "#")) localStorage.removeItem(k);
+  } catch { /* blocked */ }
+}
+function draftRestore() {
+  if (!S || !S.prob) return;
+  const p = S.prob, code = S.code;
+  if (S.finished) { draftClear(code); return; }
+  const put = (inp, part) => {
+    if (!inp || inp.value.trim()) return;
+    const d = draftGet(code, part);
+    if (d != null) { inp.value = d; inp.dispatchEvent(new Event("input", { bubbles: true })); }
+  };
+  if (p.type === "multi") {
+    p.parts.forEach((_, i) => {
+      if (S.parts?.[i]?.shut) { draftClear(code, i); return; }
+      const last = S.tries.filter(t => t.part === i).pop();
+      if (!last || typeof last.a !== "string") put(partEls(i).inp, i);   // a submitted/last answer wins
+    });
+  } else if (p.type !== "mc") {
+    const last = S.tries[S.tries.length - 1];
+    if (!last || typeof last.a !== "string") put($("#ans"), null);
+  }
+}
 /* one problem source: the open bank already holds every question (the same public view the server sends), so it answers at
    once; p/CODE.json still goes out in the background (the server's resume pointer for this browser). Else the network
    (offline.js answers it for an uploaded file). docs/design/NAV.md */
@@ -875,6 +932,7 @@ async function load(code) {
   render();
   window.stemT?.("q_open", { code, bank: bank ? bank.code : null, type: prob.type, mode: modeOf(), tries: maxTries(prob) });   // telemetry (docs/design/plans/TELEMETRY.md)
   if (rec) paint(rec);
+  draftRestore();
   window.stemLockHelp?.resume(code);   // LOCK-HELP: a stored lock offer for this item shows again after a reload / when the student returns
   if (!off()) syncServer(S);
   dispatchEvent(new CustomEvent("drill:problem", { detail: { code } }));   // nav.js (docs/design/NAV.md)
@@ -1137,6 +1195,69 @@ function keyRing(on) {   // the focus ring on #mcGo; removing the class leaves a
   clearTimeout(keyRing.t); k.classList.toggle("key-hint", on);
   if (on) keyRing.t = setTimeout(() => keyRing(false), KEY_RING_MS);
 }
+/* C1 key placement (bento.js owns data-key + layout; app.js moves .chk.key-slot; CSS keys on it):
+   below = after .choices in #q; tile = last child of .choices; beside = last child of the picked/wrong .ch.key-host
+   (idle = after .choices, hidden by CSS; deselect fades .chk.key-leaving inside the old host for 200 ms, then returns it).
+   Never changes #mcGo/.nx or their state (and never strips class "send" from #mcGo). */
+let keyLeaveT = 0, keyLeaveChk = null;
+function cancelKeyLeave() { clearTimeout(keyLeaveT); keyLeaveT = 0; keyLeaveChk = null; }
+function placeKey() {
+  const q = $("#q"); if (!q) return;
+  const g = q.querySelector(".choices"), chk = q.querySelector(".chk");
+  if (!g || !chk) { cancelKeyLeave(); return; }
+  if (keyLeaveChk && keyLeaveChk !== chk) cancelKeyLeave();
+  const clearHost = keep => { q.querySelectorAll(".ch.key-host").forEach(c => { if (c !== keep) c.classList.remove("key-host"); }); };
+  const afterG = () => { if (chk.parentElement !== q || g.nextElementSibling !== chk) g.after(chk); };
+  const settle = () => { cancelKeyLeave(); chk.classList.remove("key-leaving"); };
+  if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7")) { settle(); clearHost(null); afterG(); return; }
+  if (all(S.prob) || g.classList.contains("all")) g.dataset.key = "below";
+  const mode = g.dataset.key || "below";
+  chk.classList.add("key-slot");
+  if (mode === "below") { settle(); clearHost(null); afterG(); return; }
+  const cl = chk.querySelector(".cluck");   // a below-row hint never rides into a 4rem key slot
+  if (cl) { const fb = $("#fb"); if (fb) fb.appendChild(cl); else cl.remove(); }
+  if (mode === "tile") {
+    settle(); clearHost(null);
+    if (chk.parentElement !== g || g.lastElementChild !== chk) g.appendChild(chk);
+    return;
+  }
+  const chs = [...q.querySelectorAll(".ch")];
+  const byId = id => id == null ? null : chs.find(c => c.dataset.id === String(id)) || null;
+  let host = byId(S.selected);
+  if (!host) { const t = S.tries && S.tries.length ? S.tries[S.tries.length - 1] : null; host = t ? byId(t.c) : null; }
+  if (!host) host = chs.find(c => c.querySelector('.opt[aria-checked="true"], .opt.wrong, .opt.right')) || null;
+  if (host) {
+    settle();
+    clearHost(host);
+    host.classList.add("key-host");
+    const opt = host.querySelector(".opt");
+    if (opt && host.firstElementChild !== opt) host.insertBefore(opt, host.firstElementChild);
+    if (chk.parentElement !== host || host.lastElementChild !== chk) host.appendChild(chk);
+    return;
+  }
+  clearHost(null);   // idle: the old host expands back at once; the key fades in place, then moves after .choices
+  const old = chk.parentElement && chk.parentElement.classList.contains("ch") && chk.parentElement.closest(".choices") === g ? chk.parentElement : null;
+  if (old) {
+    if (keyLeaveT && keyLeaveChk === chk && chk.classList.contains("key-leaving")) return;
+    cancelKeyLeave();
+    chk.classList.add("key-leaving");
+    keyLeaveChk = chk;
+    keyLeaveT = setTimeout(() => {
+      keyLeaveT = 0; keyLeaveChk = null;
+      if (!chk.isConnected || chk.closest("#q") !== q || q.querySelector(".choices") !== g) { chk.classList.remove("key-leaving"); return; }
+      if (chk.parentElement !== old || g.querySelector(".ch.key-host") || old.classList.contains("key-host")) return;
+      if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7") || (g.dataset.key || "below") !== "beside") { chk.classList.remove("key-leaving"); return; }
+      chk.classList.remove("key-leaving");
+      g.after(chk);
+    }, 200);
+  } else { settle(); afterG(); }
+}
+window.stemKeyPlace = placeKey;
+document.addEventListener("drill:keylayout", placeKey);
+if (window.MutationObserver) {
+  let v7 = root.classList.contains("ui-v7");
+  new MutationObserver(() => { const now = root.classList.contains("ui-v7"); if (now !== v7) { v7 = now; placeKey(); } }).observe(root, { attributes: true, attributeFilter: ["class"] });
+}
 let keyMovedQ = 0;   // until-stamp of a queued, not-yet-shown hint: a re-render never queues it twice (a dropped one frees itself)
 function keyMovedHint() {
   const T = window.stemToast;
@@ -1144,7 +1265,7 @@ function keyMovedHint() {
   try { if (localStorage.getItem(KEY_MOVED)) return; } catch (e) { return; }
   const code = S && S.code; keyMovedQ = Date.now() + 15000;
   T.show({ row: true, text: KEY_MOVED_TEXT, sub: KEY_MOVED_SUB, bar: false, ms: 6000, until: Date.now() + 15000, clear: "#q, .nx",
-    at: () => S && S.code === code ? $("#q") : null,
+    at: () => S && S.code === code && $("#q > .choices")?.dataset.key === "below" ? $("#q") : null,   // C1: beside / tile keys are not at the bottom right
     onend: () => keyRing(false),
     onshow: () => { keyMovedQ = 0; keyRing(true); try { localStorage.setItem(KEY_MOVED, "1"); } catch (e) { /* private window: shows again next visit */ } } });
 }
@@ -1152,13 +1273,14 @@ function keyMovedHint() {
 const LETTERS = "ABCDEFG";
 function renderQuestion() {
   const q = $("#q"), p = S.prob;
+  cancelKeyLeave();   // a new problem never inherits the last one's pending key fade-out timer
   q.classList.remove("closed", "solved");
   $("#freezeIn").classList.toggle("boxed", p.type === "multi");      // multi: question + boxes in one box (Tony's sketch)
   if (S.wl) return welcomeQ(q);
   if (p.type === "mc") {
     const list = off() && p.shuffle !== false ? shuffled(shown(p), localSeed() + ":" + p.code) : shown(p);   // server problems arrive shuffled
     const many = all(p);       // pick all: square check badge + the letter beside it, one Check button under the list (CHOOSE-ALL.md §4)
-    q.innerHTML = `${howLine(p)}<div class="choices${many ? " all" : ""}" data-cs="${p.choice_style === "math" ? "math" : "text"}" ${many ? (howLine(p) ? 'role="group" aria-labelledby="how"' : 'role="group" aria-label="Choices"') : 'role="radiogroup" aria-label="Choices"'}>${list.map((c, i) => `
+    q.innerHTML = `${howLine(p)}<div class="choices${many ? " all" : ""}" data-cs="${p.choice_style === "math" ? "math" : "text"}" data-key="below" ${many ? (howLine(p) ? 'role="group" aria-labelledby="how"' : 'role="group" aria-label="Choices"') : 'role="radiogroup" aria-label="Choices"'}>${list.map((c, i) => `
       <div class="ch" data-id="${esc(c.id)}">
         <button type="button" class="opt" role="${many ? "checkbox" : "radio"}" aria-checked="false" tabindex="${i ? -1 : 0}" data-id="${esc(c.id)}" data-l="${LETTERS[i]}"${c.lock ? " data-lock" : ""}>
           ${many ? `<span class="badge" aria-hidden="true">${icon("i-ok")}</span><span class="lt" aria-hidden="true">${LETTERS[i]}</span>`
@@ -1167,11 +1289,18 @@ function renderQuestion() {
         ${!many && !root.classList.contains("ui-v7") ? `<button type="button" class="btn btn-go send" aria-label="Check ${LETTERS[i]}" hidden>${icon("i-go")}${IB1_GO}</button>` : ""}
         ${p.fix && many && !c.lock ? `<p class="fix-how" id="fh${i}" hidden>${esc(p.fix.how || "Enter your answers here...")}</p><div class="ff fix" hidden><input class="ans" type="text" aria-label="Right answer for ${LETTERS[i]}" ${INPUT_ATTRS}
           data-how="${esc(p.fix.how || "Enter your answers here...")}" placeholder="${esc(p.fix.how || "Enter your answers here...")}"></div>` : ""}
-      </div>`).join("")}</div>${many || root.classList.contains("ui-v7") ? `<div class="chk"><button type="button" class="btn btn-go send" id="mcGo" aria-label="Check" disabled>${icon("i-go")}${IB1_GO}</button></div>` : ""}`;
+      </div>`).join("")}</div>${many || root.classList.contains("ui-v7") ? `<div class="chk key-slot"><button type="button" class="btn btn-go send" id="mcGo" aria-label="Check" disabled>${icon("i-go")}${IB1_GO}</button></div>` : ""}`;
+    /* C1 key layout class contract (bento.js owns data-key, app.js moves .chk.key-slot; CSS keys on it):
+       .choices[data-key="beside"] -> .chk.key-slot sits in the picked/wrong .ch.key-host (grid col 2; idle = after .choices, hidden);
+       .choices[data-key="tile"]   -> .chk.key-slot is the last flex/grid item of .choices (4rem tile, dim until pick);
+       .choices[data-key="below"]  -> .chk.key-slot stays after .choices (pick-all / narrow text 2-col).
+       #mcGo and .nx never gain new ids/classes; .chk stays their parent so toast.css + verdict-v7.css key rules keep matching. */
     q.querySelectorAll(".opt").forEach(o => o.setAttribute("aria-label", `${o.dataset.l}: ${o.querySelector(".txt").textContent.trim()}`));
     wireMC(q);
     if (all(p)) syncTicks();                                               // nothing ticked can already be checked (prove mode: not yet)
     fitChoices();
+    window.stemBento?.now?.();
+    placeKey();
     keyMovedHint();
   } else if (p.type === "multi") {
     /* one row per part: "a)", its sub-question (if it has one), its own box with its own arrow inside (the freeform pattern).
@@ -1526,6 +1655,7 @@ function select(o) {
   }
   syncTicks();                                                 // ui-v7 MC key (the .chk row): live only once a choice is picked
   keyReset($("#mcGo"));
+  placeKey();
   placeToast();   // a row of choices reflows when the arrow shows: the toast follows its struck choice, never lands on a live one
 }
 /* #q outlives every problem (only its innerHTML changes), so wire it ONCE: a listener per load stacked up and one tap
@@ -1601,6 +1731,7 @@ function tick(o, m = "on") {
   mark(o, next);
   syncTicks();
   keyReset($("#mcGo"));
+  placeKey();
 }
 /* sugar kept rows (brain tick-lock proposal, look B, Tony Oct 20): after a pick-all miss whose ticks are ALL right (the server says so
    from the key: `kept` = the ticked ids, never an unticked one; gradeLocal mirrors it), those rows stay ticked in green and can't be
@@ -1837,6 +1968,7 @@ function wireFF() {
   const ins = [...document.querySelectorAll("#q .ans")], go = $("#ansGo"), pv = $("#preview"), mathy = /^(num|expr)$/.test(S.prob.type);
   for (const inp of ins) {
     inp.addEventListener("input", () => {
+      draftPut(S.code, null, inp.value);
       go.disabled = ins.some(x => !x.value.trim());
       keyReset(go);
       const ff = $("#ff"); if (ff.classList.contains("bad")) { ff.classList.remove("bad"); go.hidden = false; }
@@ -2039,6 +2171,7 @@ function wireProof() {
   const fade = () => { const t = sc.scrollTop; sc.classList.toggle("pf-t", t > 1); sc.classList.toggle("pf-b", t + sc.clientHeight < sc.scrollHeight - 1); };   // ICK4-FADE: verdict-v7.css §proof-v7
   sc.addEventListener("scroll", fade, { passive: true }); inp.addEventListener("input", fade); new ResizeObserver(fade).observe(sc);
   inp.addEventListener("input", () => {
+    draftPut(S.code, null, inp.value);
     go.disabled = !inp.value.trim();
     keyReset(go);
     proofLen(inp.value);
@@ -2108,7 +2241,7 @@ function wireParts() {
   S.prob.parts.forEach((_, i) => {
     const { inp, go, box } = partEls(i);
     partKey(i);
-    inp.addEventListener("input", () => { partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
+    inp.addEventListener("input", () => { draftPut(S.code, i, inp.value); partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
     inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitPart(i); } });   // Enter submits THIS box
     go.addEventListener("click", () => submitPart(i));
   });
@@ -2117,6 +2250,7 @@ function wireParts() {
 function shutPart(i, ok) {
   const { box, inp, go } = partEls(i);
   S.parts[i].shut = true; S.parts[i].ok = ok;
+  draftClear(S.code, i);
   box.classList.remove("bad"); box.classList.add("shut"); box.classList.toggle("ok", ok); box.classList.toggle("done", ok);
   for (const x of [inp, go]) { x.disabled = true; x.setAttribute("aria-disabled", "true"); }
   go.hidden = true;                                                            // a shut part's key leaves; its box mark carries the verdict
@@ -2298,6 +2432,7 @@ function paintRec(rec) {
     if (last && typeof last.a === "string" && inp) { inp.value = last.a; const go = $("#ansGo"); if (go) go.disabled = !inp.value.trim(); }
     if (u.done === "correct") $("#ff").classList.add("ok", "done");
   }
+  if (p.type === "mc") placeKey();
   if (u.done !== "open") finish();
   if (u.done === "correct") feedback({ verdict: "correct" });
   else if (u.x > 0) feedback({ verdict: "wrong", triesLeft: S.triesLeft, hint: u.hint || undefined });
@@ -2307,6 +2442,7 @@ function repaint(rec) {
   Object.assign(S, { tries: [], hints: [], triesLeft: maxTries(S.prob), finished: false, selected: null });
   renderQuestion(); $("#fb").innerHTML = "";
   if (rec) paint(rec);
+  draftRestore();
   bridge.layoutFreeze();
 }
 /* server mode: the server is the source of truth for tries, the record is a display cache. Per unit:
@@ -2329,6 +2465,7 @@ async function syncServer(mine) {
       if (su.gen > (u.gen || 0)) {                             // Tony reset it by hand
         us[i] = { ...freshUnit(), gen: su.gen }; shown = true;
         tries = tries.filter(t => !mineOf(t)); hints = hints.filter(t => !mineOf(t));
+        draftClear(mine.code, p.type === "multi" ? i : null);
       }
     } else if (u.gen !== su.gen) { u.gen = su.gen; quiet = true; }
   });
@@ -2388,11 +2525,13 @@ function pbFeed() {
 }
 function finish() {
   S.finished = true; cancelWait();
+  draftClear(S.code);
   pbFeed();
   $("#q").classList.add("closed");
   $("#q").classList.toggle("solved", isSolved(S));   // right: the Key formulas box goes (Tony Nov 13: "no one would need it anymore")
   document.querySelectorAll("#q .opt, #q .ans, #q .send").forEach(x => { x.disabled = true; x.setAttribute("aria-disabled", "true"); });
   document.querySelectorAll("#q .send").forEach(b => { b._kA = keyAngle(b); b.hidden = true; });   // SHIPPED KEY: keep the spin angle for the Next that takes this slot
+  placeKey();   // Next takes the Check slot in the final host (last try's tile / math last row / below row)
   cueNext();
   retryTag();
   const mine = S, still = painting;
@@ -2605,8 +2744,9 @@ function feedback(r, typed) {
   }
   /* a hint on a tick-all question with tries left sits in the empty room left of Check if it fits in 2 lines (Tony, Oct 5), else under the question.
      Phones: the Scratchpad button sits on that row, so under the question. */
-  const chk = $("#q .chk"); chk?.querySelector(".cluck")?.remove();
-  let inRow = !!(chk && showHint && r.verdict === "wrong" && r.triesLeft > 0 && !root.classList.contains("pad-off"));
+  const chk = $("#q .chk"), gMC = $("#q .choices"); chk?.querySelector(".cluck")?.remove();
+  const keyBelow = !!(chk && gMC && gMC.dataset.key === "below" && chk.parentElement === $("#q"));
+  let inRow = !!(chk && keyBelow && showHint && r.verdict === "wrong" && r.triesLeft > 0 && !root.classList.contains("pad-off"));
   fb.innerHTML = h;
   if (inRow) {
     chk.insertAdjacentHTML("afterbegin", quackHtml);

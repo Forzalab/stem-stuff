@@ -1,9 +1,12 @@
 """Lease supervisor for local `serve.py <port>` runs (TQ-E8F07C / TQ-EDB40E). serve.py's __main__ calls strip_args() before
-PORT/BANK, then supervise() first; it forks once: the parent supervises (lock, lease, expiry, dialog, restarts, cleanup) and
-never returns; the child returns and runs serve.py unchanged. SERVE_LEASE=0 skips it; importers never call it. Test env
-overrides: SERVE_LEASE_TEST_SEC, SERVE_LEASE_POLL, SERVE_LEASE_DIALOG_SEC, SERVE_LEASE_CRASH_SEC, SERVE_LEASE_DIR.
+PORT/BANK, then supervise() first; it forks once: the parent supervises (lock, lease, warning, expiry, dialog, restarts,
+cleanup) and never returns; the child returns and runs serve.py unchanged. SERVE_LEASE=0 skips it; importers never call it.
+Test env overrides: SERVE_LEASE_TEST_SEC, SERVE_LEASE_POLL, SERVE_LEASE_DIALOG_SEC, SERVE_LEASE_CRASH_SEC, SERVE_LEASE_DIR,
+SERVE_LEASE_WARN_SEC (default 600 s, capped at lease/4; <=0 disables; empty/bad = default). SERVE_LEASE_NOTIFY_CMD: if set
+and not blank, notify() also runs shlex.split(cmd) + [text] (no shell, timeout 5 s, stdin/stdout/stderr dropped, all errors
+ignored; direct child only killed, so the command must not start long-lived children). Unset = leave notify() unchanged.
 """
-import atexit, fcntl, os, re, shutil, signal, subprocess, sys, time
+import atexit, fcntl, math, os, re, shlex, shutil, signal, stat, subprocess, sys, threading, time, uuid
 DEFAULT_LEASE, MIN_LEASE, MAX_LEASE, MAX_RESTARTS = 7200, 1800, 8 * 3600, 3
 _lease_sec = None
 def strip_args(argv):
@@ -62,13 +65,43 @@ def notify(text, dialog=None, dialog_text=None, stderr=True):
     if dialog:
         body = dialog_text or text
         try:
-            with open(dialog, "w") as f: f.write(body + ("" if body.endswith("\n") else "\n"))
+            _atomic_write(dialog, body + ("" if body.endswith("\n") else "\n"))
+        except OSError: pass
+    raw = os.environ.get("SERVE_LEASE_NOTIFY_CMD")
+    if raw and raw.strip():
+        try:
+            subprocess.run(shlex.split(raw) + [text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5, check=False)
+        except Exception: pass  # noqa: BLE001 (missing cmd, bad quotes, non-zero, timeout: all ignored)
+def _atomic_write(path, text):
+    """Write via a unique temp file in the same dir, then os.replace; never leaves a temp file on error.
+    Existing mode is kept (new files get open's 0o666 & ~umask); default encoding/newline translation as before."""
+    tmp = os.path.join(os.path.dirname(path) or ".",
+                       f".{os.path.basename(path)}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    try:
+        try: mode = stat.S_IMODE(os.stat(path).st_mode)
+        except OSError: mode = None
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+        try:
+            with os.fdopen(fd, "w") as f:
+                fd = None
+                f.write(text)
+        finally:
+            if fd is not None:
+                try: os.close(fd)
+                except OSError: pass
+        if mode is not None: os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    finally:
+        try: os.unlink(tmp)
         except OSError: pass
 def _write_lease(path, expires):
     try:
-        with open(path, "w") as f: f.write(f"expires={expires:.6f}\n")
+        _atomic_write(path, f"expires={expires:.6f}\n")
         return os.stat(path).st_mtime_ns
     except OSError: return None
+def _warn_lease_write(port, lease_path):
+    sys.stderr.write(f"serve.py :{port} lease write failed: {lease_path}\n"); sys.stderr.flush()
 def _unlink(*paths):
     for p in paths:
         try: os.unlink(p)
@@ -90,9 +123,9 @@ def _wait_dead(pid, grace):
     except OSError: pass
     try: return os.waitpid(pid, 0)[1]
     except ChildProcessError: return 0
-def _monitor(pid, lease_path, expires, mtime_ns, lease, poll):
-    """Watch child: reap/return (status, expired); poll lease mtime/expiry; expiry -> SIGTERM then SIGKILL after 10s."""
-    next_poll = time.time() + poll
+def _monitor(pid, lease_path, expires, mtime_ns, lease, poll, port, warn):
+    """Watch child: reap/return (status, expired); poll lease mtime/expiry; pre-warn once/period; expiry -> SIGTERM then SIGKILL after 10s."""
+    next_poll, warned = time.time() + poll, False
     while True:
         got = os.waitpid(pid, os.WNOHANG)
         if got[0]: return got[1], False
@@ -101,8 +134,18 @@ def _monitor(pid, lease_path, expires, mtime_ns, lease, poll):
             next_poll = now + poll
             try: mt = os.stat(lease_path).st_mtime_ns
             except OSError: mt = None
-            if mt != mtime_ns: expires = time.time() + lease; mtime_ns = _write_lease(lease_path, expires)
-            if time.time() > expires: _term(pid); return _wait_dead(pid, 10), True
+            if mt != mtime_ns:
+                expires = time.time() + lease; warned = False
+                written = _write_lease(lease_path, expires)
+                if written is None:
+                    mtime_ns = mt; _warn_lease_write(port, lease_path)
+                else: mtime_ns = written
+            now = time.time()
+            if now > expires: _term(pid); return _wait_dead(pid, 10), True
+            if warn > 0 and not warned and expires - now <= warn:
+                warned = True
+                notify(f"serve.py :{port} stops at {time.strftime('%H:%M', time.localtime(expires))} "
+                       f"(in {max(1, math.ceil((expires - now) / 60))} min). Keep it: touch {lease_path}. Not needed: do nothing.")
         time.sleep(min(max(poll, 0.02), 0.2))
 def _wait_accept(path, dialog_sec, poll):
     end, step = time.time() + dialog_sec, min(max(poll, 0.02), 0.2)
@@ -134,6 +177,8 @@ def supervise():
         label = f"{lease // 3600}h" if lease % 3600 == 0 else f"{lease // 60}m"
     poll, dialog_sec, crash_sec = (_fenv("SERVE_LEASE_POLL", 10.0), _fenv("SERVE_LEASE_DIALOG_SEC", 900.0),
                                    _fenv("SERVE_LEASE_CRASH_SEC", 60.0))
+    warn_sec = _fenv("SERVE_LEASE_WARN_SEC", 600.0)
+    warn_sec = 0 if warn_sec <= 0 else min(warn_sec, lease / 4)
     d = lease_dir()
     lease_path, lock_path = os.path.join(d, str(port)), os.path.join(d, f"{port}.lock")
     dialog_path, accept_path = lease_path + ".dialog", lease_path + ".accept"
@@ -153,6 +198,7 @@ def supervise():
     try:
         while True:
             expires = time.time() + lease; mtime_ns = _write_lease(lease_path, expires)
+            if mtime_ns is None: _warn_lease_write(port, lease_path)
             sys.stderr.write(f"serve.py :{port} expires {time.strftime('%H:%M', time.localtime(expires))} "
                              f"({label}). Renew: touch {lease_path}\n")
             sys.stderr.flush(); sys.stdout.flush()
@@ -170,7 +216,7 @@ def supervise():
                 registered[0] = True; atexit.register(cleanup)
                 signal.signal(signal.SIGTERM, on_signal); signal.signal(signal.SIGINT, on_signal)
             child, started = pid, time.time()
-            status, expired = _monitor(child, lease_path, expires, mtime_ns, lease, poll)
+            status, expired = _monitor(child, lease_path, expires, mtime_ns, lease, poll, port, warn_sec)
             child, lived = 0, time.time() - started
             if lived < crash_sec:
                 code = _exit_code(status)

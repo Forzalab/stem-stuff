@@ -1,6 +1,6 @@
 // CARD-GAPS smoke (Tony Dec 1, #802): PROXIMITY GROUPING of the answer card's elements. Gaps between RELATED elements stay equal (+-0.5px): the
-// column gutter == the row gap between tiles (every row incl. the full-width last tile), and the card -> answers gap C == the answers -> feedback gap D.
-// Gaps between DISTANT groups are larger than gaps inside a group: C and D > row gap. Checked on MC (text), pick-all and MC (math), in three
+// column gutter == the row gap between tiles (every row incl. the full-width last tile), and the card -> answers gap C == the answers -> feedback gap D
+// while the key sits below; with the key beside the pick or as a tile, D is .75rem and C stays 1.5rem. Gaps between DISTANT groups are larger than gaps inside a group: C and D > row gap. Checked on MC (text), pick-all and MC (math), in three
 // states (open, wrong, right) at 390 / 1440 / 1920. Prints every adjacent-pair gap (px).   node tests/card-gaps.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -54,7 +54,10 @@ async function gaps(code, w, state) {
   if (process.env.SHOTS) { mkdirSync(process.env.SHOTS, { recursive: true }); await p.evaluate(() => document.querySelector("#problem").scrollIntoView({ block: "start" })); await p.screenshot({ path: join(process.env.SHOTS, `${code}-${w}-${state}.png`) }); }
   const g = await p.evaluate(() => {
     const R = e => e.getBoundingClientRect(), vis = e => { const r = R(e), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-    const card = R(document.querySelector("#problem")), tiles = [...document.querySelectorAll("#q .choices .ch")].map(e => R(e.querySelector(".opt") || e)), out = { rows: [], col: [] };
+    const card = R(document.querySelector("#problem")), choices = document.querySelector("#q .choices");
+    // C1: beside splits a picked tile into its .opt + the .chk.key-slot key inside the same .ch; tile mode puts the key as the last flex item.
+    // Both are answer shapes in the answers group, so include the visible key slot when measuring the column gutter / row gap.
+    const tiles = [...document.querySelectorAll("#q .choices .ch")].map(e => R(e.querySelector(".opt") || e)).concat([...choices.querySelectorAll(".chk.key-slot")].filter(vis).map(R)), out = { rows: [], col: [], key: choices.dataset.key };
     const rows = []; for (const t of tiles) { const r = rows.find(r => Math.abs(r.top - t.top) < 3); if (r) { r.items.push(t); r.bottom = Math.max(r.bottom, t.bottom); } else rows.push({ top: t.top, bottom: t.bottom, items: [t] }); }
     const how = [...document.querySelectorAll("#q > .how:not(.phow)")].filter(vis).map(R)[0];   // pick-all caption: it belongs to the answers, so it joins the answers' group
     out.C = (how ? how.top : rows[0].top) - card.bottom; out.cap = how ? rows[0].top - how.bottom : null;
@@ -88,8 +91,14 @@ for (const [w, code, what, state] of CASES.filter(c => !process.env.ONLY || c[1]
       assert.equal(g.v.tick, g.v.green, "the correct pick's tick uses --correct green");
       if (g.v.dim != null) assert.ok(g.v.dim < 1, "the other options must be dimmed (inactive) once the verdict is in"); }
     assert.ok(uniq(inner) <= 0.5, "tile gaps differ (col gutter vs row gaps), px: " + JSON.stringify({ rows: g.rows, col: g.col }));
-    if (g.D != null) assert.ok(Math.abs(g.C - g.D) <= 0.5, `C (card -> answers) ${f(g.C)} != D (answers -> feedback) ${f(g.D)}`);
-    assert.ok(g.C > Math.max(...inner) + 4 && (g.D == null || g.D > Math.max(...inner) + 4), `distant gaps must exceed the in-group gap: C ${f(g.C)} D ${f(g.D)} in-group ${f(Math.max(...inner))}`);
+    // C1 gap model: card -> answers stays --s5 (1.5rem). When the key is below (pick-all / below layout), the feedback row is the .chk row under the choices at --s5 too (C == D).
+    // When the key lives in the choices (beside / tile), there is no .chk row below; the miss hint is #fb at --s3 (.75rem) (measured and pinned), still a larger gap than the .5rem in-group gaps.
+    assert.ok(Math.abs(g.C - 1.5 * g.root) <= 0.6, `C (card -> answers) should be --s5 (1.5rem * ${g.root} = ${f(1.5 * g.root)}): ${f(g.C)}`);
+    if (g.D != null) {
+      if (g.key === "below") assert.ok(Math.abs(g.C - g.D) <= 0.5 && Math.abs(g.D - 1.5 * g.root) <= 0.6, `C (card -> answers) ${f(g.C)} != D (answers -> below key/feedback row) ${f(g.D)} in the below layout (key ${g.key})`);
+      else assert.ok(Math.abs(g.D - 0.75 * g.root) <= 0.6, `D (answers -> #fb hint) should be --s3 (.75rem * ${g.root} = ${f(0.75 * g.root)}) when the key is in the choices (${g.key}): ${f(g.D)}`);
+    }
+    assert.ok(g.C > Math.max(...inner) + 4 && (g.D == null || g.D > Math.max(...inner) + 3), `distant gaps must exceed the in-group gap: C ${f(g.C)} D ${f(g.D)} in-group ${f(Math.max(...inner))}`);
   });
 await browser.close(); srv.kill();
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }

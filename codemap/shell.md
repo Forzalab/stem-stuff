@@ -42,12 +42,12 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/rewards/rewards.css` | Sugar reward skin; every token on `.rw-skin` (`--rw-*`), `.fx-toast` radii `--rw-r-m` (fallback 20px). | reward colours, toast / banner look |
 | `calc.html` | The Calc Coach page. | Calc Coach page markup |
 | `client/calc/coach/calc-coach.js` | Calc Coach panel (`CalcCoach`). | Calc Coach |
-| `client/calc/coach/calc-coach.css` | Styles of Calc Coach. | Calc Coach look |
+| `client/calc/coach/calc-coach.css` | Styles of Calc Coach. The Back / Next row `.cc-ft` is in the page flow, not sticky: pinned, it covered the lesson at 360x740 and 640x360 (calc smoke). | Calc Coach look |
 | `client/calc/model_picker/calc-pick.js` | Calculator model picker (`window.stemCalcPick`). | calculator picker |
 | `client/calc/model_picker/calc-pick.css` | Styles of the picker. | picker look |
 | `client/calc/` | Calc Coach json and svg. | Calc Coach data |
 
-shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (RW, rewardOn, rwSync, rewardTry, rewardMulti, rwMastery, rewardGo) · §snack-original (origRender, hintNudge, origOpen, origPlace, rewardShow, rwBanner, comeback) · §scratchpad-copy (mountBox) · §scratchpad-autosave (padGet, padPut, autosave, reentry, copyText, copyPad) · §copy-math (selPlain, touchesMath, mathCopyBtn) · §freeze (dockRoom, barOpen, swipeTab, layoutDock, layoutFreeze, showQuestion) · §swap (setSwap, applyPane, setPane, layoutSwap, swapFade) · §multitask (mtKind, mtRatio, applyMT, layoutMT, padRule, padFoot) · §resume · §boot (pageState: startup order).
+shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (RW, rewardOn, rwSync, rewardTry, rewardMulti, rwMastery, rewardGo) · §snack-original (origRender, hintNudge, origOpen, origPlace, rewardShow, rwBanner, comeback) · §scratchpad-copy (mountBox) · §scratchpad-autosave (padGet, padPut, autosave, reentry: a 1.5 s return guard on every device, touch taps swallowed and html.reentry dim only when touchGuard (TQ-1474E5), copyText, copyPad) · §copy-math (selPlain, touchesMath, mathCopyBtn) · §freeze (dockRoom, barOpen, swipeTab, layoutDock, layoutFreeze, showQuestion) · §swap (setSwap, applyPane, setPane, layoutSwap, swapFade) · §multitask (mtKind, mtRatio, applyMT, layoutMT, padRule, padFoot) · §resume · §boot (pageState: startup order).
 
 ## Entry points
 - client/shell/fx.js + flight.js run in `<head>` first; shell.js §boot `pageState` runs last of the three drill modules.

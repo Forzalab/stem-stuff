@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchBrowser } from "./pw-browser.mjs";
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const js = readFileSync(join(ROOT, "client/shell/toast/toast.js"), "utf8");
-const browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
+const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });   // motion: the count() tween is what is under test
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
 await page.setContent('<body><div id="problem" style="margin:60px 20px;height:120px">Q</div></body>');
 await page.addScriptTag({ content: js });

@@ -59,6 +59,7 @@ Non-goals: nothing here is served raw ([server](server.md) sends the public view
 - Nothing in server/data/ is served (serve.py blocks `/server/`).
 - One format for every bank (SCHEMA.md); a code in two files is one problem, first copy wins.
 - Banks with v >= 20261022 pass the slips gate (every num has `form`, no SAME).
+- Banks with v >= 20261222 pass the taps gate (every wrong option has its own non-filler reason; older banks are unchanged).
 
 ## Change checklist
 - New field -> SCHEMA.md, tests/schemas.mjs (validator), serve.py §bank / §modes, app.js render, offline.js upload, mode.mjs view() / hidden() -> tests/schema.test.mjs + tests/test_serve.py.
