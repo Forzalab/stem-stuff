@@ -2543,6 +2543,10 @@ class Flight(unittest.TestCase):
 class Guard(unittest.TestCase):
     """Start-up guard: warn about other serve.py processes, kill only on an explicit y at a terminal, refuse a taken port."""
     def setUp(self):
+        for name, pid in (("getpid", 3001), ("getppid", 3000)):       # fixed: a real run can own one of the fake numbers below, serve.py then skips it
+            p = unittest.mock.patch("os." + name, return_value=pid)
+            p.start()
+            self.addCleanup(p.stop)
         self.procs = []
         self.proc_root = tempfile.mkdtemp(prefix="fake-proc-", dir=TMP)
         self.fake(os.getpid(), "python3", "serve.py", "7001")        # ourselves: skipped
