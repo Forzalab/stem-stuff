@@ -161,12 +161,14 @@
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
     const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
     T.slots.push(s); slots.push(s);
+    /* ask from the start, not from the load event: at 3G load came 35 s late, with the video already moving (logged Dec 28). Never to about:blank */
+    const blank = () => { try { return !!f.contentWindow.location.href; } catch { return false; } };   // another site's page can't be read
+    const hail = () => { clearInterval(s.t); let n = 0; s.t = setInterval(() => { if (s.heard || ++n > 240) clearInterval(s.t); else if (!blank()) say({ event: "listening" }); }, 250); };
     f.addEventListener("load", () => {
-      clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
-      cover(s);   // a reload (a swap) starts on the skeleton and the hold again
-      let n = 0;
-      s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
+      if (s.loaded || s.gone || !s.heard) { s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0; cover(s); }   // a reload (a swap) starts on the skeleton and the hold again
+      s.loaded = true; hail();
     });
+    hail();
     return s;
   }
   /* W105: the category's next unused video, else another category's; never one already shown. The tile stays skeleton until the
@@ -201,6 +203,7 @@
       else if (m.info === 3 && s.played) { clearTimeout(s.reveal); s.reveal = 0; if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }   // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
       else if (m.info === -1 || m.info === 0 || m.info === 2) cover(s);   // ended, looping or paused: the glyph is up until HOLD_MS after the next playing report
     }
+    if ((m.event === "onStateChange" ? m.info : ps) === 1 && !s.want && !s.stop) { s.paused = false; tell(s, false); }   // playing though it should not: its first start, or a pause that did not hold
     if (m.event === "onError") { cover(s); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
   /* every live player plays only while the dock shows; the dock folded (or parked) pauses all of them after KEEP_MS, so a quick hide + show has no
@@ -221,7 +224,14 @@
     if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; wake(s); } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
     if (on || !s.seen || NOROT.matches || off()) tell(s, on);
   }
-  function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) { s.last = 0; cover(s); } s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
+  /* never pause a player before its first start: the real player then ignored the later playVideo, or started anyway (logged Dec 28), and
+     the tile stayed skeleton. It is paused as it reports playing. One that still reports playing on resume sends no new report: hold from here */
+  function tell(s, on) {
+    if (!s.heard || s.paused === !on || (!on && !s.played)) return;
+    s.paused = !on;
+    if (on) { cover(s); if (s.last === 1) showVideo(s); else s.last = 0; }
+    s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] });
+  }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
   let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
