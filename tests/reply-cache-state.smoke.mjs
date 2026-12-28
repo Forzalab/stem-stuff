@@ -35,7 +35,7 @@ async function freshPick(p) {                              // a new page load, t
   await p.evaluate(() => localStorage.removeItem("stem-wish"));   // the hourly auto-ask budget is not what this smoke tests
   await p.evaluate(() => new Promise(r => { const q = indexedDB.deleteDatabase("stem-stuff"); q.onsuccess = q.onerror = q.onblocked = () => r(); }));
   await p.goto("about:blank"); await p.goto(`${BASE}/#CALC1_RCS1`); await opened(p);
-  await p.click('.opt[data-id="a"]'); await p.click('.ch[data-id="a"] .send');
+  await p.click('.opt[data-id="a"]'); await p.click("#mcGo");
   await p.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 });
   await p.waitForTimeout(1200);
 }

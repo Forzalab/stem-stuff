@@ -89,8 +89,8 @@ try {
   await step("g: no page errors (live)", async () => assert.deepEqual(live.errs, []));
   await live.ctx.close();
 
-  const plain = await open("no-preference", "");
-  await step("h: without ui-v7 there is no glass", async () => {
+  const plain = await open("no-preference", "?ui=off");
+  await step("h: the old look (?ui=off) has no glass", async () => {
     assert.equal(await plain.page.evaluate(() => document.querySelectorAll("#fcard .kg, #fcard.kg-on").length), 0);
   });
   await plain.ctx.close();

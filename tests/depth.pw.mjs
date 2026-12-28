@@ -43,7 +43,7 @@ async function open(flag, hash, w = 390, h = 844, dsf = 1, code = hash) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dsf, serviceWorkers: "block" });
   await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
-    if (f === "on") localStorage.setItem("stem-ui", "v7"); }, flag);
+    localStorage.setItem("stem-ui", f === "on" ? "v7" : "off"); }, flag);
   const p = await c.newPage();
   p.errs = []; p.on("pageerror", e => p.errs.push(String(e.message)));
   if (hash.startsWith("PRF_")) await c.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);   // the proof box shows in diet (proof.pw.mjs)

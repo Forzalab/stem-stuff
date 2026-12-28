@@ -55,8 +55,8 @@ const P = [
 const BANK = "BANK_TQCUE";
 const RIGHT = "RIGHT", RIGHT_IDS = ["a"], RIGHT_SET = ["a", "b"];
 
-async function ctxFor(browser, { mode, W, H, rm = false }) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: "block",
+async function ctxFor(browser, { mode, W, H, rm = false, ui }) {
+  const ctx = await browser.newContext({ ...(ui ? { ui } : {}), viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: "block",
     reducedMotion: rm ? "reduce" : "no-preference" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });   // stem-jev=0: Jev (on for all) and its duck lines stay out of the cue under test
   await ctx.addCookies(mode === "diet" ? [{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }] : [{ name: "stem-mode-v", value: "2", url: BASE }]);
@@ -129,6 +129,16 @@ const stopSampler = page => page.evaluate(() => { clearInterval(window.__si); re
    student cannot type an answer and tap Check inside 630 ms: wait, like them, until a dismissed duck is gone (hidden) before the closing
    tap. The input before it has already cancelled any pending peek, so none can rise after this wait. */
 const duckGone = page => page.waitForFunction(() => { const b = document.querySelector(".ck-rise"); return !b || b.hidden; }, null, { timeout: 4000 });
+const isV7 = page => page.evaluate(() => document.documentElement.classList.contains("ui-v7"));
+/* the typed Check's rect. v7 lifts a focused field (~1.4%) and Next lands on the key at rest: blur, wait the lift out, read, focus again */
+async function keyRect(page, go, field) {
+  if (!(await isV7(page))) return go.evaluate(R);
+  await page.locator(field).blur();
+  await page.waitForFunction(e => Math.abs(e.getBoundingClientRect().width - e.offsetWidth) < 0.05 && !document.getAnimations().some(a => a.playState === "running" && a.effect?.target?.contains?.(e)), await go.elementHandle(), { timeout: 4000 });
+  const r = await go.evaluate(R);
+  await page.locator(field).focus();
+  return r;
+}
 /* drive one question to its close; returns { check, before } = the Check rect and the geometry right before the closing tap */
 async function close(page, type, outcome, { code } = {}) {
   const p = P.find(x => x.code === code);
@@ -143,11 +153,11 @@ async function close(page, type, outcome, { code } = {}) {
     return { check, before };
   }
   if (p.type === "mc") {
-    if (!right && p.choices.length > 2) { await page.tap(`#q .opt[data-id="c"]`); await page.tap(`#q .ch[data-id="c"] .send`); await page.waitForSelector(`#q .opt.wrong`); await page.waitForTimeout(450); await skipRetryWait(page);
+    if (!right && p.choices.length > 2) { await page.tap(`#q .opt[data-id="c"]`); await page.tap(await isV7(page) ? "#mcGo" : `#q .ch[data-id="c"] .send`); await page.waitForSelector(`#q .opt.wrong`); await page.waitForTimeout(450); await skipRetryWait(page);
       if (await page.locator(".vdrawer:not([hidden]) .vd-x").count()) { await page.tap(".vdrawer:not([hidden]) .vd-x"); await page.waitForTimeout(450); } }   // the tray may lie over the next row (Tony, Nov 3 19:31): dismiss it first
     const id = right ? "a" : p.choices.length > 2 ? "d" : "b";
     await page.tap(`#q .opt[data-id="${id}"]`);
-    const go = page.locator(`#q .ch[data-id="${id}"] .send`); await go.scrollIntoViewIfNeeded(); await page.waitForTimeout(350);   // the lock-in dim settles
+    const go = page.locator(await isV7(page) ? "#mcGo" : `#q .ch[data-id="${id}"] .send`); await go.scrollIntoViewIfNeeded(); await page.waitForTimeout(350);   // the lock-in dim settles
     await duckGone(page); const check = await go.evaluate(R), before = await geo(page);
     await startSampler(page); await go.tap();
     return { check, before };
@@ -155,16 +165,18 @@ async function close(page, type, outcome, { code } = {}) {
   if (p.type === "multi") {
     for (let i = 0; i < 3; i++) { await page.fill(`#q .part[data-i="${i}"] .ans`, RIGHT); await page.tap(`#go${i}`); await page.waitForSelector(`#q .part[data-i="${i}"] .ff.shut`); }
     if (!right) { await page.fill(`#q .part[data-i="3"] .ans`, "1"); await page.tap("#go3"); await page.waitForSelector(`#q .part[data-i="3"] .ff.bad`); await page.waitForTimeout(450); await skipRetryWait(page); }
+    const go = page.locator("#go3");
     await page.fill(`#q .part[data-i="3"] .ans`, right ? RIGHT : "2");
-    const go = page.locator("#go3"); await go.scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
-    await duckGone(page); const check = await go.evaluate(R), before = await geo(page);
+    await go.scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+    await duckGone(page); const check = await keyRect(page, go, `#q .part[data-i="3"] .ans`), before = await geo(page);
     await startSampler(page); await go.tap();
     return { check, before };
   }
   if (!right) { await page.fill("#ans", "1"); await page.tap("#ansGo"); await page.waitForSelector("#ff.bad"); await page.waitForTimeout(450); await skipRetryWait(page); }
+  const go = page.locator("#ansGo");   // TQ-F203BB: v7 lifts a typed field (the key scales ~1.4%); Next lands on the key at rest
   await page.fill("#ans", right ? RIGHT : "2");
-  const go = page.locator("#ansGo"); await go.scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
-  await duckGone(page); const check = await go.evaluate(R), before = await geo(page);
+  await go.scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+  await duckGone(page); const check = await keyRect(page, go, "#ans"), before = await geo(page);
   await startSampler(page); await go.tap();
   return { check, before };
 }
@@ -172,13 +184,14 @@ async function close(page, type, outcome, { code } = {}) {
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const CASES = [["num", "PHYS_TNM"], ["text", "PHYS_TTX"], ["expr", "PHYS_TEX"], ["mc", "PHYS_TMC"], ["mc-pill", "PHYS_TTF"], ["multi", "PHYS_TMU"], ["pick-all", "PHYS_TPA"]];
 const field = "rgb(2, 6, 12)";   // --field = --page (Deep navy, Nov 2)
-for (const [W, H] of [[393, 852], [393, 659]]) for (const mode of MODES) {
-  const O = { mode, W, H };
+/* TQ-F203BB: the look asserts (48 tall, face, ring, rim, one motion group) are the old look's and run with ui off by name; v7, the look students see, runs the behaviour at both heights (60px square key, verdict-v7.css) */
+for (const [ui, W, H] of [["off", 393, 852], ["v7", 393, 852], ["v7", 393, 659]]) for (const mode of MODES) {
+  const O = { mode, W, H, ui };
   for (const [type, code] of CASES) for (const outcome of ["right", "out"]) {
-    const T = `${mode} ${W}x${H} ${type} ${outcome}`;
+    const v7 = ui === "v7", T = `${v7 ? "v7" : "old look"} ${mode} ${W}x${H} ${type} ${outcome}`;
     const page = await pageFor(browser, O, code);
     let got = null;
-    await step(`${T}: Next lands on the Check rect, 48 tall, right flush, card moves 0px, focus on Next, one blink`, async () => {
+    await step(`${T}: Next lands on the Check rect, ${v7 ? 60 : 48} tall, right flush, card moves 0px, focus on Next${v7 ? "" : ", one blink"}`, async () => {
       const { check, before } = await close(page, type, outcome, { code });
       await page.waitForSelector("#q .nx", { timeout: 4000 });
       await page.waitForTimeout(700);
@@ -196,10 +209,11 @@ for (const [W, H] of [[393, 852], [393, 659]]) for (const mode of MODES) {
           rightShown: !!document.querySelector("#q .opt.right"), fb: document.querySelector("#fb").textContent, chip: R(document.querySelector(":is(#wish:not([hidden]), .rbox) .cue-chip")) };
       });
       const c = check, n = got.nx;
+      assert.equal(await isV7(page), v7, "wrong look");
       assert.equal(got.n, 1, "exactly one Next");
       assert.equal(got.label, "Next");
       assert.ok(n.left <= c.left + 1 && n.top <= c.top + 1 && n.right >= c.right - 1 && n.bottom >= c.bottom - 1, `Check ${JSON.stringify(c)} not inside Next ${JSON.stringify(n)}`);
-      assert.ok(Math.abs(n.height - 48) <= 0.5, `Next height ${n.height}`);
+      assert.ok(Math.abs(n.height - (v7 ? 60 : 48)) <= 0.5, `Next height ${n.height}`);
       assert.ok(Math.abs(n.right - c.right) <= 2, `right edges ${n.right} vs ${c.right}`);
       assert.equal(got.card.top - before.card.top, 0, `card moved ${got.card.top - before.card.top}px (scrollY ${before.y} -> ${got.y})`);
       assert.equal(got.y, before.y, "the page scrolled");
@@ -209,6 +223,7 @@ for (const [W, H] of [[393, 852], [393, 659]]) for (const mode of MODES) {
       assert.notEqual(got.carrierOpacity, "0.5", "the carrier of Next is dimmed");
       assert.ok(!/Out of tries/.test(got.fb), "an out-of-tries line is on the page: " + got.fb);
       if (outcome === "right") assert.ok(got.right, "the right row/box lost its ok look");
+      if (v7) { if (outcome === "out") assert.equal(got.rightShown, false, "a reveal: the right row is marked"); assert.equal(got.chip, null, "a duck chip on a question without Cluck's key"); assert.deepEqual(page.errors, []); return; }
       if (mode === "sugar" && outcome === "right" && !got.all) {   // pick all: Next sits in the Check row under the list, not on a green row
         assert.equal(got.ring, "3px " + field, "sugar right: no 3px --field ring round the face: " + got.ring);
         assert.ok(Math.abs(got.nf.height - 44) <= 0.5, `face ${got.nf.height} (44)`);
@@ -254,9 +269,9 @@ for (const [W, H] of [[393, 852], [393, 659]]) for (const mode of MODES) {
 
 /* sugar questions with Cluck's key: the duck chip, one line, no XP for a tap; diet: none of it */
 for (const [W, H] of [[393, 852]]) for (const mode of MODES) {   // one height: no chip check reads it (the main loop above runs both)
-  const O = { mode, W, H };
+  const O = { mode, W, H, ...(mode === "sugar" ? { ui: "off" } : {}) };   // TQ-F203BB: the duck chip is the old look's (v7 has no chip; Cluck opens by #cluckBtn); diet's "no chip" runs on v7
   for (const [type, code] of [["num", "PHYS_WNM"], ["mc", "PHYS_WMC"], ["multi", "PHYS_WMU"]]) for (const outcome of ["right", "out"]) {
-    const T = `${mode} ${W}x${H} chip ${type} ${outcome}`;
+    const T = `${mode === "sugar" ? "old look " : ""}${mode} ${W}x${H} chip ${type} ${outcome}`;
     const page = await pageFor(browser, O, code);
     await step(`${T}: ${mode === "sugar" ? "the duck chip, one line in the gutter, ≥44 tall, the right label; a tap pays no XP" : "no chip, no duck, no wash"}`, async () => {
       const { check } = await close(page, type, outcome, { code });

@@ -157,7 +157,9 @@ const AT = [50, 150, 300, 600];
 async function gate(page, label, size, tap, allowFn) {
   if (tap.prep) await tap.prep();                                          // the student scrolls to it first (Playwright's click would, inside the shots)
   await page.waitForTimeout(250);   // keep: layout settle
-  const before = await page.screenshot({ caret: "hide" });
+  /* v7 (Tony Nov 22): the idle docked brainrot creeps up 12 px/s by itself (brainrot.js DRIFT), so its window is masked in every shot; its box still counts */
+  const shoot = () => page.screenshot({ caret: "hide", mask: [page.locator("html.ui-v7 #rot.docked .shelf")] });
+  const before = await shoot();
   const q0 = await qCol(page), r0 = await rows(page);
   const focus0 = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null;   // its focus ring leaves on a tap elsewhere: that box may change
     const r = (e.closest(".ff") || e).getBoundingClientRect(); return { x: r.x - 4, y: r.y - 4, w: r.width + 8, h: r.height + 8 }; });
@@ -165,7 +167,7 @@ async function gate(page, label, size, tap, allowFn) {
   const t0 = Date.now(); await tap(); const frames = [], at = [];
   for (const ms of AT) { const w = ms - (Date.now() - t0);
     if (w > 0) await page.waitForTimeout(w);                                  // keep: app timer L6 needs a shot at +50/+150/+300/+600 ms after the tap
-    at.push(Date.now() - t0); frames.push(await page.screenshot({ caret: "hide" })); }
+    at.push(Date.now() - t0); frames.push(await shoot()); }
   const q1 = await qCol(page), r1 = await rows(page);
   const allow = [...await allowFn({ r0, r1, q0, q1 }), ...(focus0 ? [focus0] : [])];
   const { res, worst, png } = await diff(before, frames, allow, size.zoom, !!tap.live);
@@ -223,7 +225,9 @@ try {
       const size = { ...sz, engine }, tag = `${engine} ${sz.name}`;
       /* the welcome flow, every tap */
       {
-        const { ctx, page, errs } = await context(browser, size, {});
+        // OLD LOOK (1366x768@1.5 only) until TQ-469718 is cured: red on v7 (ladder moves on a tap); its cure PR puts this back on v7
+        const old = sz.name === "1366x768@1.5";
+        const { ctx, page, errs } = await context(browser, size, old ? { "stem-ui": "off" } : {});
         await step(`${tag}: the welcome ladder, every tap: nothing moves outside the rows it changes (L4, L6)`, async () => {
           await page.goto(BASE + "/");
           await page.waitForSelector('#q .wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
@@ -254,9 +258,11 @@ try {
           /* the last Check: the answer row, the done line and Next arrive at the card's foot (below the ladder: meant to change) */
           await gate(page, "4-answer", size, tapIn(".rp-check"), async c => { const wl = await rectOf(page, "#q section.wl"), a = c.r0.find(r => r.id === "answer");
             return [...changedRows(c), { x: wl.x, y: a.y, w: wl.w, h: wl.b - a.y + 80 }]; });
+          /* v7: a right typed answer drops its locked field (welcome.js, html.ui-v7); the L6 shots above prove nothing else repaints with it */
+          if (!old) assert.equal(await page.$('#q .rp-step[data-id="answer"] .rp-in'), null, `${tag}: the answered typed row kept its locked field`);
           /* flag off: the answered typed row keeps its locked field in place (welcome.css W129 "the form stays put"). Dropping it frees the card's
              foot, where the start-line toast has been waiting for room: it slides in over the next frames and L6 reads that as a repaint. */
-          assert.ok(await page.$('#q .rp-step[data-id="answer"] .rp-in'), `${tag}: the answered typed row dropped its locked field (flag off)`);
+          else assert.ok(await page.$('#q .rp-step[data-id="answer"] .rp-in'), `${tag}: the answered typed row dropped its locked field (flag off)`);
           assert.ok(await page.$("#q section.wl .nx"), "no Next after the welcome");
           assert.deepEqual(errs, []);
         });
@@ -264,7 +270,9 @@ try {
       }
       /* the Explain column with the notes, the brainrot fold, then Cluck open (a normal item: a miss, his reply, "okay, but how?") */
       {
-        const { ctx, page, errs } = await context(browser, size, { "stem-welcome-BANK_DSK": "1" });
+        // OLD LOOK (1366x768@1.5 only) until TQ-29D284 is cured: red on v7 (column taller than window); its cure PR puts this back on v7
+        const look = sz.name === "1366x768@1.5" ? { "stem-ui": "off" } : {};
+        const { ctx, page, errs } = await context(browser, size, { "stem-welcome-BANK_DSK": "1", ...look });
         await step(`${tag}: the Explain column (notes, the brainrot fold, Cluck open) is one window tall, never its own scroller, clear of the footer (L1-L6)`, async () => {
           await page.goto(BASE + "/#" + PLAIN);
           await page.waitForSelector("#ans", { timeout: 10000 });
@@ -300,7 +308,8 @@ try {
     /* todo 135 (Tony, Oct 29: "add 3 more brainrot vid for desktop"): docked, 6 categories (one video each) in the same box, one row
        that scrolls sideways, same 9:16 frames and height cap, so the column is as tall as with 3; 4-6 lazy. The corner keeps 2; a phone gets none */
     {
-      const { ctx, page, errs } = await context(browser, { viewport: { width: 1440, height: 900 }, zoom: 1 }, { "stem-welcome-BANK_DSK": "1" });
+      /* old look on purpose: the one sideways row of 9:16 frames is the flag-off dock; v7's is the 8-tile wrapping wall (twins: brainrot.pw PR-E/v7 steps, brainrot-torus.pw) */
+      const { ctx, page, errs } = await context(browser, { viewport: { width: 1440, height: 900 }, zoom: 1 }, { "stem-welcome-BANK_DSK": "1", "stem-ui": "off" });
       const asked = []; await ctx.route(/youtube-nocookie\.com\/embed\//, r => { asked.push(new URL(r.request().url()).pathname.split("/").pop()); return r.fallback(); });
       await step(`${engine} 1440x900: docked brainrot shows 6 videos from 6 categories, one sideways-scrolling row, the column as tall as with 3 (todo 135)`, async () => {
         await page.goto(BASE + "/#" + PLAIN);

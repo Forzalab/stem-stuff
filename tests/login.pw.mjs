@@ -95,7 +95,7 @@ try {
       d.contains(document.activeElement)]);
     assert.deepEqual(a11y, [true, true, true, true, true], "named dialog, named buttons + inputs, the image has a name, focus inside");
     await page.keyboard.press("Escape");
-    assert.equal(await page.$("dialog.lg[open]"), null, "Esc closes");
+    assert.equal(await page.locator("dialog.lg[open]").count(), 0, "Esc closes");
     assert.equal(await page.evaluate(() => document.activeElement.id), "openLogin", "focus goes back");
     assert.deepEqual(errs, []);
     await ctx.close();

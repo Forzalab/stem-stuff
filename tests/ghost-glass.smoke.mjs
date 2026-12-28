@@ -31,7 +31,7 @@ async function fresh(ui, vp, q, ua, init) {
   if (ua) await ctx.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, "userAgentData", { get: () => undefined, configurable: true }); } catch (e) {} });
   if (init) await ctx.addInitScript(init);
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
-  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" + (q || "") : ""}`);
+  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" + (q || "") : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "gg.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
   await page.waitForFunction(() => (document.querySelector("#pcode")?.textContent || "") === "PSY_G12" && !document.querySelector("#freeze").hidden

@@ -59,7 +59,7 @@ async function open(cats, verdict, { v7 = false } = {}) {
     if (u.origin === YT && u.pathname.startsWith("/__told/")) { told.push(u.pathname.split("/").pop()); return r.fulfill({ body: "" }); }
     other.push(u.href); return r.abort();
   });
-  await c.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); if (v) localStorage.setItem("stem-ui", "v7"); } catch { /* */ } }, v7);
+  await c.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); } catch { /* */ } }, v7);
   const page = await c.newPage();
   await page.goto(BASE + "/");
   if (v7) await page.waitForFunction(() => document.documentElement.classList.contains("ui-v7"), null, { timeout: 8000 });

@@ -40,8 +40,8 @@ async function step(name, fn) {
 const WRONG = { verdict: "wrong", triesLeft: 1 }, WRONG0 = { verdict: "wrong", triesLeft: 0 }, RIGHT = { verdict: "correct", triesLeft: 1 };
 const graded = (page, n) => page.waitForFunction(k => window.__drill.state.tries.length >= k, n, { timeout: 5000 });
 
-async function mk(b, { diet = false, reduced = false, v7 = false, w = 390, h = 844, real = false } = {}) {
-  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, reducedMotion: reduced ? "reduce" : "no-preference" });
+async function mk(b, { diet = false, reduced = false, v7 = false, old = false, w = 390, h = 844, real = false } = {}) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, reducedMotion: reduced ? "reduce" : "no-preference", ...(old ? { ui: "off" } : {}) });
   if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage();
   if (v7) { page.__errs = []; page.on("pageerror", e => page.__errs.push("pageerror: " + e.message)); page.on("console", m => { if (m.type() === "error") page.__errs.push("console: " + m.text()); }); }
@@ -113,8 +113,10 @@ async function typedFirstWrong(page, code = "CALC1_T6B", q = "") {
 
 const b = await launchBrowser(pw, { args: ["--no-sandbox"] });
 
+// OLD LOOK ON PURPOSE in (a) (b) (c) (f) (2026-12-26): the .btn-go / .send CCW sweep and ring are parts v7 does not draw. v7 twins below: (i) typed bar,
+// (j) pick-all bar, (k) single-MC drain, (m) reduced motion
 await step("(a) typed num: wrong -> Check is a disabled CCW sweep for 10 s", async () => {
-  const page = await mk(b); await typedFirstWrong(page);
+  const page = await mk(b, { old: true }); await typedFirstWrong(page);
   await noAutoToast(page);
   assert.equal(await dis(page, "#ansGo"), "true"); assert.match(await label(page, "#ansGo"), /^Check \(wait \d+ s\)$/);
   assert.ok(await page.$eval("#ansGo", e => e.classList.contains("waiting")), ".waiting");
@@ -136,7 +138,7 @@ await step("(a) typed num: wrong -> Check is a disabled CCW sweep for 10 s", asy
 });
 
 await step("(b) choose-all: Check is the sweep", async () => {
-  const page = await mk(b); page.q = [WRONG, RIGHT];
+  const page = await mk(b, { old: true }); page.q = [WRONG, RIGHT];
   await open(page, "CSCI26_A7K");
   const o = await page.$$("#q .opt"); await o[0].click(); await page.click("#mcGo"); await graded(page, 1);
   await noAutoToast(page);
@@ -153,7 +155,7 @@ await step("(b) choose-all: Check is the sweep", async () => {
 });
 
 await step("(c) single MC: options ignore taps for 10 s; each live un-picked option drains 100% -> 0%, no ring", async () => {
-  const page = await mk(b); page.q = [WRONG, RIGHT];
+  const page = await mk(b, { old: true }); page.q = [WRONG, RIGHT];
   await open(page, "CALC1_X2P");
   const live = () => page.$$("#q .opt:not(:disabled)");
   let o = await live(); await o[0].click(); await page.click("#q .ch:has(.opt[aria-checked=true]) .send"); await graded(page, 1);
@@ -202,7 +204,7 @@ await step("(e) reload during the wait: it keeps the deadline (no restart to 10 
 });
 
 await step("(f) reduced motion: no sweep animation, unlock at 10 s, countdown announced", async () => {
-  const page = await mk(b, { reduced: true }); await typedFirstWrong(page);
+  const page = await mk(b, { reduced: true, old: true }); await typedFirstWrong(page);
   assert.equal(await dis(page, "#ansGo"), "true");
   assert.equal(await page.$eval("#ansGo", e => getComputedStyle(e, "::before").animationName), "none");
   await page.waitForTimeout(700); assert.equal(await sweep(page, "#ansGo"), 0, "dim, never advances");   // keep: app timer reduced motion starts no sweep (nothing to wait for)

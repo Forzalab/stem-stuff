@@ -63,7 +63,7 @@ try {
   await step("no Hail Mary slot or panel; cramFor is null", async () => {
     const { ctx, page } = await newPage();
     await page.goto(BASE + "/#PHYS_PA1"); await up(page);
-    await page.waitForSelector("#problem .cc-row .cc-cta-calc", { timeout: 8000 });
+    await page.waitForSelector("#problem .cc-row .cc-cta-calc", { state: "attached", timeout: 8000 });   // v7 builds the row and hides it (cram-cta-off step 1)
     assert.equal(await page.evaluate(() => window.CalcCoach.loadCram().then(x => x.enabled === false)), true, "the one flag is off");
     await page.waitForTimeout(300);                                 // keep: loadCram -> slots() pass after the fetch
     assert.equal(await page.$("#problem .cc-cta-hm"), null, "no Hail Mary button");

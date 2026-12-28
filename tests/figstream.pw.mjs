@@ -66,12 +66,12 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 900)); }
 }
 const opened = (page, code) => page.waitForFunction(c => location.hash === "#" + c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
-const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
+const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); };
 async function wish(page) {
   await page.goto(BASE + "/#CALC1_FS1"); await opened(page, "CALC1_FS1");
   await pick(page, "a");
-  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 6000 });
-  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
+  await page.waitForSelector("#cluckBtn:not([aria-disabled=\"true\"]), #cluck .wtext", { timeout: 6000 });   // v7: a phone opens Cluck by #cluckBtn
+  if (!(await page.locator("#cluck .wtext").count())) await page.click("#cluckBtn");   // desktop opens by itself
 }
 // what a student could see wrong: a figure box, a description box, an empty block (a gap), a control char
 const junk = page => page.evaluate(() => {

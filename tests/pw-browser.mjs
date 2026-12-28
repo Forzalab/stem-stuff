@@ -17,6 +17,8 @@
 //                            when unset and the device is not new), so it never queues ahead of the toast a spec waits for. tests/key-moved-hint.smoke.mjs opts in with
 //                            launchBrowser(pw, { keyhint: true }), or per context (newContext({ keyhint: true })): a spec that needs a NEW device
 //                            (no stem-* key at first load, the onboarding rows of ux-flows) opts out the same way.
+//   ui (TQ-F203BB): every page is ui-v7, as on the live host. A spec of the OLD look says so: launchBrowser(pw, { ui: "off" }), or per context
+//                            (newContext({ ui: "off" })): init script, localStorage stem-ui=off when unset, so ?ui=v7 on one page still wins.
 //   PW_TRACE=0 (CI-ARCH E)   turns the event trace off. Default on: every context is recorded (tests/lib/trace.mjs) and a spec's
 //                            FAIL line gets the last page events under it. Read-only for the page.
 //   live host (no way out): no browser started here reaches *.vercel.app. Chromium maps those names to a closed local port and starts
@@ -40,6 +42,7 @@ const jevInit = (ctxJev, browserJev) => { const j = JEV || (ctxJev ?? browserJev
 /* only on a device that already has a stem-* key (the Jev-off init runs first): a NEW device (no stem-* key at first load: the onboarding rows,
    their Jev is seeded so no stem-jev key) stays new, so the onboarding notes still show */
 const KEYHINT_SEEN = `(() => { try { if (localStorage.getItem("stem-key-moved-1") === null && Object.keys(localStorage).some(k => k.startsWith("stem-"))) localStorage.setItem("stem-key-moved-1", "1"); } catch {} })();`;
+const UI_OFF = `(() => { try { if (localStorage.getItem("stem-ui") === null) localStorage.setItem("stem-ui", "off"); } catch {} })();`;
 const YT_ROUTE = /youtube|ytimg|googlevideo/;
 /* an aborted iframe lands on an opaque chrome-error page, where scripts reading localStorage throw "Access is denied" (mc-bento pageerror):
    a frame gets an empty page from the youtube origin instead; scripts/images/media are aborted */
@@ -73,7 +76,7 @@ async function closeLive(ctx, route) {   // newPage goes through newContext: onc
   if (route) await ctx.route(u => isLiveHost(u.hostname), r => r.abort());
 }
 export async function launchBrowser(pw, opts = {}, engine = BROWSER) {
-  const { motion, youtube, jev, keyhint, ...lo } = opts;
+  const { motion, youtube, jev, keyhint, ui, ...lo } = opts;
   const keepYt = YOUTUBE || youtube;
   noProxy(lo);
   const env = keepYt ? {} : { env: liveClosedEnv(lo.env) };
@@ -91,7 +94,7 @@ export async function launchBrowser(pw, opts = {}, engine = BROWSER) {
   // route before the context is handed back: a spec's own youtube route is registered later, and Playwright runs the LAST
   // matching route first, so a spec stub still wins.
   // jev is ours, never handed to Playwright
-  b.newContext = async ({ jev: cj, keyhint: ck, ...o } = {}, ...a) => { noProxy(o); const c = await nc(o, ...a); await closeLive(c, route); const js = jevInit(cj, jev); if (js) await c.addInitScript(js); if (!(ck ?? keyhint)) await c.addInitScript(KEYHINT_SEEN); if (!keepYt) await c.route(YT_ROUTE, ytStub); return traceContext(c); };
-  b.newPage = async ({ jev: cj, keyhint: ck, ...o } = {}, ...a) => { noProxy(o); const p = await np(o, ...a), js = jevInit(cj, jev); await closeLive(p.context(), route); if (js) await p.context().addInitScript(js); if (!(ck ?? keyhint)) await p.context().addInitScript(KEYHINT_SEEN); if (!keepYt) await p.context().route(YT_ROUTE, ytStub); await traceContext(p.context()); return p; };
+  b.newContext = async ({ jev: cj, keyhint: ck, ui: cu, ...o } = {}, ...a) => { noProxy(o); const c = await nc(o, ...a); await closeLive(c, route); const js = jevInit(cj, jev); if (js) await c.addInitScript(js); if ((cu ?? ui) === "off") await c.addInitScript(UI_OFF); if (!(ck ?? keyhint)) await c.addInitScript(KEYHINT_SEEN); if (!keepYt) await c.route(YT_ROUTE, ytStub); return traceContext(c); };
+  b.newPage = async ({ jev: cj, keyhint: ck, ui: cu, ...o } = {}, ...a) => { noProxy(o); const p = await np(o, ...a), js = jevInit(cj, jev); await closeLive(p.context(), route); if (js) await p.context().addInitScript(js); if ((cu ?? ui) === "off") await p.context().addInitScript(UI_OFF); if (!(ck ?? keyhint)) await p.context().addInitScript(KEYHINT_SEEN); if (!keepYt) await p.context().route(YT_ROUTE, ytStub); await traceContext(p.context()); return p; };
   return b;
 }

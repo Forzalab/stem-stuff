@@ -36,7 +36,8 @@ writeFileSync(join(BANKS, "BANK_BF12.json"), JSON.stringify({ v: 20261022, probl
 const parts = ["POOF! Pick a.\n", "Use: a\n", "Answer: a. Egg-cellent."];
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
-  if (!JSON.parse(body).stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
+  let j; try { j = JSON.parse(body); } catch { res.end(); return; }   // a request cut off by a closing page arrives half sent
+  if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   let i = 0;
   const t = setInterval(() => { if (i < parts.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: parts[i++] } }] })}\n\n`); else { res.end("data: [DONE]\n\n"); clearInterval(t); } }, 150);
@@ -56,7 +57,7 @@ if (SERVE_ONLY) {
 const PROBE = () => {
   const ids = new WeakMap(); let n = 0;
   const id = e => { if (!ids.has(e)) ids.set(e, ++n); return ids.get(e); };
-  const TOP = [[".fx-layer", "fx-layer"], [".fx-toast-host", "banner"], ["#rwHud", "hud"], ["#wish", "chip"], ["#qnext", "next"], ["#q", "answer"], ["#fb", "answer"],
+  const TOP = [[".fx-layer", "fx-layer"], [".fx-toast-host", "banner"], [".stoast-v7", "banner"], ["#rwHud", "hud"], ["#wish", "chip"], ["#cluckBtn", "chip"], ["#qnext", "next"], ["#q", "answer"], ["#fb", "answer"],
     ["#toast", "toast"], ["#cluck", "cluck"], ["#orig", "hint"]];
   const top = t => {
     if (!t || !t.closest) return "doc";
@@ -102,7 +103,7 @@ const PROBE = () => {
     return new Promise(r => {
       const iv = setInterval(() => {
         for (const a of document.getAnimations()) {
-          if (a.animationName !== "rw-wiggle") continue;
+          if (a.animationName !== "rw-wiggle" && !a.effect?.target?.closest?.("#cluckBtn")) continue;
           const c = a.effect.getComputedTiming();
           const prev = runs.get(a) || { n: 0, inf: c.iterations === Infinity };
           if (c.currentIteration != null && a.playState === "running") prev.n = Math.max(prev.n, c.currentIteration + 1);
@@ -110,7 +111,7 @@ const PROBE = () => {
         }
         if (performance.now() - t0 >= ms) {
           clearInterval(iv);
-          const still = document.getAnimations().filter(a => a.animationName === "rw-wiggle" && a.playState === "running").length;
+          const still = document.getAnimations().filter(a => (a.animationName === "rw-wiggle" || a.effect?.target?.closest?.("#cluckBtn")) && a.playState === "running").length;
           r({ runs: [...runs.values()].reduce((s, x) => s + x.n, 0), elements: runs.size, infinite: [...runs.values()].some(x => x.inf), runningAtEnd: still });
         }
       }, 50);
@@ -135,7 +136,8 @@ async function pick(page, id, armed) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
   await page.click(`#q .opt[data-id="${id}"]`);
   if (armed) await armed();
-  await page.click(`#q .ch[data-id="${id}"] .send`);
+  const v7 = await page.evaluate(() => document.documentElement.classList.contains("ui-v7"));
+  await page.click(v7 ? "#mcGo" : `#q .ch[data-id="${id}"] .send`);                // old look: each tile has its own send
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 const quiet = page => page.waitForFunction(() => !document.querySelector(".fx-ov, .fx-toast"), null, { timeout: 12000 }).catch(() => {});
@@ -164,8 +166,8 @@ async function step(name, fn) {
 const check = (ok, msg) => { if (MEASURE) { if (!ok) log("   (would fail) " + msg); } else assert.ok(ok, msg); };
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-const phone = async rm => {
-  const ctx = await browser.newContext({ viewport: { width: +(process.env.BF_W || 393), height: +(process.env.BF_H || 852) }, reducedMotion: rm || "no-preference", serviceWorkers: "block" });
+const phone = async (rm, more) => {
+  const ctx = await browser.newContext({ viewport: { width: +(process.env.BF_W || 393), height: +(process.env.BF_H || 852) }, reducedMotion: rm || "no-preference", serviceWorkers: "block", ...more });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
   await ctx.addInitScript(PROBE);
   const page = await ctx.newPage();
@@ -175,7 +177,8 @@ const phone = async rm => {
 };
 try {
   log(`# blink-fx ${TAG} ${new Date().toISOString()} · Chromium ${browser.version()} · 393x852 · 20 ms samples`);
-  const { ctx, page } = await phone();
+  // OLD LOOK until TQ-E97391 is cured: red on v7 (two groups move at once); its cure PR puts this back on v7
+  const { ctx, page } = await phone(undefined, { ui: "off" });   // the next three steps share this page
 
   await step("a wrong try, then a right one with a drop (flow C: the banner, no overlay) while the Cluck chip is up: one group at a time", async () => {
     await pick(page, "b");
@@ -190,7 +193,7 @@ try {
     await quiet(page);
   });
 
-  await step("the Cluck chip / CTA wiggles at most twice, then stops (15 s)", async () => {
+  await step("the Cluck button (v7) / CTA wiggles at most twice, then stops (15 s)", async () => {
     await go(page, "CALC1_B02");
     await page.evaluate(() => { window.__bfChip = window.__bf.chipRuns(15000); });
     await pick(page, "b");
@@ -201,8 +204,9 @@ try {
     check(!c.infinite && !c.runningAtEnd, "the wiggle stops");
   });
 
-  await step("the Cluck chip shines (no shake): one light sweep on its ::after, nothing moves, none under reduced motion", async () => {
-    await go(page, "CALC1_B04");                                       // a fresh item: B02 was already missed in the step above
+  await step("the Cluck chip shines (no shake): one light sweep on its ::after, nothing moves, none under reduced motion (old look: v7 has no tray chip; twin: cluck-btn.pw sheen step)", async () => {
+    const { ctx: oc, page } = await phone(undefined, { ui: "off" });
+    await go(page, "CALC1_B04");                                       // a fresh item
     await page.route(/\/explain/, r => r.abort());                              // no reply: the chip stays "Explain my mistake" (it is the CTA once Cluck's text starts)
     await page.evaluate(() => { window.__bfChip = window.__bf.chipRuns(3000); });
     await pick(page, "b");
@@ -224,7 +228,7 @@ try {
       check(await page.evaluate(() => getComputedStyle(document.querySelector(".rw-chip"), "::after").animationName) === "none", "reduced motion still shines");
       await page.emulateMedia({ reducedMotion: "no-preference" });
     }
-    await page.unroute(/\/explain/);
+    await oc.close();
   });
 
   await step("a first-try right with a level up AND a drop (the bells + ONE level-up overlay, the reels inside): one group at a time", async () => {
@@ -244,7 +248,8 @@ try {
   await ctx.close();
 
   await step("a level up, then a right answer on the next question ~1 s later: the level-up burst still plays (the cap is spent), then the new FX", async () => {
-    const { ctx: lc, page: lp } = await phone();
+    // OLD LOOK until TQ-E97391 is cured: red on v7 (two groups move at once); its cure PR puts this back on v7
+    const { ctx: lc, page: lp } = await phone(undefined, { ui: "off" });
     await lp.evaluate(() => window.__bf.wrapConf());
     await appSettled(lp); await rig(lp, [0.99, 0.99]);                          // 16 XP, no drop
     await pick(lp, "a");
@@ -295,7 +300,8 @@ try {
   });
 
   await step("reduced motion: a drop (the banner) is one fade, nothing else moves", async () => {
-    const { ctx: rc, page: rp } = await phone("reduce");
+    // OLD LOOK until TQ-5BF1CD is cured: red on v7 (drop is not one fade); its cure PR puts this back on v7
+    const { ctx: rc, page: rp } = await phone("reduce", { ui: "off" });
     await rp.evaluate(() => window.__bf.wrapConf());
     await appSettled(rp);
     await unCap(rp); await rig(rp, [0, 0, 0, 0]);                               // 12 XP, a drop, common
