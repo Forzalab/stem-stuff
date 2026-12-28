@@ -4,7 +4,7 @@
 //   (142=5x30, 300=6x50, 500=5x100, 1000=7x150 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
 //   .on/.here/.cur + aria-selected, click switches stays open, open follows current group, Next switches group,
 //   rows: 3-col grid --qn-w 2.25/3.25/4.25rem, min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
-//   number 750 1.25rem/1.5rem right, current fill #102542 title 650 number 1.56rem margin-block -.25rem, 0px move when current
+//   number 750 1.25rem/1.5rem right, current fill --action-fill (ICE) title 650 number 1.56rem margin-block -.25rem, 0px move when current
 //   changes within a group, no borders/inset hairlines in panel/code box/rows, ink #f3f7fc/#8492b6, "1 left" only miss+one try left,
 //   twin tree: letters weight 500, chevron at right end after marks (qrow: anchor then chev; qkn: kind label then chev), a/b right edge
 //   on root number, leaf title on root title line;
@@ -224,7 +224,7 @@ const expectedSize = (page, n) => page.evaluate(n => {
   return out;
 }, n);
 
-const BRIGHT = "rgb(243, 247, 252)", DIM = "rgb(132, 146, 182)", FILL = "rgb(16, 37, 66)", FOCUS = "rgb(90, 169, 255)";
+const BRIGHT = "rgb(243, 247, 252)", DIM = "rgb(132, 146, 182)", FILL = "oklab(0.343712 -0.00343429 -0.0489888)", FOCUS = "rgb(185, 211, 251)";
 const px = v => parseFloat(v);
 const near = (v, remVal, fs, tol = 0.15) => Math.abs(px(v) - remVal * fs) <= tol;
 const PANEL = "rgb(13, 20, 42)", WELL = "rgb(2, 4, 13)", TABON = "rgb(40, 50, 79)";
