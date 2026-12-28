@@ -80,6 +80,24 @@ try {
       } finally { await ctx.close(); }
     });
   }
+  /* the step page (ui-v7) makes the room for a message when a step opens: a new width (tablet turned, window narrower) makes it again */
+  for (const [from, to] of [[[820, 1180], [1180, 820]]]) await step(`v7 ${from.join("x")} -> ${to.join("x")} with a step open: the first wrong pick covers no tile`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: from[0], height: from[1] }, serviceWorkers: "block", reducedMotion: "reduce" });
+    await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
+    const page = await ctx.newPage(), tile = v => page.click(`#q .wl .rp-chip${v}`);
+    const still = async () => { await page.evaluate(() => { window.n = 0; }); await page.waitForFunction(() => { const y = document.querySelector("#q .wl .rp .st").getBoundingClientRect().top; window.n = window.y === y ? (window.n || 0) + 1 : 0; window.y = y; return window.n > 10; }, null, { polling: 50, timeout: 8000 }); };
+    try {
+      await page.goto(BASE + "/?ui=v7");
+      await page.waitForSelector("#q .wl .rp-chip", { timeout: 10000 }); await page.evaluate(() => document.fonts.ready);
+      await tile('[data-v="a"]'); await tile('[data-v="PRESSURE"]');
+      await page.waitForSelector('#q .rp-step[data-id="area"][data-state="active"]'); await still();
+      await page.setViewportSize({ width: to[0], height: to[1] }); await still();
+      await tile('[data-v="d"]'); await page.waitForSelector("#q .wl .rp-miss"); await still();
+      const over = await page.evaluate(() => Math.round(Math.max(...[...document.querySelectorAll("#q .wl .choices .rp-chip")].map(c => c.getBoundingClientRect().bottom)) - document.querySelector("#q .wl .say").getBoundingClientRect().top));
+      assert.ok(over <= 0, `the message lies over ${over}px of the tiles`);
+    } finally { await ctx.close(); }
+  });
 } finally { await browser.close(); srv.kill(); }
 console.log(failures ? `\n${failures} failing` : "\nall ok");
 process.exit(failures ? 1 : 0);

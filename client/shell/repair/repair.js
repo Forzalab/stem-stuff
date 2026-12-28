@@ -470,11 +470,13 @@
     }
     /* the step page's own scroll, never on a wrong tap (giant text apart): a new step or the end card once, so its tiles and the room for a
        message (.say scroll-margin) are on screen; the held 2nd miss once, by what its message covers; with the keyboard up, the field and the message under it */
+    let wide = root.innerWidth, seated = false, turnT;
     function seat(move, opens) {
       requestAnimationFrame(() => {
         const say = el.querySelector(".say"), head = el.querySelector(".st"), i = el.querySelector(".rp-in:focus");
         const kb = !!i && document.documentElement.classList.contains("kbup");
         if (gone || !say || !(move || kb)) return;
+        seated ||= move;
         if (opens && !kb) makeRoom();
         const how = { block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" };
         say.style.position = "static";
@@ -483,7 +485,15 @@
         say.style.position = "";
       });
     }
-    const onView = () => requestAnimationFrame(() => seat(false));              // the keyboard came up or went (after app.js layoutDock's own pass)
+    const onView = () => {
+      requestAnimationFrame(() => seat(false));                                 // the keyboard came up or went (after app.js layoutDock's own pass)
+      if (wide === root.innerWidth || !el.dataset.look) return;                 // height alone (address bar) moves nothing
+      wide = root.innerWidth; clearTimeout(turnT);
+      turnT = setTimeout(() => {                                                // a new width (tablet turned, window narrower) makes the room again, after shell.js's own pass (120 ms)
+        if (gone) return;
+        if (seated) seat(true, true); else makeRoom();                          // the first step stays where it is: the student may still read the question
+      }, 200);
+    };
     root.visualViewport?.addEventListener("resize", onView);
 
     /* ---- drawing ---- */

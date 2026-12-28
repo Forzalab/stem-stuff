@@ -361,10 +361,13 @@
      The float stays at the top right; when the spare is smaller than the button the first lines still wrap around it. Idempotent: it resets before it measures. */
   function anchor() {
     var p = D.getElementById("problem"), b = p && p.querySelector(":scope > .blocks"); if (!b) return;
+    var s = p; while (s && !s.scrollTop) s = s.parentElement;                 // the scrolled box, if any: without the margin the page is shorter for a moment and the browser cuts the scroll
+    var y = s && s.scrollTop;
     if (b.style.marginTop) b.style.marginTop = "";
     if (!on() || !p.classList.contains("qbr") || H.classList.contains("mt") || H.classList.contains("swap")) return;
     var h1 = p.offsetHeight; p.style.minHeight = "0"; var h0 = p.offsetHeight; p.style.minHeight = "";
     if (h1 - h0 >= 1) b.style.marginTop = (h1 - h0) + "px";
+    if (s && s.scrollTop !== y) s.scrollTop = y;
   }
   /* FIG-CLEAR (Tony Nov 23; qcard.css §fig-top): a phone card whose first block is a figure pulls it up under the Ask Cluck button. If the figure's INK (not its svg canvas) comes
      within CLEAR px of the button, the figure's margin-top grows by just the push that keeps CLEAR px between them; no hit = the CSS 21px stays. The button never moves.
