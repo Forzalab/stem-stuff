@@ -144,8 +144,8 @@ const geo = page => page.evaluate(() => {
 for (const [tag, vp] of VPS) {
   await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap goes to the end (phone) or ~80% down (desktop); at the bottom it goes; Jev hears it, the network does not`, async () => {
     parts = LONG;
-    // OLD LOOK until TQ-9C92BE is cured: red on v7 (hint disc over a line); its cure PR puts this back on v7
-    const page = await cluck(vp, false, true);
+    // 1280 = OLD LOOK until TQ-9C92BE is cured: red on v7 (hint disc over a line, 390 is green); its cure PR puts this back on v7
+    const page = await cluck(vp, false, vp.width > 700);
     let g = await geo(page);
     assert.ok(g.max > g.h * 0.5, "the reply is long: " + JSON.stringify(g));
     assert.ok(g.below && g.op === 1 && g.vis && (g.v7 || g.fade === 1), "the hint shows: " + JSON.stringify(g));

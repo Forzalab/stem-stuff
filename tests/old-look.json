@@ -59,7 +59,7 @@
   {"file": "welcome-app.pw.mjs", "uses": 1, "kind": "twin", "row": "TQ-3A5CFD", "step": "the first six steps: paint of the old welcome sheet"},
   {"file": "choose-all.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-B625A2", "step": "phone, desktop: tapping a kept row toasts once; W102 blur on a kept row (own page)"},
   {"file": "cluck-history.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-715051", "step": "1280: wrong then right"},
-  {"file": "cluck-more.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-9C92BE", "step": "390, 1280: a long reply shows the hint"},
+  {"file": "cluck-more.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-9C92BE", "step": "1280: a long reply shows the hint"},
   {"file": "cluck-v2.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-715051", "step": "@desk 1280, 721: See Cluck's steps after a miss; right on the first try"},
   {"file": "lockhelp.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-3D636A", "step": "(a) desk, (k) desk"},
   {"file": "nav-stable.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-E4FB2B", "step": "v7 open list at 393 taken out; 393 runs on the old look only"},
