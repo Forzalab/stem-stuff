@@ -143,6 +143,7 @@ html.ui-v7 .cl-starter .free { flex: none; padding: 3px 5px; border-radius: 5px;
 html.ui-v7.side .ask.ag.ag-frost { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.ui-v7.side .ask.ag.ag-frost::before {
   content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; corner-shape: inherit; pointer-events: none;
+  width: auto; aspect-ratio: auto; translate: none; background: none; animation: none;   /* this content:"" beats the content:none above, so the old turning rim of app.css (.cl.wbusy / .wrun .ask::before) would paint a big gradient square here while Cluck is busy */
   -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
   opacity: 1; visibility: visible;
   transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s;

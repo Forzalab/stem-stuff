@@ -31,8 +31,10 @@
    (seams at 130 / 55 / 180 / 95 px from the top of the 234px window; SEAM below), so the wall never lines up and no full-width hero exists (DOCK-FIT, Dec 1). All 8 tiles
    preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
    the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one whole wall; same iframe, same timestamp, no reload) and sideways motion is locked.
-   Every player pauses while the dock is folded and plays again when it unfolds.
-   Each tile shows the splash's auto-skeleton block until ITS player reports playing; then the video shows; buffering (state 3) after the first play returns it to the skeleton until playing (except inside the 1.5s re-entry grace after a tab return, TQ-FF9DBF), and
+   Every player pauses once the dock has been folded for KEEP_MS and plays again when it unfolds; a shorter fold never stops them.
+   Each tile shows the splash's auto-skeleton block until ITS player reports playing; EVERY start (load, swap, unpause, the video's own loop) then
+   waits out YouTube's measured pause/play glyph (HOLD_MS after state 1); buffering (state 3) in the middle of play returns the tile to the skeleton
+   and holds the same way (except buffering inside the 1.5s re-entry grace after a tab return, TQ-FF9DBF), and
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
    canplaythrough: the IFrame API's playing state is the iframe equivalent. One state per tile: skeleton XOR video, never both, never neither, never a black box. A DEAD player shows the skeleton while its
    slot takes the category's next unused video; an exhausted category borrows another category's unused video (W105); with no spare anywhere the tile stays skeleton.
@@ -117,7 +119,7 @@
      YouTube learns nothing new): the page sends {"event":"listening"} every 250 ms until the player answers, then asks for onError and
      onStateChange, the same protocol YouTube's www-widgetapi.js speaks, without loading that script (one more script from YouTube, for 3
      messages). Playing = onStateChange 1, or initialDelivery / infoDelivery with playerState 1 (autoplay can start before the subscription);
-     the frame is revealed REVEAL_MS after that report, so YouTube's own start glyph fades unseen (TQ-F9EA74, showVideo below);
+     the frame is revealed HOLD_MS after that report, so YouTube's own start glyph fades unseen (TQ-F9EA74, showVideo below);
      after the first play, onStateChange 3 (buffering) shows the skeleton again until playing. The tiles are YouTube iframes, not <video>
      elements, so there is no canplaythrough; the playing state is the iframe equivalent. Error codes
      (developers.google.com/youtube/iframe_api_reference#onError): 2 bad id, 5 HTML5 player, 100 removed / private, 101 + 150 embedding off.
@@ -133,30 +135,35 @@
     v.dataset.state = state;
     v.setAttribute("aria-busy", state === "video" ? "false" : "true");
   }
-  /* TQ-F9EA74: YouTube flashes its own pause/play glyph inside the iframe when playback starts (autoplay, or the
-     pauseVideo we send on fold). Revealing the iframe the instant its player reports playing shows 4-6 glyphs at
-     once. Hold the skeleton REVEAL_MS past the playing report — the glyph runs ~500 ms inside the still-hidden
-     frame — then reveal: no glyph in the first seconds. A reload, swap, error or buffering clears a pending reveal. */
-  const REVEAL_MS = 600;
+  /* TQ-F9EA74: YouTube draws its own pause/play glyph for 3.9-4.0 s after EVERY start: the first autoplay, a pause + play, a new video,
+     and the loop of a video that ended (states -1, 3, 1). Measured Dec 22 + 26 with the real player. The frame is another site's, so the
+     page can't hide the glyph; it keeps the skeleton over the tile HOLD_MS past the playing report instead. Buffering, then playing (3, 1) after a jump draws it too,
+     so every way back from the skeleton holds. A seek back to 0 just before the end was tried: it draws the glyph
+     for 4 s too, so a looping Short is covered at each loop. */
+  const HOLD_MS = 4350;
   function showVideo(s) {
-    if (!v7() || s.gone || s.f.parentElement?.dataset.state === "video") return;
-    clearTimeout(s.reveal);
-    s.reveal = setTimeout(() => { if (!s.gone) setState(s, "video"); }, REVEAL_MS);
+    if (!v7() || s.gone || s.reveal || s.f.parentElement?.dataset.state === "video") return;
+    s.reveal = setTimeout(() => { s.reveal = 0; if (!s.gone) setState(s, "video"); }, HOLD_MS);
   }
+  function cover(s) { clearTimeout(s.reveal); s.reveal = 0; setState(s, "skeleton"); }
   /* TQ-FF9DBF: on tab return YouTube rebuffers (state 3) for a moment; flipping every tile to the skeleton then
      flashes the whole dock wireframe until state 1. For REENTRY_MS after the tab becomes visible again (and while
      it is hidden) a buffering report keeps the loaded frame; past the grace, buffering skeletons as before. */
   const REENTRY_MS = 1500;
   let visAt = 0;
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) visAt = Date.now(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    visAt = Date.now();
+    slots.forEach(wake);
+  });
   function listen(f, i) {
     const say = m => { try { f.contentWindow.postMessage(JSON.stringify({ ...m, id: i, channel: "widget" }), YT); } catch { /* not there */ } };
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
-    const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, want: true, paused: false };
+    const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
     T.slots.push(s); slots.push(s);
     f.addEventListener("load", () => {
-      clearInterval(s.t); clearTimeout(s.reveal); s.heard = s.gone = s.played = false;
-      setState(s, "skeleton");   // a reload (a swap) starts on the skeleton again
+      clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
+      cover(s);   // a reload (a swap) starts on the skeleton and the hold again
       let n = 0;
       s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
     });
@@ -171,7 +178,7 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; clearTimeout(o.reveal); setState(o, "skeleton"); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
@@ -183,25 +190,38 @@
       s.heard = true;
       s.say({ event: "command", func: "addEventListener", args: ["onError"] });
       s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
-      if (!s.want) playing(s, false);
+      if (s.want) s.seen = true; else playing(s, false);
     }
     const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
+    if (typeof ps === "number") s.last = ps;
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
-      if (m.info === 1) { s.played = true; showVideo(s); }                   // playing: reveal after the start glyph (..TQ-F9EA74)
-      else if (m.info === 3 && s.played) { clearTimeout(s.reveal); if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }                    // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
-      else if ((m.info === 0 || m.info === 2) && s.played) { clearTimeout(s.reveal); setState(s, "video"); }     // ended / paused: the loaded frame, not a skeleton
+      s.last = m.info;
+      if (m.info === 1) { s.played = true; showVideo(s); }                   // playing: reveal, after the start glyph (TQ-F9EA74)
+      else if (m.info === 3 && s.played) { clearTimeout(s.reveal); s.reveal = 0; if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }   // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
+      else if (m.info === -1 || m.info === 0 || m.info === 2) cover(s);   // ended, looping or paused: the glyph is up until HOLD_MS after the next playing report
     }
-    if (m.event === "onError") { clearTimeout(s.reveal); setState(s, "skeleton"); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
+    if (m.event === "onError") { cover(s); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
-  /* every live player plays only while the dock shows; the dock folded (or NOROT / parked) pauses all of them. */
+  /* every live player plays only while the dock shows; the dock folded (or parked) pauses all of them after KEEP_MS, so a quick hide + show has no
+     new start: no glyph, no wait. Never on screen (built parked), under 900px or closed for the session: they stop at once. */
+  const KEEP_MS = 10000;
   const shouldPlay = () => on && !(el && el.classList.contains("docked") && stashed) && !NOROT.matches;
   function playAll() {
     if (!el) return;
     const play = shouldPlay();
     for (const s of slots) { s.want = play; playing(s, play); }
   }
-  function playing(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
+  /* a player the browser paused (tab away) does not start by itself: one playVideo, on tab return or on Show */
+  function wake(s) {
+    if (!s.want || !s.heard || s.gone || s.paused || s.last !== 2) return;
+    s.last = 0; s.say({ event: "command", func: "playVideo", args: [] });
+  }
+  function playing(s, on) {
+    if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; wake(s); } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
+    if (on || !s.seen || NOROT.matches || off()) tell(s, on);
+  }
+  function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) { s.last = 0; cover(s); } s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
   let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
