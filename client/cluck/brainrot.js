@@ -32,7 +32,7 @@
    preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
    the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one whole wall; same iframe, same timestamp, no reload) and sideways motion is locked.
    Every player pauses once the dock has been folded for KEEP_MS and plays again when it unfolds; a shorter fold never stops them.
-   Each tile shows the splash's auto-skeleton block until ITS player reports playing; EVERY start (load, swap, unpause, the video's own loop) then
+   Each tile shows its video's still picture (the splash's auto-skeleton block when there is none) until ITS player reports playing; EVERY start (load, swap, unpause, the video's own loop) then
    waits out YouTube's measured pause/play glyph (HOLD_MS after state 1); buffering (state 3) in the middle of play returns the tile to the skeleton
    and holds the same way (except buffering inside the 1.5s re-entry grace after a tab return, TQ-FF9DBF), and
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
@@ -180,7 +180,7 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); const still = o.f.parentElement.querySelector(".still"); if (still) { still.hidden = true; still.firstChild.src = STILL(id); } o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
@@ -245,8 +245,16 @@
      ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
      playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
   const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}`;
+  /* the still picture (docked v7): the video's own frame, over the skeleton until that tile's player is up. hq720 is the smallest size sharp
+     enough at dsf 2 (the tile shows about a fifth of the width), and a Short sits centred at full height in it, so app.css places both kinds.
+     A missing still answers 404 with a 120px grey picture, a refused one with none: both are dropped, and the skeleton shows. */
+  const STILL = id => `https://i.ytimg.com/vi/${id}/hq720.jpg`;
+  function watch(img) {
+    const check = () => { img.parentElement.hidden = img.naturalWidth <= 120; };
+    img.addEventListener("load", check); img.addEventListener("error", check);
+  }
   const vidHTML = ([id, t, short], i) => { const live = v7(), lazy = !live && i > 2;
-    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
+    return `${tileShell(i, short, live)}${live ? `<span class="still" aria-hidden="true"><img alt="" src="${STILL(id)}"></span>` : ""}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -256,6 +264,7 @@
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
     /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
     duo.querySelectorAll("iframe").forEach(listen);
+    duo.querySelectorAll(".still img").forEach(watch);
     world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
