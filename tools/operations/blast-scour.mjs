@@ -925,7 +925,9 @@ function git(repo, args, opt = {}) {
   const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 1 << 29, ...opt });
   return { ok: r.status === 0, out: r.stdout || "", err: r.stderr || "" };
 }
-const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js"];
+const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js",
+  // TQ-B3CB8D (Tony Dec 26): two files no reader can learn from. The Mermaid copy is compared byte for byte with a fresh build (tests/mermaid-api.test.mjs AC1); the other is base64 fonts of a test page. Whole paths, never a pattern.
+  ":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"];
 const SKIP_LIST = /(^|\/)(node_modules|vendor|\.blast)\/|\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|mp4|pdf|lock)$/i;
 
 function gather({ repo, base, head, pr }) {
@@ -1221,6 +1223,7 @@ async function selfTest() {
   eq(await rejectMsg(() => callOpenCode([], { key: "key-zero-xyz", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => sse({ choices: [{ delta: { role: "assistant" }, finish_reason: "stop" }] }) + "data: [DONE]\r\n\r\n" }) })),
     "API reply has no message content (finish_reason=stop prompt_tokens=? completion_tokens=? reasoning_tokens=?)", "SSE with zero content + finish_reason keeps today's empty-reply error");
   for (const f of [sfile, pline.split("reasoning_file=")[1]]) { try { if (f) fs.unlinkSync(f); } catch {} }
+  eq(EXCL.filter(x => /mermaid|fixtures/.test(x)), [":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"], "only these two whole paths of the diagrams are unread");
   console.log("blast-scour self-test: ok");
   return 0;
 }
