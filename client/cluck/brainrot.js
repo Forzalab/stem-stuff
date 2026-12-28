@@ -180,7 +180,8 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; cover(o); const still = o.f.parentElement.querySelector(".still"); if (still) { still.hidden = true; still.firstChild.src = STILL(id); } o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); const still = o.f.parentElement.querySelector(".still"); if (still) still.firstChild.src = STILL(id);   // the old picture holds until the new one is in: no wireframe in between (3G film, Dec 28)
+      o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
