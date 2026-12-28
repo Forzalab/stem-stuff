@@ -467,11 +467,15 @@
     el.style.transform = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
     requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add("snap"); el.style.transform = ""; }));
   }
-  /* its parent: the notes column when side by side, else the page (the floating corner). Only a layout change moves it */
+  /* its parent: the notes column when side by side, else the page (the floating corner). Moving an iframe loads it again, so the warm-up
+     (not shown yet, the page not side by side yet) builds it in the notes column already: the first show moves nothing */
   function home() {
     const work = document.getElementById("work"), dock = docked() && !!work;
-    if (dock && el.parentElement !== work) work.prepend(el);
-    else if (!dock && el.parentElement !== document.body) document.body.append(el);
+    const host = work && (dock || !on) ? work : document.body;
+    if (el.parentElement !== host) {
+      if (el.isConnected) slots.forEach(s => { s.loaded = true; });   // a move: each player's next load is a new player
+      host === work ? work.prepend(el) : host.append(el);
+    }
     const was = el.classList.contains("docked");
     el.classList.toggle("docked", dock);
     if (dock) { Object.assign(el.style, { left: "", right: "", top: "", bottom: "", transform: "" }); stashed = userMin; }
