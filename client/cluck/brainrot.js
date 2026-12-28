@@ -188,14 +188,14 @@
     if (!s || s.gone) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event === "readyToListen") return s.say({ event: "listening" });   // www-widgetapi.js answers it the same way
+    const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
+    if (typeof ps === "number") s.last = ps;
     if (!s.heard) {
       s.heard = true;
       s.say({ event: "command", func: "addEventListener", args: ["onError"] });
       s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
       if (s.want) s.seen = true; else playing(s, false);
     }
-    const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
-    if (typeof ps === "number") s.last = ps;
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
       s.last = m.info;
@@ -224,10 +224,12 @@
     if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; wake(s); } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
     if (on || !s.seen || NOROT.matches || off()) tell(s, on);
   }
-  /* never pause a player before its first start: the real player then ignored the later playVideo, or started anyway (logged Dec 28), and
-     the tile stayed skeleton. It is paused as it reports playing. One that still reports playing on resume sends no new report: hold from here */
+  /* never pause a player that says it has not started (unstarted, buffering, cued): the real player then ignored the later playVideo, or
+     started anyway (logged Dec 28), and the tile stayed skeleton. It is paused as it reports playing. One that still reports playing on resume
+     sends no new report: hold from there */
+  const UNSTARTED = [-1, 3, 5];
   function tell(s, on) {
-    if (!s.heard || s.paused === !on || (!on && !s.played)) return;
+    if (!s.heard || s.paused === !on || (!on && !s.played && UNSTARTED.includes(s.last))) return;
     s.paused = !on;
     if (on) { cover(s); if (s.last === 1) showVideo(s); else s.last = 0; }
     s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] });

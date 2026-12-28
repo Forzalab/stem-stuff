@@ -39,7 +39,7 @@ const post = (event, info) => parent.postMessage(JSON.stringify({ event, info, i
 addEventListener("message", e => {
   let m; try { m = JSON.parse(e.data); } catch { return; }
   if (Number.isInteger(m.id)) slot = m.id;
-  if (m.event === "listening") post("initialDelivery", ${auto ? '{"playerState":1}' : "{}"});
+  if (m.event === "listening") post("initialDelivery", ${auto ? '{"playerState":1}' : 'id[0] === "u" ? {"playerState":-1} : {}'});   // id "u…": says it has not started
   if (${code} && !told && m.event === "command" && m.func === "addEventListener" && m.args[0] === "onError") { told = true; post("onError", ${code}); fetch("/__told/" + id); }
   if (!${code} && m.event === "test-play") { post("onStateChange", 1); fetch("/__playing/" + id); }
   if (m.event === "test-buffer") post("onStateChange", 3);
@@ -347,6 +347,15 @@ try {
     assert.equal(await state(), "skeleton", "a long hide + show holds past the sign");
     await page.clock.runFor(400); await shown(page);
     assert.equal(await state(), "video", "after the long hide's hold");
+    await c.close();
+  });
+  await step("a parked player that says it has not started is paused only once it plays", async () => {
+    const { c, page, paused, told } = await open([["A", [v("uuuuuuuuuu1")]]], new Set(), new Set(), true);
+    const send = event => page.$eval("#rot iframe", (f, event) => f.contentWindow.postMessage(JSON.stringify({ event }), "*"), event);
+    await page.clock.runFor(1000); await send("test-ping"); await until(() => told.length === 1, "the player has had every command");
+    assert.equal(paused.length, 0, "no pause before the first start");
+    await send("test-play");
+    await until(() => paused.length === 1, "paused as it plays, no 10 s keep");
     await c.close();
   });
   await step("a dock built parked (never on screen) pauses its player at once", async () => {
