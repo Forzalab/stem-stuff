@@ -353,8 +353,14 @@ try {
     const { c, page, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]], new Set(), new Set(), true);
     await until(() => paused.length === 1, "paused right after the first message, no 10 s keep");
     assert.equal(played.length, 0, "never told to play");
-    await page.evaluate(() => { window.__show = true; window.stemBrainrot.sync(); });
+    // the first show moves the dock into the page in the next frame, and a moved iframe reloads: the stub's /__played/ note can die with the old
+    // document (the command did arrive; 4 of 58 runs, Playwright 1.56.1). So the move waits until the note is in.
+    await page.evaluate(() => { const raf = window.requestAnimationFrame, held = []; window.requestAnimationFrame = f => held.push(f);
+      window.__move = () => { window.requestAnimationFrame = raf; held.forEach(f => raf(f)); };
+      window.__show = true; window.stemBrainrot.sync(); });
     await until(() => played.length === 1, "the first show plays it", 160);
+    await page.evaluate(() => window.__move());
+    await page.waitForFunction(() => document.querySelector("#rot.docked:not(.parked) .vid iframe"), null, { timeout: 8000 });
     await c.close();
   });
 
