@@ -215,7 +215,7 @@ html.ui-v7 #q .ff :is(input, textarea), html.ui-v7 #q .ff :is(input, textarea)::
 /* == §key == SHIPPED KEY (Tony Nov 26, try-SHIPPED.html is the spec): ONE key for every answer's Check and its Next.
    Five families, one rule set: typed #ansGo, each multi part's .send, MC #mcGo (in the .chk row under the choices, never in a tile), pick-all #mcGo,
    proof #ansGo, and the .nx that replaces each of them.
-   LOOK   every family = the typed key: 60x60 OUT and 60x60 IN, radius calc(18px * --r-k) + corner-shape superellipse(1.52), flat --chip face, --ink glyph.
+   LOOK   every family = the typed key: 60x60 OUT and 60x60 IN, corner --r-key (35%) + corner-shape superellipse(--corner-k), flat --key-face (--action when ready), --key-ink glyph.
    GLYPH  ONE <svg viewBox="0 0 24 24"><path> per key; the CSS owns `d` (--key-g-*) so arrow -> spin -> disabled arrow / tick interpolates on one command list.
           The d attribute in app.js is the no-CSS-d fallback (Safari): @supports not (d: path("M0 0")) cross-fades the glyph instead.
    SIZE   OUT 60 = beside or under what it submits (typed, multi, MC, pick-all); IN 60 = inside its box (proof, inset 8).
