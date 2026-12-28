@@ -14,7 +14,7 @@ html.ui-v7 :is(.choices, .rp) {   /* .rp: the repair ladder's step chips wear th
   --mc-letter: var(--ans-letter-color);   /* the shared answer-letter colour (app.css --ans-letter-*, --ink-letter #64729a, 3.8:1 on #0d142a) */
   --mc-dim: #7a8aae;      /* REVIEW2 grey-400: dimmed text (5.3:1 on #0d142a) */
 }
-html.ui-v7 .choices .ch > .opt.opt { border-width: 0; box-shadow: none; background-color: var(--sheet); }   /* background-color (not the background shorthand): keeps the waiting drain's background-image (TQ-9D3A03) */
+html.ui-v7 .choices .ch > .opt.opt { border-width: 0; box-shadow: none; background-color: var(--sheet); }   /* colour only; the 10 s wait does not show on the tiles: it is the ring on the key (TQ-2E1902) */
 html.ui-v7 .choices .ch > .opt.opt:hover:not(:disabled):not([aria-checked="true"]):not(.right):not(.wrong):not(.reveal) { background-color: var(--float); }
 html.ui-v7 .choices .ch > .opt.opt[aria-checked="true"], html.ui-v7 .choices .ch > .opt.opt.pend { background-color: var(--action-fill); }
 html.ui-v7 .choices .ch > .opt.opt.right:not(.reveal),
