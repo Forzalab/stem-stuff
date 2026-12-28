@@ -94,7 +94,7 @@ async function chk(page, what) {
 }
 const send = async (page, text) => {
   await put(page, text); await page.click(SEND);
-  await page.waitForFunction(() => { const s = document.querySelector("#cluck .ask .send"); return !document.querySelector("#cluck .wbusy") && !document.querySelector("#cluck .wcaret") && (!s || !s.disabled || !document.querySelector("#cluck .ask")); }, null, { timeout: 10000 });
+  await page.waitForFunction(() => { const s = document.querySelector("#cluck .ask .send"); return !document.querySelector("#cluck.wbusy") && !document.querySelector("#cluck .wcaret") && (!s || !s.disabled || !document.querySelector("#cluck .ask")); }, null, { timeout: 10000 });
   await nap(page, 400);
 };
 const crop = async (page, n) => { if (SHOTS) { const b = await page.locator("#cluck .cl-ft").boundingBox().catch(() => null); if (b) await page.screenshot({ path: join(SHOTS, `ask-${n}.png`), clip: b }); } };
@@ -114,9 +114,9 @@ const growth = async (page, what) => { await put(page, MULTI); const g = await g
   await step("04a multi-line, cleared by Ctrl+A Delete", async () => { await growth(page, "ctrl+a"); await page.press(TA, "Control+a"); await page.press(TA, "Delete"); return await chk(page, "ctrl+a del"); });
   await step("04b multi-line, cleared by Backspace", async () => { await put(page, "a\nb\nc"); await page.focus(TA); await page.press(TA, "Control+End"); for (let i = 0; i < 6; i++) await page.press(TA, "Backspace"); return await chk(page, "backspace"); });
   await step("04c multi-line, cleared by cut (Ctrl+X)", async () => { await growth(page, "cut"); await page.press(TA, "Control+a"); await page.press(TA, "Control+x"); return await chk(page, "cut"); });
-  await step("04d multi-line, cleared by sending (Enter)", async () => { await growth(page, "send"); await page.press(TA, "Enter"); await page.waitForFunction(() => !document.querySelector("#cluck .wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 10000 }); await nap(page, 400); return await chk(page, "sent"); });
+  await step("04d multi-line, cleared by sending (Enter)", async () => { await growth(page, "send"); await page.press(TA, "Enter"); await page.waitForFunction(() => !document.querySelector("#cluck.wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 10000 }); await nap(page, 400); return await chk(page, "sent"); });
   await step("04e multi-line, cleared by the send button (click), then Shift+Enter + Backspace", async () => {
-    await growth(page, "click send"); await page.click(SEND); await page.waitForFunction(() => !document.querySelector("#cluck .wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 10000 }); await nap(page, 400);
+    await growth(page, "click send"); await page.click(SEND); await page.waitForFunction(() => !document.querySelector("#cluck.wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 10000 }); await nap(page, 400);
     const a = await chk(page, "click-sent"); await page.focus(TA); await page.keyboard.type("x"); await page.keyboard.press("Shift+Enter"); await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
     return a + " || " + await chk(page, "shift-enter+bs");
   });
@@ -170,7 +170,7 @@ const growth = async (page, what) => { await put(page, MULTI); const g = await g
     await page.unroute("**/chat"); await page.route("**/chat", async r => { await new Promise(res => setTimeout(res, 1500)); r.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: "Slow quack, then the answer.\n" }); });
     await put(page, "why?"); await page.click(SEND); await nap(page, 500);
     const a = await one(page, "busy"); await crop(page, "busy");
-    await page.waitForFunction(() => !document.querySelector("#cluck .wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 10000 }); await nap(page, 300);
+    await page.waitForFunction(() => !document.querySelector("#cluck.wbusy") && !document.querySelector("#cluck .wcaret"), null, { timeout: 10000 }); await nap(page, 300);
     return `busy ${fmt(a)} || ` + await chk(page, "after slow");
   });
   await step("11 focus, blur, Escape in the field", async () => {
