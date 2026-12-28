@@ -897,7 +897,7 @@ const keepFull = async page => { if (await page.evaluate(() => document.getEleme
 const KEEP_CASES = {
   "keyboard up and down": async p => { await keepSend(p); const vp = p.viewportSize(); await p.locator("#cluck .cl-ft .ask textarea").tap(); await p.setViewportSize({ width: vp.width, height: vp.height - 260 }); await framesFor(p, 15);
     assert.ok(await p.evaluate(() => { const r = document.querySelector("#cluck .cl-ft .ask textarea").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }), "the field stays above the keyboard"); await p.setViewportSize(vp); await framesFor(p, 15); },
-  "F1 swipe down on the body": async p => { await keepFull(p); await keepSwipe(p, 195, 300, 600); },
+  "F1 swipe down on the body": async p => { await keepFull(p); await keepSwipe(p, 195, 300, p.viewportSize().height - 40); },   // far enough to settle at half at ANY finger speed: 300 px on 844 sprang back on a slow runner (a slow short swipe is a scroll, by design)
   "F1b tap the reply, drag the header": async p => { await keepFull(p); await keepSwipe(p, 195, 230, 231); await framesFor(p, 5); const y = await keepBarY(p); await keepSwipe(p, 195, y, y + 330); },
   "F2 turn and back before the words": async p => { await keepSend(p, ""); const vp = p.viewportSize(); await p.setViewportSize({ width: 844, height: 390 }); await framesFor(p, 10); await p.setViewportSize(vp); await keepRest(p); await keepReply(p); },
   "F3 close and reopen before the reply": async p => { await keepSend(p, ""); await p.evaluate(() => document.querySelector("#cluck .cl-x").click()); await p.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 4000 }); await p.evaluate(() => window.stemClOpen("explain", null)); await keepRest(p); await keepReply(p); },

@@ -144,6 +144,9 @@ const play = page => page.evaluate(() => document.querySelectorAll("#rot iframe"
 const post = (page, id, event) => page.evaluate(({ id, event }) => [...document.querySelectorAll("#rot iframe")].find(f => f.src.includes(id)).contentWindow.postMessage(JSON.stringify({ event }), "https://www.youtube-nocookie.com"), { id, event });
 const state1 = (page, n) => page.waitForFunction(n => (window.__state1 || 0) >= n, n, { timeout: 8000 });
 const reveal = async (page, n) => { await play(page); await state1(page, n); await page.clock.runFor(4400); };
+/* the hold is over: wait for the state, not for an exact clock. Playwright 1.56.1's page.clock loses time when a message lands in the middle of its own
+   tick (measured: 4400 ms asked, 3880 ms moved, 8 of 8; 1.63 is right), so "runFor(400), then read" was red in CI with a correct page (TQ-DB2A2F). */
+const shown = page => page.waitForFunction(() => { const vs = [...document.querySelectorAll("#rot.docked .duo .vid")]; return vs.length > 0 && vs.every(v => v.dataset.state === "video"); }, null, { timeout: 12000 });
 const until = async (get, what, tries = 80) => { for (let i = 0; i < tries; i++) { if (get()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error("never came: " + what); };
 const luminance = c => { const m = (c || "").match(/\d+(?:\.\d+)?/g); return m && m.length >= 3 ? (0.2126 * +m[0] + 0.7152 * +m[1] + 0.0722 * +m[2]) / 255 : null; };
 
@@ -301,7 +304,7 @@ try {
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "after the late pause (out of sight) the tile holds again");
     await page.click("#rot .rot-link"); await state1(page, 2); await page.clock.runFor(4000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "hold restarts from the next state 1");
-    await page.clock.runFor(400); assert.ok((await tiles(page)).every(t => t.state === "video"), "video after the restarted hold");
+    await page.clock.runFor(400); await shown(page); assert.ok((await tiles(page)).every(t => t.state === "video"), "video after the restarted hold");
     await c.close();
   });
 
@@ -320,13 +323,13 @@ try {
   await step("every new start hides YouTube's sign again: the video's own loop, and a long hide + show; a short hide + show has no new start", async () => {
     const { c, page, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]]);
     const state = async () => (await tiles(page))[0].state;
-    await reveal(page, 1);
+    await reveal(page, 1); await shown(page);
     assert.equal(await state(), "video", "first show");
     await post(page, "aaaaaaaaaa1", "test-loop"); await state1(page, 2);
     assert.equal(await state(), "skeleton", "the loop covers the tile at once");
     await page.clock.runFor(4000);
     assert.equal(await state(), "skeleton", "the loop holds past the sign (3.9-4.0 s)");
-    await page.clock.runFor(400);
+    await page.clock.runFor(400); await shown(page);
     assert.equal(await state(), "video", "after the loop's hold");
     await page.evaluate(() => window.stemBrainrot.fold());
     await page.clock.runFor(5000);
@@ -342,7 +345,7 @@ try {
     assert.equal(played.length, 1, "a long hide + show: one playVideo, though playAll ran twice");
     await page.clock.runFor(4000);
     assert.equal(await state(), "skeleton", "a long hide + show holds past the sign");
-    await page.clock.runFor(400);
+    await page.clock.runFor(400); await shown(page);
     assert.equal(await state(), "video", "after the long hide's hold");
     await c.close();
   });
@@ -364,7 +367,7 @@ try {
     await page.waitForFunction(() => document.querySelector('#rot iframe[src*="aaaaaaaaaa1"]').parentElement.dataset.state === "skeleton", null, { timeout: 8000 });
     await tab(false);
     await until(() => played.length === 1, "one playVideo");
-    await state1(page, 3); await page.clock.runFor(4350);
+    await state1(page, 3); await page.clock.runFor(4350); await shown(page);
     assert.equal(await page.$eval('#rot iframe[src*="aaaaaaaaaa1"]', f => f.parentElement.dataset.state), "video", "the video is back after the hold");
     await tab(true); await tab(false);
     const n = playing.length;   // a command of that return would reach a player before this later message does
