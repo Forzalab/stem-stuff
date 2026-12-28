@@ -149,6 +149,19 @@ await step("touch phone: tab return keeps guard: dim .55, click swallowed, live 
     assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
   } finally { await ctx.close(); }
 });
+await step("touch phone: the submit key dims and wakes with the tiles, and has their corners", async () => {
+  const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, touch: true });
+  try {
+    await tapAt(page, await center(page, "#q .opt"));
+    await page.waitForFunction(() => document.querySelector("#mcGo") && !document.querySelector("#mcGo").disabled, null, { timeout: 1000 });
+    const look = () => page.evaluate(() => ["#q .opt", "#mcGo"].map(s => { const c = getComputedStyle(document.querySelector(s)); return { o: +c.opacity, r: c.borderTopLeftRadius }; }));
+    const both = t => page.waitForFunction(t => ["#q .opt", "#mcGo"].every(s => Math.abs(+getComputedStyle(document.querySelector(s)).opacity - t) <= 0.011), t, { timeout: 2500 }).catch(async () => assert.fail(`tiles and key not both at ${t}: ${JSON.stringify(await look())}`));
+    const [tile, key] = await look();
+    assert.equal(key.r, tile.r, "corners of the key under the tiles = corners of a tile");
+    await returnToTab(page); await both(0.55);
+    await both(1);
+  } finally { await ctx.close(); }
+});
 const CASES = [
   { name: "phone finger", phone: true, pre: "touch", act: "touch", dim: true }, { name: "desktop mouse", pre: "mouse", act: "mouse", dim: false },
   { name: "hybrid mouse then finger", hybrid: true, pre: "mouse", act: "touch", dim: false }, { name: "hybrid finger then mouse", hybrid: true, pre: "touch", act: "mouse", dim: true },
