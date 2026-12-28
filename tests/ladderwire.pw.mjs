@@ -106,15 +106,15 @@ try {
     });
     await n.ctx.close();
   }
-  {                                                                              // TQ-83D0B8: a phone turned wide opens Cluck's column by itself; turning back closes it
-    const { ctx, page, errs } = await open("PHYS_LW1", { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
-    await step("touch turn 390x844 -> 844x390 -> back: the ladder, its current step and the typed text stay", async () => {
+  for (const [name, wide, narrow, device] of [["phone turned", { width: 844, height: 390 }, { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ["desktop window", { width: 1280, height: 800 }, { width: 700, height: 800 }, {}]]) {   // TQ-83D0B8: a wide window opens Cluck's column by itself; a narrow one closes it
+    const { ctx, page, errs } = await open("PHYS_LW1", narrow, device);
+    await step(`${name} wide and back: the ladder, its current step and the typed text stay`, async () => {
       await miss(page, "3");
       await page.fill('section.rp .rp-step[data-state="active"] .rp-in', "4.5");
       const at = () => page.evaluate(() => { const li = document.querySelector('section.rp .rp-step[data-state="active"]'); return li && [li.dataset.id, li.querySelector(".rp-in").value]; });
-      await page.setViewportSize({ width: 844, height: 390 });
+      await page.setViewportSize(wide);
       await page.waitForSelector("#cluck:not([hidden])", { timeout: 4000 });
-      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setViewportSize(narrow);
       await page.waitForSelector("#cluck", { state: "hidden", timeout: 4000 });
       assert.deepEqual(await at(), ["answer", "4.5"], "the turn removed the step list");
       assert.equal(errs.length, 0, errs.join("; "));
