@@ -196,6 +196,7 @@ jobs:
           node tests/rails/side-artifacts.mjs --base "$base"
       - run: node --test tests/invariants.slow.mjs   # ~50 s whole-repo invariant loops (tests/INVARIANTS.md); kept out of npm test so --fast/--quick stay fast
       - run: node tools/operations/sleep-ratchet.mjs   # AC2.5: no spec may gain a waitForTimeout( above tests/sleep-baseline.json
+      - run: node tools/operations/px-ratchet.mjs   # no NEW px in CSS code (comments are free); the old ones are listed in tests/px-baseline.json
   block:   # one runner: LANES run-all.sh processes side by side, each with its own lane of specs, server and port
     needs: [decide, plan]
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && needs.plan.result == 'success' && !cancelled() && needs.decide.outputs.pipe != 'fast' && needs.plan.outputs.skip_block != 'true' && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.stamped != 'true'   # zero-.pw affected PR: no block work (unit still runs); stamped push (P4): the PR run already ran this tree

@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, capPr, RAISED, costLine, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -457,6 +457,14 @@ test("budget: spend is read from the saved entry names; every cap stops, an unre
   assert.match(fuse({ spent: null, run: 0 }), /neither/);
   assert.equal(fuse({ spent: null, run: 0, weekPct: 10 }), "");
   assert.match(fuse({ spent: null, run: CAP_PR, weekPct: 10 }), /this run spent/);
+  // the 6 hour raise of Dec 28 2026: 2 dollars before its end, 1 dollar from then on
+  const spent = { pr: 1.03, repo: 1.5 }, inside = capPr(RAISED.until - 1), after = capPr(RAISED.until);
+  assert.deepEqual([capPr(RAISED.from - 1), inside, after], [1, 2, 1]);
+  assert.equal((RAISED.until - RAISED.from) / 36e5 < 6.1, true, "about 6 hours, no more");
+  assert.equal(fuse({ spent, run: 0, cap: inside }), "");
+  assert.match(fuse({ spent, run: 1, cap: inside }), /this PR spent \$2\.03 in 24 h \(cap \$2\.00\)/);
+  assert.match(fuse({ spent, run: 0, cap: after }), /this PR spent \$1\.03 in 24 h \(cap \$1\.00\)/);
+  assert.match(costLine({ spent, run: 0, cap: inside }), /limits \$2\.00 and \$5\.00/);
   const page = (w) => weekPctOf({ usage: { weekly: w } });
   assert.deepEqual([page({ status: "ok", percent: 12 }), page({ status: "limited", percent: 12 }), page({ status: "ok" }), weekPctOf({}), weekPctOf(null)], [12, null, null, null, null], "anything unknown is no zero");
   const usage = { prompt_tokens: 1e6, prompt_cache_hit_tokens: 5e5, completion_tokens: 1e6 };
@@ -615,7 +623,7 @@ test("a PR's life, whole script against a fake API: each piece of content is pai
     commit({ "client/z.js": "2\n" }); assert.deepEqual(await read(), [0, ["client/z.js"]], "F a late edit to one old line pays for that piece only");
     commit({ "client/g.js": "1\n" });
     const caches = (c) => JSON.stringify({ actions_caches: [{ key: `blast-scour-v2-7-1-1-c${c}`, created_at: new Date().toISOString() }] });
-    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100) }), [1, []], "E over the cap: red, nothing paid");
+    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100 * capPr(Date.now())) }), [1, []], "E over the cap: red, nothing paid");
     assert.deepEqual(await read({ SCOUR_CACHES_JSON: "unreadable" }), [1, []], "E no counter at all: red, nothing paid");
   } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
 });
