@@ -1,8 +1,8 @@
 // C1 KEY PLACEMENT smoke (submit key visual, TQ-4DFBCC): the MC key placement in all 3 layouts under ui-v7:
 //   beside = single-choice text cell >= 15rem (1 col at 390 / 2 col at 1280) and math 1-col: idle = whole full-width tile, key hidden after the choices;
-//            on pick the tile splits: .opt gives up 4.5rem (margin-right), right padding 5.5rem -> 1rem, key = 4rem x full tile height, 1rem radius,
+//            on pick the tile splits: .opt gives up 4.5rem (margin-right), right padding 5.5rem -> 1rem, key = 4rem x full tile height, radius 35% of its height (KEY-35),
 //            --chip face, flush right with a .5rem seam, pill arrow fades in c1-arrow-in .16s ease-out .06s; deselect fades .key-leaving 200ms then returns below.
-//   tile   = math with 2+ tiles per row: wrapping flex row, key = last 4rem x 4.5rem flex item, tile face + arrow .45 before pick, --chip + arrow 1 after.
+//   tile   = math with 2+ tiles per row: wrapping flex row, key = last 4rem x 4.5rem flex item, --float face + --line arrow (opacity 1) before pick, --action after.
 //   below  = pick-all and narrow text 2-col: unchanged 60px key in the .chk row after .choices.
 // Checks group heights at 390 (PSY4_AA2 280, CTC_TAQ 328 two-line, CALC1_C1X 424 three-line), exact geometry/colours/radius/motion, 0px text/tile move on
 // pick, check spinner + Next in the same slot, wrong retry re-arm, deselect reverse, reduced motion / borders / tap highlight, and (SHOTS=<dir>) frames.
@@ -29,6 +29,7 @@ mkdirSync(BANKS);
 const SHOTS = process.env.SHOTS || "";
 const shot = async (p, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: join(SHOTS, name + ".png") }); };
 const rgb = h => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+const faded = page => page.waitForFunction(() => !document.querySelector("#q").getAnimations({ subtree: true }).some(a => a instanceof CSSTransition && a.playState !== "finished"), null, { timeout: 3000 });
 const COL = { idle: rgb("#0d142a"), picked: "oklab(0.343712 -0.00343429 -0.0489888)", key: "rgb(185, 211, 251)", next: rgb("#283352"), off: rgb("#141d36"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };
 
 /* ---- real fixtures (choice text from BANK_PSY4; math values from the named problems) ---- */
@@ -137,8 +138,8 @@ async function open(code, w, h, { reduced = false, state = null } = {}) {
   await page.waitForSelector("#qnav:not([hidden])", { timeout: 10000 });
   await page.evaluate(() => window.document.fonts?.ready || true);
   await page.waitForFunction(() => !!document.querySelector("#q .choices")?.dataset.bento && !!document.querySelector("#q #mcGo") && !document.querySelector("#splash"), null, { timeout: 10000 });
-  // the tile key's disabled arrow eases to .45 over .2s when its slot styles land: wait for the resting value, never a mid-transition sample
-  await page.waitForFunction(() => { const g = document.querySelector("#q .choices"), k = document.querySelector("#q #mcGo"), a = k?.querySelector(".ib1-go"); if (!g || !k) return false; if (g.dataset.key === "tile") return !!a && Math.abs(parseFloat(getComputedStyle(a).opacity) - .45) < .02 && getComputedStyle(k).backgroundColor === "rgb(20, 29, 54)"; return true; }, null, { timeout: 2000 });
+  // the tile key's disabled look (--float, arrow opacity 1) lands with its slot styles: wait for the resting value, never a mid-transition sample
+  await page.waitForFunction(() => { const g = document.querySelector("#q .choices"), k = document.querySelector("#q #mcGo"), a = k?.querySelector(".ib1-go"); if (!g || !k) return false; if (g.dataset.key === "tile") return !!a && Math.abs(parseFloat(getComputedStyle(a).opacity) - 1) < .02 && getComputedStyle(k).backgroundColor === "rgb(20, 29, 54)"; return true; }, null, { timeout: 2000 });
   // layout / placeKey second pass: the key and the answers hold the same place for 6 frames in a row
   await page.waitForFunction(() => new Promise(done => { let last = "", n = 0, left = 90; const f = () => {
     const now = [document.querySelector("#q .choices"), document.querySelector("#q #mcGo")].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }).join();
@@ -186,20 +187,20 @@ const drawn = page => page.evaluate(() => {
   const cs = e => CSS.supports("corner-shape: superellipse(2)") ? css(e, "cornerTopLeftShape") || css(e, "cornerShape") : "superellipse(1)";   // no corner-shape in the browser = a plain round corner
   return { letters: Object.fromEntries(opts.map(o => [o.dataset.id, css(o.querySelector(".badge"), "color")])),
     shadows: [...new Set([...opts, key].map(e => css(e, "boxShadow")))], line: [...new Set([...key.querySelectorAll(".ib1-go path")].map(e => css(e, "strokeWidth")))],
-    corners: [...new Set([...opts, key].map(cs))].map(c => c === "round" ? "superellipse(1)" : c),
+    corners: [...new Set(opts.map(cs))].map(c => c === "round" ? "superellipse(1)" : c), keyCorner: cs(key),
     arrow: (() => { const a = key.querySelector(".ib1-go"); return a ? [parseFloat(css(a, "width")), parseFloat(css(a, "height"))] : null; })(), root: parseFloat(css(document.documentElement, "fontSize")) };
 });
 async function assertMockLook(page, where, picked) {
   const ids = Object.keys((await drawn(page)).letters);
-  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "oklab(0.899891 -0.00861777 -0.044175)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"] };
+  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "oklab(0.899891 -0.00861777 -0.044175)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"], keyCorner: "superellipse(1.5)" };
   let got; for (const end = Date.now() + 3000; ;) {
     got = await drawn(page);
-    const lookOk = JSON.stringify({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners }) === JSON.stringify(want);
+    const lookOk = JSON.stringify({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners, keyCorner: got.keyCorner }) === JSON.stringify(want);
     const sizeOk = !!got.arrow && got.arrow.every(v => Math.abs(v - 1.5 * got.root) <= .15);
     if ((lookOk && sizeOk) || Date.now() > end) break;
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r())));
   }   // the colours fade for .2s
-  assert.deepEqual({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners }, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
+  assert.deepEqual({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners, keyCorner: got.keyCorner }, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
   assert.ok(!!got.arrow && got.arrow.every(v => Math.abs(v - 1.5 * got.root) <= .15), `${where}: key arrow drawing 1.5rem = ${(1.5 * got.root).toFixed(2)}px, got ${JSON.stringify(got.arrow)}`);
 }
 /* a pick must not move any tile or text box in document space; the picked .opt grows/shrinks only its right part */
@@ -261,7 +262,7 @@ try {
     }
   });
 
-  await step("beside key: whole-tile -> split geometry, colours, 1rem radius, 4rem key, .5rem seam, 0.2s ease-out, arrow .16s/.06s, 0px move (390+1280)", async () => {
+  await step("beside key: whole-tile -> split geometry, colours, 35% key radius, 4rem key, .5rem seam, 0.2s ease-out, arrow .16s/.06s, 0px move (390+1280)", async () => {
     for (const [w, h] of [[390, 844], [1280, 800]]) {
       const { ctx, page } = await open("PSY4_AA2", w, h);
       const idle = await state(page), z = idle.root;
@@ -289,7 +290,7 @@ try {
       assert.ok(closeEnough(s.opt.padR, 1 * zz, .6) && closeEnough(s.opt.marR, 4.5 * zz, .6), `padding-right 1rem, margin-right 4.5rem: ${JSON.stringify({ padR: s.opt.padR, marR: s.opt.marR, zz })}`);
       assert.equal(host.optBg, COL.picked, "picked tile rgb(16,37,66)");
       assert.equal(s.m.bg, COL.key, "key face rgb(40,51,82)");
-      assert.ok(closeEnough(s.m.rad, 1 * zz, .5) && closeEnough(s.opt.rad, 1 * zz, .5), `picked radius 1rem (${s.m.rad} / ${s.opt.rad} vs ${zz})`);
+      assert.ok(closeEnough(s.m.rad, .35 * kr.h, .5) && closeEnough(s.opt.rad, 1 * zz, .5), `picked: key radius 35% of its height, tile 1rem (${s.m.rad} / ${s.opt.rad}, h ${kr.h})`);
       assert.equal(s.m.border + " " + s.m.borderR + " " + s.m.borderB + " " + s.m.borderL, "0px 0px 0px 0px", "key border 0");
       assert.ok(s.opt.border === "0px 0px 0px 0px", "picked tile border 0");
       assert.equal(s.arrow.anim, "c1-arrow-in", "arrow c1-arrow-in animation: " + JSON.stringify(s.arrow));
@@ -305,7 +306,7 @@ try {
     }
   });
 
-  await step("math tile key PHYS_5W9 / P4X_TBK: last flex item, 4rem x 4.5rem, radius 1rem, tile face + arrow .45 before / --chip + arrow 1 after (390+1280)", async () => {
+  await step("math tile key PHYS_5W9 / P4X_TBK: last flex item, 4rem x 4.5rem, radius 35% of height, --float face + arrow 1 before / --action after (390+1280)", async () => {
     for (const [w, h] of [[390, 844], [1280, 800]]) for (const [code, rows] of [["PHYS_5W9", "3+2"], ["P4X_TBK", "3+2+2"]]) {
       const { ctx, page } = await open(code, w, h), z = (await state(page)).root;
       const s0 = await state(page);
@@ -318,8 +319,8 @@ try {
       assert.equal(m.bg, COL.off, `${w} ${code}: before a pick the key wears the tile face rgb(13,20,42)`);
       assert.equal(m.op, 1, `${w} ${code}: key face full opacity before pick (not the disabled .35)`);
       assert.ok(m.disabled === true, `${w} ${code}: key inert before pick`);
-      assert.ok(s0.arrow && closeEnough(s0.arrow.op, .45, .02), `${w} ${code}: arrow .45 before pick (${s0.arrow?.op})`);
-      assert.ok(closeEnough(m.rad, z0, .5), `${w} ${code}: key radius 1rem`);
+      assert.ok(s0.arrow && closeEnough(s0.arrow.op, 1, .02), `${w} ${code}: arrow opacity 1 before pick (${s0.arrow?.op})`);
+      assert.ok(closeEnough(m.rad, .35 * m.r.h, .5), `${w} ${code}: key radius 35% of its height (${m.rad}, h ${m.r.h})`);
       assert.equal(s0.opt.border, "0px 0px 0px 0px"); assert.equal(m.border, "0px");
       await assertMockLook(page, `${w} ${code} idle`, null);
       const last = s0.chs[s0.chs.length - 1];
@@ -330,6 +331,7 @@ try {
       await shot(page, `c1-${w}-${code}-idle`);
       await page.click(`#q .opt[data-id="${lastRow[0].id}"]`);
       await page.waitForFunction(() => { const k = document.querySelector("#q #mcGo"); const a = k?.querySelector(".ib1-go"); return !!k && !k.disabled && a && Math.abs(parseFloat(getComputedStyle(a).opacity) - 1) < .001 && getComputedStyle(k).backgroundColor === "rgb(185, 211, 251)"; }, null, { timeout: 4000 });
+      await faded(page);
       const s1 = await state(page);
       const sameKey = s1.m.r.l === m.r.l && s1.m.r.t === m.r.t && s1.m.r.w === m.r.w && s1.m.r.h === m.r.h;
       assert.ok(sameKey, `${w} ${code}: picking a tile does not move the key tile: ${JSON.stringify([m.r, s1.m.r])}`);
@@ -355,6 +357,7 @@ try {
       await shot(page, "c1-390-PSY4_CXC-idle");
       await page.click("#q .opt[data-id='a']");
       await page.waitForFunction(() => !document.querySelector("#q #mcGo").disabled, null, { timeout: 3000 });
+      await faded(page);
       const s1 = await state(page);
       assert.ok(s1.chk.parent === "#q" && s1.chk.afterChoices && s1.host === null, "below: pick keeps the key in the .chk row under choices (no split/key-host)");
       assert.ok(s1.chs.every(c => closeEnough(c.opt.w, c.ch.w, .5)), "below: picked tile keeps full width");
@@ -527,7 +530,7 @@ try {
       const t = s.opt.transProp.split(",").map(x => x.trim());
       const dur = s.opt.transDur.split(","), tim = s.opt.transTiming.split(",");
       assert.ok(["background-color", "color"].every(p => { const i = t.indexOf(p); return i >= 0 && dur[i].trim() === "0.2s" && tim[i].trim() === "ease-out"; }), "tile .opt computed transition .2s ease-out: " + s.opt.trans);
-      assert.ok(s.opt.border === "0px 0px 0px 0px" && s.arrow && closeEnough(s.arrow.op, .45, .02), "tile border 0 and arrow .45 idle");
+      assert.ok(s.opt.border === "0px 0px 0px 0px" && s.arrow && closeEnough(s.arrow.op, 1, .02), "tile border 0 and arrow opacity 1 idle");
       assert.equal(s.opt.tap, "rgba(0, 0, 0, 0)"); assert.equal(s.m.tap, "rgba(0, 0, 0, 0)");
       assert.ok(s.arrow.transDur.includes("0.2s") && /ease-out/.test(s.arrow.transTiming), "tile arrow opacity transition .2s ease-out: " + s.arrow.transDur + " " + s.arrow.transTiming);
       await ctx.close();

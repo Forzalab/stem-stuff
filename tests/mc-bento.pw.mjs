@@ -110,7 +110,7 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   assert.equal(key.bg, "rgb(185, 211, 251)", "SHIPPED KEY: the MC key wears the typed key's --chip face: " + JSON.stringify(key));
   assert.ok(Math.abs(key.w - 4 * key.root) <= .5 && Math.abs(key.h - 4.5 * key.root) <= .5 && key.arrow && key.sprite === "none" && key.shadow === "none" && key.border === "0px", "C1 TILE KEY: the last 4rem x 4.5rem tile key, 24-grid arrow, no border/shadow: " + JSON.stringify(key));
   assert.ok(key.inChk && key.layout === "tile" && key.slotLast && key.flushRight && Math.abs(key.slotW - 4 * key.root) <= .5, "C1 TILE KEY: .chk.key-slot is the last flex item in .choices, 4rem wide, flush right: " + JSON.stringify(key));
-  assert.ok(Math.abs(key.rad - key.root) <= .5, "C1 TILE KEY: radius 1rem (the tile radius): " + JSON.stringify(key));
+  assert.ok(Math.abs(key.rad - .35 * key.h) <= .5, "C1 TILE KEY: radius 35% of the key height (KEY-35): " + JSON.stringify(key));
   await p.click("#mcGo");
   await bgIs(p, "#q .opt[data-id='a']", rgb("#3e141e"));
   const w = await look(p, "#q .opt[data-id='a']");

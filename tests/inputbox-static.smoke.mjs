@@ -243,6 +243,13 @@ const maxLuma = async (page, sel) => {
   }
   return +m.toFixed(1);
 };
+/* ICE: the rendered face of a key (a point left of its arrow, inside the ring) as a WCAG contrast against ice #b9d3fb. */
+const faceVsIce = async (page, sel) => {
+  const p = pngOf(await page.locator(sel).screenshot());
+  const lin = c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4, Y = (r, g, b) => .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+  const i = (Math.round(p.h * .5) * p.w + Math.round(p.w * .2)) * p.bpp;
+  return +((Y(185, 211, 251) + .05) / (Y(p.data[i], p.data[i + 1], p.data[i + 2]) + .05)).toFixed(2);
+};
 /* IB-4b: the verdict icon after the ring closes (display/opacity/24px grid/17.5 inset/2.25 stroke). */
 const iconOf = (page, sel = "#q .ff") => page.evaluate(s => {
   const ff = document.querySelector(s), vk = ff && ff.querySelector(":scope > .vk"), svg = vk && vk.querySelector("svg.ico");
@@ -404,11 +411,11 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     await page.mouse.move(0, 0);
     const empty = await page.evaluate(() => [...document.querySelectorAll("#q .mparts .part")].map(p => {
       const ff = p.querySelector(".ff"), key = p.querySelector(".send"), r = ff.getBoundingClientRect();
-      return { w: r.width, top: r.top, right: r.right, hidden: key.hidden || getComputedStyle(key).display === "none", dis: key.disabled, op: +getComputedStyle(key).opacity, kw: key.getBoundingClientRect().width };
+      return { w: r.width, top: r.top, right: r.right, hidden: key.hidden || getComputedStyle(key).display === "none", dis: key.disabled, op: +getComputedStyle(key).opacity, bg: getComputedStyle(key).backgroundColor, ink: getComputedStyle(key.querySelector(".ib1-go")).color, iop: +getComputedStyle(key.querySelector(".ib1-go")).opacity, kw: key.getBoundingClientRect().width };
     }));
     /* KEY-ALL (Tony Nov 25): every open part shows its key; an empty box dims it and makes it inert (disabled), the slot stays 60px */
     assert.deepEqual(empty.map(p => p.hidden), [false, false], "an empty part shows its key, dimmed: " + JSON.stringify(empty));
-    assert.ok(empty.every(p => p.dis && p.op < 0.6 && near(p.kw, 60 * Z)), "an empty part's key is inert + dimmed in the 60px slot: " + JSON.stringify(empty));
+    assert.ok(empty.every(p => p.dis && p.op === 1 && p.bg === "rgb(20, 29, 54)" && p.ink === "rgb(85, 103, 145)" && p.iop === 1 && near(p.kw, 60 * Z)), "an empty part's key is inert, --float face + --line arrow, in the 60px slot: " + JSON.stringify(empty));
     assert.ok(empty[0].w > 0, "the multi field measured");
     await shot(page, `ib5-${w}-empty-app.png`, "#q");
     const boxW = empty[0].w;
@@ -436,7 +443,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.ok(typed.ft >= row.prBottom, `prompt ON TOP of its box at every width (Tony Nov 25): box top ${typed.ft} vs prompt bottom ${row.prBottom}`);
     }
     assert.ok(typed.overflow <= 0, `sideways overflow ${typed.overflow}px at ${w}`);
-    assert.equal(typed.r, typed.card, `key squircle radius ${typed.r}: the outside key is the card radius (--key-r-out = --r-card, family A, Tony Nov 28)`);
+    assert.equal(typed.r, "35%", `key squircle radius ${typed.r}: every submit key is --r-key (KEY-35)`);
     await page.locator("#q .mparts .part[data-i='0'] input.ans").click();   // a real pointer: no keyboard focus ring in the shot (the mouse look)
     await shot(page, `ib5-${w}-typed-app.png`, "#q");
     const hold = await holdGrade(page, ["PSY_K1A"], { verdict: "wrong", triesLeft: 1, hint: "QUACK. Count both circles once." });
@@ -948,7 +955,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.ok(icon.vkLeft >= icon.unitRight, `the cross is right of the unit: ${icon.vkLeft} vs ${icon.unitRight}`);
       await shot(page, `single-${w}-wrong-ib4-final-app.png`, "#freezeIn");
       const dimLuma = await maxLuma(page, "#ansGo");
-      assert.ok(dimLuma < fullLuma * .8, `the Check key's PIXELS are dim: ${dimLuma} vs full ${fullLuma}`);
+      const dimFace = await faceVsIce(page, "#ansGo");
+      assert.ok(dimFace >= 3 && dimLuma < fullLuma * .9, `the Check key's PIXELS are dim: face ${dimFace}:1 under ice, max luma ${dimLuma} vs ready ${fullLuma}`);
       const fin = await page.evaluate(() => { const ff = document.querySelector("#q > .ff#ff"), inp = ff.querySelector("input.ans"); return { val: inp.value, w: ff.offsetWidth, maxW: getComputedStyle(ff).maxWidth, bg: getComputedStyle(ff).backgroundColor, color: getComputedStyle(inp).color }; });
       assert.equal(fin.val, "3.2", `the typed value stays after the verdict: ${JSON.stringify(fin)}`);
       assert.equal(fin.bg, rest.bg, `wrong ground after the verdict == ground at rest: ${fin.bg} vs ${rest.bg}`);
@@ -1087,7 +1095,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.equal(gnd.color, rest.color, `multi wrong value keeps the resting ink: ${gnd.color} vs ${rest.color}`);
       await shot(page, `multi-${w}-wrong-ib4-final-app.png`, "#freezeIn");
       const dimLuma = await maxLuma(page, "#q .mparts .part:first-child .send");
-      assert.ok(dimLuma < fullLuma * .8, `the part key's PIXELS are dim: ${dimLuma} vs full ${fullLuma}`);
+      const dimFace = await faceVsIce(page, "#q .mparts .part:first-child .send");
+      assert.ok(dimFace >= 3 && dimLuma < fullLuma * .9, `the part key's PIXELS are dim: face ${dimFace}:1 under ice, max luma ${dimLuma} vs ready ${fullLuma}`);
       await page.locator("#q .mparts .part:first-child input.ans").press("1");
       await page.waitForFunction(() => !document.querySelector("#q .mparts .part .ib4-ring"), null, { timeout: 3000 });
       const after = await page.evaluate(() => +getComputedStyle(document.querySelector("#q .mparts .part:first-child .send")).opacity);

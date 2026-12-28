@@ -153,10 +153,10 @@ try {
           const key = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check'), fld = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-field'),
             unit = fld.querySelector(".rp-unit"), k = key.getBoundingClientRect(), f = fld.getBoundingClientRect(), u = unit && unit.getBoundingClientRect(), cs = getComputedStyle(key);
           return { kw: Math.round(k.width), kh: Math.round(k.height), gap: +(k.left - f.right).toFixed(1), fh: Math.round(f.height), arrow: !!key.querySelector("svg.ib1-go") && getComputedStyle(key.querySelector("svg.ib1-go")).display !== "none",
-            name: key.textContent.trim(), dis: key.disabled, op: cs.opacity, unitIn: !!u && u.left >= f.left && u.right <= f.right, radius: cs.borderTopLeftRadius };
+            name: key.textContent.trim(), dis: key.disabled, op: cs.opacity, bg: cs.backgroundColor, ink: cs.color, unitIn: !!u && u.left >= f.left && u.right <= f.right, radius: cs.borderTopLeftRadius };
         });
         const idle = await read();
-        assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "0.35", true], "idle key: " + JSON.stringify(idle));
+        assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.bg, idle.ink, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "1", "rgb(20, 29, 54)", "rgb(85, 103, 145)", true], "idle key: " + JSON.stringify(idle));
         await inp.fill("3.7");
         await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check')).opacity >= .999, null, { timeout: 3000 });
         const ready = await read();
@@ -174,7 +174,7 @@ try {
         assert.equal(m.card.radius, "16px");
         assert.notEqual(m.card.fill, "rgba(0, 0, 0, 0)", "the card is a fill");
         assert.ok(m.ctl.length >= 3, "chips + input + check shown: " + JSON.stringify(m.ctl));
-        const bad = m.ctl.filter(c => c.bw !== ZERO || c.radius.includes("%") || (c.cr != null && c.cr < 4.5) || c.h < 44 || (/\brp-chip\b/.test(c.cls) && c.w < 44));
+        const bad = m.ctl.filter(c => c.bw !== ZERO || !((c.radius.includes("%") ? parseFloat(c.radius) / 100 : parseFloat(c.radius) / c.w) < .5) || (c.cr != null && c.cr < 4.5) || c.h < 44 || (/\brp-chip\b/.test(c.cls) && c.w < 44));
         assert.deepEqual(bad, [], "a control with an edge, a circle, <4.5:1 or <44px (height or chip width, TQ-A8EE93): " + JSON.stringify(m.ctl));
         const lines = await page.evaluate(() => [...document.querySelectorAll("#q section.wl, #q section.wl *")].filter(e => !e.closest(".katex") && e.getClientRects().length && !e.matches(":focus-visible, .bad")).map(e => { const cs = getComputedStyle(e); return { cls: String(e.className).slice(0, 30) || e.tagName, bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" ") }; }).filter(x => x.bw !== "0px 0px 0px 0px"));
         assert.deepEqual(lines, [], "a border left inside the ladder card at rest: " + JSON.stringify(lines));
@@ -428,20 +428,20 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 5): the Check key = --key-r-out (family A = --r-card) on the --corner-k squircle; the focused field is the Soft-lift 18px squircle on --corner-k-s (CORNER-K, IB-2)`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 5): the Check key = --r-key (35%, KEY-35) on the --corner-k squircle; the focused field is the Soft-lift 18px squircle on --corner-k-s (CORNER-K, IB-2)`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await page.locator("#ff :is(input, textarea)").first().fill("1.5");
       await page.waitForFunction(() => document.querySelector("#ff :is(input, textarea)").value === "1.5");
       const m = await page.evaluate(() => { const b = document.querySelector("#q #ff.ff .send"), ff = document.querySelector("#q #ff.ff"), cs = getComputedStyle(b), fs = getComputedStyle(ff);
-        // resolve the TOKENS (CORNER-K): a probe inside #q reads --key-r-out / --corner-k / --corner-k-s the same way the key does
-        const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--key-r-out);corner-shape:superellipse(var(--corner-k))"; b.parentElement.appendChild(pr);
+        // resolve the TOKENS (CORNER-K): a probe inside #q reads --r-key / --corner-k / --corner-k-s the same way the key does
+        const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--r-key);corner-shape:superellipse(var(--corner-k))"; b.parentElement.appendChild(pr);
         const pk = getComputedStyle(pr), exp = { keyR: pk.borderTopLeftRadius, keyShape: pk.cornerShape }; pr.style.cssText = "position:absolute;visibility:hidden;border-radius:calc(1.125rem * var(--r-k));corner-shape:superellipse(var(--corner-k-s))";
         exp.wellR = pk.borderTopLeftRadius; exp.wellShape = pk.cornerShape; pr.remove();
         return { supports: CSS.supports("corner-shape", "superellipse(1.52)"), btn: cs.cornerShape, btnR: cs.borderTopLeftRadius, well: fs.cornerShape, wellR: fs.borderTopLeftRadius, exp }; });
       if (m.supports) { assert.equal(m.btn, m.exp.keyShape, "key corner-shape = superellipse(--corner-k): " + JSON.stringify(m)); assert.equal(m.well, m.exp.wellShape, "well corner-shape = superellipse(--corner-k-s): " + JSON.stringify(m)); }
-      assert.equal(m.btnR, m.exp.keyR, "key radius = --key-r-out (family A: --r-card): " + JSON.stringify(m));
+      assert.equal(m.btnR, m.exp.keyR, "key radius = --r-key (35%): " + JSON.stringify(m));
       assert.equal(m.wellR, m.exp.wellR, "focused field = the Soft-lift 18 x --r-k squircle, not the tile (IB-2): " + JSON.stringify(m));
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
