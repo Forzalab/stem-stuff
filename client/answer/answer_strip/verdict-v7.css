@@ -374,19 +374,19 @@ html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="tile"] > .
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="beside"] .ch > .chk.key-slot > :is(#mcGo, .nx) {
   min-height: 4.5rem;
 }
-/* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px + --mc-dim when the tile key waits (mock stroke-width 2 / --dim) in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
+/* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px; --mc-dim only while the 10 s wait runs (.choices.waiting), at rest §key OFF wins with --line in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go { width: 1.5rem; height: 1.5rem; }
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go path { stroke-width: 2; }
 html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow:not(.all)[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { color: var(--mc-dim); }
 /* beside: letting go fades the key out in place inside the old tile for 200ms (app.js .key-leaving), then returns it below */
 html.ui-v7 #freezeIn #q .choices.bento.flow .ch > .chk.key-slot.key-leaving { opacity: 0; pointer-events: none; }
-/* beside: on pick the key face is immediately --chip; only the arrow fades in (.16s ease-out, .06s delay) */
+/* beside: on pick the key face is immediately --action (--key-face); only the arrow fades in (.16s ease-out, .06s delay) */
 @keyframes c1-arrow-in { from { opacity: 0; } to { opacity: 1; } }
 html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .chk.key-slot:not(.key-leaving) > #mcGo .ib1-go {
   animation: c1-arrow-in .16s ease-out .06s both;
 }
-/* tile: before pick the key is a plain tile (--sheet, like the answers; overrides the :disabled opacity .35 from §key) with the arrow at .45;
-   a pick lights its face to --chip and the arrow to 1 (mock .m .key). Checking / verdict states keep the §key face. */
+/* tile: before pick §key OFF wins (--float face, --line arrow at 1); the --sheet face and dim arrow below show only while the 10 s wait runs (.choices.waiting);
+   a pick lights its face to --action (--key-face). Checking / verdict states keep the §key face. */
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled { opacity: 1; }
 html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { background: var(--sheet); }
 html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo .ib1-go { opacity: 1; transition: opacity .2s ease-out; }

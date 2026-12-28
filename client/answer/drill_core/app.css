@@ -135,7 +135,7 @@ html.ui-v7 {
   --lit-top: inset 0 1px 0 #141d36;   /* a hand-picked SOLID navy-700 on the navy-800 face (RUI: not semi-transparent white, that greys out and reads as a border) */   /* NAVY-MIN: --card = --sheet = navy-800 (the one resting surface), --chip = navy-600 (badge slot, empty notch), --float = navy-700 (above the page only) */
   --lit-action: inset 0 var(--bw) 0 var(--action-on);
   --shadow-raise: 0 1px 2px hsl(230 80% 2% / .6);   /* REVIEW2 --shadow-1 */
-  --action-edge: rgb(90 169 255 / .3);   /* KEYF-V7 (Tony Nov 18): the action blue as a quiet 1px frame (mock hintbox/v71 --action-edge); reuse for any blue-tinted frame */
+  --action-edge: color-mix(in srgb, var(--action) 30%, transparent);   /* KEYF-V7 (Tony Nov 18): the action blue as a quiet 1px frame (mock hintbox/v71 --action-edge); reuse for any blue-tinted frame */
   --r-sticker: 1rem;   /* TOAST-R4 (Tony Nov 27, 20; Tony Nov 28 picked 16): the toast / reward-sticker radius, a NAMED exception to --r-card (docs/design/STYLE.md §10); rewards.css --rw-r-m and the row toast (toast.css) read it */
   --duck-line: .5px;   /* TOAST-R4: the outline of the duck art inside toasts (rewards.css, toast.css) */
   --r-surface: 16px;   /* the mock surface radius (v71), kept as the token name for new ui-v7 surfaces; rules write 16px (style.test radius list) */

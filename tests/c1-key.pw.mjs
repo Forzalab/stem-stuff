@@ -290,8 +290,8 @@ try {
       assert.ok(closeEnough(tile.r - kr.r, 0, .6), `key flush right (${tile.r - kr.r})`);
       assert.ok(closeEnough(kr.w, 4 * zz, .6) && closeEnough(kr.h, tile.h, .6) && closeEnough(kr.t, tile.t, .6) && closeEnough(kr.b, tile.b, .6), `key 4rem wide, full tile height: ${JSON.stringify({ kr, tile })}`);
       assert.ok(closeEnough(s.opt.padR, 1 * zz, .6) && closeEnough(s.opt.marR, 4.5 * zz, .6), `padding-right 1rem, margin-right 4.5rem: ${JSON.stringify({ padR: s.opt.padR, marR: s.opt.marR, zz })}`);
-      assert.equal(r3(host.optBg), COL.picked, "picked tile rgb(16,37,66)");
-      assert.equal(s.m.bg, COL.key, "key face rgb(40,51,82)");
+      assert.equal(r3(host.optBg), COL.picked, "picked tile = --action-fill");
+      assert.equal(s.m.bg, COL.key, "key face = --action");
       assert.ok(closeEnough(s.m.rad, .35 * kr.h, .5) && closeEnough(s.opt.rad, 1 * zz, .5), `picked: key radius 35% of its height, tile 1rem (${s.m.rad} / ${s.opt.rad}, h ${kr.h})`);
       assert.equal(s.m.border + " " + s.m.borderR + " " + s.m.borderB + " " + s.m.borderL, "0px 0px 0px 0px", "key border 0");
       assert.ok(s.opt.border === "0px 0px 0px 0px", "picked tile border 0");
@@ -318,7 +318,7 @@ try {
       assert.ok(closeEnough(m.r.w, 4 * z0, .5) && closeEnough(m.r.h, 4.5 * z0, .5), `${w} ${code}: key 4rem x 4.5rem (${m.r.w} x ${m.r.h}, root ${z0})`);
       assert.ok(closeEnough(s0.opt.rad, 1 * z0, .5), `${w} ${code}: radius 1rem`);
       assert.ok(closeEnough(m.r.r, s0.g.r, .6), `${w} ${code}: key flush with choices right edge`);
-      assert.equal(m.bg, COL.off, `${w} ${code}: before a pick the key wears the tile face rgb(13,20,42)`);
+      assert.equal(m.bg, COL.off, `${w} ${code}: before a pick the key wears the off face --float`);
       assert.equal(m.op, 1, `${w} ${code}: key face full opacity before pick (not the disabled .35)`);
       assert.ok(m.disabled === true, `${w} ${code}: key inert before pick`);
       assert.ok(s0.arrow && closeEnough(s0.arrow.op, 1, .02), `${w} ${code}: arrow opacity 1 before pick (${s0.arrow?.op})`);
@@ -338,7 +338,7 @@ try {
       const sameKey = s1.m.r.l === m.r.l && s1.m.r.t === m.r.t && s1.m.r.w === m.r.w && s1.m.r.h === m.r.h;
       assert.ok(sameKey, `${w} ${code}: picking a tile does not move the key tile: ${JSON.stringify([m.r, s1.m.r])}`);
       assert.ok(closeEnough(s1.arrow.op, 1, .02), `${w} ${code}: arrow 1 after pick (${s1.arrow.op})`);
-      assert.equal(s1.m.bg, COL.key, "a pick lights the key face to rgb(40,51,82)");
+      assert.equal(s1.m.bg, COL.key, "a pick lights the key face to --action");
       const pickedTiles = s1.chs.filter(c => c.id === lastRow[0].id);
       assert.equal(r3(pickedTiles[0].optBg), COL.picked, `${w} ${code}: picked tile rgb(16,37,66)`);
       assert.equal(s1.arrow.transDur, "0.2s", "tile arrow opacity transition .2s");

@@ -76,8 +76,8 @@ const label = (page, sel) => page.$eval(sel, e => e.getAttribute("aria-label"));
 const ff = (page, ms) => jump(page, "fastForward", ms);   // frozen jump: a raw fastForward under CI load can be rewound by an in-flight real-time tick (bug class playwright-clock-race)
 /* the option's current --drain (percent), read off the computed gradient's first colour stop (-1 = no gradient) */
 const drain = (page, sel) => page.$eval(sel, e => { const m = /\)\s+([\d.]+)%/.exec(getComputedStyle(e).backgroundImage); return m ? parseFloat(m[1]) : -1; });
-/* does the painted layer use the --action blue (#5aa9ff = rgb(90, 169, 255))? */
-const blue = (page, sel, pseudo) => page.$eval(sel, (e, ps) => /90,\s*169,\s*255/.test(getComputedStyle(e, ps || null).backgroundImage), pseudo);
+/* does the painted layer use the --action blue (old look #5aa9ff = rgb(90, 169, 255), ui-v7 ICE #b9d3fb = rgb(185, 211, 251))? */
+const blue = (page, sel, pseudo) => page.$eval(sel, (e, ps) => /90,\s*169,\s*255|185,\s*211,\s*251/.test(getComputedStyle(e, ps || null).backgroundImage), pseudo);
 
 /* the wait ring (::before) computed cue: display / content / ring width / paint / mask / border / animation + --sweep in degrees */
 const waitRing = (page, sel) => page.$eval(sel, e => {

@@ -314,7 +314,7 @@ html.ui-v7 #qlist.qlist ol a[aria-current] .qn:not(.qa) {
   font-size: 1.56rem; line-height: 1.5rem; margin-block: -.25rem;
 }
 
-/* fills: flat hover subtle; tree hover subtle (qrow/qkn tile), leaf/plain a; current = --action-fill (#102542), no shadow */
+/* fills: flat hover subtle; tree hover subtle (qrow/qkn tile), leaf/plain a; current = --action-fill, no shadow */
 html.ui-v7 #qlist.qlist > ol:not(.qtree) a:hover:not([aria-current]) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 html.ui-v7 #qlist.qlist ol.qtree { --qt-on: var(--action-fill); --qt-hov: color-mix(in srgb, var(--chip) 50%, transparent); }
 html.ui-v7 #qlist.qlist ol.qtree a:hover { background: var(--qt-hov); }
