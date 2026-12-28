@@ -93,7 +93,7 @@ await step("flag on: idle / hover / picked have no border, no outline, no lit to
   assert.equal(pick.bw, "0px 0px 0px 0px", "picked loses its 1px outline: " + pick.bw);
   assert.equal(pick.outline, "none");
   assert.equal(pick.shadow, "none");
-  assert.equal(pick.bg, "oklab(0.343712 -0.00343429 -0.0489888)", "picked = blue-800 fill");
+  assert.equal(pick.bg, "oklab(0.343712 -0.00343429 -0.0489888)", "picked = the --action-fill tint (ICE)");
   await shot(p, "on-390-picked");
   await c.close();
 });
@@ -107,7 +107,7 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   assert.equal(key.layout, "tile", "C1: the 5 math choices lay out in tile mode (key is the last 4rem tile): " + JSON.stringify(key));
   const lt = await p.evaluate(() => { const b = document.querySelector("#q .ch:has(.opt[data-id='b']) .badge"), c = getComputedStyle(b), r = getComputedStyle(document.documentElement); return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, fs: c.fontSize, fw: c.fontWeight, tt: c.textTransform, root: r.getPropertyValue("--ans-letter-fs").trim() }; });
   assert.ok(Math.abs(parseFloat(lt.fs) - 12.8 * lt.z) <= .5 && lt.fw === "600" && lt.tt === "uppercase", "answer letter on the MC tile: the shared Major Third step -1 (12.8px), 600, uppercase: " + JSON.stringify(lt));
-  assert.equal(key.bg, "rgb(185, 211, 251)", "SHIPPED KEY: the MC key wears the typed key's --chip face: " + JSON.stringify(key));
+  assert.equal(key.bg, "rgb(185, 211, 251)", "SHIPPED KEY: the ready MC key wears --action (ICE): " + JSON.stringify(key));
   assert.ok(Math.abs(key.w - 4 * key.root) <= .5 && Math.abs(key.h - 4.5 * key.root) <= .5 && key.arrow && key.sprite === "none" && key.shadow === "none" && key.border === "0px", "C1 TILE KEY: the last 4rem x 4.5rem tile key, 24-grid arrow, no border/shadow: " + JSON.stringify(key));
   assert.ok(key.inChk && key.layout === "tile" && key.slotLast && key.flushRight && Math.abs(key.slotW - 4 * key.root) <= .5, "C1 TILE KEY: .chk.key-slot is the last flex item in .choices, 4rem wide, flush right: " + JSON.stringify(key));
   assert.ok(Math.abs(key.rad - .35 * key.h) <= .5, "C1 TILE KEY: radius 35% of the key height (KEY-35): " + JSON.stringify(key));
@@ -234,7 +234,7 @@ await step("flow: short answers share columns (2+), sentences stack to 1; a pick
   assert.ok(side.key === "beside" && side.host && !side.below && side.slotIn, "C1 BESIDE: the picked tile hosts the .chk.key-slot, not a row under the choices: " + JSON.stringify(side));
   assert.ok(Math.abs(side.optW - (side.crW - 4.5 * side.z)) <= 1 && Math.abs(side.seam - .5 * side.z) <= 1 && Math.abs(side.keyRight) <= 1 && Math.abs(side.krW - 4 * side.z) <= 1 && Math.abs(side.kH - side.cH) <= 1, "C1 BESIDE: left part gives up 4.5rem, .5rem seam, 4rem key flush right at full tile height: " + JSON.stringify(side));
   assert.ok(side.clear >= .5 * side.z - 1, "C1 BESIDE: the picked tile's text keeps clear of the side key: " + JSON.stringify(side));
-  assert.equal(side.bg, "rgb(185, 211, 251)", "C1 BESIDE: key face --chip");
+  assert.equal(side.bg, "rgb(185, 211, 251)", "C1 BESIDE: ready key face --action (ICE)");
   assert.equal((await flowMeasure(p)).clip, 0, "no clipping with the key shown");
   await c.close();
 });
