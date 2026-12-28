@@ -64,3 +64,10 @@ test("tracker: finish(false) = no tick, the slow line; stop() clears; an event a
   const b = load(), s2 = b.S.make({ host: () => b.el }); s2.event({ stage: "note", at: "start" }); s2.stop();
   assert.equal(b.el.innerHTML, ""); s2.event({ stage: "note", at: "end" }); assert.equal(b.el.innerHTML, "");
 });
+test("tracker: quiet() (first word, ui-v7) = the past tense, no sweep, held through later events; finish() still ends it", () => {
+  const { S, el } = load(), st = S.make({ host: () => el });
+  st.event({ stage: "write", at: "start" }); st.quiet();
+  assert.match(el.innerHTML, /Drafted the wish/); assert.equal(el.innerHTML.includes("stg-run"), false); assert.match(el.innerHTML, /data-state="run"/);
+  st.event({ stage: "note", at: "start" }); assert.match(el.innerHTML, /Drafted the wish/, "a later stage does not change the quiet line");
+  const b = load(), s2 = b.S.make({ host: () => b.el }); s2.quiet(); s2.finish(false); assert.match(b.el.innerHTML, /Cluck is slow, try again/);
+});

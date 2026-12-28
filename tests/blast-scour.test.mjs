@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, capPr, RAISED, costLine, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -457,6 +457,14 @@ test("budget: spend is read from the saved entry names; every cap stops, an unre
   assert.match(fuse({ spent: null, run: 0 }), /neither/);
   assert.equal(fuse({ spent: null, run: 0, weekPct: 10 }), "");
   assert.match(fuse({ spent: null, run: CAP_PR, weekPct: 10 }), /this run spent/);
+  // the 6 hour raise of Dec 28 2026: 2 dollars before its end, 1 dollar from then on
+  const spent = { pr: 1.03, repo: 1.5 }, inside = capPr(RAISED.until - 1), after = capPr(RAISED.until);
+  assert.deepEqual([capPr(RAISED.from - 1), inside, after], [1, 2, 1]);
+  assert.equal((RAISED.until - RAISED.from) / 36e5 < 6.1, true, "about 6 hours, no more");
+  assert.equal(fuse({ spent, run: 0, cap: inside }), "");
+  assert.match(fuse({ spent, run: 1, cap: inside }), /this PR spent \$2\.03 in 24 h \(cap \$2\.00\)/);
+  assert.match(fuse({ spent, run: 0, cap: after }), /this PR spent \$1\.03 in 24 h \(cap \$1\.00\)/);
+  assert.match(costLine({ spent, run: 0, cap: inside }), /limits \$2\.00 and \$5\.00/);
   const page = (w) => weekPctOf({ usage: { weekly: w } });
   assert.deepEqual([page({ status: "ok", percent: 12 }), page({ status: "limited", percent: 12 }), page({ status: "ok" }), weekPctOf({}), weekPctOf(null)], [12, null, null, null, null], "anything unknown is no zero");
   const usage = { prompt_tokens: 1e6, prompt_cache_hit_tokens: 5e5, completion_tokens: 1e6 };
@@ -615,7 +623,7 @@ test("a PR's life, whole script against a fake API: each piece of content is pai
     commit({ "client/z.js": "2\n" }); assert.deepEqual(await read(), [0, ["client/z.js"]], "F a late edit to one old line pays for that piece only");
     commit({ "client/g.js": "1\n" });
     const caches = (c) => JSON.stringify({ actions_caches: [{ key: `blast-scour-v2-7-1-1-c${c}`, created_at: new Date().toISOString() }] });
-    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100) }), [1, []], "E over the cap: red, nothing paid");
+    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100 * capPr(Date.now())) }), [1, []], "E over the cap: red, nothing paid");
     assert.deepEqual(await read({ SCOUR_CACHES_JSON: "unreadable" }), [1, []], "E no counter at all: red, nothing paid");
   } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
 });
@@ -899,4 +907,31 @@ test("a note's own file does not reopen it (the fix); another cause file still d
   assert.deepEqual(after(note([own, other], "b1"), { [own]: "a2", [other]: "b1" }), ["remedied", "b1"], "own + other, only the own file changed: stays");
   assert.deepEqual(after(note([own, other], "b1"), { [own]: "a2", [other]: "b2" }), ["open", "b2"], "own + other, the other changed: open");
   assert.deepEqual(after(note([other], "b1"), { [other]: "b2" }), ["open", "b2"], "other cause file changed: open");
+});
+
+test("CI scour step: a branch that merged the base branch is read for its own files only (stored base.sha is old)", () => {
+  const yml = fs.readFileSync(path.join(HERE, "..", ".github/workflows/tests.yml"), "utf8"), job = yml.slice(yml.indexOf("\n  blast-scour:"));
+  const step = job.slice(job.indexOf("- id: scour\n"), job.indexOf("- id: spent")), body = step.slice(step.indexOf("run: |\n") + 7).replace(/^ {10}/gm, "");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-base-"));
+  try {
+    const repo = path.join(d, "repo"), bin = path.join(d, "bin"), gate = path.join(d, "gate"); for (const x of [repo, bin, gate]) fs.mkdirSync(x);
+    for (const f of ["blast-scour.mjs", "blast-radius.mjs"]) fs.copyFileSync(path.join(HERE, "../tools/operations", f), path.join(gate, f));
+    fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\ncase \"$2\" in *caches*) echo '{\"actions_caches\":[]}';; esac\n", { mode: 0o755 });
+    const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+    const put = (f) => { fs.mkdirSync(path.join(repo, "client"), { recursive: true }); fs.writeFileSync(path.join(repo, "client", f), `export const x = "${f}";\n`); git("add", "-A"); git("commit", "-qm", f); return git("rev-parse", "HEAD"); };
+    git("init", "-q", "-b", "main");
+    const old = put("z.js"); git("checkout", "-q", "-b", "pr"); put("pr.js");
+    git("checkout", "-q", "main"); put("main.js"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "pr"); const behind = git("rev-parse", "HEAD"); git("merge", "-q", "--no-ff", "main", "-m", "merge main");
+    const head = git("rev-parse", "HEAD");
+    const units = (ref, at = head) => {   // no key: the run stops red after it has cut the diff, nothing is paid
+      const env = { PATH: `${bin}:${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: d, RUNNER_TEMP: d, GITHUB_WORKSPACE: repo, SCOUR_CACHE_DIR: path.join(d, "cache-" + ref + at), SCOUR_BASE_URL: "http://127.0.0.1:9", SCOUR_HEAVY: "off", PR_NUMBER: "1", BASE_SHA: old, BASE_REF: ref, HEAD_SHA: at, REPO: "o/r", PR: "1" };
+      const r = spawnSync("bash", ["-c", body], { cwd: repo, encoding: "utf8", env });
+      fs.rmSync(path.join(repo, ".blast"), { recursive: true, force: true });
+      return /scour: (\d+) unit\(s\)/.exec(r.stderr)?.[1] ?? r.stderr;
+    };
+    assert.equal(units("main"), "1", "only the PR's file");
+    assert.equal(units("main", behind), "1", "behind main, not merged: the same list");
+    assert.equal(units("gone"), "2", "no such branch: the stored base sha, as before");
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

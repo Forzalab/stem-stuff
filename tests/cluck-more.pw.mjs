@@ -1,6 +1,6 @@
 // Cluck's scroll-down hint (Tony, Oct 19, variant A; app.js clMore, app.css .cl-more): a long reply = .cl-bd.below, a fade over the ask
 // field's top edge and a chevron disc in it. The disc never covers a line you can read (the mock's sat on "r = 249 m"): every text line's
-// visible part (above the fade's solid part) misses the disc. A tap scrolls ~80% down; at the bottom it goes; a short reply never shows it.
+// visible part (above the fade's solid part) misses the disc. A tap goes to the end on a phone, ~80% down on desktop; at the bottom it goes; a short reply never shows it.
 // Jev hears cluck_more shown (once) / tap / bottom, and telemetry.js never sends it. 390x844 + 1280x800; own serve.py + a stub OpenRouter.
 //   node tests/cluck-more.pw.mjs <port> [shots dir]
 import { launchBrowser } from "./pw-browser.mjs";
@@ -72,21 +72,30 @@ const VPS = [["390", { width: 390, height: 844 }], ["1280", { width: 1280, heigh
 async function cluck(vp, watch = false) {
   const phone = vp.width < 500;
   const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
+  await ctx.addInitScript(v7 => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); if (v7) localStorage.setItem("stem-ui", "v7"); } catch { /* */ } }, phone);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.net = [];
   page.on("pageerror", e => page.errs.push(String(e)));
   page.on("request", r => { if (/cluck_more/.test(r.postData() || "")) page.net.push(r.url()); });
-  await page.goto(BASE + "/#BANK_CMORE");
+  await page.goto(BASE + (phone ? "/?ui=v7" : "/") + "#BANK_CMORE");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await page.evaluate(() => {                                           // Jev's ear: every cluck_more act, and whether .below ever showed
     window.__more = []; const o = window.stemT; window.stemT = (n, p) => { if (n === "cluck_more") window.__more.push(p.act); return o && o(n, p); };
   });
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  if (phone) {
+    await page.click('.opt[data-id="b"]');
+    await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 });
+    await page.click("#mcGo");
+  } else { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
-  await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
+  if (watch) await page.evaluate(() => {                                // a table still arriving must never flash raw bars: the sheet opens mid-stream and every DOM change is checked while it types
+    window.__bars = []; window.__typing = 0;
+    const look = () => { const w = document.querySelector("#clTabEP .wtext"); if (!w) return; if (w.classList.contains("wrun")) window.__typing++; const k = document.createTreeWalker(w, NodeFilter.SHOW_TEXT); for (let t; (t = k.nextNode());) if (t.textContent.includes("|") && !t.parentElement.closest(".katex")) window.__bars.push(t.textContent); };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  else await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   await page.evaluate(() => window.stemIdleTap());
   await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
   await page.evaluate(() => {
@@ -94,13 +103,8 @@ async function cluck(vp, watch = false) {
     new MutationObserver(() => { if (bd.classList.contains("below")) window.__below = true; }).observe(bd, { attributes: true, attributeFilter: ["class"] });
     if (bd.classList.contains("below")) window.__below = true;
   });
-  if (watch) await page.evaluate(() => {                                // a table still arriving must never flash raw bars: every DOM change is checked while it types
-    window.__bars = []; const w = document.querySelector("#cluck .wtext");
-    const look = () => { const k = document.createTreeWalker(w, NodeFilter.SHOW_TEXT); for (let t; (t = k.nextNode());) if (t.textContent.includes("|") && !t.parentElement.closest(".katex")) window.__bars.push(t.textContent); };
-    new MutationObserver(look).observe(w, { subtree: true, childList: true, characterData: true });
-  });
-  else await page.click("#cluck .wtext").catch(() => {});               // a tap skips the typing
-  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 6000 });
+  if (!watch) await page.click("#cluck .wtext").catch(() => {});               // a tap skips the typing
+  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: watch ? 15000 : 6000 });
   await page.waitForTimeout(400);                                       // keep: app timer (clMore's 150 ms show delay + the hint's 180 ms fade)
   return page;
 }
@@ -108,10 +112,13 @@ async function cluck(vp, watch = false) {
    visible part: inside the body's box and above that line (below it the text fades out). Lines = text-node line boxes + KaTeX */
 const geo = page => page.evaluate(() => {
   const bd = document.querySelector("#cluck .cl-bd"), ft = document.querySelector("#cluck .cl-ft"), b = document.querySelector("#cluck .cl-more");
-  const br = b.getBoundingClientRect(), disc = { left: br.left + 8, right: br.right - 8, top: br.top + 8, bottom: br.bottom - 8 };
-  // the fade is a mask on the body (Tony Nov 12, #525): text is fully clear only above its 4rem ramp; --fb eases 0 <-> 4rem
-  // box.bottom is the border-box edge the 4rem fade mask is drawn from, not the content edge: #919's bigger .cl-bd padding-bottom only moves text further from the fade (the safe direction), and this test follows the mask.
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fbv = parseFloat(getComputedStyle(bd).getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect(), solid = box.bottom - 4 * rem;
+  const v7 = innerWidth < 500 && document.documentElement.classList.contains("ui-v7");
+  const br = b.getBoundingClientRect();
+  const disc = v7 ? { left: br.left, right: br.right, top: br.top + 4, bottom: br.bottom - 4 } : { left: br.left + 8, right: br.right - 8, top: br.top + 8, bottom: br.bottom - 8 };
+  // the fade is a mask on the body (Tony Nov 12, #525): text is fully clear only above its ramp; --fb eases 0 <-> 4rem (v7: --fb from ask-glass.css)
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), csb = getComputedStyle(bd), fbv = parseFloat(csb.getPropertyValue("--fb")) || 0, box = bd.getBoundingClientRect();
+  const solid = v7 ? box.bottom - fbv : box.bottom - 4 * rem;
+  const padB = parseFloat(csb.paddingBottom) || 0, readingBottom = box.bottom - padB;
   const lines = [], walk = document.createTreeWalker(bd, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {
     if (!t.textContent.trim() || !t.parentElement.checkVisibility()) continue;
@@ -121,34 +128,53 @@ const geo = page => page.evaluate(() => {
   const seen = lines.map(l => ({ ...l, top: Math.max(l.top, box.top), bottom: Math.min(l.bottom, box.bottom, solid) })).filter(l => l.bottom - l.top > 0.5);
   const hits = seen.filter(l => Math.min(l.right, disc.right) - Math.max(l.left, disc.left) > 0.5 && Math.min(l.bottom, disc.bottom) - Math.max(l.top, disc.top) > 0.5);
   const ask = document.querySelector("#cluck .ask").getBoundingClientRect();
-  return { below: bd.classList.contains("below"), op: +getComputedStyle(b).opacity, fade: fbv >= 4 * rem - 1 ? 1 : fbv <= 0 ? 0 : fbv / (4 * rem), vis: b.checkVisibility({ visibilityProperty: true }),
-    disc, solid, ask: ask.top, n: seen.length, hits: hits.map(h => h.t), top: bd.scrollTop, h: bd.clientHeight, max: bd.scrollHeight - bd.clientHeight };
+  let lastBottom = -Infinity;
+  const consider = e => { if (!e || e.hidden) return; const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.bottom > lastBottom) lastBottom = r.bottom; };
+  const scan = p => { for (const c of p.children) { if (c.id === "clTabEP" || c.classList.contains("cl-thread")) scan(c); else if (!c.classList.contains("cl-pin-rs")) consider(c); } };
+  scan(bd);
+  const wtx = document.querySelector("#cluck .cl-thread .wtext") || document.querySelector("#cluck .wtext"), lh = parseFloat(wtx ? getComputedStyle(wtx).lineHeight : "") || 24;
+  const hidden = Math.max(0, lastBottom - readingBottom), wantN = Math.max(1, Math.round(hidden / lh));
+  return { v7, below: bd.classList.contains("below"), op: +getComputedStyle(b).opacity, fade: fbv >= 4 * rem - 1 ? 1 : fbv <= 0 ? 0 : fbv / (4 * rem), vis: b.checkVisibility({ visibilityProperty: true }),
+    disc, solid, ask: ask.top, n: seen.length, hits: hits.map(h => h.t), top: bd.scrollTop, h: bd.clientHeight, max: bd.scrollHeight - bd.clientHeight,
+    moreText: b.querySelector(".cl-more-n")?.textContent || "", moreH: br.height, hidden, lh, want: Math.max(1, Math.round(hidden / lh)) + (Math.max(1, Math.round(hidden / lh)) > 1 ? " lines" : " line"), lastBottom };
 });
 
 for (const [tag, vp] of VPS) {
-  await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap scrolls ~80% down; at the bottom it goes; Jev hears it, the network does not`, async () => {
+  await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap goes to the end (phone) or ~80% down (desktop); at the bottom it goes; Jev hears it, the network does not`, async () => {
     parts = LONG;
     const page = await cluck(vp);
     let g = await geo(page);
     assert.ok(g.max > g.h * 0.5, "the reply is long: " + JSON.stringify(g));
-    assert.ok(g.below && g.op === 1 && g.fade === 1 && g.vis, "the hint shows: " + JSON.stringify(g));
+    assert.ok(g.below && g.op === 1 && g.vis && (g.v7 || g.fade === 1), "the hint shows: " + JSON.stringify(g));
     assert.ok(g.n > 5, "text lines are on screen: " + g.n);
-    assert.ok(g.disc.top >= g.solid - 0.5, `the disc sits in the fade's solid part (disc top ${g.disc.top}, solid from ${g.solid})`);
-    assert.ok(g.disc.bottom <= g.ask, "the disc sits above the ask field");
-    assert.ok(g.ask - g.disc.bottom >= 10, `the disc is gapped from the ask bar (gap ${Math.round(g.ask - g.disc.bottom)}px, TQ-7A2DFC)`);
-    assert.deepEqual(g.hits, [], "no readable text line under the disc");
+    assert.ok(g.disc.top >= g.solid - 0.5, `the ${g.v7 ? "pill" : "disc"} sits in the fade's solid part (${g.v7 ? "pill" : "disc"} top ${g.disc.top}, solid from ${g.solid})`);
+    assert.ok(g.disc.bottom <= g.ask, "the pill/disc sits above the ask field");
+    assert.ok(g.ask - g.disc.bottom >= 10, `the pill/disc is gapped from the ask bar (gap ${Math.round(g.ask - g.disc.bottom)}px, TQ-7A2DFC)`);
+    assert.deepEqual(g.hits, [], "no readable text line under the pill/disc");
+    if (g.v7) { assert.ok(g.moreH >= 44, `pill touch height ${g.moreH}px (want >= 44)`); assert.equal(g.moreText, g.want, `pill count "${g.moreText}" (hidden ${g.hidden}px / ${g.lh}px -> "${g.want}")`); }
+    else { assert.equal(g.moreText, "", "desktop disc has no count text"); }
     await page.screenshot({ path: join(SHOTS, `built-more-${tag}.png`) });
     const t0 = g.top;
     await page.click("#cluck .cl-more");
-    const want = t0 + Math.min(g.max - t0, g.h * 0.8) - 4;              // the smooth scroll's end
-    await page.waitForFunction(w => document.querySelector("#cluck .cl-bd").scrollTop >= w, want, { timeout: 5000 });
-    g = await geo(page);
-    assert.ok(g.top - t0 >= Math.min(g.max - t0, g.h * 0.8) - 4, `a tap scrolls ~80% of the body (${t0} -> ${g.top}, height ${g.h}, max ${g.max})`);
-    if (g.below) assert.deepEqual(g.hits, [], "after the tap: still no readable line under the disc");
-    await page.evaluate(() => { const bd = document.querySelector("#cluck .cl-bd"); bd.scrollTop = bd.scrollHeight; });
-    await page.waitForFunction(() => { const bd = document.querySelector("#cluck .cl-bd"), b = document.querySelector("#cluck .cl-more"); return !bd.classList.contains("below") && +getComputedStyle(b).opacity === 0; }, null, { timeout: 5000 });
-    g = await geo(page);
-    assert.ok(!g.below && g.op === 0 && g.fade === 0 && !g.vis, "at the bottom the hint is gone: " + JSON.stringify(g));
+    if (g.v7) {
+      await page.waitForFunction(() => { const bd = document.querySelector("#cluck .cl-bd"); return bd.scrollTop >= bd.scrollHeight - bd.clientHeight - 1; }, null, { timeout: 5000 });
+      g = await geo(page);
+      assert.ok(g.top >= g.max - 1, `v7 pill tap goes to the real end (${t0} -> ${g.top}, max ${g.max})`);
+      assert.ok(g.hidden <= 8 && g.lastBottom <= g.ask, `v7 pill end: last line above fade/ask bar (hidden ${g.hidden}px, last ${g.lastBottom}, ask ${g.ask})`);
+      await page.waitForFunction(() => { const bd = document.querySelector("#cluck .cl-bd"), b = document.querySelector("#cluck .cl-more"); return !bd.classList.contains("below") && +getComputedStyle(b).opacity === 0; }, null, { timeout: 5000 });
+      g = await geo(page);
+      assert.ok(!g.below && g.op === 0 && !g.vis, "v7 at the bottom the pill is gone: " + JSON.stringify(g));
+    } else {
+      const want = t0 + Math.min(g.max - t0, g.h * 0.8) - 4;              // the smooth scroll's end
+      await page.waitForFunction(w => document.querySelector("#cluck .cl-bd").scrollTop >= w, want, { timeout: 5000 });
+      g = await geo(page);
+      assert.ok(g.top - t0 >= Math.min(g.max - t0, g.h * 0.8) - 4, `a tap scrolls ~80% of the body (${t0} -> ${g.top}, height ${g.h}, max ${g.max})`);
+      if (g.below) assert.deepEqual(g.hits, [], "after the tap: still no readable line under the disc");
+      await page.evaluate(() => { const bd = document.querySelector("#cluck .cl-bd"); bd.scrollTop = bd.scrollHeight; });
+      await page.waitForFunction(() => { const bd = document.querySelector("#cluck .cl-bd"), b = document.querySelector("#cluck .cl-more"); return !bd.classList.contains("below") && +getComputedStyle(b).opacity === 0; }, null, { timeout: 5000 });
+      g = await geo(page);
+      assert.ok(!g.below && g.op === 0 && g.fade === 0 && !g.vis, "at the bottom the hint is gone: " + JSON.stringify(g));
+    }
     await page.screenshot({ path: join(SHOTS, `built-bottom-${tag}.png`) });
     await page.evaluate(() => { const bd = document.querySelector("#cluck .cl-bd"); bd.scrollTop = 0; });   // back up, down again: shown/bottom once per reply
     await page.waitForFunction(() => document.querySelector("#cluck .cl-bd").classList.contains("below"), null, { timeout: 5000 });
@@ -175,7 +201,8 @@ for (const [tag, vp] of VPS) {
   await step(`${tag}: a table that is still typing out shows no raw bars at any moment, and ends as one table`, async () => {
     parts = TABLE3.match(/[^]{1,9}/g);                                  // 9-character pieces: the header, the separator and every row arrive cut
     const page = await cluck(vp, true);
-    const r = await page.evaluate(() => ({ bars: window.__bars, tables: document.querySelectorAll("#cluck .wtext .wtbl table").length }));
+    const r = await page.evaluate(() => ({ bars: window.__bars, tables: document.querySelectorAll("#clTabEP .wtext .wtbl table").length }));
+    assert.ok(await page.evaluate(() => window.__typing) > 0, "the watcher saw the typing");
     assert.deepEqual(r.bars, [], "no raw pipe text, ever, while it typed");
     assert.equal(r.tables, 1);
     assert.deepEqual(page.errs, [], "no page errors");
@@ -185,7 +212,7 @@ for (const [tag, vp] of VPS) {
     parts = reply;
     const page = await cluck(vp);
     const r = await page.evaluate(() => {
-      const w = document.querySelector("#cluck .wtext"), bars = [], walk = document.createTreeWalker(w, NodeFilter.SHOW_TEXT);
+      const w = document.querySelector("#clTabEP .wtext"), bars = [], walk = document.createTreeWalker(w, NodeFilter.SHOW_TEXT);
       for (let t; (t = walk.nextNode());) if (t.textContent.includes("|") && !t.parentElement.closest(".katex")) bars.push(t.textContent);
       return { tables: w.querySelectorAll(".wtbl table").length, all: w.querySelectorAll("table").length, ths: w.querySelectorAll(".wtbl thead th").length,
         rows: w.querySelectorAll(".wtbl tbody tr").length, katex: w.querySelectorAll(".wtbl td .katex").length, bars, sw: w.scrollWidth, cw: w.clientWidth,

@@ -34,3 +34,22 @@ jobs:
             echo "::notice::ci-nblo.mjs is not on the base ref yet: running the checked-out copy (bootstrap)"
           fi
           node "$script"
+      # why-mark: a changed on-purpose choice needs a reason in the PR text. Advisory: this job is not a need of `all`.
+      - if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # the tip of the base branch, not the base stored when the PR was opened: main's own changes are not this PR's (TQ-45700E)
+          base=$(git rev-parse --verify -q "refs/remotes/origin/$BASE_REF^{commit}" || echo "$BASE_SHA")
+          gh api "repos/$REPO/pulls/$PR" -q .body > "$RUNNER_TEMP/pr-body.txt"
+          script=tools/operations/ci-why-mark.mjs
+          if git cat-file -e "$base:$script" 2>/dev/null; then
+            git show "$base:$script" > "$RUNNER_TEMP/ci-why-mark.mjs"; script="$RUNNER_TEMP/ci-why-mark.mjs"
+          fi
+          node "$script" "$base" "$HEAD_SHA" "$RUNNER_TEMP/pr-body.txt"
