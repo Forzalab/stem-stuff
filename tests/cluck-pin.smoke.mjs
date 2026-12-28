@@ -949,7 +949,7 @@ const keepLineNow = page => page.evaluate(() => { const [t, i] = window.__line, 
 const keepHand = vp => step(`keep ${vp.width}x${vp.height} a real scroll up to an older message survives a drag and a reopen; no pin after a reload`, async () => {
   const page = await keepBoot(vp);
   try {
-    await step(`keep ${vp.width}x${vp.height} long answer, swipe down: pill and first line`, async () => { await keepSend(page, KEEP_LONG); await keepSwipe(page, 195, 300, 600); await keepRest(page); const seen = await keepSee(page); assert.ok(seen.pill, "the scroll pill shows"); keepSeen(seen); });
+    await step(`keep ${vp.width}x${vp.height} long answer, swipe down: pill and first line`, async () => { await keepSend(page, KEEP_LONG); await keepSwipe(page, 195, 300, page.viewportSize().height - 40); await keepRest(page); const seen = await keepSee(page); assert.ok(seen.pill, "the scroll pill shows"); keepSeen(seen); });
     await keepFull(page); await keepSend(page, KEEP_REPLY, "And now?");
     await keepSwipe(page, 195, 200, 420); await framesFor(page, 30); await keepRest(page);
     assert.ok((await keepSee(page)).q[0] > vp.height / 3, "the swipe scrolled to older text: " + JSON.stringify(await keepSee(page)));
@@ -972,7 +972,7 @@ const keepShort = vp => step(`keep ${vp.width}x${vp.height} half: 2 whole reply 
   const page = await keepBoot(vp);
   try {
     const two = async tag => { const s = await keepSee(page); assert.equal(s.sheet, "peek", tag); keepSeen(s); assert.ok(s.whole >= 2, `${tag}: 2 whole reply lines clear of header, fade and pill: ` + JSON.stringify(s)); };
-    await keepSend(page); await keepSwipe(page, 195, 240, 480); await keepRest(page); await two("after the swipe");
+    await keepSend(page); await keepSwipe(page, 195, 240, page.viewportSize().height - 40); await keepRest(page); await two("after the swipe");
     await keepSend(page, "", "And now?"); await page.evaluate(() => document.querySelector("#cluck .cl-x").click()); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 4000 }); await page.evaluate(() => window.stemClOpen("explain", null)); await keepRest(page);
     await page.evaluate(() => { window.__ys = []; const el = document.getElementById("cluck"); const f = () => { const re = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .cl-thread .wreply")].at(-1), t = document.createTreeWalker(re, NodeFilter.SHOW_TEXT).nextNode(); if (t?.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(t); const r = g.getClientRects()[0]; if (r) window.__ys.push(r.top); } if (window.__ys.length < 900) requestAnimationFrame(f); }; requestAnimationFrame(f); });
     await keepReply(page); await keepRest(page); await two("reopened in the wait, then answered");
