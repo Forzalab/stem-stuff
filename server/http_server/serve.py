@@ -1805,11 +1805,21 @@ def expr_where(p, u, seen_):
     return "the formula card" if mine else None
 
 
+def ask_of(p):
+    """SCHEMA.md `ask`: the question in its own field ("" = none)."""
+    a = p.get("ask")
+    return a if isinstance(a, str) and a.strip() else ""
+
+
+def stem(p):
+    """The words of the question as the card shows them: every text block of the body, then `ask`. md may be a list of lines.
+    Every AI prompt and every number scan reads the question through this."""
+    parts = [b.get("md", "") for b in p.get("body", []) if b.get("type") == "text"] + ([ask_of(p)] if ask_of(p) else [])
+    return "\n".join("\n".join(x) if isinstance(x, list) else str(x) for x in parts if x)
+
+
 def _question_text(p, u):
-    parts = [b.get("md") for b in p.get("body", []) if b.get("type") == "text"]
-    if isinstance(p.get("ask"), str) and p["ask"].strip():
-        parts.append(p["ask"])           # SCHEMA.md `ask`: the question is its own field, Cluck still reads it after the setup
-    text = "\n".join("\n".join(x) if isinstance(x, list) else str(x) for x in parts if x)
+    text = stem(p)
     if u is not p and u.get("prompt"):
         text += "\nThis part: " + str(u["prompt"])
     return text[:3000]
@@ -2678,7 +2688,7 @@ PRE_TRY_RULE = ("BEFORE THE FIRST TRY: nudge only, at most 3 short lines. Name t
 def explain_prompt(p, answer):
     """the user turn: question, shown choices, the student's pick (a multi: its part, the part's prompt and key), the KEY, the SLIP for
     it (none on a right pick), the sheet formulas."""
-    text = "\n".join("\n".join(m) if isinstance(m, list) else m for m in (b.get("md", "") for b in p.get("body", []) if b.get("type") == "text"))   # md may be a list of lines
+    text = stem(p)
     figs = "\n".join("Figure: " + b["alt"] + network_data(b) + ("\nFigure data: " + gj if (gj := graph_json(b, p, text)) else "")
                      for b in p.get("body", []) if b.get("type") == "graph" and b.get("alt"))
     lines = [f"QUESTION:\n{text}", figs]
@@ -3351,7 +3361,7 @@ def leak_facts(p, done=()):
     for u, ok in zip(units, solved):
         if u.get("type") == "mc" and not ok:
             letters |= {str(x).lower() for x in rights(u)}
-    givens = {n for b in p.get("body", []) if b.get("type") == "text" for n in livefig.nums("\n".join(b["md"]) if isinstance(b.get("md"), list) else b.get("md", ""))}
+    givens = set(livefig.nums(stem(p)))
     givens |= {n for c in p.get("choices", []) if p.get("type") == "mc" and c["id"] not in rights(p) for n in livefig.nums(c["md"])}
     hidden = [n for u, ok in zip(units, solved) if not ok for n in livefig.nums(u.get("answer", ""))] if multi else [] if solved[0] else hidden_values(p)
     vals = [v for v in hidden if not any(livefig._eq(v, g) for g in givens)]
@@ -4144,7 +4154,7 @@ def fig_spec(code):
     if not p:
         return None
     text = " ".join([str(p.get("title", ""))] + [str(b.get("md", "")) for b in p.get("body", []) if b.get("type") == "text"]
-                    + [" ".join((sugar(p).get("part") or []))]).lower()
+                    + ([ask_of(p)] if ask_of(p) else []) + [" ".join((sugar(p).get("part") or []))]).lower()
     return next((name for name, rx in _SPEC_RULES if re.search(rx, text)), None)
 
 
@@ -4213,9 +4223,10 @@ def cram_note(code, now=None):
     d = cram_data()
     it = (d.get("items") or {}).get(code)
     if not it:                                                   # a new item with no entry: a match rule (a spring-and-ramp stem) borrows an entry's text
-        stem = " ".join(str(b.get("md", "")) for b in (problems().get(code) or {}).get("body", []) if b.get("type") == "text").lower()
+        q = problems().get(code) or {}
+        words = " ".join([str(b.get("md", "")) for b in q.get("body", []) if b.get("type") == "text"] + ([ask_of(q)] if ask_of(q) else [])).lower()
         for r in d.get("match") or []:
-            if re.search(str(r.get("re", "^$")), stem):
+            if re.search(str(r.get("re", "^$")), words):
                 it = (d.get("items") or {}).get(r.get("as"))
                 break
     if not it and not str(code).startswith("PHYS_"):
@@ -4580,7 +4591,7 @@ def fig_ctx(p, answer, chat=False, reveal=False):
     if not livefig.on():
         return None
     sg = sugar(p)
-    body = "\n".join("\n".join(m) if isinstance(m, list) else str(m) for m in (b.get("md", "") for b in p.get("body", []) if b.get("type") == "text"))
+    body = stem(p)
     choices = " ".join(c["md"] for c in shown(p) if not c.get("lock")) if p.get("type") == "mc" else ""
     sheet = " ".join(f["tex"] for f in formulas(p.get("code"), sg.get("part")))
     hidden_vals = [] if reveal else hidden_values(p)   # W113: REVEAL yes (solved, out of tries): the words show the answer, so may a view
@@ -5357,7 +5368,7 @@ def proof_step_check(p, sid, body):
 def proof_judge(p, text, key, out=None, on=stage_off):
     """the grader's {verdict, hint} for one answer; raises on any failure (the caller makes it busy)"""
     pk, tag = p["proof"], "student_" + secrets.token_hex(4)
-    q = "\n".join("\n".join(m) if isinstance(m, list) else m for m in (b.get("md", "") for b in p.get("body", []) if b.get("type") == "text"))
+    q = stem(p)
     ref = pk["reference"]
     must, ln = pk.get("must"), (p.get("len") or {}).get("sentences")
     extra = ([("MUST (ideas the answer has to hit; correct when all are hit, partial when some, wrong when none; the hint aims at the FIRST one missed and never states it):\n"
@@ -5713,13 +5724,13 @@ def mini_allowed(sid, now=None):
 def mini_ctx(p, u, step, text):
     """mini.reply's ctx from the server's own item: stem, solution (the saccharine key text), key (the graded number), tol. Nothing
     here comes from the client but the step label and the student's words."""
-    stem = "\n".join("\n".join(m) if isinstance(m, list) else str(m) for m in (b.get("md", "") for b in p.get("body", []) if b.get("type") == "text"))
+    words = stem(p)
     sol = sugar(p).get("key", "")
     try:
         key = signature(u, str(u["answer"])) if u.get("type") == "num" else None
     except (UNREADABLE, KeyError):
         key = None
-    return dict(code=p["code"], stem=stem, solution="\n".join(sol) if isinstance(sol, list) else str(sol), key=key, tol=tol_of(u),
+    return dict(code=p["code"], stem=words, solution="\n".join(sol) if isinstance(sol, list) else str(sol), key=key, tol=tol_of(u),
                 goal=str(step), answer=text, numbers="", error=None, twist=None)
 
 

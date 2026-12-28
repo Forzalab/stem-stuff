@@ -193,6 +193,9 @@ export function quietMs({ pushedAt, quietMin, now }) {
 // DeepSeek V4.1 Flash list price, $ per 1M tokens, double on weekdays 01-04 and 06-10 UTC (api-docs.deepseek.com/quick_start/pricing).
 const PRICE = { miss: 0.15, hit: 0.003, out: 0.60 };
 export const CAP_PR = 1, CAP_REPO = 5, CAP_WEEK_PCT = 99;   // $ per PR and per repo in 24 h, % of the plan's week. Here, not in the workflow: a PR runs main's copy, so it cannot raise its own cap.
+// Tony, Dec 28 2026 01:27 PST: 2 dollars per PR for 6 hours. The clock ends it, no second change needed.
+export const RAISED = { usd: 2, from: Date.parse("2026-12-28T09:27:00Z"), until: Date.parse("2026-12-28T15:30:00Z") };
+export const capPr = (now) => now >= RAISED.from && now < RAISED.until ? RAISED.usd : CAP_PR;
 export function callCost({ usage, secs = 0, at }) {   // no usage (cut, timed out) = what the model can have written in that time (measured Dec 20-22: ~125 tokens/s)
   const d = new Date(at), h = d.getUTCHours(), peak = d.getUTCDay() % 6 !== 0 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)) ? 2 : 1;
   const u = usage || { prompt_tokens: 20000, completion_tokens: secs * 125 }, hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
@@ -219,16 +222,16 @@ export function weekPctOf(j) { const w = j?.usage?.weekly; return w?.status === 
 const usd = (n) => "$" + n.toFixed(2);
 
 // What the run did cost, shown at the end of every run. spent: { pr, repo } in $ of earlier runs, null = the counter was not read (never shown as 0).
-export function costLine({ spent, run }) {
+export function costLine({ spent, run, cap = CAP_PR }) {
   const day = spent ? `this PR ${usd(spent.pr + run)} in 24 h, all PRs ${usd(spent.repo + run)} in 24 h` : "24 h sum unknown";
-  return `review cost: this run ${usd(run)}, ${day}; limits ${usd(CAP_PR)} and ${usd(CAP_REPO)}; price per million tokens $${PRICE.miss} in, $${PRICE.hit} cached, $${PRICE.out} out`;
+  return `review cost: this run ${usd(run)}, ${day}; limits ${usd(cap)} and ${usd(CAP_REPO)}; price per million tokens $${PRICE.miss} in, $${PRICE.hit} cached, $${PRICE.out} out`;
 }
 
 // "" = go on, else the reason to stop. spent: { pr, repo } in $ or null; run: $ of this run; weekPct: % of the plan's week used, or null.
-export function fuse({ spent, run, weekPct = null }) {
+export function fuse({ spent, run, weekPct = null, cap = CAP_PR }) {
   if (weekPct !== null && weekPct >= CAP_WEEK_PCT) return `the plan's week is ${Math.round(weekPct)}% used (stop at ${CAP_WEEK_PCT}%)`;
-  if (!spent) return weekPct === null ? "neither the 24 h spend nor the plan's usage can be read" : run >= CAP_PR ? `this run spent ${usd(run)} (cap ${usd(CAP_PR)})` : "";
-  if (spent.pr + run >= CAP_PR) return `this PR spent ${usd(spent.pr + run)} in 24 h (cap ${usd(CAP_PR)})`;
+  if (!spent) return weekPct === null ? "neither the 24 h spend nor the plan's usage can be read" : run >= cap ? `this run spent ${usd(run)} (cap ${usd(cap)})` : "";
+  if (spent.pr + run >= cap) return `this PR spent ${usd(spent.pr + run)} in 24 h (cap ${usd(cap)})`;
   if (spent.repo + run >= CAP_REPO) return `all PRs spent ${usd(spent.repo + run)} in 24 h (cap ${usd(CAP_REPO)})`;
   return "";
 }
@@ -925,7 +928,9 @@ function git(repo, args, opt = {}) {
   const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 1 << 29, ...opt });
   return { ok: r.status === 0, out: r.stdout || "", err: r.stderr || "" };
 }
-const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js"];
+const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js",
+  // TQ-B3CB8D (Tony Dec 26): two files no reader can learn from. The Mermaid copy is compared byte for byte with a fresh build (tests/mermaid-api.test.mjs AC1); the other is base64 fonts of a test page. Whole paths, never a pattern.
+  ":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"];
 const SKIP_LIST = /(^|\/)(node_modules|vendor|\.blast)\/|\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|mp4|pdf|lock)$/i;
 
 function gather({ repo, base, head, pr }) {
@@ -1008,7 +1013,7 @@ async function main(argv) {
   const inCi = process.env.SCOUR_CACHES_JSON !== undefined, spent = inCi ? spentToday({ json: process.env.SCOUR_CACHES_JSON, pr, now: Date.now() }) : { pr: 0, repo: 0 };
   let run = 0, last = null;
   const cost = () => {   // the last line of every run: log + CI step summary. Outside CI no counter is read.
-    const line = costLine({ spent: inCi ? spent : null, run });
+    const line = costLine({ spent: inCi ? spent : null, run, cap: capPr(Date.now()) });
     console.error(line);
     if (process.env.GITHUB_STEP_SUMMARY) try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n"); } catch (e) { console.error(`scour: step summary not written (${scrubError(e).slice(0, 120)})`); }
   };
@@ -1025,7 +1030,7 @@ async function main(argv) {
   })());
   const paid = async (m) => {
     await settle();
-    const why = fuse({ spent, run, weekPct: inCi ? await weekUsed() : null });
+    const why = fuse({ spent, run, weekPct: inCi ? await weekUsed() : null, cap: capPr(Date.now()) });
     if (why) throw Object.assign(new Error(`usage limit: ${why}`), { stop: true, allFailed: true });
     const t0 = Date.now(), hold = callCost({ secs: 160, at: t0 }); last = null; meter(hold);
     let ok = false;
@@ -1221,6 +1226,7 @@ async function selfTest() {
   eq(await rejectMsg(() => callOpenCode([], { key: "key-zero-xyz", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => sse({ choices: [{ delta: { role: "assistant" }, finish_reason: "stop" }] }) + "data: [DONE]\r\n\r\n" }) })),
     "API reply has no message content (finish_reason=stop prompt_tokens=? completion_tokens=? reasoning_tokens=?)", "SSE with zero content + finish_reason keeps today's empty-reply error");
   for (const f of [sfile, pline.split("reasoning_file=")[1]]) { try { if (f) fs.unlinkSync(f); } catch {} }
+  eq(EXCL.filter(x => /mermaid|fixtures/.test(x)), [":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"], "only these two whole paths of the diagrams are unread");
   console.log("blast-scour self-test: ok");
   return 0;
 }
