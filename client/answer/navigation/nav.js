@@ -618,6 +618,7 @@ function init() {
         `<span class="qn${lead === n ? "" : " qa"}" aria-hidden="true">${lead}</span><span class="qt" aria-hidden="true">${esc(t)}</span>${mk.html}</a>`;
     };
     const chev = (key, on, what) => `<button type="button" class="qchev" data-k="${esc(key)}" aria-expanded="${on}" aria-label="${esc(what)}"><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg></button>`;
+    const ends = (label, arrow) => v7 ? label + arrow : arrow + label;   // v7: the arrow closes the row; the old look keeps it in front
     const tree = listTree(codes, c => o.get(c), st.seen);
     const famRows = tree.filter(e => e.fam);
     if (famRows.length && !seenCur.has(cur)) { seenCur.clear(); seenCur.add(cur); const f = famRows.find(e => e.fam.all.includes(cur)); if (f) fold.set(f.c, true); }   // the family holding the item on screen opens, once per item (a later collapse stays)
@@ -632,9 +633,9 @@ function init() {
       const leaf = g => `<li>${row(g.c, n, g.letter, undefined, ` data-n="${n}"`)}</li>`;
       const kids = e.fam.kinds
         ? e.fam.kinds.map(g => { const key = e.c + "|" + g.topic, open = fold.get(key) !== false;
-            return `<li class="qkind${open ? " open" : ""}"><div class="qkn"><span class="qkt">${esc(g.topic)}</span>${chev(key, open, g.topic)}</div><ul class="qkids"${open ? "" : " hidden"}>${g.kids.map(leaf).join("")}</ul></li>`; }).join("")
+            return `<li class="qkind${open ? " open" : ""}"><div class="qkn">${ends(`<span class="qkt">${esc(g.topic)}</span>`, chev(key, open, g.topic))}</div><ul class="qkids"${open ? "" : " hidden"}>${g.kids.map(leaf).join("")}</ul></li>`; }).join("")
         : e.fam.kids.map(leaf).join("");
-      return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${row(e.c, n, n, rm)}${chev(e.c, on, "Attempts of question " + n)}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
+      return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${ends(row(e.c, n, n, rm), chev(e.c, on, "Attempts of question " + n))}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
     }).join("");
     if (v7) {
       topN = list.children.length;
