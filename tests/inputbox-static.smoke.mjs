@@ -1307,7 +1307,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       });
       assert.equal(r.tr, "none", `no sink under reduced motion: ${r.tr}`);
       assert.equal(r.blur, "none", `no value blur under reduced motion: ${r.blur}`);
-      assert.equal(r.bg, "rgb(90, 169, 255)", `the static ring is --action: ${r.bg}`);
+      assert.equal(r.bg, "rgb(185, 211, 251)", `the static ring is --action: ${r.bg}`);
       assert.equal(r.op, 0.6, `the static ring is .6: ${r.op}`);
       assert.equal(r.spin, "none", "the rotating layer is hidden");
       assert.equal(r.anims, 0, `no rotation under reduced motion: ${r.anims} animations`);

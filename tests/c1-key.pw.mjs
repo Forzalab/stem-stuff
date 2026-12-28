@@ -29,7 +29,7 @@ mkdirSync(BANKS);
 const SHOTS = process.env.SHOTS || "";
 const shot = async (p, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: join(SHOTS, name + ".png") }); };
 const rgb = h => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
-const COL = { idle: rgb("#0d142a"), picked: rgb("#102542"), key: rgb("#283352"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };
+const COL = { idle: rgb("#0d142a"), picked: "oklab(0.343712 -0.00343429 -0.0489888)", key: "rgb(185, 211, 251)", next: rgb("#283352"), off: rgb("#141d36"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };
 
 /* ---- real fixtures (choice text from BANK_PSY4; math values from the named problems) ---- */
 const PSY4_AA2 = {
@@ -138,7 +138,7 @@ async function open(code, w, h, { reduced = false, state = null } = {}) {
   await page.evaluate(() => window.document.fonts?.ready || true);
   await page.waitForFunction(() => !!document.querySelector("#q .choices")?.dataset.bento && !!document.querySelector("#q #mcGo") && !document.querySelector("#splash"), null, { timeout: 10000 });
   // the tile key's disabled arrow eases to .45 over .2s when its slot styles land: wait for the resting value, never a mid-transition sample
-  await page.waitForFunction(() => { const g = document.querySelector("#q .choices"), k = document.querySelector("#q #mcGo"), a = k?.querySelector(".ib1-go"); if (!g || !k) return false; if (g.dataset.key === "tile") return !!a && Math.abs(parseFloat(getComputedStyle(a).opacity) - .45) < .02 && getComputedStyle(k).backgroundColor === "rgb(13, 20, 42)"; return true; }, null, { timeout: 2000 });
+  await page.waitForFunction(() => { const g = document.querySelector("#q .choices"), k = document.querySelector("#q #mcGo"), a = k?.querySelector(".ib1-go"); if (!g || !k) return false; if (g.dataset.key === "tile") return !!a && Math.abs(parseFloat(getComputedStyle(a).opacity) - .45) < .02 && getComputedStyle(k).backgroundColor === "rgb(20, 29, 54)"; return true; }, null, { timeout: 2000 });
   // layout / placeKey second pass: the key and the answers hold the same place for 6 frames in a row
   await page.waitForFunction(() => new Promise(done => { let last = "", n = 0, left = 90; const f = () => {
     const now = [document.querySelector("#q .choices"), document.querySelector("#q #mcGo")].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }).join();
@@ -191,7 +191,7 @@ const drawn = page => page.evaluate(() => {
 });
 async function assertMockLook(page, where, picked) {
   const ids = Object.keys((await drawn(page)).letters);
-  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "rgb(122, 184, 255)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"] };
+  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "oklab(0.899891 -0.00861777 -0.044175)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"] };
   let got; for (const end = Date.now() + 3000; ;) {
     got = await drawn(page);
     const lookOk = JSON.stringify({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners }) === JSON.stringify(want);
@@ -210,7 +210,7 @@ async function assertZeroMove(page, id) {
   await page.click(`#q .opt[data-id="${id}"]`);
   await page.waitForFunction(id => { const c = document.querySelector("#q .ch.key-host"), o = c?.querySelector(".opt"), k = document.querySelector("#q #mcGo"), z = parseFloat(getComputedStyle(document.documentElement).fontSize);
     return !!c && c.dataset.id === id && !!k && c.contains(k) && Math.abs(o.getBoundingClientRect().width - (c.getBoundingClientRect().width - 4.5 * z)) < .6 && Math.abs(parseFloat(getComputedStyle(o).paddingRight) - z) < .6; }, id, { timeout: 4000 });
-  await page.waitForFunction(id => getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"]`)).backgroundColor === "rgb(16, 37, 66)", id, { timeout: 3000 });
+  await page.waitForFunction(id => getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"]`)).backgroundColor === "oklab(0.343712 -0.00343429 -0.0489888)", id, { timeout: 3000 });
   const after = await docRects(page);
   assert.equal(after.length, before.length, "same .ch/.txt boxes before and after pick");
   let maxMove = 0;
@@ -315,7 +315,7 @@ try {
       assert.ok(closeEnough(m.r.w, 4 * z0, .5) && closeEnough(m.r.h, 4.5 * z0, .5), `${w} ${code}: key 4rem x 4.5rem (${m.r.w} x ${m.r.h}, root ${z0})`);
       assert.ok(closeEnough(s0.opt.rad, 1 * z0, .5), `${w} ${code}: radius 1rem`);
       assert.ok(closeEnough(m.r.r, s0.g.r, .6), `${w} ${code}: key flush with choices right edge`);
-      assert.equal(m.bg, COL.idle, `${w} ${code}: before a pick the key wears the tile face rgb(13,20,42)`);
+      assert.equal(m.bg, COL.off, `${w} ${code}: before a pick the key wears the tile face rgb(13,20,42)`);
       assert.equal(m.op, 1, `${w} ${code}: key face full opacity before pick (not the disabled .35)`);
       assert.ok(m.disabled === true, `${w} ${code}: key inert before pick`);
       assert.ok(s0.arrow && closeEnough(s0.arrow.op, .45, .02), `${w} ${code}: arrow .45 before pick (${s0.arrow?.op})`);
@@ -329,7 +329,7 @@ try {
       assert.ok(closeEnough(lastRow[lastRow.length - 1].ch.r + .5 * z0, m.r.l, 1), `${w} ${code}: .5rem gap from the last tile to the key (${lastRow[lastRow.length - 1].ch.r} + ${.5 * z0} vs ${m.r.l})`);
       await shot(page, `c1-${w}-${code}-idle`);
       await page.click(`#q .opt[data-id="${lastRow[0].id}"]`);
-      await page.waitForFunction(() => { const k = document.querySelector("#q #mcGo"); const a = k?.querySelector(".ib1-go"); return !!k && !k.disabled && a && Math.abs(parseFloat(getComputedStyle(a).opacity) - 1) < .001 && getComputedStyle(k).backgroundColor === "rgb(40, 51, 82)"; }, null, { timeout: 4000 });
+      await page.waitForFunction(() => { const k = document.querySelector("#q #mcGo"); const a = k?.querySelector(".ib1-go"); return !!k && !k.disabled && a && Math.abs(parseFloat(getComputedStyle(a).opacity) - 1) < .001 && getComputedStyle(k).backgroundColor === "rgb(185, 211, 251)"; }, null, { timeout: 4000 });
       const s1 = await state(page);
       const sameKey = s1.m.r.l === m.r.l && s1.m.r.t === m.r.t && s1.m.r.w === m.r.w && s1.m.r.h === m.r.h;
       assert.ok(sameKey, `${w} ${code}: picking a tile does not move the key tile: ${JSON.stringify([m.r, s1.m.r])}`);
@@ -350,7 +350,7 @@ try {
       assert.ok(s0.chk.parent === "#q" && s0.chk.afterChoices && !s0.chk.inChoices, "below: .chk.key-slot sits after .choices in #q: " + JSON.stringify(s0.chk));
       assert.ok(s0.chk.r.t >= s0.g.b, `below key under choices: ${s0.chk.r.t} >= ${s0.g.b}`);
       assert.ok(closeEnough(s0.m.r.w, 3.75 * z, .6) && closeEnough(s0.m.r.h, 3.75 * z, .6), `below key 60px (3.75rem * ${z}): ${JSON.stringify(s0.m.r)}`);
-      assert.equal(s0.m.bg, COL.key);
+      assert.equal(s0.m.bg, COL.off);
       assert.ok(s0.chs.every(c => c.optBg === COL.idle && closeEnough(c.opt.w, c.ch.w, .5)), "below idle tiles full, navy-800");
       await shot(page, "c1-390-PSY4_CXC-idle");
       await page.click("#q .opt[data-id='a']");
@@ -436,7 +436,7 @@ try {
       await page.click("#q .opt[data-id='a']");
       await page.waitForFunction(() => { const c = document.querySelector("#q .ch.key-host"), k = document.querySelector("#q #mcGo"), z = parseFloat(getComputedStyle(document.documentElement).fontSize), o = c?.querySelector(".opt");
         return !!c && c.dataset.id === "a" && !!k && c.contains(k) && Math.abs(o.getBoundingClientRect().width - (c.getBoundingClientRect().width - 4.5 * z)) < .6; }, null, { timeout: 4000 });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector("#q .opt[data-id='a']")).backgroundColor === "rgb(16, 37, 66)", null, { timeout: 3000 });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#q .opt[data-id='a']")).backgroundColor === "oklab(0.343712 -0.00343429 -0.0489888)", null, { timeout: 3000 });
       await settled(page, "#q", { timeout: 3000 });
       await shot(page, `c1-${w}-PSY4_AA2-2-picked`);
       const beforeCheck = await state(page), slotR = beforeCheck.chk.r;
@@ -445,10 +445,10 @@ try {
       await page.click("#q #mcGo");
       await page.mouse.move(0, 0);   // leave hover: the key face stays --chip while busy at desktop hover widths
       await page.waitForFunction(() => document.documentElement.classList.contains("grading"), null, { timeout: 3000 });
-      await page.waitForFunction(() => { const a = document.querySelector("#q #mcGo .ib1-go"), k = document.querySelector("#q #mcGo"); return !!a && getComputedStyle(a).animationName === "key-spin" && k && getComputedStyle(k).backgroundColor === "rgb(40, 51, 82)"; }, null, { timeout: 3000 });
+      await page.waitForFunction(() => { const a = document.querySelector("#q #mcGo .ib1-go"), k = document.querySelector("#q #mcGo"); return !!a && getComputedStyle(a).animationName === "key-spin" && k && getComputedStyle(k).backgroundColor === "rgb(185, 211, 251)"; }, null, { timeout: 3000 });
       const busy = await state(page);
       assert.equal(busy.arrow.anim, "key-spin", `${w}: grading spins the key: ${busy.arrow.anim}`);
-      assert.ok(busy.m.op === 1 && busy.m.bg === COL.key, `${w}: busy key face stays --chip full: ${JSON.stringify({ op: busy.m.op, bg: busy.m.bg })}`);
+      assert.ok(busy.m.op === 1 && busy.m.bg === COL.key, `${w}: busy key face stays the ready face (--action), full: ${JSON.stringify({ op: busy.m.op, bg: busy.m.bg })}`);
       assert.ok(busy.hostKeyInside && busy.host === "a", `${w}: busy key stays beside the picked tile`);
       await shot(page, `c1-${w}-PSY4_AA2-3-checking`);
       release(); gate = null;      await page.waitForSelector("#q .nx.k-ok", { timeout: 6000 });
@@ -464,7 +464,7 @@ try {
       const fin = await state(page);
       const nxFin = await page.evaluate(() => { const n = document.querySelector("#q .nx"), r = n.getBoundingClientRect(), p = n.querySelector("svg.ib1-go path"), cs = getComputedStyle(n); return { r: { l: r.left, t: r.top, w: r.width, h: r.height }, bg: cs.backgroundColor, cls: n.className, d: p && getComputedStyle(p).d, disabled: n.disabled }; });
       assert.ok(closeEnough(nxFin.r.l, slotR.l, .6) && closeEnough(nxFin.r.t, slotR.t, .6) && closeEnough(nxFin.r.w, slotR.w, .6) && closeEnough(nxFin.r.h, slotR.h, .6), `${w}: final Next stays in Check's slot ${JSON.stringify({ slotR, nxFin })}`);
-      assert.equal(nxFin.bg, COL.key, `${w}: final Next face --chip: ${nxFin.bg}`);
+      assert.equal(nxFin.bg, COL.next, `${w}: final Next face --chip: ${nxFin.bg}`);
       assert.ok(!nxFin.disabled && /M\s*5\s+12/.test(String(nxFin.d || nxFin.cls)), `${w}: final Next live with arrow: ${JSON.stringify(nxFin)}`);
       await shot(page, `c1-${w}-PSY4_AA2-5-next`);
       const before = await page.evaluate(() => ({ code: document.querySelector("#pcode")?.textContent || "", hash: location.hash }));

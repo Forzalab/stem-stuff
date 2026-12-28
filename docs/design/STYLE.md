@@ -47,6 +47,8 @@ Source: unified v5 (brain `chat-redesign-2026-10-13/unified-v5/TOKENS.md` = roun
 | `--ink` | #f3f7fc | body text, icons in buttons |
 | `--muted` | #a9b8cc | secondary text, placeholders, locked state (`--hint`) |
 | `--action` / `--focus` | #5aa9ff | the commit colour: Go, Check, the selected choice (1px ring + filled badge, `--action-ink` #031428 letter; hover `--action-on` #8cc2ff), focus ring, caret |
+| `--action*` under `html.ui-v7` (ICE, Tony Dec 28) | #b9d3fb | the one primary of the app: ready Check keys, code arrow, ladder Check, step-view and study Next, picks, focus ring. Ink `--action-ink` #0a1734 (11.6:1), hover `--action-on` = 72% over white, tint `--action-fill` = 22% over `--card`. A key with nothing to check is `--float` with a `--line` arrow; waiting and judged keys keep `--chip` |
+| `--r-key` under `html.ui-v7` (KEY-35, Tony Dec 28) | 35% | the one corner of every submit key, its Next and verdict faces, on `superellipse(var(--corner-k))` (1.5). A key that is not square takes `--r-key-k` (.35) of its height on both axes |
 | `--c1`, `--c1-hi`, `--grid` | #92c0ff, #c9e0ff, #394a61 | figures only (the locked force blue, its hover, the decorative grid). Own values: they do not follow `--action` or `--line`, so a theme can retune the UI without recolouring every figure. UI uses `--action` / `--action-on` |
 | `--c2`, `--c3` | #ffb86b, #ff8fc8 | figure series only. Not for UI state |
 

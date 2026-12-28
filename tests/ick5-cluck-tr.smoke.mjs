@@ -67,7 +67,7 @@ const look = page => page.evaluate(() => { const b = document.getElementById("cl
   p.style.boxShadow = "var(--shadow-2)"; document.body.append(p); const shadow2 = getComputedStyle(p).boxShadow; p.remove();
   return { aria: b.getAttribute("aria-disabled"), bg: cs.backgroundColor, chip, shadow2, duck: getComputedStyle(b.querySelector(".cb-duck")).color, shadow: cs.boxShadow, btw: px(cs.borderTopWidth),
     rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(px) }; });
-const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_FILL = "rgb(47, 66, 104)", OFF_INK = "rgb(66, 107, 164)", near = (a, b, d) => Math.abs(a - b) <= d;   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / 50% quiet duck; 1.84:1 */
+const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_FILL = "rgb(58, 71, 104)", OFF_INK = "rgb(108, 127, 163)", near = (a, b, d) => Math.abs(a - b) <= d;   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / 50% quiet duck; 1.84:1 */
 async function card(page, vp) {
   await step(`${vp} AC1: #cluckBtn child of #problem, not fixed, float right`, async () => {
     const g = await geo(page); assert.ok(g, "no #cluckBtn"); assert.equal(g.parent, "problem", "parent is not #problem");

@@ -88,12 +88,12 @@ await step("flag on: idle / hover / picked have no border, no outline, no lit to
   const hov = await look(p, A);
   assert.equal(hov.bw, "0px 0px 0px 0px"); assert.equal(hov.bg, rgb("#141d36"), "hover = navy-700 float");
   await p.mouse.move(0, 0);
-  await p.click(B); await bgIs(p, B, rgb("#102542"));
+  await p.click(B); await bgIs(p, B, "oklab(0.343712 -0.00343429 -0.0489888)");
   const pick = await look(p, B);
   assert.equal(pick.bw, "0px 0px 0px 0px", "picked loses its 1px outline: " + pick.bw);
   assert.equal(pick.outline, "none");
   assert.equal(pick.shadow, "none");
-  assert.equal(pick.bg, rgb("#102542"), "picked = blue-800 fill");
+  assert.equal(pick.bg, "oklab(0.343712 -0.00343429 -0.0489888)", "picked = blue-800 fill");
   await shot(p, "on-390-picked");
   await c.close();
 });
@@ -101,13 +101,13 @@ await step("flag on: wrong = red-900 fill, right = green-900 fill, no border (te
   const [c, p] = await open("on", "CALC1_MB01");
   await p.click("#q .opt[data-id='a']");
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
-  await p.waitForFunction(() => getComputedStyle(document.querySelector("#q #mcGo")).backgroundColor === "rgb(40, 51, 82)", null, { timeout: 5000 });   // C1: the tile key lights up over .2s
+  await p.waitForFunction(() => getComputedStyle(document.querySelector("#q #mcGo")).backgroundColor === "rgb(185, 211, 251)", null, { timeout: 5000 });   // C1: the tile key lights up over .2s
   const key = await p.evaluate(() => { const q = document.querySelector("#q"), g = q.querySelector(".choices"), k = q.querySelector(".chk.key-slot #mcGo"), c = getComputedStyle(k), a = k.querySelector(".ib1-go"), r = k.getBoundingClientRect(), sr = k.closest(".chk.key-slot").getBoundingClientRect(), gr = g.getBoundingClientRect(), root = parseFloat(getComputedStyle(document.documentElement).fontSize);
     return { bg: c.backgroundColor, w: r.width, h: r.height, root, arrow: !!a && getComputedStyle(a).display !== "none" && a.getBoundingClientRect().width === 24, sprite: getComputedStyle(k.querySelector(".ico")).display, rad: parseFloat(c.borderTopLeftRadius), inChk: !!k.closest(".chk"), layout: g.dataset.key, slotLast: g.lastElementChild === k.closest(".chk.key-slot"), flushRight: Math.abs(sr.right - gr.right) <= 1, slotW: sr.width, shadow: c.boxShadow, border: c.borderTopWidth }; });
   assert.equal(key.layout, "tile", "C1: the 5 math choices lay out in tile mode (key is the last 4rem tile): " + JSON.stringify(key));
   const lt = await p.evaluate(() => { const b = document.querySelector("#q .ch:has(.opt[data-id='b']) .badge"), c = getComputedStyle(b), r = getComputedStyle(document.documentElement); return { z: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, fs: c.fontSize, fw: c.fontWeight, tt: c.textTransform, root: r.getPropertyValue("--ans-letter-fs").trim() }; });
   assert.ok(Math.abs(parseFloat(lt.fs) - 12.8 * lt.z) <= .5 && lt.fw === "600" && lt.tt === "uppercase", "answer letter on the MC tile: the shared Major Third step -1 (12.8px), 600, uppercase: " + JSON.stringify(lt));
-  assert.equal(key.bg, rgb("#283352"), "SHIPPED KEY: the MC key wears the typed key's --chip face: " + JSON.stringify(key));
+  assert.equal(key.bg, "rgb(185, 211, 251)", "SHIPPED KEY: the MC key wears the typed key's --chip face: " + JSON.stringify(key));
   assert.ok(Math.abs(key.w - 4 * key.root) <= .5 && Math.abs(key.h - 4.5 * key.root) <= .5 && key.arrow && key.sprite === "none" && key.shadow === "none" && key.border === "0px", "C1 TILE KEY: the last 4rem x 4.5rem tile key, 24-grid arrow, no border/shadow: " + JSON.stringify(key));
   assert.ok(key.inChk && key.layout === "tile" && key.slotLast && key.flushRight && Math.abs(key.slotW - 4 * key.root) <= .5, "C1 TILE KEY: .chk.key-slot is the last flex item in .choices, 4rem wide, flush right: " + JSON.stringify(key));
   assert.ok(Math.abs(key.rad - key.root) <= .5, "C1 TILE KEY: radius 1rem (the tile radius): " + JSON.stringify(key));
@@ -234,7 +234,7 @@ await step("flow: short answers share columns (2+), sentences stack to 1; a pick
   assert.ok(side.key === "beside" && side.host && !side.below && side.slotIn, "C1 BESIDE: the picked tile hosts the .chk.key-slot, not a row under the choices: " + JSON.stringify(side));
   assert.ok(Math.abs(side.optW - (side.crW - 4.5 * side.z)) <= 1 && Math.abs(side.seam - .5 * side.z) <= 1 && Math.abs(side.keyRight) <= 1 && Math.abs(side.krW - 4 * side.z) <= 1 && Math.abs(side.kH - side.cH) <= 1, "C1 BESIDE: left part gives up 4.5rem, .5rem seam, 4rem key flush right at full tile height: " + JSON.stringify(side));
   assert.ok(side.clear >= .5 * side.z - 1, "C1 BESIDE: the picked tile's text keeps clear of the side key: " + JSON.stringify(side));
-  assert.equal(side.bg, "rgb(40, 51, 82)", "C1 BESIDE: key face --chip");
+  assert.equal(side.bg, "rgb(185, 211, 251)", "C1 BESIDE: key face --chip");
   assert.equal((await flowMeasure(p)).clip, 0, "no clipping with the key shown");
   await c.close();
 });
@@ -271,7 +271,7 @@ async function wrongThenLater(p) {
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.classList.contains("wrong"), null, { timeout: 5000 });
   await p.click("#q .opt[data-id='c']");
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='c']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
-  await bgIs(p, "#q .opt[data-id='c']", rgb("#102542"));   // picked fill landed => the .2s colour transition has landed
+  await bgIs(p, "#q .opt[data-id='c']", "oklab(0.343712 -0.00343429 -0.0489888)");   // picked fill landed => the .2s colour transition has landed
   return p.evaluate(() => { const ink = id => { const o = document.querySelector(`#q .opt[data-id='${id}']`), cs = getComputedStyle(o), b = o.querySelector(".badge"); return { color: cs.color, op: cs.opacity, chOp: getComputedStyle(o.parentNode).opacity, badge: b ? getComputedStyle(b).color : null, cls: o.className }; }; return { a: ink("a"), b: ink("b"), c: ink("c"), d: ink("d") }; });
 }
 await step("E-TEST-26: wrong-answer ink does not fade after a later pick (opacity stays 1); untried dimming and right-tile green are separate", async () => {

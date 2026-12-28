@@ -26,7 +26,7 @@ const col = s => { if (/^oklab/i.test(s)) { const m = s.match(/-?\d*\.?\d+/g).ma
 const rgb = a => `rgb(${Math.round(a[0])}, ${Math.round(a[1])}, ${Math.round(a[2])})`;
 const lum = s => { const m = s.match(/[\d.]+/g).map(Number); const [r, g, b] = m.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const OFF_FILL = "rgb(47, 66, 104)", OFF_DUCK = "rgb(66, 107, 164)";   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / --action 50% quiet duck over --chip; 1.84:1 */
+const OFF_FILL = "rgb(58, 71, 104)", OFF_DUCK = "rgb(108, 127, 163)";   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / --action 50% quiet duck over --chip; 1.84:1 */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? +process.argv[2] : 8899, BASE = `http://127.0.0.1:${PORT}`;

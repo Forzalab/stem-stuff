@@ -123,7 +123,7 @@ await step("flag on: the single answer key is the flat chip key (SOFT-LIFT §5),
   const b = await css(p, "#ansGo, #q .btn-go");
   assert.ok(b, "the single answer key is shown");
   assert.doesNotMatch(b.shadow, LIT, "SOFT-LIFT §5: the key is a flat chip, no lit top: " + b.shadow);
-  assert.equal(b.bg, "rgb(40, 51, 82)", "the key face is --chip navy-600 (SOFT-LIFT §5)");
+  assert.equal(b.bg, "rgb(20, 29, 54)", "the key face is --float, the empty key's OFF look (ICE)");
   assert.ok(b.bw === "0px" || b.bs === "none", "the key has no edge: " + b.bw + " " + b.bs);
   await c.close();
 });
