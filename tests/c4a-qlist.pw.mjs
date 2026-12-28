@@ -224,7 +224,8 @@ const expectedSize = (page, n) => page.evaluate(n => {
   return out;
 }, n);
 
-const BRIGHT = "rgb(243, 247, 252)", DIM = "rgb(132, 146, 182)", FILL = "oklab(0.343712 -0.00343429 -0.0489888)", FOCUS = "rgb(185, 211, 251)";
+const r3 = s => String(s).replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3));   // computed oklab(): 3 decimals (under 1 of 255), the last digits differ between machines
+const BRIGHT = "rgb(243, 247, 252)", DIM = "rgb(132, 146, 182)", FILL = "oklab(0.344 -0.003 -0.049)", FOCUS = "rgb(185, 211, 251)";
 const px = v => parseFloat(v);
 const near = (v, remVal, fs, tol = 0.15) => Math.abs(px(v) - remVal * fs) <= tol;
 const PANEL = "rgb(13, 20, 42)", WELL = "rgb(2, 4, 13)", TABON = "rgb(40, 50, 79)";
@@ -484,7 +485,7 @@ try {
       assert.equal(rowOf(s, "CALC1_A002").qt.text, "Practice question 2 about algebra", "phone row title text changed");
 
       assert.equal(s.cur.href, "#CALC1_A002", "the current row is not A002");
-      assert.equal(s.cur.bg, FILL, `current row fill ${s.cur.bg} != ${FILL}`);
+      assert.equal(r3(s.cur.bg), FILL, `current row fill ${s.cur.bg} != ${FILL}`);
       assert.equal(s.cur.shadow, "none", `current row has a shadow/hairline: ${s.cur.shadow}`);
       const curRow = rowOf(s, "CALC1_A002");
       assert.equal(curRow.qt.color, BRIGHT, "current row title is not bright");
@@ -639,7 +640,7 @@ try {
       assertAligned(s.rows.filter(r => r.vis), "1280/40");
 
       assert.equal(s.cur.href, "#CALC1_A001", "current row is not A001");
-      assert.equal(s.cur.bg, FILL, `current fill ${s.cur.bg} != ${FILL}`);
+      assert.equal(r3(s.cur.bg), FILL, `current fill ${s.cur.bg} != ${FILL}`);
       assert.equal(s.cur.shadow, "none", `current row has a shadow/hairline: ${s.cur.shadow}`);
       assert.equal(long.qt.weight, "650", `current title weight ${long.qt.weight} != 650`);
       assert.ok(Math.abs(parseFloat(long.qn.fs) - 1.56 * s.rootFs) <= 0.15, `current number font-size ${long.qn.fs} != 1.56rem`);
@@ -1059,7 +1060,7 @@ try {
       assert.ok(Math.abs(tree.leafAQt.l - tree.rootQt.l) <= 0.55, `leaf a title left ${tree.leafAQt.l} != root title left ${tree.rootQt.l}`);
       assert.ok(Math.abs(tree.leafBQt.l - tree.rootQt.l) <= 0.55, `leaf b title left ${tree.leafBQt.l} != root title left ${tree.rootQt.l}`);
       assert.equal(tree.rootACur, true, "root anchor not aria-current");
-      assert.equal(tree.rootRowBg, FILL, `root current .qrow fill ${tree.rootRowBg} != ${FILL}`);
+      assert.equal(r3(tree.rootRowBg), FILL, `root current .qrow fill ${tree.rootRowBg} != ${FILL}`);
       assert.equal(root.qt.ws, "nowrap", "tree root title not nowrap on wide");
       assert.equal(a.qt.ws, "nowrap", "tree leaf title not nowrap on wide");
       for (const [name, r] of [["leaf a", tree.leafAR], ["leaf b", tree.leafBR], ["kind", tree.qkn]]) assert.ok(r && r.h >= 3 * s.rootFs - 0.75, `tree ${name} row shorter than 3rem (${r?.h})`);
@@ -1085,7 +1086,7 @@ try {
       assert.equal(f.ui, false, "ui-v7 is on without ?ui=v7");
       assert.equal(f.qlhead, false, "flag off built .qlhead"); assert.equal(f.search, false, "flag off built a search field"); assert.equal(f.groups, false, "flag off built #qGroups");
       assert.equal(f.qnw, "", "flag off set --qn-w"); assert.equal(f.entryParent, "dock", "flag off moved #entry"); assert.equal(f.nLi, 40, "flag off row count");
-      assert.notEqual(f.curBg, FILL, "flag off got the v7 current fill");
+      assert.notEqual(r3(f.curBg), FILL, "flag off got the v7 current fill");
     } finally { await ctx.close(); }
   });
 

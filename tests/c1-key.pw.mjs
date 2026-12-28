@@ -30,7 +30,8 @@ const SHOTS = process.env.SHOTS || "";
 const shot = async (p, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: join(SHOTS, name + ".png") }); };
 const rgb = h => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
 const faded = page => page.waitForFunction(() => !document.querySelector("#q").getAnimations({ subtree: true }).some(a => a instanceof CSSTransition && a.playState !== "finished"), null, { timeout: 3000 });
-const COL = { idle: rgb("#0d142a"), picked: "oklab(0.343712 -0.00343429 -0.0489888)", key: "rgb(185, 211, 251)", next: rgb("#283352"), off: rgb("#141d36"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };
+const r3 = s => String(s).replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3));   // computed oklab(): 3 decimals (under 1 of 255), the last digits differ between machines
+const COL = { idle: rgb("#0d142a"), picked: "oklab(0.344 -0.003 -0.049)", key: "rgb(185, 211, 251)", next: rgb("#283352"), off: rgb("#141d36"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };
 
 /* ---- real fixtures (choice text from BANK_PSY4; math values from the named problems) ---- */
 const PSY4_AA2 = {
@@ -192,15 +193,16 @@ const drawn = page => page.evaluate(() => {
 });
 async function assertMockLook(page, where, picked) {
   const ids = Object.keys((await drawn(page)).letters);
-  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "oklab(0.899891 -0.00861777 -0.044175)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"], keyCorner: "superellipse(1.5)" };
+  const inks = l => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, r3(v)]));
+  const want = { letters: Object.fromEntries(ids.map(id => [id, id === picked ? "oklab(0.900 -0.009 -0.044)" : "rgb(100, 114, 154)"])), shadows: ["none"], line: ["2px"], corners: ["superellipse(1)"], keyCorner: "superellipse(1.5)" };
   let got; for (const end = Date.now() + 3000; ;) {
     got = await drawn(page);
-    const lookOk = JSON.stringify({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners, keyCorner: got.keyCorner }) === JSON.stringify(want);
+    const lookOk = JSON.stringify({ letters: inks(got.letters), shadows: got.shadows, line: got.line, corners: got.corners, keyCorner: got.keyCorner }) === JSON.stringify(want);
     const sizeOk = !!got.arrow && got.arrow.every(v => Math.abs(v - 1.5 * got.root) <= .15);
     if ((lookOk && sizeOk) || Date.now() > end) break;
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r())));
   }   // the colours fade for .2s
-  assert.deepEqual({ letters: got.letters, shadows: got.shadows, line: got.line, corners: got.corners, keyCorner: got.keyCorner }, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
+  assert.deepEqual({ letters: inks(got.letters), shadows: got.shadows, line: got.line, corners: got.corners, keyCorner: got.keyCorner }, want, `${where}: letters, shadow, arrow line and corners as in the mock`);
   assert.ok(!!got.arrow && got.arrow.every(v => Math.abs(v - 1.5 * got.root) <= .15), `${where}: key arrow drawing 1.5rem = ${(1.5 * got.root).toFixed(2)}px, got ${JSON.stringify(got.arrow)}`);
 }
 /* a pick must not move any tile or text box in document space; the picked .opt grows/shrinks only its right part */
@@ -211,7 +213,7 @@ async function assertZeroMove(page, id) {
   await page.click(`#q .opt[data-id="${id}"]`);
   await page.waitForFunction(id => { const c = document.querySelector("#q .ch.key-host"), o = c?.querySelector(".opt"), k = document.querySelector("#q #mcGo"), z = parseFloat(getComputedStyle(document.documentElement).fontSize);
     return !!c && c.dataset.id === id && !!k && c.contains(k) && Math.abs(o.getBoundingClientRect().width - (c.getBoundingClientRect().width - 4.5 * z)) < .6 && Math.abs(parseFloat(getComputedStyle(o).paddingRight) - z) < .6; }, id, { timeout: 4000 });
-  await page.waitForFunction(id => getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"]`)).backgroundColor === "oklab(0.343712 -0.00343429 -0.0489888)", id, { timeout: 3000 });
+  await page.waitForFunction(id => getComputedStyle(document.querySelector(`#q .opt[data-id="${id}"]`)).backgroundColor.replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3)) === "oklab(0.344 -0.003 -0.049)", id, { timeout: 3000 });
   const after = await docRects(page);
   assert.equal(after.length, before.length, "same .ch/.txt boxes before and after pick");
   let maxMove = 0;
@@ -288,7 +290,7 @@ try {
       assert.ok(closeEnough(tile.r - kr.r, 0, .6), `key flush right (${tile.r - kr.r})`);
       assert.ok(closeEnough(kr.w, 4 * zz, .6) && closeEnough(kr.h, tile.h, .6) && closeEnough(kr.t, tile.t, .6) && closeEnough(kr.b, tile.b, .6), `key 4rem wide, full tile height: ${JSON.stringify({ kr, tile })}`);
       assert.ok(closeEnough(s.opt.padR, 1 * zz, .6) && closeEnough(s.opt.marR, 4.5 * zz, .6), `padding-right 1rem, margin-right 4.5rem: ${JSON.stringify({ padR: s.opt.padR, marR: s.opt.marR, zz })}`);
-      assert.equal(host.optBg, COL.picked, "picked tile rgb(16,37,66)");
+      assert.equal(r3(host.optBg), COL.picked, "picked tile rgb(16,37,66)");
       assert.equal(s.m.bg, COL.key, "key face rgb(40,51,82)");
       assert.ok(closeEnough(s.m.rad, .35 * kr.h, .5) && closeEnough(s.opt.rad, 1 * zz, .5), `picked: key radius 35% of its height, tile 1rem (${s.m.rad} / ${s.opt.rad}, h ${kr.h})`);
       assert.equal(s.m.border + " " + s.m.borderR + " " + s.m.borderB + " " + s.m.borderL, "0px 0px 0px 0px", "key border 0");
@@ -338,7 +340,7 @@ try {
       assert.ok(closeEnough(s1.arrow.op, 1, .02), `${w} ${code}: arrow 1 after pick (${s1.arrow.op})`);
       assert.equal(s1.m.bg, COL.key, "a pick lights the key face to rgb(40,51,82)");
       const pickedTiles = s1.chs.filter(c => c.id === lastRow[0].id);
-      assert.equal(pickedTiles[0].optBg, COL.picked, `${w} ${code}: picked tile rgb(16,37,66)`);
+      assert.equal(r3(pickedTiles[0].optBg), COL.picked, `${w} ${code}: picked tile rgb(16,37,66)`);
       assert.equal(s1.arrow.transDur, "0.2s", "tile arrow opacity transition .2s");
       await shot(page, `c1-${w}-${code}-picked`);
       await ctx.close();
@@ -439,7 +441,7 @@ try {
       await page.click("#q .opt[data-id='a']");
       await page.waitForFunction(() => { const c = document.querySelector("#q .ch.key-host"), k = document.querySelector("#q #mcGo"), z = parseFloat(getComputedStyle(document.documentElement).fontSize), o = c?.querySelector(".opt");
         return !!c && c.dataset.id === "a" && !!k && c.contains(k) && Math.abs(o.getBoundingClientRect().width - (c.getBoundingClientRect().width - 4.5 * z)) < .6; }, null, { timeout: 4000 });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector("#q .opt[data-id='a']")).backgroundColor === "oklab(0.343712 -0.00343429 -0.0489888)", null, { timeout: 3000 });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#q .opt[data-id='a']")).backgroundColor.replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3)) === "oklab(0.344 -0.003 -0.049)", null, { timeout: 3000 });
       await settled(page, "#q", { timeout: 3000 });
       await shot(page, `c1-${w}-PSY4_AA2-2-picked`);
       const beforeCheck = await state(page), slotR = beforeCheck.chk.r;

@@ -49,7 +49,8 @@ const settled = async p => { await p.evaluate(() => { window.__bentoSnap = null;
   if (window.__bentoSnap === snap) return true; window.__bentoSnap = snap; return false;
 }, null, { polling: "raf", timeout: 5000 }).catch(e => { throw new Error(`settled(#q .choices): still changing after 5000 ms (${e.message.split("\n")[0]})`); }); };
 /* the option's look reached a state: its computed fill equals the expected one (the .18s transition has landed) */
-const bgIs = (p, sel, color) => p.waitForFunction(([s, c]) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).backgroundColor === c; }, [sel, color], { timeout: 5000 });
+const r3 = s => String(s).replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3));   // computed oklab(): 3 decimals (under 1 of 255), the last digits differ between machines
+const bgIs = (p, sel, color) => p.waitForFunction(([s, c]) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).backgroundColor.replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3)) === c; }, [sel, color], { timeout: 5000 });
 async function open(flag, code, w = 390, h = 844, rootPx) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
   await c.addInitScript(([f, px]) => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
@@ -88,12 +89,12 @@ await step("flag on: idle / hover / picked have no border, no outline, no lit to
   const hov = await look(p, A);
   assert.equal(hov.bw, "0px 0px 0px 0px"); assert.equal(hov.bg, rgb("#141d36"), "hover = navy-700 float");
   await p.mouse.move(0, 0);
-  await p.click(B); await bgIs(p, B, "oklab(0.343712 -0.00343429 -0.0489888)");
+  await p.click(B); await bgIs(p, B, "oklab(0.344 -0.003 -0.049)");
   const pick = await look(p, B);
   assert.equal(pick.bw, "0px 0px 0px 0px", "picked loses its 1px outline: " + pick.bw);
   assert.equal(pick.outline, "none");
   assert.equal(pick.shadow, "none");
-  assert.equal(pick.bg, "oklab(0.343712 -0.00343429 -0.0489888)", "picked = the --action-fill tint (ICE)");
+  assert.equal(r3(pick.bg), "oklab(0.344 -0.003 -0.049)", "picked = the --action-fill tint (ICE)");
   await shot(p, "on-390-picked");
   await c.close();
 });
@@ -271,7 +272,7 @@ async function wrongThenLater(p) {
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='a']")?.classList.contains("wrong"), null, { timeout: 5000 });
   await p.click("#q .opt[data-id='c']");
   await p.waitForFunction(() => document.querySelector("#q .opt[data-id='c']")?.getAttribute("aria-checked") === "true", null, { timeout: 5000 });
-  await bgIs(p, "#q .opt[data-id='c']", "oklab(0.343712 -0.00343429 -0.0489888)");   // picked fill landed => the .2s colour transition has landed
+  await bgIs(p, "#q .opt[data-id='c']", "oklab(0.344 -0.003 -0.049)");   // picked fill landed => the .2s colour transition has landed
   return p.evaluate(() => { const ink = id => { const o = document.querySelector(`#q .opt[data-id='${id}']`), cs = getComputedStyle(o), b = o.querySelector(".badge"); return { color: cs.color, op: cs.opacity, chOp: getComputedStyle(o.parentNode).opacity, badge: b ? getComputedStyle(b).color : null, cls: o.className }; }; return { a: ink("a"), b: ink("b"), c: ink("c"), d: ink("d") }; });
 }
 await step("E-TEST-26: wrong-answer ink does not fade after a later pick (opacity stays 1); untried dimming and right-tile green are separate", async () => {
