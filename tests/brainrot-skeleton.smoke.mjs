@@ -391,7 +391,7 @@ try {
     await page.evaluate(() => { document.querySelector("#rot .rot-link").click(); window.stemBrainrot.sync(); window.stemBrainrot.sync(); });   // playAll 3 times before the player answers
     await until(() => played.length === 2, "one playVideo on Show"); await ping();
     assert.deepEqual(played, ["aaaaaaaaaa1", "aaaaaaaaaa1"], "exactly one more; the player that never stopped gets none");
-    await state1(page, seen + 1); await page.clock.runFor(4350);
+    await state1(page, seen + 1); await page.clock.runFor(4350); await shown(page);
     assert.equal(await page.$eval('#rot iframe[src*="aaaaaaaaaa1"]', f => f.parentElement.dataset.state), "video", "the picture is back after the hold");
     await c.close();
   });
