@@ -6,12 +6,12 @@
 //   group well #02040d radius 1rem, equal flex tabs 2.5rem tall, open tab bg #28324f/aria-selected/.on, current group .here/.cur,
 //   only open tab tabindex 0, labels not cut, tabs one line, fit rule k*(widest+1rem)+(k-1)*.25rem <= well-.5rem;
 //   phone one-card panel: #entry header at top (--card, radius 1.5rem 1.5rem 0 0, padding .75rem .75rem .5rem, gap .75rem,
-//   upload 3rem static beside a 3rem code well #02040d radius 1rem padding-left .75rem), #qlist hangs off entry's bottom (same width/x,
+//   upload 3rem static beside a 3rem code well #02040d radius 1rem padding-left 1rem), #qlist hangs off entry's bottom (same width/x,
 //   radius 0 0 1.5rem 1.5rem, border 0, bg #0d142a), #dock transparent/no shadow; dynamic .fade-b + mask gradient ONLY while rows are
 //   hidden below the fold (computed from scrollHeight/clientHeight/scrollTop; none when it fits or at the end);
 //   3 columns wide (distinct row lefts = 3) / single column phone; rows min-height 3rem, 3-track grid, .75rem col-gap, baseline,
 //   number/letter right edges aligned and titles left aligned per column, number col 2.25/3.25/4.25rem, current row fill #102542,
-//   title weight 650, number 1.56rem margin-block -.25rem; visible rows = group chunk / all on phone; current row in view;
+//   title weight 650, number 1.56rem margin-block 0; visible rows = group chunk / all on phone; current row in view;
 //   no positioned row element; no nested scroller; wide qlist free viewport height, 142@1280 no scroll; phone titles wrap never cut;
 //   zero console/page errors.
 //   node tests/qlist-stress.cjs [port]
@@ -247,7 +247,7 @@ function check(s, { n, w, idx, code }) {
     ok(s.codeBoxBg === "rgb(2, 4, 13)", `phone code box bg ${s.codeBoxBg} != rgb(2, 4, 13)`);
     ok(Math.abs(parseFloat(s.codeBoxRadius) - rem) <= 0.15, `phone code box radius ${s.codeBoxRadius} != 1rem`);
     ok(s.codeBoxBorder.every(x => x === "0px"), `phone code box border ${JSON.stringify(s.codeBoxBorder)}`);
-    ok(Math.abs(parseFloat(s.codeBoxPadLeft) - 0.75 * rem) <= 0.15, `phone code box padding-left ${s.codeBoxPadLeft} != .75rem`);
+    ok(Math.abs(parseFloat(s.codeBoxPadLeft) - rem) <= 0.15, `phone code box padding-left ${s.codeBoxPadLeft} != 1rem`);
     /* dynamic bottom fade: .fade-b + mask gradient ONLY while rows are hidden below the fold */
     const [sh, ch] = s.qlScroll;
     const more = sh > ch + 1 && s.qlScrollTop + ch < sh - 1;
@@ -359,7 +359,7 @@ function check(s, { n, w, idx, code }) {
       if (r.cur) {
         ok(st.qtWeight === "650", `current title weight ${st.qtWeight} != 650`);
         ok(Math.abs(parseFloat(st.qnFs) - 1.56 * rem) <= 0.15, `current number font-size ${st.qnFs} != 1.56rem`);
-        ok(Math.abs(parseFloat(st.qnMt) + 0.25 * rem) <= 0.15 && Math.abs(parseFloat(st.qnMb) + 0.25 * rem) <= 0.15, `current number margin-block ${st.qnMt}/${st.qnMb} != -.25rem`);
+        ok(Math.abs(parseFloat(st.qnMt)) <= 0.15 && Math.abs(parseFloat(st.qnMb)) <= 0.15, `current number margin-block ${st.qnMt}/${st.qnMb} != 0`);
       }
     }
   }
