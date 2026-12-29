@@ -131,13 +131,10 @@ for (const [label, vp, phone] of VIEWS) {
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/tap-fq-${vp.width}.png` });
       checkHit(h, "fq", () => true);
     });
-    await step(`${label}: .rw-star b digit reads 4.5:1 on the star`, async () => { await fresh();
-      // OLD LOOK ON PURPOSE (2026-12-26): v7 draws no HUD strip, so no level star (app.css:2029; v7 progress = the notch bar, tests/progbar-bar.pw.mjs)
-      await page.goto(BASE + "/?ui=off"); await page.evaluate(() => localStorage.setItem("stem-ui", "off")); await page.goto(BASE + "/#BANK_FCC"); await page.waitForFunction(() => /^#CALC1_/.test(location.hash), null, { timeout: 15000 });
+    await step(`${label}: .rw-star b digit reads 4.5:1 on the star`, async () => { await fresh(); await page.goto(BASE + "/#BANK_FCC"); await page.waitForFunction(() => /^#CALC1_/.test(location.hash), null, { timeout: 15000 });
       await visible(page, "#rwHud .rw-star b");
       await page.waitForFunction(() => !!document.querySelector("#rwHud .rw-star b") && [...document.querySelectorAll("#rwHud, #rwHud *")].every(e => getComputedStyle(e).opacity === "1" && !e.getAnimations().length), null, { timeout: 10000 }).catch(() => {}); await settled(page, "#rwHud .rw-star b");
       const c = await badgeContrast(page);
-      await page.evaluate(() => localStorage.removeItem("stem-ui"));
       console.log(`     digit ${c.ink}: median ${c.med.toFixed(2)}:1, least ${c.min.toFixed(2)}:1 on the star under it (${c.n} px); ${c.onPage.toFixed(2)}:1 on the page behind the star`);
       assert.ok(c.med >= 4.5, `digit ${c.ink} on the star: median ${c.med.toFixed(2)}:1 over ${c.n} px`);
     });

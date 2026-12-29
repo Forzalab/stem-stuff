@@ -60,7 +60,7 @@ async function step(name, fn) {
 }
 const opened = (page, code) => page.waitForFunction(c => location.hash === "#" + c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
 const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
-async function wish(page) {   // the old look: the row arrow sends, the verdict tray opens him
+async function wish(page) {
   await page.goto(BASE + "/#CALC1_FS1"); await opened(page, "CALC1_FS1");
   await pick(page, "a");
   await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 6000 });
@@ -81,7 +81,7 @@ const init = () => {
   window.__bad = []; window.__s = { frames: 0, withCaret: 0, empty: 0 };
   const SLUG = /^\s*(Thinking|Drawing|Whipping|Splashing|Fluffing|Counting|Quacking|Shining)[^\n]{0,40}…\s*$/;
   const tick = () => {
-    const x = document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext"), S = window.__s;
+    const x = document.querySelector("#cluck .wtext"), S = window.__s;
     if (x) {
       S.frames++;
       const bad = m => { if (window.__bad.length < 8) window.__bad.push(m); };
@@ -109,23 +109,22 @@ const init = () => {
   };
   requestAnimationFrame(tick);
 };
-const final = page => page.waitForFunction(() => /try once more/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 20000 });
+const final = page => page.waitForFunction(() => /try once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 20000 });
 try {
   for (const [w, h, v7] of [[393, 800, true], [1280, 800, false], [1280, 800, true]]) {
     await step(`${w}: ${v7 ? "v7: 0 carets in every frame, thinking line on while words type" : "the caret follows the words inline; no slugs; no caret before the first word; gone at the end"}`, async () => {
       reaskMode = "good";
-      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: w < 700, isMobile: w < 700, serviceWorkers: "block", reducedMotion: "no-preference",
-        ...(v7 ? {} : { ui: "off" }) });   // the caret is a part of the old look only; the v7 rows beside it prove there is none
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: w < 700, isMobile: w < 700, serviceWorkers: "block", reducedMotion: "no-preference" });
       await ctx.addInitScript(init); if (v7) await ctx.addInitScript(() => { try { localStorage.setItem("stem-ui", "v7"); } catch { /* */ } });
       const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
       if (v7) await wishV7(page); else await wish(page);
-      await page.waitForFunction(() => /heat, height/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || ""), null, { timeout: 10000 });
+      await page.waitForFunction(() => /heat, height/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
       if (process.env.SHOT && !v7) {
-        await page.waitForFunction(() => /Friction turns/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || "") && document.querySelector("#cluck .wcaret"), null, { timeout: 5000 });
+        await page.waitForFunction(() => /Friction turns/.test(document.querySelector("#cluck .wtext")?.textContent || "") && document.querySelector("#cluck .wcaret"), null, { timeout: 5000 });
         await (await page.$("#cluck")).screenshot({ path: join(process.env.SHOT, `caret-${w}.png`) });
       }
-      await page.waitForFunction(() => /stored energy/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .wtext")?.textContent || ""), null, { timeout: 10000 });
-      if (v7) assert.equal(await page.locator("#cluck .cl-bd:not(.ag-clone) .wtext .wcaret").count(), 0, "v7: 0 carets while the figure is pending"); else assert.equal(await page.locator("#cluck .cl-bd:not(.ag-clone) .wtext .wcaret").count(), 1, "one caret while the figure is pending");
+      await page.waitForFunction(() => /stored energy/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
+      if (v7) assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 0, "v7: 0 carets while the figure is pending"); else assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 1, "one caret while the figure is pending");
       const gap = await page.evaluate(() => { const rows = [...document.querySelectorAll("#cluck .stg .stg-line")], q = document.querySelector("#cluck .cl-quack");
         return rows.length && q ? q.getBoundingClientRect().top - rows.at(-1).getBoundingClientRect().bottom : null; });
       assert.ok(gap === null || gap >= 11.5, "a gap (>= --s3, 12px) between the last stage row and the reply opener (Tony, Nov 4): " + gap);
@@ -135,7 +134,7 @@ try {
       assert.ok(S.empty > 5, "frames before the first word were seen empty: " + S.empty);
       if (v7) { const V = await page.evaluate(() => window.__v7); assert.equal(S.withCaret, 0, "v7: 0 carets in every frame: " + S.withCaret); assert.ok(V.typing > 10 && V.think === V.typing, `v7: thinking line on while words type: ${V.think}/${V.typing}`); }
       else assert.ok(S.withCaret > 20, "the caret was checked on many frames: " + S.withCaret);
-      assert.equal(await page.locator("#cluck .cl-bd:not(.ag-clone) .wtext .wcaret").count(), 0, "caret gone after the reply ends");
+      assert.equal(await page.locator("#cluck .wtext .wcaret").count(), 0, "caret gone after the reply ends");
       if (v7) {
         await page.waitForFunction(() => { const e = window.__m8.findLast(f => f.typing); return !!e && performance.now() - e.t > 2100; }, null, { timeout: 8000 });
         const M = await page.evaluate(() => window.__m8), iw = M.findIndex(f => f.words > 0), iq = M.findIndex(f => !f.run), rest = M.slice(M.findIndex(f => f.rest));

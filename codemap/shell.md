@@ -34,7 +34,7 @@ Non-goals: no answer render or grading ([drill](drill.md)); no Cluck stream ([cl
 | `client/shell/offline.js` | Offline layer: registers sw.js, uploaded problems.json bank (`window.stemOffline`). | offline, upload |
 | `client/shell/telemetry/telemetry.js` | PostHog + Clarity loader and `window.stemT`; `jev_item` passes Jev's flat `n_dec`/`n_seen`/`n_pick120` counts and item `cls` through (J11, TQ-4A80E2). | analytics events |
 | `client/shell/telemetry/flight.js` | Flight recorder (`window.stemFR`): captures stages and API status at an error. | error reports |
-| `client/shell/fx.js` | Blur gate and device tier (runs in head): html.fx-dim (any reason; deviceMemory <= 1 = MEM_DIM_MAX) + html.fx-dim-a11y (reduced transparency / Save-Data only; the qcard frost keys off it) + the `html.ui-v7` flag: ON by default on every host (live, localhost, CI); `?ui=off` turns it off and is remembered. The slow-probe result is session-only. | performance classes, the ui-v7 flag |
+| `client/shell/fx.js` | Blur gate and device tier (runs in head): html.fx-dim (any reason; deviceMemory <= 1 = MEM_DIM_MAX) + html.fx-dim-a11y (reduced transparency / Save-Data only; the qcard frost keys off it) + the `html.ui-v7` flag. The slow-probe result is session-only. | performance classes, the ui-v7 flag |
 | `client/shell/blind/` | Blind-locale test data (locale.js, `window.stemBlind`). | blind test |
 | `client/rewards/engine.js` | Sugar reward engine + HUD (`window.Rewards`): drop roll, XP, streak, mastery; state `stem-rw:<bank>`; inert until app.js calls `Rewards.use`. Two praise lines trimmed (COPY-TRIM). `LEGEND_KEYS` = the key words shown bold in each legendary line. | reward rules, XP, mastery |
 | `client/rewards/fx.js` | Sugar reward FX (`window.FX`): pops, sparks, coins, drop banner `.fx-toast`, level-up overlay; aria-hidden nodes. | reward animation, drop banner |
@@ -93,7 +93,7 @@ shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (R
 - DIET strips rewards / Cluck / duck: rewardOn() is sugar-only (shell.js), `_wish_problem` returns None in diet (serve.py); the one exception is the authored hint card's duck icon (brain:projects/calc/topics/stem-stuff-invariants.md).
 
 ## Change checklist
-- `client/shell/fx.js` flag logic (not `client/rewards/fx.js`) -> every `html.ui-v7` rule (30+ client files) -> tests/fx.test.mjs + tests/inputbox-static.smoke.mjs + tests/old-look.test.mjs (each test step that still opens the old look stands by name in tests/old-look.json, with its row).
+- `client/shell/fx.js` flag logic (not `client/rewards/fx.js`) -> every `html.ui-v7` rule (30+ client files) -> tests/fx.test.mjs + tests/inputbox-static.smoke.mjs.
 - stemT event name or prop -> telemetry.js scrub, flight.js milestone mirror, intent.js `_` names -> tests/telemetry.test.mjs, tests/flight.test.mjs.
 - §boot order -> index.html module order -> tests/split-gate.test.mjs, tests/reload.pw.mjs.
 - offline.js upload or SW registration -> sw.js routing -> tests/offline.test.mjs, tests/update.pw.mjs.

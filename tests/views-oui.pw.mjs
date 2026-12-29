@@ -62,16 +62,15 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 900)); }
 }
 const opened = (page, code) => page.waitForFunction(c => location.hash === "#" + c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
-const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); };
-const wtext = page => page.evaluate(() => document.querySelector("#clTabEP .wtext")?.textContent || "");
+const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
+const wtext = page => page.evaluate(() => document.querySelector("#cluck .wtext")?.textContent || "");
 async function wish(page) {
   await page.goto(BASE + "/#CALC1_LF1"); await opened(page, "CALC1_LF1");
   await pick(page, "a");
-  // v7 (2026-12-26): no verdict tray. A phone opens Cluck by the card's #cluckBtn, a wide window (.side) has his column. #clTabEP = the real reply (the ask bar's glass keeps a clone, .g-copy, of the sheet body: ask_glass)
-  if (!(await page.evaluate(() => document.documentElement.classList.contains("side")))) await page.click("#cluckBtn");
-  await page.waitForSelector("#clTabEP .wtext", { timeout: 6000 });
+  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 6000 });
+  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");   // desktop opens by itself
 }
-const done = page => page.waitForFunction(() => /answer is/.test(document.querySelector("#clTabEP .wtext")?.textContent || "") && !document.querySelector("#clTabEP .wcaret"), null, { timeout: 15000 });
+const done = page => page.waitForFunction(() => /answer is/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 15000 });
 
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 const init = () => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } };
@@ -82,24 +81,24 @@ try {
     const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
     await step(`${tag}: the open fence is held, then the Geometry view draws an svg in Cluck's message, no horizontal scroll`, async () => {
       await wish(page);
-      await page.waitForFunction(() => /Here is the ramp/.test(document.querySelector("#clTabEP .wtext")?.textContent || ""), null, { timeout: 10000 });
+      await page.waitForFunction(() => /Here is the ramp/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 10000 });
       assert.doesNotMatch(await wtext(page), /```|Geometry\(|root =/, "no raw program while the fence is open");
       gate?.();
       await done(page);
       assert.doesNotMatch(await wtext(page), /```|Geometry\(|root =/);
-      const fig = page.locator("#clTabEP .wtext .wfig.wview");
+      const fig = page.locator("#cluck .wtext .wfig.wview");
       assert.equal(await fig.count(), 1);
-      await page.waitForSelector("#clTabEP .wtext .wview .vw-geo svg", { timeout: 5000 });
-      assert.equal(await page.locator("#clTabEP .wtext .wview svg .gm-seg").count(), 3);
-      for (const c of ["gm-right", "gm-angle", "gm-dim", "gm-arrow"]) assert.equal(await page.locator(`#clTabEP .wtext .wview svg .${c}`).count(), 1, c);
+      await page.waitForSelector("#cluck .wtext .wview .vw-geo svg", { timeout: 5000 });
+      assert.equal(await page.locator("#cluck .wtext .wview svg .gm-seg").count(), 3);
+      for (const c of ["gm-right", "gm-angle", "gm-dim", "gm-arrow"]) assert.equal(await page.locator(`#cluck .wtext .wview svg .${c}`).count(), 1, c);
       assert.equal(await fig.getAttribute("aria-label"), "The ramp at 30 degrees, the push up it.");
-      const box = await page.locator("#clTabEP .wtext .wview svg").boundingBox();
+      const box = await page.locator("#cluck .wtext .wview svg").boundingBox();
       assert.ok(box.width > 40 && box.height > 40, `drawn: ${box.width}x${box.height}`);
       assert.ok(box.height <= Math.min(0.28 * h, box.width) + 1, `fits the figure slot: ${box.height} vs ${h}`);
       const sc = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
       assert.ok(sc[0] <= sc[1], `no horizontal scroll: ${sc}`);
       assert.deepEqual(errs, []);
-      if (SHOTS) await page.locator("#clTabEP .wtext").screenshot({ path: join(SHOTS, `views-oui-${tag}.png`) });
+      if (SHOTS) await page.locator("#cluck .wtext").screenshot({ path: join(SHOTS, `views-oui-${tag}.png`) });
     });
     await ctx.close();
   }
@@ -110,10 +109,10 @@ try {
     const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(e.message));
     await step(`${tag}: a legacy Tug view renders as a plain Table (what | move | direction | why), no raw program`, async () => {
       await wish(page); await done(page);
-      await page.waitForSelector("#clTabEP .wtext .vw-tb", { timeout: 5000 });
+      await page.waitForSelector("#cluck .wtext .vw-tb", { timeout: 5000 });
       assert.doesNotMatch(await wtext(page), /```|Tug\(|root =/, "no raw program");
       const g = await page.evaluate(() => {
-        const w = document.querySelector("#clTabEP .wtext"), t = w.querySelector(".vw-tb");
+        const w = document.querySelector("#cluck .wtext"), t = w.querySelector(".vw-tb");
         return { n: w.querySelectorAll(".vw-tb").length, head: [...t.querySelectorAll("thead th")].map(x => x.textContent),
           rows: [...t.querySelectorAll("tbody tr")].map(r => [...r.children].map(c => c.textContent)), sw: w.scrollWidth, cw: w.clientWidth };
       });
@@ -121,11 +120,11 @@ try {
         [["push", "up the ramp", "up 3", "The push is the work in."], ["drag", "friction", "down 2", ""]]], JSON.stringify(g));
       assert.ok(g.sw <= g.cw + 1, `no sideways scroll in the reply: ${g.sw} > ${g.cw}`);
       assert.deepEqual(errs, []);
-      if (SHOTS) await page.locator("#clTabEP .wtext").screenshot({ path: join(SHOTS, `views-oui-tug-${tag}.png`) });
+      if (SHOTS) await page.locator("#cluck .wtext").screenshot({ path: join(SHOTS, `views-oui-tug-${tag}.png`) });
     });
     await step(`${tag}: a Flip statement from the model is dropped by the gate (Flip is gone): no card, no error, no raw program; the Tug before it still draws`, async () => {
       assert.equal(await page.locator("#cluck .vw-flip, #cluck .fl-card").count(), 0, "the Flip cards are gone");
-      assert.equal(await page.locator("#clTabEP .wtext .vw-tb").count(), 1, "only the Tug's table (a cached Flip draws as a Table on the client: views.js FLIP_HEAD; shown by hand in the PR)");
+      assert.equal(await page.locator("#cluck .wtext .vw-tb").count(), 1, "only the Tug's table (a cached Flip draws as a Table on the client: views.js FLIP_HEAD; shown by hand in the PR)");
       assert.doesNotMatch(await wtext(page), /```|Flip\(|root =/, "no raw program");
       assert.deepEqual(errs, []);
     });

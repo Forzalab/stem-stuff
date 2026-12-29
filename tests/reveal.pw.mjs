@@ -56,7 +56,7 @@ const settled = (log, n) => new Promise((ok, fail) => {
 });
 async function pick(page, id) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`);
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 async function typed(page, v) {
@@ -65,7 +65,7 @@ async function typed(page, v) {
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 const xp = page => page.evaluate(() => window.Rewards.state().xp);
-const rows = page => page.$$eval("#q .opt", os => os.map(o => ({ id: o.dataset.id, cls: o.className, badge: o.querySelector(".badge use, .vg use")?.getAttribute("href") || o.querySelector(".vg[data-v], .badge[data-v]")?.dataset.v || "" })));   // v7 draws the mark inline and names it in data-v (app.js glyph)
+const rows = page => page.$$eval("#q .opt", os => os.map(o => ({ id: o.dataset.id, cls: o.className, badge: o.querySelector(".badge use, .vg use")?.getAttribute("href") || "" })));
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {

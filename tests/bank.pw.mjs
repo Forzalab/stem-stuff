@@ -66,8 +66,6 @@ async function typeCode(page, code) {
 const label = page => page.getAttribute("#qlistBtn", "title");   // which bank or file is live (the button says the bank code, or "Questions" for a file)
 const rowTexts = async page => { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); return page.$$eval("#qlist a", as => as.map(a => a.textContent.trim())); };
 
-/* v7: the open list lies over #qlistBtn and #qnext, so Escape closes it */
-const closeList = async page => { await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" }); };
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
   for (const [vname, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1920, height: 1080 }]]) {
@@ -106,7 +104,7 @@ try {
         assert.ok(g.btn.right < g.next.left, "list button runs into the arrows");
       }
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/bank-open-${viewport.width}.png` });
-      await closeList(page);
+      await page.click("#qlistBtn");
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/bank-closed-${viewport.width}.png` });
     });
 
@@ -118,7 +116,7 @@ try {
       assert.equal(await label(page), "BANK_AB12");
       await page.click("#qlistBtn");
       assert.equal(await page.$eval('#qlist a[href="#CALC1_B02"]', a => a.querySelectorAll(".mk-x").length), 1);
-      await closeList(page);
+      await page.click("#qlistBtn");
     });
 
     await step(`${vname}: storage wiped, cookie kept -> the server reopens the bank where it was`, async () => {
@@ -127,7 +125,7 @@ try {
       assert.equal(await label(page), "BANK_AB12");
       await page.click("#qlistBtn");
       assert.equal(await page.$eval('#qlist a[href="#CALC1_B02"]', a => a.querySelectorAll(".mk-x").length), 1, "server mark missing");
-      await closeList(page);
+      await page.click("#qlistBtn");
     });
 
     await step(`${vname}: upload wins over the bank, and stays after a reload`, async () => {
@@ -157,7 +155,7 @@ try {
       await typeCode(page, "BANK_NW12"); await opened(page, "CALC1_N01");
       assert.deepEqual(await rowTexts(page), ["1New one: 1 + 1"]);
       assert.equal(await page.$("#qlist .bank-banner"), null);
-      await closeList(page);
+      await page.click("#qlistBtn");
     });
     await step(`${vname}: healthy banks gave no bank incident line or page error`, () => watch.assertClean());
     await ctx.close();

@@ -55,13 +55,10 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); }
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
-// OLD LOOK ON PURPOSE for steps 1, 6, 7, 8 (oldLook, 2026-12-26): v7 has no "Cluck lives in Ask Cluck" note (cluck.js:1131), no "See Cluck's steps" chip
-// (cluckbtn.js:3; v7 twin of the entry: #cluckBtn, tests/verdict-card.pw.mjs "no tray, the slot is the Cluck button") and no rim on the key card
-let oldLook = false;
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(vp, code, o = {}) {
   const phone = vp.width < 500;
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...(oldLook ? { ui: "off" } : {}) });
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = [];
@@ -78,7 +75,7 @@ const tries = page => page.evaluate(() => window.__drill.state.tries.length);
 async function pick(page, id) {
   await skipRetryWait(page);
   const n = await tries(page);
-  await page.click(`.opt[data-id="${id}"]`); await page.click(`#mcGo:visible, .ch:has(.opt[data-id="${id}"]) .send`);
+  await page.click(`.opt[data-id="${id}"]`); await page.click(`.ch[data-id="${id}"] .send`);
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
 }
 const miss = async page => { await skipRetryWait(page); const n = await tries(page); await page.fill("#ans", "999"); await page.press("#ans", "Enter");
@@ -88,7 +85,6 @@ const VPS = [["390", { width: 390, height: 844 }], ["1280", { width: 1280, heigh
 
 for (const [tag, vp] of VPS) {
   if (ONLY.includes("1") && tag === "390") await step(`${tag} 1: closing Cluck unmounts the repair box; the first close shows the note once`, async () => {
-    oldLook = true;
     const page = await open(vp, "CALC1_W3MC");
     await pick(page, "c"); await page.waitForSelector("#rpHost .rp", { timeout: 5000 }); await replied(page);
     await page.evaluate(() => window.stemIdleTap());
@@ -100,7 +96,6 @@ for (const [tag, vp] of VPS) {
     assert.equal(await page.evaluate(() => localStorage.getItem("stem-ob-cluck")), "1", "the flag is set once the note was placed");
     assert.deepEqual(page.errs, []);
     await page.context().close();
-    oldLook = false;
   });
   if (ONLY.includes("9")) await step(`${tag} 9: "Skip for now" removes the repair box and puts the focus back in the answer box`, async () => {
     const page = await open(vp, "CALC1_W3MC");
@@ -142,7 +137,6 @@ for (const [tag, vp] of VPS) {
     await page.context().close();
   });
   if (ONLY.includes("6")) await step(`${tag} 6: the "See Cluck's steps" chip wears the solid i-duck, no webp pose`, async () => {
-    oldLook = true;
     const page = await open(vp, "CALC1_W3MC");
     await pick(page, "c"); await replied(page); await pick(page, "b");
     await page.waitForSelector(":is(#wish, .rbox) .cue-chip", { timeout: 5000 }); await settled(page, ":is(#wish, .rbox)");   // the chip has grown in: its box is final
@@ -151,10 +145,8 @@ for (const [tag, vp] of VPS) {
     assert.deepEqual([g.img, g.svg, g.use], [false, true, "#i-duck"], JSON.stringify(g));
     if (process.env.W3_SHOTS) await page.locator(":is(#wish, .rbox) .cue-chip").first().screenshot({ path: join(process.env.W3_SHOTS, `w3-chip-${tag}.png`) });
     await page.context().close();
-    oldLook = false;
   });
   if (ONLY.includes("8")) await step(`${tag} 8: the key-formulas card's rim is --line, not --action`, async () => {
-    oldLook = true;
     const page = await open(vp, "CALC1_W3N1");
     const g = await page.evaluate(() => { const f = document.querySelector("#fcard"), p = document.createElement("i"); p.style.color = "var(--line)"; f.append(p);
       const line = getComputedStyle(p).color; p.remove(); p.style.color = "var(--action)"; f.append(p); const act = getComputedStyle(p).color; p.remove();
@@ -162,10 +154,8 @@ for (const [tag, vp] of VPS) {
     assert.equal(g.rim, g.line, "the rim is --line: " + JSON.stringify(g)); assert.notEqual(g.line, g.act);
     if (process.env.W3_SHOTS) await page.locator("#fcard").screenshot({ path: join(process.env.W3_SHOTS, `w3-fcard-${tag}.png`) });
     await page.context().close();
-    oldLook = false;
   });
   if (ONLY.includes("7")) await step(`${tag} 7: a swipe up on the reward banner hides it; a tap opens its popover; the next question brings it back`, async () => {
-    oldLook = true;   // the HUD popover: v7 draws no HUD strip
     const page = await open(vp, "CALC1_W3N1");
     await page.waitForSelector("#rwHud:not([hidden]) .rw-tap", { timeout: 5000 });
     const b = await page.locator("#rwHud .rw-tap").boundingBox();
@@ -179,7 +169,6 @@ for (const [tag, vp] of VPS) {
     await page.evaluate(() => { location.hash = "#CALC1_W3N2"; });
     await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_W3N2" && !document.getElementById("rwHud").hidden, null, { timeout: 5000 });
     await page.context().close();
-    oldLook = false;
   });
 }
 await browser.close(); srv.kill(); stub.close();

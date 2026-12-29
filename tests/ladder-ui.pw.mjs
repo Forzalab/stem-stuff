@@ -2,7 +2,7 @@
 //   band      no step row is taller than what it shows: the unseen "why" follow-up kept its full
 //             room (visibility: hidden) from the start, a ~200px empty band under the chips: it is now a masked preview in that room (W129 L6 kept)
 //   contrast  every chip's text reads 4.5:1 on its real background (preview, live, done; opacity counted): a done step's other chips sat at 55%
-//   weight    no chip has a border: v7 is NO-BORDER, state by fill (ui-v7-decisions; same rule as fport-ladder-verdict.pw). Old look had --bw 1px
+//   weight    every chip border is --bw (1px) (STYLE.md "one weight"): the welcome chips were 1.5px
 // 393 phone (touch) + 1280 + 721, sugar + diet. Own serve.py + a throwaway bank (no brain bank).   node tests/ladder-ui.pw.mjs <port> [shots dir]
 //   LU_W=393 or LU_W=1280,721 picks the widths (default all).
 import { launchBrowser } from "./pw-browser.mjs";
@@ -100,14 +100,14 @@ try {
       assert.deepEqual(bad, [], `${when}: a row taller than what it shows (max ${MAX_BAND}px): ${JSON.stringify(b)}`);
     };
     const readable = async when => {
-      const c = await chips(page), bad = c.filter(x => x.cr < 4.5 || x.bw !== "0px");
-      assert.deepEqual(bad, [], `${when}: a chip under 4.5:1 or with a border: ${JSON.stringify(bad)}`);
+      const c = await chips(page), bad = c.filter(x => x.cr < 4.5 || x.bw !== "1px");
+      assert.deepEqual(bad, [], `${when}: a chip under 4.5:1 or not 1px: ${JSON.stringify(bad)}`);
     };
     try {
       await page.goto(BASE + "/");
       await page.waitForSelector('#q .wl .rp-step[data-state="active"] .rp-chip', { timeout: 10000 });
       await page.evaluate(() => document.fonts && document.fonts.ready);
-      await step(`${T}: open: no empty band under any row (step 3's preview chips end its row); chips 4.5:1, no border`, async () => {
+      await step(`${T}: open: no empty band under any row (step 3's preview chips end its row); chips 4.5:1, 1px`, async () => {
         await noBand("open"); await readable("open");
       });
       await page.click(`${act} .rp-chip[data-v="a"]`);
@@ -131,7 +131,7 @@ try {
       });
       await page.click(`${act} .rp-why .rp-chip[data-why="2"]`);
       await page.waitForSelector('#q .rp-step[data-id="answer"][data-state="active"]');
-      await step(`${T}: step 3 done: no band, every chip 4.5:1, no border; no sideways scroll; no page errors`, async () => {
+      await step(`${T}: step 3 done: no band, every chip 4.5:1 and 1px; no sideways scroll; no page errors`, async () => {
         await noBand("step 3 done"); await readable("step 3 done");
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "sideways scroll");
         assert.deepEqual(errs, [], "page errors");

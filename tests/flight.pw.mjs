@@ -78,7 +78,7 @@ async function busyThenWrong(page) {
   await page.evaluate(() => { location.hash = "#CALC1_FL2"; });
   await page.waitForFunction(() => /^#CALC1_FL2/.test(location.hash) && document.querySelector('.opt[data-id="b"]'), null, { timeout: 8000 });
   await page.type("#scratch", SENTINEL);
-  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
+  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
 }
 /* a bounded wait on state (50 ms steps, then whatever it has: the asserts below say what is missing), never a fixed sleep */
 const until = async (get, tries = 120) => { for (let i = 0; i < tries; i++) { const v = await get(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } return null; };

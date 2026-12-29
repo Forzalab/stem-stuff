@@ -29,9 +29,9 @@ async function step(name, fn) {
 }
 const P = [{ code: "PHYS_RRN", title: "Practice, Question 1", type: "num", unit: "s", how: "Number, in s", wish: true, body: [{ type: "text", md: "A ball drops from 45 m, from rest. How long until it lands?" }] }];
 const BANK = "BANK_RB114";
-async function pageFor(browser, W, H, ui) {
+async function pageFor(browser, W, H) {
   const wide = W >= 1000;
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: !wide, isMobile: !wide, serviceWorkers: "block", ...(ui ? { ui } : {}) });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: !wide, isMobile: !wide, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* blocked */ } });
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage(); page.ctx = ctx; page.setDefaultTimeout(8000);
@@ -57,37 +57,31 @@ const pos = page => page.evaluate(`(() => { const R = ${R}, y = window.scrollY; 
   return { chk: g("#ansGo"), nx: g("#q .nx"), ff: g("#ff"), card: g("#q"), fz: g("#freezeIn"), y }; })()`);
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 // BIG PLAN V1 (Tony Nov 2): desktop sugar (>= 720) shows no drawer chip (its box is open and carries Cluck), so the wide pass runs at 700
-// (a) "nothing jumps" holds in both looks. (b)-(d) are OLD LOOK ON PURPOSE (ui: "off"): v7 has no verdict drawer and hides the verdict sentence
-// (twin: tests/verdict-card.pw.mjs "no tray, the slot is the Cluck button", which reads the hidden line)
-for (const ui of ["", "off"]) for (const [W, H] of [[390, 844], [700, 900]]) for (const outcome of ["right", "out"]) {
-  const old = ui === "off", T = `${W}x${H} ${outcome}${old ? " old look" : ""}`;
-  const page = await pageFor(browser, W, H, ui);
-  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")), !old);
+for (const [W, H] of [[390, 844], [700, 900]]) for (const outcome of ["right", "out"]) {
+  const T = `${W}x${H} ${outcome}`;
+  const page = await pageFor(browser, W, H);
   const go = async v => { await skipRetryWait(page); await page.fill("#ans", v); await page.evaluate(() => document.querySelector("#ansGo").click()); };
   // "before" = the state the closing Check is pressed in (out: after the first wrong try; its pips row is the tries' own, older, design)
-  if (outcome === "out") { await go("1"); await page.waitForSelector("#ff.bad"); if (old) { await page.waitForSelector("#q .vdrawer", { state: "attached", timeout: 5000 }); await settled(page, "#q .vdrawer"); } else await settled(page, "#q"); }   // the miss is drawn and its drawer's slide is over (the 10 s retry sweep is the bar's background, outside this box)
+  if (outcome === "out") { await go("1"); await page.waitForSelector("#ff.bad"); await page.waitForSelector("#q .vdrawer", { state: "attached", timeout: 5000 }); await settled(page, "#q .vdrawer"); }   // the miss is drawn and its drawer's slide is over (the 10 s retry sweep is the bar's background, outside this box)
   await page.fill("#ans", outcome === "right" ? "3.03" : "2");
   const before = await pos(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/before-${outcome}-${W}.png` });
   await go(outcome === "right" ? "3.03" : "2");
   await page.waitForSelector("#q .nx", { timeout: 5000 });
-  if (old) { await page.waitForSelector(".cue-chip", { timeout: 5000 }); await page.waitForSelector("#q .vdrawer", { state: "attached", timeout: 5000 }); }
-  await settled(page, old ? "#q .vdrawer" : "#q");   // the verdict is drawn and its drawer's slide is over: the rects below are final
+  await page.waitForSelector(".cue-chip", { timeout: 5000 });
+  await page.waitForSelector("#q .vdrawer", { state: "attached", timeout: 5000 });
+  await settled(page, "#q .vdrawer");   // the verdict is drawn and its drawer's slide is over: the rects below are final
   const after = await pos(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${outcome === "right" ? "correct" : "wrong"}-${W}.png` });
   await step(`${T}: nothing jumps (Next where Check was, field and card too)`, async () => {
-    const face = old ? 2 : 0;   // old look: Next's hit box is 52 tall with a 2px inset face (48): the face is what sits where Check was. v7: the key has no inset face
-    const dy = (after.nx.top + face + after.y) - (before.chk.top + before.y);
-    console.log(`     measured Next-after minus Check-before: dy=${dy.toFixed(2)}px; Next face top ${(after.nx.top + face).toFixed(1)} vs Check top ${before.chk.top.toFixed(1)}`);
+    const dy = (after.nx.top + 2 + after.y) - (before.chk.top + before.y);   // Next's hit box is 52 tall with a 2px inset face (48): the face is what sits where Check was
+    console.log(`     measured Next-after minus Check-before: dy=${dy.toFixed(2)}px; Next face top ${(after.nx.top + 2).toFixed(1)} vs Check top ${before.chk.top.toFixed(1)}`);
     assert.ok(Math.abs(after.ff.top + after.y - before.ff.top - before.y) <= 1, "the field moved");
     assert.ok(Math.abs(after.card.top + after.y - before.card.top - before.y) <= 1, "the question card moved");
     console.log(`     the question block grew ${(after.fz.height - before.fz.height).toFixed(2)}px (the old chip row added its own height under the field)`);
     assert.ok(after.fz.height - before.fz.height <= 1, `the block under the field grew ${after.fz.height - before.fz.height}px: nothing may be added after Check`);
     assert.ok(Math.abs(after.nx.top + after.nx.height / 2 - before.chk.top - before.chk.height / 2) <= 1 && Math.abs(dy) <= 1, `Next moved: centre ${after.nx.top + after.nx.height / 2} vs Check ${before.chk.top + before.chk.height / 2}`);
   });
-  if (!old) { await step(`${T}: Next is outside the field, beside it`, async () => {
-    const gap = after.nx.left - after.ff.right; assert.ok(gap >= -0.5 && gap <= 13.5, `Next to field gap ${gap}`);   // v7: one key gap, 12px (verdict-v7.css §key; verdict-card: 11..13.5)
-  }); await page.ctx.close(); continue; }
   await step(`${T}: Ask Cluck is in the verdict drawer under the bar (a sibling, solid Cluck colours, inline SVG duck); Next is outside the field`, async () => {
     // B3 PR-B1 (Tony "ship it", Nov 2) replaced the 114r v1f flush right segment: the chip is docked in the drawer (strip.js), layer order bar > drawer > later content
     const g = await page.evaluate(`(() => { const R = ${R}; const ff = document.querySelector("#ff"), dr = document.querySelector("#q .vdrawer"), chip = dr && dr.querySelector(".cue-chip"), nx = document.querySelector("#q .nx");

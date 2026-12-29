@@ -22,14 +22,9 @@ try {
   const p = await c.newPage();
   await p.goto(`http://localhost:${PORT}/#PSY_8PA`); await p.waitForSelector("html.proof-split #q .ans");
   await settled(p);                                                            // the page has booted and its dock has drawn
-  const bar = (pg = p) => pg.evaluate(() => { const h = document.documentElement, t = document.querySelector("#barTab"), r = t && t.getClientRects().length && getComputedStyle(t).visibility !== "hidden" && !h.classList.contains("dock-away") ? t.getBoundingClientRect() : null;   // phones: the bar is the bottom dock, its tab opens it
+  const bar = () => p.evaluate(() => { const h = document.documentElement, t = document.querySelector("#barTab"), r = t && t.getClientRects().length && getComputedStyle(t).visibility !== "hidden" && !h.classList.contains("dock-away") ? t.getBoundingClientRect() : null;   // phones: the bar is the bottom dock, its tab opens it
     return { mt: h.classList.contains("mt"), bar: !!r && r.height > 0 && r.bottom > 0 && r.top < innerHeight }; });
-  // OLD LOOK until TQ-D1D15B is cured: red on v7 (no bar on proof screen); its cure PR puts this back on v7
-  const oc = await b.newContext({ ...pw.devices["Pixel 7"], viewport: { width: 412, height: 860 }, ui: "off" });
-  const o = await oc.newPage();   // the two bar steps and "question whole" run on this page; the other keyboard-up steps stay on p (v7)
-  await o.goto(`http://localhost:${PORT}/#PSY_8PA`); await o.waitForSelector("html.proof-split #q .ans");
-  await settled(o);
-  const b0 = await bar(o);
+  const b0 = await bar();
   const ok0 = !b0.mt && b0.bar;
   console.log(`${ok0 ? "ok  " : "FAIL"} not typing: the proof screen (no split, bar on screen) ${JSON.stringify(b0)}`);
   if (!ok0) fail++;
@@ -41,33 +36,20 @@ try {
   await p.setViewportSize({ width: 412, height: 430 });
   await p.waitForFunction(() => document.documentElement.classList.contains("kbup"), null, { timeout: 5000 }).catch(() => {});   // the keyboard-up layout has been applied; the check below reads it
   await settled(p);
-  const typing = pg => pg.evaluate(() => { const pr = document.querySelector("#problem"), a = document.querySelector("#q .ans");
+  const r = await p.evaluate(() => { const pr = document.querySelector("#problem"), a = document.querySelector("#q .ans");
     return { sh: pr.scrollHeight, ch: pr.clientHeight, box: Math.round(a.getBoundingClientRect().height), kb: document.documentElement.classList.contains("kbup") }; });
-  const r = await typing(p), ok = r.kb && r.box >= 64;
-  console.log(`${ok ? "ok  " : "FAIL"} keyboard up: proof box ${r.box}px >= 64`);
+  const ok = r.kb && r.sh <= r.ch + 1 && r.box >= 64;
+  console.log(`${ok ? "ok  " : "FAIL"} keyboard up: question whole (scrollHeight ${r.sh} <= clientHeight ${r.ch}), proof box ${r.box}px >= 64`);
   if (!ok) fail++;
-  await o.tap("#q .ans");                                                      // the same journey on the old look: focus, keyboard up, then down and blur
-  await o.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 5000 }).catch(() => {});
-  await settled(o);
-  await o.setViewportSize({ width: 412, height: 430 });
-  await o.waitForFunction(() => document.documentElement.classList.contains("kbup"), null, { timeout: 5000 }).catch(() => {});
-  await settled(o);
-  // OLD LOOK until TQ-04A9B2 is cured: red on v7 at 404 px and narrower, and at 412 on CI's fonts (the question's lowest 16 px are cut); its cure PR puts this back on v7
-  const w = await typing(o), okw = w.kb && w.sh <= w.ch + 1 && w.box >= 64;
-  console.log(`${okw ? "ok  " : "FAIL"} keyboard up: question whole (scrollHeight ${w.sh} <= clientHeight ${w.ch}), proof box ${w.box}px >= 64`);
-  if (!okw) fail++;
-  await o.setViewportSize({ width: 412, height: 860 }); await o.evaluate(() => document.activeElement.blur());
-  await o.waitForFunction(() => !document.documentElement.classList.contains("mt"), null, { timeout: 5000 }).catch(() => {});   // blur closed the split; the check below reports it
-  await settled(o);
-  const b2 = await bar(o);
+  await p.setViewportSize({ width: 412, height: 860 }); await p.evaluate(() => document.activeElement.blur());
+  await p.waitForFunction(() => !document.documentElement.classList.contains("mt"), null, { timeout: 5000 }).catch(() => {});   // blur closed the split; the check below reports it
+  await settled(p);
+  const b2 = await bar();
   const ok2 = !b2.mt && b2.bar;
   console.log(`${ok2 ? "ok  " : "FAIL"} blur: back to the proof screen (no split, bar on screen) ${JSON.stringify(b2)}`);
   if (!ok2) fail++;
-  await o.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + "/proof-blur.png" : "/dev/null" }).catch(() => {});
+  await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + "/proof-blur.png" : "/dev/null" }).catch(() => {});
   /* a short-answer item (text): focus + keyboard leave the layout alone (no swap / split restyle; Tony, Nov 8) */
-  await p.setViewportSize({ width: 412, height: 860 }); await p.evaluate(() => document.activeElement.blur());   // the v7 page is back at rest too: the next goto is a hash change, not a load
-  await p.waitForFunction(() => !document.documentElement.classList.contains("mt"), null, { timeout: 5000 }).catch(() => {});
-  await settled(p);
   await p.goto(`http://localhost:${PORT}/#PSY_8AA`); await p.waitForSelector("#q .ans"); await settled(p);
   const pos = () => p.evaluate(() => { const y = e => Math.round(document.querySelector(e).getBoundingClientRect().top + scrollY);
     const h = document.documentElement.classList; return { prob: y("#problem"), ans: y("#q .ans"), swap: h.contains("swap"), mt: h.contains("mt") }; });

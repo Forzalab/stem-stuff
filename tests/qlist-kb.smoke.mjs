@@ -61,7 +61,7 @@ async function phone(browser, v7) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   try {
-    await page.goto(BASE + (v7 ? "/?ui=v7" : "/?ui=off") + "#BANK_QK12");
+    await page.goto(BASE + (v7 ? "/?ui=v7" : "/") + "#BANK_QK12");
     await booted(page);
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")), v7, "the ui-v7 flag did not land");
 

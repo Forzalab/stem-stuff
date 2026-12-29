@@ -74,9 +74,7 @@ const line = (page, sel) => page.evaluate(sel => {
       gap: ur.left - br.right, dy: Math.abs((ur.top + ur.bottom) / 2 - (br.top + br.bottom) / 2), prev: u.previousSibling?.textContent ?? null } : null };
 }, sel);
 
-// OLD LOOK ON PURPOSE (ui "off", 2026-12-26): every step reads the VISIBLE verdict line (.ansl: colours, sizes, Copy). v7 keeps that line for screen
-// readers only (verdict-v7.css:5); its v7 pin: tests/verdict-card.pw.mjs out-of-tries step (one line, not shown, "Not it. The answer is")
-const browser = await launchBrowser(pw, { args: ["--no-sandbox"], ui: "off" });
+const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
   await step("serve: /p/ carries `unit` (num item, num parts) and `twist: true` (W133), never the key", async () => {
     const a = await (await fetch(`${BASE}/p/PHYS_U01.json`)).json();

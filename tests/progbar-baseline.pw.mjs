@@ -38,7 +38,7 @@ const opened = (page, code) => page.waitForFunction(c => document.querySelector(
 const go = async (page, code) => { await page.evaluate(c => { location.hash = c; }, code); await opened(page, code); };
 async function pick(page, id) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`);
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 async function typePart(page, i, v) {
@@ -55,10 +55,10 @@ async function fresh(browser, w = 1280, h = 900) {
   const p = await c.newPage();
   await p.goto(BASE + "/#BANK_PB1");
   await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
-  await p.waitForSelector("#rwHud:not([hidden])", { state: "attached" });   // v7 draws no HUD strip (app.css:2029), the engine still fills it
+  await p.waitForSelector("#rwHud:not([hidden])");
   return [c, p];
 }
-const toastNow = p => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length && t.dataset.done === "1" ? [...t.querySelectorAll(".stoast-t, .stoast-s")].map(e => e.textContent).filter(Boolean).join(" ") : false; }, null, { timeout: 9000 }).then(h => h.jsonValue());   // v7 row toast: title + sub (engine.js stageRow)
+const toastNow = p => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length && t.dataset.done === "1" ? t.querySelector(".stoast-t").textContent : false; }, null, { timeout: 9000 }).then(h => h.jsonValue());
 const conquer = (p, tpl) => p.evaluate(t => { const R = window.Rewards; R.mastery({ type: "miss", tpl: t, b: false }); R.mastery({ type: "repair_done", tpl: t });
   return R.mastery({ type: "twin_a", tpl: t, ok: true }).newly; }, tpl);
 
@@ -150,7 +150,7 @@ try {
 
   await step("stage toasts: start line once per bank at 0 done; a landmark crossing toasts the quarter; the toast no longer needs the HUD mounted (P2); config stage:false turns it off", async () => {
     const [c, p] = await fresh(browser);
-    assert.equal(await toastNow(p), "Ready when you are", "the start line, anchored by the engine config");   // v7 row toast: no full stop (engine.js stageRow, 2026-12-26)
+    assert.equal(await toastNow(p), "Ready when you are.", "the start line, anchored by the engine config");
     assert.equal(await p.evaluate(() => typeof window.Rewards.config().toastAt), "function");
     assert.equal(await p.evaluate(() => window.Rewards.config().toastClear), "#fb, #q .cc-welcome");
     await p.evaluate(() => { window.Rewards.config({ goal: 4 }); window.stemToast.clear(); });
@@ -189,7 +189,7 @@ try {
     await p.waitForFunction(() => window.__drill.state.finished === true, null, { timeout: 6000 });
     st = await pb();
     assert.equal(st.notches.length, 3); assert.equal(st.notches[2].q, "CALC1_PM1");
-    assert.equal(await p.evaluate(() => !!document.querySelector("#q [class*=pb-], #rwHud [class*=pb-]")), false, "the feed puts nothing in the card or the HUD");   // v7 draws its own bar from this state (progbar-bar.pw)
+    assert.equal(await p.evaluate(() => !!document.querySelector("[class*=pb-]")), false, "no DOM yet");
     await c.close();
   });
 

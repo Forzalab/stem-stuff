@@ -167,14 +167,9 @@ async function pick(page, ids, all) {
   const n = await nTries(page);
   await skipRetryWait(page);
   for (const id of ids) await tap(page, `#q .opt[data-id="${id}"]`);
-  /* v7: one key (#mcGo) sends a single choice and a pick-all alike (tests/c1-key.pw.mjs); it is live once the pick is in */
-  const old = await page.evaluate(() => !document.documentElement.classList.contains("ui-v7"));   // a row run with ui "off" (29): its single choice is sent by the row's own arrow
-  if (old) { await page.waitForFunction(id => !document.querySelector(`#q .ch[data-id="${id}"] .send`)?.hidden, ids[0], { timeout: 3000 }); await tap(page, `#q .ch[data-id="${ids[0]}"] .send`); }
-  else {
-  await page.waitForFunction(ids => { const k = document.querySelector("#mcGo"); return ids.every(i => document.querySelector(`#q .opt[data-id="${i}"]`)?.getAttribute("aria-checked") === "true")
-    && !!k?.getClientRects().length && !k.disabled && !k.classList.contains("k-wait"); }, ids, { timeout: 3000 });
-  await tap(page, "#mcGo");
-  }
+  await page.waitForFunction(([ids, all, id0]) => ids.every(i => document.querySelector(`#q .opt[data-id="${i}"]`)?.getAttribute("aria-checked") === "true")
+    && (all ? !document.querySelector("#mcGo")?.disabled : !document.querySelector(`#q .ch[data-id="${id0}"] .send`)?.hidden), [ids, all, ids[0]], { timeout: 3000 });
+  if (all) await tap(page, "#mcGo"); else await tap(page, `#q .ch[data-id="${ids[0]}"] .send`);
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 8000 });
   await frames(page); await quiet(page);   // rewardGo shows the answer's reward in the next frame
   return lastV(page);
@@ -196,17 +191,15 @@ async function stubCluck(page, { explain = 200, chat = 200, chatBody } = {}) {
   await page.route("**/chat", r => chat === 200 ? r.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: "Stub reply. $v = 2$" })
     : r.fulfill({ status: chat, contentType: "application/json", body: chatBody || "{}" }));
 }
-/* phone: the duck button, once it is live (the app has read the verdict) */
-const askCluck = async page => {
-  await page.waitForFunction(() => { const b = document.querySelector("#cluckBtn"); return !!b?.getClientRects().length && !b.hasAttribute("aria-disabled"); }, null, { timeout: 8000 });
-  await page.click("#cluckBtn");
-};
 /* a wrong answer on a question with a presolved key (Cluck), then the sheet opened (phone: the chip; desktop: auto) */
 async function cluckOpen(page, w) {
   await go(page, C.single);
   assert.equal(await answerKey(page, C.single, false), "wrong");
-  if (w === 393) await askCluck(page);                             // v7: no verdict tray; the duck button is the one way in (tests/cluck-btn.pw.mjs)
-  else {                                                          // desktop sugar: the box is open from load (BIG PLAN V1, Tony Nov 2); nothing to click
+  await page.waitForFunction(() => !!document.querySelector(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, #cluck:not([hidden])"), null, { timeout: 6000 });
+  if (w === 393) {
+    await page.waitForFunction(() => /Ask Cluck/.test(document.querySelector(".vdrawer:not([hidden]) .wchip")?.textContent || ""), null, { timeout: 6000 });   // GENMISS (Tony Nov 3): the tray's Ask Cluck is the way in (no "okay, but how?" peek)
+    await page.click(".vdrawer .wchip");
+  } else {                                                          // desktop sugar: the box is open from load (BIG PLAN V1, Tony Nov 2); nothing to click
     assert.ok(await vis(page, "#cluck"), "desktop: Cluck's box is already open");
   }
   await page.waitForFunction(() => { const c = document.querySelector("#cluck"); return c && !c.hidden; }, null, { timeout: 6000 });
@@ -311,7 +304,8 @@ flow(21, "cluck-sheet", async (page, w) => {
   /* Esc closes (focus goes back to the chip), the chip reopens, the X closes */
   await page.keyboard.press("Escape"); await closed().catch(() => { throw new Error("Escape did not close the sheet"); });
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("cl-open")), false, "html.cl-open cleared on close");
-  await askCluck(page); await opened_();                            // v7: the duck button reopens
+  await page.waitForFunction(() => /Ask Cluck/.test(document.querySelector(".vdrawer:not([hidden]) .wchip")?.textContent || ""), null, { timeout: 3000 });   // GENMISS: the tray's chip, not the old peek CTA
+  await page.click(".vdrawer .wchip"); await opened_();
   await page.click("#cluck .wtext").catch(() => {});
   await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 8000 });
   await page.click("#cluck .cl-bar .cl-x"); await closed();         // B5: the bar's X on desktop too (no corner X)
@@ -340,27 +334,28 @@ flow(21, "cluck-sheet", async (page, w) => {
 });
 
 flow(23, "cluck-errors", async (page, w) => {
-  if (w !== 393) skip("desktop sugar: Cluck's box is open from load (BIG PLAN V1), the close / reopen this flow drives is phone-only; its error lines are V2/V4 (hint / CTA swap, miss streams into the box)");
-  /* v7: there is no wish chip; the duck button (#cluckBtn) is the one way in and the open sheet carries every error line */
+  if (w !== 393) skip("desktop sugar: Cluck's box is open from load (BIG PLAN V1), the chip this flow drives is hidden there; its error lines are V2/V4 (hint / CTA swap, miss streams into the box)");
   const out = [];
+  const wishTxt = () => page.evaluate(() => ([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")).trim());
   const sheetTxt = () => page.evaluate(() => (document.querySelector("#cluck .wtext")?.textContent || "").trim());
-  const shut = () => page.waitForFunction(() => document.querySelector("#cluck")?.hidden !== false, null, { timeout: 3000 });
   const tappable = sel => page.evaluate(s => { const b = document.querySelector(s); if (!b || !b.getClientRects().length || b.closest("[hidden]")) return false;
     const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!e && b.contains(e); }, sel);
-  // (a) the local hourly cap: 5 auto asks this hour -> no auto-open, no request; the duck button stays live for a press by hand
+  // Nov 5: the tray now floats over the page under the box, so the chip has room for the one-time "Cluck lives in Ask Cluck" note on the first close and it would eat the next Escape; this flow is about the error lines, so that note is marked seen
+  // (a) the local hourly cap: 5 auto asks this hour -> no auto-open, no request, the chip says "Explain my mistake"
   await page.addInitScript(() => { try { if (!sessionStorage.getItem("ux23")) { sessionStorage.setItem("ux23", "1"); localStorage.setItem("stem-ob-cluck", "1"); localStorage.setItem("stem-wish", JSON.stringify([1, 2, 3, 4, 5].map(() => Date.now()))); } } catch { /* */ } });
   let asks = 0;
   await page.route("**/explain", r => { asks++; r.fulfill({ status: 500, body: "" }); });
   await go(page, C.single);
   assert.equal(await answerKey(page, C.single, false), "wrong");
-  await page.waitForFunction(() => { const b = document.querySelector("#cluckBtn"); return !!b?.getClientRects().length && !b.hasAttribute("aria-disabled"); }, null, { timeout: 6000 });
-  await page.waitForTimeout(800);   // keep: observation window (past the cap nothing must be sent or opened; nothing positive to wait on)
-  assert.ok(!(await vis(page, "#cluck")), "no auto-open past the cap");
+  await page.waitForFunction(() => /Explain my mistake|Ask Cluck/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 6000 });
+  assert.ok(await vis(page, ":is(#wish, .rbox) .wchip"), "'Explain my mistake' chip visible past the cap");
+  assert.ok(page.viewportSize().width >= 720 || !(await vis(page, "#cluck")), "no auto-open past the cap (desktop sugar: the box is open from load)");
   assert.equal(asks, 0, "no auto /explain past the cap");
-  out.push("local cap: no auto-open, no request, the duck button stays live");
+  out.push("local cap: chip 'Explain my mistake', no auto-open, no request");
   await page.screenshot({ path: join(OUT, `23-cluck-errors-${w}-cap-chromium.png`) });
-  // (b) /explain fails (500): the sheet says "Couldn't load Cluck." + a Try again that re-sends
-  await askCluck(page);
+  // (b) /explain fails (500): chip "Oops, didn't load. Tap to try again."; the open sheet says "Couldn't load Cluck." + a Try again that re-sends
+  await page.click(":is(#wish, .rbox) .wchip");
+  await page.waitForFunction(() => /Oops, didn't load\. Tap to try again\./.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 6000 });
   await page.waitForFunction(() => /Couldn't load Cluck\./.test(document.querySelector("#cluck:not([hidden]) .wtext")?.textContent || ""), null, { timeout: 6000 });
   await page.waitForFunction(() => !document.querySelector("#cluck .wtext.wrun"), null, { timeout: 3000 });   // the wish loop has stopped
   assert.ok(!/typing/i.test(await sheetTxt()), "no 'typing' text left on a failure");
@@ -375,7 +370,7 @@ flow(23, "cluck-errors", async (page, w) => {
   await page.click("#cluck .wtext .wretry");
   await page.waitForFunction(() => /Couldn't load Cluck\./.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 6000 });
   assert.ok(asks > before, "Try again sent a new /explain");
-  out.push(`/explain 500: sheet "Couldn't load Cluck." + Try again (re-sends, ${asks - before} new request)`);
+  out.push(`/explain 500: chip "Oops, didn't load. Tap to try again.", sheet "Couldn't load Cluck." + Try again (re-sends, ${asks - before} new request)`);
   // (c) the server's hourly cap on /explain (429): "Oh duck, Cluck is tired! Come back later."
   await page.unroute("**/explain");
   await page.route("**/explain", r => r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "hourly" }) }));
@@ -387,46 +382,50 @@ flow(23, "cluck-errors", async (page, w) => {
   // (d) /chat 429 (hourly): the reply bubble says the same
   await page.unroute("**/explain");
   await stubCluck(page, { chat: 429, chatBody: "{}" });
-  await page.keyboard.press("Escape"); await shut();
-  await askCluck(page);                                             // started=false after a 429: the press asks again, now stubbed ok
+  if (w === 393 && await vis(page, "#cluck")) { await page.keyboard.press("Escape"); await page.waitForFunction(() => document.querySelector("#cluck").hidden, null, { timeout: 3000 }); }   // desktop sugar: the box stays open (BIG PLAN V1)
+  await page.click(":is(#wish, .rbox) .wchip");                       // started=false after a 429: this asks again, now stubbed ok
+  await page.waitForFunction(() => !document.querySelector("#cluck").hidden, null, { timeout: 4000 });
   await page.click("#cluck .wtext").catch(() => {});
   await page.waitForSelector("#cluck .ask textarea:not([disabled])", { timeout: 8000 });
   await page.fill("#cluck .ask textarea", "why?"); await page.click("#cluck .ask .send");
-  await page.waitForFunction(() => /Cluck is tired/.test(document.querySelector("#cluck #clTabEP .cl-thread")?.textContent || ""), null, { timeout: 5000 });
+  await page.waitForFunction(() => /Cluck is tired/.test(document.querySelector("#cluck .cl-thread")?.textContent || ""), null, { timeout: 5000 });
   out.push("/chat 429: 'Oh duck, Cluck is tired!'");
   // (e) no key on the server (a preview deploy has none, Oct 26): the real keyless /explain answers a plain 503. The press is never silent:
-  //     the sheet stays open and says Cluck is off; the duck button goes grey (cluckbtn.js state off), also on the next miss of this page load
+  //     the sheet stays open and says Cluck is off, the chip goes; the next miss on this page load shows no Cluck entry at all
   await page.unroute("**/explain"); await page.unroute("**/chat");
-  await page.keyboard.press("Escape"); await shut();
+  if (w === 393 && await vis(page, "#cluck")) { await page.keyboard.press("Escape"); await page.waitForFunction(() => document.querySelector("#cluck").hidden, null, { timeout: 3000 }); }   // desktop sugar: the box stays open (BIG PLAN V1)
   await go(page, "CALC1_UX05");
-  assert.equal(await answerKey(page, "CALC1_UX05", false), "wrong");   // still past the local cap: nothing is sent until the press
+  assert.equal(await answerKey(page, "CALC1_UX05", false), "wrong");
+  await page.waitForFunction(() => /Explain my mistake|Ask Cluck/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 6000 });
   const r503 = page.waitForResponse(r => /\/explain$/.test(r.url()), { timeout: 6000 });
-  await askCluck(page);
+  await page.click(":is(#wish, .rbox) .wchip");
   assert.equal((await r503).status(), 503, "the keyless server answers a plain 503");
   await page.waitForFunction(() => /Eggs-tra help currently unavailable\./.test(document.querySelector("#cluck:not([hidden]) .wtext")?.textContent || ""), null, { timeout: 6000 })
-    .catch(() => { throw new Error("keyless 503: the duck press did nothing (no sheet / no line)"); });
+    .catch(() => { throw new Error("keyless 503: the Explain press did nothing (no sheet / no line)"); });
   await settled(page, "#cluck");   // the sheet's rise (and the line's reveal) has finished
   assert.ok(await vis(page, "#cluck"), "keyless 503: the sheet stays open");
+  assert.ok(!(await vis(page, ":is(#wish, .rbox) .wchip")), "keyless 503: the chip goes");
   assert.ok(!(await vis(page, "#cluck .wretry")), "keyless 503: no Try again (it would 503 again)");
   assert.ok(!(await vis(page, "#cluck .ask")), "keyless 503: no ask field (/chat has no key either)");
   await page.screenshot({ path: join(OUT, `23-cluck-errors-${w}-explain503-chromium.png`) });
-  await page.keyboard.press("Escape"); await shut();
+  if (w === 393) { await page.keyboard.press("Escape"); await page.waitForFunction(() => document.querySelector("#cluck").hidden, null, { timeout: 3000 }); }
   await go(page, "CALC1_UX06");
   assert.equal(await answerKey(page, "CALC1_UX06", false), "wrong");
-  await page.waitForFunction(() => { const b = document.querySelector("#cluckBtn"); return b?.dataset.st === "off" && b.getAttribute("aria-disabled") === "true"; }, null, { timeout: 6000 })
-    .catch(() => { throw new Error("keyless: the duck button is still live on the next miss (this page load)"); });
-  out.push("keyless /explain 503: the press opens the sheet with 'Eggs-tra help currently unavailable.', the duck button is off on the next miss");
+  await page.waitForTimeout(800);   // keep: observation window (this page load must show no Cluck entry at all; nothing positive to wait on)
+  assert.ok(!(await page.evaluate(() => [...document.querySelectorAll(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta")].some(e => e.getClientRects().length && !e.closest("[hidden]")))),
+    "keyless: no Cluck entry on the next miss (this page load)");
+  out.push("keyless /explain 503: the press opens the sheet with 'Eggs-tra help currently unavailable.', the chip goes, no entry on the next miss");
   // (f) E-TEST-16: the Check press is never silent either: /check 503 and 404 both leave the pending note on screen.
   //     Before the press (a pick, nothing sent) the same failure stays quiet: no note, no try recorded.
   await page.route("**/check", r => r.fulfill({ status: 503, body: "" }));
   await go(page, "CALC1_UX07");
   const n0 = await nTries(page);
   await tap(page, '#q .opt[data-id="b"]');
-  await page.waitForFunction(() => document.querySelector("#mcGo")?.disabled === false, null, { timeout: 3000 });
+  await page.waitForFunction(() => !document.querySelector('#q .ch[data-id="b"] .send')?.hidden, null, { timeout: 3000 });
   await frames(page);
   assert.equal(await nTries(page), n0, "E16: a pick with no press sends nothing");
   assert.ok(!(await page.evaluate(() => (document.querySelector("#fb")?.textContent || "").includes("Saved!"))), "E16: before the press, the 503 is quiet (no pending note)");
-  await tap(page, "#mcGo");
+  await tap(page, '#q .ch[data-id="b"] .send');
   await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 6000 });
   assert.equal(await lastV(page), "pending", "E16: the 503 Check press is told (pending note), not silent");
   await page.unroute("**/check");
@@ -434,8 +433,8 @@ flow(23, "cluck-errors", async (page, w) => {
   await go(page, "CALC1_UX08");
   const n1 = await nTries(page);
   await tap(page, '#q .opt[data-id="b"]');
-  await page.waitForFunction(() => document.querySelector("#mcGo")?.disabled === false, null, { timeout: 3000 });
-  await tap(page, "#mcGo");
+  await page.waitForFunction(() => !document.querySelector('#q .ch[data-id="b"] .send')?.hidden, null, { timeout: 3000 });
+  await tap(page, '#q .ch[data-id="b"] .send');
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n1, { timeout: 6000 });
   await page.waitForFunction(() => /Saved! Tap Copy/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 6000 });
   assert.equal(await lastV(page), "pending", "E16: the 404 Check press is told (pending note), not silent");
@@ -460,7 +459,7 @@ flow(22, "cluck-chat-5", async (page, w) => {
   for (let n = 1; n <= 5; n++) {
     await page.waitForSelector("#cluck .ask .send:not([disabled])", { timeout: 6000 });
     await page.fill("#cluck .ask textarea", `why step ${n}?`); await page.click("#cluck .ask .send");
-    await page.waitForFunction(k => document.querySelectorAll("#cluck #clTabEP .wreply").length === k && !document.querySelector("#cluck.wbusy"), n, { timeout: 6000 });   // v7: the glass ask bar keeps a .g-copy clone of the panel, count the real one
+    await page.waitForFunction(k => document.querySelectorAll("#cluck .wreply").length === k && !document.querySelector("#cluck.wbusy"), n, { timeout: 6000 });
   }
   await page.waitForFunction(() => /Classic Cluck, wound down at 5\. On to the next one\./.test(document.querySelector("#cluck .done-row")?.textContent || ""), null, { timeout: 3000 });
   return "stubbed /chat; 5 replies, then the done row";
@@ -471,15 +470,13 @@ flow(28, "retry-tag", async (page, w) => {
      and the Comeback toast still plays. Walk the BANK_UXS fixture (rewards on). Two walks: streak 0, then the streak seeded to 4 so the
      right Redeem is "5 eggs cracked!" (a count note wants the toast slot on that answer): Comeback must still show, and the streak still counts. */
   const a = await walk28(page, 0);
-  await page.evaluate(() => localStorage.clear()); await page.context().clearCookies(); await page.goto("about:blank");   // new sid: the first walk's server tries must not close the second walk's first question   // a real reload: same-hash goto would keep the old queue
+  await page.evaluate(() => localStorage.clear()); await page.goto("about:blank");   // a real reload: same-hash goto would keep the old queue
   const b = await walk28(page, 4);
   return `${a} | streak sub-check: ${b}`;
 }, { time: "fast" });   // 26 dwells of 2.1 s each, jumped (CEO-arch idea 12)
 async function walk28(page, seed) {
   await go(page, C.bank);
-  /* v7: the Comeback line is a row toast (.stoast-t, shell.js rwBanner), a node that is reused: remember each text, not each node */
-  await page.evaluate(() => { window.__toasts = []; new MutationObserver(() => { for (const t of document.querySelectorAll(".fx-toast-t, .stoast.on .stoast-t")) if (t.textContent && !window.__toasts.includes(t.textContent)) window.__toasts.push(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class"] }); });
-  await page.waitForSelector("#q .opt:not(:disabled)", { timeout: 6000 });   // the code is titled before its choices are drawn: without this the row could SKIP
+  await page.evaluate(() => { window.__toasts = []; new MutationObserver(() => { for (const t of document.querySelectorAll(".fx-toast-t")) if (!t.__seen) { t.__seen = 1; window.__toasts.push(t.textContent); } }).observe(document.body, { childList: true, subtree: true }); });
   const first = await page.textContent("#pcode");
   await dwell(page);
   const v0 = await answerKey(page, first, false);
@@ -520,13 +517,12 @@ flow(38, "split-alone-rows", async (page, w) => {
   await go(page, "CALC1_SA1A");
   const t = await page.textContent("#blocks");
   assert.ok(!/choose all|tap a row/i.test(t), "no parent choose-all lines on the row: " + t.slice(0, 120));
-  assert.equal((await page.textContent("#blocks .qhead")).trim(), "Row one: the cart speeds up", "the row's own title");   // v7: qcard.js draws the title as h2.qhead
+  assert.equal((await page.textContent("#blocks .ptitle")).trim(), "Row one: the cart speeds up", "the row's own title");
   assert.match(t, /A cart rolls down a ramp/); assert.match(t, /the cart speeds up\./);
   assert.deepEqual(await page.$$eval("#q .opt .txt", xs => xs.map(x => x.textContent.trim())), ["True", "False"]);
   return "fixture split_alone parent: row title, no choose-all line, True/False";
 });
 
-/* OLD LOOK (phone only) until TQ-A26169 is cured: red on v7 (list opens above screen); its cure PR puts this back on v7 */
 flow(6, "code-suggestions", async (page, w) => {
   await go(page, C.bank);
   await showCode(page);
@@ -545,7 +541,7 @@ flow(6, "code-suggestions", async (page, w) => {
   await page.click(`#codeSug li[data-code="${target}"]`);
   await opened(page, target);
   return `typed ${C.single.slice(0, 7)} -> ${opts.length} suggestions [${opts.slice(0, 4).join(",")}...]; tap opened ${target} (dropdown shot: 06-code-suggestions-${w}-dropdown-chromium.png)`;
-}, { ui: "off", uiPhoneOnly: true });
+});
 
 flow(8, "bad-code", async (page, w) => {
   await page.goto(BASE + "/"); await page.waitForFunction(() => !document.querySelector("#splash"), null, { timeout: 10000 });   // the splash goes once the boot is done
@@ -658,7 +654,7 @@ flow(49, "footer-privacy", async (page, w) => {
 
 flow(1, "splash", async (page, w) => {
   await page.goto(BASE + "/");
-  await page.waitForFunction(() => { const s = document.querySelector("#splash"); return (!s || getComputedStyle(s).opacity === "0" || s.hidden) && !document.querySelector('[aria-busy="true"]:not(.vid)'); }, null, { timeout: 6000 });   // .vid = v7's start-page reel: a tile stays busy while its player is blocked in tests
+  await page.waitForFunction(() => { const s = document.querySelector("#splash"); return (!s || getComputedStyle(s).opacity === "0" || s.hidden) && !document.querySelector('[aria-busy="true"]'); }, null, { timeout: 6000 });
   return "splash faded, aria-busy cleared";
 }, { ob: true });
 
@@ -712,7 +708,6 @@ flow(9, "slow-load-retry", async (page, w) => {
   return "'Loading timed out, that\'s on me' + retry button (shot), retry opens the question";
 }, { noFinalShot: true, time: "real" });   // real-time by design: the app's own load timeout ("Loading timed out") on a stalled fetch
 
-/* OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (no code box on phone); its cure PR puts this back on v7 */
 flow(10, "change-code", async (page, w) => {
   await go(page, C.single);
   if (w === 393 && !(await vis(page, "#codeChip")) && await vis(page, "#barTab")) { await page.click("#barTab"); await barRevealed(page); }
@@ -723,9 +718,8 @@ flow(10, "change-code", async (page, w) => {
   assert.ok(sel[2], "the box is focused");
   assert.equal(sel[1], C.single, "the open code shows as the placeholder (app.js:451: the box itself is empty)");
   return `box out + focused, empty with ${C.single} as placeholder (inventory says "code selected"; by design the value is "" since app.js:451)`;
-}, { ui: "off", uiPhoneOnly: true });
+});
 
-/* OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (no strip on phone); its cure PR puts this back on v7 */
 flow(11, "code-bar-strip", async (page, w) => {
   await go(page, C.single);
   if (w === 1280) { assert.ok(!(await vis(page, "#barTab")), "desktop: no strip handle"); assert.ok(await vis(page, "#codeChip") || await vis(page, "#code"), "desktop: whole bar"); return "desktop: whole bar, no strip"; }
@@ -736,7 +730,7 @@ flow(11, "code-bar-strip", async (page, w) => {
   const fz1 = await page.$eval("#freeze", e => e.getBoundingClientRect().top);
   assert.ok(Math.abs(fz1 - fz0) <= 1, `no reflow: ${fz0} -> ${fz1}`);
   return "strip tap slides the bar over the page, no reflow";
-}, { ui: "off", uiPhoneOnly: true });
+});
 
 flow(12, "mc-right-first", async (page, w) => {
   await go(page, C.single);
@@ -765,7 +759,7 @@ flow(14, "mc-lockout", async (page, w, ctx) => {
   /* SUGAR (the default), T19: out of tries shows the right row (green .opt.right + reveal, a check); it pays no XP on the closing pick */
   const x0 = await (async () => { await go(page, C.single); return xp(page); })();
   await lockout(page, C.single);
-  const rows = await page.$$eval("#q .opt", os => os.map(o => ({ id: o.dataset.id, cls: o.className, badge: o.querySelector(".badge use, .vg use")?.getAttribute("href") || o.querySelector(".vg[data-v], .badge[data-v]")?.dataset.v || "" })));   // v7 draws the mark inline and names it in data-v (tests/reveal.pw.mjs rows())
+  const rows = await page.$$eval("#q .opt", os => os.map(o => ({ id: o.dataset.id, cls: o.className, badge: o.querySelector(".badge use, .vg use")?.getAttribute("href") || "" })));
   const right = rows.filter(r => /\bright\b/.test(r.cls));
   assert.deepEqual(right.map(r => [r.id, /\breveal\b/.test(r.cls), /i-ok$/.test(r.badge)]), [[KEY.get(C.single).correct, true, true]], "sugar: out of tries shows the right row, green + check");
   assert.ok(rows.filter(r => /\bwrong\b/.test(r.cls)).every(r => /i-x$/.test(r.badge)), "picked rows stay x'd");
@@ -855,7 +849,7 @@ flow(29, "rewards-hud-xp", async (page, w) => {
   await page.waitForFunction(x => window.Rewards.state().xp > x, x0, { timeout: 4000 });
   assert.ok(await vis(page, "#rwHud"), "HUD visible");
   return `XP ${x0} -> ${await xp(page)}, HUD "${(await page.getAttribute("#rwHud", "aria-label")) || ""}"`;
-}, { ui: "off" });   // OLD LOOK ON PURPOSE (2026-12-27): v7 hides #rwHud (app.css); its v7 twin is the top bar, tests/progbar-bar.pw.mjs
+});
 
 flow(30, "wrong-try-quiet", async (page, w) => {
   await go(page, C.single);
@@ -1040,8 +1034,10 @@ flow(57, "cluck-compare", async (page, w) => {
   await page.click("#cluck .cl-bar .cl-x");                         // closed (desktop: the X folds the column; Compare brings it back)
   await page.waitForFunction(() => document.querySelector("#cluck").hidden, null, { timeout: 3000 });
   assert.equal(await answerKey(page, C.single, true), "correct");
+  await page.waitForFunction(() => !!document.querySelector(":is(#wish, .rbox) .cue-ok")?.getClientRects().length, null, { timeout: 6000 })
+    .catch(() => { throw new Error("no Compare chip after the right try"); });
   await page.waitForTimeout(1000);                                  // keep: app timer doneExit's 900 ms beat (it must not undo the open's focus either)
-  await askCluck(page);                                             // v7: no Compare chip; the duck button after a right answer is the way to Cluck's steps
+  await page.click(":is(#wish, .rbox) .cue-ok");
   await page.waitForFunction(() => /SOLUTION-RIGHT/.test(document.querySelector("#cluck:not([hidden]) #clTabEP")?.textContent || ""), null, { timeout: 8000 })
     .catch(async () => { throw new Error("Compare: no new solution message in the sheet; sheet text: " + JSON.stringify((await page.textContent("#cluck #clTabEP").catch(() => "")).slice(0, 160))); });
   assert.match(await page.textContent("#cluck #clTabEP > .msg .wtext"), /Egg-cellent/, "the miss's explanation stays above as history");
@@ -1066,7 +1062,7 @@ try {
   for (const f of order) for (const w of WIDTHS) {
     const phone = w === 393;   // keyed on 393, not w < 600: the flow bodies branch on w === 393 / w === 1280, so a phone context at another width would disagree with them
     const ctx = await browser.newContext({ jev: f.opts.ob ? f.n : false, viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone,
-      serviceWorkers: f.opts.sw ? "allow" : "block", ui: !f.opts.uiPhoneOnly || phone ? f.opts.ui : undefined, permissions: f.opts.perms || [], extraHTTPHeaders: f.opts.gpc ? { "Sec-GPC": "1", DNT: "1" } : undefined });
+      serviceWorkers: f.opts.sw ? "allow" : "block", permissions: f.opts.perms || [], extraHTTPHeaders: f.opts.gpc ? { "Sec-GPC": "1", DNT: "1" } : undefined });
     await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
     if (!f.opts.ob) await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     if (f.opts.padPhone) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);   // padPhone = the flow needs the notes pad: diet at every width (phone sugar has none, Tony Oct 14; desktop sugar neither, sugar-hides-notes Nov 2)

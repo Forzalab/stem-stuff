@@ -86,7 +86,7 @@ try {
       await bankNormal(page);
       await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
       assert.equal(await pcode(page), to, "opening the list keeps the question");
-      await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" });   // v7: the open list lies over its button
+      await page.click("#qlistBtn"); await page.waitForSelector("#qlist", { state: "hidden" });
       await page.click("#qprev"); await opened(page, CODES[0]);
       assert.deepEqual(errors, [], "page errors");
     });

@@ -75,11 +75,10 @@ await step("360x640: the tap that opened a card does not close it, a later outsi
   for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await p2.isVisible("#code")) break; if (await p2.isVisible(s)) await p2.click(s); }
   await p2.fill("#code", "BANK_TG01"); await p2.press("#code", "Enter");
   await p2.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
-  // v7 (2026-12-26): every app toast is a row toast, which may float on a phone (toast.js place()); a plain one has only "under #q", and at 360x640 v7 leaves no room there
   await p2.evaluate(() => window.stemToast.clear());
   await p2.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 3000 });
   await p2.evaluate(() => {
-    document.addEventListener("pointerdown", () => { window.stemToast.show({ text: "Opened by tap at 360", row: true, at: () => document.querySelector("#q"), ms: 60000 }); }, { once: true });
+    document.addEventListener("pointerdown", () => { window.stemToast.show({ text: "Opened by tap at 360", at: () => document.querySelector("#q"), ms: 60000 }); }, { once: true });
   });
   await p2.touchscreen.tap(2, 2); await p2.waitForSelector(".stoast.on");
   await p2.evaluate(() => document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));   // a trailing pointerdown of the same gesture

@@ -53,9 +53,9 @@ const VPS = { phone: { width: 390, height: 844 }, desk: { width: 1024, height: 7
 const DLG = '[role="dialog"].lockhelp';
 
 
-async function open(vp, code, { diet = false, search = "", rng = 0.1, ui } = {}) {
+async function open(vp, code, { diet = false, search = "", rng = 0.1 } = {}) {
   const phone = vp.width < 500;
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, deviceScaleFactor: 2, serviceWorkers: "block", ui });
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, deviceScaleFactor: 2, serviceWorkers: "block" });
   await ctx.addInitScript(rng => {
     window.__ev = []; let f, d = 0; Object.defineProperty(window, "stemT", { configurable: true, get: () => f, set: v => { f = (n, p) => { if (!d++) try { window.__ev.push([n, JSON.parse(JSON.stringify(p || {}))]); } catch { /* */ } try { return v(n, p); } finally { d--; } }; } });   // telemetry from boot
     try { if (sessionStorage.getItem("__rng") == null) sessionStorage.setItem("__rng", String(rng)); } catch { /* */ }
@@ -82,8 +82,7 @@ async function wrong(page, id) {
   const k = await page.evaluate(() => window.__drill.state.tries.length);
   if (await page.locator(".vdrawer:not([hidden]) .vd-x").first().isVisible()) await page.click(".vdrawer:not([hidden]) .vd-x", { timeout: 2000 }).catch(() => {});
   if (await page.locator("#toast.on").first().isVisible()) await page.click("#toast.on", { timeout: 2000 }).catch(() => {});
-  const v7 = await page.evaluate(() => document.documentElement.classList.contains("ui-v7"));
-  await page.click(`.opt[data-id="${id}"]`); await page.click(v7 ? "#mcGo" : `.ch[data-id="${id}"] .send`);   // the old look sends by the row arrow
+  await page.click(`.opt[data-id="${id}"]`); await page.click(`.ch[data-id="${id}"] .send`);
   await page.waitForFunction(k => window.__drill.state.tries.length > k, k, { timeout: 5000 });
 }
 const helped = page => page.evaluate(() => window.stemT("cluck_open", { tab: "explain" }));   // Jev only: q.help = true, so S6 stays quiet and the lock is the trigger
@@ -103,8 +102,7 @@ const noThanks = async page => { await page.click(`${DLG} button:has-text("No th
 
 for (const [vn, vp] of Object.entries(VPS)) {
   await step(`(a) ${vn}: lock -> say-line, art, exactly 2 buttons, focus on Open help panel, the strip chip drawn, NO box`, async () => {
-    // OLD LOOK (desk only) until TQ-3D636A is cured: red on v7 (no button to Cluck); its cure PR puts this back on v7
-    const page = await open(vp, "CALC1_LHP1", vn === "desk" ? { ui: "off" } : {});
+    const page = await open(vp, "CALC1_LHP1");
     await wrong(page, "b"); await wrong(page, "c");                      // 2 wrong submits, no help taken = HA by itself; the 1st (a fresh student's S6) held reason=scn
     await up(page);
     const s = await page.evaluate(d => { const e = document.querySelector(d), a = document.activeElement, col = e.firstElementChild;
@@ -116,13 +114,13 @@ for (const [vn, vp] of Object.entries(VPS)) {
         geo: (() => { const r = x => x.getBoundingClientRect(), im = r(e.querySelector("img")), bs = [...e.querySelectorAll("button")].map(r), colw = r(col).width;
           const sr = document.createRange(); sr.selectNodeContents(document.getElementById("lhSay")); const tx = sr.getBoundingClientRect();
           return { sayText: tx.left + tx.width / 2, art: im.left + im.width / 2, ys: bs.map(b => Math.round(b.top)), ws: bs.map(b => Math.round(b.width)), colw: Math.round(colw), lefts: bs.map(b => Math.round(b.left)) }; })(), kids: [...col.children].map(c => c.tagName), focus: a && a.textContent.trim(),
-        chip: document.documentElement.classList.contains("ui-v7") ? !!document.querySelector(":is(#wish, .rbox) .wchip, #cluckBtn:not([aria-disabled=\"true\"])")?.getClientRects().length : !!document.querySelector(":is(#wish, .rbox) .wchip"), img: !!e.querySelector("img[src*='duck-calm-nod-128']"), imgW: e.querySelector("img").getBoundingClientRect().width,
+        chip: !!document.querySelector(":is(#wish, .rbox) .wchip"), img: !!e.querySelector("img[src*='duck-calm-nod-128']"), imgW: e.querySelector("img").getBoundingClientRect().width,
         scroll: getComputedStyle(document.body).overflow, boxed, bd: getComputedStyle(e).backgroundColor, bdA: (m => m ? +m[1] : 1)(getComputedStyle(e).backgroundColor.match(/\/\s*([\d.]+)\s*\)/)) }; }, DLG);
     assert.equal(s.say, "Let me help you with that!"); assert.equal(s.lab, s.say); assert.equal(s.modal, "true");
     assert.deepEqual(s.btns, ["Open help panel", "No thanks"]); assert.deepEqual(s.kids, ["P", "IMG", "DIV"]);
     assert.ok(Math.abs(s.geo.sayText - s.geo.art) <= 2, "the say-line text is centred over the art " + JSON.stringify(s.geo));
     assert.ok(s.geo.ys[0] < s.geo.ys[1], "stacked: the primary on top"); assert.ok(s.geo.ws.every(w => Math.abs(w - s.geo.colw) <= 2), "full width " + JSON.stringify(s.geo)); assert.equal(s.geo.lefts[0], s.geo.lefts[1]);
-    assert.equal(s.focus, "Open help panel"); assert.ok(s.chip, "the entry that starts a reply (v7: #cluckBtn) is drawn before the modal"); assert.ok(s.img); assert.ok(s.imgW <= 128);
+    assert.equal(s.focus, "Open help panel"); assert.ok(s.chip, "the strip chip is drawn before the modal"); assert.ok(s.img); assert.ok(s.imgW <= 128);
     assert.equal(s.scroll, "hidden"); assert.deepEqual(s.boxed, [], "no box / border / background between the backdrop and the art + buttons"); assert.notEqual(s.bd, "rgba(0, 0, 0, 0)");
     assert.ok(s.bdA >= 0.88, "Tony Nov 5 'darker': the backdrop is the page at 88%, so nothing behind reads through (alpha " + s.bdA + ")");
     if (vn === "phone") await page.screenshot({ path: join(SHOTS, "lockhelp-390-dpr2.png") });
@@ -245,8 +243,7 @@ await step("(j) ?jev=0 -> never", async () => {
 });
 for (const [vn, vp] of Object.entries(VPS)) {
   await step(`(k) ${vn}: Open help panel -> closes, key cleared, the Cluck sheet opens on explain`, async () => {
-    // OLD LOOK (desk only) until TQ-3D636A is cured: red on v7 (help panel never comes); its cure PR puts this back on v7
-    const page = await primed(vp, "CALC1_LHP2", vn === "desk" ? { ui: "off" } : {});
+    const page = await primed(vp, "CALC1_LHP2");
     await wrong(page, "b"); await up(page);
     await page.click(`${DLG} button:has-text("Open help panel")`);
     await page.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });

@@ -1,7 +1,6 @@
 // BUG-TOAST-CALC smoke: the stage toast ("Ready when you are.") never lies on a card in the question column (the Calc Coach card on
 // the welcome Q1, the hint card, the Calc row). 1280x800 (side layout) and 390x844. Own serve.py + a throwaway bank.
 // With no room it waits (the start line is dropped after 15 s): "never on a card" beats "always shown".
-// OLD LOOK ON PURPOSE (ui: "off", 2026-12-26): v7 has no .cc-welcome card and no .cc-row in the question; its calculator offer is the toast .stoast-c-calc (tests/calc-toast.pw.mjs).
 //   node tests/toast-calc.pw.mjs [port] [shots dir]     (env STEM_TODAY=2026-10-23, PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers)
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -29,7 +28,7 @@ const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), S
   STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 let failures = 0;
-const browser = await launchBrowser(pw, { args: ["--no-sandbox"], ui: "off" });
+const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
   for (const [w, h] of [[1280, 800], [390, 844]]) {
     const name = `${w}: the stage toast lies on no card of the question column`;

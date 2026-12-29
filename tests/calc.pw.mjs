@@ -53,12 +53,11 @@ async function fresh(init = {}, at = "2026-11-06T18:00:00Z", opts = {}) {
 }
 const itemUp = (page, c) => page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden, c, { timeout: 8000 });
 const anyUp = page => page.waitForFunction(() => document.querySelector("#pcode")?.textContent && !document.querySelector("#freeze").hidden, null, { timeout: 8000 });
-const OFF = { ui: "off" };   // old look on purpose: v7 hides .cc-row and draws no .cc-welcome card (calc-coach.css html.ui-v7 .cc-row; v7 twins: calc-toast.pw, cram-cta-off step 1)
 const noH = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 const SEEN = { "stem-welcome-BANK_P3X": "1", "stem-calc-model": "ti-36x-pro" };
 try {
   await step("welcome Q1 (fresh device) carries the exam-day card; its button opens the panel (390, no sideways scroll)", async () => {
-    const { ctx, page, errs } = await fresh({ "stem-calc-model": "ti-36x-pro" }, undefined, OFF);
+    const { ctx, page, errs } = await fresh({ "stem-calc-model": "ti-36x-pro" });
     await page.goto(BASE + "/"); await anyUp(page);
     await page.waitForSelector("#q .cc-welcome");
     assert.equal(await page.textContent("#q .cc-welcome .cc-wt"), "Stuck? Click for TI/Casio tricks.");
@@ -70,12 +69,12 @@ try {
     assert.deepEqual(errs, []); await ctx.close();
   });
   await step("welcome card after the exam: neutral copy, still there", async () => {
-    const { ctx, page } = await fresh({ "stem-calc-model": "ti-36x-pro" }, "2026-11-10T09:00:00Z", OFF);
+    const { ctx, page } = await fresh({ "stem-calc-model": "ti-36x-pro" }, "2026-11-10T09:00:00Z");
     await page.goto(BASE + "/"); await anyUp(page); await page.waitForSelector("#q .cc-welcome");
     assert.equal(await page.textContent("#q .cc-welcome .cc-wt"), "Calculator moves"); await ctx.close();
   });
   await step("item view on BANK_P3X: Calc chip, cram strip (dismissable, stays dismissed), toast once per day", async () => {
-    const { ctx, page } = await fresh({ ...SEEN, "stem-calc-model": "ti-36x-pro" }, undefined, OFF);
+    const { ctx, page } = await fresh({ ...SEEN, "stem-calc-model": "ti-36x-pro" });
     await page.goto(BASE + "/#PHYS_PA1"); await anyUp(page);
     await page.waitForSelector("#problem .cc-row .cc-cta-calc");
     assert.equal(await page.textContent("#problem .cc-cta-calc"), "TI/Casio tricks");
@@ -92,13 +91,13 @@ try {
     assert.equal(await noH(page), true); await ctx.close();
   });
   await step("after the exam copy expires: no strip, no toast, the Calc chip stays; other banks never get the strip", async () => {
-    const a = await fresh({ ...SEEN }, "2026-11-10T09:00:00Z", OFF);
+    const a = await fresh({ ...SEEN }, "2026-11-10T09:00:00Z");
     await a.page.goto(BASE + "/#PHYS_PA1"); await anyUp(a.page);
     await a.page.waitForSelector("#problem .cc-cta-calc"); await a.page.waitForTimeout(1500);   // keep: app timer __ccToastMs 300 ms toast delay (proves the expired copy arms no toast and no strip)
     assert.equal(await a.page.$("#problem .cc-cta-hm"), null, "outside the window only the calc button"); assert.equal(await a.page.$$eval("#problem .cc-row [role=link]", e => e.length), 1); assert.equal(await a.page.$(".stoast"), null); await a.ctx.close();
   });
   await step("no calculator chosen: the chip opens the picker (stemCalcPick), not an empty panel", async () => {
-    const { ctx, page } = await fresh({ ...SEEN, "stem-calc-model": "skip" }, undefined, OFF);
+    const { ctx, page } = await fresh({ ...SEEN, "stem-calc-model": "skip" });
     await page.goto(BASE + "/#PHYS_PA1"); await anyUp(page); await page.waitForSelector("#problem .cc-cta-calc");
     await page.evaluate(() => { window.stemCalcPick.close && window.stemCalcPick.close(); document.querySelector("#problem .cc-cta-calc").click(); });
     await page.waitForFunction(() => window.stemCalcPick && window.stemCalcPick.up === true, null, { timeout: 4000 });
@@ -174,7 +173,7 @@ try {
   const shown = page => page.evaluate(() => window.__shown.filter(t => /^Stuck\? Guess smart\./.test(t)).length);
   await step("auto-offer: 2nd wrong pick offers Hail Mary once per item, 3 per session, not over a modal; copy exact", async () => {
     const { ctx, page } = await fresh({ ...SEEN });
-    await page.goto(BASE + "/#PHYS_PA1"); await anyUp(page); await page.waitForSelector("#problem .cc-cta-calc", { state: "attached" }); await wrap(page);
+    await page.goto(BASE + "/#PHYS_PA1"); await anyUp(page); await page.waitForSelector("#problem .cc-cta-calc"); await wrap(page);
     await page.waitForFunction(() => window.CalcCoach.cramFor("BANK_P3X"), null, { timeout: 4000 });
     await page.evaluate(() => dispatchEvent(new CustomEvent("drill:answer", { detail: { code: document.getElementById("pcode").textContent, right: false } })));
     await page.waitForTimeout(1300); assert.equal(await shown(page), 0, "one wrong pick is not enough");   // keep: app timer 900 ms "miss2" offer delay (no offer before it)
@@ -194,17 +193,17 @@ try {
   await step("auto-offer: after 3 minutes on an item (timer shortened here); not while the deck is open; off after the exam window", async () => {
     const a = await fresh({ ...SEEN });
     await a.page.addInitScript(() => { window.__ccOfferMs = 700; });
-    await a.page.goto(BASE + "/#PHYS_PA1"); await anyUp(a.page); await a.page.waitForSelector("#problem .cc-cta-calc", { state: "attached" }); await wrap(a.page);
+    await a.page.goto(BASE + "/#PHYS_PA1"); await anyUp(a.page); await a.page.waitForSelector("#problem .cc-cta-calc"); await wrap(a.page);
     await a.page.evaluate(() => window.CalcCoach.onItem("BANK_P3X"));       // re-arm with the short timer, as a new item does
     await a.page.waitForFunction(() => window.__shown.some(t => /Guess smart/.test(t)), null, { timeout: 5000 }); await a.ctx.close();
     const b = await fresh({ ...SEEN, "stem-calc-model": "ti-36x-pro" });
-    await b.page.goto(BASE + "/#PHYS_PA1"); await anyUp(b.page); await b.page.waitForSelector("#problem .cc-cta-calc", { state: "attached" }); await wrap(b.page);
+    await b.page.goto(BASE + "/#PHYS_PA1"); await anyUp(b.page); await b.page.waitForSelector("#problem .cc-cta-calc"); await wrap(b.page);
     await b.page.waitForFunction(() => window.CalcCoach.cramFor("BANK_P3X"), null, { timeout: 4000 });
     await b.page.evaluate(() => window.CalcCoach.openCram("BANK_P3X")); await b.page.waitForSelector(".cc-ov");
     await wrong(b.page, await b.page.evaluate(() => document.getElementById("pcode").textContent)); await b.page.waitForTimeout(1300);   // keep: app timer 900 ms "miss2" offer delay (a modal must swallow it)
     assert.equal(await shown(b.page), 0, "not over an open modal"); await b.ctx.close();
     const c = await fresh({ ...SEEN }, "2026-11-10T09:00:00Z");
-    await c.page.goto(BASE + "/#PHYS_PA1"); await anyUp(c.page); await c.page.waitForSelector("#problem .cc-cta-calc", { state: "attached" }); await wrap(c.page);
+    await c.page.goto(BASE + "/#PHYS_PA1"); await anyUp(c.page); await c.page.waitForSelector("#problem .cc-cta-calc"); await wrap(c.page);
     await wrong(c.page, await c.page.evaluate(() => document.getElementById("pcode").textContent)); await c.page.waitForTimeout(1300);   // keep: app timer 900 ms "miss2" offer delay (off after the exam window)
     assert.equal(await shown(c.page), 0, "off after the exam window"); await c.ctx.close();
   });

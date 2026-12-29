@@ -84,26 +84,12 @@ async function pickMany(page, files, code) {
   await page.setInputFiles('.so input[type=file][multiple]:not([webkitdirectory])', files);
   await page.waitForTimeout(900);
 }
-/* BUG TQ-DCC76C (v7 phone, 2026-12-26, measured 390 and 393): a bad file's #entryMsg keeps the code box open OVER the list button and Next (app.css
-   `.dock-bottom.qnav-on:not(…:has(#entryMsg:not(:empty)))`) and no time, tap outside or swipe puts it away. A finger's way out that keeps the
-   question: tap the code box, type a letter, erase it (app.js codeIn "input" -> entryMsg("")), tap the page. Wide screens cover nothing. */
-async function putMsgAway(page) {
-  const vp = page.viewportSize();
-  if (vp.width >= 600 || !(await page.textContent("#entryMsg"))) return;
-  await page.tap("#code", { timeout: 3000 });
-  await page.keyboard.type("A"); await page.keyboard.press("Backspace");
-  assert.equal(await page.textContent("#entryMsg"), "", "typing did not put the message away");
-  await page.touchscreen.tap(vp.width / 2, vp.height * 0.7);
-  await page.waitForSelector("#code", { state: "hidden" });
-}
 const idbCodes = page => page.evaluate(() => new Promise(res => { const o = indexedDB.open("stem-stuff", 2); o.onsuccess = () => { const r = o.result.transaction("bank").objectStore("bank").get("files"); r.onsuccess = () => { o.result.close(); res((r.result || []).flatMap(f => JSON.parse(f.text).problems.map(p => p.code))); }; }; }));
 const memCodes = page => page.evaluate(() => window.stemOffline.codes());
 const listRows = async page => {
   if (await page.isHidden("#qlist")) await page.click("#qlistBtn");
   const rows = await page.$$eval("#qlist a", as => as.map(a => (a.getAttribute("href") || "").replace(/^#/, "")));
-  // v7: the open list lies over #qlistBtn and its code box over #qnext, so it closes with Escape (a tap outside does the same for a student)
-  await page.keyboard.press("Escape");
-  await page.waitForSelector("#qlist", { state: "hidden" });
+  await page.click("#qlistBtn").catch(() => {});
   return rows;
 };
 /* n Next presses: the codes shown, in order. Every press must move (the pool always has 2 or more here). */
@@ -185,7 +171,6 @@ try {
         assert.deepEqual(await memCodes(page), codes(A), `${j.name}: memory changed`);
         assert.deepEqual(await idbCodes(page), codes(A), `${j.name}: IndexedDB changed`);
       }
-      await putMsgAway(page);
       const before = await expectOnly(page, codes(A), [], "after junk");
       await reload(page, "#" + A[0].code);
       const after = await expectOnly(page, codes(A), [], "junk after reload");
@@ -206,7 +191,6 @@ try {
       assert.deepEqual(after, before, "before vs after reload");
       await pickMany(page, [fA2, ...junk.slice(0, 4)]);                   // one good file and four bad ones: the good one replaces, the bad ones add nothing
       await settled(page);
-      await putMsgAway(page);
       const second = await expectOnly(page, codes(A2), [...codes(B), ...codes(C)], "after A'+junk");
       await reload(page, "#CALC1_ZA3");
       assert.deepEqual(await expectOnly(page, codes(A2), [...codes(B), ...codes(C)], "A'+junk after reload"), second, "before vs after reload");
