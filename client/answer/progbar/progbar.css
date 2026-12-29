@@ -54,12 +54,13 @@ html.ui-v7.qnav-on:not(.dock-bottom):not(.start) .top {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 8px; align-items: center;
   padding: calc(env(safe-area-inset-top) + 12px) var(--gut) 12px;
 }
-/* TOPBAR-SNAP: the desktop bar content ends on the same edges as main's content box (#problem left, #work right) */
-html.ui-v7.side.qnav-on:not(.dock-bottom):not(.start) .top {
+/* TOPBAR-SNAP: side by side (mouse and wide touch, TQ-9FD7C9) the bar content ends on the same edges as main's content box (#problem left, #work right) */
+html.ui-v7.side.qnav-on:not(.start) .top {
   --bar-main-w: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55)));
   padding-left: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut)));
   padding-right: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut)));
 }
+html.ui-v7.side.qnav-on.dock-bottom:not(.start) .qnav { padding-inline: 0; }   /* touch: the padding on .top is the whole inset */
 html.ui-v7:not(.dock-bottom) .pb-list { --pb-list-max: 320px; grid-row: 1; grid-column: 1; justify-self: start; }
 html.ui-v7:not(.dock-bottom) .pb { flex: none; min-width: 0; grid-row: 1; grid-column: 2; padding: 0 12px; }
 html.ui-v7:not(.dock-bottom) .pb-n { flex: none; width: var(--pb-n-w); min-width: 0; }
@@ -81,10 +82,14 @@ html.ui-v7.dock-bottom .qnav { --pb-n-min: 8px; --pb-n-gap: 4px; --pb-pad: 8px; 
 html.ui-v7.dock-bottom .pb-list { flex: 0 0 auto; max-width: 45%; }
 /* BAR-GLASS (Tony Nov 16): under ui-v7 the pinned top bar is see-through + blurred (frosted), not a solid bar with a --paper fade under it */
 html.ui-v7:not(.start) .top { background: color-mix(in srgb, var(--paper, #050a18) 45%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
-html.ui-v7:not(.scrolled) .top::before { content: none !important; }
 html.ui-v7:not(.start) .top { border-image: none; }   /* the base bar paints an OPAQUE full-bleed --paper through border-image (app.css .top); it hid the glass */
 /* BAR-FEATHER (Tony Nov 16 "abrupt"): a 24 px strip under the bar carries the same glass and fades out (mask), so the blur ramps in instead of a hard line */
-html.ui-v7.scrolled:not(.start) .top::before { content: "" !important; position: absolute; left: 0; right: 0; top: 100%; height: 36px; pointer-events: none; background-image: none !important;
+/* TQ-A26C5D: the strip is always there (side layout: .top-glass, app.css) and fades 150 ms both ways, reduced motion too: opacity only, nothing moves.
+   The --s5 line keeps the height app.css gives it once scrolled, so the fade-out does not grow. */
+html.ui-v7:not(.start):not(.side) .top::before { opacity: 0; visibility: hidden; transition: opacity 150ms ease-in-out, visibility 0s linear 150ms; }
+html.ui-v7.scrolled:not(.start):not(.side) .top::before { opacity: 1; visibility: inherit; transition: opacity 150ms ease-in-out; }
+html.ui-v7:not(.start):not(.side):not(.ql-open) .top::before { height: var(--s5); }
+html.ui-v7:not(.start):not(.side) .top::before { content: "" !important; position: absolute; left: 0; right: 0; top: 100%; height: 36px; pointer-events: none; background-image: none !important;
   background-color: color-mix(in srgb, var(--paper, #050a18) 45%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
   -webkit-mask-image: linear-gradient(#000 12px, transparent); mask-image: linear-gradient(#000 12px, transparent); }   /* 12 px of full glass under the buttons (air), then a 24 px fade */
 /* BAR-DEPTH (Tony Nov 16, Refactoring UI "Creating depth": light from above): bar buttons get the Ask Cluck raise + a 1 px top highlight + a soft ambient drop; ICK4-SQUIRCLE-C: the cast is --lift, one token */

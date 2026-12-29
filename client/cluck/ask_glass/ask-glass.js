@@ -557,9 +557,9 @@ function textRect(ta) {
   const wide = w > ta.clientWidth, h = wide ? Math.min(ta.scrollHeight, r.height) : lh * Math.max(1, ta.value.split('\n').length);
   return { left: r.left, top: r.top + (r.height - h) / 2, width: Math.min(Math.ceil(w) + 1, ta.clientWidth), height: h, fs: cs.fontSize, color: cs.color, bg: 'rgba(0,0,0,0)', rad: '0px', pad: '0px' };
 }
-const spring = () => {   // x(t) = 1 - (1 + wt) e^(-wt): critically damped, settled (< 1%) at 420 ms
+const spring = (w = 15.7) => {   // x(t) = 1 - (1 + wt) e^(-wt): critically damped, settled (< 1%) at 420 ms
   if (!(g.CSS && CSS.supports && CSS.supports('animation-timing-function', 'linear(0, 1)'))) return 'cubic-bezier(.2,.9,.25,1)';
-  const n = 24, w = 15.7, p = [];
+  const n = 24, p = [];
   for (let i = 0; i <= n; i++) { const t = (i / n) * 0.42; p.push((1 - (1 + w * t) * Math.exp(-w * t)).toFixed(4)); }
   p[n] = '1';
   return 'linear(' + p.join(',') + ')';
@@ -579,16 +579,17 @@ function flip(from, bubble, box, stand) {
   D.body.append(fly);
   const was = pill.style.visibility;
   pill.style.visibility = 'hidden';
-  const k = (r, st) => ({ transform: 'translate(' + r.left + 'px,' + r.top + 'px)', width: r.width + 'px', height: r.height + 'px', borderRadius: st.rad, backgroundColor: st.bg, color: st.color, fontSize: st.fs, padding: st.pad });
+  const k = (r, st, x = r.left) => ({ transform: 'translate(' + x + 'px,' + r.top + 'px)', width: r.width + 'px', height: r.height + 'px', borderRadius: st.rad, backgroundColor: st.bg, color: st.color, fontSize: st.fs, padding: st.pad });
   const end = { rad: ps.borderTopLeftRadius, bg: ps.backgroundColor, color: cs.color, fs: cs.fontSize, pad: ps.padding };
   /* SLICE M: the target was measured with the phone keyboard still open; closing it resizes the viewport and the sheet,
      so the pill moves mid-flight. Fix: if its box changes (resize or a per-frame re-measure), finish at the NEW box at once. */
   const moved = r => Math.abs(r.left - to.left) > 1 || Math.abs(r.top - to.top) > 1 || Math.abs(r.width - to.width) > 1 || Math.abs(r.height - to.height) > 1;
   return new Promise(res => {
     let settled = false, rafCheck = 0, tracking = false, calm = 0;
-    const a = fly.animate([k(from, from), k(to, end)], { duration: 420, easing: spring(), fill: 'both' });
+    const a = fly.animate([k(from, from, 0), k(to, end, 0)], { duration: 420, easing: spring(), fill: 'both' });
+    const side = fly.animate([{ left: from.left + 'px' }, { left: to.left + 'px' }], { duration: 420, easing: spring(22), fill: 'both' });   // sideways on its own, faster spring: past the end of the thinking line before it is at its height
     const snap = () => {   // cancel the WAAPI fill (it overrides inline styles), then paint the live pill box and retarget
-      try { a.cancel(); } catch (e) { /* */ }
+      try { a.cancel(); side.cancel(); } catch (e) { /* */ }
       const f = k(to = pill.getBoundingClientRect(), end); for (const key in f) fly.style[key] = f[key];
     };
     /* swap only after the final box has painted (two frames, so even a snapped clone is seen at the pill box first) */
