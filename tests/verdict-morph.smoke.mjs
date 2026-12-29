@@ -173,7 +173,8 @@ try {
     await page.waitForSelector("#q .opt.reveal");
     await page.waitForTimeout(1000);
     const reveal = await page.$eval("#q .opt.reveal", el => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
-    assert.deepEqual(reveal, { bg: "rgb(70, 83, 114)", color: "rgb(243, 247, 252)" });
+    // AC2 (Dec 22): the revealed right tile fill is --line #556791 (3.64:1 on page; ink 5.23:1), not --mc-reveal #465372 (was 2.67:1)
+    assert.deepEqual(reveal, { bg: "rgb(85, 103, 145)", color: "rgb(243, 247, 252)" });
     const live = await look(page, "#q .nx");
     assert.equal(live.off, false, "Next stays live after lockout");
     const pe = await page.$eval("#q .nx", el => getComputedStyle(el).pointerEvents);

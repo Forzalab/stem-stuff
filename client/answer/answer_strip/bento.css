@@ -20,7 +20,7 @@ html.ui-v7 .choices .ch > .opt.opt[aria-checked="true"], html.ui-v7 .choices .ch
 html.ui-v7 .choices .ch > .opt.opt.right:not(.reveal),
 html.ui-v7 .choices.all .ch > .opt.opt.kept:not(.reveal) { background-color: var(--mc-right); color: var(--correct-on); }
 html.ui-v7 .choices .ch > .opt.opt.wrong:not(.reveal) { background-color: var(--mc-wrong); color: var(--wrong-on); }
-html.ui-v7 .choices .ch > .opt.opt.reveal { background-color: var(--mc-reveal); color: var(--ink); }
+html.ui-v7 .choices .ch > .opt.opt.reveal { background-color: var(--line); color: var(--ink); }
 html.ui-v7 .choices .ch > .opt.opt:active:not(:disabled) { box-shadow: none; }
 /* Before Check, the other options dim their text and keep their fill; a judged-wrong tile keeps its verdict ink (TQ-35CE25). */
 html.ui-v7 .q:not(.closed) .choices:not(.all):has(.opt[aria-checked="true"]) .ch:not(:has(.opt[aria-checked="true"])) { opacity: 1; }
