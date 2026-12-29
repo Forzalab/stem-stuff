@@ -22,6 +22,10 @@ from http_server import serve  # noqa: E402
 
 class NoProc(unittest.TestCase):
     def setUp(self):
+        for name, pid in (("getpid", 3001), ("getppid", 3000)):       # fixed: a real run can own one of the fake numbers below, serve.py then skips it
+            p = unittest.mock.patch("os." + name, return_value=pid)
+            p.start()
+            self.addCleanup(p.stop)
         self.root = tempfile.mkdtemp(prefix="fake-proc-", dir=TMP)
 
     def fake(self, pid, *argv):
