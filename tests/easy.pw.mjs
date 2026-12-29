@@ -504,9 +504,10 @@ try {
     release(); unhold();
     await page.evaluate(() => { sessionStorage.removeItem("stem-seen-q"); localStorage.removeItem("stem-wish"); location.hash = "CALC1_E04A"; });
     await page.reload(); await opened(page, "CALC1_E04A");   // the reload: the seen list also lives in memory (cluck.js seenQ)
+    asked = 0;
     await page.click('.opt[data-id="f"]'); await page.click("#mcGo");
     await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 8000 });
-    asked = 1;
+    assert.equal(asked, 1, "the miss asks /explain once");
     assert.equal(await page.$eval("#cluck", e => e.parentElement.id), "work", "desktop: the notes column");
     assert.equal(await page.isVisible("#cluck #clTabEP"), true);
     const box = await page.$eval("#cluck", e => { const r = e.getBoundingClientRect(), w = document.querySelector("#work").getBoundingClientRect(); return [r.width === w.width, w.height, Math.abs(r.bottom - w.bottom) < 1]; });
@@ -600,7 +601,7 @@ try {
     await page.click("#mcGo");                                               // None was the key: nothing ticked is right
     await page.waitForSelector("#q.closed", { timeout: 4000 });
     await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
-    assert.equal(await page.$$eval("#blocks :is(.tip, .ptitle)", t => t.length), 0, "tip or title lead in diet mode");
+    assert.equal(await page.$$eval("#blocks :is(.tip, .ptitle, .qhead)", t => t.length), 0, "tip or title lead in diet mode");
     assert.equal(await page.$$eval("#how", h => h.length), 0, "the sugar how line in diet mode");
     assert.equal(await page.$$eval("#fcard", f => f.length), 0, "formula card in diet mode");
     assert.ok(await page.$eval("#rot", e => e.hidden).catch(() => true), "brainrot in diet mode (not even parked)");
@@ -948,12 +949,27 @@ try {
       await p.waitForFunction(() => document.getElementById("ff").classList.contains("ok"), null, { timeout: 6000 }); await still(p, "#ff, #fcard");
       const post = await g();
       assert.ok(Math.abs(post.ff - pre.ff) <= 1, `Check moved the answer box: ${pre.ff} -> ${post.ff}`);
-      const cmp = p.locator(":is(#wish, .rbox) .cue-ok");   // B3 PR-B1: on a typed question the chip lives in the verdict drawer (class rbox)
-      if (await cmp.isVisible()) { await cmp.click(); await p.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 }); await still(p, "#ff, #fcard, #cluck"); }
+      const cmp = p.locator(":is(#wish, .rbox) .cue-ok");   // old look: on a typed question the chip lives in the verdict drawer (class rbox)
+      if (await cmp.isVisible()) { await cmp.click(); await p.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 }); }
+      else { await p.dispatchEvent("#cluckBtn", "click"); await p.waitForSelector("#cluck .cl-cmp", { timeout: 4000 }); }   // v7: Compare runs through #cluckBtn (hidden on side desktop: Cluck has his own column)
+      await still(p, "#ff, #fcard, #cluck");
       const z = await g();
       assert.equal(z.wish, false, "v7 keeps #wish hidden, which is what uncovered the spent room (W90): it must fold without it");
       assert.deepEqual([a.card, z.card], [true, false], "the card is under the answer box until a right answer hides it (app.css, Tony Nov 13)");
       assert.ok(z.next === null || z.next - z.ff <= a.fc - a.ff + 1, `a blank band: #ff -> the next thing shown ${z.next - z.ff} px (the card sat ${a.fc - a.ff} px under it before any answer), the spent room ${z.pv} px`);
+      const { c: oc, p: op } = await w91({ width: 1280, height: 800 }, { ui: "off" });
+      try {
+        await op.waitForSelector("#fcard", { timeout: 6000 });
+        await op.fill("#ans", "5"); await op.press("#ans", "Enter");
+        await op.waitForFunction(() => !!window.__drill?.state?.wait, null, { timeout: 5000 });
+        await skipRetryWait(op);
+        await op.fill("#ans", "4"); await op.press("#ans", "Enter");
+        await op.waitForFunction(() => document.getElementById("ff").classList.contains("ok"), null, { timeout: 6000 });
+        await op.click(":is(#wish, .rbox) .cue-ok");
+        await op.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
+        await still(op, "#ff, #fcard, #cluck");
+        assert.equal(await op.evaluate(() => { const pv = document.getElementById("preview"), cs = getComputedStyle(pv); return pv.getClientRects().length ? pv.getBoundingClientRect().height + parseFloat(cs.marginTop) : 0; }), 0, "old look: the spent preview room folds behind the Compare sheet");
+      } finally { await oc.close(); }
     } finally { await c.close(); }
   });
 } finally {

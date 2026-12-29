@@ -189,7 +189,7 @@ try {
     await p.waitForFunction(() => window.__drill.state.finished === true, null, { timeout: 6000 });
     st = await pb();
     assert.equal(st.notches.length, 3); assert.equal(st.notches[2].q, "CALC1_PM1");
-    assert.equal(await p.evaluate(() => !!document.querySelector("#q [class*=pb-], #rwHud [class*=pb-]")), false, "the feed puts nothing in the card or the HUD");   // v7 draws its own bar from this state (progbar-bar.pw)
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("[class*=pb-]")].filter(e => !e.closest("#qnav")).map(e => e.className)), [], "the feed puts no pb-* DOM outside the v7 bar");   // v7 draws its own bar from this state (progbar-bar.pw)
     await c.close();
   });
 

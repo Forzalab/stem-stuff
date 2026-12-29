@@ -287,6 +287,16 @@ try {
     assert.equal(await p.textContent("#cluck .cl-title"), "Cluck");
     assert.equal(await p.isVisible("#cluck .orig-sol"), true, "Cluck on top, the steps under him");
     await pc.close();
+    const opc = await browser.newContext({ ui: "off", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    await opc.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); } catch { /* */ } });
+    await opc.route("**/explain", r => r.fulfill({ contentType: "text/plain", body: "QUACK. Pick a." }));
+    const op = await opc.newPage();
+    await op.goto(BASE + "/#CALC1_S01"); await opened(op, "CALC1_S01");
+    const oldTold = op.waitForResponse(r => r.url().endsWith("/explain"));
+    await pick(op, "b"); await oldTold;
+    await op.waitForSelector(".rbox .wchip", { state: "attached", timeout: 5000 });
+    assert.equal(await op.isVisible(":is(#wish, .rbox) .wchip"), false, "old look phone + a snack, after a miss: no Cluck chip, the card is the one way in (TODO C)");
+    await opc.close();
   });
 
   /* a fresh context: `page` already answered every real above (its sid's tries on the server + its done store), so there every

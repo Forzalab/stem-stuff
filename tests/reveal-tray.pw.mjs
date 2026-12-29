@@ -32,6 +32,7 @@ const PROBS = [1, 2].map(n => ({ code: `PHYS_RT${n}`, title: `Roll ${n}`, type: 
   saccharine: { title: `Roll ${n}`, key: "Use: energy with spin\nAnswer: 1.38", slip: { "1.636": "Left out the spin." } }, ...(n === 2 ? { twist: true } : {}) }));
 mkdirSync(BANKS);
 writeFileSync(join(BANKS, "BANK_RTR.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
+writeFileSync(join(BANKS, "BANK_RT3.json"), JSON.stringify({ v: 20261022, problems: [{ ...PROBS[0], code: "PHYS_RT3", title: "Roll 3", tries: 3 }] }));
 const stub = createServer(async (req, res) => {                              // a stub OpenRouter (the tray needs a live Cluck), as cluck-v2
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
@@ -65,7 +66,7 @@ async function open(w, o = {}) {
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_RTR");
+  await page.goto(BASE + "/#" + (o.bank || "BANK_RTR"));
   await page.waitForFunction(() => !document.getElementById("splash") && /^#PHYS_RT/.test(location.hash) && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 10000 });
   return page;
 }
@@ -227,10 +228,10 @@ try {
         assert.equal(await page.evaluate(() => document.querySelector("#rot").classList.contains("stashed")), false, "the student's link opens it again");
       } finally { await page.context().close(); }
     });
-    await step(`${w}: the stage toast ("Ready when you are.") never lies on the hint card after a miss`, async () => {
-      // v7 (2026-12-26): the start row toast is 106px (engine.js stageRow) and this typed card ends at y 747 of 800 on 1280: no free spot, so it waits
-      // and never shows (toast.js place(): never on a control). The step needs the toast up: a 900 high window on the wide pass.
-      const page = await open(w, { toast: true, h: w === 1280 ? 900 : 0 });
+    for (const ui of ["off", "v7"]) await step(`${w} (${ui === "off" ? "old look" : "v7"}): the stage toast ("Ready when you are.") never lies on the hint card after a miss`, async () => {
+      // old look: with 3 tries the first miss leaves the start toast up (a 2-try miss clears it in startWait); 1280x800 keeps it shown over the hint card
+      // v7: 1280x900 gives the toast room (at 800 it waits and never shows); BANK_RT3 keeps it up after the miss
+      const page = await open(w, { toast: true, ...(ui === "off" ? { ui: "off" } : w === 1280 ? { h: 900 } : {}), bank: "BANK_RT3" });
       try {
         await page.waitForFunction(() => window.__rtToast.length > 0, null, { timeout: 8000 });   // the start line is up
         await typeAnswer(page, "1.636");                                     // a miss while it shows: the hint card lands
@@ -238,7 +239,9 @@ try {
         await page.waitForTimeout(4500);                                     // keep: app timer the stage toast's 4 s lifetime (the 50 ms sampler must see the whole toast)
         const bad = await page.evaluate(() => window.__rtToast.filter(s => s.fbt && s.fb && s.fb.height > 0 && !(s.r.right <= s.fb.left || s.r.left >= s.fb.right || s.r.bottom <= s.fb.top || s.r.top >= s.fb.bottom)));
         const seen = await page.evaluate(() => window.__rtToast.filter(s => s.fbt).length);
-        console.log(`     ${w}: ${seen} toast samples with the hint card up`);
+        console.log(`     ${w} (${ui === "off" ? "old look" : "v7"}): ${seen} toast samples with the hint card up`);
+        // 721 gives 0 samples in both looks: the hint card takes the toast's only side under the question, so it hides before the card shows; the overlap assert still runs
+        if (w === 1280) assert.ok(seen > 0, `${w} ${ui === "off" ? "old look, 800 high" : "v7, 900 high"}: the toast never showed with the hint card up (${seen} samples)`);
         if (SHOTS && bad.length) await page.screenshot({ path: join(SHOTS, `rt-toast-${w}.png`) });
         assert.deepEqual(bad.slice(0, 2), [], `the toast lay on the hint card in ${bad.length} of ${seen} samples (50 ms) after the miss`);
       } finally { await page.context().close(); }

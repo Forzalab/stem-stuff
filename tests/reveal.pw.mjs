@@ -56,7 +56,7 @@ const settled = (log, n) => new Promise((ok, fail) => {
 });
 async function pick(page, id) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#mcGo:visible, #q .ch:has(.opt[data-id="${id}"]) .send`);
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 async function typed(page, v) {
@@ -69,8 +69,8 @@ const rows = page => page.$$eval("#q .opt", os => os.map(o => ({ id: o.dataset.i
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
-  const mk = async (diet) => {
-    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: "block" });
+  const mk = async (diet, ui) => {
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: "block", ...(ui ? { ui } : {}) });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
     const page = await ctx.newPage(), log = watch(page);
@@ -107,7 +107,7 @@ try {
     assert.equal(await xp(S.page), x1, "the revealed pick pays 0 XP");
     await S.page.waitForFunction(() => /right answer: one/i.test(document.querySelector("#sr")?.textContent || ""), null, { timeout: 5000 });   // say() (app.js) blanks #sr then writes 30 ms later
     assert.match(await S.page.textContent("#sr"), /right answer: one/i);
-    assert.equal(await S.page.$$eval(".nod, .rw-nod", e => e.length), 0, "a reveal is not a right answer: no calm nod");
+    assert.equal(await S.page.$$eval(".g-nod, .cb-nod, .rw-nod", e => e.length), 0, "a reveal is not a right answer: no calm nod");
   });
   await step("sugar, mc: it still counts as a miss (the done record is out; the engine keeps it a miss)", async () => {
     const rec = await S.page.evaluate(() => { const o = window.stemOffline; return o && o.doneGet ? o.doneGet("CALC1_V01") : null; });
@@ -149,6 +149,20 @@ try {
   });
   await S.ctx.close();
 
+  const O = await mk(false, "off");
+  await step("old look, sugar mc: a lockout reveal is not a right answer: no calm nod", async () => {
+    await O.page.route("**/explain", () => new Promise(() => {}));   // held while the lockout paints; the second paint does not replace the chip again
+    await go(O.page, "CALC1_V01");
+    await pick(O.page, "b"); await pick(O.page, "c");
+    await O.page.waitForFunction(() => window.__drill.state.finished, null, { timeout: 5000 });
+    await O.page.waitForFunction(() => /right answer: one/i.test(document.querySelector("#sr")?.textContent || ""), null, { timeout: 5000 });
+    await O.page.waitForSelector(":is(#wish, .rbox) .cue-chip .dk", { timeout: 5000 });
+    await O.page.waitForFunction(() => !document.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)), null, { timeout: 5000 });
+    await O.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await O.page.$$eval(".g-nod, .cb-nod, .rw-nod", e => e.length), 0, "a reveal is not a right answer: no calm nod");
+  });
+  await O.ctx.close();
+
   const D = await mk(true);
   await step("diet: lockout of an mc and of a num: no `correct` in any reply, no green row, no Answer line, /state clean", async () => {
     await go(D.page, "CALC1_V04");
@@ -170,7 +184,7 @@ try {
     assert.ok(sid && st.wrong === 2 && !("correct" in st), JSON.stringify(st));
     const again = await (await D.ctx.request.post(`${BASE}/check`, { data: { code: "CALC1_V04", choice: "a" } })).json();
     assert.deepEqual([again.verdict, "correct" in again], ["locked", false], "locked in diet: still nothing");
-    assert.equal(await D.page.$$eval("#rwHud, .cue-chip, #wish .wchip", e => e.length), 0, "no rewards, no Cluck in diet");
+    assert.equal(await D.page.$$eval("#rwHud, .cue-chip, #wish .wchip, #cluckBtn:not([aria-disabled=\"true\"])", e => e.length), 0, "no rewards, no Cluck in diet");
   });
   await D.ctx.close();
 } finally {

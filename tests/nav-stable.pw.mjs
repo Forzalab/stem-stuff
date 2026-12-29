@@ -223,8 +223,8 @@ try {
   /* a code that is not there, typed with the list open (Tony, Oct 21, two shots): the bar's live controls (list button, code box) are not
      greyed by the list's dim (they work: STYLE.md, dim = disabled), and once the list shuts, the box the message keeps up is not crossed by
      the XP strip (nav.css stretched .rw-hud over columns 2 / 4 whenever the list was shut, so its bar lay across the code) */
-  for (const w of [1280, 1920]) await step(`not-found code at ${w}: list button + code box undimmed over the open list; the XP strip clear of the kept-up box after`, async () => {
-    const c5 = await browser.newContext({ viewport: { width: w, height: 800 }, serviceWorkers: "block" });
+  for (const w of [1280, 1920]) for (const ui of ["off", "v7"]) await step(`not-found code at ${w} (${ui === "off" ? "old look" : "v7"}): list button + code box undimmed over the open list; the XP strip clear of the kept-up box after`, async () => {
+    const c5 = await browser.newContext({ viewport: { width: w, height: 800 }, serviceWorkers: "block", ui });
     const pg = await c5.newPage();
     await pg.goto(BASE + "/#BANK_NV56");
     await pg.waitForFunction(() => !document.querySelector("#qnav").hidden && !document.querySelector("#rwHud")?.hidden && !!document.querySelector("#pcode")?.textContent, null, { timeout: 8000 });
