@@ -59,7 +59,7 @@ const scrollStopped = async page => { await page.evaluate(() => { window.__rtY =
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(w, o = {}) {
   const phone = w < 500;
-  const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: w, height: o.h || (phone ? 852 : 800) }, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...(o.ui ? { ui: o.ui } : {}) });
   await ctx.addInitScript(keepToast => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
     if (keepToast) { const t0 = Date.now(); window.__rtToast = []; setInterval(() => { const e = document.querySelector(".stoast.on"); if (e) window.__rtToast.push({ t: Date.now() - t0, r: e.getBoundingClientRect().toJSON(), fb: document.querySelector("#fb")?.getBoundingClientRect().toJSON(), fbt: !!document.querySelector("#fb")?.textContent.trim() }); }, 50); } }, !!o.toast);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
@@ -103,12 +103,15 @@ const duck = page => page.evaluate(() => {
     drawn: !ic ? false : ic.tagName === "IMG" ? ic.complete && ic.naturalWidth > 0 : (use ? !!(ref && document.querySelector(ref)) : true) && cr >= 3, html: c.innerHTML.slice(0, 200) };
 });
 const hasDuck = (d, when) => assert.ok(d.chip && d.tag && d.vis && d.drawn && d.w >= 16 && d.h >= 16 && d.o > 0.9, `${when}: the Ask Cluck chip has no visible duck: ` + JSON.stringify(d));
+/* OLD LOOK ON PURPOSE for the tray and tag steps (2026-12-26): v7 has no verdict tray (.vdrawer; twin tests/verdict-card.pw.mjs "no tray, the slot is
+   the Cluck button") and no Twist chip (app.js §twist-chip; twin tests/twist.pw.mjs "ui-v7: no Twist chip"). The Cluck box and stage toast steps run v7. */
+const OLD = { ui: "off" };
 /* ICK5-NOROT (Tony Nov 18): under 900px there is no brainrot, so the "brainrot folds" step runs at >= 900 only (721 used to dock it) */
 const W = (process.env.RT_W || "393,1280,721").split(",").map(Number);
 try {
   for (const w of W) {
     await step(`${w}: 2nd miss: the drawer's Ask Cluck chip has its duck (2nd miss + right); closing the drawer moves nothing`, async () => {
-      const page = await open(w);
+      const page = await open(w, OLD);
       try {
         await typeAnswer(page, "1.636");
         await page.waitForFunction(() => window.__drill && window.__drill.state && window.__drill.state.tries.length === 1, null, { timeout: 6000 });
@@ -146,7 +149,7 @@ try {
   }
   for (const w of W.filter(x => x < 500)) {
     await step(`${w}: the tray stays open while the page is touch-scrolled; a still tap outside still closes it`, async () => {
-      const page = await open(w);
+      const page = await open(w, OLD);
       try {
         await typeAnswer(page, "1.636");
         await page.waitForSelector("#q .vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 });
@@ -167,7 +170,7 @@ try {
   }
   for (const w of W) {
     await step(`${w}: tags: "Pity roll" + "Twist" sit on ONE row before the title (never stacked)`, async () => {
-      const page = await open(w);
+      const page = await open(w, OLD);
       try {
         await page.goto(BASE + "/#PHYS_RT2");
         await page.waitForSelector("#twistChip", { state: "visible", timeout: 8000 });
@@ -225,7 +228,9 @@ try {
       } finally { await page.context().close(); }
     });
     await step(`${w}: the stage toast ("Ready when you are.") never lies on the hint card after a miss`, async () => {
-      const page = await open(w, { toast: true });
+      // v7 (2026-12-26): the start row toast is 106px (engine.js stageRow) and this typed card ends at y 747 of 800 on 1280: no free spot, so it waits
+      // and never shows (toast.js place(): never on a control). The step needs the toast up: a 900 high window on the wide pass.
+      const page = await open(w, { toast: true, h: w === 1280 ? 900 : 0 });
       try {
         await page.waitForFunction(() => window.__rtToast.length > 0, null, { timeout: 8000 });   // the start line is up
         await typeAnswer(page, "1.636");                                     // a miss while it shows: the hint card lands

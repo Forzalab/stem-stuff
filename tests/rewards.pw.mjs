@@ -50,7 +50,7 @@ async function typeCode(page, code) {
 }
 async function pick(page, id) {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`);
+  await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#mcGo:visible, #q .ch:has(.opt[data-id="${id}"]) .send`);
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 })
     .catch(async e => { throw new Error(e.message + " | pick " + id + " | " + JSON.stringify(await page.evaluate(() => [window.__drill.state.tries, document.querySelector("#q").className,
       document.querySelector("#fb").textContent, document.querySelector("#toast")?.textContent]))); });
@@ -79,7 +79,9 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 { const nc = browser.newContext.bind(browser);
   browser.newContext = async (...a) => { const c = await nc(...a); await c.route(/youtube|ytimg|googlevideo/, r => r.abort()); return c; }; }
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  // OLD LOOK ON PURPOSE (ui "off", 2026-12-26) here and in the contexts marked ui: "off" below: those steps measure the XP HUD strip (#rwHud: coin,
+  // popover, fit, toasts anchored to it); v7 draws none (app.css:2029). v7 progress = the notch bar, tests/progbar-bar.pw.mjs. The rest runs in v7
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", ui: "off" });
   /* stem-jev=0 in every context here: Jev (on for all) and its duck lines stay out of the toasts under test (seen.pw.mjs covers them) */
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });   // T37 tips seen: this page tests the bells
@@ -94,7 +96,7 @@ try {
     assert.equal(o[o.indexOf("CALC1_S01") + 1], "CALC1_R01", o.join(" "));
     assert.equal(o[o.indexOf("CALC1_S02") + 1], "CALC1_R03", o.join(" "));
     await go(page, "CALC1_R01");
-    await page.waitForSelector("#rwHud:not([hidden])");
+    await page.waitForSelector("#rwHud:not([hidden])", { state: "attached" });
     const [hud, top, prev] = await rects(page, ["#rwHud", "header.top", "#qprev"]);
     assert.ok(hud.top >= top.top && hud.bottom <= top.bottom + 1, "in the top bar " + JSON.stringify([hud, top]));
     assert.ok(!overlap(hud, prev), "clear of Prev");
@@ -173,7 +175,7 @@ try {
   await step("reload: XP kept; a done question pays nothing again", async () => {
     const x = await xp(page);
     await page.reload(); await opened(page, "CALC1_R03");
-    await page.waitForSelector("#rwHud:not([hidden])");
+    await page.waitForSelector("#rwHud:not([hidden])", { state: "attached" });
     assert.equal(await xp(page), x);
     assert.equal(await page.evaluate(() => window.Rewards.answer({ code: "CALC1_R03", correct: true, firstTry: true, dwellMs: 9e3 }).xp), 0);
   });
@@ -317,14 +319,14 @@ try {
   });
 
   await step("phone 390x844: the HUD is its own row under the nav, clear of the nav, the code bar and the Scratchpad button", async () => {
-    const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const ph = await browser.newContext({ ui: "off", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
     await ph.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); } catch { /* */ } });
     const p2 = await ph.newPage();
     await p2.goto(BASE + "/");
     await typeCode(p2, "BANK_RW12");
     await p2.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
     await go(p2, "CALC1_R01");
-    await p2.waitForSelector("#rwHud:not([hidden])");
+    await p2.waitForSelector("#rwHud:not([hidden])", { state: "attached" });
     const r = await rects(p2, ["#rwHud", "#qnav", "#dock", "#padFab"]);
     assert.ok(r[0] && r[1] && r[0].top >= r[1].bottom - 1, "under the nav row");
     for (const [i, name] of [[1, "nav"], [2, "dock"], [3, "Scratchpad button"]]) assert.ok(!overlap(r[0], r[i]), `HUD over the ${name}`);
@@ -358,7 +360,7 @@ try {
   });
 
   await step("T37 onboarding: one toast per first event (right on the coin, a closed miss on the count, plain then humor, 3 in a row on the level star), per device", async () => {
-    const oc = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    const oc = await browser.newContext({ ui: "off", viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
     await oc.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     const o = await oc.newPage();
     const tip = async (text, at) => {
@@ -417,9 +419,9 @@ try {
     await lp.goto(BASE + "/"); await typeCode(lp, "BANK_RW12");
     await lp.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
     await go(lp, "CALC1_R02");
-    await lp.waitForSelector("#rwHud:not([hidden])");
+    await lp.waitForSelector("#rwHud:not([hidden])", { state: "attached" });
     await lp.evaluate(() => { const k = "stem-rw:BANK_RW12"; const s = JSON.parse(localStorage.getItem(k) || "{}"); s.xp = 70; s.cv = 2; s.lastBurst = 0; localStorage.setItem(k, JSON.stringify(s)); });
-    await lp.reload(); await opened(lp, "CALC1_R02"); await lp.waitForSelector("#rwHud:not([hidden])");
+    await lp.reload(); await opened(lp, "CALC1_R02"); await lp.waitForSelector("#rwHud:not([hidden])", { state: "attached" });
     await lp.evaluate(() => { window.__ov = []; new MutationObserver(ms => { for (const m of ms) { for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList?.contains("fx-ov")) window.__ov.push({ cls: n.className, t0: performance.now(), reels: 0 });
       for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList?.contains("fx-ov")) { const o = window.__ov.find(x => x.cls === n.className && !x.t1); if (o) o.t1 = performance.now(); } } }).observe(document.body, { childList: true }); });
     await appSettled(lp);
@@ -480,7 +482,7 @@ try {
     const p = await c.newPage();
     await p.goto(BASE + "/#BANK_RW12");                                         // the bank: List · XP · Prev / Next in the bar
     await p.waitForFunction(() => /^CALC1_/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
-    await p.waitForSelector("#rwHud:not([hidden])");
+    await p.waitForSelector("#rwHud:not([hidden])", { state: "attached" });
     return [c, p];
   };
   await step("BUG-MASTERY: rewardGo feeds Rewards.mastery(): a closed miss on a template starts its track; a right on a twin counts it", async () => {
@@ -518,7 +520,7 @@ try {
   await step("families met (W103c): the popover, one row taller, still ends inside a landscape phone (844x390, 667x375); its last line scrolls into view", async () => {
     const bad = [];
     for (const [w, h] of [[844, 390], [667, 375]]) {
-      const [c, p] = await fresh(w, h);
+      const [c, p] = await fresh(w, h, { ui: "off" });
       await p.evaluate(() => window.Rewards.families({ met: 17, of: 20 }));   // a family bank's row (the count itself: tests/mock.pw.mjs)
       await p.click("#rwHud .rw-tap"); await p.waitForSelector("#rwPop:popover-open");
       const r = await p.evaluate(() => { const P = document.querySelector("#rwPop"), b = P.getBoundingClientRect(), won = P.querySelector(".rw-pop-won");
@@ -534,7 +536,7 @@ try {
   await step("W88 HUD fit: at 0 done the bar has no stage line, its last item keeps >= 16px from Prev and no word is clipped, 1024 / 1280 / 1440 / 1920, list shut and open", async () => {
     const bad = [];
     for (const w of [1024, 1280, 1440, 1920]) {
-      const [c, p] = await fresh(w);
+      const [c, p] = await fresh(w, 800, { ui: "off" });
       for (const b of await hudFit(p)) bad.push(w + ": " + b);
       await toggleList(p); await settled(p);
       for (const b of await hudFit(p)) bad.push(w + " list open: " + b);
@@ -550,7 +552,7 @@ try {
   const toastNow = p => p.waitForFunction(() => { const t = document.querySelector(".stoast.on"); return t && !t.getAnimations({ subtree: true }).length && t.dataset.done === "1" ? t.querySelector(".stoast-t").textContent : false; }, null, { timeout: 9000 }).then(h => h.jsonValue());
   await step("W88 landmarks: quarters; the start line, then one toast per landmark (1 / 2 / 3 / 4 of 4), anchored in the question column, under the bar", async () => {
     for (const [w, h] of [[1280, 800], [390, 844]]) {
-      const [c, p] = await fresh(w, h, w < 600 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {});
+      const [c, p] = await fresh(w, h, { ui: "off", ...(w < 600 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
       assert.equal(await toastNow(p), "Ready when you are.", w + ": the start line");
       await p.evaluate(() => window.Rewards.config({ goal: 4 }));
       const seen = [];
@@ -582,7 +584,7 @@ try {
      identity matrix) is painted on its own layer and loses subpixel AA, so at rest every reward sticker's words sit on an untransformed box;
      the tilt lives on a ::before card behind them. */
   await step("W88 blur: at rest the drop banner, the slots card, the FREE sticker, the plate and the stage toast carry no transform on their words; the toast sits on whole px", async () => {
-    const [c, p] = await fresh(1280);
+    const [c, p] = await fresh(1280, 800, { ui: "off" });
     const rest = await p.evaluate(() => ["fx-toast", "fx-slots", "rw-free", "fx-plate"].map(k => {
       const d = document.body.appendChild(document.createElement("div")); d.className = "rw-skin " + k; d.textContent = "QUACK";
       const v = getComputedStyle(d).transform; d.remove(); return k + ":" + v; }));
