@@ -1073,7 +1073,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
     try {
-      await page.goto(BASE + "/#BANK_C4A");
+      await page.goto(BASE + "/?ui=off#BANK_C4A");
       await anyOpened(page, /^CALC1_A/);
       await openList(page);
       const f = await page.evaluate(() => ({
