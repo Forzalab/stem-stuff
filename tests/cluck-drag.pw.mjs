@@ -60,12 +60,12 @@ const VP = { width: 390, height: 844 };
 /* v7: the ask bar floats .75rem above the sheet's bottom (ask-glass.css html.ui-v7 .cl > .cl-ft, Tony Nov 28), so "on the screen bottom" is exactly 12px up */
 const GAP = 12;
 async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block", ...(ui === "off" && { ui: "off" }) });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}#BANK_CDRAG`);
+  await page.goto(`${BASE}/${ui === "v7" ? "?ui=v7" : ""}#BANK_CDRAG`);
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   if (code) {
     await page.evaluate(c => { location.hash = "#" + c; }, code);
@@ -76,7 +76,7 @@ async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
     await page.click('#q .opt[data-id="b"]');
     await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 });
     await page.click("#mcGo");
-  } else { await page.click('.opt[data-id="b"]'); await page.click("#mcGo"); }
+  } else { await page.click('.opt[data-id="b"]'); await page.click(ui === "off" ? '.ch[data-id="b"] .send' : "#mcGo"); }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   if (ui === "v7") await page.waitForFunction(() => !!document.querySelector("#blocks > .qtext"), null, { timeout: 5000 });   // qcard.js builds on the rAF after #blocks fills (no fixed sleep)
@@ -436,8 +436,8 @@ await step("snapV1: from full, a slow drag short of 64px below the dock settles 
 
 /* a swipe up that starts on the reply body: the CDP touch driver is Chromium-only (the CI browser) */
 if (BROWSER === "chromium") {
-  await step("a swipe up from the reply body rises to full, then the same finger scrolls the body", async () => {
-    const page = await openSheet();
+  const V7_GAP_MAX = 23, swipe = async look => {   // worst measured rest gap 21.9px + 1.1px margin (upper bound 24)
+    const page = look === "v7" ? await openSheet() : await openSheet({ ui: "off" });
     await page.evaluate(() => { const bd = document.querySelector("#cluck .cl-bd"), pad = document.createElement("div"); pad.style.height = "1200px"; bd.append(pad); });   // the reply must have somewhere to scroll
     await painted(page);
     const s = await page.evaluate(() => { const el = document.getElementById("cluck"), bd = el.querySelector(".cl-bd"), r = bd.getBoundingClientRect(), ft = el.querySelector(".cl-ft").getBoundingClientRect();
@@ -449,23 +449,36 @@ if (BROWSER === "chromium") {
     await touch("touchStart", s.x, s.y);
     for (let i = 1; i <= 12; i++) await touch("touchMove", s.x, Math.round(s.y + (endY - s.y) * i / 12));
     await painted(page);
-    const during = await page.evaluate(() => { const el = document.getElementById("cluck"), bd = el.querySelector(".cl-bd"), f = el.querySelector(".cl-ft").getBoundingClientRect();
-      return { top: Math.round(el.getBoundingClientRect().top * 10) / 10, state: el.dataset.state || "", scrollTop: bd.scrollTop,
-        ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight }; });
+    const during = await page.evaluate(v7 => { const el = document.getElementById("cluck"), bd = el.querySelector(".cl-bd"), f = el.querySelector(".cl-ft").getBoundingClientRect();
+      const o = { top: Math.round(el.getBoundingClientRect().top * 10) / 10, state: el.dataset.state || "", scrollTop: bd.scrollTop,
+        ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight };
+      if (v7) { const w = document.querySelector("#cluck > .cl-bd .wtext"), r = (w.closest(".msg") || w).getBoundingClientRect(), bar = el.querySelector(".cl-bar").getBoundingClientRect();   // v7: the reply block's first line (.msg holds the first .wtext under the stage/QUACK rows)
+        o.y = Math.round(r.top * 10) / 10; o.barBottom = Math.round(bar.bottom * 10) / 10; }
+      return o; }, look === "v7");
     assert.equal(during.state, "dragging", "the finger still owns the sheet: " + JSON.stringify(during));
     assert.equal(during.top, 0, "the sheet rose to full under the finger");
     assert.ok(during.scrollTop > 0, "the same finger scrolls the body at full: " + JSON.stringify(during));
-    assert.ok(Math.abs(during.ftBottom - (during.innerH - GAP)) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
+    assert.ok(Math.abs(during.ftBottom - (during.innerH - (look === "v7" ? GAP : 0))) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));   // the ask bar floats 12px above the bottom in v7, flush in the old look
     await touch("touchEnd");
     await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 5000 });
     await animSettled(page, "#cluck");
-    const after = await page.evaluate(() => ({ top: Math.round(document.getElementById("cluck").getBoundingClientRect().top * 10) / 10,
-      scrollTop: document.querySelector("#cluck .cl-bd").scrollTop, state: document.getElementById("cluck").dataset.state }));
+    const after = await page.evaluate(v7 => { const el = document.getElementById("cluck"), o = { top: Math.round(el.getBoundingClientRect().top * 10) / 10,
+      scrollTop: document.querySelector("#cluck .cl-bd").scrollTop, state: el.dataset.state };
+      if (v7) { const w = document.querySelector("#cluck > .cl-bd .wtext"), r = (w.closest(".msg") || w).getBoundingClientRect(), bar = el.querySelector(".cl-bar").getBoundingClientRect();
+        o.y = Math.round(r.top * 10) / 10; o.barBottom = Math.round(bar.bottom * 10) / 10; }
+      return o; }, look === "v7");
     assert.equal(after.top, 0, "the sheet stays full after the release");
-    assert.ok(after.scrollTop >= during.scrollTop, "the body keeps its scroll: " + JSON.stringify(after));
+    if (look === "v7") {
+      const restGap = Math.round((after.y - after.barBottom) * 10) / 10; console.log(`     v7 swipe rest gap: ${restGap}px (limit ${V7_GAP_MAX}px) · during ${JSON.stringify(during)} · after ${JSON.stringify(after)}`);
+      assert.ok(after.y <= during.y + 1, "the first reply line is not lower than where the finger left it: " + JSON.stringify({ during, after }));
+      assert.ok(restGap <= V7_GAP_MAX, `the first reply line is at most ${V7_GAP_MAX}px under the header at rest (gap ${restGap}px): ` + JSON.stringify({ during, after }));
+    } else {
+      assert.ok(after.scrollTop >= during.scrollTop, "the body keeps its scroll: " + JSON.stringify(after));
+    }
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
-  });
+  };
+  for (const look of ["off", "v7"]) await step(`${look === "off" ? "old look" : "v7"}: a swipe up from the reply body rises to full, then the same finger scrolls the body`, () => swipe(look));
 } else console.log("skip  body swipe: the CDP touch driver is Chromium-only");
 
 await step("sheet bug 2: exactly one disclaimer is visible (footer), not the old pane copy", async () => {
