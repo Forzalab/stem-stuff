@@ -81,7 +81,7 @@ const CHECK = () => {
 };
 async function open(W) {
   const c = await browser.newContext({ viewport: { width: W, height: 1100 }, deviceScaleFactor: +(process.env.DSF || 1), serviceWorkers: "block" });
-  await c.addInitScript(FLAGOFF => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off"); if (!FLAGOFF) localStorage.setItem("stem-ui", "v7");
+  await c.addInitScript(FLAGOFF => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off"); localStorage.setItem("stem-ui", FLAGOFF ? "off" : "v7");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, !!process.env.FLAGOFF);
   const p = await c.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(String(e.message) + " @ " + String(e.stack).split("\n").slice(1, 3).join(" | ")));
   await p.goto(BASE + "/#BANK_BNT4");

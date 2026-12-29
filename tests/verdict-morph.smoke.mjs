@@ -79,7 +79,7 @@ async function open(code, ui = true, delay = 0) {
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   if (delay) await page.route("**/check", async r => { await new Promise(x => setTimeout(x, delay)); r.continue(); });
   if (code === "PROBE_PF1") await page.route("**/check", async r => { if (delay) await new Promise(x => setTimeout(x, delay)); r.fulfill({ json: { verdict: "correct" } }); });
-  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}#${code}`);
+  await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}#${code}`);
   const ok = await page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden, code, { timeout: 10000 }).then(() => true, () => false);
   assert.ok(ok, `the question ${code} did not open`);
   return { ctx, page };
