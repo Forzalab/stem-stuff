@@ -503,6 +503,7 @@ run() {   # run <name> <cmd...>: green = exit 0 AND no "FAIL" line (older script
     echo "FAIL $name $sr s"; [ -n "$t_first" ] && echo "     attempts: ${t_first} s first + ${t_retry} s retry (${s} s lane time)"
     local uf=""; [ "$name" = unittest ] && uf="$(unit_fails "$TMP/$name.log" | head -200)"
     if [ "$flaky" -eq 1 ]; then echo "     flaky: failed once, passed on retry, and not in the unexpired jail (tests/quarantine.json)"
+      grep -E -A3 "$FAIL_RE|Error" "$TMP/$name.try1.log" | head -30 | sed 's/^/     try 1: /'   # why it failed: no other place keeps attempt 1 in the webkit job
     elif [ -n "$uf" ] && grep -qE '^(FAIL|ERROR): ' <<<"$uf"; then sed 's/^/     /' <<<"$uf"   # the failing tests, not the log's head
     else grep -E -A3 "$FAIL_RE|Error" "$TMP/$name.log" | head -30 | sed 's/^/     /'; fi
     fails=$((fails + 1))

@@ -156,12 +156,11 @@ const AT = [50, 150, 300, 600];
 /* tap.live: the allowed boxes hold content that animates on its own (Cluck typing his reply): there a frame may differ from the last one */
 async function gate(page, label, size, tap, allowFn) {
   if (tap.prep) await tap.prep();                                          // the student scrolls to it first (Playwright's click would, inside the shots)
-  await page.waitForTimeout(250);   // keep: layout settle
   /* v7 (Tony Nov 22): the idle docked brainrot creeps up 12 px/s by itself (brainrot.js DRIFT), so its window is one flat color in every shot; its box still counts.
      Painted by CSS, not by Playwright's mask: on WebKit the moving tiles still showed in the shots */
   await page.evaluate(() => { if (document.getElementById("t-flat")) return; const s = document.createElement("style"); s.id = "t-flat";
-    s.textContent = "html.ui-v7 #rot.docked .shelf { background: #f0f !important; } html.ui-v7 #rot.docked .shelf > * { opacity: 0 !important; transition: none !important; }"; document.head.append(s);
-    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); });   // two painted frames: the flat color is on screen
+    s.textContent = "html.ui-v7 #rot.docked .shelf { background: #f0f !important; } html.ui-v7 #rot.docked .shelf > * { opacity: 0 !important; transition: none !important; }"; document.head.append(s); });
+  await page.waitForTimeout(250);   // keep: layout settle. AFTER the flat color: two frames can be too few on WebKit, then its first shot still holds the moving tiles
   const shoot = () => page.screenshot({ caret: "hide" });
   const before = await shoot();
   const q0 = await qCol(page), r0 = await rows(page);
