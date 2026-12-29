@@ -81,12 +81,12 @@ const probe = () => {
     const gapH = hcs.columnGap && hcs.columnGap !== "normal" ? parseFloat(hcs.columnGap) : 0;
     const well = inner - ew - gapH;
     let c;
-    if (tabs.length) c = cs(qg.querySelector(".qgrp"));
-    else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qlhead.appendChild(b); c = cs(b); b.remove(); }
+    const FONT = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "wordSpacing", "fontVariantNumeric"], font = e => Object.fromEntries(FONT.map(k => [k, cs(e)[k]]));   // copied while the button is in the page (a removed one reads empty); tabular digits count: labels full of 1s are wider with them
+    if (tabs.length) c = font(qg.querySelector(".qgrp"));
+    else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qg.appendChild(b); const hid = qg.hidden; qg.hidden = false; c = font(b); qg.hidden = hid; b.remove(); }
     const span = document.createElement("span");
     span.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;pointer-events:none;";
-    span.style.fontFamily = c.fontFamily; span.style.fontSize = c.fontSize; span.style.fontWeight = c.fontWeight; span.style.fontStyle = c.fontStyle;
-    span.style.letterSpacing = c.letterSpacing; span.style.wordSpacing = c.wordSpacing;
+    Object.assign(span.style, c);
     document.body.appendChild(span);
     if (!window.__qlW) window.__qlW = {};
     const cache = window.__qlW;

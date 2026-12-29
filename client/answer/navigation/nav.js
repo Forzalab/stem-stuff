@@ -657,7 +657,7 @@ function init() {
   const markIco = (id, cls) => v7 ? `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${MARK[cls]}" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ico(id, cls);
   const maxTriesOf = p => p ? (p.tries ?? (p.type === "proof" ? 3 : p.type === "mc" && !p.grid && (p.choices || []).length === 2 ? 1 : 2)) : 2;
   function marks(rec, p) {
-    const oneLeft = v7 && rec && rec.done === "open" && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
+    const oneLeft = v7 && rec && !rec.again && rec.done === "open" && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
     const left = oneLeft ? `<span class="mk-left" aria-hidden="true">1 left</span>` : "";
     if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${markIco("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
     if (!rec || (!rec.x && rec.done === "open")) return { html: "", gone: false, say: "" };
