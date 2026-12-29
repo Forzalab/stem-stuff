@@ -31,8 +31,8 @@ await serverUp(BASE);
 let failures = 0;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 700)); } }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function open(code, viewport) {
-  const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
+async function open(code, viewport, device = {}) {
+  const ctx = await browser.newContext({ viewport, ...device, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-noob-P2X", "1"); } catch { /* blocked */ } });
   const page = await ctx.newPage(), log = [], errs = [];
   page.on("pageerror", e => errs.push(e.message));
@@ -105,6 +105,21 @@ try {
       assert.equal(n.errs.length, 0, n.errs.join("; "));
     });
     await n.ctx.close();
+  }
+  for (const [name, wide, narrow, device] of [["phone turned", { width: 844, height: 390 }, { width: 390, height: 844 }, { hasTouch: true, isMobile: true }], ["desktop window", { width: 1280, height: 800 }, { width: 700, height: 800 }, {}]]) {   // TQ-83D0B8: a wide window opens Cluck's column by itself; a narrow one closes it
+    const { ctx, page, errs } = await open("PHYS_LW1", narrow, device);
+    await step(`${name} wide and back: the ladder, its current step and the typed text stay`, async () => {
+      await miss(page, "3");
+      await page.fill('section.rp .rp-step[data-state="active"] .rp-in', "4.5");
+      const at = () => page.evaluate(() => { const li = document.querySelector('section.rp .rp-step[data-state="active"]'); return li && [li.dataset.id, li.querySelector(".rp-in").value]; });
+      await page.setViewportSize(wide);
+      await page.waitForSelector("#cluck:not([hidden])", { timeout: 4000 });
+      await page.setViewportSize(narrow);
+      await page.waitForSelector("#cluck", { state: "hidden", timeout: 4000 });
+      assert.deepEqual(await at(), ["answer", "4.5"], "the turn removed the step list");
+      assert.equal(errs.length, 0, errs.join("; "));
+    });
+    await ctx.close();
   }
   {                                                                              // a slow ladder for miss A must not land over miss B's (other family)
     const { ctx, page, errs } = await open("PHYS_LW3", { width: 393, height: 800 });

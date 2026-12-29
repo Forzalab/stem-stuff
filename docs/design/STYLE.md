@@ -446,7 +446,7 @@ From Anthropic's frontend-design skill, Claude Design, Impeccable, and Refactori
 9. Anything that changes layout under the finger: a verdict line that pushes the scratchpad, a list that opens over text, a button that appears without reserved room.
 10. Gray text on a colored fill; text under 4.5:1; control borders in `--line`.
 11. Placeholder-only meaning (a field whose purpose is only in its placeholder) for anything except the answer syntax hint.
-12. Raw hex, px font sizes or off-scale spacing in component CSS.
+12. Raw hex, px font sizes or off-scale spacing in component CSS. Any NEW px in CSS code is red in CI (`tools/operations/px-ratchet.mjs`): use rem, em, % or `var(--bw)`.
 13. A tinted or yellow slab, an icon or an emoji in a toast.
 14. A floating control that parks over a live control.
 15. The pad under the problem on wide screens.

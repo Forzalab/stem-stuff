@@ -877,7 +877,7 @@ function applyMT() {
   sash.setAttribute("aria-valuetext", anchorName(k, r));
   sash.setAttribute("aria-label", `Question size: ${anchorName(k, r)}. Tap for ${anchorName(k, nextDown(k, r))}`);
   if (on) layoutMT(); else mtCap = null;
-  if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) { if (sideMQ.matches) bridge.cl.perm = false; else bridge.clClose(); }   // NO-CLOSE (Tony Nov 30): desktop diet keeps the sheet as a normal open one, no close path; phones close. the box opens by itself; it leaves when the window or mode no longer has the column
+  if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) { if (sideMQ.matches) bridge.cl.perm = false; else bridge.clClose(false, true); }   // NO-CLOSE (Tony Nov 30): desktop diet keeps the sheet as a normal open one, no close path; phones close. the box opens by itself; it leaves when the window or mode no longer has the column
   if (noteAt() && !noteAt().getClientRects().length) hideToast();               // its anchor just went away (q | a when the page closes)
   fabSync();
 }
@@ -1095,7 +1095,8 @@ function fabSync() {
 function fabBounds() {
   const h = fab.offsetHeight || 56, s = parseFloat(getComputedStyle(root).getPropertyValue("--s4")) * 16 || 16;
   const floor = root.clientHeight - dockRoom();   // layout viewport and the bar's resting height: nothing that moves while scrolling or while the URL bar slides
-  return { min: s + 8, max: Math.max(s + 8, floor - s - h), h };
+  const min = Math.max(s + 8, ($("#qnav")?.getBoundingClientRect().bottom || 0) + 8);   // under the bar of a question list: on it, the button took the taps of Next and the list (TQ-316862)
+  return { min, max: Math.max(min, floor - s - h), h };
 }
 /* avoid: step off answer controls under it. Only (re)appearing asks for it; a drag end never does (the drop is the user's choice), and a resize never does, or the
    button hops by a control's height with the scroll offset it happens to be at. */
@@ -1149,7 +1150,8 @@ function fabEnd(e) {
   const dx = e ? e.clientX - d.x0 : 0, dy = e ? e.clientY - d.y0 : 0, b = fabBounds();
   /* the drop, measured against the bar on screen (both rects are visual): no guess at how tall a slid-away URL bar is. Firefox for
      Android moves fixed-bottom things with its bottom toolbar (bug 1880375), Chrome by resizing; innerHeight means different things */
-  const bar = dockRoom() ? dock.getBoundingClientRect().top : innerHeight, gap = bar - (d.r.bottom + dy);
+  const dt = dock.getBoundingClientRect().top;                                     // ui-v7: the bar is not at the bottom (parked above the screen), only its room is kept
+  const bar = !dockRoom() ? innerHeight : dt > innerHeight / 2 ? dt : innerHeight - dockRoom(), gap = bar - (d.r.bottom + dy);
   const cx = d.r.left + d.r.width / 2 + dx, top = Math.min(b.max, Math.max(b.min, root.clientHeight - dockRoom() - gap - b.h));
   mtMem.fab = { side: cx < innerWidth / 2 ? "l" : "r", y: b.max > b.min ? (top - b.min) / (b.max - b.min) : 1 };
   mtMem.fabMoved = 1; mtSave();
