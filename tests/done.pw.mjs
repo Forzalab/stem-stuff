@@ -64,7 +64,7 @@ async function pick(page, id) {
 /* the rows in code order (CALC1_D01 = r[0] ...): the list is file order (docs/design/NAV.md); sorted by code to stay independent of that */
 const rows = page => page.$$eval("#qlist a", as => as.sort((a, b) => a.getAttribute("href") < b.getAttribute("href") ? -1 : 1).map(a => ({
   x: a.querySelectorAll(".mk-x").length, ok: a.querySelectorAll(".mk-ok").length, gone: a.classList.contains("gone"),
-  label: a.getAttribute("aria-label"), line: getComputedStyle(a.querySelector(".qt")).textDecorationLine,
+  label: a.getAttribute("aria-label"), out: (s => s.textDecorationLine + " " + s.color)(getComputedStyle(a.querySelector(".qt"))),
   disabled: a.getAttribute("aria-disabled"), text: a.textContent.trim() })));
 async function openList(page) { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])"); }
 const qstate = page => page.evaluate(() => ({
@@ -131,7 +131,8 @@ try {
     want.forEach(([x, ok, gone], i) => {
       assert.equal(r[i].x, x, `row ${i + 1} X count`); assert.equal(r[i].ok, ok, `row ${i + 1} tick`);
       assert.equal(r[i].gone, gone, `row ${i + 1} crossed`);
-      assert.equal(r[i].line.includes("line-through"), gone, `row ${i + 1} line-through`);
+      assert.equal(r[i].out === "none rgb(132, 146, 182)", gone, `row ${i + 1} dimmed, no line through it (v7, nav.css --ql-ink-dim #8492b6): ${r[i].out}`);
+      assert.ok(gone || r[i].out.startsWith("none "), `row ${i + 1} has a line: ${r[i].out}`);
       assert.equal(r[i].disabled, null, `row ${i + 1} not disabled`);
     });
     assert.match(r[1].label, /1 wrong, 1 try left\.$/);

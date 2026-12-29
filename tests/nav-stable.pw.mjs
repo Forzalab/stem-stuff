@@ -229,16 +229,16 @@ try {
     await pg.goto(BASE + "/#BANK_NV56");
     await pg.waitForFunction(() => !document.querySelector("#qnav").hidden && !document.querySelector("#rwHud")?.hidden && !!document.querySelector("#pcode")?.textContent, null, { timeout: 8000 });
     await pg.waitForFunction(() => !document.querySelector("#splash") || getComputedStyle(document.querySelector("#splash")).opacity === "0", null, { timeout: 8000 });
-    const lum = async sel => {   /* the mean grey of 4 pixels in the control's left padding, mid-height: dimmed reads darker. 1x1 PNGs: a lone pixel is never filtered */
+    const lum = async sel => {   /* the darkest of 4 pixels in the control's left padding (a letter can lie on one of them), mid-height: dimmed reads darker. 1x1 PNGs: a lone pixel is never filtered */
       const r = await pg.$eval(sel, el => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left + 4), y: Math.round(b.top + b.height / 2 - 2) }; });
-      let s = 0;
+      let s = 765;
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 2], [1, 3]]) {
         const buf = await pg.screenshot({ clip: { x: r.x + dx, y: r.y + dy, width: 1, height: 1 } }), dat = [];
         for (let o = 8; o < buf.length; o += 12 + buf.readUInt32BE(o)) if (buf.toString("latin1", o + 4, o + 8) === "IDAT") dat.push(buf.subarray(o + 8, o + 8 + buf.readUInt32BE(o)));
         const px = zlib.inflateSync(Buffer.concat(dat), { finishFlush: zlib.constants.Z_SYNC_FLUSH });
-        s += px[1] + px[2] + px[3];
+        s = Math.min(s, px[1] + px[2] + px[3]);
       }
-      return s / 4;
+      return s;
     };
     await pg.click("#qlistBtn");
     await pg.waitForFunction(() => getComputedStyle(document.querySelector("#qlDim")).opacity === "1", null, { timeout: 5000 });
@@ -267,7 +267,10 @@ try {
     const onTop = await pg.evaluate(() => ["#qlistBtn", "#code"].map(s => { const el = document.querySelector(s), r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(s); }));
     assert.deepEqual(onTop, [true, true], "list button / code box under the dim");
     const open = [await lum("#qlistBtn"), await lum("#code")];
-    open.forEach((v, i) => assert.ok(v >= shut[i] - 6, `${["list button", "code box"][i]} dimmed over the open list: grey ${v} vs ${shut[i]} shut`));
+    /* v7: the open list's header takes the code box in and gives it its own dark fill (nav.css .qlhead .code-box), so there the undimmed grey is that fill, not the shut one */
+    const own = await pg.evaluate(() => { const b = document.querySelector("#code").closest(".qlhead .code-box"); return b && getComputedStyle(b).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/).slice(1).reduce((n, v) => n + +v, 0); });
+    const want = [shut[0], own ?? shut[1]];
+    open.forEach((v, i) => assert.ok(v >= want[i] - 6, `${["list button", "code box"][i]} dimmed over the open list: grey ${v} vs ${want[i]} undimmed`));
     await c5.close();
   });
 

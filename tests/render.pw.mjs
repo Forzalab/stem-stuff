@@ -430,7 +430,7 @@ async function run(browserType, label, opts = {}) {
       assert.ok(await next.isEnabled() && await prev.isEnabled(), "last row: next and prev on");
       await btn.focus(); await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Home"); await page.keyboard.press("Enter");
-      await at(codes[0]);
+      await at(vname === "desktop" ? codes[Math.floor((n - 1) / 30) * 30] : codes[0]);   // v7 on a wide screen shows groups of 30 (#933): the list opens on the last row's group, Home = that group's first row
       // a server problem after the upload: list stays, nothing marked, arrows off
       await showCode(page);
       await page.fill("#code", "CALC1_T6B"); await page.press("#code", "Enter"); await at("CALC1_T6B");

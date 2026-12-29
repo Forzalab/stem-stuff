@@ -72,7 +72,7 @@
   {"file": "bar.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-D1D15B", "step": "search mode 390"},
   {"file": "next-dead.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-DCC76C", "step": "393: a one-question bank; a mixed upload"},
   {"file": "polish.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-4C2EFB", "step": "375 (d)"},
-  {"file": "proof-kb.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-D1D15B", "step": "not typing; blur"},
+  {"file": "proof-kb.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-D1D15B", "step": "not typing; blur; and until TQ-04A9B2 is cured: keyboard up, question whole"},
   {"file": "redo-note.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-799F8A", "step": "1280: the first Redeem"},
   {"file": "reload.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-DCC76C", "step": "(c2)"},
   {"file": "render.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-D1D15B", "step": "phone paste; phone nav"},
