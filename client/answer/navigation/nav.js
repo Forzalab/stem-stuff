@@ -639,7 +639,7 @@ function init() {
     }).join("");
     if (v7) {
       topN = list.children.length;
-      list.style.setProperty("--qn-w", topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem");
+      qnW();
       entrySync();
       if (panel.hidden) clearGroups();
       else { layoutGroups(); if (wasCur !== code && curG >= 0) activeG = curG; }
@@ -670,6 +670,29 @@ function init() {
   /* ui-v7 only: group tabs (wide desktop), entry move (wide, open). Every helper returns at once when the flag is off. */
   const LIST_SIZES = [30, 50, 100, 150, 200, 250, 500];
   const wideList = () => v7 && root.classList.contains("ui-v7") && !root.classList.contains("dock-bottom") && !root.classList.contains("start");
+  const qnFixed = () => topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem";
+  /* TQ-9ED632: on the phone the number column hugs the widest number (gap from row left <= 1rem); wide + tree keep the mock's fixed cols */
+  function qnW() {
+    if (!v7 || !list) return;
+    if (!root.classList.contains("dock-bottom") || list.classList.contains("qtree")) { list.style.setProperty("--qn-w", qnFixed()); return; }
+    const label = String(Math.max(1, topN));
+    const sample = list.querySelector("a .qn") || qmeasure;
+    if (!sample) { list.style.setProperty("--qn-w", qnFixed()); return; }
+    const cs = getComputedStyle(sample), probe = document.createElement("span");
+    probe.textContent = label;
+    probe.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;pointer-events:none;";
+    probe.style.fontFamily = cs.fontFamily; probe.style.fontSize = "1.25rem"; probe.style.fontWeight = "750";
+    probe.style.fontStyle = cs.fontStyle; probe.style.fontStretch = cs.fontStretch; probe.style.letterSpacing = "-0.01em";
+    probe.style.fontVariantNumeric = "tabular-nums";
+    document.body.appendChild(probe);
+    let w = probe.getBoundingClientRect().width;
+    const curQn = list.querySelector("a[aria-current] .qn:not(.qa)");
+    if (curQn && curQn.textContent.length === label.length) w = Math.max(w, w * (1.56 / 1.25));   // the current row's number is 1.56rem
+    probe.remove();
+    const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    const col = Math.ceil((w / rem) * 64) / 64 + 0.125;
+    list.style.setProperty("--qn-w", `${col}rem`);
+  }
   function entrySync() {                                             // #entry into .qlhead before #qGroups on wide+open, else back to its .dock place
     if (!v7 || !entryEl || !entryHome || !entryHome.parent) return;
     if (wideList() && !panel.hidden) {
@@ -796,7 +819,7 @@ function init() {
   function open() {
     if (!panel.hidden) return;
     panel.hidden = false;
-    if (v7) entrySync();
+    if (v7) { qnW(); entrySync(); }
     btn.setAttribute("aria-expanded", "true");
     showList(true);
     if (v7) { layoutGroups(true); applyGroups(); fit(); }             // measure after the entry moved and the panel is visible, then show the current group
@@ -846,7 +869,7 @@ function init() {
     updateFade();
   }
   const refit = () => requestAnimationFrame(() => {                  // after app.js has moved the code bar onto the keyboard (layoutDock, --kb-bottom)
-    if (v7) entrySync();
+    if (v7) { if (!panel.hidden) qnW(); entrySync(); }
     fit();
     if (v7 && !panel.hidden) { layoutGroups(); applyGroups(); fit(); }
     updateFade();

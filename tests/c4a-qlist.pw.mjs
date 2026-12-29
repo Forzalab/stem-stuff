@@ -136,7 +136,7 @@ const inspect = page => page.evaluate(() => {
       vis: !a.closest("li[hidden], ul[hidden]") && a.getBoundingClientRect().height > 0,
       rect: R(a), liRect: li ? R(li) : null, liLeft: li ? R(li).l : null,
       border: bw(a), shadow: csa.boxShadow, bg: csa.backgroundColor, display: csa.display, cols: csa.gridTemplateColumns, colGap: csa.columnGap, align: csa.alignItems, pad: csa.padding, radius: csa.borderTopLeftRadius, minH: csa.minHeight, pos: csa.position,
-      qn: qnEl ? { text: qnEl.textContent, l: R(qnEl).l, r: R(qnEl).r, w: R(qnEl).w, h: R(qnEl).h, color: csq.color, align: csq.textAlign, weight: csq.fontWeight, fs: csq.fontSize, lh: csq.lineHeight, mt: csq.marginTop, mb: csq.marginBottom, fvn: csq.fontVariantNumeric, base: doBase ? base(qnEl) : null, alignSelf: csq.alignSelf, transform: csq.transform } : null,
+      qn: qnEl ? { text: qnEl.textContent, l: R(qnEl).l, r: R(qnEl).r, w: R(qnEl).w, h: R(qnEl).h, color: csq.color, align: csq.textAlign, weight: csq.fontWeight, fs: csq.fontSize, lh: csq.lineHeight, mt: csq.marginTop, mb: csq.marginBottom, fvn: csq.fontVariantNumeric, base: doBase ? base(qnEl) : null, alignSelf: csq.alignSelf, transform: csq.transform, rg: (() => { const g = document.createRange(); g.selectNodeContents(qnEl); const b = g.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), w: +b.width.toFixed(2) }; })() } : null,
       qt: qt ? { text: qt.textContent, l: R(qt).l, r: R(qt).r, w: R(qt).w, h: R(qt).h, color: cst.color, weight: cst.fontWeight, deco: cst.textDecorationLine, ws: cst.whiteSpace, ov: cst.overflow, to: cst.textOverflow, sw: qt.scrollWidth, cw: qt.clientWidth, lh: parseFloat(cst.lineHeight), base: doBase ? base(qt) : null } : null,
       titleAttr: a.getAttribute("title"), label: a.getAttribute("aria-label"),
       mk: mk ? { r: R(mk).r, l: R(mk).l, rect: R(mk), text: mk.textContent } : null,
@@ -491,7 +491,7 @@ try {
         assert.equal(r.qt.to, "clip", `phone title ${r.href} text-overflow ${r.qt.to} != clip`);
         assert.ok(r.qt.sw <= r.qt.cw + 1, `phone title ${r.href} is cut (scrollWidth ${r.qt.sw} > clientWidth ${r.qt.cw})`);
         assert.ok(r.qt.text && !r.qt.text.includes("…"), `phone title ${r.href} clipped with an ellipsis by nav.js: ${JSON.stringify(r.qt.text)}`);
-        assert.ok(Math.abs(r.qn.w - 2.25 * s.rootFs) <= 0.6, `number column width ${r.qn.w} != 2.25rem (${2.25 * s.rootFs}px)`);
+        assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.6, `number column width ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
         assert.equal(r.qn.align, "right", "numbers are not right-aligned");
         assert.equal(r.qn.weight, "750", `number weight ${r.qn.weight} != 750`);
         if (!r.cur) assert.ok(Math.abs(parseFloat(r.qn.fs) - 1.25 * s.rootFs) <= 0.15, `number font-size ${r.qn.fs} != 1.25rem`);
@@ -500,7 +500,10 @@ try {
       }
       assert.equal(parseFloat(s.olRowGap), 0, `phone ol row-gap ${s.olRowGap} != 0`);
       for (let i = 1; i < s.rows.length; i++) assert.ok(Math.abs(s.rows[i].rect.t - s.rows[i - 1].rect.b) <= 0.5, `phone row gap ${s.rows[i - 1].href}->${s.rows[i].href}: ${s.rows[i].rect.t} - ${s.rows[i - 1].rect.b}`);
-      assert.equal(s.olStyleQnw, "2.25rem", `--qn-w is ${s.olStyleQnw}, expected 2.25rem for 40 rows`);
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 2.25, `--qn-w is ${s.olStyleQnw}, expected a tight rem column for 40 rows`);
+      { const widest = s.rows.reduce((a, b) => b.qn.rg.w > a.qn.rg.w ? b : a); const gap = widest.qn.rg.l - widest.rect.l;
+        assert.ok(gap <= s.rootFs + 0.01, `phone 40: gap row-left to widest number ${gap.toFixed(2)}px > 1rem`);
+        assert.ok(Math.max(...s.rows.map(r => r.qn.rg.r)) - Math.min(...s.rows.map(r => r.qn.rg.r)) <= 0.5, "phone 40: number text right edges do not align"); }
       assertAligned(s.rows, "phone 40");
       const long = rowOf(s, "CALC1_A001");
       assert.equal(long.qt.text, LONG, `phone long title .qt text is not the whole title: ${JSON.stringify(long.qt.text)}`);
@@ -620,6 +623,26 @@ try {
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 4000 });
       assert.equal(await page.evaluate(() => document.querySelector("#qlist").classList.contains("fade-b")), false, "#qlist kept .fade-b after close (N=3)");
+    } finally { await ctx.close(); }
+  });
+
+  await step("phone 390x844 TQ-9ED632 N=7/142/1000: gap row-left to widest number <= 1rem, one right edge, tight --qn-w", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C47"); await anyOpened(page, /^CALC1_Q/);
+      await page.evaluate(() => (document.fonts && document.fonts.ready) || true);
+      for (const cfg of [{ bank: "BANK_C47", pre: "Q", n: 7 }, { bank: "BANK_C4142", pre: "H", n: 142 }, { bank: "BANK_C4K", pre: "G", n: 1000 }]) {
+        await gotoBank(page, cfg.bank, `CALC1_${cfg.pre}`, cfg.n); await openList(page);
+        const s = await inspect(page), rs = s.rows.filter(r => r.vis);
+        const widest = rs.reduce((a, b) => b.qn.rg.w > a.qn.rg.w ? b : a);
+        const gap = widest.qn.rg.l - widest.rect.l;
+        assert.ok(gap <= s.rootFs + 0.01, `N=${cfg.n}: gap row-left to widest number (${widest.qn.text}) ${gap.toFixed(2)}px > 1rem (${s.rootFs}px)`);
+        assert.ok(Math.max(...rs.map(r => r.qn.rg.r)) - Math.min(...rs.map(r => r.qn.rg.r)) <= 0.5, `N=${cfg.n}: number right edges spread > 0.5px`);
+        assert.ok(/rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) * s.rootFs >= widest.qn.rg.w - 0.6, `N=${cfg.n}: --qn-w ${s.olStyleQnw} narrower than widest number ${widest.qn.rg.w}px`);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 4000 });
+      }
     } finally { await ctx.close(); }
   });
 
