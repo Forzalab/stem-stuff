@@ -3,7 +3,7 @@
 //   free viewport height (30 rows = 10x3, no scroll at 1280x800 for N=142), group fit k*(widest+1rem)+(k-1)*.25rem <= well-.5rem
 //   (142=5x30, 300=6x50, 500=5x100, 1000=5x200 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
 //   .on/.here/.cur + aria-selected, click switches stays open, open follows current group, Next switches group,
-//   rows: 3-col grid --qn-w 2.25/3.25/4.25rem, min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
+//   rows: 3-col grid --qn-w tight measured rem column (gap row-left to widest number <= 1rem), min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
 //   number 750 1.25rem/1.5rem right, current fill #102542 title 650 number 1.56rem margin-block -.25rem, 0px move when current
 //   changes within a group, no borders/inset hairlines in panel/code box/rows, ink #f3f7fc/#8492b6, "1 left" only miss+one try left,
 //   twin tree: letters weight 500, chevron at right end after marks (qrow: anchor then chev; qkn: kind label then chev), a/b right edge
@@ -237,7 +237,6 @@ const px = v => parseFloat(v);
 const near = (v, remVal, fs, tol = 0.15) => Math.abs(px(v) - remVal * fs) <= tol;
 const PANEL = "rgb(13, 20, 42)", WELL = "rgb(2, 4, 13)", TABON = "rgb(40, 50, 79)";
 const qnRem = n => n <= 99 ? "2.25rem" : n <= 999 ? "3.25rem" : "4.25rem";
-const qnPx = (n, fs) => parseFloat(qnRem(n)) * fs;
 const rowOf = (s, href) => s.rows.find(r => r.href === "#" + href);
 const labelsFor = (n, size) => { const out = []; for (let s = 1; s <= n; s += size) { const e = Math.min(n, s + size - 1); out.push(s === e ? String(s) : `${s}\u2013${e}`); } return out; };
 function colBuckets(rows) {
@@ -250,6 +249,16 @@ function assertAligned(rows, label) {
     const qr = rs.map(r => r.qn.r), ql = rs.map(r => r.qt.l);
     assert.ok(Math.max(...qr) - Math.min(...qr) <= 0.55, `${label}: number right edges spread ${(Math.max(...qr) - Math.min(...qr)).toFixed(2)}px > 0.5: ${JSON.stringify(rs.slice(0, 6).map(r => [r.qn.text, r.qn.r]))}`);
     assert.ok(Math.max(...ql) - Math.min(...ql) <= 0.55, `${label}: title left edges spread ${(Math.max(...ql) - Math.min(...ql)).toFixed(2)}px > 0.5: ${JSON.stringify(rs.slice(0, 6).map(r => [r.qn.text, r.qt.l]))}`);
+  }
+}
+function assertTightNumbers(s, label) {
+  const vis = s.rows.filter(r => r.vis);
+  const widest = vis.reduce((a, b) => b.qn.rg.w > a.qn.rg.w ? b : a);
+  const gap = widest.qn.rg.l - widest.rect.l;
+  assert.ok(gap <= s.rootFs + 0.01, `${label}: gap row-left to widest number (${widest.qn.text}) ${gap.toFixed(2)}px > 1rem (${s.rootFs}px)`);
+  assert.ok(/rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) * s.rootFs >= widest.qn.rg.w - 0.6, `${label}: --qn-w ${s.olStyleQnw} narrower than widest number ${widest.qn.rg.w}px`);
+  for (const rs of colBuckets(vis)) {
+    assert.ok(Math.max(...rs.map(r => r.qn.rg.r)) - Math.min(...rs.map(r => r.qn.rg.r)) <= 0.5, `${label}: number text right edges do not align`);
   }
 }
 function assertListOnTiles(s, label) {
@@ -723,7 +732,7 @@ try {
       const cols = assertThreeCols(s, "1280/40");
       assert.equal(new Set(s.rows.filter(r => r.vis).map(r => Math.round(r.rect.t))).size, 10, "30 rows should be 10 grid rows in 3 cols");
       assert.equal(cols.length, 3, "3 columns expected");
-      assert.equal(s.olStyleQnw, "2.25rem", `--qn-w ${s.olStyleQnw} != 2.25rem for 40 rows`);
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 2.25, `--qn-w is ${s.olStyleQnw}, expected a tight rem column for 40 rows`);
       assert.equal(parseFloat(s.olRowGap), 0, `desktop ol row-gap ${s.olRowGap} != 0`);
 
       for (const r of s.rows.filter(r => r.vis)) {
@@ -731,7 +740,7 @@ try {
         assert.equal(r.qt.ws, "nowrap", `desktop title ${r.href} can wrap`);
         assert.equal(r.qt.ov, "hidden", `desktop title ${r.href} overflow ${r.qt.ov} != hidden`);
         assert.equal(r.qt.to, "ellipsis", `desktop title ${r.href} text-overflow ${r.qt.to} != ellipsis`);
-        assert.ok(Math.abs(r.qn.w - 2.25 * s.rootFs) <= 0.6, `number col ${r.qn.w} != 2.25rem (${2.25 * s.rootFs}px)`);
+        assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.6, `number col ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
         assert.equal(r.qn.weight, "750", `number weight ${r.qn.weight} != 750`);
         if (r.cur) {
           assert.ok(near(r.qn.lh, 1.3125, s.rootFs), `current number line-height ${r.qn.lh} != 1.3125rem (0px movement)`);
@@ -744,6 +753,7 @@ try {
       const long = rowOf(s, "CALC1_A001");
       assert.ok(long.qt.sw > long.qt.cw + 5, `long title is not ellipsized (scrollWidth ${long.qt.sw} <= clientWidth ${long.qt.cw})`);
       assertAligned(s.rows.filter(r => r.vis), "1280/40");
+      assertTightNumbers(s, "1280/40");
 
       assert.equal(s.cur.href, "#CALC1_A001", "current row is not A001");
       assert.equal(s.cur.bg, FILL, `current fill ${s.cur.bg} != ${FILL}`);
@@ -893,7 +903,7 @@ try {
           assert.equal(s.qlMaxW, "none", `${label}: panel max-width ${s.qlMaxW} != none`);
           assertListOnTiles(s, label);
           assert.ok(s.ql.b <= s.ih + 1, `${label}: panel bottom ${s.ql.b} > viewport ${s.ih}`);
-          assert.equal(s.olStyleQnw, qnRem(cfg.n), `${label}: --qn-w ${s.olStyleQnw} != ${qnRem(cfg.n)}`);
+          assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < parseFloat(qnRem(cfg.n)), `${label}: --qn-w ${s.olStyleQnw}, expected a tight rem column under ${qnRem(cfg.n)}`);
           const maxH = s.qlMaxH === "none" ? Infinity : parseFloat(s.qlMaxH);
           assert.ok(maxH >= s.ih - s.ql.t - 64, `${label}: qlist max-height ${s.qlMaxH} is still capped (top ${s.ql.t}, viewport ${s.ih})`);
           if (cfg.n <= 30) {
@@ -918,7 +928,7 @@ try {
           for (let k = 0; k < vis.length; k++) assert.equal(vis[k].qn.text, String(k + 1), `${label}: row ${k} number`);
           for (const r of vis) {
             assert.ok(r.rect.h >= 3 * s.rootFs - 0.75, `${label}: row ${r.href} h ${r.rect.h} < 3rem`);
-            assert.ok(Math.abs(r.qn.w - qnPx(cfg.n, s.rootFs)) <= 0.75, `${label}: number col ${r.qn.w} != ${qnPx(cfg.n, s.rootFs)}`);
+            assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.75, `${label}: number col ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
             assert.equal(r.qn.align, "right", `${label}: number not right-aligned`);
             assertRowStyle(r, label, s.rootFs);
           }
@@ -932,6 +942,12 @@ try {
             assert.equal(new Set(vis.map(r => Math.round(r.rect.t))).size, 10, "142@1280 group 1 should be 10 rows x 3 cols");
             assertNoNestedScroll(s, "142@1280", { scrolls: false });
             assert.ok(s.qlScroll[0] <= s.qlScroll[1] + 1, `142@1280 must not scroll (${s.qlScroll})`);
+          }
+          assertTightNumbers(s, label);
+          if (cfg.n > 30) {
+            await page.click(`.qgrp[data-g="${s.nTabs - 1}"]`); await raf(page);
+            const last = await inspect(page);
+            assertTightNumbers(last, `${label} last group`);
           }
           await closeList(page);
         }
@@ -957,13 +973,14 @@ try {
         await gotoBank(page, cfg.bank, `CALC1_${cfg.pre}`, cfg.n);
         await openList(page);
         let s = await inspect(page);
-        assert.equal(s.olStyleQnw, qnRem(cfg.n), `${label}: --qn-w ${s.olStyleQnw} != ${qnRem(cfg.n)}`);
+        assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < parseFloat(qnRem(cfg.n)), `${label}: --qn-w ${s.olStyleQnw}, expected a tight rem column under ${qnRem(cfg.n)}`);
         const labs = labelsFor(cfg.n, cfg.size);
         assert.equal(labs.length, cfg.groups, `${label}: fixture labels`);
         assertGroupsFit(s, label, labs, cfg.size);
         assert.equal(s.nVisLi, cfg.size, `${label}: first group rows`);
-        for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - qnPx(cfg.n, s.rootFs)) <= 0.75, `${label}: number col ${r.qn.w} != ${qnPx(cfg.n, s.rootFs)}`);
+        for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.75, `${label}: number col ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
         assertAligned(s.rows.filter(r => r.vis), label);
+        assertTightNumbers(s, label);
         assertStaticRows(s, label);
         assert.ok(s.cur.rect.t >= s.ql.t - 1 && s.cur.rect.b <= s.ql.b + 1, `${label}: current row not in view after open`);
         assertNoNestedScroll(s, label);
@@ -979,6 +996,7 @@ try {
         assert.equal(vis[0].qn.text, String(cfg.n - lastN + 1), `${label}: last group first row`);
         assert.equal(vis.at(-1).qn.text, String(cfg.n), `${label}: last group last row`);
         assertAligned(vis, label + " last");
+        assertTightNumbers(s, label + " last");
         assertStaticRows(s, label + " last");
         assertNoNestedScroll(s, label + " last");
         await closeList(page);
@@ -1055,6 +1073,8 @@ try {
       let s = await inspect(page);
       assert.equal(s.nVisLi, 30, "group 2 should show 30 rows before the resize");
       assert.equal(s.entryInQhead, true, "entry should be in .qlhead before the resize");
+      const qnBefore = s.olStyleQnw;
+      assert.ok(/^[\d.]+rem$/.test(qnBefore) && parseFloat(qnBefore) < 3.25, `1280 before resize: --qn-w ${qnBefore}, expected a tight rem column`);
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForFunction(() => document.querySelector("#qGroups").hidden && !document.querySelector("#qlist").hidden
@@ -1074,6 +1094,8 @@ try {
       assertPhonePanel(s, "390 after resize");
       assertFade(s, "390 after resize", true);
       assertStaticRows(s, "390 after resize");
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 3.25, `390 after resize: --qn-w ${s.olStyleQnw}, expected a tight rem column`);
+      assertTightNumbers(s, "390 after resize");
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.waitForFunction(() => !document.querySelector("#qGroups").hidden && document.querySelectorAll("#qGroups .qgrp").length === 5
@@ -1092,7 +1114,13 @@ try {
       assertWideHeader(s, "resize back");
       assertThreeCols(s, "resize back");
       assertAligned(s.rows.filter(r => r.vis), "resize back");
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 3.25, `1280 after resize: --qn-w ${s.olStyleQnw}, expected a tight rem column`);
+      for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.6, `1280 after resize: number col ${r.qn.w} != --qn-w (${s.olStyleQnw})`);
+      assertTightNumbers(s, "resize back");
       assertNoNestedScroll(s, "resize back", { scrolls: false });
+      await page.click(`.qgrp[data-g="${s.nTabs - 1}"]`); await raf(page);
+      const last = await inspect(page);
+      assertTightNumbers(last, "resize back last group");
     } finally { await ctx.close(); }
   });
 

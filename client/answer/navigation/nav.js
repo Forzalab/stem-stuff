@@ -671,11 +671,13 @@ function init() {
   const LIST_SIZES = [30, 50, 100, 150, 200, 250, 500];
   const wideList = () => v7 && root.classList.contains("ui-v7") && !root.classList.contains("dock-bottom") && !root.classList.contains("start");
   const qnFixed = () => topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem";
-  /* TQ-9ED632: on the phone the number column hugs the widest number (gap from row left <= 1rem); wide + tree keep the mock's fixed cols */
+  /* TQ-9ED632: the number column hugs the widest visible number on every width (gap from row left <= 1rem); tree keeps the mock's fixed cols */
   function qnW() {
     if (!v7 || !list) return;
-    if (!root.classList.contains("dock-bottom") || list.classList.contains("qtree")) { list.style.setProperty("--qn-w", qnFixed()); return; }
-    const label = String(Math.max(1, topN));
+    if (list.classList.contains("qtree")) { list.style.setProperty("--qn-w", qnFixed()); return; }
+    let top = 1;
+    for (const qn of list.querySelectorAll("li:not([hidden]) a .qn")) top = Math.max(top, +qn.textContent || 0);
+    const label = String(top);
     const sample = list.querySelector("a .qn") || qmeasure;
     if (!sample) { list.style.setProperty("--qn-w", qnFixed()); return; }
     const cs = getComputedStyle(sample), probe = document.createElement("span");
@@ -686,7 +688,7 @@ function init() {
     probe.style.fontVariantNumeric = "tabular-nums";
     document.body.appendChild(probe);
     let w = probe.getBoundingClientRect().width;
-    const curQn = list.querySelector("a[aria-current] .qn:not(.qa)");
+    const curQn = list.querySelector("li:not([hidden]) a[aria-current] .qn:not(.qa)");
     if (curQn && curQn.textContent.length === label.length) w = Math.max(w, w * (1.56 / 1.25));   // the current row's number is 1.56rem
     probe.remove();
     const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
@@ -794,6 +796,7 @@ function init() {
     }
     updateTabs();
     updateFade();
+    qnW();
   }
   /* phone open: the bottom fade mask (CSS .fade-b on #qlist) only while rows are hidden below the fold.
      Wide, closed, keyboard up, content that fits, or scrolled to the end: no fade. */
