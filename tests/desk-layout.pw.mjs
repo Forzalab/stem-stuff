@@ -160,8 +160,8 @@ async function gate(page, label, size, tap, allowFn) {
   /* v7 (Tony Nov 22): the idle docked brainrot creeps up 12 px/s by itself (brainrot.js DRIFT), so its window is one flat color in every shot; its box still counts.
      Painted by CSS, not by Playwright's mask: on WebKit the moving tiles still showed in the shots */
   await page.evaluate(() => { if (document.getElementById("t-flat")) return; const s = document.createElement("style"); s.id = "t-flat";
-    s.textContent = "html.ui-v7 #rot.docked .shelf { background: #f0f !important; } html.ui-v7 #rot.docked .shelf > * { opacity: 0 !important; transition: none !important; }"; document.head.append(s); });
-  await page.waitForTimeout(100);   // keep: the flat color is painted
+    s.textContent = "html.ui-v7 #rot.docked .shelf { background: #f0f !important; } html.ui-v7 #rot.docked .shelf > * { opacity: 0 !important; transition: none !important; }"; document.head.append(s);
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); });   // two painted frames: the flat color is on screen
   const shoot = () => page.screenshot({ caret: "hide" });
   const before = await shoot();
   const q0 = await qCol(page), r0 = await rows(page);
