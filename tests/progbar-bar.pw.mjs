@@ -211,7 +211,7 @@ try {
     await p.evaluate(() => document.documentElement.classList.remove("ui-v7")); await p.waitForFunction(() => !document.querySelector("#pbTile"));
     assert.deepEqual(await p.evaluate(() => [...document.querySelector("#qnav").children].map(e => e.id)), ["qlistBtn", "qprev", "qnext"]);
     await c.close();
-    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", ui: "off" });
     const q = await c2.newPage(); await q.goto(BASE + "/?ui=v7#BANK_PB1");
     await q.waitForSelector("#pbTile", { timeout: 8000 });
     assert.equal(await q.evaluate(() => localStorage.getItem("stem-ui")), "v7");

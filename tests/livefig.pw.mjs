@@ -95,7 +95,7 @@ try {
       if (SHOTS) {
         await page.locator("#cluck > .cl-bd .wtext .wfig").scrollIntoViewIfNeeded();
         await page.screenshot({ path: join(SHOTS, `livefig-${tag}.png`) });
-        await page.locator("#cluck .wtext").screenshot({ path: join(SHOTS, `livefig-${tag}-msg.png`) });
+        await page.locator("#cluck > .cl-bd .wtext").screenshot({ path: join(SHOTS, `livefig-${tag}-msg.png`) });
       }
     });
     await ctx.close();

@@ -267,11 +267,11 @@ for (const [ui, W, H] of [["off", 393, 852], ["v7", 393, 852], ["v7", 393, 659]]
   }
 }
 
-/* sugar questions with Cluck's key: the duck chip, one line, no XP for a tap; diet: none of it */
+/* old look: sugar questions with Cluck's key show the duck chip, one line, no XP for a tap; diet shows none of it (v7's no-chip check stays in the main loop) */
 for (const [W, H] of [[393, 852]]) for (const mode of MODES) {   // one height: no chip check reads it (the main loop above runs both)
-  const O = { mode, W, H, ...(mode === "sugar" ? { ui: "off" } : {}) };   // TQ-F203BB: the duck chip is the old look's (v7 has no chip; Cluck opens by #cluckBtn); diet's "no chip" runs on v7
+  const O = { mode, W, H, ui: "off" };   // TQ-F203BB: the duck chip is the old look's (v7 has no chip; Cluck opens by #cluckBtn), so both modes run in the old look
   for (const [type, code] of [["num", "PHYS_WNM"], ["mc", "PHYS_WMC"], ["multi", "PHYS_WMU"]]) for (const outcome of ["right", "out"]) {
-    const T = `${mode === "sugar" ? "old look " : ""}${mode} ${W}x${H} chip ${type} ${outcome}`;
+    const T = `old look ${mode} ${W}x${H} chip ${type} ${outcome}`;
     const page = await pageFor(browser, O, code);
     await step(`${T}: ${mode === "sugar" ? "the duck chip, one line in the gutter, ≥44 tall, the right label; a tap pays no XP" : "no chip, no duck, no wash"}`, async () => {
       const { check } = await close(page, type, outcome, { code });
