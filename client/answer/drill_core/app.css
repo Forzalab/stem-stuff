@@ -916,7 +916,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .cluck { display: flex; gap: var(--s3); align-items: flex-start; min-width: 0; max-width: 100%; background: var(--sheet); border-radius: 12px; padding: var(--s3) var(--s4); }
 .cluck > .ico { color: var(--help); width: 1.75rem; height: 1.75rem; margin-top: 2px; }
 .cluck .md p { margin: 0; }
-.cluck, .cl { --cl-in: 20px; }   /* INNER MARGIN (Tony, Oct 13, i20): Cluck's text, math and controls sit 20px in from the side */
+.cluck, .cl { --cl-in: 1.25rem; }   /* INNER MARGIN (Tony, Oct 13, i20): Cluck's text, math and controls sit 20px in from the side */
 #fb .cluck, #wish .cluck { padding-inline: var(--cl-in); }
 .cluck > div { flex: 1; min-width: 0; }
 /* Q3 = C (Tony, Oct 13): Cluck's steps inline in the hint, ~3 lines, the last fading into the card's own fill; the rest is in the sheet */
@@ -1329,7 +1329,7 @@ html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grab
 .cl-av .ico { width: 32px; height: 32px; }
 .cl-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--online); }   /* 9.9:1 on the sheet */
 .cl-title { font-size: 1.3125rem; font-weight: var(--w-em); line-height: var(--lh-title); color: var(--help-on); }
-.cl-bar .tag { padding: 1px 6px; border-radius: 4px; background: var(--ai-ct); color: var(--help-on); font-size: var(--t-xs); font-weight: var(--w-em); letter-spacing: 0.05em; line-height: var(--lh-xs); }
+.cl-bar .tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 4px; background: var(--ai-ct); color: var(--help-on); font-size: var(--t-xs); font-weight: var(--w-em); letter-spacing: 0.05em; line-height: var(--lh-xs); }
 .cl-bar .cl-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: auto; margin-right: calc(var(--cl-in) - var(--s2)); padding: 0; border: 0; border-radius: calc(var(--r-tile)); background: var(--ai-tint); color: var(--ai-text); cursor: pointer; }
 .cl-bar .cl-x .ico { width: 24px; height: 24px; }
 /* one scroll, no tabs (Tony, Oct 5: variant a). The column label above the sheet is "Explain" */
@@ -1359,7 +1359,7 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-thread { display: flex; flex-direction: column; gap: 24px; margin-top: 24px; }   /* V3 compact (Tony, Oct 13): 24 between turns */
 .cl-thread:empty { display: none; }
 /* pinfix AC6 (phone v7 only; desktop 1280 and flag-off phone keep the rules above): the mock's thread spaces and bubble shape */
-html.ui-v7:not(.side) .cl-bd { padding-left: .8rem; padding-right: .8rem; } html.ui-v7:not(.side) .cl-thread { gap: 0; }
+html.ui-v7:not(.side) .cl-thread { gap: 0; }   /* the side space stays --cl-in, one edge with the header (Tony, Dec 28) */
 html.ui-v7:not(.side) .cl-thread > .msg, html.ui-v7:not(.side) .cl-thread > .cl-st { margin: .3rem 0; } html.ui-v7:not(.side) .cl .msg.me { max-width: 85%; margin: .3rem 0; padding: .45rem .8rem; }
 html.ui-v7:not(.side) #cluck .stg { margin-bottom: .6rem; }
 /* one speaker, one format (Tony, Oct 5): a reply sits on the sheet like the first answer, no card */
