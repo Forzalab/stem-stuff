@@ -43,6 +43,7 @@ async function run(browserType, label, opts = {}) {
     await ctx.addInitScript(() => { window.__stemDice = () => 0.99; });   // JEV-DET: Jev stays on, its dice are fixed
     await ctx.addInitScript(() => { try { indexedDB.deleteDatabase("stem-stuff"); } catch { /* no idb */ } });
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("pinned")) { localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })); sessionStorage.setItem("pinned", "1"); } } catch { /* blocked */ } });   // a known queue salt (docs/design/plans/QUEUE.md)
+    await ctx.addInitScript(() => { try { if (localStorage.getItem("stem-ui") === null) localStorage.setItem("stem-ui", "v7"); } catch { /* blocked */ } });
     const page = await ctx.newPage();
     await page.clock.install();                                   // the second try waits 10 s (retry-wait.pw.mjs): a test that misses once then answers fast-forwards it
     const errors = [];

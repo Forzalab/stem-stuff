@@ -1,13 +1,13 @@
 // T17b-1 DEFAULT CUE (queue 20261011-T17b-1, r5/B cue3.html R3 REC set): after a right answer / out of tries a labelled Next lands
 // in the Check slot of the last try, for every answer type (num, text, expr, multi part, mc row, mc pill, pick all).
 // The Fail-if lines, one check each:
-//   - Next covers the Check rect (±1px), Next 48 tall, right edges flush (≤2px), the card moves 0px (393x852 + 393x659), focus on Next,
-//     a held Enter (e.repeat) never skips the next question
+//   - Next covers the Check rect (±1px), right edges flush (≤2px), focus on Next; 48 tall in the old look, 60 tall in v7;
+//     card moves 0px at old 393x852, v7 393x852 and v7 393x659; a held Enter (e.repeat) never skips the next question
 //   - sugar right row/box: the 3px --field ring round the face (fix A), the 10% wash; diet: no ring, no wash
 //   - the filled ▶ (#i-tri) only inside the filled Next; the nav bar Next keeps the chevron (#i-next)
-//   - the duck chip: sugar only, one line at 393px, inside the gutter, ≥44px tall; a tap pays no XP
-//   - one blink: at most one animation running at a time after Check (20ms sampling, non-reward questions + diet); reduced motion =
-//     g-next-fade only
+//   - the duck chip: checked in the old look for sugar (one line at 393px, inside the gutter, ≥44px tall; a tap pays no XP); v7 has no chip
+//   - one blink (old look only): at most one animation running at a time after Check (20ms sampling, non-reward questions + diet)
+//   - reduced motion: g-next-fade only
 //   - out of tries: every untried mc row still dimmed (.5), no reveal of the right answer, no out-of-tries text line
 // Every problem, the bank and every verdict come from page.route: deterministic, no answers needed, no server state touched.
 // usage: python3 serve.py 8812 &   then   node tests/next-cue.pw.mjs http://localhost:8812 [shotDir]
@@ -242,7 +242,7 @@ for (const [ui, W, H] of [["off", 393, 852], ["v7", 393, 852], ["v7", 393, 659]]
       assert.ok(blink.names.some(x => x.startsWith("g-next-in")), "no g-next-in: " + blink.names);
       assert.deepEqual(page.errors, []);
     });
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-${mode}-${type}-${outcome}-${H}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-${mode}-${v7 ? "v7" : "old"}-${type}-${outcome}-${H}.png` });
     await page.ctx.close();
     if (type === "num" && outcome === "right" && got) {
       const kp = await pageFor(browser, O, code);
@@ -267,11 +267,11 @@ for (const [ui, W, H] of [["off", 393, 852], ["v7", 393, 852], ["v7", 393, 659]]
   }
 }
 
-/* sugar questions with Cluck's key: the duck chip, one line, no XP for a tap; diet: none of it */
+/* old look: sugar questions with Cluck's key show the duck chip, one line, no XP for a tap; diet shows none of it (v7's no-chip check stays in the main loop) */
 for (const [W, H] of [[393, 852]]) for (const mode of MODES) {   // one height: no chip check reads it (the main loop above runs both)
-  const O = { mode, W, H, ...(mode === "sugar" ? { ui: "off" } : {}) };   // TQ-F203BB: the duck chip is the old look's (v7 has no chip; Cluck opens by #cluckBtn); diet's "no chip" runs on v7
+  const O = { mode, W, H, ui: "off" };   // TQ-F203BB: the duck chip is the old look's (v7 has no chip; Cluck opens by #cluckBtn), so both modes run in the old look
   for (const [type, code] of [["num", "PHYS_WNM"], ["mc", "PHYS_WMC"], ["multi", "PHYS_WMU"]]) for (const outcome of ["right", "out"]) {
-    const T = `${mode === "sugar" ? "old look " : ""}${mode} ${W}x${H} chip ${type} ${outcome}`;
+    const T = `old look ${mode} ${W}x${H} chip ${type} ${outcome}`;
     const page = await pageFor(browser, O, code);
     await step(`${T}: ${mode === "sugar" ? "the duck chip, one line in the gutter, ≥44 tall, the right label; a tap pays no XP" : "no chip, no duck, no wash"}`, async () => {
       const { check } = await close(page, type, outcome, { code });
