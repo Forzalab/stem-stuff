@@ -569,3 +569,18 @@ test("F2 must-catch: same flipped key without the trailer stays red", () => {
     assert.doesNotMatch(r.stderr, /Traceback/, "must be the key message, not a crash");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+// TQ-D695EF (#975, run 52196405945): two labels set at once start two nblo runs, the group cancels one. That one says nothing about the head, so it is not red;
+// a check with nothing but cancelled runs is not green either: wait. The filter under test is the one in the workflow file.
+test("blast-scour start: a cancelled twin does not count, a failed check still stops", () => {
+  const m = /STATE="\$\(jq -r '([^']+)' <<<"\$RUNS"\)"/.exec(readFileSync(TESTS, "utf8")); assert.ok(m, "tests.yml: the STATE filter of the `pushed` step");
+  const state = (...rs) => { const r = spawnSync("jq", ["-r", m[1]], { encoding: "utf8", input: JSON.stringify({ workflow_runs: rs.map(([name, conclusion], i) => ({ id: i + 1, name, status: conclusion ? "completed" : "in_progress", conclusion })) }) }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const ok = ["secret-scan", "success"];
+  assert.equal(state(ok, ["nblo", "success"], ["nblo", "cancelled"]), "green", "newest cancelled, an older one is good");
+  assert.equal(state(ok, ["nblo", "cancelled"], ["nblo", "success"]), "green");
+  assert.equal(state(ok, ["nblo", "success"], ["nblo", "failure"]), "red", "newest failed");
+  assert.equal(state(ok, ["nblo", "failure"], ["nblo", "cancelled"]), "red", "the last run that ended failed");
+  assert.equal(state(ok, ["nblo", "cancelled"]), "wait", "no run has ended: never green");
+  assert.equal(state(ok, ["nblo", null], ["nblo", "cancelled"]), "wait");
+  assert.equal(state(ok, ["nblo", "success"], ["tests", "cancelled"], ["tests", "failure"]), "green", "the tests workflow itself is left out");
+});

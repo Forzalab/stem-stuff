@@ -404,14 +404,14 @@ jobs:
           path: ${{ runner.temp }}/scour-cache
           key: blast-scour-v2-${{ github.event.pull_request.number }}-
           restore-keys: blast-scour-v2-${{ github.event.pull_request.number }}-   # the PR's newest entry; what is still valid in it is decided by content (unitKey)
-      - id: pushed   # the other workflows (secret-scan) are not in `needs`: all must be finished and good. Push time = the first run of this head, so a label event never restarts the countdown
+      - id: pushed   # a run cancelled by its twin (two labels at once) does not count; only cancelled runs = wait (TQ-D695EF). the other workflows (secret-scan) are not in `needs`: all must be finished and good. Push time = the first run of this head, so a label event never restarts the countdown
         if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           for i in $(seq 1 30); do
             RUNS="$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")" || { sleep 20; continue; }
-            STATE="$(jq -r '[.workflow_runs[] | select(.name != "tests")] | group_by(.name) | map(max_by(.id))
-              | if any(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) then "red" elif all(.status == "completed") then "green" else "wait" end' <<<"$RUNS")"
+            STATE="$(jq -r '[.workflow_runs[] | select(.name != "tests")] | group_by(.name) | map(map(select(.conclusion != "cancelled")) | max_by(.id))
+              | if any(.[]; .status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) then "red" elif all(.[]; .status == "completed") then "green" else "wait" end' <<<"$RUNS")"
             [ "$STATE" = wait ] || break
             sleep 20
           done
