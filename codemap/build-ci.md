@@ -69,7 +69,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 - build_public.py -[writes]-> public/, sw.js VERSION "stem-<PR>-<sha>" | root files: allow-list ROOT_FILES; no .md ships except license texts; skips server/, tests/, tools/, archive/, docs/, codemap/, shots/, banks
 - ship.sh -[calls]-> brain_banks.py, tools/bank_tools/slips.py --strict, schema check, fig_png.mjs | bank + figure gates before deploy
 - vercel.json -[loads]-> api/index.py + includeFiles; -[hooks]-> no-cache on sw.js, version.json
-- tests.yml -[calls]-> tests/run-all.sh --plan / --quick / --affected, tools/operations/ci-select.mjs, ci-pipe.mjs, ci-ship.mjs, sleep-ratchet.mjs, test-weight-check.sh (base-ref copy, head bootstraps)
+- tests.yml -[calls]-> tests/run-all.sh --plan / --quick / --affected, tools/operations/ci-select.mjs, ci-pipe.mjs, ci-ship.mjs, sleep-ratchet.mjs, px-ratchet.mjs (no new px in CSS; list tests/px-baseline.json), test-weight-check.sh (base-ref copy, head bootstraps)
 - ship.yml -[calls]-> ci-ship.mjs rollback-plan --bad <sha>, prod-smoke.mjs --repo <owner/name> | live ship and rollback checks
 - run-all.sh -[calls]-> tools/repo_checks/codemap.py map, tests/handmaps/gen-auto.mjs (--affected)
 - blast-scour.mjs -[calls]-> blast-radius.mjs --list --json; OpenCode API; -[writes]-> .blast/pr-<N>.jsonl

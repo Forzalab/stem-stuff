@@ -363,7 +363,7 @@ html.bar-mini .xb-field textarea, html.bar-mini .xb-field textarea.xb-free { pad
 :root { --wait-fill: color-mix(in srgb, var(--line) 40%, transparent); }
 .btn-go.waiting, .btn-go.waiting:hover { background: var(--sheet); border-color: var(--line); color: var(--ink); cursor: default; overflow: hidden; isolation: isolate; }
 .btn-go.waiting::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: scaleX(-1); pointer-events: none; background: conic-gradient(from 0deg, var(--wait-fill) var(--sweep), transparent 0); animation: sweep 10s linear var(--wd, 0s) forwards; }
-.choices.waiting .opt[data-w]:not(:disabled, .wrong) { cursor: not-allowed; opacity: .55; background-image: linear-gradient(to right, var(--wait-fill) var(--drain), transparent 0); animation: drain 10s linear var(--wd, 0s) forwards; }
+.choices.waiting .opt[data-w]:not(:disabled, .wrong) { cursor: not-allowed; opacity: .55; background-image: linear-gradient(to right, var(--wait-fill) var(--drain), transparent 0); animation: drain 10s linear var(--wd, 0s) forwards; }   /* ui-v7 keeps the cursor and the .55; its wait is the ring on the key, so verdict-v7.css takes the drain away: change both together (TQ-2E1902) */
 /* the miss's x (the strip's way back to the drawer) stays up in the same slot during the wait: the sweep is the bar, its arrow steps aside so the x never sits on it */
 #q:has(.ff > .vk[data-v="i-x"]) #ansGo.waiting .ico { visibility: hidden; }
 /* grading wait (app.js setBusy -> html.grading, 150 ms after the tap; Tony Nov 17): the Check button dims and its arrow gives way to a spinning
@@ -590,11 +590,11 @@ html.ui-v7 .p .md .tbl-tex .katex { font-size: 1em; }
 .opt:hover:not(:disabled) { border-color: var(--muted); }
 /* NO-BORDER 1 (ui-v7 only): an unchosen row has no 1px edge; rest = a bg step (--float on the --card page), hover = one step more. The chosen row keeps its
    edge (selected state); pending (dashed) and the missed-right reveal keep theirs. Verdict rows (right / wrong) take a tint fill, the glyph says it. */
-html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal) { border-width: 0; background-color: var(--sheet); }   /* NAVY-MIN: options rest on the one surface (navy-800), depth is the lit top + shadow below; colour only so the waiting drain's background-image survives (TQ-9D3A03) */
+html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal) { border-width: 0; background-color: var(--sheet); }   /* NAVY-MIN: options rest on the one surface (navy-800), depth is the lit top + shadow below; colour only */
 html.ui-v7 .opt:not([aria-checked="true"]):not(.pend):not(.reveal):hover:not(:disabled) { background-color: var(--float); }   /* hover = navy-700, a tiny lift */
 /* S3: a single MC's choice during the wait is inert: dim + not-allowed, and no hover / press look (the tap only pulses the curfew) */
 .choices.waiting .opt[data-w]:not(:disabled):hover { border-color: var(--line); }
-html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled):hover { background-color: var(--sheet); }   /* colour only: keeps the waiting drain's background-image (TQ-9D3A03) */
+html.ui-v7 .choices.waiting .opt[data-w]:not(:disabled):hover { background-color: var(--sheet); }   /* a waiting tile does not light up under the mouse */
 .choices.waiting .opt[data-w]:not(:disabled):active { transform: none; }
 html.ui-v7 .opt.right:not(.reveal):not([aria-checked="true"]) { background: var(--correct-fill); }
 html.ui-v7 .opt.wrong:not(.reveal):not([aria-checked="true"]) { background: var(--wrong-fill); }
@@ -914,7 +914,7 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .cluck { display: flex; gap: var(--s3); align-items: flex-start; min-width: 0; max-width: 100%; background: var(--sheet); border-radius: 12px; padding: var(--s3) var(--s4); }
 .cluck > .ico { color: var(--help); width: 1.75rem; height: 1.75rem; margin-top: 2px; }
 .cluck .md p { margin: 0; }
-.cluck, .cl { --cl-in: 20px; }   /* INNER MARGIN (Tony, Oct 13, i20): Cluck's text, math and controls sit 20px in from the side */
+.cluck, .cl { --cl-in: 1.25rem; }   /* INNER MARGIN (Tony, Oct 13, i20): Cluck's text, math and controls sit 20px in from the side */
 #fb .cluck, #wish .cluck { padding-inline: var(--cl-in); }
 .cluck > div { flex: 1; min-width: 0; }
 /* Q3 = C (Tony, Oct 13): Cluck's steps inline in the hint, ~3 lines, the last fading into the card's own fill; the rest is in the sheet */
@@ -1013,7 +1013,8 @@ html.ui-v7 .rot:not(.docked):not(.stashed) .duo { grid-template-columns: repeat(
 html.ui-v7 .rot:not(.docked):not(.stashed) .ctl { position: static; grid-column: 1 / -1; grid-row: 1; justify-self: end; opacity: 1; pointer-events: auto; transition: none; gap: var(--s2); }
 html.ui-v7 .rot .ctl button { width: 44px; height: 44px; border-radius: 12px; background: var(--float); box-shadow: var(--shadow-3); }
 html.ui-v7 .rot:not(.docked) .vid { width: 84px; height: 148px; aspect-ratio: auto; border-radius: 16px; background: var(--sheet); }
-html.ui-v7 .rot:not(.docked) .vid:not(.short) iframe { left: -164.92%; width: 429.83%; }   /* a landscape video is centre-cropped to the 9:16 frame (a Short fills), as docked always was */
+html.ui-v7 .rot:not(.docked) .vid:not(.short) iframe { left: -164.92%; width: 429.83%; }   /* a landscape video is centre-cropped to the 9:16 frame (a Short has its own crop below), as docked always was */
+html.ui-v7 .rot:not(.docked) .vid.short iframe { left: -62.5%; top: -62.5%; width: 225%; height: 225%; }   /* Short action rail hugs the player's right: fixed 48px + 4px spare over the 84px corner tile = 52.5px */
 /* phone stash: a 44x96 tab jutting from the screen edge; its background is a clipped slice of the playing first video (the live iframe, shown through the tab, never moved:
    a poster would be a still from ytimg, the iframe moving would reload it). The button above it carries the scrim + glyph and takes the tap. */
 html.ui-v7 .rot.stashed:not(.docked) .duo { position: absolute; left: 0; top: 0; width: 44px; height: 96px; opacity: 1; display: block; overflow: hidden; border-radius: 0 12px 12px 0; pointer-events: none; }
@@ -1047,9 +1048,9 @@ html.ui-v7 .rot.docked .duo { display: grid; grid-template-columns: repeat(4, mi
 html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; display: block; }   /* folded: still playing, out of sight (as flag off) */
 html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
-/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video (or a 9:16 Short) at 170% of the tile's height, centred — top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
+/* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video at 170% of the tile's height, centred; a Short gets its own crop (212% docked and at least 52px past each side, 225% floating) because YouTube keeps its action rail 48px from the player's right edge, so smaller tiles need more crop to keep it 4px outside. Top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
 html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -218.64%; top: -35%; width: 537.28%; height: 170%; }
-html.ui-v7 .rot.docked .vid.short iframe { left: -35%; top: -35%; width: 170%; height: 170%; }
+html.ui-v7 .rot.docked .vid.short iframe { left: calc(-1 * max(56%, 52px)); top: -56%; width: calc(100% + 2 * max(56%, 52px)); height: 212%; }   /* 48px = YouTube's action rail, + 4 spare: never less than that past each side */
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 html.ui-v7 .rot.docked .rot-hd { margin-bottom: var(--s3); }
 html.ui-v7 .rot.docked.stashed .rot-hd { margin-bottom: 0; }
@@ -1326,7 +1327,7 @@ html:not(.side) .cl[data-state="dragging"] :is(.cl-bar, .cl-grab) { cursor: grab
 .cl-av .ico { width: 32px; height: 32px; }
 .cl-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--online); }   /* 9.9:1 on the sheet */
 .cl-title { font-size: 1.3125rem; font-weight: var(--w-em); line-height: var(--lh-title); color: var(--help-on); }
-.cl-bar .tag { padding: 1px 6px; border-radius: 4px; background: var(--ai-ct); color: var(--help-on); font-size: var(--t-xs); font-weight: var(--w-em); letter-spacing: 0.05em; line-height: var(--lh-xs); }
+.cl-bar .tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 4px; background: var(--ai-ct); color: var(--help-on); font-size: var(--t-xs); font-weight: var(--w-em); letter-spacing: 0.05em; line-height: var(--lh-xs); }
 .cl-bar .cl-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: auto; margin-right: calc(var(--cl-in) - var(--s2)); padding: 0; border: 0; border-radius: calc(var(--r-tile)); background: var(--ai-tint); color: var(--ai-text); cursor: pointer; }
 .cl-bar .cl-x .ico { width: 24px; height: 24px; }
 /* one scroll, no tabs (Tony, Oct 5: variant a). The column label above the sheet is "Explain" */
@@ -1356,7 +1357,7 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-thread { display: flex; flex-direction: column; gap: 24px; margin-top: 24px; }   /* V3 compact (Tony, Oct 13): 24 between turns */
 .cl-thread:empty { display: none; }
 /* pinfix AC6 (phone v7 only; desktop 1280 and flag-off phone keep the rules above): the mock's thread spaces and bubble shape */
-html.ui-v7:not(.side) .cl-bd { padding-left: .8rem; padding-right: .8rem; } html.ui-v7:not(.side) .cl-thread { gap: 0; }
+html.ui-v7:not(.side) .cl-thread { gap: 0; }   /* the side space stays --cl-in, one edge with the header (Tony, Dec 28) */
 html.ui-v7:not(.side) .cl-thread > .msg, html.ui-v7:not(.side) .cl-thread > .cl-st { margin: .3rem 0; } html.ui-v7:not(.side) .cl .msg.me { max-width: 85%; margin: .3rem 0; padding: .45rem .8rem; }
 html.ui-v7:not(.side) #cluck .stg { margin-bottom: .6rem; }
 /* one speaker, one format (Tony, Oct 5): a reply sits on the sheet like the first answer, no card */
@@ -1746,7 +1747,7 @@ html.side .sash:hover::before, html.side.mt-drag .sash::before { background: var
    set them with high specificity or !important. */
 :root { --drag-fade-in: 120ms; --drag-fade-out: 160ms; }
 /* top bar: the blur moves to a static ::before layer above the page (under .top's 45% --paper tint); ::before fades out and is
-   visibility:hidden for the hold, while .top keeps its flat tint. Scrolled, ::before also carries the 36px glass feather below the bar. */
+   visibility:hidden for the hold, while .top keeps its flat tint. The glass feather below the bar is its own element, .top-glass. */
 html.side.ui-v7:not(.start) body > .top { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html.side.ui-v7:not(.start) body > .top::before {
   content: "" !important; position: absolute; left: 0; right: 0; top: 0; bottom: 0; height: auto; z-index: -1; pointer-events: none;
@@ -1755,11 +1756,30 @@ html.side.ui-v7:not(.start) body > .top::before {
   opacity: 1; visibility: visible;
   transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s;
 }
-html.side.ui-v7.scrolled:not(.start):not(.ql-open) body > .top::before {
-  bottom: -36px;
-  background: linear-gradient(to bottom, transparent calc(100% - 36px), color-mix(in srgb, var(--paper) 45%, transparent) calc(100% - 36px)) !important;
+/* TQ-A26C5D: the feather (strip) is .top-glass, always there, faded 150 ms both ways, reduced motion too. Touch: its box starts at the bar's top
+   (z -2, under ::before) and the mask shows only the 36px below the bar, so the blur samples what one layer did. Mouse: --s5 below the bar. */
+.top-glass { display: none; }
+html.side.ui-v7:not(.start) body > .top > .top-glass {
+  display: block; position: absolute; left: 0; right: 0; top: 0; bottom: -36px; z-index: -2; pointer-events: none;
+  background-color: color-mix(in srgb, var(--paper) 45%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  -webkit-mask-image: linear-gradient(transparent calc(100% - 36px), #000 calc(100% - 36px), #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(transparent calc(100% - 36px), #000 calc(100% - 36px), #000 calc(100% - 24px), transparent);
+  opacity: 0; visibility: hidden; transition: opacity 150ms ease-in-out, visibility 0s linear 150ms !important;   /* !important: beats the reduced-motion * { transition: none } */
+}
+html.side.ui-v7:not(.dock-bottom):not(.start) body > .top > .top-glass {
+  top: 100%; bottom: auto; height: var(--s5); background: linear-gradient(color-mix(in srgb, var(--paper) 45%, transparent) 0 0);
   -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
 }
+html.side.ui-v7.scrolled:not(.start):not(.ql-open) body > .top > .top-glass { opacity: 1; visibility: inherit; transition: opacity 150ms ease-in-out !important; }
+html.side.ui-v7.scrolled.mt-drag:not(.start) body > .top > .top-glass {
+  opacity: 0; visibility: hidden;
+  transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in) !important;
+}
+@media (prefers-reduced-motion: reduce) { html.side.ui-v7.scrolled.mt-drag:not(.start) body > .top > .top-glass { transition: none !important; } }
+/* as before .top-glass: scrolled, mouse: the "scroll edges" rule above moves ::before under the bar, where it now draws nothing; list open: the bar blur keeps its ramp */
+html.side.ui-v7.scrolled:not(.dock-bottom):not(.start):not(.ql-open) body > .top::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.side.ui-v7.scrolled.ql-open:not(.start) body > .top::before { -webkit-mask-image: linear-gradient(#000 12px, transparent); mask-image: linear-gradient(#000 12px, transparent); }
 html.side.ui-v7.mt-drag:not(.start) body > .top::before {
   opacity: 0; visibility: hidden;
   transition: opacity var(--drag-fade-in) ease, visibility 0s linear var(--drag-fade-in);
@@ -2072,6 +2092,7 @@ html.ui-v7 :is(input, textarea):focus::placeholder, html.ui-v7:is(.kb, .kbup, .m
 
 /* RE-ENTRY GUARD (shell.js): the answer controls rest for 1.5 s after the tab comes back */
 html.reentry :is(#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo) { opacity: .55; transition: opacity .2s ease-out; }
+html.reentry #q :is(#ansGo, #mcGo, .send, .nx):not(:disabled) { opacity: .55 !important; }   /* the key skin (verdict-v7.css §key) pins opacity 1: dim it with its tiles (TQ-18F925); an empty key stays at --key-off */
 /* HOW-KB (Tony Nov 17): while the keyboard is up (html.kb) or a proof/notes pane owns the screen (html.mt), the hint line above the answer goes: the field gets the room */
 html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow) { display: none !important; }   /* overrides verdict-v7.css:59 ("the hint line stays"), Tony reversed it Nov 17 */
 /* no keyboard on the screen: the hint turns invisible but keeps its place. With display:none the press on Check blurred the box, the hint came back and moved Check away under the finger: no click (TQ-E85F9D) */

@@ -1207,7 +1207,9 @@ function placeKey() {
   if (!g || !chk) { cancelKeyLeave(); return; }
   if (keyLeaveChk && keyLeaveChk !== chk) cancelKeyLeave();
   const clearHost = keep => { q.querySelectorAll(".ch.key-host").forEach(c => { if (c !== keep) c.classList.remove("key-host"); }); };
-  const afterG = () => { if (chk.parentElement !== q || g.nextElementSibling !== chk) g.after(chk); };
+  // a moved node starts its CSS animations again: during the wait the ring of a moved key takes its elapsed time anew
+  const moved = () => ringClock(chk.querySelector("#mcGo"));
+  const afterG = () => { if (chk.parentElement !== q || g.nextElementSibling !== chk) { g.after(chk); moved(); } };
   const settle = () => { cancelKeyLeave(); chk.classList.remove("key-leaving"); };
   if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7")) { settle(); clearHost(null); afterG(); return; }
   if (all(S.prob) || g.classList.contains("all")) g.dataset.key = "below";
@@ -1218,7 +1220,7 @@ function placeKey() {
   if (cl) { const fb = $("#fb"); if (fb) fb.appendChild(cl); else cl.remove(); }
   if (mode === "tile") {
     settle(); clearHost(null);
-    if (chk.parentElement !== g || g.lastElementChild !== chk) g.appendChild(chk);
+    if (chk.parentElement !== g || g.lastElementChild !== chk) { g.appendChild(chk); moved(); }
     return;
   }
   const chs = [...q.querySelectorAll(".ch")];
@@ -1232,7 +1234,7 @@ function placeKey() {
     host.classList.add("key-host");
     const opt = host.querySelector(".opt");
     if (opt && host.firstElementChild !== opt) host.insertBefore(opt, host.firstElementChild);
-    if (chk.parentElement !== host || host.lastElementChild !== chk) host.appendChild(chk);
+    if (chk.parentElement !== host || host.lastElementChild !== chk) { host.appendChild(chk); moved(); }
     return;
   }
   clearHost(null);   // idle: the old host expands back at once; the key fades in place, then moves after .choices
@@ -1248,7 +1250,7 @@ function placeKey() {
       if (chk.parentElement !== old || g.querySelector(".ch.key-host") || old.classList.contains("key-host")) return;
       if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7") || (g.dataset.key || "below") !== "beside") { chk.classList.remove("key-leaving"); return; }
       chk.classList.remove("key-leaving");
-      g.after(chk);
+      g.after(chk); moved();
     }, 200);
   } else { settle(); afterG(); }
 }
@@ -1803,6 +1805,12 @@ function waitLive() {
   if (!e) { e = document.createElement("div"); e.id = "waitLive"; e.className = "sr-only"; e.setAttribute("aria-live", "polite"); document.body.append(e); }
   return e;
 }
+/* the ring's time is the app clock, set here only: as each vd-wait starts (first paint, reload, a re-shown key) and right after placeKey moves the key. --wd alone is late by the time to the first frame. */
+function ringClock(key) {
+  if (!key || !S || !S.wait) return;
+  for (const a of key.getAnimations({ subtree: true })) if (a.animationName === "vd-wait") a.currentTime = Date.now() - S.wait.t0 + a.effect.getTiming().delay;
+}
+document.addEventListener("animationstart", e => { if (e.animationName === "vd-wait") ringClock(e.target); });
 const waitReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function waitEls() {
   const p = S.prob;
@@ -1812,7 +1820,7 @@ function waitEls() {
 }
 function waitPaint() {
   const { btn, box } = waitEls(), n = Math.max(0, Math.ceil((S.wait.until - Date.now()) / 1000));
-  for (const e of [btn, box]) if (e && !e.style.getPropertyValue("--wd")) e.style.setProperty("--wd", `${-(Date.now() - S.wait.t0)}ms`);   // the sweep's animation-delay: a layer shown late (hidden -> shown) still starts at the elapsed time
+  for (const e of [btn, box, box && $("#mcGo")]) if (e && !e.style.getPropertyValue("--wd")) e.style.setProperty("--wd", `${-(Date.now() - S.wait.t0)}ms`);   // the sweep's animation-delay: a layer shown late (hidden -> shown) still starts at the elapsed time
   if (btn) {
     btn.classList.add("waiting"); btn.setAttribute("aria-disabled", "true"); btn.dataset.w = "1";
     if (!btn.dataset.lbl) btn.dataset.lbl = btn.getAttribute("aria-label") || "Check";
@@ -1827,6 +1835,7 @@ function waitPaint() {
 function waitClear() {
   clearTimeout(waitTimer); clearInterval(waitTick); waitTimer = waitTick = 0;
   document.querySelectorAll("#q .waiting").forEach(x => { x.classList.remove("waiting"); x.style.removeProperty("--wd"); });
+  $("#mcGo")?.style.removeProperty("--wd");   // single MC: the ring's key never has .waiting
   document.querySelectorAll("#q [data-w]").forEach(x => {
     x.removeAttribute("aria-disabled"); delete x.dataset.w;
     if (x.dataset.lbl) { x.setAttribute("aria-label", x.dataset.lbl); delete x.dataset.lbl; }
