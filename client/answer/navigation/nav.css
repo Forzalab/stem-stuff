@@ -313,13 +313,16 @@ html.ui-v7 #qlist.qlist a.gone .qn,
 html.ui-v7 #qlist.qlist a.gone .qa { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist a.gone .qt { text-decoration: none; }
 
-/* current row: bright ink, title 650, number 1.56rem with margin-block -.25rem (fixed line box, 0px layout move) */
+/* current row: bright ink, title 650, number 1.56rem; flat rows grow .4375rem left (right edge fixed), tree unchanged */
 html.ui-v7 #qlist.qlist ol a[aria-current] .qt,
 html.ui-v7 #qlist.qlist ol a[aria-current] .qn,
 html.ui-v7 #qlist.qlist ol a[aria-current] .qa { color: var(--ink); }
 html.ui-v7 #qlist.qlist ol a[aria-current] .qt { font-weight: 650; }
 html.ui-v7 #qlist.qlist ol a[aria-current] .qn:not(.qa) {
   font-size: 1.56rem; line-height: 1.3125rem; height: 1.5rem; margin-block: 0;
+}
+html.ui-v7 #qlist.qlist > ol:not(.qtree) a[aria-current] .qn:not(.qa) {
+  width: calc(var(--qn-w, 2.25rem) + .4375rem); margin-left: -.4375rem;
 }
 
 /* fills: flat hover subtle; tree hover subtle (qrow/qkn tile), leaf/plain a; current = --action-fill (#102542), no shadow */

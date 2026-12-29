@@ -687,12 +687,10 @@ function init() {
     probe.style.fontStyle = cs.fontStyle; probe.style.fontStretch = cs.fontStretch; probe.style.letterSpacing = "-0.01em";
     probe.style.fontVariantNumeric = "tabular-nums";
     document.body.appendChild(probe);
-    let w = probe.getBoundingClientRect().width;
-    const curQn = list.querySelector("li:not([hidden]) a[aria-current] .qn:not(.qa)");
-    if (curQn && curQn.textContent.length === label.length) w = Math.max(w, w * (1.56 / 1.25));   // the current row's number is 1.56rem
+    const w = probe.getBoundingClientRect().width;
     probe.remove();
     const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
-    const col = Math.ceil((w / rem) * 64) / 64 + 0.125;
+    const col = Math.ceil((w / rem) * 64) / 64 + 0.4375;
     list.style.setProperty("--qn-w", `${col}rem`);
   }
   function entrySync() {                                             // #entry into .qlhead before #qGroups on wide+open, else back to its .dock place

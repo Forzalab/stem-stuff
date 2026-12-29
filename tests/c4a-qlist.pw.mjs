@@ -4,7 +4,7 @@
 //   (142=5x30, 300=6x50, 500=5x100, 1000=5x200 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
 //   .on/.here/.cur + aria-selected, click switches stays open, open follows current group, Next switches group,
 //   rows: 3-col grid --qn-w tight measured rem column (gap row-left to widest number <= 1rem), min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
-//   number 750 1.25rem/1.5rem right, current fill #102542 title 650 number 1.56rem margin-block -.25rem, 0px move when current
+//   number 750 1.25rem/1.5rem right, current fill #102542 title 650 number 1.56rem grows .4375rem left (right edge fixed), 0px title move when current
 //   changes within a group, no borders/inset hairlines in panel/code box/rows, ink #f3f7fc/#8492b6, "1 left" only miss+one try left,
 //   twin tree: letters weight 500, chevron at right end after marks (qrow: anchor then chev; qkn: kind label then chev), a/b right edge
 //   on root number, leaf title on root title line;
@@ -237,6 +237,7 @@ const px = v => parseFloat(v);
 const near = (v, remVal, fs, tol = 0.15) => Math.abs(px(v) - remVal * fs) <= tol;
 const PANEL = "rgb(13, 20, 42)", WELL = "rgb(2, 4, 13)", TABON = "rgb(40, 50, 79)";
 const qnRem = n => n <= 99 ? "2.25rem" : n <= 999 ? "3.25rem" : "4.25rem";
+const qnColW = (s, r) => parseFloat(s.olStyleQnw) * s.rootFs + (r.cur ? 0.4375 * s.rootFs : 0);
 const rowOf = (s, href) => s.rows.find(r => r.href === "#" + href);
 const labelsFor = (n, size) => { const out = []; for (let s = 1; s <= n; s += size) { const e = Math.min(n, s + size - 1); out.push(s === e ? String(s) : `${s}\u2013${e}`); } return out; };
 function colBuckets(rows) {
@@ -509,7 +510,7 @@ try {
         assert.equal(r.qt.to, "clip", `phone title ${r.href} text-overflow ${r.qt.to} != clip`);
         assert.ok(r.qt.sw <= r.qt.cw + 1, `phone title ${r.href} is cut (scrollWidth ${r.qt.sw} > clientWidth ${r.qt.cw})`);
         assert.ok(r.qt.text && !r.qt.text.includes("…"), `phone title ${r.href} clipped with an ellipsis by nav.js: ${JSON.stringify(r.qt.text)}`);
-        assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.6, `number column width ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
+        assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.6, `number column width ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
         assert.equal(r.qn.align, "right", "numbers are not right-aligned");
         assert.equal(r.qn.weight, "750", `number weight ${r.qn.weight} != 750`);
         if (!r.cur) assert.ok(Math.abs(parseFloat(r.qn.fs) - 1.25 * s.rootFs) <= 0.15, `number font-size ${r.qn.fs} != 1.25rem`);
@@ -740,7 +741,7 @@ try {
         assert.equal(r.qt.ws, "nowrap", `desktop title ${r.href} can wrap`);
         assert.equal(r.qt.ov, "hidden", `desktop title ${r.href} overflow ${r.qt.ov} != hidden`);
         assert.equal(r.qt.to, "ellipsis", `desktop title ${r.href} text-overflow ${r.qt.to} != ellipsis`);
-        assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.6, `number col ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
+        assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.6, `number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
         assert.equal(r.qn.weight, "750", `number weight ${r.qn.weight} != 750`);
         if (r.cur) {
           assert.ok(near(r.qn.lh, 1.3125, s.rootFs), `current number line-height ${r.qn.lh} != 1.3125rem (0px movement)`);
@@ -796,18 +797,21 @@ try {
       });
       assert.equal(before.length, 30, "before-current-change rows != 30");
       assert.equal(after.length, 30, "after-current-change rows != 30");
-      const afterBy = new Map(after.map(r => [r.href, r]));
-      let maxDelta = 0, worst = "";
+      s = await inspect(page);
+      const afterBy = new Map(after.map(r => [r.href, r])), curChanged = new Set(["#CALC1_A001", "#CALC1_A005"]);
+      let maxDelta = 0, worst = "", grow = [];
       for (const b of before) {
         const a = afterBy.get(b.href);
         assert.ok(a, `row ${b.href} missing after current change`);
         for (const k of ["a", "qt", "qn"]) for (const p of ["l", "r", "t", "b", "w", "h"]) {
+          if (k === "qn" && curChanged.has(b.href) && (p === "l" || p === "w")) { grow.push(Math.abs(a.qn[p] - b.qn[p])); continue; }
           const d = Math.abs(a[k][p] - b[k][p]);
           if (d > maxDelta) { maxDelta = d; worst = `${b.href}.${k}.${p} ${b[k][p]} -> ${a[k][p]}`; }
         }
       }
       assert.ok(maxDelta <= 0.1, `current row change moved layout by ${maxDelta.toFixed(2)}px > 0.1 (${worst})`);
-      s = await inspect(page);
+      assert.equal(grow.length, 4, `current number changed box fields ${grow.length} != 4`);
+      for (const d of grow) assert.ok(Math.abs(d - 0.4375 * s.rootFs) <= 0.75, `current number grow delta ${d.toFixed(2)} != .4375rem (${0.4375 * s.rootFs})`);
       assert.equal(s.cur.href, "#CALC1_A005", "current row is not A005 after click");
       assert.equal(s.qlScrollTop, 0, "list scrolled after current change");
       assert.equal(rowOf(s, "CALC1_A005").qt.weight, "650", "new current title weight != 650");
@@ -882,6 +886,30 @@ try {
     } finally { await ctx.close(); }
   });
 
+  await step("142 bank 390/1280: second title left stays put and current number right aligns as current goes 5, 10, 30 (390 + 100)", async () => {
+    for (const [w, h, ns] of [[390, 844, [5, 10, 30, 100]], [1280, 800, [5, 10, 30]]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w < 600 ? { hasTouch: true, isMobile: true } : {}) }), page = await ctx.newPage();
+      try {
+        await page.goto(BASE + "/?ui=v7#BANK_C4142"); await anyOpened(page, /^CALC1_H/);
+        const lefts = []; await page.evaluate(() => (document.fonts && document.fonts.ready) || true);
+        for (const n of ns) {
+          const code = "CALC1_H" + String(n).padStart(3, "0");
+          await page.evaluate(c => { location.hash = "#" + c; }, code);
+          await opened(page, code); await openList(page);
+          const s = await inspect(page), vis = s.rows.filter(r => r.vis);
+          const second = vis.find(r => r.qn.text === "2"), cr = vis.find(r => r.cur);
+          assert.ok(second && cr && cr.qn.text === String(n), `${w} H${n}: second/current row missing`); lefts.push(second.qt.l);
+          const spread = Math.max(...lefts) - Math.min(...lefts);
+          assert.ok(spread <= 0.5, `${w} H${n}: second title left spread ${spread.toFixed(2)}px > 0.5 (${lefts.map(x => x.toFixed(2)).join(", ")})`);
+          const sameCol = vis.filter(r => Math.abs(r.rect.l - cr.rect.l) <= 1), others = sameCol.filter(r => !r.cur);
+          assert.ok(others.length > 0, `${w} H${n}: no other numbers in current column`);
+          const dx = Math.max(...others.map(r => Math.abs(r.qn.rg.r - cr.qn.rg.r)));
+          assert.ok(dx <= 0.5, `${w} H${n}: current number right edge off by ${dx.toFixed(2)}px > 0.5 (current ${cr.qn.rg.r})`);
+        }
+      } finally { await ctx.close(); }
+    }
+  });
+
   await step("1100/1280/1440 x N=7,30,31,142,300,500,1000: fit rule, tabs one line uncut, 3 cols, aligned, no borders, 142@1280 5 groups no scroll", async () => {
     for (const [w, h] of [[1100, 800], [1280, 800], [1440, 900]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
@@ -928,7 +956,7 @@ try {
           for (let k = 0; k < vis.length; k++) assert.equal(vis[k].qn.text, String(k + 1), `${label}: row ${k} number`);
           for (const r of vis) {
             assert.ok(r.rect.h >= 3 * s.rootFs - 0.75, `${label}: row ${r.href} h ${r.rect.h} < 3rem`);
-            assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.75, `${label}: number col ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
+            assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.75, `${label}: number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
             assert.equal(r.qn.align, "right", `${label}: number not right-aligned`);
             assertRowStyle(r, label, s.rootFs);
           }
@@ -978,7 +1006,7 @@ try {
         assert.equal(labs.length, cfg.groups, `${label}: fixture labels`);
         assertGroupsFit(s, label, labs, cfg.size);
         assert.equal(s.nVisLi, cfg.size, `${label}: first group rows`);
-        for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.75, `${label}: number col ${r.qn.w} != --qn-w (${s.olStyleQnw} = ${parseFloat(s.olStyleQnw) * s.rootFs}px)`);
+        for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.75, `${label}: number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
         assertAligned(s.rows.filter(r => r.vis), label);
         assertTightNumbers(s, label);
         assertStaticRows(s, label);
@@ -1115,7 +1143,7 @@ try {
       assertThreeCols(s, "resize back");
       assertAligned(s.rows.filter(r => r.vis), "resize back");
       assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 3.25, `1280 after resize: --qn-w ${s.olStyleQnw}, expected a tight rem column`);
-      for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - parseFloat(s.olStyleQnw) * s.rootFs) <= 0.6, `1280 after resize: number col ${r.qn.w} != --qn-w (${s.olStyleQnw})`);
+      for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.6, `1280 after resize: number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
       assertTightNumbers(s, "resize back");
       assertNoNestedScroll(s, "resize back", { scrolls: false });
       await page.click(`.qgrp[data-g="${s.nTabs - 1}"]`); await raf(page);
