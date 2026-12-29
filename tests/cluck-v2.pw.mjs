@@ -7,7 +7,8 @@
 //   nokey     a question with no Cluck key keeps the box and shows the note (CL_COPY.nokey: COPY-PENDING); no chips
 //   latest    a 2nd miss on a numeric item asks /explain again with the NEW value (the box never keeps explaining the first wrong value)
 //   guard     phone sugar (393): no starters, no box on load
-//   genmiss   every width, matched / generic / freeform miss, tries left or out of tries (MC + freeform): the tray's Ask Cluck is the one Cluck entry;
+//   genmiss   every width, matched / generic / freeform miss, tries left or out of tries (MC + freeform): v7 has no tray and no chip;
+//             the one Cluck entry is the Ask Cluck button (#cluckBtn) on the phone and Cluck's own column on a wide window;
 //             no peek, no "okay, but how?"; out of tries, no "Try again" anywhere
 //   focus     ask field: a phone tap draws no orange ring (Tab does), and a finished /chat reply refocuses
 //             the field on desktop only (phone: the keyboard must stay closed)
