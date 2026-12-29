@@ -1,7 +1,7 @@
 // c4a-qlist.pw.mjs (C4a ROUND 3 / phone fixes): ui-v7 question list — no search; wide one-row header (#entry upload+code well
 //   inside .qlhead before #qGroups, group well equal tabs), panel #0d142a radius 1.5rem full width (no 54rem cap), 3 columns wide,
 //   free viewport height (30 rows = 10x3, no scroll at 1280x800 for N=142), group fit k*(widest+1rem)+(k-1)*.25rem <= well-.5rem
-//   (142=5x30, 300=6x50, 500=5x100, 1000=7x150 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
+//   (142=5x30, 300=6x50, 500=5x100, 1000=5x200 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
 //   .on/.here/.cur + aria-selected, click switches stays open, open follows current group, Next switches group,
 //   rows: 3-col grid --qn-w 2.25/3.25/4.25rem, min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
 //   number 750 1.25rem/1.5rem right, current fill #102542 title 650 number 1.56rem margin-block -.25rem, 0px move when current
@@ -173,6 +173,7 @@ const inspect = page => page.evaluate(() => {
     fadeB: ql.classList.contains("fade-b"), qlClass: ql.className,
     scrim: getComputedStyle(document.querySelector(".ql-dim")).backgroundColor,
     barTiles: [...document.querySelectorAll("#qnav > *")].filter(e => e.getClientRects().length && getComputedStyle(e).opacity !== "0").map(e => e.id || e.className),
+    pbTiles: [...document.querySelectorAll("#qnav .pb-list, #qnav .pb, #qnav .pb-nav")].filter(e => !e.hidden && e.getClientRects().length).map(e => R(e)),
     dock: R(dockEl), dockBg: dockCs ? dockCs.backgroundColor : null, dockShadow: dockCs ? dockCs.boxShadow : null,
     qlhead: R(qlhead), qheadCls: qlhead?.className || "", qheadDisplay: qlhead ? qhCs.display : null, qheadBorder: bw(qlhead), qheadShadow: qlhead ? qhCs.boxShadow : null,
     qheadGap: qlhead ? qhCs.columnGap : null, qheadPad: qlhead ? [qhCs.paddingTop, qhCs.paddingRight, qhCs.paddingBottom, qhCs.paddingLeft] : null, qheadAlign: qlhead ? qhCs.alignItems : null, qheadWrap: qlhead ? qhCs.flexWrap : null,
@@ -251,6 +252,10 @@ function assertAligned(rows, label) {
     assert.ok(Math.max(...ql) - Math.min(...ql) <= 0.55, `${label}: title left edges spread ${(Math.max(...ql) - Math.min(...ql)).toFixed(2)}px > 0.5: ${JSON.stringify(rs.slice(0, 6).map(r => [r.qn.text, r.qt.l]))}`);
   }
 }
+function assertListOnTiles(s, label) {
+  const tl = Math.min(...s.pbTiles.map(t => t.l)), tr = Math.max(...s.pbTiles.map(t => t.r));
+  assert.ok(s.pbTiles.length > 0 && Math.abs(s.ql.l - tl) <= 0.5 && Math.abs(s.ql.r - tr) <= 0.5, `${label}: open list [${s.ql.l}, ${s.ql.r}] != top bar tile outer edges [${tl}, ${tr}]`);
+}
 function assertNoSearch(s, label) {
   assert.equal(s.hasSearch, false, `${label}: a search field (#qSearch/.qsearch) is still in the DOM`);
 }
@@ -304,6 +309,7 @@ function assertPhonePanel(s, label) {
   /* panel hangs off entry's bottom edge, same width/x, no seam/overlap */
   assert.ok(Math.abs(s.entryRect.w - s.ql.w) <= 0.5, `${label}: entry width ${s.entryRect.w} != qlist width ${s.ql.w}`);
   assert.ok(Math.abs(s.entryRect.l - s.ql.l) <= 0.5, `${label}: entry x ${s.entryRect.l} != qlist x ${s.ql.l}`);
+  assertListOnTiles(s, label);
   assert.ok(Math.abs(s.ql.t - s.entryRect.b) <= 0.5, `${label}: qlist top ${s.ql.t} != entry bottom ${s.entryRect.b}`);
   assert.equal(s.qlBg, PANEL, `${label}: #qlist bg ${s.qlBg} != ${PANEL}`);
   assert.equal(px(s.qlRadii[0]), 0, `${label}: #qlist top-left radius ${s.qlRadii[0]} != 0`);
@@ -669,6 +675,17 @@ try {
     }
   });
 
+  await step("TQ-9FA1C7 touch 980: open list edges = top bar tile outer edges, entry same width/x", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 980, height: 800 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C4142"); await anyOpened(page, /^CALC1_H/);
+      await openList(page); const s = await inspect(page);
+      assertListOnTiles(s, "touch 980");
+      assert.ok(Math.abs(s.entryRect.w - s.ql.w) <= 0.5 && Math.abs(s.entryRect.l - s.ql.l) <= 0.5, `touch 980: entry ${JSON.stringify(s.entryRect)} != list ${JSON.stringify(s.ql)}`);
+    } finally { await ctx.close(); }
+  });
+
   await step("desktop 1280x800 ?ui=v7: one-row header, 3 cols, mock row/tab styles, ellipsis, entry move, 0px current move, focus, arrows, click tabs, close", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
@@ -874,7 +891,7 @@ try {
           assertWideHeader(s, label);
           assertBorders(s, label);
           assert.equal(s.qlMaxW, "none", `${label}: panel max-width ${s.qlMaxW} != none`);
-          assert.ok(s.ql.w >= s.iw * 0.9, `${label}: panel width ${s.ql.w} not full width (${s.iw})`);
+          assertListOnTiles(s, label);
           assert.ok(s.ql.b <= s.ih + 1, `${label}: panel bottom ${s.ql.b} > viewport ${s.ih}`);
           assert.equal(s.olStyleQnw, qnRem(cfg.n), `${label}: --qn-w ${s.olStyleQnw} != ${qnRem(cfg.n)}`);
           const maxH = s.qlMaxH === "none" ? Infinity : parseFloat(s.qlMaxH);
@@ -922,7 +939,7 @@ try {
     }
   });
 
-  await step("1280x800 groups: 31=2x30, 142=5x30, 300=6x50, 500=5x100, 1000=7x150; click last tab stays open; number col rem", async () => {
+  await step("1280x800 groups: 31=2x30, 142=5x30, 300=6x50, 500=5x100, 1000=5x200; click last tab stays open; number col rem", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
     try {
@@ -934,7 +951,7 @@ try {
         { bank: "BANK_C4142", pre: "H", n: 142, size: 30, groups: 5 },
         { bank: "BANK_C4300", pre: "M", n: 300, size: 50, groups: 6 },
         { bank: "BANK_C4500", pre: "N", n: 500, size: 100, groups: 5 },
-        { bank: "BANK_C4K", pre: "G", n: 1000, size: 150, groups: 7 },
+        { bank: "BANK_C4K", pre: "G", n: 1000, size: 200, groups: 5 },
       ]) {
         const label = `N=${cfg.n}`;
         await gotoBank(page, cfg.bank, `CALC1_${cfg.pre}`, cfg.n);
