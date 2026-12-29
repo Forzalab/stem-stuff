@@ -356,16 +356,16 @@ html.ui-v7.dock-bottom.ql-open .dock {
   padding: var(--v7-bar-top, 8px) var(--gut) 0;
 }
 html.ui-v7.dock-bottom.ql-open #barTab { display: none; }
-/* entry = the panel's header: --card, top corners 1.5rem; upload 3rem beside the code well (static sibling, not over it) */
+/* entry = the panel's header: --card, top corners 1.5rem; upload 2.75rem (44px target, 1.25rem icon => .75rem empty each side) beside the code well */
 html.ui-v7.dock-bottom.ql-open #entry.entry {
-  display: flex; align-items: center; gap: .75rem;
+  display: flex; align-items: center; gap: 0;
   background: var(--card); border-radius: calc(1.5rem) calc(1.5rem) 0 0;
-  padding: .75rem .75rem .5rem; margin: 0 auto; width: auto; max-width: 30rem;
+  padding: .75rem .75rem .5rem 0; margin: 0 auto; width: auto; max-width: 30rem;
   box-sizing: border-box; position: relative;
 }
 html.ui-v7.dock-bottom.ql-open #entry.entry > #upload {
   position: static; transform: none; left: auto; top: auto;
-  flex: 0 0 3rem; width: 3rem; height: 3rem; margin: 0; padding: 0; border: 0;
+  flex: 0 0 2.75rem; width: 2.75rem; height: 2.75rem; margin: 0; padding: 0; border: 0;
   border-radius: calc(1rem); background: transparent; box-shadow: none;
   color: var(--ql-ink-dim); z-index: auto;
 }

@@ -9,7 +9,7 @@
 //   twin tree: letters weight 500, chevron at right end after marks (qrow: anchor then chev; qkn: kind label then chev), a/b right edge
 //   on root number, leaf title on root title line;
 //   phone 390: no groups, all rows visible, one card panel: #entry header at top (--card, radius 1.5rem 1.5rem 0 0, padding
-//   .75rem .75rem .5rem, gap .75rem, upload 3rem static beside 3rem code well #02040d radius 1rem), #qlist hangs off entry's bottom
+//   .75rem .75rem .5rem 0, gap 0, upload 2.75rem static beside 3rem code well #02040d radius 1rem; icon .75rem each side), #qlist hangs off entry's bottom
 //   (same width/x, radius 0 0 1.5rem 1.5rem, border 0, bg #0d142a), #dock transparent/no shadow; dynamic bottom fade (.fade-b on
 //   #qlist only while rows are hidden below: top/mid yes, end/fits/kbup/close/wide no); rows show the FULL title (nav.js fullTitle,
 //   no 60-char clip/…), phone wraps never cut, wide same DOM text + CSS nowrap ellipsis; flag off builds none of it.
@@ -298,8 +298,8 @@ function assertPhonePanel(s, label) {
   assert.ok(near(s.entryRadii[0], 1.5, fs) && near(s.entryRadii[1], 1.5, fs), `${label}: #entry top radius ${JSON.stringify(s.entryRadii)} != 1.5rem (${1.5 * fs}px)`);
   assert.equal(px(s.entryRadii[2]), 0, `${label}: #entry bottom-right radius ${s.entryRadii[2]} != 0`);
   assert.equal(px(s.entryRadii[3]), 0, `${label}: #entry bottom-left radius ${s.entryRadii[3]} != 0`);
-  assert.ok([0.75, 0.75, 0.5, 0.75].every((v, i) => near(s.entryPad[i], v, fs)), `${label}: #entry padding ${JSON.stringify(s.entryPad)} != .75rem .75rem .5rem`);
-  assert.ok(near(s.entryGap, 0.75, fs), `${label}: #entry gap ${s.entryGap} != .75rem (${0.75 * fs}px)`);
+  assert.ok([0.75, 0.75, 0.5, 0].every((v, i) => near(s.entryPad[i], v, fs)), `${label}: #entry padding ${JSON.stringify(s.entryPad)} != .75rem .75rem .5rem 0`);
+  assert.ok(near(s.entryGap, 0, fs), `${label}: #entry gap ${s.entryGap} != 0 (${s.entryGap})`);
   assert.equal(s.entryDisplay, "flex", `${label}: #entry display ${s.entryDisplay} != flex`);
   /* panel hangs off entry's bottom edge, same width/x, no seam/overlap */
   assert.ok(Math.abs(s.entryRect.w - s.ql.w) <= 0.5, `${label}: entry width ${s.entryRect.w} != qlist width ${s.ql.w}`);
@@ -322,14 +322,17 @@ function assertPhonePanel(s, label) {
   assert.ok(near(s.codeBoxRadius, 1, fs), `${label}: code box radius ${s.codeBoxRadius} != 1rem (${fs}px)`);
   assert.ok(s.codeBoxBorder.every(w => w === "0px"), `${label}: code box has a border ${JSON.stringify(s.codeBoxBorder)}`);
   assert.ok(near(s.codeBoxPadLeft, 1, fs), `${label}: code box padding-left ${s.codeBoxPadLeft} != 1rem (${fs}px)`);
-  /* upload: 3rem static square, direct child of #entry (not inside .code-box), beside the code well */
+  /* upload: 2.75rem (44px) static square, direct child of #entry (not inside .code-box), beside the code well; icon empty space <= .75rem each side */
   assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.uploadBg || ""), `${label}: upload has a fill ${s.uploadBg}`);
   assert.ok(s.uploadBorder.every(w => w === "0px"), `${label}: upload has a border ${JSON.stringify(s.uploadBorder)}`);
-  assert.ok(s.upload && Math.abs(s.upload.w - 3 * fs) <= 1 && Math.abs(s.upload.h - 3 * fs) <= 1, `${label}: upload ${JSON.stringify(s.upload)} != 3rem x 3rem`);
+  assert.ok(s.upload && Math.abs(s.upload.w - 2.75 * fs) <= 1 && Math.abs(s.upload.h - 2.75 * fs) <= 1, `${label}: upload ${JSON.stringify(s.upload)} != 2.75rem x 2.75rem`);
+  assert.ok(s.upload.w >= 44 && s.upload.h >= 44, `${label}: upload touch area ${s.upload.w}x${s.upload.h} < 44px`);
+  assert.ok(s.uploadIco.l - s.entryRect.l <= 0.75 * fs + 0.5 && s.codeBox.l - s.uploadIco.r <= 0.75 * fs + 0.5, `${label}: upload icon empty space ${(s.uploadIco.l - s.entryRect.l).toFixed(2)}/${(s.codeBox.l - s.uploadIco.r).toFixed(2)}px > .75rem`);
+  assert.ok(s.uploadIco.l - s.upload.l <= 0.75 * fs + 0.5 && s.upload.r - s.uploadIco.r <= 0.75 * fs + 0.5, `${label}: upload icon inside-button padding ${(s.uploadIco.l - s.upload.l).toFixed(2)}/${(s.upload.r - s.uploadIco.r).toFixed(2)}px > .75rem`);
   assert.equal(s.uploadPos, "static", `${label}: upload position ${s.uploadPos} != static`);
   assert.equal(s.uploadDirectEntry, true, `${label}: upload is not a direct child of #entry`);
   assert.equal(s.uploadInCodeBox, false, `${label}: upload is inside .code-box`);
-  assert.ok(s.upload.r <= s.codeBox.l - 8, `${label}: upload (right ${s.upload.r}) is not beside the code box (left ${s.codeBox.l})`);
+  assert.ok(Math.abs(s.upload.r - s.codeBox.l) <= 0.5, `${label}: upload (right ${s.upload.r}) does not meet code box (left ${s.codeBox.l})`);
 }
 function assertWideHeader(s, label) {
   assert.equal(s.dockBottom, false, `${label}: not wide desktop`);
