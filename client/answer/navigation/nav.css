@@ -361,7 +361,7 @@ html.ui-v7 #qlist.qlist .qkn .qkt {
 html.ui-v7.dock-bottom.ql-open .dock {
   position: fixed; top: 0; bottom: auto; left: 0; right: 0;
   background: transparent; box-shadow: none;
-  padding: var(--v7-bar-top, 8px) var(--ql-side) 0;
+  padding: var(--v7-bar-top, .5rem) var(--ql-side) 0;
 }
 html.ui-v7.dock-bottom.ql-open #barTab { display: none; }
 /* entry = the panel's header: --card, top corners 1.5rem; upload 2.75rem (44px target, 1.25rem icon => .75rem empty each side) beside the code well */
