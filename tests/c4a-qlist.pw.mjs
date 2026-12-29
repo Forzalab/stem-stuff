@@ -65,7 +65,7 @@ writeFileSync(join(BANKS, "BANK_C4T.json"), JSON.stringify({ v: 20261022, proble
   twin("CALC1_T01B", { twin: "b", parent_template: "CALC1_T01", twin_topic: "Signs" }), twin("CALC1_T02")] }));
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)],
-  { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
+  { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_C47", STEM_FRONT_TITLE: "Exam C47", STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 
 const { qNew, qShow, qPick } = await import("../client/pure_logic_modules/shuffle.mjs");
@@ -647,6 +647,26 @@ try {
         await page.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 4000 });
       }
     } finally { await ctx.close(); }
+  });
+
+  await step("TQ-3A0941 front bank: no Shuffle/Skip on ui-v7, old look keeps both, rows + Next + Back work", async () => {
+    for (const [ui, want] of [["v7", 0], ["off", 2]]) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(BASE + `/?ui=${ui}#BANK_C47`); await anyOpened(page, /^CALC1_Q/);
+        await openList(page);
+        const vis = await page.evaluate(() => { const show = e => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden"; return [document.querySelector("#qmix"), document.querySelector("#qskip")].filter(show).length; });
+        assert.equal(vis, want, `?ui=${ui}: visible Shuffle/Skip buttons ${vis} != ${want}`);
+        if (ui === "v7") {
+          const cur = await page.textContent("#pcode");
+          const target = await page.evaluate(c => [...document.querySelectorAll("#qlist a")].find(a => a.getAttribute("href") !== "#" + c).getAttribute("href").slice(1), cur);
+          await page.click(`#qlist a[href="#${target}"]`); await opened(page, target);
+          await page.click("#qnext"); await page.waitForFunction(c => document.querySelector("#pcode")?.textContent !== c, target, { timeout: 6000 });
+          await page.click("#qprev"); await opened(page, target);
+        }
+      } finally { await ctx.close(); }
+    }
   });
 
   await step("desktop 1280x800 ?ui=v7: one-row header, 3 cols, mock row/tab styles, ellipsis, entry move, 0px current move, focus, arrows, click tabs, close", async () => {

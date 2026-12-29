@@ -595,7 +595,7 @@ function init() {
     const on = codes.length > 0;
     const file = !bank() && on && o.fileName ? o.fileName(cur) || o.fileName(codes[0]) || "" : "";
     name.textContent = bank() ? (front() ? bank().front : bank().code) : "Questions";   // which bank you are in, at a glance (Tony, Oct 5; docs/design/COPY-CTA.md); the front bank: its title only (Tony #4)
-    modes.hidden = !front();                                         // Shuffle / Skip this question: the front bank's list only
+    modes.hidden = !front() || v7;                                  // Shuffle / Skip this question: the front bank's old-look list only (TQ-3A0941)
     if (front()) { $("#qmixTx").textContent = Q().mix ? "Start with easy ones" : "Shuffle"; $("#qmixIco").hidden = !!Q().mix; skip.hidden = !!Q().mix; }   // the label in its span, so the shuffle icon stays (shown with "Shuffle" only)
     btn.setAttribute("aria-label", "Question list");
     btn.title = bank() ? bank().code : file;                                // which bank or file: on hover, for Tony
