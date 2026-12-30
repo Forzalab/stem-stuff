@@ -89,9 +89,9 @@ try {
     const z = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);   // ZOOM-C: the rem sizes scale by root / 16
     check(m.scrollW <= m.innerW, `${at} no sideways page scroll (${m.scrollW} <= ${m.innerW})`);
     check(m.lang === "C++" && m.label === "C++ code", `${at} the header shows the language (${m.lang})`);
-    check(m.lines === 9 && (width <= 480 ? !m.numbered : m.numbered), `${at} one line per real line, numbered on desktop only (${m.lines})`);   // CB-PHONE: no gutter on phones
+    check(m.lines === 9 && m.numbered, `${at} one line per real line, each numbered (${m.lines})`);   // CB-LN-SMALL (Tony Nov 17, app.css): v7 phones show the numbers too, 9px
     check(/Atkinson Hyperlegible Mono/.test(m.font) && Math.abs(parseFloat(m.size) - (width <= 480 ? 14 : 16) * z) <= .5 && m.weight === "400", `${at} --mono ${width <= 480 ? 14 : 16}px 400 (${m.size} ${m.weight})`);   // CB-PHONE-13 (Nov 16): 13px on phones
-    check(m.pad > 0 && m.inset[0] === m.pad && m.inset[1] === m.pad && m.radius === "8px", `${at} a well inside the card's margin, 8px radius (${m.inset} pad ${m.pad} ${m.radius})`);
+    check(m.pad > 0 && m.inset[0] === m.pad && m.inset[1] === m.pad && m.radius === "16px", `${at} a well inside the card's margin, 16px radius (${m.inset} pad ${m.pad} ${m.radius})`);   // CB-FLOAT (Tony Nov 17, app.css html.ui-v7 .cb)
     check(m.longRows >= 2 && m.lefts.length === m.longRows, `${at} the long line wraps (${m.longRows} rows)`);
     check(m.lefts.slice(1).every(x => Math.abs(x - m.lefts[0] - 4 * m.ch) <= 1), `${at} every wrapped row hangs at its indent + 2ch (${m.lefts}, 1ch ${m.ch.toFixed(1)})`);
     if (!phone) check(m.forRows === 1, `${at} a line that fits stays one row`);

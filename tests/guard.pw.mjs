@@ -41,7 +41,7 @@ const graded = (page, n) => page.waitForFunction(k => window.__drill.state.tries
 const pick = async (page, i) => {
   await page.waitForFunction(n => document.querySelectorAll("#q .opt:not(:disabled)").length > n, i, { timeout: 5000 });
   const t0 = await page.evaluate(() => window.__drill.state.tries.length);
-  await (await page.$$("#q .opt:not(:disabled)"))[i].click(); await page.click("#q .ch:has(.opt[aria-checked=true]) .send"); await graded(page, t0 + 1);
+  await (await page.$$("#q .opt:not(:disabled)"))[i].click(); await page.click("#mcGo"); await graded(page, t0 + 1);
 };
 async function run(w, h) {
   const b = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });

@@ -1139,6 +1139,7 @@ function clDrag(el) {
       const pin = sheetPin(peek, peek, gap);
       inset = pin; bd.style.setProperty("--cl-bt", pin + "px");
       paint(); atRest();
+      requestAnimationFrame(() => { if (phone() && cl.open) { vw = 0; onResize(); } });   // TQ-19A31B: measure again once shell.js has dropped the landscape .side class
     }
   });
 }
