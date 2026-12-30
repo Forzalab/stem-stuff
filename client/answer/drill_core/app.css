@@ -100,7 +100,7 @@
   --s1: 0.25rem; --s2: 0.5rem; --s3: 0.75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2rem; --s7: 3rem;
   --gut: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
   /* size tokens: button, the fields that hold one (button + 2 x 2px border), its icon, the column. Desktop raises them (see the end of this file) */
-  --bw: 1px; --ring: 2px;   /* borders (STYLE.md 2.6): ONE line weight, dashed or solid (tone carries meaning, not width); one keyboard ring (2px, an outline) */
+  --bw: 1px; --ring: 2px; --ring-field: .1875rem;   /* borders (STYLE.md 2.6): ONE line weight, dashed or solid (tone carries meaning, not width); one keyboard ring (2px, an outline); --ring-field = the v7 answer field ring (.1875rem, rem so it follows root text) */
   --btn: 3rem; --fld: calc(var(--btn) + .25rem); --ico: 1.5rem; --col: 52rem;
   /* elevation: two-part shadow, tighter part fades as the layer rises (Refactoring UI, "Creating depth") */
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);

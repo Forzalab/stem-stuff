@@ -76,10 +76,20 @@ html.ui-v7 .code-box, html.ui-v7 .code-box:hover, html.ui-v7 .code-box:focus-wit
 html.ui-v7 #q .ff:not(.ok):not(.bad):not(.rbox), html.ui-v7 .code-box, html.ui-v7.proof-split #q .ff.proof:not(.ok):not(.bad) {
   background: #060b1b;
 }
-/* focus (Tony Nov 15, round 3): no glow. Keyboard focus = the offset outline (focus-visible); a mouse or tap focus (strip.js sets [data-ptr] on pointerdown) shows no ring, only the well */
-/* round 4: the outline wraps the whole field (the well), never the inner input; the input itself never shows one. A judged field (.bad / .ok) shows none either. */
+/* focus (Tony Nov 15, round 3; ring inside, Dec 29): no glow. The one ring is inset (--ring-field, inside the edge, so the field+ring
+   is as high as its key); the typed field shows it on every focus (also after a tap — it had no other ring), the code box on keyboard focus
+   only (strip.js sets [data-ptr] on pointerdown). */
+/* round 4: the ring wraps the whole field (the well), never the inner input; the input itself never shows one. A judged field (.bad / .ok) shows none either. */
+/* the typed field draws it on ::before: the focus lift scales the box, and Chromium pixel-snaps a transformed box's own layer (the painted
+   field ends ~0.4px short of its layout edge); the outline overhangs by --bw and clip-path: border-box cuts it back at the edge, which
+   rasterizes the ring on the scaled edge so it stays flush with the key. Screen readers/DOM unchanged (absolute, empty, no pointer). */
 html.ui-v7 #q .ff input:focus-visible, html.ui-v7 #q .ff input:focus, html.ui-v7 .code-box input:focus-visible, html.ui-v7 .code-box input:focus { outline: none; }
-html.ui-v7 #q .ff:has(input:focus-visible):not(.bad):not(.ok):not(.rbox):not([data-ptr]), html.ui-v7 .code-box:has(input:focus-visible):not([data-ptr]) { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--r-tile); }
+html.ui-v7 .code-box:has(input:focus-visible):not([data-ptr]) { outline: var(--ring-field) solid var(--focus); outline-offset: calc(-1 * var(--ring-field)); border-radius: var(--r-tile); }
+html.ui-v7 #q .ff:has(input:focus):not(.bad):not(.ok):not(.rbox)::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; corner-shape: inherit;
+  outline: calc(var(--ring-field) + var(--bw)) solid var(--focus); outline-offset: calc(-1 * var(--ring-field));
+  clip-path: border-box; pointer-events: none;
+}
 html.ui-v7 #q .ff input:focus::placeholder { color: var(--hint); }   /* the placeholder shows while the field is empty, focus or not */
 html.ui-v7 #q > .how { display: block !important; font-size: var(--fs--1); line-height: var(--lh--1); color: var(--muted); }   /* ICK PR-A (A1, ICK-R1 3a): the "Tick all..." line is a caption: 13px, muted */   /* the hint line stays (the caption's :has rule hid it on focus) */
 html.ui-v7 .ff > .fl { display: none; }   /* Tony Nov 15 (round 3): no floating caption; the placeholder is the only label, and it hides when typing */
@@ -273,18 +283,22 @@ html.ui-v7 #q :is(.ff#ff:not(.rbox), .mparts .part > .ff, .chk) > .nx .nf {
   display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; corner-shape: inherit; background: none; color: inherit; box-shadow: none; transform: none;
 }
 html.ui-v7 #q :is(.ff#ff:not(.rbox), .mparts .part > .ff, .chk) > .nx .nf > span { display: none; }
-/* ICE (Tony Dec 28): the Check key that can be pressed (and its spinner) wears the primary. Waiting, judged and restored-wrong keys and the Next keep the navy face. */
-html.ui-v7 #q:not(:has(.choices.waiting)) :not(.ff.bad) > :is(#ansGo, .send, #mcGo):not(.nx, .waiting, .k-wait, .k-bad, .k-ok) { --key-face: var(--action); --key-ink: var(--action-ink); }
+/* ICE (Tony Dec 28; Next Dec 29): a Check key that can be pressed (and its spinner) wears the primary. Waiting, judged and restored-wrong keys keep the navy face. */
+html.ui-v7 #q:not(:has(.choices.waiting)) :not(.ff.bad) > :is(#ansGo, .send, #mcGo):not(.nx, .waiting, .k-wait, .k-bad, .k-ok) { --key-face: var(--action); --key-ink: var(--action-ink); --key-ring: var(--action-ink); }
+/* every Next is ice as soon as it can be pressed, also after the last miss (T17b-1 makes .nx.k-wait a live nav key) */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx) { --key-face: var(--action); --key-ink: var(--action-ink); --key-ring: var(--action-ink); }
 /* states: empty / wait */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo):disabled { opacity: var(--key-off); cursor: default; pointer-events: none; }
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-wait { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); cursor: default; pointer-events: none; animation: none; }   /* .g-next pins opacity 1 with fill both: the dim needs the landing animation off */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo).k-wait { opacity: 1; background: var(--float); color: var(--line); cursor: default; pointer-events: none; animation: none; }   /* the retry Check after a miss: quiet off, same as the empty state; .g-next pins opacity 1 with fill both: the dim needs the landing animation off */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx).k-wait { opacity: 1; background: var(--key-face); color: var(--key-ink); cursor: default; pointer-events: none; animation: none; }   /* the lower Next after a final miss stays ice */
 /* OFF (nothing to check yet): a quiet key, not a faded one */
 html.ui-v7:not(.grading) #q#q#q:not(:has(.choices.waiting)) :not(.ff.bad) > :is(#ansGo, .send, #mcGo):disabled:not(.nx, .waiting, .k-wait, .k-bad, .k-ok) { opacity: 1; background: var(--float); color: var(--line); transition: none; }
 html.ui-v7:not(.grading) #freezeIn#freezeIn #q#q:not(:has(.choices.waiting)) .chk > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) .ib1-go { opacity: 1; }   /* the empty tile key too: its arrow is --line, not dimmed twice */
-/* a restored judged-wrong field shows the final state static: its key is the dimmed arrow until the answer changes (no replay) */
-html.ui-v7 #q :is(.ff#ff.bad:not(.cue, .rbox) > #ansGo:not(.k-bad, .k-ok), .mparts .part > .ff.bad:not(.shut) > .send:not(.k-bad, .k-ok)) { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); }
-/* focus-visible: the app's one keyboard ring */
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx):focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
+/* a restored judged-wrong field shows the final state static: its key is the quiet off look until the answer changes (no replay) */
+html.ui-v7 #q :is(.ff#ff.bad:not(.cue, .rbox) > #ansGo:not(.k-bad, .k-ok), .mparts .part > .ff.bad:not(.shut) > .send:not(.k-bad, .k-ok)) { opacity: 1; background: var(--float); color: var(--line); }
+/* focus-visible: the app's one keyboard ring, drawn INSIDE the key so its height does not grow: .125rem, .1875rem from the edge
+   (outline-offset = -(.125rem + .1875rem)); ink --action-ink on an ice key, --focus on a navy or quiet key (>= 3:1) */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx):focus-visible { outline: .125rem solid var(--key-ring, var(--focus)); outline-offset: -.3125rem; }
 /* BUSY / grading: the arrow morphs to the spinner (120ms), then the svg turns 700ms linear infinite; face stays --chip full */
 @keyframes key-spin { to { rotate: 360deg; } }
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo) { opacity: 1; cursor: progress; }
@@ -294,15 +308,17 @@ html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo)::after { content: none; animation: none; }
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo) > .ib1-go { visibility: visible; }
 /* VERDICT: the spin freezes on the next half-turn while the glyph becomes the disabled arrow / tick and the face shifts; 120ms */
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo).k-bad { opacity: 1; background: var(--float); color: var(--line); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx).k-bad { opacity: 1; background: var(--key-face); color: var(--key-ink); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
 /* T17b-1: the lower Next is a navigation key, not a retry Check: a bad verdict keeps the neutral arrow but must take a tap
    (the retry Check above stays inert until its next edit re-arms it). !important: the shared .k-wait / .k-bad look must stay. */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx):is(.k-bad, .k-wait) { pointer-events: auto !important; cursor: pointer !important; }
-/* T17b-2 (Tony Dec 7): the lower Next is a live nav key after a final miss, so it keeps the right-answer live look: only the retry Check wears the
-   shared .k-bad / .k-wait grey ink. Background / opacity / border-width already match; the border colour and the arrow stroke follow currentColor.
-   !important: the shared state rules carry two ids (their :is list names #ff > #ansGo), more than a .nx-only selector can claim. */
+/* T17b-2 (Tony Dec 7; Next ice Dec 29): the lower Next is a live nav key after a final miss, so it keeps the same live ice look as the
+   right-answer Next: only the retry Check wears the quiet off look. Background / opacity / border-width already match; the border colour
+   and the arrow stroke follow currentColor.
+   !important: the state rules carry two ids (their :is list names #ff > #ansGo), more than a .nx-only selector can claim. */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx):is(.k-bad, .k-wait) { color: var(--key-ink) !important; }
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok { background: var(--correct-fill); color: var(--correct); transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok { background: var(--correct-fill); color: var(--correct); --key-ring: var(--focus); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad .ib1-go path { d: var(--key-g-arrow); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok .ib1-go path { d: var(--key-g-tick); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-stop { transition-duration: var(--key-fast); }

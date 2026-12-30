@@ -31,7 +31,7 @@ const shot = async (p, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursi
 const rgb = h => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
 const faded = page => page.waitForFunction(() => !document.querySelector("#q").getAnimations({ subtree: true }).some(a => a instanceof CSSTransition && a.playState !== "finished"), null, { timeout: 3000 });
 const r3 = s => String(s).replace(/-?\d+\.\d{4,}/g, n => (+n).toFixed(3));   // computed oklab(): 3 decimals (under 1 of 255), the last digits differ between machines
-const COL = { idle: rgb("#0d142a"), picked: "oklab(0.344 -0.003 -0.049)", key: "rgb(185, 211, 251)", next: rgb("#283352"), off: rgb("#141d36"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };
+const COL = { idle: rgb("#0d142a"), picked: "oklab(0.344 -0.003 -0.049)", key: "rgb(185, 211, 251)", next: rgb("#b9d3fb"), off: rgb("#141d36"), right: rgb("#0c2c22"), wrong: rgb("#3e141e") };   /* next = ice (was --chip rgb(40,51,82); Dec 29) */
 
 /* ---- real fixtures (choice text from BANK_PSY4; math values from the named problems) ---- */
 const PSY4_AA2 = {
@@ -469,7 +469,7 @@ try {
       const fin = await state(page);
       const nxFin = await page.evaluate(() => { const n = document.querySelector("#q .nx"), r = n.getBoundingClientRect(), p = n.querySelector("svg.ib1-go path"), cs = getComputedStyle(n); return { r: { l: r.left, t: r.top, w: r.width, h: r.height }, bg: cs.backgroundColor, cls: n.className, d: p && getComputedStyle(p).d, disabled: n.disabled }; });
       assert.ok(closeEnough(nxFin.r.l, slotR.l, .6) && closeEnough(nxFin.r.t, slotR.t, .6) && closeEnough(nxFin.r.w, slotR.w, .6) && closeEnough(nxFin.r.h, slotR.h, .6), `${w}: final Next stays in Check's slot ${JSON.stringify({ slotR, nxFin })}`);
-      assert.equal(nxFin.bg, COL.next, `${w}: final Next face --chip: ${nxFin.bg}`);
+      assert.equal(nxFin.bg, COL.next, `${w}: final Next face ice (was --chip; Dec 29): ${nxFin.bg}`);
       assert.ok(!nxFin.disabled && /M\s*5\s+12/.test(String(nxFin.d || nxFin.cls)), `${w}: final Next live with arrow: ${JSON.stringify(nxFin)}`);
       await shot(page, `c1-${w}-PSY4_AA2-5-next`);
       const before = await page.evaluate(() => ({ code: document.querySelector("#pcode")?.textContent || "", hash: location.hash }));

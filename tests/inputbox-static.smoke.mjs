@@ -367,9 +367,10 @@ const speedOf = (page, wantW) => page.evaluate(async wantW => {
 }, wantW);
 /* IB-2: the whole focus motion contract in one read */
 const liftOf = (page, sel) => page.evaluate(s => {
-  const e = document.querySelector(s), c = getComputedStyle(e);
+  const e = document.querySelector(s), c = getComputedStyle(e), b = getComputedStyle(e, "::before");
   return { tr: c.transform, sh: c.boxShadow, bc: c.borderTopColor, bw: c.borderTopWidth, r: c.borderTopLeftRadius,
-    dur: c.transitionDuration, ease: c.transitionTimingFunction, prop: c.transitionProperty };
+    dur: c.transitionDuration, ease: c.transitionTimingFunction, prop: c.transitionProperty,
+    pb: { c: b.content, os: b.outlineStyle, ow: b.outlineWidth, oo: b.outlineOffset, oc: b.outlineColor, cp: b.clipPath } };
 }, sel);
 /* the focus edge is an edge: >= 3:1 against the card, composited over the field's own ground */
 const edgeRatio = (page, sel) => page.evaluate(s => {
@@ -542,7 +543,11 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(focus.tr, SCALE, `focus lifts in place (IB-2): ${focus.tr}`);
     assert.ok(Math.abs(parseFloat(focus.r) - liftR * Z) <= .05, `focus keeps the Soft-lift squircle (${focus.r}, want ${liftR})`);
     assert.equal(focus.bw, "0px", `focus keeps the borderless well: ${JSON.stringify(focus)}`);
-    assert.match(focus.sh, /0px 0px 0px 2px/, "focus: the 2px --action ring: " + focus.sh);
+    assert.doesNotMatch(focus.sh, /0px 0px 0px 2px/, "focus: no shadow ring (inset ring): " + focus.sh);
+    assert.equal(focus.pb.os, "solid", "focus: the inset ring ::before is drawn: " + JSON.stringify(focus.pb));
+    assert.equal(focus.pb.oc, "rgb(185, 211, 251)", "focus ring is --focus: " + focus.pb.oc);
+    assert.equal(focus.pb.cp, "border-box", "focus ring is clipped to the edge: " + focus.pb.cp);
+    assert.ok(parseFloat(focus.pb.oo) <= -2.9 && parseFloat(focus.pb.ow) > Math.abs(parseFloat(focus.pb.oo)), "focus ring sits inside the edge: " + JSON.stringify(focus.pb));
     assert.match(focus.sh, /0px 2px 5px 0px inset/, "focus: the well stays under the ring: " + focus.sh);
     assert.match(focus.sh, /0px 12px 26px -8px/, "focus: the shadow straight underneath: " + focus.sh);
     assert.doesNotMatch(focus.sh, /0px 1px 0px 0px inset/, "focus: no lit top edge: " + focus.sh);
@@ -630,7 +635,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
           spinBgs: [...ff.querySelectorAll(".ib3-spin")].map(s => getComputedStyle(s).backgroundImage),
           violet: col("var(--fig-violet-1, #8f78f5)"), correct: col("var(--correct)"),
           af: col("var(--action-fill)"), ac: col("var(--action)"), ao: col("var(--action-on)"),
-          ringOp: +getComputedStyle(ring).opacity, ringPad: getComputedStyle(ring).paddingTop, rings: ff.querySelectorAll(".ib3-ring").length,
+          ringOp: +getComputedStyle(ring).opacity, ringPad: getComputedStyle(ring).paddingTop, ringBw: getComputedStyle(ring).borderTopWidth, ringInset: getComputedStyle(ring).inset,
+          before: getComputedStyle(ff, "::before").content, rings: ff.querySelectorAll(".ib3-ring").length,
           glowFilter: getComputedStyle(glow).filter, glowOp: +getComputedStyle(glow).opacity,
           blur: getComputedStyle(inp).filter, blurUnit: unit ? getComputedStyle(unit).filter : "blur(0.8px)",
           keyOp: +getComputedStyle(key).opacity, after: ka.content, afterAnim: ka.animationName,
@@ -653,7 +659,10 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       assert.ok(t.names.every(n => !n), "no CSS animation-name (Web Animations transform keyframes only): " + JSON.stringify(t.names));
       assert.equal(t.rings, 1, "one ring layer on the single box");
       assert.equal(t.ringOp, 1, `ring opacity ${t.ringOp}`);
-      assert.equal(t.ringPad, "3.5px", `ring width ${t.ringPad} (want 3.5px)`);
+      assert.equal(t.ringPad, "0px", `IB-3 ring is a border mask, not padding: ${t.ringPad}`);
+      assert.ok(parseFloat(t.ringBw) >= 2.9, `IB-3 ring border width ${t.ringBw} (want --ring-field)`);
+      assert.equal(t.ringInset, "0px", `IB-3 ring geometry matches IB-4 (inset 0): ${t.ringInset}`);
+      assert.equal(t.before, "none", "thinking: the aurora is the only ring (the field focus ring ::before is off)");
       const flat = t.spinBgs.map(x => x.replace(/\s+/g, ""));
       assert.ok(flat.length >= 2, "the aurora and its glow copy are there: " + flat.length);
       for (const [i, bg] of flat.entries()) {
@@ -697,7 +706,11 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(f.tr, SCALE, `focus lifts in place: ${f.tr}`);
     assert.notEqual(f.tr, rest.tr, "rest is not lifted");
     assert.ok(Math.abs(parseFloat(f.r) - liftR * Z) <= .05, `focus radius ${f.r} (want ${liftR})`);
-    assert.match(f.sh, /0px 0px 0px 2px/, "the 2px --action focus ring: " + f.sh);
+    assert.doesNotMatch(f.sh, /0px 0px 0px 2px/, "the shadow ring is gone (inset ring): " + f.sh);
+    assert.equal(f.pb.os, "solid", "focus ring ::before is drawn: " + JSON.stringify(f.pb));
+    assert.equal(f.pb.oc, "rgb(185, 211, 251)", "focus ring is --focus: " + f.pb.oc);
+    assert.equal(f.pb.cp, "border-box", "focus ring is clipped to the edge: " + f.pb.cp);
+    assert.ok(parseFloat(f.pb.oo) <= -2.9 && parseFloat(f.pb.ow) > Math.abs(parseFloat(f.pb.oo)), "focus ring sits inside the edge: " + JSON.stringify(f.pb));
     assert.match(f.sh, /0px 2px 5px 0px inset/, "the well stays under the ring: " + f.sh);
     assert.match(f.sh, /0px 2px 4px/, "the near shadow: " + f.sh);
     assert.match(f.sh, /0px 12px 26px -8px/, "the far shadow straight underneath: " + f.sh);
@@ -706,34 +719,32 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     assert.equal(f.bw, "0px", `focus stays borderless: ${f.bw}`);
     return `tr ${f.tr}, ring in ${f.sh.slice(0, 80)}`;
   });
-  await step(`${w}: IB-2 key press: add 90%, delete 60%, back to 75% in ~320ms`, async () => {
+  await step(`${w}: IB-2 key press: no shadow ring and no edge nudge (removed: --ib-ring, [data-ib2])`, async () => {
     await go(page, "PSY_S1A");
-    const sel = "#q > .ff#ff", col = async () => (await liftOf(page, sel)).sh;
+    const sel = "#q > .ff#ff";
     await page.locator("#ans").focus();
     await page.waitForTimeout(520);
-    const focus = await col();
-    /* the hook is set and read inside ONE task (strip.js removes it two frames later), so the nudge is deterministic */
+    const before = await liftOf(page, sel);
     const press = type => page.evaluate(([s, type]) => {
       const i = document.querySelector("#ans");
       i.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: type }));
-      const cs = getComputedStyle(document.querySelector(s));
-      return { attr: document.querySelector(s).getAttribute("data-ib2"), ring: cs.getPropertyValue("--ib-ring").trim(), sh: cs.boxShadow };
+      const e = document.querySelector(s), cs = getComputedStyle(e), b = getComputedStyle(e, "::before");
+      return { attr: e.getAttribute("data-ib2"), ring: cs.getPropertyValue("--ib-ring").trim(), sh: cs.boxShadow, oo: b.outlineOffset, oc: b.outlineColor };
     }, [sel, type]);
     const add = await press("insertText");
-    assert.equal(add.attr, "add", "a new character sets the stronger hook");
-    assert.match(add.ring, /90%/, `the add ring is 90%: ${add.ring}`);
-    assert.match(add.sh, /0px 0px 0px 2px/, "the add ring paints: " + add.sh);
+    assert.equal(add.attr, null, "a new character sets no [data-ib2] nudge hook (removed with --ib-ring)");
+    assert.equal(add.ring, "", "--ib-ring is gone: " + add.ring);
+    assert.equal(add.sh, before.sh, "a key press does not change the field shadow");
+    assert.equal(add.oo, before.pb.oo, "a key press does not nudge the ring offset");
+    assert.equal(add.oc, before.pb.oc, "a key press does not nudge the ring colour");
     await page.waitForTimeout(430);
-    const back = await col();
-    assert.equal(back, focus, `the ring returns to the focus strength (${back})`);
+    const back = await liftOf(page, sel);
+    assert.equal(back.sh, before.sh, "the shadow stays steady after the press");
+    assert.equal(back.pb.oo, before.pb.oo, "the ring offset stays steady after the press");
     const del = await press("deleteContentBackward");
-    assert.equal(del.attr, "del", "a delete sets the weaker hook");
-    assert.match(del.ring, /60%/, `the delete ring is 60%: ${del.ring}`);
-    assert.notEqual(del.sh, add.sh, `a delete is weaker than an add: ${add.sh} vs ${del.sh}`);
-    await page.waitForTimeout(430);
-    const back2 = await col();
-    assert.equal(back2, focus, `the delete ring returns too (${back2})`);
-    return `add ${add.ring} del ${del.ring}`;
+    assert.equal(del.attr, null, "a delete sets no nudge hook either");
+    assert.equal(del.sh, before.sh, "a delete leaves the shadow steady");
+    return "no nudge hook, steady inset ring";
   });
   await step(`${w}: IB-2 judged field does not lift on focus`, async () => {
     await go(page, "PSY_S4A");
@@ -1012,7 +1023,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
       const fin = await page.evaluate(() => { const n = document.querySelector("#q .ff.ok .nx"), p = n.querySelector("svg.ib1-go path"); return { cls: n.className, d: getComputedStyle(p).d, bg: getComputedStyle(n).backgroundColor, op: +getComputedStyle(n).opacity }; });
       assert.doesNotMatch(fin.cls, /k-(ok|bad)/, "the stage leaves: " + fin.cls);
       assert.match(String(fin.d), /M\s*5\s+12/, "the arrow returns: " + fin.d);
-      assert.equal(fin.bg, "rgb(40, 51, 82)", "the Next ends --chip: " + fin.bg);
+      assert.equal(fin.bg, "rgb(185, 211, 251)", "the Next ends ice (was --chip rgb(40,51,82); every Next is ice, Dec 29): " + fin.bg);
       assert.equal(fin.op, 1, "the right Next stays full");
       const key = await page.evaluate(() => { const g = document.querySelector("#ansGo"), r = g.getBoundingClientRect(); return { hidden: g.hidden, w: r.width, op: +getComputedStyle(g).opacity }; });
       assert.ok(key.hidden || key.w === 0, "right hands the slot to Next: " + JSON.stringify(key));
@@ -1285,8 +1296,11 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     const f = await liftOf(page, sel);
     assert.equal(f.tr, "none", `no scale under reduced motion: ${f.tr}`);
     assert.equal(f.dur, "0s", `no transition under reduced motion: ${f.dur}`);
-    assert.match(f.sh, /0px 0px 0px 2px/, "reduced motion: the focus ring still shows (the lift never scales): " + f.sh);
-    assert.notEqual(f.sh, rest.sh, "reduced motion: the focus cue is a colour / ring change");
+    assert.doesNotMatch(f.sh, /0px 0px 0px 2px/, "reduced motion: no shadow ring (inset ring): " + f.sh);
+    assert.equal(f.pb.os, "solid", "reduced motion: the inset ring ::before still shows (the lift never scales): " + JSON.stringify(f.pb));
+    assert.equal(f.pb.oc, "rgb(185, 211, 251)", "reduced motion ring is --focus: " + f.pb.oc);
+    assert.equal(f.pb.os, "solid", "reduced motion: the focus cue is the inset ::before ring");
+    assert.notEqual(f.pb.os, rest.pb.os, "reduced motion: resting field shows no focus ring");
     await page.keyboard.type("7");
     const typed = await liftOf(page, sel);
     assert.equal(typed.tr, "none", `typing does not scale under reduced motion: ${typed.tr}`);

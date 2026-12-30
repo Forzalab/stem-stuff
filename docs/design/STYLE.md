@@ -47,7 +47,7 @@ Source: unified v5 (brain `chat-redesign-2026-10-13/unified-v5/TOKENS.md` = roun
 | `--ink` | #f3f7fc | body text, icons in buttons |
 | `--muted` | #a9b8cc | secondary text, placeholders, locked state (`--hint`) |
 | `--action` / `--focus` | #5aa9ff | the commit colour: Go, Check, the selected choice (1px ring + filled badge, `--action-ink` #031428 letter; hover `--action-on` #8cc2ff), focus ring, caret |
-| `--action*` under `html.ui-v7` (ICE, Tony Dec 28) | #b9d3fb | the one primary of the app: ready Check keys, code arrow, ladder Check, step-view and study Next, picks, focus ring. Ink `--action-ink` #0a1734 (11.6:1), hover `--action-on` = 72% over white, tint `--action-fill` = 22% over `--card`. A key with nothing to check is `--float` with a `--line` arrow; waiting and judged keys keep `--chip` |
+| `--action*` under `html.ui-v7` (ICE, Tony Dec 28) | #b9d3fb | the one primary of the app: ready Check keys, code arrow, ladder Check, step-view and study Next, picks, focus ring. Ink `--action-ink` #0a1734 (11.6:1), hover `--action-on` = 72% over white, tint `--action-fill` = 22% over `--card`. A key with nothing to check is `--float` with a `--line` arrow (also the retry Check after a miss and a restored-wrong Check); every pressable Next is ice, also after a last miss |
 | `--r-key` under `html.ui-v7` (KEY-35, Tony Dec 28) | 35% | the one corner of every submit key, its Next and verdict faces, on `superellipse(var(--corner-k))` (1.5). A key that is not square takes `--r-key-k` (.35) of its height on both axes |
 | `--c1`, `--c1-hi`, `--grid` | #92c0ff, #c9e0ff, #394a61 | figures only (the locked force blue, its hover, the decorative grid). Own values: they do not follow `--action` or `--line`, so a theme can retune the UI without recolouring every figure. UI uses `--action` / `--action-on` |
 | `--c2`, `--c3` | #ffb86b, #ff8fc8 | figure series only. Not for UI state |
@@ -132,8 +132,8 @@ One weight, one focus rule, one ring (Tony, Oct 3: "too thicc overall and dispar
 | Fields (`.ff`, `.code-box`, start `.entry`, `.xb textarea`), badges, `.md th`, the toast | `--bw` (1px), `--edge` (toast `--line`). Hover `--muted`. Right `--correct`. Pending `--action` dashed |
 | Choices `.opt` | `--bw` (1px) `--line` at rest; every state the same 1px: selected `--action`, right `--correct`, wrong `--wrong` (solid; the strike and the x carry it in grey) |
 | Buttons `.btn` | fill-first: `--bw` **transparent**, the fill carries it; hover = `--raised` fill only. `.btn-go` keeps its `--action` edge |
-| Field focus (every field, the pad too) | border `--focus` + `inset 0 0 0 1px var(--focus)` = one 2px blue edge. **No outline** |
-| Keyboard focus (buttons, FAB, sash, anything `:focus-visible`) | `--ring` (2px) `--focus` outline at 2px offset (-3px inside a field) |
+| Field focus (every field, the pad too) | border `--focus` + `inset 0 0 0 1px var(--focus)` = one 2px blue edge. **No outline**. Under `html.ui-v7` the typed field ring is `--ring-field` (.1875rem) drawn inside the edge on `::before` (every focus, tap included); the code box keeps keyboard-only focus |
+| Keyboard focus (buttons, FAB, sash, anything `:focus-visible`) | `--ring` (2px) `--focus` outline at 2px offset (-3px inside a field); v7 keys: `.125rem` outline at `-.3125rem` (inside the key), `--action-ink` on an ice key, `--focus` on navy/quiet |
 | Wrong typed box (`.ff.bad`) | `--bw` (1px) `--wrong-rim` **dashed** (dash = not accepted, so it survives grayscale) |
 | Sugar kept row (`.choices.all .opt.kept`, Tony Oct 20) | `--bw` (1px) `--correct` **solid** + `--correct-fill`: a fixed right tick after a miss (CHOOSE-ALL.md §4) |
 | Cluck's ask rim (`.ask`) | 1.5px, shown only while Cluck types: the one listed exception |
