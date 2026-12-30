@@ -220,7 +220,7 @@ const expectedSize = (page, n) => page.evaluate(n => {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;pointer-events:none;";
   probe.style.fontFamily = c.fontFamily; probe.style.fontSize = c.fontSize; probe.style.fontWeight = c.fontWeight; probe.style.fontStyle = c.fontStyle;
-  probe.style.letterSpacing = c.letterSpacing; probe.style.wordSpacing = c.wordSpacing;
+  probe.style.letterSpacing = c.letterSpacing; probe.style.wordSpacing = c.wordSpacing; probe.style.fontVariantNumeric = c.fontVariantNumeric;
   document.body.appendChild(probe);
   let out = 0;
   for (const size of [30, 50, 100, 150, 200, 250, 500]) {
