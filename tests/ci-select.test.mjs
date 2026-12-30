@@ -108,7 +108,7 @@ test("BIG INTENT #2: docs files are NOT code files", () => {
   // A literal-but-wrong port that counts every changed file (not just code files) toward the
   // ">=7" leg would return true for 7 .md files; the rule is >=7 CODE files, and .md is not code.
   const sevenDocs = ["1.md", "2.md", "3.md", "4.md", "5.md", "6.md", "7.md"];
-  assert.equal(isBig(sevenDocs), false, "7 .md files = 0 code files and 1 area (docs) -> not BIG");
+  assert.equal(isBig(sevenDocs), false, "7 .md files = 0 code files and 0 code areas -> not BIG");
 });
 
 test("BIG INTENT #3: areas must be DISTINCT, not occurrences", () => {
@@ -163,10 +163,8 @@ test("A3: one non-hub file -> affected, fewer units than all", () => {
 
 // --- docs-only PR -> decide + cite -----------------------------------------------------
 test("docs-only PR -> docs (superseded: was full via unmapped -> hub; fix B skips unit+block)", () => {
-  // DECISION (SPEC-PR2.md open question 1): no docs-only shortcut. The fast job never runs on
-  // pull_request (tests.yml fast: `if: inputs.pipe == 'fast'`, dispatch-only) and the all check
-  // needs plan+unit+block, so docs-only must go green through the normal full path. A .md is
-  // unmapped -> `--affected` = all layout units -> >= 90% -> hub -> full.
+  // A docs-only diff returns "docs" before the BIG and hub checks, and a .md is never a hub.
+  // Unmapped .md files still make --affected return all layout units (first assert below pins that).
   const docs = affectedUnits("README.md");
   assert.deepEqual(new Set(docs), new Set(LAYOUT), "README.md (unmapped) -> exactly all layout units");
   const d = decideSelection({ files: ["README.md", "SCHEMA.md"], affectedCounts: { "README.md": docs.length, "SCHEMA.md": docs.length }, totalUnits: TOTAL });
