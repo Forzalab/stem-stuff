@@ -39,11 +39,13 @@
   function press(e) {
     /* DUCK-INBOX-STUCK (Tony Nov 18): in the proof typing box the tap focused the button, which sits inside #work, so app.js proofTyping() kept the
        typing split (and the keyboard-gone exit never fired: the textarea had no focus to lose). The lock note popped by the keyboard, Cluck opened under
-       the split. Now an in-box tap leaves typing mode first (blur: the button goes back to the card), then acts two frames later from the card. */
+       the split. Now an in-box tap leaves typing mode first (blur: the button goes back to the card), then acts from the card.
+       The way back is a timer (shell.js focusout -> proofSync) plus a frame (later): a fixed two frames lost that race on a busy phone, so wait for the move itself, 30 frames at most. */
     if (btn.classList.contains("cb-inbox")) {
       e.preventDefault();
       var f = D.activeElement; if (f && f.blur) f.blur();
-      requestAnimationFrame(function () { requestAnimationFrame(act); });
+      var left = 30;
+      requestAnimationFrame(function home() { if (left-- > 0 && btn.classList.contains("cb-inbox")) requestAnimationFrame(home); else act(); });
       return;
     }
     if (locked()) e.preventDefault();
