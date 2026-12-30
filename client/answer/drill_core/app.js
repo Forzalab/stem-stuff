@@ -183,6 +183,9 @@ function keyReset(b) {
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
+/* off after a judged wrong answer, until the next edit (keyVerdict sets it, keyReset clears it; a restored wrong answer has k-wait only). Enter obeys it too:
+   the same answer is never sent twice. The 10 s wait keeps its nudge. */
+const keyOff = b => !!b && !waiting() && (b.disabled || b.classList.contains("k-wait"));
 /* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to the disabled arrow / tick, hold 600 ms,
    then morph back to the arrow in 200 ms. Wrong waits inert (the retry re-arms on the next edit); right ends
    as the normal --chip / --ink Next. Reduced motion: colours + shapes switch at once, no rotation. */
@@ -1701,7 +1704,7 @@ function wireMC(q) {
       if (e.key !== "Enter" || !S || S.finished) return;
       e.preventDefault();
       const n = [...q.querySelectorAll(".fix:not([hidden]) input")].find(x => !x.value.trim());
-      if (n) n.focus(); else submitMC();
+      if (n) n.focus(); else if (!keyOff($("#mcGo"))) submitMC();
       return;
     }
     const o = e.target.closest(".opt"); if (!o || !S || S.finished) return;
@@ -1713,7 +1716,7 @@ function wireMC(q) {
     const move = d => { const n = live[(i + d + live.length) % live.length]; roving(n); n.focus(); if (!many) select(n); };
     if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); move(1); }
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); if (many || o.getAttribute("aria-checked") === "true") submitMC(); else select(o); }
+    else if (e.key === "Enter") { e.preventDefault(); if (many || o.getAttribute("aria-checked") === "true") { if (!keyOff($("#mcGo"))) submitMC(); } else select(o); }
     else if (e.key === " ") { e.preventDefault(); if (many) tick(o); else select(o.getAttribute("aria-checked") === "true" ? null : o); }
     else if (many && S.prob.fix && /^(x|Backspace)$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); tick(o, "x"); }
     else if (/^([a-g]|[1-7])$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {         // A-G or 1-7 jump to that choice
@@ -2009,7 +2012,7 @@ function wireFF() {
       if (e.key !== "Enter") return;
       e.preventDefault();
       const empty = ins.find(x => !x.value.trim());
-      if (empty) empty.focus(); else submitFF();
+      if (empty) empty.focus(); else if (!keyOff(go)) submitFF();
     });
   }
   go.addEventListener("click", submitFF);
@@ -2267,7 +2270,7 @@ function wireParts() {
     const { inp, go, box } = partEls(i);
     partKey(i);
     inp.addEventListener("input", () => { draftPut(S.code, i, inp.value); partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
-    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitPart(i); } });   // Enter submits THIS box
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!keyOff(go)) submitPart(i); } });   // Enter submits THIS box
     go.addEventListener("click", () => submitPart(i));
   });
 }

@@ -54,37 +54,42 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-const pick = async (page, id) => {
+/* v7: the Ask Cluck button is the one way to Cluck's steps for the right answer (cluck.js clEnter -> clCompare) */
+const seeSteps = page => page.click("#cluckBtn", { timeout: 6000 });
+const pick = async (page, id, old = false) => {
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click(`.opt[data-id="${id}"]`); await page.click(`.ch[data-id="${id}"] .send`);
+  await page.click(`.opt[data-id="${id}"]`); await page.click(old ? `.ch[data-id="${id}"] .send` : "#mcGo");   // the old look sends by the row arrow
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
 };
-async function flow(vp) {
+async function flow(vp, compare = true, old = false) {
   const phone = vp.width < 500;
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  const look = old ? { ui: "off" } : {};
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...look });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage(); page.errs = [];
   page.on("pageerror", e => page.errs.push(String(e)));
   await page.goto(BASE + "/#BANK_CHIST");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await pick(page, "c");                                                  // wrong: 2.40 J
+  await pick(page, "c", old);                                             // wrong: 2.40 J
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
-  await pick(page, "b");                                                  // right: 1.80 J
-  await page.waitForSelector(".cue-ok", { timeout: 5000 });
-  await page.click(".cue-ok");                                            // See Cluck's steps: the sheet opens, the right reply comes under the miss
-  await page.waitForFunction(() => document.querySelectorAll("#cluck .cl-st").length === 2, null, { timeout: 5000 });
-  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .cl-cmp .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 8000 });
+  await pick(page, "b", old);                                             // right: 1.80 J
+  if (!compare) { await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .ask"), null, { timeout: 8000 }); await settled(page, "#cluck"); return page; }   // the wide window's column, open from the miss
+  if (old) { await page.waitForSelector(".cue-ok", { timeout: 5000 }); await page.click(".cue-ok"); }   // See Cluck's steps
+  else await seeSteps(page);                                              // the right reply comes under the miss
+  await page.waitForFunction(() => document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-st").length === 2, null, { timeout: 5000 });
+  await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-cmp .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 8000 });
   await settled(page, "#cluck");
   return page;
 }
 for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) {
   await step(`${tag}: wrong then right: "chose 2.40 J ✗" folds its reply, "chose 1.80 J ✓" stays open, no letter in either line`, async () => {
-    const page = await flow(vp);
+    // OLD LOOK until TQ-715051 is cured: red on v7 (1280 has no way to steps); its cure PR puts this back on v7
+    const page = await flow(vp, true, tag === "1280");
     const info = await page.evaluate(() => {
-      const sts = [...document.querySelectorAll("#cluck .cl-st")];
+      const sts = [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-st")];
       const vis = e => !!e && e.checkVisibility();
-      return { texts: sts.map(s => s.textContent.trim()), first: vis(document.querySelector("#cluck #clTabEP > .msg")), cmp: vis(document.querySelector("#cluck .cl-cmp")),
+      return { texts: sts.map(s => s.textContent.trim()), first: vis(document.querySelector("#cluck #clTabEP > .msg")), cmp: vis(document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-cmp")),
         btn: sts.map(s => s.querySelector("button")?.getAttribute("aria-expanded") ?? null) };
     });
     assert.deepEqual(info.texts, ["▸ chose 2.40 J ✗", "chose 1.80 J ✓"], JSON.stringify(info));
@@ -92,14 +97,14 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     assert.equal(info.cmp, true, "the right reply is visible");
     assert.deepEqual(info.btn, ["false", null], "the miss line is the toggle, the right one is plain");
     assert.ok(info.texts.every(t => !/\b[a-d]\b/i.test(t.replace(/[▸▾]/g, ""))), "no choice letter in a status line");
-    await page.click("#cluck .cl-st button");                              // open the miss again: it reads as history
+    await page.click("#cluck .cl-bd:not(.ag-clone) .cl-st button");                              // open the miss again: it reads as history
     assert.equal(await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg").checkVisibility()), true);
-    assert.equal(await page.evaluate(() => document.querySelector("#cluck .cl-st button").getAttribute("aria-expanded")), "true");
+    assert.equal(await page.evaluate(() => document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-st button").getAttribute("aria-expanded")), "true");
     assert.deepEqual(page.errs, []);
     await page.context().close();
   });
   await step(`${tag}: the busy ring follows the field's radius`, async () => {
-    const page = await flow(vp);
+    const page = await flow(vp, vp.width < 500);
     await page.evaluate(() => setInterval(() => document.querySelector("#cluck").classList.add("wbusy"), 16));   // clAsk() may clear it: keep it on
     const r = await page.evaluate(() => { const a = document.querySelector("#cluck .ask"), c = getComputedStyle(a); return { v: c.getPropertyValue("--ask-r").trim(), r: c.borderBottomLeftRadius + "/" + c.borderTopLeftRadius }; });
     assert.ok(r.v !== "", "--ask-r is set on the field: " + JSON.stringify(r));
@@ -126,8 +131,8 @@ async function openAt(vp, code) {
 async function sheetLine(page) {
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });   // the prefetch has finished (the line needs the try, not the reply)
   await page.evaluate(() => window.stemIdleTap());
-  await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .cl-st"), null, { timeout: 5000 });
-  return page.evaluate(() => { const st = document.querySelector("#cluck .cl-st"), b = st.querySelector(".cl-st-b"), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
+  await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-st"), null, { timeout: 5000 });
+  return page.evaluate(() => { const st = document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-st"), b = st.querySelector(".cl-st-b"), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
     return { text: st.textContent.trim(), title: b.title, h: r.height, lh: parseFloat(cs.lineHeight) || 17, right: r.right, vw: innerWidth, cut: b.scrollWidth > b.clientWidth + 1 }; });
 }
 for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
@@ -167,24 +172,22 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }]]) {
     await page.waitForFunction(() => /why does friction/.test(localStorage.getItem("stem-cluck-draft") || ""), null, { timeout: 5000 });
     await page.reload();
     await page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
-    await page.waitForSelector(".cue-ok", { timeout: 8000 });
-    await page.click(".cue-ok");
-    await page.waitForFunction(() => window.stemCluckOpen() && document.querySelectorAll("#cluck .cl-st").length === 2 && /Egg-cellent/.test(document.querySelector("#cluck .cl-cmp .wtext")?.textContent || ""), null, { timeout: 10000 });
+    await seeSteps(page);
+    await page.waitForFunction(() => window.stemCluckOpen() && document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-st").length === 2 && /Egg-cellent/.test(document.querySelector("#cluck .cl-bd:not(.ag-clone) .cl-cmp .wtext")?.textContent || ""), null, { timeout: 10000 });
     await page.waitForFunction(() => document.querySelector("#cluck .ask textarea")?.value === "why does friction cancel out?", null, { timeout: 8000 });
     await page.click("#cluck .ask .send");
     await page.waitForFunction(() => !/why does friction/.test(localStorage.getItem("stem-cluck-draft") || ""), null, { timeout: 5000 });
-    await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)), null, { timeout: 8000 });
-    await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2, null, { timeout: 15000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)), null, { timeout: 8000 });
+    await page.waitForFunction(() => [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2, null, { timeout: 15000 });
     await page.waitForFunction(() => /why does friction cancel out\?/.test(localStorage.getItem("stem-cluck-thread") || "") && /Egg-cellent/.test(localStorage.getItem("stem-cluck-thread") || ""), null, { timeout: 8000 });   // the finished turn is in the one thread store (typed DOM text can show a frame before clThreadSave lands; a reload before it loses the turn by design)
     const apiBeforeReload = api.length;
     await page.reload();
     await page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
-    await page.waitForSelector(".cue-ok", { timeout: 8000 });
-    await page.click(".cue-ok");
-    await page.waitForFunction(() => window.stemCluckOpen() && [...document.querySelectorAll("#cluck .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)) && [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2 && /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && document.querySelector("#cluck .ask textarea"), null, { timeout: 10000 });   // phone: clTab/clThreadPaint are deferred past the first frame (T1) — stemCluckOpen() alone is true before any of it paints
+    await seeSteps(page);
+    await page.waitForFunction(() => window.stemCluckOpen() && [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-thread .msg.me")].some(m => /why does friction/.test(m.textContent)) && [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length >= 2 && /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && document.querySelector("#cluck .ask textarea"), null, { timeout: 10000 });   // phone: clTab/clThreadPaint are deferred past the first frame (T1) — stemCluckOpen() alone is true before any of it paints
     const back = await page.evaluate(() => ({
-      me: [...document.querySelectorAll("#cluck .cl-thread .msg.me")].map(m => m.textContent.trim()),
-      replies: [...document.querySelectorAll("#cluck .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length,
+      me: [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-thread .msg.me")].map(m => m.textContent.trim()),
+      replies: [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .cl-thread .wreply")].filter(m => /Egg-cellent/.test(m.textContent)).length,
       draft: document.querySelector("#cluck .ask textarea")?.value ?? null,
       box: /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""),
     }));

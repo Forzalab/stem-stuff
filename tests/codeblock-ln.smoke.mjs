@@ -30,7 +30,7 @@ async function fresh(ui) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: "block" });
   await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
   const page = await ctx.newPage();
-  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}`);
+  await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "ln.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
   await page.waitForSelector("#blocks .cb .l", { timeout: 8000 });

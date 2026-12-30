@@ -898,7 +898,8 @@ function layoutMT() {
       let cap = (innerHeight < 700 ? 1 / 3 : 0.45) * h;
       /* proof, keyboard up (Tony, Nov 8: question cut mid-line, "it stuck there"): 1/3 of the short screen left the question clipped over an
          empty proof box. The question hugs up to all the room but the box's floor (#q min-height 8rem + the sash row + main's padding) */
-      if (isProof() && root.classList.contains("kbup")) cap = Math.max(cap, h - 11 * 16);
+      /* v7 drops the answer box's 8rem floor while typing, so 10rem suffice here (TQ-04A9B2) */
+      if (isProof() && root.classList.contains("kbup")) cap = Math.max(cap, h - (root.classList.contains("ui-v7") ? 10 : 11) * 16);
       root.style.setProperty("--tile-h", Math.round(Math.max(56, Math.min(need, cap))) + "px");
     }
   } else root.style.setProperty("--kb-top", "0px");

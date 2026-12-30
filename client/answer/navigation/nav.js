@@ -391,11 +391,14 @@ export function fullTitle(p) {
   }
   return plain(para.join(" "));
 }
-/* a row's spoken result, from the real try count (a proof has 3 tries, a 2-choice MC 1): "1 wrong, 2 tries left." */
-export function triesSay(rec, max) {
+/* a row's spoken result, from the real try count (a proof has 3 tries, a 2-choice MC 1): "1 wrong, 2 tries left."
+   a multi-part row has per-part tries, so an open one says wrong count + tries left; only done "out" says no tries left. */
+export function triesSay(rec, max, multi = false) {
   if (rec.done === "correct") return " Correct.";
+  if (rec.done === "out") return " No tries left.";
+  if (multi) return ` ${rec.x} wrong, tries left.`;
   const left = max - rec.x;
-  return rec.done === "out" || left < 1 ? " No tries left." : ` ${rec.x} wrong, ${left} ${left === 1 ? "try" : "tries"} left.`;
+  return left < 1 ? " No tries left." : ` ${rec.x} wrong, ${left} ${left === 1 ? "try" : "tries"} left.`;
 }
 export function titleOf(p) {
   if (!p) return "";
@@ -595,7 +598,7 @@ function init() {
     const on = codes.length > 0;
     const file = !bank() && on && o.fileName ? o.fileName(cur) || o.fileName(codes[0]) || "" : "";
     name.textContent = bank() ? (front() ? bank().front : bank().code) : "Questions";   // which bank you are in, at a glance (Tony, Oct 5; docs/design/COPY-CTA.md); the front bank: its title only (Tony #4)
-    modes.hidden = !front();                                         // Shuffle / Skip this question: the front bank's list only
+    modes.hidden = !front() || v7;                                  // Shuffle / Skip this question: the front bank's old-look list only (TQ-3A0941)
     if (front()) { $("#qmixTx").textContent = Q().mix ? "Start with easy ones" : "Shuffle"; $("#qmixIco").hidden = !!Q().mix; skip.hidden = !!Q().mix; }   // the label in its span, so the shuffle icon stays (shown with "Shuffle" only)
     btn.setAttribute("aria-label", "Question list");
     btn.title = bank() ? bank().code : file;                                // which bank or file: on hover, for Tony
@@ -639,7 +642,7 @@ function init() {
     }).join("");
     if (v7) {
       topN = list.children.length;
-      list.style.setProperty("--qn-w", topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem");
+      qnW();
       entrySync();
       if (panel.hidden) clearGroups();
       else { layoutGroups(); if (wasCur !== code && curG >= 0) activeG = curG; }
@@ -652,14 +655,18 @@ function init() {
   /* done marks (docs/design/DONE.md, variant A): one X per wrong try, a tick for correct, at the row's right edge.
      Crossed out + greyed only when it can't be answered any more (correct, or out of tries); still a link. */
   const ico = (id, cls) => `<svg class="ico ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  /* ui-v7: the x and the tick of the approved list mock (line 2.25); flag off keeps the sprite */
+  const MARK = { "mk-x": "M7 7l10 10M17 7L7 17", "mk-ok": "M5 13l4 4L19 7" };
+  const markIco = (id, cls) => v7 ? `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${MARK[cls]}" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ico(id, cls);
   const maxTriesOf = p => p ? (p.tries ?? (p.type === "proof" ? 3 : p.type === "mc" && !p.grid && (p.choices || []).length === 2 ? 1 : 2)) : 2;
   function marks(rec, p) {
-    const oneLeft = v7 && rec && rec.done === "open" && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
+    const multi = p?.type === "multi";
+    const oneLeft = v7 && rec && !rec.again && rec.done === "open" && !multi && rec.x > 0 && maxTriesOf(p) - rec.x === 1;
     const left = oneLeft ? `<span class="mk-left" aria-hidden="true">1 left</span>` : "";
-    if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${ico("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
+    if (rec && rec.again) return { html: `<span class="mk mk-again" aria-hidden="true">${left}${ico("i-back", "mk-back")}${markIco("i-x", "mk-x").repeat(rec.x || 0)}</span>`, gone: false, say: " Welcome back!" };
     if (!rec || (!rec.x && rec.done === "open")) return { html: "", gone: false, say: "" };
-    const html = `<span class="mk" aria-hidden="true">${left}${ico("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? ico("i-ok", "mk-ok") : ""}</span>`;
-    const say = triesSay(rec, maxTriesOf(p));
+    const html = `<span class="mk" aria-hidden="true">${left}${markIco("i-x", "mk-x").repeat(rec.x || 0)}${rec.done === "correct" ? markIco("i-ok", "mk-ok") : ""}</span>`;
+    const say = triesSay(rec, maxTriesOf(p), multi);
     return { html, gone: rec.done !== "open", say };
   }
 
@@ -667,6 +674,29 @@ function init() {
   /* ui-v7 only: group tabs (wide desktop), entry move (wide, open). Every helper returns at once when the flag is off. */
   const LIST_SIZES = [30, 50, 100, 150, 200, 250, 500];
   const wideList = () => v7 && root.classList.contains("ui-v7") && !root.classList.contains("dock-bottom") && !root.classList.contains("start");
+  const qnFixed = () => topN <= 99 ? "2.25rem" : topN <= 999 ? "3.25rem" : "4.25rem";
+  /* TQ-9ED632: the number column hugs the widest visible number on every width (gap from row left <= 1rem); tree keeps the mock's fixed cols */
+  function qnW() {
+    if (!v7 || !list) return;
+    if (list.classList.contains("qtree")) { list.style.setProperty("--qn-w", qnFixed()); return; }
+    let top = 1;
+    for (const qn of list.querySelectorAll("li:not([hidden]) a .qn")) top = Math.max(top, +qn.textContent || 0);
+    const label = String(top);
+    const sample = list.querySelector("a .qn") || qmeasure;
+    if (!sample) { list.style.setProperty("--qn-w", qnFixed()); return; }
+    const cs = getComputedStyle(sample), probe = document.createElement("span");
+    probe.textContent = label;
+    probe.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;pointer-events:none;";
+    probe.style.fontFamily = cs.fontFamily; probe.style.fontSize = "1.25rem"; probe.style.fontWeight = "750";
+    probe.style.fontStyle = cs.fontStyle; probe.style.fontStretch = cs.fontStretch; probe.style.letterSpacing = "-0.01em";
+    probe.style.fontVariantNumeric = "tabular-nums";
+    document.body.appendChild(probe);
+    const w = probe.getBoundingClientRect().width;
+    probe.remove();
+    const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    const col = Math.ceil((w / rem) * 64) / 64 + 0.4375;
+    list.style.setProperty("--qn-w", `${col}rem`);
+  }
   function entrySync() {                                             // #entry into .qlhead before #qGroups on wide+open, else back to its .dock place
     if (!v7 || !entryEl || !entryHome || !entryHome.parent) return;
     if (wideList() && !panel.hidden) {
@@ -768,6 +798,7 @@ function init() {
     }
     updateTabs();
     updateFade();
+    qnW();
   }
   /* phone open: the bottom fade mask (CSS .fade-b on #qlist) only while rows are hidden below the fold.
      Wide, closed, keyboard up, content that fits, or scrolled to the end: no fade. */
@@ -793,7 +824,7 @@ function init() {
   function open() {
     if (!panel.hidden) return;
     panel.hidden = false;
-    if (v7) entrySync();
+    if (v7) { qnW(); entrySync(); }
     btn.setAttribute("aria-expanded", "true");
     showList(true);
     if (v7) { layoutGroups(true); applyGroups(); fit(); }             // measure after the entry moved and the panel is visible, then show the current group
@@ -843,7 +874,7 @@ function init() {
     updateFade();
   }
   const refit = () => requestAnimationFrame(() => {                  // after app.js has moved the code bar onto the keyboard (layoutDock, --kb-bottom)
-    if (v7) entrySync();
+    if (v7) { if (!panel.hidden) qnW(); entrySync(); }
     fit();
     if (v7 && !panel.hidden) { layoutGroups(); applyGroups(); fit(); }
     updateFade();
@@ -926,6 +957,7 @@ function init() {
     if (e.target.closest("a")) close(true);
   });   // the link itself navigates (#CODE)
   panel.addEventListener("keydown", e => {
+    if (e.target.closest?.("#entry") && (e.key !== "Escape" || e.defaultPrevented)) return;   // the code box owns its keys; a handled Escape stays there
     if (v7 && e.target.closest?.(".qgrps") && groupSize > 0 && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
       const bs = qGroups.children, n = bs.length;                     // tabs: arrows move between groups (wrap); Home/End first/last
       if (!n) return;
