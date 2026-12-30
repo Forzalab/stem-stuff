@@ -7,7 +7,8 @@ window.STAGE_LINES = {
   write: [["Drafting the wish…", "Drafted the wish"]],              // /explain: Cluck's reply
   read: [["Reading your proof…", "Read your proof"]],               // /check: the pre-checks
   grade: [["Checking the steps…", "Checked the steps"], ["Double-checking…", "Double-checked"]],   // /check: one grader call per pair
-  record: [["Writing it in the duck diary…", "Wrote it in the duck diary"]],
+  record: [["Writing it in the duck diary…", "Saved!"]],
+  saved: "Saved!",
   done: "Thought for",                                              // the summary: "Thought for 6s"
   fail: "Cluck is slow, try again"                                  // Tony Nov 2 22:53: a failed or timed-out row, no tick
 };

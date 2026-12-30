@@ -38,6 +38,7 @@ nav.js sections (`grep -n '== §name ==' client/answer/navigation/nav.js`): §ba
 ## Entry points
 - index.html: head scripts client/shell/fx.js, client/shell/telemetry/flight.js; classic `defer` scripts in tag order; modules in order figcheck.js -> app.js -> cluck.js -> shell.js -> nav.js -> progbar.js.
 - app.js: `load` / `render` (§problem-state), `check` (§grading), `renderQuestion` (§mc-arrow), `submitFF` (§freeform), `submitPart` (§multi).
+- app.js proof Check: `submitProof` stops `#stgp` and `hintSaved()` rolls `#how` to a tick + “Saved!” after an ended `record` stage (`state ok`); no record keeps today's line.
 - nav.js: `go` (§go), `upNext` (§queue). shell.js §boot `pageState` starts the page ([shell](shell.md)).
 
 ## Edges out

@@ -2203,6 +2203,23 @@ function rubricChips(g) {
   const [, w] = PROOF_V[g] || PROOF_V.wrong;
   el.innerHTML = g ? `<span class="sr-only" data-v="${esc(g)}">${w}</span>` : "";
 }
+function hintSaved() {
+  const how = $("#how"); if (!how) return;
+  let r = how.querySelector(":scope > .how-r");
+  if (!r) {
+    r = document.createElement("span"); r.className = "how-r";
+    const t = document.createElement("span"); t.className = "how-t"; t.append(...how.childNodes);
+    r.append(t); how.append(r);
+  }
+  const old = r.querySelector(":scope > .how-ok"); if (old) old.remove();
+  how.classList.remove("how-roll");
+  void how.offsetWidth;
+  const ok = document.createElement("span"); ok.className = "how-ok"; ok.setAttribute("aria-hidden", "true");
+  ok.innerHTML = `${icon("i-ok")}${esc(window.STAGE_LINES?.saved || "")}`;
+  ok.addEventListener("animationend", e => { if (e.target !== ok || !ok.isConnected) return; ok.remove(); how.classList.remove("how-roll"); });
+  r.append(ok);
+  how.classList.add("how-roll");
+}
 async function submitProof() {
   const inp = $("#ans"), v = inp ? inp.value : "";
   if (!v.trim() || S.finished || busy) return;
@@ -2220,6 +2237,7 @@ async function submitProof() {
     if (r.verdict === "correct") { $("#ff").classList.add("ok", "done"); finish(); }
     else if (r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0)) finish();
     if (r.verdict === "invalid") { $("#fb").innerHTML = `<p class="verdict bad">${icon("i-x")}<span>Write your answer here first (up to ${PROOF_MAX} letters).</span></p>`; bridge.layoutFreeze(); return; }
+    if (st.state === "ok" && st.rows.some(x => x.stage === "record")) { st.stop(); hintSaved(); }
     feedback(r, "");
     if (r.verdict === "wrong" && r.triesLeft > 0) { const ff = $("#ff"); ff.classList.remove("bad"); vmark(ff, null); $("#ansGo").hidden = false; }   // the chips say what is wrong; the box stays open to edit, Check with it
   } finally { setBusy(false); }
