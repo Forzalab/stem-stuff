@@ -59,7 +59,7 @@ const cats = "abcdefgh".split("").map((x, i) => [x.toUpperCase(), [v(x.repeat(10
 
 /* one desktop page on the sugar question; cats = the fixture CATS, deadCats = category indexes whose FIRST requested video is served as
    a 404 stub that reports onError. -> { c, page, playing, seen } */
-async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }) {
+async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }, picture = "abort") {
   const c = await b.newContext({ ...view, serviceWorkers: "block", reducedMotion: "reduce" });
   const playing = [], seen = [], told = [], paused = [], played = [], deadIds = new Set();
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
@@ -70,6 +70,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = f
   });
   await c.route(/youtube|ytimg|googlevideo/, async r => {
     const u = new URL(r.request().url());
+    if (u.origin === "https://i.ytimg.com" && /\/hq720\.jpg$/.test(u.pathname)) { if (picture === "abort") return r.abort(); const w = picture === "120" ? 120 : 640, h = Math.round(w * 9 / 16); return r.fulfill({ status: picture === "120" ? 404 : 200, contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#345"/></svg>` }); }
     if (u.origin === YT && u.pathname.startsWith("/embed/")) {
       const id = u.pathname.split("/").pop(), cat = catOf(cats, id);
       const dead = deadCats.has(cat) && (deadIds.has(id) || !seen.some(x => catOf(cats, x) === cat));
@@ -104,7 +105,9 @@ const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
   const sk = v.querySelector(".sk"), f = v.querySelector("iframe"), r = v.getBoundingClientRect();
   const ss = sk && getComputedStyle(sk), fs = f && getComputedStyle(f);
   const block = sk && sk.querySelector(".auto-skeleton__block--media"), bs = block && getComputedStyle(block);
+  const st = v.querySelector(".still"), si = st && st.querySelector("img"), sts = st && getComputedStyle(st);
   return { state: v.dataset.state, sk: !!sk && ss.display !== "none" && ss.visibility !== "hidden" && sk.getBoundingClientRect().width > 0,
+    still: !!st && !st.hidden && sts.display !== "none" && +sts.opacity > 0 && !!si && si.naturalWidth > 120,
     video: !!f && fs.visibility !== "hidden" && fs.display !== "none", bg: bs ? bs.backgroundColor : null,
     ratio: r.height / r.width, src: !!f?.getAttribute("src"), lazy: f?.getAttribute("loading"), dataSrc: f?.getAttribute("data-src"),
     spin: !!v.querySelector('[class*="spin" i], [class*="loader" i], [class*="throbber" i], [role="progressbar"]') };
@@ -158,7 +161,7 @@ try {
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "only the 8 real tiles are live at mount");
     for (const [i, t] of st.entries()) {
       assert.equal(t.state, "skeleton", `tile ${i} starts skeleton`);
-      assert.ok(t.sk, `tile ${i} skeleton is visible`);
+      assert.ok(t.sk && t.still === false, `tile ${i} skeleton is visible (wireframe only, no picture)`);
       assert.equal(t.video, false, `tile ${i} video is hidden while skeleton`);
       const L = luminance(t.bg);
       assert.ok(L !== null && L > 0.05 && L < 0.95, `tile ${i} skeleton is not near black/white: ${t.bg} (L ${L})`);
@@ -199,10 +202,21 @@ try {
       assert.equal(t.state, "video", `tile ${i} is video`);
       assert.equal(t.sk, false, `tile ${i} skeleton is gone`);
       assert.ok(t.video, `tile ${i} video is visible`);
-      assert.equal(t.sk === false && t.video === true, true, `tile ${i} is exactly one state`);
+      const wireOnly = t.sk && !t.still, picture = t.still && !t.video, video = t.video;
+      assert.equal([wireOnly, picture, video].filter(Boolean).length, 1, `tile ${i} is exactly one state: wireframe only, picture, or video`);
     }
     assert.deepEqual([...new Set(playing)].sort(), cats.map(x => x[1][0][0]).sort(), "every tile's player reported playing");
     await c.close();
+  });
+
+  await step("a real still picture: all 8 tiles show it before any player plays with 0 wireframe-only tiles; test-play of one tile shows the video there and its picture is gone (opacity 0) while the other 7 keep the picture; a 120 px 404 picture leaves 8 of 8 wireframe only, still false", async () => {
+    const { c, page } = await open(cats, new Set(), new Set(), false, undefined, "real");
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid .still")].every(st => { const img = st.querySelector("img"); return !st.hidden && getComputedStyle(st).display !== "none" && +getComputedStyle(st).opacity > 0 && img && img.naturalWidth > 120; }), null, { timeout: 12000 });
+    const before = await tiles(page); assert.equal(before.length, 8, "8 docked tiles"); assert.ok(before.every(t => t.state === "skeleton" && !t.video && t.still), "all 8 tiles show the real picture before any player plays"); assert.equal(before.filter(t => t.sk && !t.still).length, 0, "0 wireframe-only tiles");
+    const id = await page.$eval("#rot.docked .duo .vid iframe", f => new URL(f.src).pathname.split("/").pop()); await post(page, id, "test-play"); await state1(page, 1); await page.clock.runFor(4400);
+    await page.waitForFunction(id => { const v = [...document.querySelectorAll("#rot.docked .duo .vid")].find(v => v.querySelector("iframe").src.includes("/embed/" + id)), st = v && v.querySelector(".still"); return !!st && v.dataset.state === "video" && +getComputedStyle(st).opacity === 0; }, id, { timeout: 12000 }); const after = await tiles(page); assert.equal(after[0].state, "video", "the played tile is video"); assert.ok(after[0].video && !after[0].sk && after[0].still === false, "the played tile shows the video and its picture is gone"); assert.equal(await page.$eval("#rot.docked .duo .vid .still", st => +getComputedStyle(st).opacity), 0, "the played tile's picture is opacity 0"); assert.ok(after.slice(1).every(t => t.state === "skeleton" && !t.video && t.still), "the other 7 tiles still show the picture");
+    await c.close(); const low = await open(cats, new Set(), new Set(), false, undefined, "120"); await low.page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid .still")].every(st => st.hidden), null, { timeout: 12000 });
+    const st120 = await tiles(low.page); assert.equal(st120.length, 8, "8 docked tiles"); assert.ok(st120.every(t => t.still === false), "the 120 px 404 picture is never seen"); assert.equal(st120.filter(t => t.sk && !t.still).length, 8, "8 of 8 tiles are wireframe only with the 120 px 404 picture"); await low.c.close();
   });
 
   await step("a 404 tile is skeleton, then its same-category replacement plays", async () => {
@@ -214,6 +228,7 @@ try {
     await until(() => seen.includes(spare), "the replacement was requested");
     const mid = await page.$$eval("#rot .vid", (vs, s) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + s)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, spare);
     assert.deepEqual(mid, { state: "skeleton", video: false, sk: true }, "the tile is skeleton while the replacement loads");
+    assert.ok((await tiles(page)).every(t => t.sk && t.still === false), "the tile is skeleton while the replacement loads (wireframe only, no picture)");
     await reveal(page, 3);
     await page.waitForFunction(s => [...document.querySelectorAll("#rot .vid")].some(v => v.querySelector("iframe").src.includes("/embed/" + s) && v.dataset.state === "video"), spare, { timeout: 12000 });
     await until(() => new Set(playing).size === 3, "all 3 players reported playing");
@@ -236,12 +251,14 @@ try {
     await until(() => told.includes(deadId), "the dead tile reported onError");
     const d = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
     assert.deepEqual(d, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton");
+    assert.ok((await tiles(page)).every(t => t.sk && t.still === false), "the no-spare tile stays skeleton (wireframe only, no picture)");
     assert.equal(new Set(seen).size, 8, `only the 8 initial embeds: ${[...new Set(seen)]}`);
     await reveal(page, 7);
     await page.waitForFunction(n => [...document.querySelectorAll("#rot.docked .duo .vid")].filter(v => v.dataset.state === "video").length === n, 7, { timeout: 12000 });
     await until(() => new Set(playing).size === 7, "the 7 good players reported playing");
     const after = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
     assert.deepEqual(after, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton while the other 7 play");
+    const deadTiles = (await tiles(page)).filter(t => t.state === "skeleton"); assert.ok(deadTiles.length === 1 && deadTiles[0].sk && deadTiles[0].still === false, "the no-spare tile stays skeleton while the other 7 play (wireframe only, no picture)");
     await c.close();
   });
 
@@ -252,7 +269,7 @@ try {
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     await page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-buffer" }), "https://www.youtube-nocookie.com"); } catch { /* */ } }));
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
-    for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "skeleton", `tile ${i} buffers skeleton`); assert.ok(t.sk && !t.video, `tile ${i} skeleton visible, video hidden`); }
+    for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "skeleton", `tile ${i} buffers skeleton`); assert.ok(t.sk && !t.video && t.still === false, `tile ${i} skeleton visible (wireframe only), video hidden`); }
     await play(page);
     await state1(page, 16); await page.clock.runFor(4000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "playing again after buffering holds past YouTube's sign (filmed Dec 26: states 3, 1 draw it too)");
