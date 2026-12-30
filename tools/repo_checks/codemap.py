@@ -72,7 +72,7 @@ def comments(argv):
     if kind == "py":
         try:
             if ast.dump(ast.parse("\n".join(old))) != ast.dump(ast.parse(txt)): bad.append("AST differs")
-        except SyntaxError as e: bad.append("parse error: %s" % e)
+        except (SyntaxError, ValueError, RecursionError) as e: bad.append("parse error: %s" % e)
     else:
         same = os.path.join(os.path.dirname(os.path.abspath(__file__)), "same-code.mjs")
         try:
@@ -199,6 +199,10 @@ def _atom(s, i):
     return i + 1
 
 
+def _prot(s): return "".join(chr(0xF0000 + ord(c)) if c.isspace() else c for c in s)
+def _show(s): return "".join(chr(ord(c) - 0xF0000) if ord(c) >= 0xF0000 and chr(ord(c) - 0xF0000).isspace() else c for c in s)
+
+
 def _strip_css(s):
     out, i = [], 0
     while i < len(s):
@@ -208,7 +212,8 @@ def _strip_css(s):
             if i and j + 2 < len(s) and all(c not in ";{}" and not c.isspace() for c in (s[i-1], s[j+2])): out.append("\0")
             i = j + 2
         else:
-            j = _atom(s, i); out.append(s[i:j]); i = j
+            j = _atom(s, i); a = s[i:j]
+            out.append(_prot(a) if a[0] in "'\"" or a[:4].lower() == "url(" else a); i = j
     return "".join(out)
 
 
@@ -262,14 +267,14 @@ def moved(argv):
         nrules, nstmts = _parse_css(open(new_p, encoding="utf-8").read())
     except (OSError, ValueError) as e: print("FAIL: %s" % e); return 1
     if ostmts != nstmts: print("FAIL: statement at-rules differ or reordered"); return 1
-    ctext = lambda ctx: " > ".join(ctx) or "(top)"
+    ctext = lambda ctx: _show(" > ".join(ctx)) or "(top)"
     okeys = [(r[0], r[1]) for r in orules]; nkeys = [(r[0], r[1]) for r in nrules]
     if Counter(okeys) != Counter(nkeys):
         co, cn = Counter(okeys), Counter(nkeys); shown = 0
         for tag, items in (("old", list((co - cn).elements())), ("new", list((cn - co).elements()))):
             for ctx, text in items:
                 if shown >= 20: print("..."); return 1
-                print("FAIL: only %s: %s | %s" % (tag, ctext(ctx), text.replace("\n", " ")[:300])); shown += 1
+                print("FAIL: only %s: %s | %s" % (tag, ctext(ctx), _show(text).replace("\n", " ")[:300])); shown += 1
         return 1
     matched_o, matched_n = set(), set()
     for a, b, size in difflib.SequenceMatcher(None, okeys, nkeys, autojunk=False).get_matching_blocks():
@@ -280,7 +285,7 @@ def moved(argv):
     for i, key in enumerate(okeys):
         if i not in matched_o and queues.get(key):
             j = queues[key].pop(0)
-            print("MOVED %s | %s: place %d -> %d" % (ctext(key[0]), nrules[j][2], i + 1, j + 1))
+            print("MOVED %s | %s: place %d -> %d" % (ctext(key[0]), _show(nrules[j][2]), i + 1, j + 1))
     print("PASS")
     print("NOTE: same rules, not same look. Order can change who wins: prove it on the real page.")
     return 0
@@ -291,7 +296,7 @@ def _sections(txt):
     for ln in txt.splitlines(keepends=True):
         m = re.match(r"^\s*(?://|#|/\*)\s*== §(\S+) ==", ln)
         if m: marks.append((m.group(1), pos))
-        pos += len(ln.encode("utf-8"))
+        pos += len(ln.encode("utf-8", "surrogateescape"))
     sizes = {}
     for k, (name, start) in enumerate(marks):
         end = marks[k + 1][1] if k + 1 < len(marks) else pos
@@ -321,11 +326,11 @@ def sizes(argv):
         if p in base_set:
             g = subprocess.run(["git", "show", "%s:%s" % (base, p)], capture_output=True)
             if g.returncode: print("FAIL: git show %s:%s" % (base, p)); return 1
-            btxt = g.stdout.decode("utf-8", "replace")
-        ntxt = open(p, encoding="utf-8").read() if p in now_set and os.path.exists(p) else ""
+            btxt = g.stdout.decode("utf-8", "surrogateescape")
+        ntxt = open(p, "rb").read().decode("utf-8", "surrogateescape") if p in now_set and os.path.exists(p) else ""
         for name, sz in _sections(btxt)[0].items(): sb[(p, name)] = sz
         for name, sz in _sections(ntxt)[0].items(): sn[(p, name)] = sz
-        totals[p] = (len(btxt.encode("utf-8")), len(ntxt.encode("utf-8")))
+        totals[p] = (len(btxt.encode("utf-8", "surrogateescape")), len(ntxt.encode("utf-8", "surrogateescape")))
     LIMIT = 15360; reason_ok = bool(reason and reason.strip())
     def verdict(B, N):
         if N <= LIMIT: return True, False

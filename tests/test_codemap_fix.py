@@ -230,6 +230,54 @@ class CodemapGateTest(unittest.TestCase):
         body = "/* see CODEMAP HEADER */\n.a { --x: 1%s2; }\n"
         self.comment_case("css", body % "  ", body % " ", "FAIL")
 
+    def test_moved_css_string_spaces(self):
+        def go(old, new):
+            return run(self.dir, sys.executable, CODEMAP_PY, "moved", write(self.dir, "a.css", old), write(self.dir, "b.css", new))
+        cases = [
+            ('.a{content:"x\\\n  y"}\n', '.a{content:"x\\\ny"}\n'),
+            ('@container style(--x:"a  b"){ .a{color:red} }\n', '@container style(--x:"a b"){ .a{color:red} }\n'),
+            ('@container style(--x:url("a  b")){ .a{color:red} }\n', '@container style(--x:url("a b")){ .a{color:red} }\n'),
+            ('@import "a\\\n  b.css";\n', '@import "a\\\nb.css";\n'),
+        ]
+        for old, new in cases:
+            with self.subTest(old=old):
+                r = go(old, new); self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("FAIL", r.stdout)
+
+    def test_js_module_fallback_only_when_old_is_script(self):
+        r = self.comment_case("js", "const x = 1;\n", "/* */ <!--\nconst x = 1;\n", "FAIL")
+        self.assertIn("parse error:", r.stdout)
+
+    def test_py_ast_recursion_is_fail_line(self):
+        expr = "x = " + "+".join(["1"] * 2000) + "\n"
+        old = write(self.dir, "old.py", sheet("py", expr)); new = write(self.dir, "new.py", sheet("py", "# c\n" + expr))
+        r = run(self.dir, sys.executable, CODEMAP_PY, "comments", old, new, "py")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("FAIL", r.stdout); self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_sizes_raw_bytes_crlf(self):
+        d = tempfile.mkdtemp(dir=self.dir); git = lambda *a: run(d, "git", *a)
+        git("init", "-q"); git("config", "user.email", "t@example.com"); git("config", "user.name", "t"); git("config", "commit.gpgsign", "false")
+        anchor = "/* == §s == */\n"
+        lf = (anchor + "x" * (15320 - len(anchor.encode()) - 99) + "\n" * 99).encode()
+        with open(os.path.join(d, "a.css"), "wb") as f: f.write(lf)
+        git("add", "-A"); git("commit", "-qm", "base"); base = git("rev-parse", "HEAD").stdout.strip()
+        with open(os.path.join(d, "a.css"), "wb") as f: f.write(lf.replace(b"\n", b"\r\n"))
+        git("add", "-A"); git("commit", "-qm", "now")
+        r = run(d, sys.executable, CODEMAP_PY, "sizes", "--base", base)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("FAIL a.css §s 15320 -> 15420", r.stdout)
+
+    def test_sizes_non_utf8_byte_counted(self):
+        d = tempfile.mkdtemp(dir=self.dir); git = lambda *a: run(d, "git", *a)
+        git("init", "-q"); git("config", "user.email", "t@example.com"); git("config", "user.name", "t"); git("config", "commit.gpgsign", "false")
+        git("commit", "--allow-empty", "-qm", "base"); base = git("rev-parse", "HEAD").stdout.strip()
+        raw = "/* == §s == */\n".encode() + b"abc\xff"
+        with open(os.path.join(d, "a.css"), "wb") as f: f.write(raw)
+        git("add", "-A"); git("commit", "-qm", "now")
+        r = run(d, sys.executable, CODEMAP_PY, "sizes", "--base", base)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("a.css §s new -> %d" % len(raw), r.stdout); self.assertNotIn("Traceback", r.stdout + r.stderr)
+
     def test_sizes_rules(self):
         def css_size(n, name="s"):
             line = "/* == §%s == */\n" % name

@@ -27,6 +27,7 @@ function checkJs(oldT, newT) {
   let a, b;
   try { a = parse(espree, oldT, "module"); b = parse(espree, newT, "module"); }
   catch (e) {
+    if (a) fail("parse error: " + (e.message || String(e)));
     try { a = parse(espree, oldT, "script"); b = parse(espree, newT, "script"); }
     catch (e2) { fail("parse error: " + (e2.message || String(e2))); }
   }
