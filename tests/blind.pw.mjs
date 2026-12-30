@@ -52,7 +52,9 @@ const leaks = page => page.evaluate(() => {
   }
   return out;
 });
-const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
+/* the content of #blocks, without v7's topic line (.qmeta, qcard.js): that line is UI, so it translates */
+const content = page => page.evaluate(() => { const b = document.querySelector("#blocks").cloneNode(true); b.querySelector(".qmeta")?.remove(); return b.textContent.replace(/\u00a0/g, " ").trim(); });
+const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); };
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
@@ -64,7 +66,7 @@ try {
   await step("no flag: English, and blind/locale.js never loads", async () => {
     const asked = []; page.on("request", r => { if (/\/blind\//.test(r.url())) asked.push(r.url()); });
     await page.goto(BASE + "/#CALC1_B01"); await opened(page, "CALC1_B01");
-    english = (await page.textContent("#blocks")).trim();
+    english = await content(page);
     assert.match(english, /2\.0 kg cart/);
     assert.equal(await page.getAttribute("html", "data-blind"), null);
     assert.equal(asked.length, 0, asked.join(" "));
@@ -74,18 +76,19 @@ try {
     await page.goto(BASE + "/?blind=ka#CALC1_B01"); await opened(page, "CALC1_B01");
     await page.waitForFunction(() => document.documentElement.dataset.blind === "ka", null, { timeout: 4000 });
     await settled(page);
-    assert.equal((await page.textContent("#blocks")).trim(), english);
+    assert.equal(await content(page), english);
+    assert.doesNotMatch(await page.textContent("#blocks .qmeta"), /questions/i, "v7: the topic line is translated");
     assert.deepEqual(await leaks(page), []);
   });
 
-  await step("blind: a wrong answer (verdict, toast, Cluck chip) and the snack's original stay Latin-free; content stays English", async () => {
+  await step("blind: a wrong answer (verdict, toast, Cluck button) and the snack's original stay Latin-free; content stays English", async () => {
     await page.route("**/explain", r => r.fulfill({ contentType: "text/plain", body: "POOF. Six over three is two." }));   // Cluck's live stream, stubbed (no key here)
     await pick(page, "a");
-    await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta", { timeout: 6000 });
+    await page.waitForSelector('#cluckBtn[data-st="ready"]', { state: "attached", timeout: 6000 });   // v7: the miss unlocks the one Ask Cluck button (no tray chip)
     await settled(page);
     assert.deepEqual(await leaks(page), []);
     assert.match(await page.textContent("#fb .cluck"), /^\s*qu+a+c+k\S*\s.*Total mass\./i);   // D72: a generated QUACK prefix replaces the bank's "QUACK."
-    await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
+    await page.click("#cluckBtn");
     await page.waitForFunction(() => /Six over three/.test(document.querySelector("#cluck .wtext, .cl .msg.me .md")?.textContent || ""), null, { timeout: 6000 });
     assert.deepEqual(await leaks(page), []);
     await page.evaluate(() => { location.hash = "CALC1_B02"; }); await opened(page, "CALC1_B02");
