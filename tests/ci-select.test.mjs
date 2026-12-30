@@ -98,9 +98,9 @@ test("BIG: 7 code files -> full (>=7 is inclusive)", () => {
 });
 
 test("BIG: >=3 areas -> full", () => {
-  const cross = ["README.md", "server/http_server/serve.py", "client/answer/drill_core/app.js"]; // docs + server + client
+  const cross = ["tests/ci-select.test.mjs", "server/http_server/serve.py", "client/answer/drill_core/app.js"]; // tests + server + client
   assert.equal(BIG_AREAS, 3, "SOURCE M4: >=3 areas");
-  assert.equal(isBig(cross), true, "3 distinct areas (docs, server, client) is BIG");
+  assert.equal(isBig(cross), true, "3 distinct areas (tests, server, client) is BIG");
   assert.equal(decideSelection({ files: cross, affectedCounts: {}, totalUnits: TOTAL }).kind, "full");
 });
 
@@ -249,4 +249,21 @@ test("bank tier: bank-only -> bank; client/x.css -> not bank; bank+code -> not b
   assert.notEqual(bank(["client/x.css"]), "bank");
   assert.notEqual(bank(["server/data/banks/BANK_PSY6.json", "client/x.css"]), "bank");
   assert.equal(bank(["server/data/banks/BANK_PSY6.json", "CLAUDE.md"]), "bank");
+});
+
+test("docs do not count as BIG areas or hubs", () => {
+  const toast = ["client", "shell", "toast", "toast"].join("/") + ".js";
+  const toastTest = ["tests", "toast-note"].join("/") + ".pw.mjs", mapPage = ["codemap", "shell"].join("/") + ".md";
+  for (const files of [[toast, mapPage], [toast, toastTest, mapPage]]) {
+    const affectedCounts = Object.fromEntries(files.map((f) => [f, affectedUnits(f).length]));
+    assert.equal(decideSelection({ files, affectedCounts, totalUnits: TOTAL }).kind, "affected", files.join(" + "));
+  }
+  assert.equal(isBig([toast, toastTest, mapPage]), false);
+  assert.deepEqual(areasOf([toast, mapPage]), ["client", "docs"]);
+});
+test("CLI: an error from --affected exits non-zero", () => {
+  const r = spawnSync(process.execPath, [CLI, "--total", String(TOTAL), "--file", ["client", "answer", "drill_core", "app"].join("/") + ".css"], {
+    cwd: ROOT, encoding: "utf8", env: { ...process.env, PATH: "/nonexistent-ci-select-path" },
+  });
+  assert.notEqual(r.status, 0); assert.match(r.stderr, /ci-select: .*failed/);
 });
