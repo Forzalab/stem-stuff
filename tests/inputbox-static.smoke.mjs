@@ -11,8 +11,8 @@
 //   stays dimmed after a miss, the hint is the navy card for single + multi, the tick/cross waits for the close then draws on (stroke
 //   dash ~240ms; the cross's two strokes .14s each) with a .9 -> 1 scale; a live verdict that beats the 150ms aurora still sweeps, a
 //   restore stays static; MC keeps its full morph; reduced motion = a closed static ring.
-//   IB-5: each multi part's key sits OUTSIDE its field (60x60, 12px gap, same #ansGo squircle), visible but dimmed + inert on an empty box in its
-//   reserved slot (KEY-ALL, Nov 25; the field width never jumps), dims while grading (no spinner), dimmed on wrong and full on the next keystroke, gone when
+//   IB-5: each multi part's key sits OUTSIDE its field (60x60, 12px gap, same #ansGo squircle), visible, quiet (--float face, --line arrow) and inert on an empty box in its
+//   reserved slot (KEY-ALL, Nov 25; the field width never jumps), full and spinning while grading, quiet on wrong and full on the next keystroke, gone when
 //   the part is right.   flag off: the live in-box arrow, nothing moves.
 //   node tests/inputbox-static.smoke.mjs [port]      SHOTS=<dir> also writes app + mock stills.
 //   STEP_FILTER=<text> runs only the named steps (the whole file is an orc-run >2 min test; the cloud worker runs IB-4 alone).

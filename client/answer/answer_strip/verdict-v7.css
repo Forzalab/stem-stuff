@@ -230,11 +230,11 @@ html.ui-v7 #q .ff :is(input, textarea), html.ui-v7 #q .ff :is(input, textarea)::
           The d attribute in app.js is the no-CSS-d fallback (Safari): @supports not (d: path("M0 0")) cross-fades the glyph instead.
    SIZE   OUT 60 = beside or under what it submits (typed, multi, MC, pick-all); IN 60 = inside its box (proof, inset 8).
    PLACE  typed / multi: right of the field, 12px gap, centred. MC / pick-all: the .chk row under the choices, right edge. proof: in the box, bottom-right 8.
-   STAGES empty = .35 + inert · idle = full · hover = face 82% + white · focus-visible = --ring --focus, offset 2 · active = scale(.96) 120ms ·
+   STAGES empty = the off look: --float face, --line arrow, inert (--key-off only where that rule does not apply: the 10 s countdown, .waiting / .choices.waiting, dims only the arrow) · idle = full · hover = face 82% + white · focus-visible = --ring --focus, offset 2 · active = scale(.96) 120ms ·
           BUSY / grading = arrow morphs to spin in 120ms, then the svg rotates 700ms linear infinite, face stays full (no ::after spinner, no .55 dim) ·
           VERDICT = freeze the spin at its angle, ease to the next 180deg (120ms) while `d` morphs to disabled arrow / tick and face / glyph shift in 120ms
           (bad = resting fill / grey, ok = --correct-fill / --correct) · HOLD 600ms · EXIT 200ms back to the arrow (wrong -> disabled grey until the
-          answer changes; right -> normal --chip / --ink Next). No dash draw on the key (the chip / box marks keep #766's .vmark-live draw). */
+          answer changes; right -> the ice Next, --action / --action-ink). No dash draw on the key (the chip / box marks keep #766's .vmark-live draw). */
 html.ui-v7 {
   --key-out: 3.75rem; --key-in: 3.75rem; --key-duck: 2.75rem; --key-inset: .5rem; --key-gap: .75rem;   /* ZOOM-C (Tony Nov 28): rem, the keys scale with the text */
   --key-r-in: calc(var(--r-tile) - var(--key-inset));   /* the in-box duck's corner; the keys wear --r-key */

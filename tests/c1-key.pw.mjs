@@ -1,7 +1,7 @@
 // C1 KEY PLACEMENT smoke (submit key visual, TQ-4DFBCC): the MC key placement in all 3 layouts under ui-v7:
 //   beside = single-choice text cell >= 15rem (1 col at 390 / 2 col at 1280) and math 1-col: idle = whole full-width tile, key hidden after the choices;
 //            on pick the tile splits: .opt gives up 4.5rem (margin-right), right padding 5.5rem -> 1rem, key = 4rem x full tile height, radius 35% of its height (KEY-35),
-//            --chip face, flush right with a .5rem seam, pill arrow fades in c1-arrow-in .16s ease-out .06s; deselect fades .key-leaving 200ms then returns below.
+//            --action face (ice), flush right with a .5rem seam, pill arrow fades in c1-arrow-in .16s ease-out .06s; deselect fades .key-leaving 200ms then returns below.
 //   tile   = math with 2+ tiles per row: wrapping flex row, key = last 4rem x 4.5rem flex item, --float face + --line arrow (opacity 1) before pick, --action after.
 //   below  = pick-all and narrow text 2-col: unchanged 60px key in the .chk row after .choices.
 // Checks group heights at 390 (PSY4_AA2 280, CTC_TAQ 328 two-line, CALC1_C1X 424 three-line), exact geometry/colours/radius/motion, 0px text/tile move on

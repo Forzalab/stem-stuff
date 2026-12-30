@@ -1,7 +1,7 @@
 // VERDICT-MORPH smoke (SHIPPED KEY, Tony Nov 26): under html.ui-v7 every family's Check / Next is ONE key. Its one
 // <svg><path> morphs arrow -> spin (grading, spinning) -> disabled arrow / tick (120ms, spin frozen on the next 180deg) ->
-// HOLD 600ms -> EXIT 200ms back to the arrow: right ends --chip / --ink (Next), wrong ends grey (retry Check inert,
-// lockout Next keeps the grey look but takes taps). No .vm-ico, no 1150ms flood timeline. Flag off is untouched.
+// HOLD 600ms -> EXIT 200ms back to the arrow: right ends in the ice Next (--action / --action-ink); wrong ends in the quiet off key
+// (--float / --line), retry Check inert; the Next after the last miss is ice and takes taps. No .vm-ico, no 1150ms flood timeline. Flag off is untouched.
 // Phone 390x844, diet cookies, own serve.py:  node tests/verdict-morph.smoke.mjs [port]
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -86,7 +86,7 @@ async function open(code, ui = true, delay = 0) {
 }
 
 try {
-  await step("typed right: busy spins, tick holds, exits to the plain --chip / --ink Next", async () => {
+  await step("typed right: busy spins, tick holds, exits to the ice Next", async () => {
     const { ctx, page } = await open("PROBE_TY1", true, 700);
     await page.fill("#q #ans", "4"); await page.click("#ansGo");
     await page.waitForFunction(() => document.documentElement.classList.contains("grading"), null, { timeout: 4000 });
@@ -166,7 +166,7 @@ try {
     await ctx.close();
   });
 
-  await step("MC lockout: reveal is neutral and Next keeps the neutral arrow but is live", async () => {
+  await step("MC lockout: reveal is neutral and Next is the live ice arrow", async () => {
     const { ctx, page } = await open("PROBE_MC1");
     await ctx.addCookies([{ name: "stem-mode", value: "sugar", url: BASE }]);
     await page.reload();
@@ -221,7 +221,7 @@ try {
     await ctx.close();
   });
 
-  await step("pick-all right: the .chk Next ticks, then exits to the plain --chip arrow", async () => {
+  await step("pick-all right: the .chk Next ticks, then exits to the ice arrow", async () => {
     const { ctx, page } = await open("PROBE_ALL", true, 700);
     await page.click('#q .opt[data-id="a"]'); await page.click('#q .opt[data-id="c"]'); await page.click("#mcGo");
     await page.waitForSelector("#q .nx.k-ok", { timeout: 5000 });
