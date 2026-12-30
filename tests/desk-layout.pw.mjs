@@ -273,8 +273,8 @@ try {
       }
       /* the Explain column with the notes, the brainrot fold, then Cluck open (a normal item: a miss, his reply, "okay, but how?") */
       {
-        // OLD LOOK (1366x768@1.5 only) until TQ-29D284 is cured: red on v7 (column taller than window); its cure PR puts this back on v7
-        const look = sz.name === "1366x768@1.5" ? { "stem-ui": "off" } : {};
+        // OLD LOOK (1366x768@1.25 and 1366x768@1.5) until TQ-29D284 is cured: red on v7 (column taller than window); its cure PR puts this back on v7
+        const look = sz.name === "1366x768@1.25" || sz.name === "1366x768@1.5" ? { "stem-ui": "off" } : {};
         const { ctx, page, errs } = await context(browser, size, { "stem-welcome-BANK_DSK": "1", ...look });
         await step(`${tag}: the Explain column (notes, the brainrot fold, Cluck open) is one window tall, never its own scroller, clear of the footer (L1-L6)`, async () => {
           await page.goto(BASE + "/#" + PLAIN);

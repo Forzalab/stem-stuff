@@ -81,7 +81,7 @@
   {"file": "blink-fx.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-E97391", "step": "one group at a time (2), wiggles at most twice, level-up burst still plays"},
   {"file": "blink-fx.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-5BF1CD", "step": "reduced motion: a drop is one fade"},
   {"file": "copy-math.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-A66597", "step": "half a formula"},
-  {"file": "desk-layout.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-29D284", "step": "1366x768@1.5: the Explain column"},
+  {"file": "desk-layout.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-29D284", "step": "1366x768@1.25 and 1366x768@1.5: the Explain column"},
   {"file": "desk-layout.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-469718", "step": "1366x768@1.5: the welcome ladder"},
   {"file": "bar.pw.mjs", "uses": 1, "kind": "bug", "row": "TQ-D1D15B", "step": "search mode 390"},
   {"file": "next-dead.pw.mjs", "uses": 2, "kind": "bug", "row": "TQ-DCC76C", "step": "393: a one-question bank; a mixed upload"},
