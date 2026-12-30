@@ -40,6 +40,18 @@ def comments(argv):
     new = open(new_p, encoding="utf-8").read().split("\n")
     bad = []
 
+    def special(lines):
+        sh = lines[0] if lines[0].startswith("#!") else None
+        enc = None
+        if kind == "py":
+            for ln in lines[:2]:
+                m = re.match(r"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)", ln)
+                if m: enc = m.group(1); break
+        return sh, enc
+    (osh, oe), (nsh, ne) = special(old), special(new)
+    if kind in ("py", "js") and osh != nsh: bad.append("shebang line differs: %r -> %r" % (osh, nsh))
+    if kind == "py" and oe != ne: bad.append("encoding line differs: %r -> %r" % (oe, ne))
+
     def hdr_blocks(lines):
         txt = "\n".join(lines); m = re.search(r"CODEMAP HEADER.*?END CODEMAP HEADER", txt, re.S)
         return [] if not m else [(txt.count("\n", 0, m.start()), txt.count("\n", 0, m.end()))]
@@ -47,6 +59,7 @@ def comments(argv):
     def cmt(lines, i, blocks):
         s = lines[i].lstrip()
         if any(a <= i <= b for a, b in blocks) or not s: return True
+        if kind == "js" and i == 0 and lines[i].startswith("#!"): return True
         if kind == "py": return s.startswith("#")
         return s.startswith("/*") or (kind == "js" and s.startswith("//"))
 
@@ -73,7 +86,7 @@ def comments(argv):
         try:
             if ast.dump(ast.parse("\n".join(old))) != ast.dump(ast.parse(txt)): bad.append("AST differs")
         except (SyntaxError, ValueError, RecursionError) as e: bad.append("parse error: %s" % e)
-    else:
+    elif not (kind == "js" and osh != nsh):
         same = os.path.join(os.path.dirname(os.path.abspath(__file__)), "same-code.mjs")
         try:
             r = subprocess.run(["node", same, kind, old_p, new_p], capture_output=True, text=True)

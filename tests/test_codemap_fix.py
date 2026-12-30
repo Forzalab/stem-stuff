@@ -155,6 +155,18 @@ class CodemapGateTest(unittest.TestCase):
         for name, kind, old, new, want in cases:
             with self.subTest(name): self.comment_case(kind, old, new, want)
 
+    def test_comments_encoding_line_change(self):
+        old = write(self.dir, "o.py", "# -*- coding: utf-8 -*-\n" + sheet("py", "x = 1\n")); new = write(self.dir, "n.py", "# -*- coding: latin-1 -*-\n" + sheet("py", "x = 1\n"))
+        r = run(self.dir, sys.executable, CODEMAP_PY, "comments", old, new, "py"); self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("FAIL", r.stdout); self.assertIn("encoding", r.stdout)
+
+    def test_comments_shebang_change(self):
+        old = write(self.dir, "o.py", "#!/usr/bin/env python3\n" + sheet("py", "x = 1\n")); new = write(self.dir, "n.py", "#!/bin/sh\n" + sheet("py", "x = 1\n"))
+        r = run(self.dir, sys.executable, CODEMAP_PY, "comments", old, new, "py"); self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("FAIL", r.stdout); self.assertIn("shebang", r.stdout)
+
+    def test_comments_same_shebang_comment_change(self):
+        old = write(self.dir, "o.py", "#!/usr/bin/env python3\n" + sheet("py", "# old\nx = 1\n")); new = write(self.dir, "n.py", "#!/usr/bin/env python3\n" + sheet("py", "# new\nx = 1\n"))
+        r = run(self.dir, sys.executable, CODEMAP_PY, "comments", old, new, "py"); self.assertEqual((r.returncode, r.stdout.strip()), (0, "PASS"), r.stdout + r.stderr)
+
     def test_bad_py_is_fail_line(self):
         old = write(self.dir, "old.py", sheet("py", "x = (\n")); new = write(self.dir, "new.py", sheet("py", "# c\nx = (\n"))
         r = run(self.dir, sys.executable, CODEMAP_PY, "comments", old, new, "py")
