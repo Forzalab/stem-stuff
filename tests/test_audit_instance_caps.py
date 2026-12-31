@@ -85,6 +85,25 @@ class InstanceCaps(unittest.TestCase):
         got = [self.chat(f"q{i}") for i in range(serve.CHAT_TURNS)]
         self.assertEqual(got, [200] * (serve.CHAT_TURNS - 1) + [429], "the starter was free again on another instance")
 
+    def test_five_questions_after_the_free_starter(self):
+        """the free ask stands in the history as a turn but is not one of CHAT_TURNS: the page offers 5 more after it, on any instance; the next is the limit, never a 400"""
+        for kv in (serve.KV, (None, None)):
+            with self.subTest(kv=bool(kv[0])), mock.patch.object(serve, "KV", kv):
+                self.cookie = "sid=" + fake_sid(f"free{bool(kv[0])}")
+                self.assertEqual(self.chat(STARTER, starter=True), 200)
+                got = []
+                for i in range(serve.CHAT_TURNS + 1):
+                    if kv[0]:
+                        self.cold()
+                    got.append(self.chat(f"q{i}", n=i + 2))
+                self.assertEqual(got, [200] * serve.CHAT_TURNS + [429])
+
+    def test_no_free_starter_no_sixth_question(self):
+        self.assertEqual([self.chat(f"q{i}", n=i + 1) for i in range(serve.CHAT_TURNS + 1)], [200] * serve.CHAT_TURNS + [429])
+        self.cold()
+        self.cookie = "sid=" + fake_sid("caps2")
+        self.assertEqual(self.chat("q", n=serve.CHAT_TURNS + 1), 429, "a history past the cap, no count kept here and no free starter spent")
+
     def test_the_hourly_cap_survives_a_cold_start(self):
         sid = fake_sid("hour")
         for i in range(serve.ANY_PER_HOUR):
