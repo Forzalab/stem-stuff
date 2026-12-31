@@ -115,7 +115,7 @@ Non-goals: no app runtime code; no bank content ([data](data.md)); the brain-sid
 
 ## Traps
 - No test or tool browser may reach the live site: `tests/pw-browser.mjs` `launchBrowser` closes `*.vercel.app` (resolver rule, no proxy env, dns.lookup); a raw start takes `LIVE_CLOSED_ARGS` + `liveClosedEnv()`, else `tests/live-host.test.mjs` wants it listed with a reason. A red spec that asked such a host prints `LIVE-HOST blocked <url>`.
-- `tests/render.pw.mjs` raw launches had no `pw-browser.mjs` YouTube block: the real player frame's `youtubei/v1/player` 403 landed in its "no page errors" step (a red under CPU stress on a dev machine; fixed by `blockYouTube(ctx)`, the last-added route runs first; google/gstatic come from that frame and vanish with it).
+- `tests/render.pw.mjs` raw launches had no `pw-browser.mjs` YouTube block: the real player frame's `youtubei/v1/player` 403 landed in its "no page errors" step (a red under CPU stress on a dev machine; fixed by `blockYouTube(ctx)`, the last-added route runs first; google/gstatic come from that frame and vanish with it; pictures get a 1x1).
 - auto.tsv edits vanish -> tests/handmaps/auto.tsv is regenerated on every `--affected` and gitignored -> edit hand.tsv.
 - A smoke's part (`smokes@1..4`) moves with every new smoke -> hand.tsv names the smoke (`x.smoke.mjs`), `run-all.sh --affected` and `batch.sh` look its part up -> never write `smokes@N` in hand.tsv (auto.tsv resolves it fresh each call).
 - blast-scour.mjs never reads two diagram files (EXCL, TQ-B3CB8D) -> `api/_mermaid/vendor.mjs` is compared with a fresh build in tests/mermaid-api.test.mjs, `tests/fixtures/kind-mock/fonts.css` is font data -> put no hand-written code in either.
