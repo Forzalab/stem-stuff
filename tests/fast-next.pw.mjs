@@ -71,6 +71,8 @@ async function step(name, fn) {
 }
 const opened = (page, code, timeout = 8000) => page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden
   && (!document.querySelector("#splash") || getComputedStyle(document.querySelector("#splash")).opacity === "0"), code, { timeout });
+const frames = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+const waitHit = (p, msg) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), 4000); })]).finally(() => clearTimeout(t)); };
 const instrument = page => page.evaluate(() => {
   const ol = document.querySelector("#qlist ol");
   if (!ol) return false;
@@ -269,10 +271,12 @@ try {
     } finally { await ctx.close(); }
   });
   await step("v7: failed bank clears an in-flight load's loadingCode; reopening the code fetches it again", async () => { const { ctx, page, errors } = await newPage(browser, "?ui=v7"); try {
-    const hits = []; await page.route(/\/p\/CALC1_Y31\.json$/, route => new Promise(res => hits.push(() => res(route.continue()))));
-    await page.evaluate(c => { location.hash = "#" + c; }, TY); for (let i = 0; i < 80 && !hits.length; i++) await page.waitForTimeout(25); assert.equal(hits.length, 1, "held first GET");
+    const hits = [], hitWait = [], nextHit = () => new Promise(r => hitWait.push(r));
+    await page.route(/\/p\/CALC1_Y31\.json$/, route => new Promise(res => { hits.push(() => res(route.continue())); hitWait.splice(0).forEach(r => r()); }));
+    const first = nextHit(); await page.evaluate(c => { location.hash = "#" + c; }, TY); await waitHit(first, "held first GET did not start"); assert.equal(hits.length, 1, "held first GET");
     await page.evaluate(() => { location.hash = "#BANK_NO12"; }); await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.trim().length > 0, null, { timeout: 5000 });
-    await hits[0](); await page.waitForTimeout(100); await page.evaluate(() => history.back()); await page.waitForFunction(c => location.hash === "#" + c, TY, { timeout: 4000 }); for (let i = 0; i < 80 && hits.length < 2; i++) await page.waitForTimeout(25); assert.equal(hits.length, 2, "re-entry did not fetch the held code again");
+    const firstResp = page.waitForResponse(r => r.url().endsWith("/p/CALC1_Y31.json")); await hits[0](); await (await firstResp).finished(); await frames(page);
+    const second = nextHit(); await page.evaluate(() => history.back()); await page.waitForFunction(c => location.hash === "#" + c, TY, { timeout: 4000 }); await waitHit(second, "re-entry did not fetch the held code again"); assert.equal(hits.length, 2, "re-entry did not fetch the held code again");
     await hits[1](); await opened(page, TY); assert.deepEqual(errors, [], "page errors: " + errors.join("; ")); } finally { await ctx.close(); } });
   await step("v7: a twin whose load fails still counts once as offered; Retry/Prev/Next never pay twice", async () => {
     const { ctx, page, errors } = await twinPage(browser);
@@ -336,7 +340,7 @@ try {
       assert.deepEqual(seenT(s), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 });
       assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last], [2, 6]);
       await page.evaluate(() => window.__held[0].rej(new Error("network down")));
-      await page.waitForTimeout(150);
+      await frames(page);
       s = await SQ(page);
       assert.deepEqual([s.seen[TWN].n, seenT(s).owe, seenT(s).last], [2, false, 4]);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
@@ -351,7 +355,7 @@ try {
       await page.evaluate(() => { location.hash = "#BANK_FN12"; });
       await opened(page, CODES[0]);
       await page.evaluate(() => window.__held[0].res());
-      await page.waitForTimeout(150);
+      await frames(page);
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("stem-q-BANK_TW12")));
       assert.deepEqual([saved.seen[TWN].n, saved.seen[TWN].last], [1, 4]);
       assert.deepEqual(seenT({ seen: saved.seen }), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 });
@@ -375,7 +379,7 @@ try {
       await page.evaluate(c => { location.hash = "#" + c; }, CODES[0]);
       await page.waitForFunction(c => location.hash === "#" + c && window.stemQueue.state().at === 0, CODES[0], { timeout: 4000 });
       await unhold(page);
-      await page.waitForTimeout(150);
+      await frames(page);
       const read = () => page.evaluate(() => {
         const s = window.stemQueue.state();
         return { at: s.at, pos: s.pos, hist: s.hist.map(h => [h.c, Object.hasOwn(h, "held")]), seen: Object.keys(s.seen).sort() };
@@ -430,10 +434,11 @@ try {
   await step("v7: Back to the open question while a bank is loading keeps the bank ask", async () => {
     const { ctx, page, errors } = await newPage(browser, "?ui=v7");
     try {
-      const hits = []; await page.route(/\/b\/BANK_FA8\.json$/, route => new Promise(res => hits.push(() => res(route.continue()))));
+      const hits = [], hitWait = [], nextHit = () => new Promise(r => hitWait.push(r));
+      await page.route(/\/b\/BANK_FA8\.json$/, route => new Promise(res => { hits.push(() => res(route.continue())); hitWait.splice(0).forEach(r => r()); }));
       await hold(page); await page.click("#qnext"); await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 4000 });
-      for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) break; if (await page.isVisible(s)) await page.click(s); } await page.fill("#code", "BANK_FA8"); await page.press("#code", "Enter");
-      for (let i = 0; i < 80 && !hits.length; i++) await page.waitForTimeout(25); assert.equal(hits.length, 1, "bank ask did not start");
+      const askHit = nextHit(); for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) break; if (await page.isVisible(s)) await page.click(s); } await page.fill("#code", "BANK_FA8"); await page.press("#code", "Enter");
+      await waitHit(askHit, "bank ask did not start"); assert.equal(hits.length, 1, "bank ask did not start");
       await page.evaluate(() => history.back()); await page.waitForFunction(c => location.hash === "#" + c && window.stemQueue.state().at === 0, CODES[0], { timeout: 4000 });
       await unhold(page); hits[0](); await opened(page, CODES8[0]);
       assert.equal(await page.evaluate(() => window.stemBank.code), "BANK_FA8", "the bank ask was dropped");
