@@ -50,12 +50,12 @@ async function answer(page, c, ok) {                               // a graded f
   await page.waitForFunction(() => window.stemQueue.state().seen[document.querySelector("#pcode").textContent]?.first, null, { timeout: 4000 });
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function fresh(salt) {
+async function fresh(salt, mix = false) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
-  await ctx.addInitScript(s => { try {
+  await ctx.addInitScript(({ s, mix }) => { try {
     localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
-    if (!localStorage.getItem("stem-q-BANK_P3X")) localStorage.setItem("stem-q-BANK_P3X", JSON.stringify({ v: 1, salt: s, pos: 0, seen: {}, hist: [], at: -1 }));
-  } catch { /* blocked */ } }, salt);
+    if (!localStorage.getItem("stem-q-BANK_P3X")) localStorage.setItem("stem-q-BANK_P3X", JSON.stringify({ v: 1, salt: s, pos: 0, seen: {}, hist: [], at: -1, ...(mix ? { mix: true } : {}) }));
+  } catch { /* blocked */ } }, { s: salt, mix });
   const page = await ctx.newPage();
   await page.goto(BASE + "/"); await anyOpen(page);
   return { ctx, page };
@@ -69,8 +69,7 @@ try {
   });
 
   await step("fresh device, shuffle queue: no twin in the first 4 showings either", async () => {
-    const { ctx, page } = await fresh("s4");
-    await page.click("#qlistBtn"); await page.click("#qmix");
+    const { ctx, page } = await fresh("s4", true);   // TQ-3A0941: the queue's saved mix flag sets Shuffle order; the key is old-look only
     assert.equal(await page.evaluate(() => window.stemQueue.mode()), "mix");
     const run = [];
     for (let i = 0; i < 4; i++) { await next(page); run.push(await code(page)); }
