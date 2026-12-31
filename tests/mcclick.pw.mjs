@@ -21,7 +21,9 @@ for (const [name, viewport, touch] of [["phone", { width: 390, height: 844 }, tr
     await (touch ? opt.tap() : opt.click());
     try {
       assert.equal(await opt.getAttribute("aria-checked"), "true", `${code} (MC load #${i + 1}): tap did not select`);
-      assert.ok(await opt.locator("xpath=..").locator(".send").isVisible(), `${code}: submit arrow not shown`);
+      // v7: the one key #mcGo under the tiles sends a choice (the old per-row arrow is hidden)
+      const key = page.locator("#mcGo");
+      assert.ok(await key.isVisible() && await key.isEnabled(), `${code}: the Check key is not live after the tap`);
       await (touch ? opt.tap() : opt.click());
       assert.equal(await opt.getAttribute("aria-checked"), "false", `${code}: second tap did not deselect`);
       console.log(`ok   ${name} ${code} (load #${i + 1})`);

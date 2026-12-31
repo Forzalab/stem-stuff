@@ -1,15 +1,15 @@
 // c4a-qlist.pw.mjs (C4a ROUND 3 / phone fixes): ui-v7 question list — no search; wide one-row header (#entry upload+code well
 //   inside .qlhead before #qGroups, group well equal tabs), panel #0d142a radius 1.5rem full width (no 54rem cap), 3 columns wide,
 //   free viewport height (30 rows = 10x3, no scroll at 1280x800 for N=142), group fit k*(widest+1rem)+(k-1)*.25rem <= well-.5rem
-//   (142=5x30, 300=6x50, 500=5x100, 1000=7x150 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
+//   (142=5x30, 300=6x50, 500=5x100, 1000=5x200 at 1280; N<=30 none), ArrowLeft/ArrowRight tabs + only open tab tabindex 0,
 //   .on/.here/.cur + aria-selected, click switches stays open, open follows current group, Next switches group,
-//   rows: 3-col grid --qn-w 2.25/3.25/4.25rem, min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
-//   number 750 1.25rem/1.5rem right, current fill --action-fill (ICE) title 650 number 1.56rem margin-block -.25rem, 0px move when current
+//   rows: 3-col grid --qn-w tight measured rem column (gap row-left to widest number <= 1rem), min-height 3rem, radius 1rem, padding .75/.75/.75/.5rem, column-gap .75rem,
+//   number 750 1.25rem/1.5rem right, current fill --action-fill (ICE) title 650 number 1.56rem grows .4375rem left (right edge fixed), 0px title move when current
 //   changes within a group, no borders/inset hairlines in panel/code box/rows, ink #f3f7fc/#8492b6, "1 left" only miss+one try left,
 //   twin tree: letters weight 500, chevron at right end after marks (qrow: anchor then chev; qkn: kind label then chev), a/b right edge
 //   on root number, leaf title on root title line;
 //   phone 390: no groups, all rows visible, one card panel: #entry header at top (--card, radius 1.5rem 1.5rem 0 0, padding
-//   .75rem .75rem .5rem, gap .75rem, upload 3rem static beside 3rem code well #02040d radius 1rem), #qlist hangs off entry's bottom
+//   .75rem .75rem .5rem 0, gap 0, upload 2.75rem static beside 3rem code well #02040d radius 1rem; icon .75rem each side), #qlist hangs off entry's bottom
 //   (same width/x, radius 0 0 1.5rem 1.5rem, border 0, bg #0d142a), #dock transparent/no shadow; dynamic bottom fade (.fade-b on
 //   #qlist only while rows are hidden below: top/mid yes, end/fits/kbup/close/wide no); rows show the FULL title (nav.js fullTitle,
 //   no 60-char clip/…), phone wraps never cut, wide same DOM text + CSS nowrap ellipsis; flag off builds none of it.
@@ -63,9 +63,16 @@ const twin = (code, extra = {}) => ({ code, type: "num", answer: "2", title: "Tw
 writeFileSync(join(BANKS, "BANK_C4T.json"), JSON.stringify({ v: 20261022, problems: [
   twin("CALC1_T01"), twin("CALC1_T01A", { twin: "a", parent_template: "CALC1_T01", twin_topic: "Variants" }),
   twin("CALC1_T01B", { twin: "b", parent_template: "CALC1_T01", twin_topic: "Signs" }), twin("CALC1_T02")] }));
+const multiProblem = (code, title) => ({ code, type: "multi", title, body: [{ type: "text", md: "Answer both parts." }],
+  parts: [{ type: "num", answer: "2" }, { type: "num", answer: "2" }] });
+writeFileSync(join(BANKS, "BANK_C4U.json"), JSON.stringify({ v: 20261022, problems: [
+  multiProblem("CALC1_U001", "Multi one miss"), multiProblem("CALC1_U002", "Multi two wrong open"),
+  multiProblem("CALC1_U003", "Multi out units"), multiProblem("CALC1_U004", "Multi out bare"),
+  multiProblem("CALC1_U005", "Multi none wrong"),
+] }));
 
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), String(PORT)],
-  { env: { ...process.env, STEM_BANKS: BANKS, STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
+  { env: { ...process.env, STEM_BANKS: BANKS, STEM_FRONT: "BANK_C47", STEM_FRONT_TITLE: "Exam C47", STEM_TODAY: process.env.STEM_TODAY || "2026-10-23", STEM_TRIES: join(TMP, "tries.json") }, stdio: "ignore" });
 await serverUp(BASE);
 
 const { qNew, qShow, qPick } = await import("../client/pure_logic_modules/shuffle.mjs");
@@ -104,6 +111,17 @@ const DONE_RECS = {
   "s:CALC1_A004": rec(2, "out"),        // out of tries, 2 X, dim, no line-through
   "s:CALC1_A006": rec(1, "correct"),    // correct with a miss: no "1 left"
 };
+const multiRec = (units, done) => {
+  const x = units.reduce((a, u) => a + u.x, 0);
+  return { v: 2, units, x, done, tries: [], hints: [] };
+};
+const MULTI_RECS = {
+  "s:CALC1_U001": multiRec([{ x: 1, done: "open", hint: null, gen: 99 }, { x: 0, done: "open", hint: null, gen: 99 }], "open"),
+  "s:CALC1_U002": { x: 2, done: "open" },                        // bare server mark: no units/tries
+  "s:CALC1_U003": multiRec([{ x: 2, done: "out", hint: null, gen: 99 }, { x: 2, done: "out", hint: null, gen: 99 }], "out"),
+  "s:CALC1_U004": { x: 4, done: "out" },                         // bare server mark, really out
+  "s:CALC1_U005": multiRec([{ x: 0, done: "open", hint: null, gen: 99 }, { x: 0, done: "open", hint: null, gen: 99 }], "open"),
+};
 async function seedDone(page, recs) {
   await page.evaluate(recs => new Promise((res, rej) => {
     const o = indexedDB.open("stem-stuff", 2);
@@ -123,9 +141,11 @@ const inspect = page => page.evaluate(() => {
   const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
   const R = e => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), t: +b.top.toFixed(2), b: +b.bottom.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2) }; };
   const bw = e => e ? [cs(e).borderTopWidth, cs(e).borderRightWidth, cs(e).borderBottomWidth, cs(e).borderLeftWidth] : null;
+  const base = e => { if (!e) return null; const s = document.createElement("span"); s.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline;pointer-events:none"; e.insertBefore(s, e.firstChild); const y = s.getBoundingClientRect().top; s.remove(); return +y.toFixed(2); };
   const ql = q("#qlist"), ol = ql.querySelector("ol"), qlhead = ql.querySelector(".qlhead"), qg = q("#qGroups") || q(".qgs");
   const entry = q("#entry"), upload = q("#upload"), codeBox = q("#entry .code-box") || q(".code-box");
-  const lis = [...ol.children];
+  const upIco = upload?.querySelector(".ico"), codeInput = codeBox?.querySelector("input"), paste = q("#codePaste"), pasteIco = paste?.querySelector(".ico");
+  const lis = [...ol.children], doBase = lis.length <= 60;
   const visLis = lis.filter(li => !li.hidden && cs(li).display !== "none");
   const rows = [...ol.querySelectorAll("a")].map(a => {
     const li = a.closest("ol > li"), qt = a.querySelector(".qt"), qn = a.querySelector(".qn"), qa = a.querySelector(".qa"), mk = a.querySelector(".mk"), mkLeft = a.querySelector(".mk-left"), qnEl = qn || qa;
@@ -134,11 +154,13 @@ const inspect = page => page.evaluate(() => {
       vis: !a.closest("li[hidden], ul[hidden]") && a.getBoundingClientRect().height > 0,
       rect: R(a), liRect: li ? R(li) : null, liLeft: li ? R(li).l : null,
       border: bw(a), shadow: csa.boxShadow, bg: csa.backgroundColor, display: csa.display, cols: csa.gridTemplateColumns, colGap: csa.columnGap, align: csa.alignItems, pad: csa.padding, radius: csa.borderTopLeftRadius, minH: csa.minHeight, pos: csa.position,
-      qn: qnEl ? { text: qnEl.textContent, l: R(qnEl).l, r: R(qnEl).r, w: R(qnEl).w, color: csq.color, align: csq.textAlign, weight: csq.fontWeight, fs: csq.fontSize, lh: csq.lineHeight, mt: csq.marginTop, mb: csq.marginBottom, fvn: csq.fontVariantNumeric } : null,
-      qt: qt ? { text: qt.textContent, l: R(qt).l, r: R(qt).r, w: R(qt).w, h: R(qt).h, color: cst.color, weight: cst.fontWeight, deco: cst.textDecorationLine, ws: cst.whiteSpace, ov: cst.overflow, to: cst.textOverflow, sw: qt.scrollWidth, cw: qt.clientWidth, lh: parseFloat(cst.lineHeight) } : null,
+      qn: qnEl ? { text: qnEl.textContent, l: R(qnEl).l, r: R(qnEl).r, w: R(qnEl).w, h: R(qnEl).h, color: csq.color, align: csq.textAlign, weight: csq.fontWeight, fs: csq.fontSize, lh: csq.lineHeight, mt: csq.marginTop, mb: csq.marginBottom, fvn: csq.fontVariantNumeric, base: doBase ? base(qnEl) : null, alignSelf: csq.alignSelf, transform: csq.transform, rg: (() => { const g = document.createRange(); g.selectNodeContents(qnEl); const b = g.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), w: +b.width.toFixed(2) }; })() } : null,
+      qt: qt ? { text: qt.textContent, l: R(qt).l, r: R(qt).r, w: R(qt).w, h: R(qt).h, color: cst.color, weight: cst.fontWeight, deco: cst.textDecorationLine, ws: cst.whiteSpace, ov: cst.overflow, to: cst.textOverflow, sw: qt.scrollWidth, cw: qt.clientWidth, lh: parseFloat(cst.lineHeight), base: doBase ? base(qt) : null } : null,
       titleAttr: a.getAttribute("title"), label: a.getAttribute("aria-label"),
       mk: mk ? { r: R(mk).r, l: R(mk).l, rect: R(mk), text: mk.textContent } : null,
       mkLeft: mkLeft ? { text: mkLeft.textContent, color: cs(mkLeft).color, inMk: !!a.querySelector(".mk .mk-left"), rect: R(mkLeft) } : null,
+      mkOp: mk ? cs(mk).opacity : null, mkLeftFont: mkLeft ? [cs(mkLeft).fontWeight, cs(mkLeft).fontSize] : null,
+      mkLines: mk ? [...mk.querySelectorAll(".mk-x, .mk-ok")].map(i => { const p = i.querySelector("path"); return p ? cs(p).strokeWidth + " " + p.getAttribute("d") : "sprite"; }) : [],
       ok: a.querySelector(".mk-ok") ? cs(a.querySelector(".mk-ok")).color : null,
       x: a.querySelector(".mk-x") ? cs(a.querySelector(".mk-x")).color : null,
       nX: a.querySelectorAll(".mk-x").length, nOk: a.querySelectorAll(".mk-ok").length };
@@ -148,8 +170,8 @@ const inspect = page => page.evaluate(() => {
     const rgr = rg.getBoundingClientRect(), c = cs(b);
     return { text: b.textContent, on: b.classList.contains("on"), here: b.classList.contains("here"), cur: b.classList.contains("cur"), sel: b.getAttribute("aria-selected"), tabIndex: b.tabIndex,
       styleW: b.style.width, styleAttr: b.getAttribute("style") || "",
-      rect: R(b), textRect: { l: +rgr.left.toFixed(2), r: +rgr.right.toFixed(2), w: +rgr.width.toFixed(2) }, textW: +rgr.width.toFixed(2),
-      color: c.color, bg: c.backgroundColor, ws: c.whiteSpace, fontW: c.fontWeight, fs: c.fontSize, fg: c.flexGrow, fb: c.flexBasis, minW: c.minWidth, h: c.height, radius: c.borderTopLeftRadius, pad: c.padding, padL: parseFloat(c.paddingLeft), padR: parseFloat(c.paddingRight), border: bw(b), sw: b.scrollWidth, cw: b.clientWidth, ov: c.overflow };
+      rect: R(b), textRect: { l: +rgr.left.toFixed(2), r: +rgr.right.toFixed(2), w: +rgr.width.toFixed(2), t: +rgr.top.toFixed(2), b: +rgr.bottom.toFixed(2), h: +rgr.height.toFixed(2) }, textW: +rgr.width.toFixed(2),
+      color: c.color, bg: c.backgroundColor, ws: c.whiteSpace, fontW: c.fontWeight, fs: c.fontSize, fvn: c.fontVariantNumeric, lh: parseFloat(c.lineHeight), fg: c.flexGrow, fb: c.flexBasis, minW: c.minWidth, h: c.height, radius: c.borderTopLeftRadius, pad: c.padding, padL: parseFloat(c.paddingLeft), padR: parseFloat(c.paddingRight), border: bw(b), sw: b.scrollWidth, cw: b.clientWidth, ov: c.overflow };
   }) : [];
   const rootCs = cs(document.documentElement);
   const probeCol = (v) => { const d = document.createElement("span"); d.style.color = v; document.body.appendChild(d); const c = cs(d).color; d.remove(); return c; };
@@ -169,6 +191,7 @@ const inspect = page => page.evaluate(() => {
     fadeB: ql.classList.contains("fade-b"), qlClass: ql.className,
     scrim: getComputedStyle(document.querySelector(".ql-dim")).backgroundColor,
     barTiles: [...document.querySelectorAll("#qnav > *")].filter(e => e.getClientRects().length && getComputedStyle(e).opacity !== "0").map(e => e.id || e.className),
+    pbTiles: [...document.querySelectorAll("#qnav .pb-list, #qnav .pb, #qnav .pb-nav")].filter(e => !e.hidden && e.getClientRects().length).map(e => R(e)),
     dock: R(dockEl), dockBg: dockCs ? dockCs.backgroundColor : null, dockShadow: dockCs ? dockCs.boxShadow : null,
     qlhead: R(qlhead), qheadCls: qlhead?.className || "", qheadDisplay: qlhead ? qhCs.display : null, qheadBorder: bw(qlhead), qheadShadow: qlhead ? qhCs.boxShadow : null,
     qheadGap: qlhead ? qhCs.columnGap : null, qheadPad: qlhead ? [qhCs.paddingTop, qhCs.paddingRight, qhCs.paddingBottom, qhCs.paddingLeft] : null, qheadAlign: qlhead ? qhCs.alignItems : null, qheadWrap: qlhead ? qhCs.flexWrap : null,
@@ -179,8 +202,11 @@ const inspect = page => page.evaluate(() => {
     entryRect: R(entry), entryDisplay: entry ? entryCs.display : null, entryGap: entry ? entryCs.columnGap : null, entryPad: entry ? pads(entryCs) : null, entryPadStr: entry ? entryCs.padding : null,
     entryBg: entry ? entryCs.backgroundColor : null, entryRadii: entry ? radii(entryCs) : null,
     upload: R(upload), uploadBg: upCs ? upCs.backgroundColor : null, uploadBorder: bw(upload), uploadPos: upCs ? upCs.position : null,
+    uploadIco: upIco ? { ...R(upIco), color: cs(upIco).color } : null,
+    codeTextColor: codeInput ? cs(codeInput).color : null, codePhColor: codeInput ? getComputedStyle(codeInput, "::placeholder").color : null,
+    pasteColor: paste ? cs(paste).color : null, pasteIco: pasteIco ? { ...R(pasteIco), color: cs(pasteIco).color } : null,
     uploadDirectEntry: !!upload && !!entry && upload.parentElement === entry, uploadInCodeBox: !!upload?.closest(".code-box"),
-    codeBox: R(codeBox), codeBoxBg: cbCs?.backgroundColor, codeBoxRadius: cbCs?.borderTopLeftRadius, codeBoxBorder: bw(codeBox), codeBoxShadow: cbCs?.boxShadow, codeBoxPadLeft: cbCs ? cbCs.paddingLeft : null,
+    codeBox: R(codeBox), codeBoxBg: cbCs?.backgroundColor, codeBoxRadius: cbCs?.borderTopLeftRadius, codeBoxBorder: bw(codeBox), codeBoxShadow: cbCs?.boxShadow, codeBoxCorner: cbCs?.cornerShape, codeBoxPadLeft: cbCs ? cbCs.paddingLeft : null,
     qg: R(qg), qgHidden: qg ? qg.hidden : null, qgDisplay: qg ? qgCs.display : null, qgBg: qgCs?.backgroundColor, qgRadius: qgCs?.borderTopLeftRadius, qgPad: qgCs ? [qgCs.paddingTop, qgCs.paddingRight, qgCs.paddingBottom, qgCs.paddingLeft] : null, qgGap: qgCs ? qgCs.columnGap : null, qgBorder: bw(qg), qgScroll: qg ? [qg.scrollWidth, qg.clientWidth] : null, qgFlex: qgCs ? [qgCs.flexGrow, qgCs.flexShrink, qgCs.flexBasis] : null, qgMinW: qgCs?.minWidth, qgH: qgCs?.height,
     tabs, nTabs: tabs.length,
     olRect: R(ol), olStyleQnw: ol.style.getPropertyValue("--qn-w"), olCols: olCs.gridTemplateColumns, olColGap: olCs.columnGap, olRowGap: olCs.rowGap, olPad: olCs.padding, olDisplay: olCs.display,
@@ -212,7 +238,7 @@ const expectedSize = (page, n) => page.evaluate(n => {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;pointer-events:none;";
   probe.style.fontFamily = c.fontFamily; probe.style.fontSize = c.fontSize; probe.style.fontWeight = c.fontWeight; probe.style.fontStyle = c.fontStyle;
-  probe.style.letterSpacing = c.letterSpacing; probe.style.wordSpacing = c.wordSpacing;
+  probe.style.letterSpacing = c.letterSpacing; probe.style.wordSpacing = c.wordSpacing; probe.style.fontVariantNumeric = c.fontVariantNumeric;
   document.body.appendChild(probe);
   let out = 0;
   for (const size of [30, 50, 100, 150, 200, 250, 500]) {
@@ -230,7 +256,7 @@ const px = v => parseFloat(v);
 const near = (v, remVal, fs, tol = 0.15) => Math.abs(px(v) - remVal * fs) <= tol;
 const PANEL = "rgb(13, 20, 42)", WELL = "rgb(2, 4, 13)", TABON = "rgb(40, 50, 79)";
 const qnRem = n => n <= 99 ? "2.25rem" : n <= 999 ? "3.25rem" : "4.25rem";
-const qnPx = (n, fs) => parseFloat(qnRem(n)) * fs;
+const qnColW = (s, r) => parseFloat(s.olStyleQnw) * s.rootFs + (r.cur ? 0.4375 * s.rootFs : 0);
 const rowOf = (s, href) => s.rows.find(r => r.href === "#" + href);
 const labelsFor = (n, size) => { const out = []; for (let s = 1; s <= n; s += size) { const e = Math.min(n, s + size - 1); out.push(s === e ? String(s) : `${s}\u2013${e}`); } return out; };
 function colBuckets(rows) {
@@ -244,6 +270,20 @@ function assertAligned(rows, label) {
     assert.ok(Math.max(...qr) - Math.min(...qr) <= 0.55, `${label}: number right edges spread ${(Math.max(...qr) - Math.min(...qr)).toFixed(2)}px > 0.5: ${JSON.stringify(rs.slice(0, 6).map(r => [r.qn.text, r.qn.r]))}`);
     assert.ok(Math.max(...ql) - Math.min(...ql) <= 0.55, `${label}: title left edges spread ${(Math.max(...ql) - Math.min(...ql)).toFixed(2)}px > 0.5: ${JSON.stringify(rs.slice(0, 6).map(r => [r.qn.text, r.qt.l]))}`);
   }
+}
+function assertTightNumbers(s, label) {
+  const vis = s.rows.filter(r => r.vis);
+  const widest = vis.reduce((a, b) => b.qn.rg.w > a.qn.rg.w ? b : a);
+  const gap = widest.qn.rg.l - widest.rect.l;
+  assert.ok(gap <= s.rootFs + 0.01, `${label}: gap row-left to widest number (${widest.qn.text}) ${gap.toFixed(2)}px > 1rem (${s.rootFs}px)`);
+  assert.ok(/rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) * s.rootFs >= widest.qn.rg.w - 0.6, `${label}: --qn-w ${s.olStyleQnw} narrower than widest number ${widest.qn.rg.w}px`);
+  for (const rs of colBuckets(vis)) {
+    assert.ok(Math.max(...rs.map(r => r.qn.rg.r)) - Math.min(...rs.map(r => r.qn.rg.r)) <= 0.5, `${label}: number text right edges do not align`);
+  }
+}
+function assertListOnTiles(s, label) {
+  const tl = Math.min(...s.pbTiles.map(t => t.l)), tr = Math.max(...s.pbTiles.map(t => t.r));
+  assert.ok(s.pbTiles.length > 0 && Math.abs(s.ql.l - tl) <= 0.5 && Math.abs(s.ql.r - tr) <= 0.5, `${label}: open list [${s.ql.l}, ${s.ql.r}] != top bar tile outer edges [${tl}, ${tr}]`);
 }
 function assertNoSearch(s, label) {
   assert.equal(s.hasSearch, false, `${label}: a search field (#qSearch/.qsearch) is still in the DOM`);
@@ -275,6 +315,15 @@ function assertFade(s, label, want) {
     assert.equal(s.qlWebkitMask, "none", `${label}: -webkit-mask-image ${s.qlWebkitMask} != none without .fade-b`);
   }
 }
+function assertEntryLook(s, label) {
+  const fs = s.rootFs;
+  assert.ok(s.uploadIco && near(s.uploadIco.w, 1.25, fs) && near(s.uploadIco.h, 1.25, fs), `${label}: upload icon ${JSON.stringify(s.uploadIco)} != 1.25rem`);
+  assert.equal(s.uploadIco?.color, DIM, `${label}: upload icon colour ${s.uploadIco?.color} != dim ${DIM}`);
+  assert.equal(s.codePhColor, DIM, `${label}: code placeholder colour ${s.codePhColor} != dim ${DIM}`);
+  assert.equal(s.codeTextColor, BRIGHT, `${label}: code value colour ${s.codeTextColor} != bright ${BRIGHT}`);
+  assert.equal(s.pasteColor, DIM, `${label}: paste icon colour ${s.pasteColor} != dim ${DIM}`);
+  assert.ok(s.pasteIco && near(s.pasteIco.w, 1.25, fs) && near(s.pasteIco.h, 1.25, fs), `${label}: paste icon ${JSON.stringify(s.pasteIco)} != 1.25rem`);
+}
 function assertPhonePanel(s, label) {
   assert.equal(s.dockBottom, true, `${label}: not phone dock layout`);
   const fs = s.rootFs;
@@ -283,12 +332,13 @@ function assertPhonePanel(s, label) {
   assert.ok(near(s.entryRadii[0], 1.5, fs) && near(s.entryRadii[1], 1.5, fs), `${label}: #entry top radius ${JSON.stringify(s.entryRadii)} != 1.5rem (${1.5 * fs}px)`);
   assert.equal(px(s.entryRadii[2]), 0, `${label}: #entry bottom-right radius ${s.entryRadii[2]} != 0`);
   assert.equal(px(s.entryRadii[3]), 0, `${label}: #entry bottom-left radius ${s.entryRadii[3]} != 0`);
-  assert.ok([0.75, 0.75, 0.5, 0.75].every((v, i) => near(s.entryPad[i], v, fs)), `${label}: #entry padding ${JSON.stringify(s.entryPad)} != .75rem .75rem .5rem`);
-  assert.ok(near(s.entryGap, 0.75, fs), `${label}: #entry gap ${s.entryGap} != .75rem (${0.75 * fs}px)`);
+  assert.ok([0.75, 0.75, 0.5, 0].every((v, i) => near(s.entryPad[i], v, fs)), `${label}: #entry padding ${JSON.stringify(s.entryPad)} != .75rem .75rem .5rem 0`);
+  assert.ok(near(s.entryGap, 0, fs), `${label}: #entry gap ${s.entryGap} != 0 (${s.entryGap})`);
   assert.equal(s.entryDisplay, "flex", `${label}: #entry display ${s.entryDisplay} != flex`);
   /* panel hangs off entry's bottom edge, same width/x, no seam/overlap */
   assert.ok(Math.abs(s.entryRect.w - s.ql.w) <= 0.5, `${label}: entry width ${s.entryRect.w} != qlist width ${s.ql.w}`);
   assert.ok(Math.abs(s.entryRect.l - s.ql.l) <= 0.5, `${label}: entry x ${s.entryRect.l} != qlist x ${s.ql.l}`);
+  assertListOnTiles(s, label);
   assert.ok(Math.abs(s.ql.t - s.entryRect.b) <= 0.5, `${label}: qlist top ${s.ql.t} != entry bottom ${s.entryRect.b}`);
   assert.equal(s.qlBg, PANEL, `${label}: #qlist bg ${s.qlBg} != ${PANEL}`);
   assert.equal(px(s.qlRadii[0]), 0, `${label}: #qlist top-left radius ${s.qlRadii[0]} != 0`);
@@ -301,20 +351,23 @@ function assertPhonePanel(s, label) {
   /* no black bar behind the panel */
   assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.dockBg || ""), `${label}: #dock has a fill ${s.dockBg}`);
   assert.equal(s.dockShadow, "none", `${label}: #dock has a shadow ${s.dockShadow}`);
-  /* code well: 3rem tall, #02040d, radius 1rem, no border, text pad-left .75rem */
+  /* code well: 3rem tall, #02040d, radius 1rem, no border, text pad-left 1rem (mock .cb padding 0 1rem) */
   assert.ok(Math.abs(s.codeBox.h - 3 * fs) <= 1, `${label}: code box height ${s.codeBox.h} != 3rem (${3 * fs}px)`);
   assert.equal(s.codeBoxBg, WELL, `${label}: code box bg ${s.codeBoxBg} != ${WELL}`);
   assert.ok(near(s.codeBoxRadius, 1, fs), `${label}: code box radius ${s.codeBoxRadius} != 1rem (${fs}px)`);
   assert.ok(s.codeBoxBorder.every(w => w === "0px"), `${label}: code box has a border ${JSON.stringify(s.codeBoxBorder)}`);
-  assert.ok(near(s.codeBoxPadLeft, 0.75, fs), `${label}: code box padding-left ${s.codeBoxPadLeft} != .75rem (${0.75 * fs}px)`);
-  /* upload: 3rem static square, direct child of #entry (not inside .code-box), beside the code well */
+  assert.ok(near(s.codeBoxPadLeft, 1, fs), `${label}: code box padding-left ${s.codeBoxPadLeft} != 1rem (${fs}px)`);
+  /* upload: 2.75rem (44px) static square, direct child of #entry (not inside .code-box), beside the code well; icon empty space <= .75rem each side */
   assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.uploadBg || ""), `${label}: upload has a fill ${s.uploadBg}`);
   assert.ok(s.uploadBorder.every(w => w === "0px"), `${label}: upload has a border ${JSON.stringify(s.uploadBorder)}`);
-  assert.ok(s.upload && Math.abs(s.upload.w - 3 * fs) <= 1 && Math.abs(s.upload.h - 3 * fs) <= 1, `${label}: upload ${JSON.stringify(s.upload)} != 3rem x 3rem`);
+  assert.ok(s.upload && Math.abs(s.upload.w - 2.75 * fs) <= 1 && Math.abs(s.upload.h - 2.75 * fs) <= 1, `${label}: upload ${JSON.stringify(s.upload)} != 2.75rem x 2.75rem`);
+  assert.ok(s.upload.w >= 44 && s.upload.h >= 44, `${label}: upload touch area ${s.upload.w}x${s.upload.h} < 44px`);
+  assert.ok(s.uploadIco.l - s.entryRect.l <= 0.75 * fs + 0.5 && s.codeBox.l - s.uploadIco.r <= 0.75 * fs + 0.5, `${label}: upload icon empty space ${(s.uploadIco.l - s.entryRect.l).toFixed(2)}/${(s.codeBox.l - s.uploadIco.r).toFixed(2)}px > .75rem`);
+  assert.ok(s.uploadIco.l - s.upload.l <= 0.75 * fs + 0.5 && s.upload.r - s.uploadIco.r <= 0.75 * fs + 0.5, `${label}: upload icon inside-button padding ${(s.uploadIco.l - s.upload.l).toFixed(2)}/${(s.upload.r - s.uploadIco.r).toFixed(2)}px > .75rem`);
   assert.equal(s.uploadPos, "static", `${label}: upload position ${s.uploadPos} != static`);
   assert.equal(s.uploadDirectEntry, true, `${label}: upload is not a direct child of #entry`);
   assert.equal(s.uploadInCodeBox, false, `${label}: upload is inside .code-box`);
-  assert.ok(s.upload.r <= s.codeBox.l - 8, `${label}: upload (right ${s.upload.r}) is not beside the code box (left ${s.codeBox.l})`);
+  assert.ok(Math.abs(s.upload.r - s.codeBox.l) <= 0.5, `${label}: upload (right ${s.upload.r}) does not meet code box (left ${s.codeBox.l})`);
 }
 function assertWideHeader(s, label) {
   assert.equal(s.dockBottom, false, `${label}: not wide desktop`);
@@ -384,6 +437,9 @@ function assertGroupsFit(s, label, expectedLabels, expectedSizeVal) {
     assert.equal(t.styleW, "", `${label}: tab "${t.text}" has an inline width (${t.styleAttr})`);
     assert.ok(!/width\s*:/.test(t.styleAttr), `${label}: tab "${t.text}" has an inline width (${t.styleAttr})`);
     assert.ok(t.sw <= t.cw + 0.5, `${label}: tab "${t.text}" label is cut (scrollWidth ${t.sw} > clientWidth ${t.cw})`);
+    assert.ok(near(t.fs, 1, s.rootFs), `${label}: tab "${t.text}" font-size ${t.fs} != 1rem`);
+    assert.ok(near(t.lh, 1.5, s.rootFs), `${label}: tab "${t.text}" line-height ${t.lh} != 1.5rem`);
+    assert.equal(t.fvn, "tabular-nums", `${label}: tab "${t.text}" font-variant-numeric ${t.fvn} != tabular-nums`);
     assert.ok(t.textRect.l >= t.rect.l - 0.5 && t.textRect.r <= t.rect.r + 0.5, `${label}: tab "${t.text}" text spills outside its button (${JSON.stringify(t.textRect)} vs ${JSON.stringify(t.rect)})`);
     assert.ok(t.textW <= t.cw - t.padL - t.padR + 0.5, `${label}: tab "${t.text}" text ${t.textW} > content ${t.cw - t.padL - t.padR}`);
   }
@@ -418,6 +474,10 @@ function assertRowStyle(r, label, fs) {
   assert.ok(pads.length === 4 && [0.75, 0.75, 0.75, 0.5].every((v, i) => near(pads[i], v, fs)), `${label}: row ${r.href} padding ${r.pad} != .75/.75/.75/.5rem`);
   assert.ok(near(r.radius, 1, fs), `${label}: row ${r.href} radius ${r.radius} != 1rem`);
   assert.ok(near(r.minH, 3, fs), `${label}: row ${r.href} min-height ${r.minH} != 3rem`);
+  assert.ok(near(r.qt.lh, 1.5, fs), `${label}: row ${r.href} title line-height ${r.qt.lh} != 1.5rem (${1.5 * fs}px)`);
+  assert.equal(r.qn.alignSelf, "auto", `${label}: row ${r.href} number align-self ${r.qn.alignSelf} != auto (baseline)`);
+  assert.equal(r.qn.transform, "none", `${label}: row ${r.href} number transform ${r.qn.transform} != none`);
+  if (r.qn.base != null && r.qt.base != null) assert.ok(Math.abs(r.qn.base - r.qt.base) <= 0.5, `${label}: row ${r.href} number baseline ${r.qn.base} != first title baseline ${r.qt.base}`);
 }
 
 let failures = 0;
@@ -455,6 +515,7 @@ try {
       assert.ok(!/inset/.test(s.qlShadow), `phone panel has an inset shadow: ${s.qlShadow}`);
       assert.ok(!/inset/.test(s.qheadShadow || "none"), `phone .qlhead has an inset shadow ${s.qheadShadow}`);
       assertPhonePanel(s, "phone");
+      assertEntryLook(s, "phone");
       assertFade(s, "phone top", true);
       assert.equal(s.qlScrollTop, 0, `phone list should open at the top for A002 (scrollTop ${s.qlScrollTop})`);
 
@@ -468,19 +529,27 @@ try {
         assert.equal(r.qt.to, "clip", `phone title ${r.href} text-overflow ${r.qt.to} != clip`);
         assert.ok(r.qt.sw <= r.qt.cw + 1, `phone title ${r.href} is cut (scrollWidth ${r.qt.sw} > clientWidth ${r.qt.cw})`);
         assert.ok(r.qt.text && !r.qt.text.includes("…"), `phone title ${r.href} clipped with an ellipsis by nav.js: ${JSON.stringify(r.qt.text)}`);
-        assert.ok(Math.abs(r.qn.w - 2.25 * s.rootFs) <= 0.6, `number column width ${r.qn.w} != 2.25rem (${2.25 * s.rootFs}px)`);
+        assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.6, `number column width ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
         assert.equal(r.qn.align, "right", "numbers are not right-aligned");
         assert.equal(r.qn.weight, "750", `number weight ${r.qn.weight} != 750`);
         if (!r.cur) assert.ok(Math.abs(parseFloat(r.qn.fs) - 1.25 * s.rootFs) <= 0.15, `number font-size ${r.qn.fs} != 1.25rem`);
         assertRowStyle(r, "phone", s.rootFs);
+        if (r.qt.h <= r.qt.lh * 1.5) assert.ok(near(r.rect.h, 3.125, s.rootFs, 0.6), `phone one-line row ${r.href} height ${r.rect.h} != 3.125rem (${3.125 * s.rootFs}px)`);
       }
-      assert.equal(s.olStyleQnw, "2.25rem", `--qn-w is ${s.olStyleQnw}, expected 2.25rem for 40 rows`);
+      assert.equal(parseFloat(s.olRowGap), 0, `phone ol row-gap ${s.olRowGap} != 0`);
+      for (let i = 1; i < s.rows.length; i++) assert.ok(Math.abs(s.rows[i].rect.t - s.rows[i - 1].rect.b) <= 0.5, `phone row gap ${s.rows[i - 1].href}->${s.rows[i].href}: ${s.rows[i].rect.t} - ${s.rows[i - 1].rect.b}`);
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 2.25, `--qn-w is ${s.olStyleQnw}, expected a tight rem column for 40 rows`);
+      { const widest = s.rows.reduce((a, b) => b.qn.rg.w > a.qn.rg.w ? b : a); const gap = widest.qn.rg.l - widest.rect.l;
+        assert.ok(gap <= s.rootFs + 0.01, `phone 40: gap row-left to widest number ${gap.toFixed(2)}px > 1rem`);
+        assert.ok(Math.max(...s.rows.map(r => r.qn.rg.r)) - Math.min(...s.rows.map(r => r.qn.rg.r)) <= 0.5, "phone 40: number text right edges do not align"); }
       assertAligned(s.rows, "phone 40");
       const long = rowOf(s, "CALC1_A001");
       assert.equal(long.qt.text, LONG, `phone long title .qt text is not the whole title: ${JSON.stringify(long.qt.text)}`);
       assert.equal(long.titleAttr, LONG, `phone long title attr is not the whole title: ${JSON.stringify(long.titleAttr)}`);
       assert.equal(long.label, `1. ${LONG}.`, `phone long aria-label is not the whole title: ${JSON.stringify(long.label)}`);
       assert.ok(long.qt.h > long.qt.lh * 1.5 && long.rect.h > 60 && long.rect.h > 3 * s.rootFs + 8, `long phone title did not wrap: .qt ${long.qt.h}px (line ${long.qt.lh}px), row ${long.rect.h}px`);
+      assert.ok(Math.round(long.qt.h / long.qt.lh) >= 2, `phone long title did not wrap to 2+ lines (${long.qt.h}/${long.qt.lh})`);
+      assert.ok(Math.abs(long.rect.h - (long.qt.h + 1.625 * s.rootFs)) <= 0.6, `phone wrapped row height ${long.rect.h} != title ${long.qt.h} + 1.625rem padding+baseline (${1.625 * s.rootFs})`);
       assert.ok(long.qt.sw <= long.qt.cw + 1, `long phone title cut (${long.qt.sw} > ${long.qt.cw})`);
       assert.equal(rowOf(s, "CALC1_A002").qt.text, "Practice question 2 about algebra", "phone row title text changed");
 
@@ -492,8 +561,9 @@ try {
       assert.equal(curRow.qn.color, BRIGHT, "current row number is not bright");
       assert.equal(curRow.qt.weight, "650", `current row title weight ${curRow.qt.weight} != 650`);
       assert.ok(Math.abs(parseFloat(curRow.qn.fs) - 1.56 * s.rootFs) <= 0.15, `current number font-size ${curRow.qn.fs} != 1.56rem (${1.56 * s.rootFs})`);
-      assert.ok(near(curRow.qn.mt, -0.25, s.rootFs), `current number margin-top ${curRow.qn.mt} != -.25rem`);
-      assert.ok(near(curRow.qn.mb, -0.25, s.rootFs), `current number margin-bottom ${curRow.qn.mb} != -.25rem`);
+      assert.ok(near(curRow.qn.mt, 0, s.rootFs), `current number margin-top ${curRow.qn.mt} != 0 (0px movement)`);
+      assert.ok(near(curRow.qn.mb, 0, s.rootFs), `current number margin-bottom ${curRow.qn.mb} != 0 (0px movement)`);
+      assert.ok(near(curRow.qn.h, 1.5, s.rootFs), `current number height ${curRow.qn.h} != 1.5rem (0px movement)`);
       assert.equal(rowOf(s, "CALC1_A001").qt.color, BRIGHT, "open row title is not bright");
       assert.equal(rowOf(s, "CALC1_A005").qt.color, BRIGHT, "open row title is not bright");
 
@@ -514,6 +584,10 @@ try {
       assert.equal(leftRow.mkLeft.inMk, true, '"1 left" is not inside .mk');
       assert.equal(leftRow.mkLeft.color, BRIGHT, `"1 left" colour ${leftRow.mkLeft.color} != bright ${BRIGHT}`);
       assert.ok(leftRow.mkLeft.rect.w > 0 && leftRow.mkLeft.rect.h > 0, '"1 left" is not visible');
+      for (const r of s.rows.filter(r => r.mk)) assert.equal(r.mkOp, "1", `${r.href}: marks are faded (${r.mkOp}), the mock has full strength`);
+      assert.deepEqual(leftRow.mkLines, ["2.25px M7 7l10 10M17 7L7 17"], "the x is not the mock's drawing"); assert.deepEqual(okRow.mkLines, ["2.25px M5 13l4 4L19 7"], "the tick is not the mock's drawing");
+      assert.deepEqual(leftRow.mkLeftFont, ["400", `${.8 * s.rootFs}px`], '"1 left" is not the mock\'s small text');
+      assert.ok(["round", "superellipse(1)"].includes(s.codeBoxCorner), "code box corners are not plain round: " + s.codeBoxCorner);   // one value, two spellings: Chromium 141 (CI) prints round, newer ones superellipse(1)
       assert.equal(leftRow.gone, false, "A002 (one try left) is .gone");
       assert.equal(leftRow.qt.color, BRIGHT, "A002 (open) title is not bright");
       assert.equal(leftRow.nX, 1, "A002 should show one X");
@@ -522,6 +596,11 @@ try {
       assertStaticRows(s, "phone");
       assertNoNestedScroll(s, "phone", { scrolls: true });
       assert.equal(s.docOverflow, false, `page overflows horizontally at 390: ${s.docSW} > ${s.iw}`);
+      await page.focus("#code"); await raf(page);
+      const sf = await inspect(page);
+      assert.equal(sf.codeTextColor, BRIGHT, `focused code value colour ${sf.codeTextColor} != bright ${BRIGHT}`);
+      assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(sf.codePhColor), `focused code placeholder colour ${sf.codePhColor} should stay as today (transparent)`);
+      await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); await raf(page);
 
       /* fade: at the bottom no fade; back at the top the fade returns */
       await page.evaluate(() => { const p = document.querySelector("#qlist"); p.scrollTop = p.scrollHeight; });
@@ -585,6 +664,57 @@ try {
     } finally { await ctx.close(); }
   });
 
+  await step("phone 390x844 TQ-9ED632 N=7/142/1000: gap row-left to widest number <= 1rem, one right edge, tight --qn-w", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C47"); await anyOpened(page, /^CALC1_Q/);
+      await page.evaluate(() => (document.fonts && document.fonts.ready) || true);
+      for (const cfg of [{ bank: "BANK_C47", pre: "Q", n: 7 }, { bank: "BANK_C4142", pre: "H", n: 142 }, { bank: "BANK_C4K", pre: "G", n: 1000 }]) {
+        await gotoBank(page, cfg.bank, `CALC1_${cfg.pre}`, cfg.n); await openList(page);
+        const s = await inspect(page), rs = s.rows.filter(r => r.vis);
+        const widest = rs.reduce((a, b) => b.qn.rg.w > a.qn.rg.w ? b : a);
+        const gap = widest.qn.rg.l - widest.rect.l;
+        assert.ok(gap <= s.rootFs + 0.01, `N=${cfg.n}: gap row-left to widest number (${widest.qn.text}) ${gap.toFixed(2)}px > 1rem (${s.rootFs}px)`);
+        assert.ok(Math.max(...rs.map(r => r.qn.rg.r)) - Math.min(...rs.map(r => r.qn.rg.r)) <= 0.5, `N=${cfg.n}: number right edges spread > 0.5px`);
+        assert.ok(/rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) * s.rootFs >= widest.qn.rg.w - 0.6, `N=${cfg.n}: --qn-w ${s.olStyleQnw} narrower than widest number ${widest.qn.rg.w}px`);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 4000 });
+      }
+    } finally { await ctx.close(); }
+  });
+
+  await step("TQ-3A0941 front bank: no Shuffle/Skip on ui-v7, old look keeps both, rows + Next + Back work", async () => {
+    for (const [ui, want] of [["v7", 0], ["off", 2]]) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(BASE + `/?ui=${ui}#BANK_C47`); await anyOpened(page, /^CALC1_Q/);
+        await openList(page);
+        const vis = await page.evaluate(() => { const show = e => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden"; return [document.querySelector("#qmix"), document.querySelector("#qskip")].filter(show).length; });
+        assert.equal(vis, want, `?ui=${ui}: visible Shuffle/Skip buttons ${vis} != ${want}`);
+        if (ui === "v7") {
+          const cur = await page.textContent("#pcode");
+          const target = await page.evaluate(c => [...document.querySelectorAll("#qlist a")].find(a => a.getAttribute("href") !== "#" + c).getAttribute("href").slice(1), cur);
+          await page.click(`#qlist a[href="#${target}"]`); await opened(page, target);
+          await page.click("#qnext"); await page.waitForFunction(c => document.querySelector("#pcode")?.textContent !== c, target, { timeout: 6000 });
+          await page.click("#qprev"); await opened(page, target);
+        }
+      } finally { await ctx.close(); }
+    }
+  });
+
+  await step("TQ-9FA1C7 touch 980: open list edges = top bar tile outer edges, entry same width/x", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 980, height: 800 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C4142"); await anyOpened(page, /^CALC1_H/);
+      await openList(page); const s = await inspect(page);
+      assertListOnTiles(s, "touch 980");
+      assert.ok(Math.abs(s.entryRect.w - s.ql.w) <= 0.5 && Math.abs(s.entryRect.l - s.ql.l) <= 0.5, `touch 980: entry ${JSON.stringify(s.entryRect)} != list ${JSON.stringify(s.ql)}`);
+    } finally { await ctx.close(); }
+  });
+
   await step("desktop 1280x800 ?ui=v7: one-row header, 3 cols, mock row/tab styles, ellipsis, entry move, 0px current move, focus, arrows, click tabs, close", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
@@ -601,6 +731,7 @@ try {
       assert.equal(s.dockBottom, false, "1280 is not wide desktop");
       assertNoSearch(s, "1280/40");
       assertWideHeader(s, "1280/40");
+      assertEntryLook(s, "1280/40");
       assertBorders(s, "1280/40");
       assert.equal(s.qlMaxW, "none", `panel max-width ${s.qlMaxW} != none (54rem cap must be gone)`);
       assert.ok(s.ql.w > 54 * s.rootFs, `panel width ${s.ql.w} still capped near 54rem (${54 * s.rootFs})`);
@@ -621,16 +752,20 @@ try {
       const cols = assertThreeCols(s, "1280/40");
       assert.equal(new Set(s.rows.filter(r => r.vis).map(r => Math.round(r.rect.t))).size, 10, "30 rows should be 10 grid rows in 3 cols");
       assert.equal(cols.length, 3, "3 columns expected");
-      assert.equal(s.olStyleQnw, "2.25rem", `--qn-w ${s.olStyleQnw} != 2.25rem for 40 rows`);
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 2.25, `--qn-w is ${s.olStyleQnw}, expected a tight rem column for 40 rows`);
+      assert.equal(parseFloat(s.olRowGap), 0, `desktop ol row-gap ${s.olRowGap} != 0`);
 
       for (const r of s.rows.filter(r => r.vis)) {
-        assert.ok(r.rect.h >= 47.5, `row ${r.href} shorter than 3rem (${r.rect.h})`);
+        assert.ok(near(r.rect.h, 3.125, s.rootFs, 0.6), `row ${r.href} height ${r.rect.h} != 3.125rem (${3.125 * s.rootFs}px)`);
         assert.equal(r.qt.ws, "nowrap", `desktop title ${r.href} can wrap`);
         assert.equal(r.qt.ov, "hidden", `desktop title ${r.href} overflow ${r.qt.ov} != hidden`);
         assert.equal(r.qt.to, "ellipsis", `desktop title ${r.href} text-overflow ${r.qt.to} != ellipsis`);
-        assert.ok(Math.abs(r.qn.w - 2.25 * s.rootFs) <= 0.6, `number col ${r.qn.w} != 2.25rem (${2.25 * s.rootFs}px)`);
+        assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.6, `number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
         assert.equal(r.qn.weight, "750", `number weight ${r.qn.weight} != 750`);
-        assert.ok(near(r.qn.lh, 1.5, s.rootFs), `number line-height ${r.qn.lh} != 1.5rem`);
+        if (r.cur) {
+          assert.ok(near(r.qn.lh, 1.3125, s.rootFs), `current number line-height ${r.qn.lh} != 1.3125rem (0px movement)`);
+          assert.ok(near(r.qn.h, 1.5, s.rootFs), `current number height ${r.qn.h} != 1.5rem (0px movement)`);
+        } else assert.ok(near(r.qn.lh, 1.5, s.rootFs), `number line-height ${r.qn.lh} != 1.5rem`);
         assert.equal(r.qn.align, "right", "number not right-aligned");
         assert.equal(r.qn.fvn, "tabular-nums", `number font-variant-numeric ${r.qn.fvn}`);
         assertRowStyle(r, "1280/40", s.rootFs);
@@ -638,14 +773,16 @@ try {
       const long = rowOf(s, "CALC1_A001");
       assert.ok(long.qt.sw > long.qt.cw + 5, `long title is not ellipsized (scrollWidth ${long.qt.sw} <= clientWidth ${long.qt.cw})`);
       assertAligned(s.rows.filter(r => r.vis), "1280/40");
+      assertTightNumbers(s, "1280/40");
 
       assert.equal(s.cur.href, "#CALC1_A001", "current row is not A001");
       assert.equal(r3(s.cur.bg), FILL, `current fill ${s.cur.bg} != ${FILL}`);
       assert.equal(s.cur.shadow, "none", `current row has a shadow/hairline: ${s.cur.shadow}`);
       assert.equal(long.qt.weight, "650", `current title weight ${long.qt.weight} != 650`);
       assert.ok(Math.abs(parseFloat(long.qn.fs) - 1.56 * s.rootFs) <= 0.15, `current number font-size ${long.qn.fs} != 1.56rem`);
-      assert.ok(near(long.qn.mt, -0.25, s.rootFs), `current number margin-top ${long.qn.mt} != -.25rem`);
-      assert.ok(near(long.qn.mb, -0.25, s.rootFs), `current number margin-bottom ${long.qn.mb} != -.25rem`);
+      assert.ok(near(long.qn.mt, 0, s.rootFs), `current number margin-top ${long.qn.mt} != 0 (0px movement)`);
+      assert.ok(near(long.qn.mb, 0, s.rootFs), `current number margin-bottom ${long.qn.mb} != 0 (0px movement)`);
+      assert.ok(near(long.qn.h, 1.5, s.rootFs), `current number height ${long.qn.h} != 1.5rem (0px movement)`);
       assert.equal(rowOf(s, "CALC1_A002").qt.color, BRIGHT, "open row not bright");
       assert.equal(rowOf(s, "CALC1_A003").qt.color, DIM, "done row not dim");
       assert.equal(rowOf(s, "CALC1_A003").qt.deco, "none", "done row has line-through");
@@ -679,18 +816,21 @@ try {
       });
       assert.equal(before.length, 30, "before-current-change rows != 30");
       assert.equal(after.length, 30, "after-current-change rows != 30");
-      const afterBy = new Map(after.map(r => [r.href, r]));
-      let maxDelta = 0, worst = "";
+      s = await inspect(page);
+      const afterBy = new Map(after.map(r => [r.href, r])), curChanged = new Set(["#CALC1_A001", "#CALC1_A005"]);
+      let maxDelta = 0, worst = "", grow = [];
       for (const b of before) {
         const a = afterBy.get(b.href);
         assert.ok(a, `row ${b.href} missing after current change`);
         for (const k of ["a", "qt", "qn"]) for (const p of ["l", "r", "t", "b", "w", "h"]) {
+          if (k === "qn" && curChanged.has(b.href) && (p === "l" || p === "w")) { grow.push(Math.abs(a.qn[p] - b.qn[p])); continue; }
           const d = Math.abs(a[k][p] - b[k][p]);
           if (d > maxDelta) { maxDelta = d; worst = `${b.href}.${k}.${p} ${b[k][p]} -> ${a[k][p]}`; }
         }
       }
       assert.ok(maxDelta <= 0.1, `current row change moved layout by ${maxDelta.toFixed(2)}px > 0.1 (${worst})`);
-      s = await inspect(page);
+      assert.equal(grow.length, 4, `current number changed box fields ${grow.length} != 4`);
+      for (const d of grow) assert.ok(Math.abs(d - 0.4375 * s.rootFs) <= 0.75, `current number grow delta ${d.toFixed(2)} != .4375rem (${0.4375 * s.rootFs})`);
       assert.equal(s.cur.href, "#CALC1_A005", "current row is not A005 after click");
       assert.equal(s.qlScrollTop, 0, "list scrolled after current change");
       assert.equal(rowOf(s, "CALC1_A005").qt.weight, "650", "new current title weight != 650");
@@ -765,6 +905,126 @@ try {
     } finally { await ctx.close(); }
   });
 
+  await step("142 bank 390/1280: second title left stays put and current number right aligns as current goes 5, 10, 30 (390 + 100)", async () => {
+    for (const [w, h, ns] of [[390, 844, [5, 10, 30, 100]], [1280, 800, [5, 10, 30]]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w < 600 ? { hasTouch: true, isMobile: true } : {}) }), page = await ctx.newPage();
+      try {
+        await page.goto(BASE + "/?ui=v7#BANK_C4142"); await anyOpened(page, /^CALC1_H/);
+        const lefts = []; await page.evaluate(() => (document.fonts && document.fonts.ready) || true);
+        for (const n of ns) {
+          const code = "CALC1_H" + String(n).padStart(3, "0");
+          await page.evaluate(c => { location.hash = "#" + c; }, code);
+          await opened(page, code); await openList(page);
+          const s = await inspect(page), vis = s.rows.filter(r => r.vis);
+          const second = vis.find(r => r.qn.text === "2"), cr = vis.find(r => r.cur);
+          assert.ok(second && cr && cr.qn.text === String(n), `${w} H${n}: second/current row missing`); lefts.push(second.qt.l);
+          const spread = Math.max(...lefts) - Math.min(...lefts);
+          assert.ok(spread <= 0.5, `${w} H${n}: second title left spread ${spread.toFixed(2)}px > 0.5 (${lefts.map(x => x.toFixed(2)).join(", ")})`);
+          const sameCol = vis.filter(r => Math.abs(r.rect.l - cr.rect.l) <= 1), others = sameCol.filter(r => !r.cur);
+          assert.ok(others.length > 0, `${w} H${n}: no other numbers in current column`);
+          const dx = Math.max(...others.map(r => Math.abs(r.qn.rg.r - cr.qn.rg.r)));
+          assert.ok(dx <= 0.5, `${w} H${n}: current number right edge off by ${dx.toFixed(2)}px > 0.5 (current ${cr.qn.rg.r})`);
+        }
+      } finally { await ctx.close(); }
+    }
+  });
+
+  await step("1280x800 ?ui=v7: code box keys stay in the box; suggestions and Escape keep their order; arrows never jump to rows", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    const box = () => page.evaluate(() => {
+      const c = document.querySelector("#code"), a = document.activeElement;
+      return { id: a?.id || "", tag: a?.tagName || "", row: !!(a && a.closest && a.closest("#qlist a")),
+        listOpen: !document.querySelector("#qlist").hidden, sugOpen: !document.querySelector("#codeSug").hidden,
+        sel: [c.selectionStart, c.selectionEnd], ad: c.getAttribute("aria-activedescendant") };
+    });
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C4A");
+      await anyOpened(page, /^CALC1_A/);
+      await openList(page);
+      await page.fill("#code", "abcd efgh");
+      await page.evaluate(() => { const c = document.querySelector("#code"); c.focus(); c.setSelectionRange(4, 4); });
+      let s = await box();
+      assert.equal(s.id, "code", "setup: code box not focused");
+      await page.keyboard.press("ArrowLeft"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 3, 3, true], `ArrowLeft: ${JSON.stringify(s)}`);
+      await page.keyboard.press("ArrowRight"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 4, 4, true], `ArrowRight: ${JSON.stringify(s)}`);
+      await page.keyboard.press("Home"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 0, 0, true], `Home: ${JSON.stringify(s)}`);
+      await page.keyboard.press("End"); s = await box();
+      assert.deepEqual([s.id, s.sel[0], s.sel[1], s.listOpen], ["code", 9, 9, true], `End: ${JSON.stringify(s)}`);
+      assert.equal(s.sugOpen, false, "setup: unexpected suggestions for plain text");
+      await page.keyboard.press("ArrowDown"); s = await box();
+      assert.equal(s.id, "code", `ArrowDown (no suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.equal(s.row, false, "ArrowDown (no suggestions) focused a row");
+      await page.keyboard.press("ArrowUp"); s = await box();
+      assert.equal(s.id, "code", `ArrowUp (no suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.equal(s.row, false, "ArrowUp (no suggestions) focused a row");
+      assert.equal(s.listOpen, true, "Arrow keys closed the list");
+      await page.fill("#code", "CALC1_A0");
+      await page.waitForFunction(() => !document.querySelector("#codeSug").hidden, null, { timeout: 4000 });
+      await page.keyboard.press("ArrowDown"); s = await box();
+      assert.equal(s.id, "code", `ArrowDown (suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.ok(s.ad && s.ad.startsWith("sug"), `ArrowDown (suggestions) did not mark an option: ${JSON.stringify(s)}`);
+      assert.equal(s.listOpen, true, "ArrowDown (suggestions) closed the list");
+      await page.keyboard.press("ArrowUp"); s = await box();
+      assert.equal(s.id, "code", `ArrowUp (suggestions) moved focus: ${JSON.stringify(s)}`);
+      assert.equal(s.listOpen, true, "ArrowUp (suggestions) closed the list");
+      assert.equal(s.sugOpen, true, "setup: suggestions not open before Escape");
+      await page.keyboard.press("Escape"); s = await box();
+      assert.equal(s.sugOpen, false, "first Escape did not close suggestions");
+      assert.equal(s.listOpen, true, "first Escape closed the list");
+      assert.equal(s.id, "code", `first Escape moved focus: ${JSON.stringify(s)}`);
+      await page.keyboard.press("Escape"); s = await box();
+      assert.equal(s.listOpen, false, "second Escape did not close the list");
+      assert.equal(s.id, "qlistBtn", `second Escape focus ${s.id} != qlistBtn`);
+      await openList(page);
+      await page.fill("#code", "zzzz no match");
+      await page.waitForFunction(() => document.querySelector("#codeSug").hidden, null, { timeout: 4000 });
+      await page.keyboard.press("Escape"); s = await box();
+      assert.equal(s.listOpen, false, "Escape without suggestions did not close the list");
+      assert.equal(s.id, "qlistBtn", `Escape without suggestions focus ${s.id} != qlistBtn`);
+    } finally { await ctx.close(); }
+  });
+
+  await step("multi-part rows: open rows say N wrong, tries left (units + bare server marks), never 1 left; really out still says No tries left", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(BASE + "/?ui=v7#BANK_C4U");
+      await anyOpened(page, /^CALC1_U/);
+      await seedDone(page, MULTI_RECS);
+      await page.reload(); await anyOpened(page, /^CALC1_U/);
+      await gotoBank(page, "BANK_C4U", "CALC1_U", 5);
+      await openList(page);
+      const s = await inspect(page);
+      assert.equal(s.nLi, 5, "multi bank row count changed");
+      for (const [code, re, nX] of [["CALC1_U001", /\. 1 wrong, tries left\.$/, 1], ["CALC1_U002", /\. 2 wrong, tries left\.$/, 2]]) {
+        const r = rowOf(s, code);
+        assert.ok(r, `multi row ${code} missing`);
+        assert.equal(r.gone, false, `${code}: open multi row is crossed out/dim`);
+        assert.equal(r.nX, nX, `${code}: X count ${r.nX} != ${nX}`);
+        assert.equal(r.mkLeft, null, `${code}: open multi row shows "1 left" badge (${JSON.stringify(r.mkLeft)})`);
+        assert.ok(!/1 left|No tries left/i.test(r.mk?.text || ""), `${code}: visible mark text says tries: ${JSON.stringify(r.mk?.text)}`);
+        assert.match(r.label, re, `${code}: spoken label ${JSON.stringify(r.label)}`);
+      }
+      const fresh = rowOf(s, "CALC1_U005");
+      assert.ok(fresh && !fresh.gone && fresh.nX === 0 && fresh.mkLeft === null, `CALC1_U005 (x=0) changed: ${JSON.stringify(fresh)}`);
+      assert.equal(fresh.label, "5. Multi none wrong.", "CALC1_U005 (x=0) label not as today");
+      for (const [code, units] of [["CALC1_U003", true], ["CALC1_U004", false]]) {
+        const r = rowOf(s, code);
+        assert.ok(r, `multi out row ${code} missing`);
+        assert.equal(r.gone, true, `${code}: truly out multi row not .gone (${units ? "units" : "bare server"} shape)`);
+        assert.equal(r.mkLeft, null, `${code}: truly out row shows a 1 left badge`);
+        assert.equal(r.nX, 4, `${code}: truly out row should show 4 X`);
+        assert.match(r.label, /\. No tries left\.$/, `${code}: truly out spoken label ${JSON.stringify(r.label)}`);
+      }
+      const visible = await page.$$eval("#qlist ol a", as => as.map(a => ({ href: a.getAttribute("href"), text: a.textContent })));
+      for (const v of visible) assert.ok(!/1 left|No tries left/i.test(v.text), `${v.href}: visible row text claims tries: ${JSON.stringify(v.text)}`);
+    } finally { await ctx.close(); }
+  });
+
   await step("1100/1280/1440 x N=7,30,31,142,300,500,1000: fit rule, tabs one line uncut, 3 cols, aligned, no borders, 142@1280 5 groups no scroll", async () => {
     for (const [w, h] of [[1100, 800], [1280, 800], [1440, 900]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
@@ -784,9 +1044,9 @@ try {
           assertWideHeader(s, label);
           assertBorders(s, label);
           assert.equal(s.qlMaxW, "none", `${label}: panel max-width ${s.qlMaxW} != none`);
-          assert.ok(s.ql.w >= s.iw * 0.9, `${label}: panel width ${s.ql.w} not full width (${s.iw})`);
+          assertListOnTiles(s, label);
           assert.ok(s.ql.b <= s.ih + 1, `${label}: panel bottom ${s.ql.b} > viewport ${s.ih}`);
-          assert.equal(s.olStyleQnw, qnRem(cfg.n), `${label}: --qn-w ${s.olStyleQnw} != ${qnRem(cfg.n)}`);
+          assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < parseFloat(qnRem(cfg.n)), `${label}: --qn-w ${s.olStyleQnw}, expected a tight rem column under ${qnRem(cfg.n)}`);
           const maxH = s.qlMaxH === "none" ? Infinity : parseFloat(s.qlMaxH);
           assert.ok(maxH >= s.ih - s.ql.t - 64, `${label}: qlist max-height ${s.qlMaxH} is still capped (top ${s.ql.t}, viewport ${s.ih})`);
           if (cfg.n <= 30) {
@@ -811,7 +1071,7 @@ try {
           for (let k = 0; k < vis.length; k++) assert.equal(vis[k].qn.text, String(k + 1), `${label}: row ${k} number`);
           for (const r of vis) {
             assert.ok(r.rect.h >= 3 * s.rootFs - 0.75, `${label}: row ${r.href} h ${r.rect.h} < 3rem`);
-            assert.ok(Math.abs(r.qn.w - qnPx(cfg.n, s.rootFs)) <= 0.75, `${label}: number col ${r.qn.w} != ${qnPx(cfg.n, s.rootFs)}`);
+            assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.75, `${label}: number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
             assert.equal(r.qn.align, "right", `${label}: number not right-aligned`);
             assertRowStyle(r, label, s.rootFs);
           }
@@ -826,13 +1086,19 @@ try {
             assertNoNestedScroll(s, "142@1280", { scrolls: false });
             assert.ok(s.qlScroll[0] <= s.qlScroll[1] + 1, `142@1280 must not scroll (${s.qlScroll})`);
           }
+          assertTightNumbers(s, label);
+          if (cfg.n > 30) {
+            await page.click(`.qgrp[data-g="${s.nTabs - 1}"]`); await raf(page);
+            const last = await inspect(page);
+            assertTightNumbers(last, `${label} last group`);
+          }
           await closeList(page);
         }
       } finally { await ctx.close(); }
     }
   });
 
-  await step("1280x800 groups: 31=2x30, 142=5x30, 300=6x50, 500=5x100, 1000=7x150; click last tab stays open; number col rem", async () => {
+  await step("1280x800 groups: 31=2x30, 142=5x30, 300=6x50, 500=5x100, 1000=5x200; click last tab stays open; number col rem", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
     try {
@@ -844,19 +1110,20 @@ try {
         { bank: "BANK_C4142", pre: "H", n: 142, size: 30, groups: 5 },
         { bank: "BANK_C4300", pre: "M", n: 300, size: 50, groups: 6 },
         { bank: "BANK_C4500", pre: "N", n: 500, size: 100, groups: 5 },
-        { bank: "BANK_C4K", pre: "G", n: 1000, size: 150, groups: 7 },
+        { bank: "BANK_C4K", pre: "G", n: 1000, size: 200, groups: 5 },
       ]) {
         const label = `N=${cfg.n}`;
         await gotoBank(page, cfg.bank, `CALC1_${cfg.pre}`, cfg.n);
         await openList(page);
         let s = await inspect(page);
-        assert.equal(s.olStyleQnw, qnRem(cfg.n), `${label}: --qn-w ${s.olStyleQnw} != ${qnRem(cfg.n)}`);
+        assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < parseFloat(qnRem(cfg.n)), `${label}: --qn-w ${s.olStyleQnw}, expected a tight rem column under ${qnRem(cfg.n)}`);
         const labs = labelsFor(cfg.n, cfg.size);
         assert.equal(labs.length, cfg.groups, `${label}: fixture labels`);
         assertGroupsFit(s, label, labs, cfg.size);
         assert.equal(s.nVisLi, cfg.size, `${label}: first group rows`);
-        for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - qnPx(cfg.n, s.rootFs)) <= 0.75, `${label}: number col ${r.qn.w} != ${qnPx(cfg.n, s.rootFs)}`);
+        for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.75, `${label}: number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
         assertAligned(s.rows.filter(r => r.vis), label);
+        assertTightNumbers(s, label);
         assertStaticRows(s, label);
         assert.ok(s.cur.rect.t >= s.ql.t - 1 && s.cur.rect.b <= s.ql.b + 1, `${label}: current row not in view after open`);
         assertNoNestedScroll(s, label);
@@ -872,6 +1139,7 @@ try {
         assert.equal(vis[0].qn.text, String(cfg.n - lastN + 1), `${label}: last group first row`);
         assert.equal(vis.at(-1).qn.text, String(cfg.n), `${label}: last group last row`);
         assertAligned(vis, label + " last");
+        assertTightNumbers(s, label + " last");
         assertStaticRows(s, label + " last");
         assertNoNestedScroll(s, label + " last");
         await closeList(page);
@@ -948,6 +1216,8 @@ try {
       let s = await inspect(page);
       assert.equal(s.nVisLi, 30, "group 2 should show 30 rows before the resize");
       assert.equal(s.entryInQhead, true, "entry should be in .qlhead before the resize");
+      const qnBefore = s.olStyleQnw;
+      assert.ok(/^[\d.]+rem$/.test(qnBefore) && parseFloat(qnBefore) < 3.25, `1280 before resize: --qn-w ${qnBefore}, expected a tight rem column`);
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForFunction(() => document.querySelector("#qGroups").hidden && !document.querySelector("#qlist").hidden
@@ -967,6 +1237,8 @@ try {
       assertPhonePanel(s, "390 after resize");
       assertFade(s, "390 after resize", true);
       assertStaticRows(s, "390 after resize");
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 3.25, `390 after resize: --qn-w ${s.olStyleQnw}, expected a tight rem column`);
+      assertTightNumbers(s, "390 after resize");
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.waitForFunction(() => !document.querySelector("#qGroups").hidden && document.querySelectorAll("#qGroups .qgrp").length === 5
@@ -985,7 +1257,13 @@ try {
       assertWideHeader(s, "resize back");
       assertThreeCols(s, "resize back");
       assertAligned(s.rows.filter(r => r.vis), "resize back");
+      assert.ok(/^[\d.]+rem$/.test(s.olStyleQnw) && parseFloat(s.olStyleQnw) < 3.25, `1280 after resize: --qn-w ${s.olStyleQnw}, expected a tight rem column`);
+      for (const r of s.rows.filter(r => r.vis)) assert.ok(Math.abs(r.qn.w - qnColW(s, r)) <= 0.6, `1280 after resize: number col ${r.qn.w} != ${r.cur ? "--qn-w + .4375rem" : "--qn-w"} (${qnColW(s, r)}px)`);
+      assertTightNumbers(s, "resize back");
       assertNoNestedScroll(s, "resize back", { scrolls: false });
+      await page.click(`.qgrp[data-g="${s.nTabs - 1}"]`); await raf(page);
+      const last = await inspect(page);
+      assertTightNumbers(last, "resize back last group");
     } finally { await ctx.close(); }
   });
 
@@ -1088,6 +1366,33 @@ try {
       assert.equal(f.qnw, "", "flag off set --qn-w"); assert.equal(f.entryParent, "dock", "flag off moved #entry"); assert.equal(f.nLi, 40, "flag off row count");
       assert.notEqual(r3(f.curBg), FILL, "flag off got the v7 current fill");
     } finally { await ctx.close(); }
+  });
+
+  if (SHOTS) await step("933-after shots: open list with a multi-part row at 390 and 1280", async () => {
+    for (const [w, h, name] of [[390, 844, "933-after-390.png"], [1280, 800, "933-after-1280.png"]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w === 390 ? { hasTouch: true, isMobile: true } : {}) });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(BASE + "/?ui=v7#BANK_C4U");
+        await anyOpened(page, /^CALC1_U/);
+        await seedDone(page, MULTI_RECS);
+        await page.reload(); await anyOpened(page, /^CALC1_U/);
+        await gotoBank(page, "BANK_C4U", "CALC1_U", 5);
+        await page.evaluate(() => { location.hash = "#CALC1_U001"; });
+        await opened(page, "CALC1_U001");
+        await page.click("#qlistBtn");
+        await listOpen(page); await raf(page);
+        const s = await inspect(page);
+        const r = rowOf(s, "CALC1_U001");
+        assert.ok(r && r.vis, `933 shot ${name}: multi row not visible`);
+        assert.equal(r.mkLeft, null, `933 shot ${name}: multi row shows 1 left`);
+        await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+        await raf(page);
+        const path = join(SHOTS, name);
+        await page.screenshot({ path });
+        assert.ok(existsSync(path) && statSync(path).size > 2000, `933 shot ${name} missing/empty`);
+      } finally { await ctx.close(); }
+    }
   });
 
   if (SHOTS) await step("shots by mouse click (no focus ring): 390x844 142 top (fade), twins, long title whole, 142 scrolled to end (no fade)", async () => {

@@ -47,7 +47,7 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); }
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 700)); }
 }
-const opened = (page, code) => page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
+const opened = (page, code) => page.waitForFunction(c => document.querySelector("#pcode")?.textContent === c && !document.querySelector("#freeze").hidden && !document.getElementById("splash"), code, { timeout: 8000 });
 const go = async (page, code) => { await page.evaluate(c => { location.hash = c; }, code); await opened(page, code); };
 async function showCode(page) { for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) return; if (await page.isVisible(s)) await page.click(s); } }
 async function openBank(page, first) {
@@ -80,8 +80,9 @@ try {
     const a = await (await fetch(`${BASE}/p/PHYS_W01.json`)).json(), b = await (await fetch(`${BASE}/p/PHYS_W04.json`)).json();
     assert.equal(a.twist, true); assert.ok(!("answer" in a)); assert.ok(!("twist" in b), JSON.stringify(b));
   });
+  // OLD LOOK ON PURPOSE (ui: "off", 2026-12-26): v7 draws no Twist chip (app.js §twist-chip: twistChip only without ui-v7); the v7 twin = the "ui-v7" steps below
   for (const [w, h] of [[390, 844], [1366, 768], [1440, 900]]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ui: "off" });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     const page = await ctx.newPage();
     let card0 = null;
@@ -165,6 +166,17 @@ try {
     await go(page, "PHYS_W03"); await waitToast(page);
     await ctx.close();
   });
+  for (const [w, h] of [[1366, 768], [1440, 900]]) await step(`${w} ui-v7: the desk row toast carries the sub and lies on no answer box / choice / Next`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); } catch { /* */ } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + "/#PHYS_W01"); await opened(page, "PHYS_W01");
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")));
+    await waitToast(page);
+    assert.equal(await page.locator(".stoast.on .stoast-s").textContent(), SUB);
+    const o = await overlaps(page); assert.deepEqual(o.out, [], JSON.stringify(o));
+    await ctx.close();
+  });
   /* TWIST-TOAST-PHONE (LAYOUT-PROD-SWEEP 1): a phone's ui-v7 row toast is the title alone (the existing 150 ms/char rule -> 2.7 s),
      and the float yields at once to a tap in #q / .nx or a page scroll over 8 px. The desk keeps title + sub. */
   const phoneV7 = async code => {
@@ -195,15 +207,19 @@ try {
         const r = o.getBoundingClientRect();
         if (r.width < 2 || r.height < 2 || r.top < 0 || r.bottom > innerHeight) continue;
         if (Math.min(tr.right, r.right) > Math.max(tr.left, r.left) && Math.min(tr.bottom, r.bottom) > Math.max(tr.top, r.top)) continue;   // the toast is not in the way
-        window.__twistPress = 0; o.addEventListener("pointerdown", () => { window.__twistPress++; });
+        /* "at once" is read inside the press itself: the toast's own capture listener has run by then (toast.js fltTap), while the 300 ms
+           tap-outside closer has not. A wall-clock wait for the exit fade raced a loaded machine. */
+        window.__twistPress = 0; window.__twistYield = null;
+        o.addEventListener("pointerdown", () => { window.__twistPress++; window.__twistYield = !toast.classList.contains("on") || toast.classList.contains("out"); });
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
       return null;
     });
     assert.ok(t, "an answer tile clear of the float toast");
     await page.touchscreen.tap(t.x, t.y);
-    await page.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 300 });
     assert.equal(await page.evaluate(() => window.__twistPress), 1, "the tile under the tap got the press");
+    assert.equal(await page.evaluate(() => window.__twistYield), true, "the float toast did not yield on the press");
+    await page.waitForFunction(() => !document.querySelector(".stoast.on"), null, { timeout: 2000 });
     await ctx.close();
   });
   await step("390 ui-v7: a page scroll of 60 px yields the float toast", async () => {
@@ -229,7 +245,7 @@ try {
     await ctx.close();
   });
   await step("blocked storage: no toast (never a toast on every twist), the chip still shows", async () => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", ui: "off" });   // the chip is the old look (see above)
     await ctx.addInitScript(() => { const ls = window.localStorage; try { ls.setItem("stem-ob", "done"); } catch { /* */ }
       const get = ls.getItem.bind(ls); Storage.prototype.getItem = function (k) { if (k === "stem-twist-seen") throw new Error("blocked"); return get(k); }; });
     const page = await ctx.newPage();
