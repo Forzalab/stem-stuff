@@ -963,8 +963,15 @@ html.sugar .ch.cue:has(.opt.right) .nx::before, html.sugar .ff.cue.ok .nx::befor
 .rot .vid[data-state="skeleton"] iframe { visibility: hidden; }
 .rot .vid[data-state="video"] .sk { display: none; }
 .rot .vid[data-state="video"] iframe { visibility: visible; }
+/* the still picture (brainrot.js): a box laid where the player is (the docked rules below), the video's frame centred in it. It goes back at
+   once and only leaves by a fade, so nothing shows through it while the player is not playing */
+.rot .vid .still { display: none; position: absolute; z-index: 1; pointer-events: none; }
+html.ui-v7 .rot.docked .vid .still:not([hidden]) { display: block; }
+.rot .vid .still img { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 100%; max-width: none; height: auto; aspect-ratio: 16 / 9; }
+.rot .vid.short .still img { width: 316.05%; }   /* a Short is 9:16 in the middle of that frame: as wide as the player = (16 / 9) squared times the player */
+.rot .vid[data-state="video"] .still { opacity: 0; transition: opacity .3s ease-out; }
 @keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .rot .vid .sk { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rot .vid .sk { animation: none; } .rot .vid[data-state="video"] .still { transition: none; } }
 .rot.parked { transform: translate(-300vw, 0) !important; pointer-events: none; }   /* warmed, out of sight */
 .rot .ctl { position: absolute; z-index: 1; top: var(--s1); right: var(--s1); display: flex; gap: var(--s1); opacity: 0; pointer-events: none; transition: opacity .3s ease-out; }
 .rot:hover .ctl, .rot.show .ctl, .rot:focus-within .ctl { opacity: 1; pointer-events: auto; }
@@ -1051,8 +1058,8 @@ html.ui-v7 .rot.docked.stashed .duo { position: absolute; width: 1px; height: 1p
 html.ui-v7 .rot.docked .vid { grid-column: var(--c); grid-row: var(--r); top: var(--oy, 0px); width: auto; height: 100%; aspect-ratio: auto; border: 0; border-radius: 12px; background: var(--sheet); cursor: pointer; scroll-snap-align: none; }   /* BRICK-WALL: fixed row height (brainrot.js fitRows) keeps it portrait; --c / --r place it, --oy is its column's seam offset */
 html.ui-v7 .rot.docked .vid.hero { cursor: auto; }
 /* cover-crop (TQ-A44A24: background videos, no YouTube chrome at any time): a 9:16 tile holds a 16:9 video at 170% of the tile's height, centred; a Short gets its own crop (212% docked and at least 52px past each side, 225% floating) because YouTube keeps its action rail 48px from the player's right edge, so smaller tiles need more crop to keep it 4px outside. Top -35% puts YouTube's title/channel strips (top, and bottom on Shorts) outside the tile; 136% / -18% (41px of a 228px tile) left the strip showing, and 150% / -25% (57px) still leaked it. Widths scale with the height so the player keeps its aspect (1.7 x (16/9)^2 = 537.28% for a landscape video in a 9:16 tile). */
-html.ui-v7 .rot.docked .vid:not(.short) iframe { left: -218.64%; top: -35%; width: 537.28%; height: 170%; }
-html.ui-v7 .rot.docked .vid.short iframe { left: calc(-1 * max(56%, 52px)); top: -56%; width: calc(100% + 2 * max(56%, 52px)); height: 212%; }   /* 48px = YouTube's action rail, + 4 spare: never less than that past each side */
+html.ui-v7 .rot.docked .vid:not(.short) iframe, html.ui-v7 .rot.docked .vid:not(.short) .still { left: -218.64%; top: -35%; width: 537.28%; height: 170%; }
+html.ui-v7 .rot.docked .vid.short iframe, html.ui-v7 .rot.docked .vid.short .still { left: calc(-1 * max(56%, 52px)); top: -56%; width: calc(100% + 2 * max(56%, 52px)); height: 212%; }   /* 48px = YouTube's action rail, + 4 spare: never less than that past each side */
 html.ui-v7 .rot.docked .vid:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 html.ui-v7 .rot.docked .rot-hd { margin-bottom: var(--s3); }
 html.ui-v7 .rot.docked.stashed .rot-hd { margin-bottom: 0; }
