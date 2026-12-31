@@ -74,7 +74,7 @@ const box = page => page.evaluate(() => {
   return { on: document.querySelector("#work").classList.contains("cl-on"), box: vis(c), x: vis(x), gone: document.documentElement.classList.contains("cl-gone"),
     h: c ? c.getBoundingClientRect().height : 0, rot: r ? r.getBoundingClientRect().height : -1, open: window.stemCluckOpen(), text: c ? c.innerText : "" };
 });
-const wrong = async page => { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); };
+const wrong = async page => { await page.click('.opt[data-id="b"]'); await page.click("#mcGo"); };
 
 for (const w of W.filter(w => w >= 720)) {
   await step(`@desk ${w}: Cluck's box is open from load, no X, Escape and the sash cannot close it`, async () => {
