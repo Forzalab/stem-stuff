@@ -511,17 +511,17 @@ export async function initApp() {
     if (b) setTimeout(() => { if (b.classList.contains('cb-inbox')) { try { window.stemCluckBtn?.sync?.(); } catch { /* other build */ } } }, 0);
   });
   let stream = null, pending = [], zi = 0, syncedCode = null, drawn = [], slots = [], pend = null, cycleOn = false, pendDone = false;   // by try: drawn = what its card says, slots = the card
-  /* Card k stands under reply k and above the chat turns sent after try k (order keys as cluck.js clKey). Cards stay direct
+  /* Card k stands above reply k and the chat turns sent after try k (order keys as cluck.js clKey). Cards stay direct
      children of #clTabEP, and a card mounting after the chat paint moves no turn. */
   const placeOpts = i => {
     const flow = document.querySelector('#cluck #clTabEP'), o = { zi: ++zi };
     let cards = 0, after = null;
     for (const el of flow ? flow.children : []) {
       const k = +(el.dataset.k || 0);
-      const key = el.classList.contains('vc-slot') ? 3 * ++cards : el.classList.contains('cl-thread') ? 3 * k + 1
-        : el.classList.contains('msg') ? 3 * k - 1 : el.classList.contains('cl-starters') ? 0 : null;
+      const key = el.classList.contains('vc-slot') ? 3 * ++cards - 1 : el.classList.contains('cl-thread') ? 3 * k + 1
+        : el.classList.contains('msg') ? 3 * k : el.classList.contains('cl-starters') ? 0 : null;
       if (key == null) continue;
-      if (key > 3 * (i + 1)) break;
+      if (key > 3 * (i + 1) - 1) break;
       after = el;
     }
     if (after) o.after = after;

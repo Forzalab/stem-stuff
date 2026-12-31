@@ -2093,9 +2093,9 @@ function clThreadBase() { return cl?.el?.querySelector("#clTabEP > .cl-thread");
 const clBox = () => cl?.el.querySelector("#clTabEP > .msg:not(.cl-old) > .wtext") || null;
 const clOld = () => cl?.el.querySelector("#clTabEP > .msg.cl-old") || null;
 function clKey(e, cards) {
-  if (e.classList.contains("vc-slot")) return 3 * (cards.indexOf(e) + 1);
+  if (e.classList.contains("vc-slot")) return 3 * (cards.indexOf(e) + 1) - 1;
   if (e.classList.contains("cl-thread")) return 3 * +(e.dataset.k || 0) + 1;
-  if (e.classList.contains("msg")) return 3 * +(e.dataset.k || 0) - 1;
+  if (e.classList.contains("msg")) return 3 * +(e.dataset.k || 0);
   if (e.classList.contains("cl-st")) return e.nextElementSibling ? clKey(e.nextElementSibling, cards) : -1;
   return e.classList.contains("cl-pin-rs") ? Infinity : 0;
 }
@@ -2107,7 +2107,7 @@ function clPut(ep, el) {                                                  // a r
   ep.insertBefore(el, ref);
   if (st) ep.insertBefore(st, el);
 }
-function clFlow(w) {                                                      // the live box stands above the card of the try it explains
+function clFlow(w) {                                                      // the live box stands under the card of the try it explains
   const msg = clBox()?.parentElement; if (!msg || w.code !== S?.code) return;
   msg.dataset.k = String(w.n || 0);
   clPut(msg.parentElement, msg);
@@ -2240,7 +2240,7 @@ function clThreadPaint(w) {
     const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
     const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
     const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re);
-    const th = clThreadFor((S?.tries?.length || 0) - 1) || clThreadBase();
+    const th = clThreadFor(S?.tries?.length || 0) || clThreadBase();
     if (th) { if (st) th.append(st); th.append(box); }
     w.cmp = { key: c.key, el: box, st };
   }

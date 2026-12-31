@@ -438,6 +438,20 @@ const order = page => page.evaluate(w => {
   const text = out.filter(x => x[0] !== "card"), dom = out.map(x => x[0]).join(" ");   // y order of the words only: a held card is moved on purpose
   return text.every((x, i) => !i || text[i - 1][1] < x[1]) ? dom : `dom[${dom}] y[${[...text].sort((a, b) => a[1] - b[1]).map(x => x[0]).join(" ")}]`;
 }, WORDS);
+/* the same list as kind + try number per child, read by the top edge (cards with sticky off, so a held card counts at its own place) */
+const kids = page => page.evaluate(() => {
+  const ep = document.querySelector("#cluck #clTabEP"), out = [], cards = [...ep.querySelectorAll(":scope > .vc-slot")];
+  const add = (e, l) => { if (e.getBoundingClientRect().height > 1 && e.textContent.trim()) out.push([l, e.getBoundingClientRect().top]); };
+  cards.forEach(c => { c.style.position = "static"; c.style.translate = "none"; });
+  for (const c of ep.children) {
+    if (c.matches(".vc-slot")) add(c, "card" + (cards.indexOf(c) + 1));
+    else if (c.matches(".msg")) add(c, "reply" + (c.dataset.k || 0));
+    else if (c.matches(".cl-thread")) for (const m of c.children) if (m.matches(".msg")) add(m, (m.matches(".me") ? "me" : m.matches(".cl-cmp") ? "reply" : "chat") + (c.dataset.k || 0));   // a Compare is the reply of its try
+  }
+  const got = out.sort((a, b) => a[1] - b[1]).map(x => x[0]).join(" ");
+  cards.forEach(c => { c.style.position = ""; c.style.translate = ""; });
+  return got;
+});
 const idle = page => page.waitForFunction(() => !document.querySelector("#cluck .wrun, #cluck .wcaret") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 10000 });
 async function sees(page, want, when) {
   await idle(page);
@@ -457,14 +471,22 @@ async function answer(page, id, word) {                                         
 }
 const zchat = async (page, text) => { await send(page, "ok", text); await idle(page); };
 const CASES = [
-  ["chat then miss", "CALC1_CHIST4", "me chat ALPHA card", async page => {
+  ["chat then miss", "CALC1_CHIST4", "me chat card ALPHA", "me0 chat0 card1 reply1", async page => {
     await openCluck(page); await page.evaluate(() => { window.__mode = "ok"; }); await page.locator("#cluck .cl-starter").first().click();
     await page.waitForFunction(() => /ZEBRA/.test(document.querySelector("#cluck .cl-thread")?.textContent || ""), null, { timeout: 8000 }); await idle(page);
     await answer(page, "c", "ALPHA");
   }],
-  ["miss, chat, miss (out)", "CALC1_CHIST1", "ALPHA card me chat BRAVO card", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); }],
-  ["miss, right, chat", "CALC1_CHIST1", "ALPHA card BRAVO card me chat", async page => { await answer(page, "c", "ALPHA"); await answer(page, "b", "BRAVO"); await zchat(page, "q one"); }],
-  ["three misses", "CALC1_CHIST5", "ALPHA card me chat BRAVO card me chat CHARLIE card", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); await zchat(page, "q two"); await answer(page, "a", "CHARLIE"); }],
+  ["miss, chat, miss (out)", "CALC1_CHIST1", "card ALPHA me chat card BRAVO", "card1 reply1 me1 chat1 card2 reply2", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); }],
+  ["miss, right, chat", "CALC1_CHIST1", "card ALPHA card BRAVO me chat", "card1 reply1 card2 reply2 me2 chat2", async page => { await answer(page, "c", "ALPHA"); await answer(page, "b", "BRAVO"); await zchat(page, "q one"); }],
+  ["three misses", "CALC1_CHIST5", "card ALPHA me chat card BRAVO me chat card CHARLIE", "card1 reply1 me1 chat1 card2 reply2 me2 chat2 card3 reply3", async page => { await answer(page, "c", "ALPHA"); await zchat(page, "q one"); await answer(page, "d", "BRAVO"); await zchat(page, "q two"); await answer(page, "a", "CHARLIE"); }],
+  ["miss while a chat reply types", "CALC1_CHIST1", "card ALPHA me chat card BRAVO", "card1 reply1 me1 chat1 card2 reply2", async page => {
+    await answer(page, "c", "ALPHA"); await send(page, "mid", "q one");
+    if (page.viewportSize().width < 500) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); }
+    await skipRetryWait(page); await page.click('#q .opt[data-id="d"]'); await page.click("#mcGo");
+    await page.waitForFunction(() => window.__drill.state.tries.length > 1, null, { timeout: 5000 });
+    await page.evaluate(() => window.__release()); await openCluck(page);
+    await page.waitForFunction(() => /BRAVO\./.test(document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || ""), null, { timeout: 10000 });
+  }],
 ];
 /* a redo counts its tries from 1 again: a chat of the round before (n 2) must not land after the redo's own chat (n 1) at a reload */
 await step("390: order: chats of a redo round keep their time order after a reload", async () => {
@@ -508,7 +530,7 @@ await step("390: order: after the redo has ended its chats stand last", async ()
     assert.ok(at.every((x, k) => x >= 0 && (!k || at[k - 1] < x)), "place of each text in the list: " + at.join(" "));
   } finally { await page.context().close(); }
 });
-for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) for (const [name, code, want, go] of CASES) {
+for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]]) for (const [name, code, want, kinds, go] of CASES) {
   await step(`${tag}: order: ${name}: live and after a reload`, async () => {
     explained = 0;
     const page = await fresh(vp);
@@ -520,8 +542,8 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
         reveals.push(headers["x-cluck-reveal"]); await route.fulfill({ response: res, headers });
       });
       if (code !== "CALC1_CHIST1") { await page.evaluate(c => { location.hash = "#" + c; }, code); await onQ(page, code); }
-      await go(page); await sees(page, want, "live"); await page.screenshot({ path: join(SHOTS, `bd99-${tag}-${name.replace(/\W+/g, "-")}.png`) });
-      await page.reload(); await onQ(page, code); await openCluck(page); await sees(page, want, "after reload (reveal " + reveals.join(",") + ")");
+      await go(page); await sees(page, want, "live"); assert.equal(await kids(page), kinds, "kinds, live"); await page.screenshot({ path: join(SHOTS, `bd99-${tag}-${name.replace(/\W+/g, "-")}.png`) });
+      await page.reload(); await onQ(page, code); await openCluck(page); await sees(page, want, "after reload (reveal " + reveals.join(",") + ")"); assert.equal(await kids(page), kinds, "kinds, after reload");
       console.log("     reveal", reveals.join(","));
       assert.deepEqual(page.errs, []);
     } finally { await page.context().close(); }
@@ -537,8 +559,8 @@ for (const [tag, vp] of [["390", { width: 390, height: 844 }], ["1280", { width:
     try {
       await pick("c"); await page.waitForFunction(() => /keeps growing/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 8000 });
       await pick("d"); await page.waitForFunction(() => /BRAVO\./.test(document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || ""), null, { timeout: 8000 });
-      await sees(page, "ALPHA card BRAVO card", "live");
-      await page.reload(); await onQ(page, "CALC1_CHIST1"); await openCluck(page); await sees(page, "ALPHA card BRAVO card", "after reload");
+      await sees(page, "card ALPHA card BRAVO", "live");
+      await page.reload(); await onQ(page, "CALC1_CHIST1"); await openCluck(page); await sees(page, "card ALPHA card BRAVO", "after reload");
       assert.deepEqual(page.errs, []);
     } finally { globalThis.oneLine = false; await page.context().close(); }
   });
