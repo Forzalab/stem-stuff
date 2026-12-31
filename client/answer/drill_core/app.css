@@ -1365,7 +1365,7 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-thread:empty { display: none; }
 /* TQ-BD99C4: a reply that follows a card or chat turns keeps their gap */
 .cl #clTabEP > .vc-slot ~ .msg { margin-top: var(--s6); }
-.cl #clTabEP > .cl-thread:not(:empty) + .msg, .cl #clTabEP > .cl-thread:not(:empty) + .cl-st + .msg { margin-top: 24px; }
+.cl #clTabEP > .cl-thread:not(:empty) + .msg, .cl #clTabEP > .cl-thread:not(:empty) + .cl-st + .msg { margin-top: 1.5rem; }
 html.ui-v7:not(.side) .cl #clTabEP > .cl-thread:not(:empty) + .msg, html.ui-v7:not(.side) .cl #clTabEP > .cl-thread:not(:empty) + .cl-st + .msg { margin-top: .6rem; }
 /* pinfix AC6 (phone v7 only; desktop 1280 and flag-off phone keep the rules above): the mock's thread spaces and bubble shape */
 html.ui-v7:not(.side) .cl-thread { gap: 0; }   /* the side space stays --cl-in, one edge with the header (Tony, Dec 28) */
