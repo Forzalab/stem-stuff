@@ -55,7 +55,7 @@ async function open(flag, code, w = 390, h = 844, rootPx) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
   await c.addInitScript(([f, px]) => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
-    if (f === "on") localStorage.setItem("stem-ui", "v7");
+    localStorage.setItem("stem-ui", f === "on" ? "v7" : "off");
     if (px) { const iv = setInterval(() => { const r = document.documentElement; if (r && r.style.fontSize !== px + "px") r.style.fontSize = px + "px"; }, 50); setTimeout(() => clearInterval(iv), 6000); } }, [flag, rootPx]);
   const p = await c.newPage();
   p.errs = []; p.on("pageerror", e => p.errs.push(String(e.message)));

@@ -34,6 +34,7 @@ const REPLY = ["POOF! A wish is a wish.\n", "The push pays for three things at o
   fence(leak).slice(0, 30), fence(leak).slice(30) + "\n", "Friction turns some of the work into heat.\n", "The spring keeps the rest as stored energy.\n",
   "Height takes a share too, so nothing is lost.\n", "So the answer is close, **try once more**."];
 let reaskMode = "none";                                     // none | good | alt
+let leadSlot = false;                                       // old look: the first streamed piece is a pending-figure anchor (no words yet)
 const fake = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   const reask = /was dropped/.test(body);
@@ -45,7 +46,7 @@ const fake = createServer(async (req, res) => {
     await new Promise(r => setTimeout(r, REASK_MS));
     if (reaskMode === "good") say(fence(FIX.valid[0]));
     else say("Sorry, no figure.");
-  } else for (const p of [""].concat(REPLY)) {
+  } else for (const p of [""].concat(leadSlot ? ["\u0005" + "\n".repeat(96)] : [], REPLY)) {
     if (p === "") { await new Promise(r => setTimeout(r, 1500)); continue; }   // before the first token: the thinking status
     say(p); await new Promise(r => setTimeout(r, 250)); }
   ev({ type: "message_delta", usage: { output_tokens: 50 } }); ev({ type: "message_stop" }); res.end();
@@ -66,12 +67,12 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", e.message.slice(0, 900)); }
 }
 const opened = (page, code) => page.waitForFunction(c => location.hash === "#" + c && !document.querySelector("#freeze").hidden, code, { timeout: 8000 });
-const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#q .ch[data-id="${id}"] .send`); };
+const pick = async (page, id) => { await page.click(`#q .opt[data-id="${id}"]`); await page.click(`#mcGo:visible, #q .ch:has(.opt[data-id="${id}"]) .send`); };
 async function wish(page) {
   await page.goto(BASE + "/#CALC1_FS1"); await opened(page, "CALC1_FS1");
   await pick(page, "a");
-  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 6000 });
-  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
+  await page.waitForSelector("#cluckBtn:not([aria-disabled=\"true\"]), #cluck .wtext", { timeout: 6000 });   // v7: a phone opens Cluck by #cluckBtn
+  if (!(await page.locator("#cluck .wtext").count())) await page.click("#cluckBtn");   // desktop opens by itself
 }
 // what a student could see wrong: a figure box, a description box, an empty block (a gap), a control char
 const junk = page => page.evaluate(() => {
@@ -138,6 +139,19 @@ try {
       await ctx.close();
     });
   }
+  await step("old look: no status slug or caret before the first token", async () => {
+    reaskMode = "none"; leadSlot = true;
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block", ui: "off" });
+    await ctx.addInitScript(init);
+    const page = await ctx.newPage();
+    await page.goto(BASE + "/#CALC1_FS1"); await opened(page, "CALC1_FS1");
+    await pick(page, "a");
+    await page.waitForSelector(":is(#wish, .rbox) .wchip", { state: "visible", timeout: 6000 });
+    await page.click(":is(#wish, .rbox) .wchip");
+    await final(page);
+    assert.equal(await page.evaluate(() => window.__earlyMark), false, "old look: no status slug / caret before the first token");
+    await ctx.close();
+  });
 } finally {
   await browser.close();
   srv.kill(); fake.close();

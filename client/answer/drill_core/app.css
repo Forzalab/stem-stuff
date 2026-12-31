@@ -740,6 +740,30 @@ html:has(#cluck:not([hidden])) .q :is(.ch, .ff, .part)::after { opacity: 0; visi
 .q.closed .ff input:disabled { -webkit-text-fill-color: currentColor; opacity: 1; }
 .q.closed .nx { z-index: 1; }
 .how { margin: 0 0 var(--s2); color: var(--muted); font-size: var(--t-sm); line-height: 1.4; }
+/* the saved roll: both layers share the first text line's foot; ink, not green: a green tick right after a wrong try reads as "correct" */
+.how.how-roll { overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 12%, #000 88%, transparent); mask: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
+.how-t { display: block; }
+.how-r { display: grid; }
+.how-r > :is(.how-t, .how-ok) { grid-area: 1 / 1; align-self: first baseline; justify-self: start; }
+.how-ok { color: var(--ink); visibility: visible; }
+.how-ok .ico { display: inline-block; width: 1em; height: 1em; margin: 0 .4em 0 0; vertical-align: -.28em; }
+@keyframes how-t {
+  0% { transform: translateY(0); opacity: 1; }
+  13.3333% { transform: translateY(-100%); opacity: 0; }
+  86.6667% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes how-ok {
+  0% { transform: translateY(100%); opacity: 0; }
+  13.3333% { transform: translateY(0); opacity: 1; }
+  86.6667% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(-100%); opacity: 0; }
+}
+#how.how-roll .how-t { animation: how-t 2.7s cubic-bezier(.32,.72,0,1) both; }
+#how.how-roll .how-ok { animation: how-ok 2.7s cubic-bezier(.32,.72,0,1) both; }
+@keyframes how-t-fade { 0%, 100% { opacity: 1; } 13.3333%, 86.6667% { opacity: 0; } }
+@keyframes how-ok-fade { 0%, 100% { opacity: 0; } 13.3333%, 86.6667% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #how.how-roll .how-t { animation-name: how-t-fade; } #how.how-roll .how-ok { animation-name: how-ok-fade; } }
 .ptitle { margin: 0 0 var(--s3); color: var(--ink); font-size: var(--t-sm); font-weight: var(--w-em); line-height: 1.4; }   /* sugar: the question's title on top of the card (was the tip, docs/design/EASY.md) */
 /* a snack's changed numbers (chg.mjs, Tony Oct 5): an underline in the site yellow, no fill, so the text keeps its own contrast.
    The same mark sits on the original's numbers in "See reference solution", so the eye links the pair. */
@@ -2106,7 +2130,9 @@ html.ui-v7 :is(input, textarea):focus::placeholder, html.ui-v7:is(.kb, .kbup, .m
 html.reentry :is(#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo) { opacity: .55; transition: opacity .2s ease-out; }
 html.reentry #q :is(#ansGo, #mcGo, .send, .nx):not(:disabled) { opacity: .55 !important; }   /* the key skin (verdict-v7.css §key) pins opacity 1: dim it with its tiles (TQ-18F925); an empty key stays at --key-off */
 /* HOW-KB (Tony Nov 17): while the keyboard is up (html.kb) or a proof/notes pane owns the screen (html.mt), the hint line above the answer goes: the field gets the room */
-html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow), html.ui-v7 #q:has(.ans:focus, textarea:focus, input:focus) > .how:not(.phow) { display: none !important; }   /* overrides verdict-v7.css:59 ("the hint line stays"), Tony reversed it Nov 17 */
+html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow) { display: none !important; }   /* overrides verdict-v7.css:59 ("the hint line stays"), Tony reversed it Nov 17 */
+/* no keyboard on the screen: the hint turns invisible but keeps its place. With display:none the press on Check blurred the box, the hint came back and moved Check away under the finger: no click (TQ-E85F9D) */
+html.ui-v7 #q:has(.ans:focus, textarea:focus, input:focus) > .how:not(.phow) { visibility: hidden; }
 
 /* SCROLL-HANDOFF 2a (Tony Nov 17): the card now hands scroll to the page; the page itself never pulls-to-refresh (a fling past the top would reload and lose state) */
 html.ui-v7 { overscroll-behavior-y: contain; }

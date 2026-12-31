@@ -32,6 +32,7 @@ const PROBS = [1, 2].map(n => ({ code: `PHYS_RT${n}`, title: `Roll ${n}`, type: 
   saccharine: { title: `Roll ${n}`, key: "Use: energy with spin\nAnswer: 1.38", slip: { "1.636": "Left out the spin." } }, ...(n === 2 ? { twist: true } : {}) }));
 mkdirSync(BANKS);
 writeFileSync(join(BANKS, "BANK_RTR.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
+writeFileSync(join(BANKS, "BANK_RT3.json"), JSON.stringify({ v: 20261022, problems: [{ ...PROBS[0], code: "PHYS_RT3", title: "Roll 3", tries: 3 }] }));
 const stub = createServer(async (req, res) => {                              // a stub OpenRouter (the tray needs a live Cluck), as cluck-v2
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }
@@ -59,13 +60,13 @@ const scrollStopped = async page => { await page.evaluate(() => { window.__rtY =
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(w, o = {}) {
   const phone = w < 500;
-  const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: w, height: o.h || (phone ? 852 : 800) }, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...(o.ui ? { ui: o.ui } : {}) });
   await ctx.addInitScript(keepToast => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
     if (keepToast) { const t0 = Date.now(); window.__rtToast = []; setInterval(() => { const e = document.querySelector(".stoast.on"); if (e) window.__rtToast.push({ t: Date.now() - t0, r: e.getBoundingClientRect().toJSON(), fb: document.querySelector("#fb")?.getBoundingClientRect().toJSON(), fbt: !!document.querySelector("#fb")?.textContent.trim() }); }, 50); } }, !!o.toast);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(BASE + "/#BANK_RTR");
+  await page.goto(BASE + "/#" + (o.bank || "BANK_RTR"));
   await page.waitForFunction(() => !document.getElementById("splash") && /^#PHYS_RT/.test(location.hash) && !!document.querySelector("#ff input, #ff textarea"), null, { timeout: 10000 });
   return page;
 }
@@ -103,12 +104,15 @@ const duck = page => page.evaluate(() => {
     drawn: !ic ? false : ic.tagName === "IMG" ? ic.complete && ic.naturalWidth > 0 : (use ? !!(ref && document.querySelector(ref)) : true) && cr >= 3, html: c.innerHTML.slice(0, 200) };
 });
 const hasDuck = (d, when) => assert.ok(d.chip && d.tag && d.vis && d.drawn && d.w >= 16 && d.h >= 16 && d.o > 0.9, `${when}: the Ask Cluck chip has no visible duck: ` + JSON.stringify(d));
+/* OLD LOOK ON PURPOSE for the tray and tag steps (2026-12-26): v7 has no verdict tray (.vdrawer; twin tests/verdict-card.pw.mjs "no tray, the slot is
+   the Cluck button") and no Twist chip (app.js §twist-chip; twin tests/twist.pw.mjs "ui-v7: no Twist chip"). The Cluck box and stage toast steps run v7. */
+const OLD = { ui: "off" };
 /* ICK5-NOROT (Tony Nov 18): under 900px there is no brainrot, so the "brainrot folds" step runs at >= 900 only (721 used to dock it) */
 const W = (process.env.RT_W || "393,1280,721").split(",").map(Number);
 try {
   for (const w of W) {
     await step(`${w}: 2nd miss: the drawer's Ask Cluck chip has its duck (2nd miss + right); closing the drawer moves nothing`, async () => {
-      const page = await open(w);
+      const page = await open(w, OLD);
       try {
         await typeAnswer(page, "1.636");
         await page.waitForFunction(() => window.__drill && window.__drill.state && window.__drill.state.tries.length === 1, null, { timeout: 6000 });
@@ -146,7 +150,7 @@ try {
   }
   for (const w of W.filter(x => x < 500)) {
     await step(`${w}: the tray stays open while the page is touch-scrolled; a still tap outside still closes it`, async () => {
-      const page = await open(w);
+      const page = await open(w, OLD);
       try {
         await typeAnswer(page, "1.636");
         await page.waitForSelector("#q .vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 });
@@ -167,7 +171,7 @@ try {
   }
   for (const w of W) {
     await step(`${w}: tags: "Pity roll" + "Twist" sit on ONE row before the title (never stacked)`, async () => {
-      const page = await open(w);
+      const page = await open(w, OLD);
       try {
         await page.goto(BASE + "/#PHYS_RT2");
         await page.waitForSelector("#twistChip", { state: "visible", timeout: 8000 });
@@ -224,8 +228,10 @@ try {
         assert.equal(await page.evaluate(() => document.querySelector("#rot").classList.contains("stashed")), false, "the student's link opens it again");
       } finally { await page.context().close(); }
     });
-    await step(`${w}: the stage toast ("Ready when you are.") never lies on the hint card after a miss`, async () => {
-      const page = await open(w, { toast: true });
+    for (const ui of ["off", "v7"]) await step(`${w} (${ui === "off" ? "old look" : "v7"}): the stage toast ("Ready when you are.") never lies on the hint card after a miss`, async () => {
+      // old look: with 3 tries the first miss leaves the start toast up (a 2-try miss clears it in startWait); 1280x800 keeps it shown over the hint card
+      // v7: 1280x900 gives the toast room (at 800 it waits and never shows); BANK_RT3 keeps it up after the miss
+      const page = await open(w, { toast: true, ...(ui === "off" ? { ui: "off" } : w === 1280 ? { h: 900 } : {}), bank: "BANK_RT3" });
       try {
         await page.waitForFunction(() => window.__rtToast.length > 0, null, { timeout: 8000 });   // the start line is up
         await typeAnswer(page, "1.636");                                     // a miss while it shows: the hint card lands
@@ -233,7 +239,9 @@ try {
         await page.waitForTimeout(4500);                                     // keep: app timer the stage toast's 4 s lifetime (the 50 ms sampler must see the whole toast)
         const bad = await page.evaluate(() => window.__rtToast.filter(s => s.fbt && s.fb && s.fb.height > 0 && !(s.r.right <= s.fb.left || s.r.left >= s.fb.right || s.r.bottom <= s.fb.top || s.r.top >= s.fb.bottom)));
         const seen = await page.evaluate(() => window.__rtToast.filter(s => s.fbt).length);
-        console.log(`     ${w}: ${seen} toast samples with the hint card up`);
+        console.log(`     ${w} (${ui === "off" ? "old look" : "v7"}): ${seen} toast samples with the hint card up`);
+        // 721 gives 0 samples in both looks: the hint card takes the toast's only side under the question, so it hides before the card shows; the overlap assert still runs
+        if (w === 1280) assert.ok(seen > 0, `${w} ${ui === "off" ? "old look, 800 high" : "v7, 900 high"}: the toast never showed with the hint card up (${seen} samples)`);
         if (SHOTS && bad.length) await page.screenshot({ path: join(SHOTS, `rt-toast-${w}.png`) });
         assert.deepEqual(bad.slice(0, 2), [], `the toast lay on the hint card in ${bad.length} of ${seen} samples (50 ms) after the miss`);
       } finally { await page.context().close(); }
