@@ -56,7 +56,7 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 // OLD LOOK ON PURPOSE for steps 1, 6, 7, 8 (oldLook, 2026-12-26): v7 has no "Cluck lives in Ask Cluck" note (cluck.js:1131), no "See Cluck's steps" chip
-// (cluckbtn.js:3; v7 twin of the entry: #cluckBtn, tests/verdict-card.pw.mjs "no tray, the slot is the Cluck button") and no rim on the key card
+// (the Cluck button's code, line 3; v7 twin of the entry: #cluckBtn, tests/verdict-card.pw.mjs "no tray, the slot is the Cluck button") and no rim on the key card
 let oldLook = false;
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function open(vp, code, o = {}) {

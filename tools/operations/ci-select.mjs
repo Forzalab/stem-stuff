@@ -38,7 +38,7 @@ export function areasOf(files) {
 export function isBig(files) {
   const list = files || [];
   const codeFiles = list.filter(isCodeFile).length;
-  return codeFiles >= BIG_CODE_FILES || areasOf(list).length >= BIG_AREAS;
+  return codeFiles >= BIG_CODE_FILES || areasOf(list.filter(isCodeFile)).length >= BIG_AREAS;
 }
 
 export function isHub(affectedCount, totalUnits) {
@@ -63,10 +63,11 @@ export function decideSelection({ files, affectedCounts, totalUnits } = {}) {
     return { kind: "bank", reason: `bank-only: ${list.filter(isBankFile).length} bank JSON file(s)` };
   }
   if (isBig(list)) {
-    const codeFiles = list.filter(isCodeFile).length;
-    return { kind: "full", reason: `BIG: ${codeFiles} code files / ${areasOf(list).length} areas` };
+    const code = list.filter(isCodeFile);
+    return { kind: "full", reason: `BIG: ${code.length} code files / ${areasOf(code).length} areas` };
   }
   for (const f of list) {
+    if (!isCodeFile(f)) continue;
     const count = counts[f] ?? 0;
     if (isHub(count, totalUnits)) return { kind: "full", reason: `hub: ${f} affects ${count}/${totalUnits}` };
   }

@@ -43,7 +43,7 @@ const b = await launchBrowser(pw, { args: ["--no-sandbox"] });
    requested so far, in order. -> { page, seen, told, other, ids() } */
 async function open(cats, verdict, { v7 = false } = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-  const seen = [], told = [], other = [];
+  const seen = [], told = [], other = [], stills = [];
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
     const res = await r.fetch(), js = await res.text();
     const body = js.replace(/(\/\* list:start[^\n]*\n).*?(\n *\/\/ list:end)/s, (_, a, z) => `${a}  const CATS = ${JSON.stringify(cats)};${z}`);
@@ -52,6 +52,8 @@ async function open(cats, verdict, { v7 = false } = {}) {
   });
   await c.route(/youtube|ytimg|googlevideo/, async r => {
     const u = new URL(r.request().url());
+    const still = u.origin === "https://i.ytimg.com" && u.pathname.match(/^\/vi\/([^/]+)\/hq720\.jpg$/);
+    if (still) { stills.push(still[1]); return r.abort(); }
     if (u.origin === YT && u.pathname.startsWith("/embed/")) {
       const id = u.pathname.split("/").pop(); const code = verdict(id, seen.slice()); seen.push(id);
       return r.fulfill({ contentType: "text/html", body: stub(code) });
@@ -66,27 +68,28 @@ async function open(cats, verdict, { v7 = false } = {}) {
   await page.waitForFunction(n => document.querySelectorAll("#rot iframe").length === n, Math.min(cats.length, v7 ? 8 : 5), { timeout: 8000 });   // one per category, up to 5 (flag off) / 8 (PR-E)
   if (!v7) await page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => f.removeAttribute("loading")));   // the lazy third, parked off screen, loads too (4-5 wait for a scroll: no src yet)
   const ids = () => page.$$eval("#rot iframe", fs => fs.map(f => new URL(f.src || f.dataset.src).pathname.split("/").pop()));
-  return { c, page, seen, told, other, ids };
+  return { c, page, seen, told, other, stills, ids };
 }
 const catOf = (cats, id) => cats.findIndex(([, v]) => v.some(x => x[0] === id));
 const v = (id, short = 0) => [id, `Video ${id}`, short];
 /* a bounded wait on what the test itself records (the stub players' requests), not on the clock: 50 ms steps to an 8 s deadline */
 const until = async (get, what, tries = 160) => { for (let i = 0; i < tries; i++) { const got = get(); if (got) return got; await new Promise(r => setTimeout(r, 50)); } throw new Error("never came: " + what); };
-const allSkeleton = page => page.$$eval("#rot .vid", vs => vs.every(v => v.dataset.state === "skeleton" && v.querySelector("iframe") && getComputedStyle(v.querySelector("iframe")).visibility === "hidden"));
+const allSkeleton = page => page.$$eval("#rot .vid", vs => vs.every(v => { const st = v.querySelector(".still"), img = st && st.querySelector("img"), cs = st && getComputedStyle(st); const still = !!st && !st.hidden && cs.display !== "none" && +cs.opacity > 0 && !!img && img.naturalWidth > 120; return v.dataset.state === "skeleton" && v.querySelector("iframe") && getComputedStyle(v.querySelector("iframe")).visibility === "hidden" && !still; }));
 
 await step("the embed asks for the JS API, for this page's origin only (enablejsapi=1, origin=)", async () => {
-  const { c, page } = await open([["A", [v("aaaaaaaaaa1")]], ["B", [v("bbbbbbbbbb1")]], ["C", [v("cccccccccc1")]]], () => 0);
+  const { c, page, stills } = await open([["A", [v("aaaaaaaaaa1")]], ["B", [v("bbbbbbbbbb1")]], ["C", [v("cccccccccc1")]]], () => 0);
   const u = new URL(await page.$eval("#rot iframe", f => f.src));
   assert.equal(u.origin, YT, "still the no-cookie host");
   assert.equal(u.searchParams.get("enablejsapi"), "1");
   assert.equal(u.searchParams.get("origin"), new URL(BASE).origin);
+  assert.deepEqual(stills, [], "flag off has no still pictures");
   await c.close();
 });
 
 await step("a video that can't be embedded (150) is swapped for an unused one of the same category; the others stay", async () => {
   const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2", 1)]], ["B", [v("bbbbbbbbbb1"), v("bbbbbbbbbb2")]], ["C", [v("cccccccccc1"), v("cccccccccc2")]]];
   const first = new Map();                                              // the first id asked for in each category is dead
-  const { c, page, ids, seen, told, other } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
+  const { c, page, ids, seen, told, other, stills } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
   await until(() => first.size >= 3 && told.length >= 3, "all 3 slots asked for their first video and reported 150");
   await page.waitForFunction(dead => [...document.querySelectorAll("#rot iframe")].every(f => !dead.some(d => (f.src || f.dataset.src).includes("/embed/" + d))), [...first.values()], { timeout: 8000 });
   const dead = [...first.values()], now = await ids();
@@ -97,13 +100,14 @@ await step("a video that can't be embedded (150) is swapped for an unused one of
   const a = now.find(id => id[0] === "a");
   assert.equal(await page.$eval(`#rot iframe[src*="${a}"]`, f => [f.parentElement.classList.contains("short"), f.title].join("|")), `${a.endsWith("2")}|Video ${a}, muted`, "the new video's Short flag and title");
   assert.deepEqual(other, [], "a request went to YouTube");
+  assert.deepEqual(stills, [], "flag off has no still pictures");
   assert.equal(seen.length, 6, `3 initial + 3 same-category swaps: ${seen}`);
   await c.close();
 });
 
 await step("its category used up: another category's unused video; nothing left: the slot keeps YouTube's message (no loop)", async () => {
   const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2")]], ["B", [v("bbbbbbbbbb1")]], ["C", [v("cccccccccc1")]]];
-  const { c, page, ids, seen, told, other } = await open(cats, id => (id[0] === "a" ? 0 : 101));
+  const { c, page, ids, seen, told, other, stills } = await open(cats, id => (id[0] === "a" ? 0 : 101));
   await until(() => told.includes("bbbbbbbbbb1") && told.includes("cccccccccc1"), "B and C reported 101");
   assert.equal(told.length, 2, `B and C reported 101: ${told}`);
   await page.waitForFunction(() => [...document.querySelectorAll("#rot iframe")].filter(f => f.src.includes("/embed/aaaaaaaaaa")).length === 2, null, { timeout: 8000 });
@@ -115,25 +119,27 @@ await step("its category used up: another category's unused video; nothing left:
   assert.equal(seen.filter(id => id[0] === "a").length, 2, `each A video was loaded once: ${seen}`);
   assert.equal(seen.length, 4, `3 initial + 1 borrow: ${seen}`);
   assert.deepEqual(other, [], "a request went to YouTube");
+  assert.deepEqual(stills, [], "flag off has no still pictures");
   await c.close();
 });
 
 await step("153 (no Referer: every video would fail the same) is not swapped", async () => {
   const cats = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2")]], ["B", [v("bbbbbbbbbb1"), v("bbbbbbbbbb2")]], ["C", [v("cccccccccc1"), v("cccccccccc2")]]];
-  const { c, page, ids, seen, told } = await open(cats, () => 153);
+  const { c, page, ids, seen, told, stills } = await open(cats, () => 153);
   const at0 = await ids();
   await until(() => told.length >= 3, "the 3 stubs reported 153");
   assert.equal(told.length, 3, `the 3 stubs reported 153: ${told}`);
   await page.waitForTimeout(500);                                       // keep: quiet window — the assert below proves 153 is never swapped
   assert.deepEqual(await ids(), at0, "a 153 video was swapped");
   assert.equal(seen.length, 3, `a replacement was requested: ${seen}`);
+  assert.deepEqual(stills, [], "flag off has no still pictures");
   await c.close();
 });
 
 await step("8 categories, 5 slots (W135b): a dead one is swapped for its category's unused video, never one waiting in slots 4-6", async () => {
   const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1"), v(x.repeat(10) + "2")]]);
   const first = new Map();
-  const { c, page, ids, seen } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
+  const { c, page, ids, seen, stills } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; });
   const at0 = await ids();
   assert.equal(new Set(at0.map(id => catOf(cats, id))).size, 5, `5 slots, 5 categories: ${at0}`);
   await until(() => first.size >= 3, "slots 1-3 load (4-6 wait for a scroll)");   // slots 1-3 load (4-6 wait for a scroll)
@@ -142,12 +148,13 @@ await step("8 categories, 5 slots (W135b): a dead one is swapped for its categor
   assert.equal(new Set(now).size, 5, `no repeat across all 5: ${now} (asked ${seen})`);
   assert.deepEqual(now.map(id => catOf(cats, id)), at0.map(id => catOf(cats, id)), "each slot stays in its category");
   assert.deepEqual(now.slice(3), at0.slice(3), "slots 4-6 untouched, still unloaded");
+  assert.deepEqual(stills, [], "flag off has no still pictures");
   await c.close();
 });
 
 await step("5 categories of one video each: a dead slot has nothing free (the other 4 are all shown) and keeps YouTube's message", async () => {
   const cats = "abcde".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1")]]);
-  const { c, page, ids, told } = await open(cats, (id, seen) => (seen.length ? 0 : 150));   // the first asked is dead
+  const { c, page, ids, told, stills } = await open(cats, (id, seen) => (seen.length ? 0 : 150));   // the first asked is dead
   const at0 = await ids();
   await until(() => told.length >= 1, "the first stub reported 150");
   assert.equal(told.length, 1, `one 150: ${told}`);
@@ -155,6 +162,7 @@ await step("5 categories of one video each: a dead slot has nothing free (the ot
   assert.deepEqual(await ids(), at0, "the dead id stays; no loop");
   assert.equal(new Set(at0).size, 5, `no repeat: ${at0}`);
   assert.ok(at0.includes(told[0]), `the dead slot was left as it was: ${at0}`);
+  assert.deepEqual(stills, [], "flag off has no still pictures");
   await c.close();
 });
 
@@ -162,7 +170,7 @@ await step("5 categories of one video each: a dead slot has nothing free (the ot
 await step("PR-E/v7: 8 categories, 8 slots, every slot preloaded at mount; a dead one is swapped for its category's unused video; the tiles stay skeleton", async () => {
   const cats = "abcdefgh".split("").map(x => [x.toUpperCase(), [v(x.repeat(10) + "1"), v(x.repeat(10) + "2")]]);
   const first = new Map();
-  const { c, page, ids, seen, told } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; }, { v7: true });
+  const { c, page, ids, seen, told, other, stills } = await open(cats, id => { const k = catOf(cats, id); if (!first.has(k)) first.set(k, id); return first.get(k) === id ? 150 : 0; }, { v7: true });
   const at0 = await ids();
   assert.equal(new Set(at0.map(id => catOf(cats, id))).size, 8, `8 slots, 8 categories: ${at0}`);
   assert.ok(await page.$$eval("#rot iframe", fs => fs.every(f => f.hasAttribute("src") && !f.hasAttribute("data-src") && !f.hasAttribute("loading"))), "all 8 slots are preloaded at mount (src, no data-src, no loading=lazy)");
@@ -174,6 +182,7 @@ await step("PR-E/v7: 8 categories, 8 slots, every slot preloaded at mount; a dea
   assert.deepEqual(now.map(id => catOf(cats, id)), at0.map(id => catOf(cats, id)), "each slot stays in its category");
   assert.equal(seen.length, 16, `8 initial + 8 same-category swaps: ${seen}`);
   assert.equal(await allSkeleton(page), true, "the swapped tiles stay skeleton until the replacements play");
+  await until(() => stills.length >= 8, "still pictures were requested for the tiles"); const tileIds = new Set([...at0, ...now]); assert.ok(stills.every(id => tileIds.has(id)) && other.length === 0, `stills holds only ids that were on a tile and other is empty: stills=${stills} other=${other}`);
   await c.close();
 });
 

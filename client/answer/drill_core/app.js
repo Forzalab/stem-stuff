@@ -183,6 +183,9 @@ function keyReset(b) {
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
+/* off after a judged wrong answer, until the next edit (keyVerdict sets it, keyReset clears it; a restored wrong answer has k-wait only). Enter obeys it too:
+   the same answer is never sent twice. The 10 s wait keeps its nudge. */
+const keyOff = b => !!b && !waiting() && (b.disabled || b.classList.contains("k-wait"));
 /* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to the disabled arrow / tick, hold 600 ms,
    then morph back to the arrow in 200 ms. Wrong waits inert (the retry re-arms on the next edit); right ends
    as the normal --chip / --ink Next. Reduced motion: colours + shapes switch at once, no rotation. */
@@ -688,6 +691,7 @@ $("#entry").addEventListener("submit", e => {
   const n = entry(codeIn.value);   // a bare suffix ("p2x") opens BANK_P2X
   if (!n) { entryMsg("Whoops, that's not a valid code! Try CALC1_T6B instead."); codeIn.focus(); return; }
   codeIn.blur();
+  asked = true;                                                          // a valid code only: a typo is not an ask (as on main)
   const done = n.prefix === "BANK" ? openBank(n.code) : load(n.code);
   if (mp) done.then(() => { modeFlip = false; say(mp.mode === "diet" ? "Originals are on." : "Easy mode is on."); });
 });
@@ -707,6 +711,7 @@ addEventListener("DOMContentLoaded", () => {
   /* offline.js loads after this module; take over its "file loaded" event */
   if (window.stemOffline) window.stemOffline.onProblemLoaded(async p => {
     const typed = normalize(codeIn.value, codes.ANY), off = window.stemOffline;
+    asked = true;
     leaveBank();                                                     // an upload is the live list now
     await load(typed && off.has(typed.code) ? typed.code : p.code);
     /* load() clears the line when it succeeds, so the upload's own line (offline.js report) is written after it, and only once */
@@ -759,7 +764,11 @@ window.stemRedo = {
   },
   clear() { try { localStorage.removeItem(REDO); } catch { /* blocked */ } }
 };
-function leaveBank() { src("file"); if (bank) { bank = null; bankChanged(); } }
+/* the last code asked wins (the student types A, then B, and A answers last): a late answer of an older ask changes nothing, not the
+   screen, not the message, not Retry. askN counts every open (bank or question), bankN the banks. */
+let askN = 0, bankN = 0;
+let asked = false;   // the student typed, tapped, uploaded or changed the hash since the page started: boot then loads no #CODE of its own
+function leaveBank() { bankN++; src("file"); if (bank) { bank = null; bankChanged(); } }
 /* code: BANK_XXX, or "last" (the server's pointer for this browser). go: open a question (at, else the first).
    quiet (boot): no message, no retry; a bank that is gone just leaves the page as it is. */
 async function openBank(code, o) {
@@ -771,18 +780,24 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   retryLoad.hidden = true;
   let b = null, r = null;
   const t0 = Date.now(), path = `/b/${code}.json`, tp = traceparent();
+  /* the boot restore (quiet) takes no number of its own (0 = "the student asked nothing"): any ask of theirs, before or after it starts, outranks it */
+  const ask = quiet ? 0 : ++askN, mine = quiet ? 0 : ++bankN;
+  /* quiet (the boot restore) still fills the list when a question was asked meanwhile; it only does not move the card (below) */
+  const stale = () => mine !== bankN || (!quiet && ask !== askN);
   try {
     r = await net(`b/${code}.json`, { headers: { traceparent: tp } });
     if (r.ok) b = await r.json(); else r.text().catch(() => {});
     if (r.status >= 500) throw r;                                         // the server broke: a failure with a code, not "not found"
   } catch (e) {
     const inc = reqInc("bank", path, t0, e === r ? { r, tp } : r ? { e, phase: "parse", tp } : { e, tp });
+    if (stale()) return false;
     if (!quiet) {
       entryMsg(timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
       retryLoad.hidden = false; retryLoad.onclick = () => openBank(code, { go });
     }
     return false;
   }
+  if (stale()) return false;
   const nb = codes.bankNotice(b), at = { status: r && r.status, path };   // the three bank outcomes that said nothing (docs/design/BANKCHECK.md)
   if (nb.dropped) { incident("bank", "dropped", at); if (!quiet) entryMsg(nb.dropped, "warn"); return false; }   // past its sunset (SCHEMA.md Version table): the message, not "not found"
   if (!b) {   // 404: a typo is not a failure (app.js:297): one console line, no beacon. A 200 null (no last bank) is a normal answer
@@ -794,7 +809,7 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   src(b.code);
   remembered(b.code);
   bankChanged();
-  if (!go) return true;
+  if (!go || ask !== askN) return true;
   const to = bank.codes.includes(b.at) ? b.at : bank.codes.find(c => welcomeDue(bank.get.get(c)))   // resume where you were, else the welcome Q1 (once),
     || (window.stemOrder ? window.stemOrder(bank.codes) : bank.codes)[0];                            // else the queue's pick (nav.js)
   if (S && S.code === to && !modeFlip) { putCode(""); entryMsg(""); } else await load(to);
@@ -900,22 +915,26 @@ const deadCode = code => {
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
   let prob;
+  const ask = ++askN;
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
   try {
     try { prob = await getProblem(code); } finally { if (f) modeFlip = false; }
+    if (ask !== askN) return;
     if (window.stemOffline && window.stemOffline.has(code)) {             // an upload: the server's mode rules, applied here
       if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); return; }
       prob = modeView(prob, modeOf());
     }
   }
   catch (e) {
+    if (ask !== askN) return;
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
   }
   const wl = welcomeDue(prob) ? await welcomeLadder(code) : null;         // the welcome Q1: its ladder (none: the item as a normal question)
+  if (ask !== askN) return;
   entryMsg("");
   putCode(""); codeIn.placeholder = code;   // the open problem's code is the placeholder
   remembered(code);
@@ -1685,7 +1704,7 @@ function wireMC(q) {
       if (e.key !== "Enter" || !S || S.finished) return;
       e.preventDefault();
       const n = [...q.querySelectorAll(".fix:not([hidden]) input")].find(x => !x.value.trim());
-      if (n) n.focus(); else submitMC();
+      if (n) n.focus(); else if (!keyOff($("#mcGo"))) submitMC();
       return;
     }
     const o = e.target.closest(".opt"); if (!o || !S || S.finished) return;
@@ -1697,7 +1716,7 @@ function wireMC(q) {
     const move = d => { const n = live[(i + d + live.length) % live.length]; roving(n); n.focus(); if (!many) select(n); };
     if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); move(1); }
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); if (many || o.getAttribute("aria-checked") === "true") submitMC(); else select(o); }
+    else if (e.key === "Enter") { e.preventDefault(); if (many || o.getAttribute("aria-checked") === "true") { if (!keyOff($("#mcGo"))) submitMC(); } else select(o); }
     else if (e.key === " ") { e.preventDefault(); if (many) tick(o); else select(o.getAttribute("aria-checked") === "true" ? null : o); }
     else if (many && S.prob.fix && /^(x|Backspace)$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); tick(o, "x"); }
     else if (/^([a-g]|[1-7])$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {         // A-G or 1-7 jump to that choice
@@ -1993,7 +2012,7 @@ function wireFF() {
       if (e.key !== "Enter") return;
       e.preventDefault();
       const empty = ins.find(x => !x.value.trim());
-      if (empty) empty.focus(); else submitFF();
+      if (empty) empty.focus(); else if (!keyOff(go)) submitFF();
     });
   }
   go.addEventListener("click", submitFF);
@@ -2251,7 +2270,7 @@ function wireParts() {
     const { inp, go, box } = partEls(i);
     partKey(i);
     inp.addEventListener("input", () => { draftPut(S.code, i, inp.value); partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
-    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitPart(i); } });   // Enter submits THIS box
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!keyOff(go)) submitPart(i); } });   // Enter submits THIS box
     go.addEventListener("click", () => submitPart(i));
   });
 }
@@ -2780,12 +2799,13 @@ function feedback(r, typed) {
 
 /* the hash routing (moved here from the boot section by split-app.mjs MOVE_TO_APP) */
 const hashCode = () => location.hash.length > 1 ? normalizeLink(decodeURIComponent(location.hash.slice(1))) : null;
-const fromHash = () => {
+const fromHash = e => {                                                 // e: the hashchange event (a tap, Next, Back); boot calls without it
   const n = hashCode();
+  if (e && n) asked = true;
   if (!n) { if (location.hash.length > 1) note(`Quack, can't open ${location.hash.slice(1, 40)}.`); return; }   // a #code that is no code (T16: said, not silent)
   if (n.prefix !== "BANK" && S && S.code === n.code && window.stemMock?.again?.(n.code)) return load(n.code);   // the mock starting on the open X3 Q1 (nav.js, W103b): its fresh round
   if (n.prefix === "BANK") { if (!bank || bank.code !== n.code) return openBank(n.code); }
   else if (!S || S.code !== n.code) return load(n.code);
 };
 
-export { $, S, bank, check, cueRight, dock, drawFigures, esc, fitChoices, frReq, fromHash, hashCode, hideToast, icon, incHTML, inflight, isProof, mainEl, maxTries, md, mockHold, noteAt, obToast, off, oneBox, openBank, opts, painting, partEls, proofTyping, rboxSync, renderMath, reqInc, retryLoad, root, rpUnmount, say, select, snackChg, src, toast, waitReduced, xInc };
+export { $, S, asked, bank, check, cueRight, dock, drawFigures, esc, fitChoices, frReq, fromHash, hashCode, hideToast, icon, incHTML, inflight, isProof, mainEl, maxTries, md, mockHold, noteAt, obToast, off, oneBox, openBank, opts, painting, partEls, proofTyping, rboxSync, renderMath, reqInc, retryLoad, root, rpUnmount, say, select, snackChg, src, toast, waitReduced, xInc };
