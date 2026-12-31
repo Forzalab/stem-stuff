@@ -137,6 +137,7 @@ html.vc-on .cl #clTabEP > .vc-slot + .cl-thread:has(> .cl-st:first-child + .cl-c
 html.vc-on .cl #clTabEP > .vc-slot + .cl-thread > .cl-st:first-child:not(:has(> button)) + .cl-cmp { margin-top: 0; }
 .cl .cl-bd { overflow-anchor: none; }   /* a new card and the reply under it grow down: the browser must not follow them (TQ-A1B0C1) */
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
+.vc-stack.vc-flow > .vc-slot { position: relative; top: auto; }   /* a very short list holds no card (verdict_card.js refresh, TQ-3D636A) */
 .vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); }
 /* the fade is on the card, over a solid ground of the panel colour with the card's own shape (roll-up included): no text shows through */
 .vc-stack > .vc-slot.vc-stuck::before { content: ""; position: absolute; inset: 0 0 var(--vc-cut, 0px); border-radius: 1rem; background: var(--sheet, #120e0b); }

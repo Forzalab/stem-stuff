@@ -321,6 +321,12 @@ export function mountStream(scroller, opts = {}) {
     const base = wraps.map(w => w.getBoundingClientRect().top - sr.top + scroller.scrollTop);
     wraps.forEach(w => w.style.position = '');
     const top = parseFloat(getComputedStyle(wraps[0]).top) || 8 * U(); // fallback only; the real value is .vc-slot top (.5rem) in verdict_card.css
+    /* TQ-3D636A: a list too short for a held card and 4rem under it (a button, some air) holds none: the cards scroll away like text,
+       or the card lies on Cluck's reply and on its Try again at every scroll place. A card with a note counts as rolled up */
+    const held = Math.max(...wraps.map(w => { const n = w.querySelector('.vc-note'); return n ? Math.min(w.offsetHeight, n.offsetTop + 4 * U()) : w.offsetHeight; }));
+    const flow = scroller.clientHeight - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0) - top - held < 64 * U();
+    if (container.classList.contains('vc-flow') !== flow) container.classList.toggle('vc-flow', flow);
+    if (flow) { ST = null; return; }
     ST = { stream: scroller, wraps, base, top, marks: marksOf(wraps, sr) };
     update();
   }
