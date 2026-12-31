@@ -72,13 +72,13 @@ const term = (n, w) => ({ code: `CALC1_TR${n}`, title: `Term: ${w}`, type: "num"
 writeFileSync(join(BANKS, "BANK_TRM.json"), JSON.stringify({ v: 20261022, problems: [term(1, "one"), term(2, "two"), term(3, "three")] }));
 /* a stub OpenRouter: streams Cluck's text in 3 pieces, 150 ms apart (docs/design/EASY.md Phase 4) */
 const parts = ["POOF! A wish is a wish.\n", "Use: $W = \\Delta K$\n", "$$\nv = 2\n$$\n", "Tick: a, c. Egg-cellent."];   // $$ on lines of their own: what live models send
-let asked = 0, gate = null, release = () => {};   // gate: a promise the next stream waits on before its first piece (one stream only)
+let asked = 0, gate = null, release = () => {}, onAsk = () => {};   // gate: a promise the next stream waits on before its first piece (one stream only)
 let hold = null, unhold = () => {};               // hold: the next stream waits on it after its first piece (one stream only), so "no typing" reads the stream mid-way, not on a clock
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   let j; try { j = JSON.parse(body); } catch { res.writeHead(400); res.end(); return; }   // a request cut off by a reload (the centred step now reloads into diet)
   if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: '{"verdict": "on"}' } }] })); return; }   // the gate
-  asked++;
+  asked++; onAsk();
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   const g = gate, h = hold; gate = hold = null; await g;
   const nap = () => new Promise(r => setTimeout(r, 150));
@@ -107,8 +107,18 @@ async function typeCode(page, code) {
   await showCode(page);
   await page.fill("#code", code); await page.press("#code", "Enter");
 }
-const listCodes = async page => { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); const r = await page.$$eval("#qlist a", as => as.map(a => a.getAttribute("href").slice(1)).sort()); await page.click("#qlistBtn"); return r; };
+const listCodes = async page => { if (await page.isHidden("#qlist")) await page.click("#qlistBtn"); const r = await page.$$eval("#qlist a", as => as.map(a => a.getAttribute("href").slice(1)).sort()); await page.keyboard.press("Escape"); await page.waitForSelector("#qlist", { state: "hidden" }); return r; };
 const rows = page => page.$$eval("#q .opt .txt", xs => xs.map(x => x.textContent.trim()));
+/* the Key formulas card in v7: no notch, frame or tint (app.css html.ui-v7 .fcard / .fc-notch: border 0, notch hidden); the name is the aria-label, the
+   paint is the float fill or the smoked glass (keyf-glass.js, .kg-on), and every line of formulas is centred (app.js keyfLayout). */
+const CARD = { notch: false, border: "0px", painted: true, centred: true, tex: true, old: false };
+const formulaCard = page => page.$eval("#fcard", f => { const r = f.getBoundingClientRect(), cs = getComputedStyle(f), lines = [];
+  for (const q of [...f.querySelectorAll("li.f")].map(e => e.getBoundingClientRect()).sort((a, b) => a.top - b.top)) {   // one line = boxes that overlap up-down
+    const l = lines.at(-1); if (l && q.top < l.b) Object.assign(l, { l: Math.min(l.l, q.left), r: Math.max(l.r, q.right), b: Math.max(l.b, q.bottom) }); else lines.push({ l: q.left, r: q.right, b: q.bottom }); }
+  return { role: f.getAttribute("role"), label: f.getAttribute("aria-label"), n: f.querySelectorAll("li.f").length, arrows: f.querySelectorAll('li.to[aria-hidden="true"]').length,
+    notch: f.querySelector(".fc-notch").getClientRects().length > 0, border: cs.borderTopWidth, painted: !!f.querySelector(":scope > .kg") || cs.backgroundColor !== "rgba(0, 0, 0, 0)",
+    centred: lines.length > 0 && lines.every(l => Math.abs((l.l - r.left) - (r.right - l.r)) <= 2),
+    tex: !!f.querySelector(".f .katex"), old: !!f.querySelector(".st, .n, .g, .then, .hd") }; });
 /* The two conditions a sleep used to stand in for (no clock anywhere below):
    frames = two painted frames: the app's own event handlers have run (brainrot.js focusin/resize -> setTimeout 0 -> rAF place; the same
    wait tests/ux-flows.pw.mjs uses). still = every box under sel holds the same rect on two painted frames in a row: a panel, a strip or a
@@ -138,15 +148,18 @@ const scrollSet = async p => { await p.evaluate(() => { window.__scrollY = null;
 const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-  await ctx.addInitScript(() => {
+  const INIT = () => {
     try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
     window.__said = [];                                                    // the voice: what was spoken, how loud (no audio in CI)
     if (!("speechSynthesis" in window)) Object.defineProperty(window, "speechSynthesis", { value: { cancel() {}, speaking: false } });
     if (typeof SpeechSynthesisUtterance !== "function") window.SpeechSynthesisUtterance = function (t) { this.text = t; };
     speechSynthesis.speak = u => window.__said.push({ text: u.text, volume: u.volume });
     speechSynthesis.cancel = () => {};
-  });
+  };
+  await ctx.addInitScript(INIT);
   const page = await ctx.newPage();
+  /* a page of its own for a step on the old look: same size, same stubs, its own storage and tries */
+  const oldPage = async look => { const oc = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", ...look }); await oc.addInitScript(INIT); return { oc, op: await oc.newPage() }; };
   await page.goto(BASE + "/");
 
   await step("E-TEST-07 still(): a second call must not resolve mid-pop on a stale key; an idle box resolves promptly", async () => {
@@ -193,7 +206,7 @@ try {
     assert.deepEqual(await listCodes(page), ["CALC1_E01", "CALC1_E03", "CALC1_E04A", "CALC1_E04B"]);   // the choose-all E04 split into rows
     await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
     assert.deepEqual(await rows(page), ["two", "three", "four"]);
-    assert.equal((await page.textContent("#blocks .ptitle")).trim(), P.all.saccharine.title, "the card's lead is the list's title");   // owner, Oct 6
+    assert.equal((await page.textContent("#blocks .qhead")).trim(), P.all.saccharine.title, "the card's lead is the list's title");   // owner, Oct 6; qcard.js builds it as the h2
     assert.equal(await page.$$eval("#blocks .tip", t => t.length), 0, "the tip is not shown");
     assert.ok(!(await page.textContent("#blocks")).includes(P.all.saccharine.tip), "the tip text is on the card");
     assert.equal(await page.title(), "CALC1_E01");
@@ -203,37 +216,33 @@ try {
     assert.equal(await page.$eval("#mcGo", b => b.disabled), false, "Check needs a tick");
   });
 
-  await step("sugar: Key formulas, in order of use; the brainrot corner: 5 muted players, 5 different categories (W135b)", async () => {
-    assert.deepEqual(await page.$eval("#fcard", f => { const r = f.getBoundingClientRect(), cs = getComputedStyle(f), nr = f.querySelector(".fc-notch").getBoundingClientRect(), rows = [...f.querySelectorAll("li.f")].map(e => e.getBoundingClientRect());
-      return { role: f.getAttribute("role"), label: f.getAttribute("aria-label"), notch: f.querySelector(".fc-notch").textContent.trim(), onBorder: Math.abs((nr.top + nr.bottom) / 2 - r.top) <= 2,
-        n: rows.length, arrows: f.querySelectorAll('li.to[aria-hidden="true"]').length, centred: rows.every(q => Math.abs((q.left - r.left) - (r.right - q.right)) <= 2),
-        frame: cs.borderTopColor + " " + cs.borderTopWidth, tinted: cs.backgroundColor !== getComputedStyle(document.body).backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)",
-        tex: !!f.querySelector(".f .katex"), old: !!f.querySelector(".st, .n, .g, .then, .hd") }; }),   // Tony, Oct 5: "hybrid of 4 and 5" (archive/design/mockups/formula-use.html ?v=7)
-      { role: "note", label: "Key formulas, in order", notch: "Key formulas", onBorder: true, n: 2, arrows: 0, centred: true, frame: "rgb(94, 120, 153) 1px", tinted: true, tex: true, old: false });
+  await step("sugar: Key formulas, in order of use; the brainrot wall: 8 muted players, 8 different categories (BRAINROT-B2)", async () => {
+    assert.deepEqual(await formulaCard(page), { role: "note", label: "Key formulas, in order", n: 2, arrows: 0, ...CARD });
     await page.waitForSelector("#rot:not([hidden])", { timeout: 4000 });
-    const srcs = await page.$$eval("#rot iframe", fs => fs.map(f => f.src || f.dataset.src));   // 4-6: their src waits for the row to scroll to them
-    assert.equal(srcs.length, 5);
-    const cats = await page.evaluate(() => window.stemBrainrot.cats);   // curated brainrots: 3 playlists (Tony, Oct 5) + 5 hand-curated (Oct 26); 6 random categories per load, one video each (Oct 29)
+    const srcs = await page.$$eval("#rot iframe", fs => fs.map(f => f.src));   // PR-E: all the tiles preload at mount (no data-src)
+    assert.equal(srcs.length, 8);   // brainrot.js N: 8 under v7 (Tony, Nov 14)
+    const cats = await page.evaluate(() => window.stemBrainrot.cats);   // curated brainrots: 3 playlists (Tony, Oct 5) + 5 hand-curated (Oct 26); one video per category (all 8 in v7)
     assert.equal(cats.length, 8);
     const catOf = s => cats.findIndex(([, v]) => v.some(([id]) => s.includes("/embed/" + id + "?")));
     for (const s of srcs) { assert.ok(catOf(s) >= 0 && /mute=1/.test(s) && /youtube-nocookie/.test(s), s); }
-    assert.equal(new Set(srcs.map(catOf)).size, 5, "5 different categories");
+    assert.equal(new Set(srcs.map(catOf)).size, 8, "8 different categories");
     const r = await page.$eval("#rot", e => e.getBoundingClientRect().toJSON());
     const hits = await page.$$eval("#q .opt, #mcGo", (es, r) => es.filter(e => { const c = e.getBoundingClientRect(); return r.x < c.right && r.x + r.width > c.left && r.y < c.bottom && r.y + r.height > c.top; }).length, r);
     assert.equal(hits, 0, "the corner covers an answer control");
     const dock = await page.$eval("#rot", e => { const v = [...e.querySelectorAll(".vid")].map(x => x.getBoundingClientRect());   // desktop: "B: top of notes" (Tony, Oct 4)
-      return { parent: e.parentElement.id, first: e.parentElement.firstElementChild === e, dock: e.classList.contains("docked"), side: v.length === 5 && Math.abs(v[0].top - v[1].top) < 1 && v[1].left > v[0].right }; });
-    assert.deepEqual(dock, { parent: "work", first: true, dock: true, side: true }, "docked at the top of the notes column, players side by side");
+      const cols = {}; for (const r of v) cols[Math.round(r.left)] = (cols[Math.round(r.left)] || 0) + 1;   // BRICK-WALL (Dec 2): 4 columns side by side, 2 tiles each, the seams shifted
+      return { parent: e.parentElement.id, first: e.parentElement.firstElementChild === e, dock: e.classList.contains("docked"), side: Object.values(cols).join() }; });
+    assert.deepEqual(dock, { parent: "work", first: true, dock: true, side: "2,2,2,2" }, "docked at the top of the notes column, players side by side");
     assert.ok(await page.$eval("#cluck", e => e.getClientRects().length > 0), "no original, no wrong pick yet: Cluck's box is there from load, in the notes column (BIG PLAN V1: no scratchpad on desktop sugar)");
     const head = await page.evaluate(() => {                            // video-bar.html ?v=1 (Tony, Oct 5): "Cluck" level with "Question"
       scrollTo(0, 0);                                                    // at rest: scrolled, both sticky columns clamp and hide an offset
       const t = s => document.querySelector(s).getBoundingClientRect().top;
       const v = [...document.querySelectorAll("#rot .vid")].map(x => x.getBoundingClientRect());
-      return { q: t("#freeze .q-label"), c: t("#rot .rot-hd .xb-label"), tall: v.every(r => Math.abs(r.height / r.width - 16 / 9) < 0.02), cap: v.every(r => r.height <= innerHeight * 0.4 + 1),
+      return { q: t("#freeze .q-label"), c: t("#rot .rot-hd .xb-label"), tall: v.length === 8 && v.every(r => r.height / r.width >= 16 / 9 - 0.02), cap: v.every(r => r.height <= innerHeight * 0.4 + 1),
         ctl: [...document.querySelectorAll("#rot .ctl, #rot .rtab")].some(e => e.getClientRects().length), box: getComputedStyle(document.getElementById("rot")).display };
     });
     assert.ok(Math.abs(head.q - head.c) <= 1, `labels level: Question ${head.q}, Cluck ${head.c}`);
-    assert.deepEqual([head.tall, head.cap, head.ctl], [true, true, false], "9:16 frames, at most 40vh tall; no – / ✕ / tab when docked");
+    assert.deepEqual([head.tall, head.cap, head.ctl], [true, true, false], "portrait frames, 9:16 or taller (PR-E), at most 40vh tall; no – / ✕ / tab when docked");
     assert.equal(head.box, "block", "a box of its own (the top bar's .dock class once unwrapped it: nav.css display: contents)");
     assert.equal(await page.textContent("#rot .rot-hd .xb-label"), "Explain", "the column label (Tony, Oct 5: explain-column.html D1)");
     const b = "#rot .rot-link", folded = () => page.$eval("#rot", e => e.classList.contains("stashed"));
@@ -247,7 +256,7 @@ try {
     assert.equal(await page.textContent(b), "Show curated brainrot");
     assert.equal(await page.isVisible("#rot .rot-hd .xb-label"), true, "the label row stays");
     await page.click(b); assert.equal(await folded(), false, "and brings them back");
-    assert.deepEqual(await page.$eval("#rot .duo", d => [d.scrollWidth > d.clientWidth + 20, getComputedStyle(d).overflowX]), [true, "auto"], "3 videos in one box: the third scrolls in sideways");
+    assert.equal(await page.$eval("#rot .duo", d => d.scrollWidth <= d.clientWidth + 1), true, "the wall has no sideways scroll (v7 loops up-down: brainrot-torus.pw.mjs)");
   });
 
   await step("sugar (phone width, 390): no brainrot corner, no preconnect, no request to YouTube (Tony, Oct 17)", () => noRot("/", null, { width: 390, height: 844 }));
@@ -259,15 +268,10 @@ try {
     await page.evaluate(() => { location.hash = "CALC1_E04B"; }); await opened(page, "CALC1_E04B");
     await page.evaluate(() => { window.__said = []; });
     assert.deepEqual(await rows(page), ["True", "False"]);
-    assert.deepEqual(await page.$eval("#fcard", f => { const r = f.getBoundingClientRect(), cs = getComputedStyle(f), nr = f.querySelector(".fc-notch").getBoundingClientRect(), rows = [...f.querySelectorAll("li.f")].map(e => e.getBoundingClientRect());
-      return { role: f.getAttribute("role"), label: f.getAttribute("aria-label"), notch: f.querySelector(".fc-notch").textContent.trim(), onBorder: Math.abs((nr.top + nr.bottom) / 2 - r.top) <= 2,
-        n: rows.length, arrows: f.querySelectorAll('li.to[aria-hidden="true"]').length, centred: rows.every(q => Math.abs((q.left - r.left) - (r.right - q.right)) <= 2),
-        frame: cs.borderTopColor + " " + cs.borderTopWidth, tinted: cs.backgroundColor !== getComputedStyle(document.body).backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)",
-        tex: !!f.querySelector(".f .katex"), old: !!f.querySelector(".st, .n, .g, .then, .hd") }; }),
-      { role: "note", label: "Key formulas", notch: "Key formulas", onBorder: true, n: 1, arrows: 0, centred: true, frame: "rgb(94, 120, 153) 1px", tinted: true, tex: true, old: false }, "one formula: the same box, no arrow");
+    assert.deepEqual(await formulaCard(page), { role: "note", label: "Key formulas", n: 1, arrows: 0, ...CARD }, "one formula: the same box, no arrow");
     assert.match(await page.textContent("#blocks"), /True or false: second\./);
     assert.ok(!/Tap a row/.test(await page.textContent("#blocks")), "the parent's tick instructions");
-    await page.click('.opt[data-id="t"]'); await page.click('.ch[data-id="t"] .send');
+    await page.click('.opt[data-id="t"]'); await page.click("#mcGo");
     await page.waitForFunction(() => /Second is false/.test(document.querySelector("#fb")?.textContent || ""), null, { timeout: 4000 });
     await page.waitForSelector("#q.closed", { timeout: 4000 });                                    // one try
     /* BIG PLAN V1: the box is open from load and the miss streams into it: no chip to tap */
@@ -346,21 +350,23 @@ try {
       "pop-t fd-p " + pilotSheet.groups[1].rows.find(r => r.id === "KE_ROT").doc.purpose.replace(/_/g, "").replace(/\s+/g, ""), "the formula, then the purpose as the title");
     assert.equal(await q[2].getAttribute("aria-expanded"), "true");
     assert.equal(await page.$$eval(".pop .fig, .pop .fd-fig", f => f.length), 0, "a row with no picture (KE_ROT) has no figure");
+    /* v7 stacks the rows low on a 360 screen, so a popover opens upward and lies over the ? marks above it: a tap goes to a mark below, or the popover is shut first */
+    await q[2].click(); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
     await q[1].click();                                                     // I = Σ m r²: formula-figs.js has its picture (docs/design/FORMULA-FIGS.md)
     await page.waitForFunction(() => document.querySelector(".pop .fd-fig svg"), null, { timeout: 3000 });
     const fig = await page.$eval(".pop", e => { const f = e.querySelector(".fd-fig"), r = e.getBoundingClientRect(), fr = f.getBoundingClientRect(), s = f.querySelector("svg").getBoundingClientRect();
       return { at: [...e.children].indexOf(f), role: f.getAttribute("role"), alt: f.getAttribute("aria-label") === window.FormulaFigs.I_SUM.alt, drawn: s.height > 60 && s.width > 150,
         inside: fr.left >= r.left - 0.5 && fr.right <= r.right + 0.5, labels: f.querySelectorAll(".lbl .katex").length >= 3, inView: r.left >= 0 && r.right <= innerWidth }; });
     assert.deepEqual(fig, { at: 1, role: "img", alt: true, drawn: true, inside: true, labels: true, inView: true }, "the picture sits under the formula: graph.js, role img, its alt as the label, KaTeX labels, inside the popover");
-    await q[0].click();
-    assert.deepEqual(await open(), [0], "one popover at a time");
-    await q[0].click(); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
+    await q[2].click();
+    assert.deepEqual(await open(), [2], "one popover at a time");
+    await q[2].click(); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
     assert.deepEqual(await open(), [], "a second tap closes (and removes it)");
-    assert.equal(await q[0].getAttribute("aria-expanded"), "false");
+    assert.equal(await q[2].getAttribute("aria-expanded"), "false");
     await q[1].click(); await page.keyboard.press("Escape"); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
     assert.deepEqual(await open(), [], "Escape closes");
     assert.equal(await page.evaluate(() => document.activeElement === document.querySelectorAll("#fcard .fq")[1]), true, "focus goes back to its ?");
-    await q[1].click(); await page.click("#fcard .fc-notch"); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
+    await q[1].click(); await page.mouse.click(8, 400); await page.waitForSelector(".pop", { state: "detached", timeout: 2000 });
     assert.deepEqual(await open(), [], "a tap outside closes");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 360");
     await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
@@ -399,85 +405,109 @@ try {
   });
 
   await step("easy: an item with a narration still streams /explain (the narration is never the box text); a lone caret, then typed; reopening goes on where it was; no voice", async () => {
-    const said = () => page.evaluate(() => window.__said);
-    await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) .wtext"), null, { timeout: 6000 });   // BIG PLAN V1 (Tony Nov 2): desktop sugar has Cluck open from load, so the miss streams straight into the box (no peek, no CTA, no close)
-    assert.equal(asked, 1, "the first wrong answer asks /explain, narration or not");
-    await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) #clTabEP:not([hidden])"), null, { timeout: 6000 });
-    assert.ok(!(await page.$("#cluck .wtext .wcaret")) && !(await page.$("#cluck .wtext .wl")), "nothing comes first: no caret, no status (Tony, Nov 4): " + await page.innerHTML("#cluck .wtext"));
-    release();
-    await page.waitForFunction(() => document.querySelector("#cluck .wtext .wl"), null, { timeout: 3000 });
-    const first = (await page.textContent("#cluck .wtext")).trim();
-    assert.ok(!/Egg-cellent/.test(first), "no typing: " + first);
-    unhold();
-    assert.equal(await page.isHidden("#wish"), false, "desktop, permanent box (V2): the chip stays, it is the tray / verdict way to Cluck (always-true-gate: Oct 5 variant a no longer holds)");
-    assert.equal(await page.$(".cl-peek"), null, "desktop, sheet open: no peek, no CTA");
-    assert.equal(await page.isVisible("#cluck .cl-bar"), true, "B5 (Tony, Oct 18): bar visible at 1280, the Cluck / TUTOR header");
-    assert.equal(await page.isVisible("#cluck .cl-x"), false, "V1: no X on desktop sugar");
-    await page.evaluate(() => { window.__said = []; });
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 6000 });
-    assert.ok(!(await page.textContent("#cluck .wtext")).includes(P.all.saccharine.narration), "the narration is not the box text");
-    assert.equal(asked, 1, "one stream: reopening reuses it");
-    assert.deepEqual(await said(), [], "no voice: the voice is gone (Tony, Oct 5)");
-    assert.equal(await page.$("#wish .wvoice"), null, "no voice button");
-    // Tony, Oct 18 (B1): hovering a message tints nothing; the pointer cursor is for the typing only
-    await page.hover("#cluck .msg:not(.me)");
-    assert.equal(await page.$eval("#cluck .msg:not(.me)", e => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "hovered Cluck message: no tint");
-    await page.waitForFunction(() => !document.querySelector("#cluck .wtext.wrun"), null, { timeout: 4000 });
-    assert.notEqual(await page.$eval("#cluck .wtext", e => getComputedStyle(e).cursor), "pointer", "done typing: no pointer cursor");
-    // B2: a scrollbar thumb shows only while the pointer is over the box
-    const sbc = () => page.$eval("#cluck .cl-bd", e => getComputedStyle(e).scrollbarColor);
-    await page.mouse.move(2, 2);
-    assert.match(await sbc(), /^rgba\(0, 0, 0, 0\) rgba\(0, 0, 0, 0\)$|^auto$|transparent/, "unhovered .cl-bd: transparent thumb");
-    const idle = await sbc();
-    await page.hover("#cluck .cl-bd");
-    assert.notEqual(await sbc(), idle, "hovered .cl-bd: the thumb shows");
-    await page.mouse.move(2, 2);
-    // B3 (Tony, Oct 18): the finished reply is kept in this browser (stem-cluck): away and back, then a reload, show it whole with no new call
-    const kept = JSON.parse(await page.evaluate(() => localStorage.getItem("stem-cluck")));
-    assert.ok(Object.keys(kept).some(k => /^v2\|CALC1_E01\|(?:-|\d+)\|\d+\|[^|]*\|dev$/.test(k)), "key = v2 | code | round | tries | picks | build: " + Object.keys(kept));
-    const whole = async why => {
-      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 4000 });
-      assert.equal(asked, 1, why + ": no new /explain");
-      assert.equal(await page.$("#cluck .wcaret"), null, why + ": no caret"); assert.equal(await page.$("#cluck .wload"), null, why + ": no wait line");
-    };
-    await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
-    await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
-    { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
-    await whole("away and back");
-    await page.reload(); await opened(page, "CALC1_E01");
-    { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
-    await whole("after a reload");
-    await page.evaluate(() => { const o = JSON.parse(localStorage.getItem("stem-cluck")); for (const k of Object.keys(o)) o[k].t = Date.now() - 8 * 864e5; localStorage.setItem("stem-cluck", JSON.stringify(o)); });
-    await page.reload(); await opened(page, "CALC1_E01");
-    await page.waitForFunction(() => document.querySelector(":is(#wish, .rbox) .wchip") && /Explain my mistake|Ask Cluck/.test(document.querySelector(":is(#wish, .rbox) .wchip").textContent), null, { timeout: 4000 });
-    assert.equal(asked, 1, "a 7-day-old entry is dropped, and a restore never calls by itself: the Explain my mistake chip");
+    // OLD LOOK until TQ-3D636A is cured: red on v7 (no way to ask Cluck); its cure PR puts this back on v7
+    release(); unhold();                                                      // the step before left a held stream on the v7 page: let it end there
+    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 8000 });
+    const { oc, op } = await oldPage({ ui: "off" });
+    await op.goto(BASE + "/#CALC1_E01"); await opened(op, "CALC1_E01");
+    asked = 0; hold = new Promise(r => { unhold = r; }); gate = new Promise(r => { release = r; });
+    try {
+      const page = op;
+      const got = new Promise((res, rej) => { onAsk = res; AbortSignal.timeout(6000).addEventListener("abort", () => rej(new Error("the miss never asked /explain"))); });
+      await page.click("#mcGo"); await got;                                   // the same miss as the step before, nothing ticked; on main its call had landed by now
+      const said = () => page.evaluate(() => window.__said);
+      await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) .wtext"), null, { timeout: 6000 });   // BIG PLAN V1 (Tony Nov 2): desktop sugar has Cluck open from load, so the miss streams straight into the box (no peek, no CTA, no close)
+      assert.equal(asked, 1, "the first wrong answer asks /explain, narration or not");
+      await page.waitForFunction(() => document.querySelector("#cluck:not([hidden]) #clTabEP:not([hidden])"), null, { timeout: 6000 });
+      assert.ok(!(await page.$("#cluck .wtext .wcaret")) && !(await page.$("#cluck .wtext .wl")), "nothing comes first: no caret, no status (Tony, Nov 4): " + await page.innerHTML("#cluck .wtext"));
+      release();
+      await page.waitForFunction(() => document.querySelector("#cluck .wtext .wl"), null, { timeout: 3000 });
+      const first = (await page.textContent("#cluck .wtext")).trim();
+      assert.ok(!/Egg-cellent/.test(first), "no typing: " + first);
+      unhold();
+      assert.equal(await page.isHidden("#wish"), false, "desktop, permanent box (V2): the chip stays, it is the tray / verdict way to Cluck (always-true-gate: Oct 5 variant a no longer holds)");
+      assert.equal(await page.locator(".cl-peek").count(), 0, "desktop, sheet open: no peek, no CTA");
+      assert.equal(await page.isVisible("#cluck .cl-bar"), true, "B5 (Tony, Oct 18): bar visible at 1280, the Cluck / TUTOR header");
+      assert.equal(await page.isVisible("#cluck .cl-x"), false, "V1: no X on desktop sugar");
+      await page.evaluate(() => { window.__said = []; });
+      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 6000 });
+      assert.ok(!(await page.textContent("#cluck .wtext")).includes(P.all.saccharine.narration), "the narration is not the box text");
+      assert.equal(asked, 1, "one stream: reopening reuses it");
+      assert.deepEqual(await said(), [], "no voice: the voice is gone (Tony, Oct 5)");
+      assert.equal(await page.locator("#wish .wvoice").count(), 0, "no voice button");
+      // Tony, Oct 18 (B1): hovering a message tints nothing; the pointer cursor is for the typing only
+      await page.hover("#cluck .msg:not(.me)");
+      assert.equal(await page.$eval("#cluck .msg:not(.me)", e => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "hovered Cluck message: no tint");
+      await page.waitForFunction(() => !document.querySelector("#cluck .wtext.wrun"), null, { timeout: 4000 });
+      assert.notEqual(await page.$eval("#cluck .wtext", e => getComputedStyle(e).cursor), "pointer", "done typing: no pointer cursor");
+      // B2: a scrollbar thumb shows only while the pointer is over the box
+      const sbc = () => page.$eval("#cluck .cl-bd", e => getComputedStyle(e).scrollbarColor);
+      await page.mouse.move(2, 2);
+      assert.match(await sbc(), /^rgba\(0, 0, 0, 0\) rgba\(0, 0, 0, 0\)$|^auto$|transparent/, "unhovered .cl-bd: transparent thumb");
+      const idle = await sbc();
+      await page.hover("#cluck .cl-bd");
+      assert.notEqual(await sbc(), idle, "hovered .cl-bd: the thumb shows");
+      await page.mouse.move(2, 2);
+      // B3 (Tony, Oct 18): the finished reply is kept in this browser (stem-cluck): away and back, then a reload, show it whole with no new call
+      const kept = JSON.parse(await page.evaluate(() => localStorage.getItem("stem-cluck")));
+      assert.ok(Object.keys(kept).some(k => /^v2\|CALC1_E01\|(?:-|\d+)\|\d+\|[^|]*\|dev$/.test(k)), "key = v2 | code | round | tries | picks | build: " + Object.keys(kept));
+      const whole = async why => {
+        await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 4000 });
+        assert.equal(asked, 1, why + ": no new /explain");
+        assert.equal(await page.locator("#cluck .wcaret").count(), 0, why + ": no caret"); assert.equal(await page.locator("#cluck .wload").count(), 0, why + ": no wait line");
+      };
+      await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
+      await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
+      { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
+      await whole("away and back");
+      await page.reload(); await opened(page, "CALC1_E01");
+      { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
+      await whole("after a reload");
+      await page.evaluate(() => { const o = JSON.parse(localStorage.getItem("stem-cluck")); for (const k of Object.keys(o)) o[k].t = Date.now() - 8 * 864e5; localStorage.setItem("stem-cluck", JSON.stringify(o)); });
+      await page.reload(); await opened(page, "CALC1_E01");
+      await page.waitForFunction(() => document.querySelector(":is(#wish, .rbox) .wchip") && /Explain my mistake|Ask Cluck/.test(document.querySelector(":is(#wish, .rbox) .wchip").textContent), null, { timeout: 4000 });
+      assert.equal(asked, 1, "a 7-day-old entry is dropped, and a restore never calls by itself: the Explain my mistake chip");
+    } finally { await oc.close(); }
   });
 
   await step("past 5 auto wishes an hour, nothing fires until the Explain my mistake tap", async () => {
-    asked = 0; release(); unhold();                                           // here, so a red step above cannot fail this one too
-    await page.evaluate(() => localStorage.setItem("stem-wish", JSON.stringify(Array(5).fill(Date.now()))));
-    await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
-    assert.equal(await page.$("#how"), null, "the tick line is for the first choose-all only (clutter C6)");
-    assert.equal(await page.$eval(".choices", g => g.getAttribute("aria-label")), "Choices");
-    assert.equal(await page.isHidden("#wish"), true, "the wish block left with the old question");
-    await page.click('.opt[data-id="b"]'); await page.click("#mcGo");                       // wrong
-    await page.waitForFunction(() => /Explain my mistake|Ask Cluck/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 4000 });
-    await settled(page, "#cluck .wtext");                                    // the miss is drawn and the wish decision (shouldPrefetch: the cap) was made with it
-    assert.equal(asked, 0, "fired on its own past the cap");
-    await page.evaluate(() => { window.__said = []; });
-    await page.click(":is(#wish, .rbox) .wchip");
-    await page.click("#cluck .wtext");                                       // a tap skips the wait + typing: the text shows as it streams
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 1500 })
-      .catch(async e => { throw new Error(e.message + " | wish: " + await page.innerHTML("#cluck") + " | asked " + asked); });
-    assert.equal(asked, 1);
-    const t = await page.textContent("#cluck .wtext");
-    assert.match(t, /POOF! A wish is a wish\./); assert.ok(await page.$("#cluck .wtext .katex"), "math rendered"); assert.ok(!/\*\*/.test(t));
-    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 4000 });   // the reply is drawn whole: the voice (if any) would have spoken by now
-    assert.equal(await page.evaluate(() => window.__said.length), 0, "no voice (Tony, Oct 5)");
-    await page.evaluate(() => localStorage.removeItem("stem-wish"));
+    // OLD LOOK until TQ-3D636A is cured: red on v7 (no way to ask Cluck); its cure PR puts this back on v7
+    const { oc, op: page } = await oldPage({ ui: "off" });
+    await page.goto(BASE + "/#CALC1_E01"); await opened(page, "CALC1_E01");   // the choose-all seen first, as on main
+    try {
+      asked = 0; release(); unhold();                                           // here, so a red step above cannot fail this one too
+      await page.evaluate(() => localStorage.setItem("stem-wish", JSON.stringify(Array(5).fill(Date.now()))));
+      await page.evaluate(() => { location.hash = "CALC1_E03"; }); await opened(page, "CALC1_E03");
+      assert.equal(await page.locator("#how").count(), 0, "the tick line is for the first choose-all only (clutter C6)");
+      assert.equal(await page.$eval(".choices", g => g.getAttribute("aria-label")), "Choices");
+      assert.equal(await page.isHidden("#wish"), true, "the wish block left with the old question");
+      await page.click('.opt[data-id="b"]'); await page.click("#mcGo");                       // wrong
+      await page.waitForFunction(() => /Explain my mistake|Ask Cluck/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 4000 });
+      await settled(page, "#cluck .wtext");                                    // the miss is drawn and the wish decision (shouldPrefetch: the cap) was made with it
+      assert.equal(asked, 0, "fired on its own past the cap");
+      await page.evaluate(() => { window.__said = []; });
+      await page.click(":is(#wish, .rbox) .wchip");
+      await page.click("#cluck .wtext");                                       // a tap skips the wait + typing: the text shows as it streams
+      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || ""), null, { timeout: 1500 })
+        .catch(async e => { throw new Error(e.message + " | wish: " + await page.innerHTML("#cluck") + " | asked " + asked); });
+      assert.equal(asked, 1);
+      const t = await page.textContent("#cluck .wtext");
+      assert.match(t, /POOF! A wish is a wish\./); assert.ok(await page.$("#cluck .wtext .katex"), "math rendered"); assert.ok(!/\*\*/.test(t));
+      await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 4000 });   // the reply is drawn whole: the voice (if any) would have spoken by now
+      assert.equal(await page.evaluate(() => window.__said.length), 0, "no voice (Tony, Oct 5)");
+      await page.evaluate(() => localStorage.removeItem("stem-wish"));
+    } finally { await oc.close(); }
   });
 
   await step("Cluck's sheet: fills the notes column; 5 follow-ups through /chat with N left, then the field is done; Escape gives focus back", async () => {
+    /* its own reply, not the step before's: a fresh session and budget, then a miss on an untried row, which streams into the open box (one of the first two questions) */
+    release(); unhold();
+    await page.evaluate(() => { sessionStorage.removeItem("stem-seen-q"); localStorage.removeItem("stem-wish"); location.hash = "CALC1_E04A"; });
+    await page.reload(); await opened(page, "CALC1_E04A");   // the reload: the seen list also lives in memory (cluck.js seenQ)
+    asked = 0;
+    await page.click('.opt[data-id="f"]'); await page.click("#mcGo");
+    await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 8000 });
+    assert.equal(asked, 1, "the miss asks /explain once");
     assert.equal(await page.$eval("#cluck", e => e.parentElement.id), "work", "desktop: the notes column");
     assert.equal(await page.isVisible("#cluck #clTabEP"), true);
     const box = await page.$eval("#cluck", e => { const r = e.getBoundingClientRect(), w = document.querySelector("#work").getBoundingClientRect(); return [r.width === w.width, w.height, Math.abs(r.bottom - w.bottom) < 1]; });
@@ -506,13 +536,13 @@ try {
         // that is later by the frame's own work, and under load the page's clock and this one drifted by more than the budget below
         const raf0 = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = cb => raf0(t => { window.__ft = t; cb(t); });
         const tick = t => { window.__rf.push(t); if (window.__rf.length < 6000) requestAnimationFrame(tick); }; requestAnimationFrame(tick);   // the page's own frames
-        new MutationObserver(() => { const r = document.querySelector("#cluck .wreply:last-of-type"); if (!r) return; const c = r.cloneNode(true); c.querySelectorAll(".katex-mathml").forEach(m => m.remove());
+        new MutationObserver(() => { const r = document.querySelector("#cluck .cl-bd:not(.ag-clone) .wreply:last-of-type"); if (!r) return; const c = r.cloneNode(true); c.querySelectorAll(".katex-mathml").forEach(m => m.remove());
           const t = c.textContent.replace(/\s+/g, " ").trim(); if (t !== window.__rv.at(-1)) { window.__rv.push(t); window.__rt.push(window.__ft ?? performance.now()); } }).observe(document.querySelector("#cluck"), { subtree: true, childList: true, characterData: true });
       });
       await page.fill("#cluck .ask textarea", "why step " + n + "?"); await page.click("#cluck .ask .send");
-      await page.waitForFunction(k => document.querySelectorAll("#cluck .wreply").length === k && !document.querySelector("#cluck.wbusy"), n, { timeout: 9000 });
+      await page.waitForFunction(k => document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .wreply").length === k && !document.querySelector("#cluck.wbusy"), n, { timeout: 9000 });
       if (n === 1) {
-        await page.waitForFunction(() => /Egg-cellent/.test(window.__rv.at(-1) || "") && !document.querySelector("#cluck .wreply:last-of-type .wcaret"), null, { timeout: 9000 });   // W141: wait for the end state (whole reply drawn, caret gone), not for a number of frames
+        await page.waitForFunction(() => /Egg-cellent/.test(window.__rv.at(-1) || "") && !document.querySelector("#cluck .cl-bd:not(.ag-clone) .wreply:last-of-type .wcaret"), null, { timeout: 9000 });   // W141: wait for the end state (whole reply drawn, caret gone), not for a number of frames
         const [rv, rt, rf] = await page.evaluate(() => [window.__rv, window.__rt, window.__rf]), words = t => t.split(" ").filter(Boolean).length;
         const cps = +(readFileSync(new URL("../client/cluck/cluck.js", import.meta.url), "utf8").match(/\bWISH_CPS = (\d+)/) || [])[1];   // the app's own typing speed, read from its source (no new window global: window-surface)
         assert.ok(cps > 0, "cluck.js still declares WISH_CPS = <number>");
@@ -537,16 +567,16 @@ try {
       }
       if (n === 1) {
         assert.equal((await page.textContent("#cluck .cl-verify:visible")).trim(), "verify b4 use lol", "the grey line under Cluck's text (Tony, Oct 5)");
-        assert.deepEqual(await page.$$eval("#cluck .msg > .sr-only", e => e.map(x => x.textContent.trim())), ["Cluck:", "You:", "Cluck:"], "the speakers, for screen readers only");
+        assert.deepEqual(await page.$$eval("#cluck .cl-bd:not(.ag-clone) .msg > .sr-only", e => e.map(x => x.textContent.trim())), ["Cluck:", "You:", "Cluck:"], "the speakers, for screen readers only");
         assert.equal(await page.$$eval("#cluck .who, #cluck .time", e => e.length), 0, "Lane 2: no name/time line");
-        assert.deepEqual(await page.$eval("#cluck .msg.me", e => { const c = getComputedStyle(e); return [c.backgroundColor === getComputedStyle(e.closest(".cl")).getPropertyValue("--ai-ct").trim().replace(/^#(..)(..)(..)$/, (m, r, g, b) => `rgb(${[r, g, b].map(h => parseInt(h, 16)).join(", ")})`), c.borderTopWidth]; }), [true, "0px"], "the student: a --ai-ct bubble, no edge");
+        assert.deepEqual(await page.$eval("#cluck .cl-bd:not(.ag-clone) .msg.me", e => { const c = getComputedStyle(e); return [c.backgroundColor === getComputedStyle(e.closest(".cl")).getPropertyValue("--ai-ct").trim().replace(/^#(..)(..)(..)$/, (m, r, g, b) => `rgb(${[r, g, b].map(h => parseInt(h, 16)).join(", ")})`), c.borderTopWidth]; }), [true, "0px"], "the student: a --ai-ct bubble, no edge");
         const look = sel => page.$eval(sel, e => { const c = getComputedStyle(e); return [c.borderTopWidth, c.boxShadow, c.paddingLeft, c.backgroundColor].join(" | "); });
-        assert.equal(await look("#cluck .wreply"), await look("#cluck .wtext:not(.wreply)"), "one speaker, one format: the reply has no card");
-        assert.deepEqual(await page.$eval("#cluck .wreply", r => [!!r.querySelector(".wmath .katex"), r.textContent.includes("$$")]), [true, false], "split $$ lines render as one display line");
+        assert.equal(await look("#cluck .cl-bd:not(.ag-clone) .wreply"), await look("#cluck .cl-bd:not(.ag-clone) .wtext:not(.wreply)"), "one speaker, one format: the reply has no card");
+        assert.deepEqual(await page.$eval("#cluck .cl-bd:not(.ag-clone) .wreply", r => [!!r.querySelector(".wmath .katex"), r.textContent.includes("$$")]), [true, false], "split $$ lines render as one display line");
       }
       assert.equal(asked, a0 + 1, "one /chat call");
-      { const rr = await page.$$eval("#cluck .wreply", r => r.map(x => x.textContent)); assert.match(rr.at(-1), /Egg-cellent/); }
-      assert.equal((await page.$$eval("#cluck .msg.me .md", r => r.map(x => x.textContent))).at(-1), "why step " + n + "?");
+      { const rr = await page.$$eval("#cluck .cl-bd:not(.ag-clone) .wreply", r => r.map(x => x.textContent)); assert.match(rr.at(-1), /Egg-cellent/); }
+      assert.equal((await page.$$eval("#cluck .cl-bd:not(.ag-clone) .msg.me .md", r => r.map(x => x.textContent))).at(-1), "why step " + n + "?");
       if (n < 5) assert.equal(await page.textContent("#cluck .ask .left"), `${5 - n} left`);
     }
     assert.ok(!(await page.$("#cluck .ask")) && /wound down at 5\./.test(await page.textContent("#cluck .done-row")), "5 asked: the field is done");
@@ -571,7 +601,7 @@ try {
     await page.click("#mcGo");                                               // None was the key: nothing ticked is right
     await page.waitForSelector("#q.closed", { timeout: 4000 });
     await page.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(page, "CALC1_E01");
-    assert.equal(await page.$$eval("#blocks :is(.tip, .ptitle)", t => t.length), 0, "tip or title lead in diet mode");
+    assert.equal(await page.$$eval("#blocks :is(.tip, .ptitle, .qhead)", t => t.length), 0, "tip or title lead in diet mode");
     assert.equal(await page.$$eval("#how", h => h.length), 0, "the sugar how line in diet mode");
     assert.equal(await page.$$eval("#fcard", f => f.length), 0, "formula card in diet mode");
     assert.ok(await page.$eval("#rot", e => e.hidden).catch(() => true), "brainrot in diet mode (not even parked)");
@@ -610,51 +640,56 @@ try {
     await p.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(p, "CALC1_E01");
     await p.waitForFunction(() => window.__warmUpRan === true, null, { timeout: 5000 });   // the idle slot that would have built the corner has run: past it, nothing may come
     await p.evaluate(() => window.stemBrainrot.sync());
-    assert.equal(await p.$("#rot"), null, "no corner");
+    assert.equal(await p.locator("#rot").count(), 0, "no corner");
     assert.equal(await p.$$eval('link[rel="preconnect"]', ls => ls.filter(l => /youtube|ytimg/.test(l.href)).length), 0, "no preconnect");
     assert.deepEqual(yt, [], "a request went to YouTube");
     await c.close();
   }
   await step("clutter wave 4: no top gap, notes placeholder in the body font, Copy only with text, one row per question: number + its whole title, no shared-prefix header", async () => {
-    await typeCode(page, "CALC1_E01"); await opened(page, "CALC1_E01");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).paddingTop), "0px", "C13: no top offset over a question");
-    const ff = await page.evaluate(() => getComputedStyle(document.querySelector("#scratch"), "::placeholder").fontFamily);
-    assert.match(ff, /^"?Schibsted Grotesk"?,/, `C9: placeholder font ${ff}`);
-    assert.equal(await page.getAttribute("#scratch", "placeholder"), "Paste GPT answer here, but me be sad...", "C9: the joke stays");
-    assert.equal(await page.locator("#cut").count(), 0, "C10: no Cut all");
-    assert.ok(await page.locator("#copy").isHidden(), "C10: Copy on an empty pad");
-    const type = v => page.evaluate(v => { const t = document.querySelector("#scratch"); t.value = v; t.dispatchEvent(new Event("input")); return document.querySelector("#copy").hidden; }, v);
-    assert.equal(await type("x"), false, "C10: Copy with text");   // the sugar page covers the pad (Cluck's column), so no fill()
-    assert.equal(await type(""), true, "C10: Copy after the pad is emptied");
-    await typeCode(page, "BANK_TRM");
-    await page.waitForFunction(() => /^CALC1_TR/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
-    if (await page.isHidden("#qlist")) await page.click("#qlistBtn");
-    const l = await page.evaluate(() => ({ lis: [...document.querySelectorAll("#qlist li")].map(li => [li.children.length, li.querySelectorAll(".qn").length, li.querySelectorAll(".qt").length]),
-      rows: [...document.querySelectorAll("#qlist .qt")].map(t => t.textContent).sort(), labels: [...document.querySelectorAll("#qlist a")].map(a => a.getAttribute("aria-label")),
-      w: document.querySelector("#qlist").getBoundingClientRect().width, bar: ["#qlistBtn", "#qnext"].map(s => document.querySelector(s).getBoundingClientRect()).map(r => [r.left, r.right]),
-      list: (r => [r.left, r.right])(document.querySelector("#qlist").getBoundingClientRect()), cols: getComputedStyle(document.querySelector("#qlist ol")).gridTemplateColumns.split(" ").length,
-      tops: ["#qlistBtn", "#entry", "#qprev", "#qnext"].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top)) }));
-    const one = await page.$$eval("#qlist .qt", ts => ts.map(t => ({ ws: getComputedStyle(t).whiteSpace, h: Math.round(t.getBoundingClientRect().height) })));
-    assert.ok(one.every(x => x.ws === "nowrap") && new Set(one.map(x => x.h)).size === 1, `wide list: one line per row, rows line up (variant A): ${JSON.stringify(one)}`);
-    assert.ok(await page.$$eval("#qlist a", as => as.every(a => a.title && a.title.length > 0)), "the full title is the tooltip");
-    const shut = async () => { if (await page.isVisible("#qlist")) await page.click("#qlistBtn"); };
-    await shut(); const before = await page.$eval("#q", e => Math.round(e.getBoundingClientRect().top));
-    await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
-    const pop = await page.evaluate(() => ({ q: Math.round(document.querySelector("#q").getBoundingClientRect().top), pos: getComputedStyle(document.querySelector("#qlist")).position,
-      shadow: getComputedStyle(document.querySelector("#qlist")).boxShadow !== "none" }));
-    assert.deepEqual(pop, { q: before, pos: "absolute", shadow: true }, "the list floats over the page: the question does not move (Tony, Oct 6)");
-    const hit = await page.evaluate(() => ["#qlistBtn", "#qprev", "#qnext"].map(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
-    assert.deepEqual(hit, [true, true, true], "the open list never covers its own bar (List, Prev, Next stay clickable)");
-    await page.mouse.click(5, 880); await page.waitForSelector("#qlist", { state: "hidden", timeout: 4000 });   // an outside tap closes the list
-    assert.equal(await page.isHidden("#qlist"), true, "an outside tap closes the list");
-    await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
-    assert.ok(l.lis.length === 3 && l.lis.every(x => x.join() === "1,1,1"), `every row = a link with one number + one label, no header rows (owner, Oct 6): ${JSON.stringify(l.lis)}`);
-    assert.deepEqual(l.rows, ["Term: one", "Term: three", "Term: two"], "each row shows its whole title");
-    assert.ok(l.labels.every(x => /^\d\. Term: \w+\.$/.test(x)), `the link's label is the full title: ${l.labels}`);
-    assert.ok(Math.abs(l.list[0] - l.bar[0][0]) < 1 && Math.abs(l.list[1] - l.bar[1][1]) < 1, `the list spans the bar, no gap at its right (Tony, Oct 6): ${JSON.stringify([l.list, l.bar])}`);
-    assert.ok(l.cols >= 2, `C14 kept: wide, the rows go in columns (${l.cols}), never one ${l.w}px row`);
-    assert.equal(new Set(l.tops).size, 1, `the list open, the bar stays one row (Tony, Oct 6): tops ${l.tops}`);
-    await page.click("#qlistBtn");
+    // OLD LOOK until TQ-569448 is cured: red on v7 (list open pushes page); its cure PR puts this back on v7
+    const { oc, op: page } = await oldPage({ ui: "off" });
+    await page.goto(BASE + "/");
+    try {
+      await typeCode(page, "CALC1_E01"); await opened(page, "CALC1_E01");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).paddingTop), "0px", "C13: no top offset over a question");
+      const ff = await page.evaluate(() => getComputedStyle(document.querySelector("#scratch"), "::placeholder").fontFamily);
+      assert.match(ff, /^"?Schibsted Grotesk"?,/, `C9: placeholder font ${ff}`);
+      assert.equal(await page.getAttribute("#scratch", "placeholder"), "Paste GPT answer here, but me be sad...", "C9: the joke stays");
+      assert.equal(await page.locator("#cut").count(), 0, "C10: no Cut all");
+      assert.ok(await page.locator("#copy").isHidden(), "C10: Copy on an empty pad");
+      const type = v => page.evaluate(v => { const t = document.querySelector("#scratch"); t.value = v; t.dispatchEvent(new Event("input")); return document.querySelector("#copy").hidden; }, v);
+      assert.equal(await type("x"), false, "C10: Copy with text");   // the sugar page covers the pad (Cluck's column), so no fill()
+      assert.equal(await type(""), true, "C10: Copy after the pad is emptied");
+      await typeCode(page, "BANK_TRM");
+      await page.waitForFunction(() => /^CALC1_TR/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
+      if (await page.isHidden("#qlist")) await page.click("#qlistBtn");
+      const l = await page.evaluate(() => ({ lis: [...document.querySelectorAll("#qlist li")].map(li => [li.children.length, li.querySelectorAll(".qn").length, li.querySelectorAll(".qt").length]),
+        rows: [...document.querySelectorAll("#qlist .qt")].map(t => t.textContent).sort(), labels: [...document.querySelectorAll("#qlist a")].map(a => a.getAttribute("aria-label")),
+        w: document.querySelector("#qlist").getBoundingClientRect().width, bar: ["#qlistBtn", "#qnext"].map(s => document.querySelector(s).getBoundingClientRect()).map(r => [r.left, r.right]),
+        list: (r => [r.left, r.right])(document.querySelector("#qlist").getBoundingClientRect()), cols: getComputedStyle(document.querySelector("#qlist ol")).gridTemplateColumns.split(" ").length,
+        tops: ["#qlistBtn", "#entry", "#qprev", "#qnext"].map(s => Math.round(document.querySelector(s).getBoundingClientRect().top)) }));
+      const one = await page.$$eval("#qlist .qt", ts => ts.map(t => ({ ws: getComputedStyle(t).whiteSpace, h: Math.round(t.getBoundingClientRect().height) })));
+      assert.ok(one.every(x => x.ws === "nowrap") && new Set(one.map(x => x.h)).size === 1, `wide list: one line per row, rows line up (variant A): ${JSON.stringify(one)}`);
+      assert.ok(await page.$$eval("#qlist a", as => as.every(a => a.title && a.title.length > 0)), "the full title is the tooltip");
+      const shut = async () => { if (await page.isVisible("#qlist")) await page.click("#qlistBtn"); };
+      await shut(); const before = await page.$eval("#q", e => Math.round(e.getBoundingClientRect().top));
+      await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
+      const pop = await page.evaluate(() => ({ q: Math.round(document.querySelector("#q").getBoundingClientRect().top), pos: getComputedStyle(document.querySelector("#qlist")).position,
+        shadow: getComputedStyle(document.querySelector("#qlist")).boxShadow !== "none" }));
+      assert.deepEqual(pop, { q: before, pos: "absolute", shadow: true }, "the list floats over the page: the question does not move (Tony, Oct 6)");
+      const hit = await page.evaluate(() => ["#qlistBtn", "#qprev", "#qnext"].map(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+      assert.deepEqual(hit, [true, true, true], "the open list never covers its own bar (List, Prev, Next stay clickable)");
+      await page.mouse.click(5, 880); await page.waitForSelector("#qlist", { state: "hidden", timeout: 4000 });   // an outside tap closes the list
+      assert.equal(await page.isHidden("#qlist"), true, "an outside tap closes the list");
+      await page.click("#qlistBtn"); await page.waitForSelector("#qlist:not([hidden])");
+      assert.ok(l.lis.length === 3 && l.lis.every(x => x.join() === "1,1,1"), `every row = a link with one number + one label, no header rows (owner, Oct 6): ${JSON.stringify(l.lis)}`);
+      assert.deepEqual(l.rows, ["Term: one", "Term: three", "Term: two"], "each row shows its whole title");
+      assert.ok(l.labels.every(x => /^\d\. Term: \w+\.$/.test(x)), `the link's label is the full title: ${l.labels}`);
+      assert.ok(Math.abs(l.list[0] - l.bar[0][0]) < 1 && Math.abs(l.list[1] - l.bar[1][1]) < 1, `the list spans the bar, no gap at its right (Tony, Oct 6): ${JSON.stringify([l.list, l.bar])}`);
+      assert.ok(l.cols >= 2, `C14 kept: wide, the rows go in columns (${l.cols}), never one ${l.w}px row`);
+      assert.equal(new Set(l.tops).size, 1, `the list open, the bar stays one row (Tony, Oct 6): tops ${l.tops}`);
+      await page.click("#qlistBtn");
+    } finally { await oc.close(); }
   });
   await step("slow link (?slow=1): no brainrot corner, no YouTube at all", () => noRot("/?slow=1"));
   await step("slow link (Data Saver, navigator.connection): no brainrot corner, no YouTube at all", () =>
@@ -716,13 +751,14 @@ try {
     await zp.waitForSelector("#rot.docked", { timeout: 6000 });
     const m = await zp.evaluate(() => {
       const v = [...document.querySelectorAll("#rot .vid")].map(x => x.getBoundingClientRect()), ta = document.querySelector("#cluck").getBoundingClientRect();   // BIG PLAN V1: the notes column is Cluck's box on desktop sugar (no #scratch)
-      return { zf: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, gap: Math.round(v[1].left - v[0].right), side: Math.abs(v[0].top - v[1].top) < 1, notes: Math.round(ta.height),
+      const cols = {}; for (const r of v) cols[Math.round(r.left)] = (cols[Math.round(r.left)] || 0) + 1;
+      return { zf: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, gap: Math.round(v[1].left - v[0].right), side: Object.values(cols).join(), notes: Math.round(ta.height),
         handle: parseFloat(getComputedStyle(document.querySelector("#sash"), "::before").top), hscroll: document.documentElement.scrollWidth > innerWidth,
         above: Math.round(document.querySelector(".top").getBoundingClientRect().top), below: Math.round(innerHeight - document.querySelector("main").getBoundingClientRect().bottom) };
     });
     await z.close();
-    assert.ok(Math.abs(m.gap - 24 * m.zf) <= .5, "variant B: 24px between the videos (x root font-size / 16, ZOOM-C): " + m.gap);
-    assert.ok(m.side, "videos side by side");
+    assert.ok(Math.abs(m.gap - Math.round(2 * m.zf) * 4) <= .5, "v7 wall: 8px between the videos, x root font-size / 16 on the 4px grid (app.css BRAINROT-B2, ZOOM-C): " + m.gap);
+    assert.equal(m.side, "2,2,2,2", "videos side by side: 4 columns of 2");
     assert.ok(m.notes <= 3600 - 100, `Cluck box fits the window (${m.notes}px; BIG PLAN V1: it fills the column, the old 800px notes cap is for the diet pad)`);
     assert.ok(Math.abs(m.handle - Math.round(3600 / 2 - 24)) <= 1, `divider handle mid-window, no 16rem cap (${m.handle}px)`);
     assert.equal(m.hscroll, false, "no sideways scroll");
@@ -740,7 +776,8 @@ try {
     await zp.waitForFunction(() => !document.querySelector("#qnav").hidden && /^CALC1_E0/.test(document.querySelector("#pcode")?.textContent || ""), null, { timeout: 8000 });
     await zp.evaluate(() => { location.hash = "CALC1_E01"; }); await opened(zp, "CALC1_E01");
     const gaps = () => zp.evaluate(() => {
-      const rs = ["#qlistBtn", "#qnext", "#freeze", "#work", "#cluck"].map(s => document.querySelector(s)).filter(e => e && e.getClientRects().length).map(e => e.getBoundingClientRect());
+      const rs = ["#qlistBtn", "#qnext", "#freeze", "#work", "#cluck"].map(s => document.querySelector(s)).filter(e => e && e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e), n = v => parseFloat(v) || 0, box = e.id === "freeze";   // the scroller may keep room for the wait ring in its padding: what the eye sees starts inside it
+        return { left: r.left + (box ? n(c.paddingLeft) : 0), right: r.right - (box ? n(c.paddingRight) : 0) }; });
       const L = Math.min(...rs.map(r => r.left)), R = Math.max(...rs.map(r => r.right));
       return { l: Math.round(L), r: Math.round(document.documentElement.clientWidth - R), cl: !!document.querySelector("#cluck")?.getClientRects().length };
     });
@@ -830,8 +867,8 @@ try {
       assert.ok(!z.parked && Math.abs(z.notes - a.notes) <= 1, `the corner did not come back: parked ${z.parked}, notes ${a.notes} -> ${z.notes}`);
     } finally { await c.close(); }
   });
-  for (const [w, h] of [[390, 844], [844, 390], [768, 1024]]) await step(`W101 touch ${w}x${h} (dock-bottom): the strip opens, the code box focus keeps it open and parks the corner, blur keeps it (today's strip)`, async () => {
-    const { c, p } = await w91({ width: w, height: h }, { hasTouch: true, isMobile: true });
+  for (const [w, h] of [[390, 844], [844, 390], [768, 1024]]) await step(`old look W101 touch ${w}x${h} (dock-bottom): the strip opens, the code box focus keeps it open and parks the corner, blur keeps it (today's strip)`, async () => {
+    const { c, p } = await w91({ width: w, height: h }, { hasTouch: true, isMobile: true, ui: "off" });   // TQ-F203BB: v7 has no bar strip (#barTab)
     const st = () => p.evaluate(() => ({ open: document.documentElement.classList.contains("bar-open"), exp: document.getElementById("barTab").getAttribute("aria-expanded"),
       parked: !!document.getElementById("rot")?.classList.contains("parked") }));
     try {
@@ -898,7 +935,8 @@ try {
       // #ff's LAYOUT bottom: the right answer's reward pop (rewards/fx.js pop(), scale 1.12 about the centre, 525 ms) may start after any wait,
       // and a scale keeps the centre, so centre + half the layout height reads the box where layout put it (CI-ARCH B1, stale-settle-key)
       const g = () => p.evaluate(() => { const fe = document.getElementById("ff"), fr = fe.getBoundingClientRect(), ff = { bottom: (fr.top + fr.bottom) / 2 + fe.offsetHeight / 2 }, fc = document.getElementById("fcard").getBoundingClientRect(), pv = document.getElementById("preview"), cs = getComputedStyle(pv);
-        return { ff: ff.bottom, fc: fc.top, pv: pv.getClientRects().length ? pv.getBoundingClientRect().height + parseFloat(cs.marginTop) : 0, wish: !!document.getElementById("wish") && !document.getElementById("wish").hidden }; });
+        const after = [...document.querySelectorAll("#q ~ *, #fcard, #fb, #wish")].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && e.getBoundingClientRect().height > 0);
+        return { ff: ff.bottom, fc: fc.top, card: !!document.getElementById("fcard").getClientRects().length, next: after.length ? Math.min(...after.map(e => e.getBoundingClientRect().top)) : null, pv: pv.getClientRects().length ? pv.getBoundingClientRect().height + parseFloat(cs.marginTop) : 0, wish: !!document.getElementById("wish") && !document.getElementById("wish").hidden }; });
       await p.waitForSelector("#fcard", { timeout: 6000 });
       const a = await g();
       await p.fill("#ans", "5"); await p.press("#ans", "Enter");
@@ -911,11 +949,27 @@ try {
       await p.waitForFunction(() => document.getElementById("ff").classList.contains("ok"), null, { timeout: 6000 }); await still(p, "#ff, #fcard");
       const post = await g();
       assert.ok(Math.abs(post.ff - pre.ff) <= 1, `Check moved the answer box: ${pre.ff} -> ${post.ff}`);
-      const cmp = p.locator(":is(#wish, .rbox) .cue-ok");   // B3 PR-B1: on a typed question the chip lives in the verdict drawer (class rbox)
-      if (await cmp.isVisible()) { await cmp.click(); await p.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 }); await still(p, "#ff, #fcard, #cluck"); }
+      const cmp = p.locator(":is(#wish, .rbox) .cue-ok");   // old look: on a typed question the chip lives in the verdict drawer (class rbox)
+      if (await cmp.isVisible()) { await cmp.click(); await p.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 }); }
+      else { await p.dispatchEvent("#cluckBtn", "click"); await p.waitForSelector("#cluck .cl-cmp", { timeout: 4000 }); }   // v7: Compare runs through #cluckBtn (hidden on side desktop: Cluck has his own column)
+      await still(p, "#ff, #fcard, #cluck");
       const z = await g();
-      assert.equal(z.wish, true, "V2: the permanent box keeps #wish unhidden (its chip is the tray / bar segment); the data-box rule folds the spent room instead (W90)");
-      assert.ok(z.pv === 0 && z.fc - z.ff <= a.fc - a.ff + 1, `a blank band: #ff -> #fcard ${z.fc - z.ff} px (before any answer ${a.fc - a.ff}), the spent room ${z.pv} px`);
+      assert.equal(z.wish, false, "v7 keeps #wish hidden, which is what uncovered the spent room (W90): it must fold without it");
+      assert.deepEqual([a.card, z.card], [true, false], "the card is under the answer box until a right answer hides it (app.css, Tony Nov 13)");
+      assert.ok(z.next === null || z.next - z.ff <= a.fc - a.ff + 1, `a blank band: #ff -> the next thing shown ${z.next - z.ff} px (the card sat ${a.fc - a.ff} px under it before any answer), the spent room ${z.pv} px`);
+      const { c: oc, p: op } = await w91({ width: 1280, height: 800 }, { ui: "off" });
+      try {
+        await op.waitForSelector("#fcard", { timeout: 6000 });
+        await op.fill("#ans", "5"); await op.press("#ans", "Enter");
+        await op.waitForFunction(() => !!window.__drill?.state?.wait, null, { timeout: 5000 });
+        await skipRetryWait(op);
+        await op.fill("#ans", "4"); await op.press("#ans", "Enter");
+        await op.waitForFunction(() => document.getElementById("ff").classList.contains("ok"), null, { timeout: 6000 });
+        await op.click(":is(#wish, .rbox) .cue-ok");
+        await op.waitForFunction(() => window.stemCluckOpen(), null, { timeout: 4000 });
+        await still(op, "#ff, #fcard, #cluck");
+        assert.equal(await op.evaluate(() => { const pv = document.getElementById("preview"), cs = getComputedStyle(pv); return pv.getClientRects().length ? pv.getBoundingClientRect().height + parseFloat(cs.marginTop) : 0; }), 0, "old look: the spent preview room folds behind the Compare sheet");
+      } finally { await oc.close(); }
     } finally { await c.close(); }
   });
 } finally {

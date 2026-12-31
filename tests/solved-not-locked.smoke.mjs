@@ -34,7 +34,7 @@ try {
   // context a: solve CALC1_X2P (mc, right = b) and keep its server cookie
   const a = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), pa = await a.newPage();
   await pa.goto(`${BASE}/#CALC1_X2P`); await opened(pa, "CALC1_X2P");
-  await pa.click('.opt[data-id="b"]'); await pa.click('.ch[data-id="b"] .send');
+  await pa.click('.opt[data-id="b"]'); await pa.click("#mcGo");
   await pa.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 10000 });
   await step("same browser, just solved it: closed and solved", async () => {
     await pa.waitForSelector("#q.closed.solved", { timeout: 10000 });

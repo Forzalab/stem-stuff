@@ -74,9 +74,10 @@ async function open(mode, viewport = { width: 1280, height: 860 }) {
   return { ctx, page, errs };
 }
 try {
-  await step("the box: a textarea (Enter is a new line, not a Check), Check off while empty, the how line above it", async () => {
+  await step("the box: a multiline field (Enter is a new line, not a Check), Check off while empty, the how line above it", async () => {
     const { ctx, page, errs } = await open("diet");
-    assert.equal(await page.$eval("#ans", x => x.tagName), "TEXTAREA");
+    // v7 (2026-12-26): the proof field is a multiline contenteditable with the textarea's API, not a <textarea> (app.js ICK4-WRAP, ceField)
+    assert.deepEqual(await page.$eval("#ans", x => [x.tagName, x.isContentEditable, x.getAttribute("role"), x.getAttribute("aria-multiline")]), ["DIV", true, "textbox", "true"]);
     assert.equal(await page.$eval("#ansGo", b => b.disabled), true, "Check is live on an empty box");
     assert.match(await page.textContent("#how"), /base case/i);
     await page.click("#ans"); await page.keyboard.type("Base case: n = 1."); await page.keyboard.press("Enter"); await page.keyboard.type("Assume");
@@ -176,7 +177,7 @@ for (const mode of ["diet", "sugar"]) {
     assert.equal(await page.$eval("#how", h => h.getClientRects().length), 0, "the hint stays while typing");
     await page.keyboard.type("Base case");
     await page.$eval("#ans", t => t.blur());
-    assert.ok((await rect(page, "#how")).h > 0, "the hint does not come back on blur");
+    await page.waitForFunction(() => document.querySelector("#how").getBoundingClientRect().height > 0, null, { timeout: 1000 }).catch(() => assert.fail("the hint does not come back on blur"));   // ui-v7 closes the typing layout a frame or two after the blur
     await ctx.close();
   });
 }
@@ -285,8 +286,9 @@ await step("a non-proof item is unchanged: answer box inside the question card, 
     const page = await ctx.newPage(); await page.goto(BASE + "/#NUM_ONE"); await page.waitForSelector("#ans", { state: "attached", timeout: 8000 });
     await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "NUM_ONE"); return { ctx, page }; };
   let { ctx, page } = await mk({ width: 390, height: 844 });
-  let b = await nearestBordered(page, "#ans");
-  assert.ok(b && b.inFreeze && !b.inWork, "the number box left the card: " + JSON.stringify(b));
+  // v7 (2026-12-26): no borders (NO-BORDER, ui-v7-decisions), so "which bordered box holds it" finds none: ask where the field is
+  const home = () => page.$eval("#ans", e => ({ inFreeze: !!e.closest("#freeze"), inWork: !!e.closest("#work") }));
+  assert.deepEqual(await home(), { inFreeze: true, inWork: false }, "the number box left the card");
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("mt")), false, "phone: the split opened by itself");
   assert.equal(await page.$eval("#work", w => getComputedStyle(w).display), "none", "phone: the pad is on the page");
   await ctx.close();

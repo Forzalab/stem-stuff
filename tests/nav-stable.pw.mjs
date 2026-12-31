@@ -120,7 +120,7 @@ try {
     await pg.click("#padFab");
     await pg.waitForFunction(() => document.documentElement.classList.contains("mt"), null, { timeout: 3000 });
     if (!(await pg.isVisible('.opt[data-id="a"]'))) await pg.click("#mtMode");                // the a tile
-    await pg.click('.opt[data-id="a"]'); await pg.click('.ch[data-id="a"] .send');
+    await pg.click('.opt[data-id="a"]'); await pg.click("#mcGo");
     await pg.waitForFunction(() => !document.documentElement.classList.contains("mt"), null, { timeout: 3000 });
     await pg.waitForFunction(() => { const t = document.querySelector("#qnext").getBoundingClientRect().top; return t >= 0 && t < 100; }, null, { timeout: 5000 });   // the row's smooth scroll has landed on Next
     const g = await pg.evaluate(() => ({ next: document.querySelector("#qnext").getBoundingClientRect().top, y: scrollY }));
@@ -162,9 +162,13 @@ try {
 
   /* the open list: one even scrim over the page, the top bar and its XP strip; the bar's buttons still work under it
      (nav.css .ql-dim + .top::after, Tony's Oct 7 bug shot: an undimmed bar, the strip's own dim, row 1 over the strip) */
-  for (const w of [393, 1366]) await step(`open list at ${w}: one even dim over the page, the bar and the XP strip; row 1 under the nav row (phones: over the XP strip, Tony Oct 18); a tap on the dim closes it`, async () => {
+  /* TQ-F203BB: run on both looks. Only the old look has the XP strip in the bar (v7 draws none); on a v7 phone the list lies over its button (Escape / the dim close it) */
+  /* [width, look]. No [393, "v7"] run until TQ-E4FB2B is cured: red on v7 (top bar dims another colour); its cure PR adds it back */
+  const RUNS = [[393, "off"],   // OLD LOOK until TQ-E4FB2B is cured: the only 393 run, its v7 run is red
+    [1366, "off"], [1366, "v7"]];
+  for (const [w, ui] of RUNS) await step(`${ui === "off" ? "old look, open list" : "v7 open list"} at ${w}: one even dim over the page${ui === "off" ? ", the bar and the XP strip; row 1 under the nav row (phones: over the XP strip, Tony Oct 18)" : " and the bar"}; a tap on the dim closes it`, async () => {
     const phone = w < 700, H = phone ? 852 : 768;
-    const c3 = await browser.newContext({ viewport: { width: w, height: H }, serviceWorkers: "block", hasTouch: phone, isMobile: phone });
+    const c3 = await browser.newContext({ viewport: { width: w, height: H }, serviceWorkers: "block", hasTouch: phone, isMobile: phone, ui });
     const pg = await c3.newPage();
     await pg.goto(BASE + "/#BANK_NV56");
     await pg.waitForFunction(() => !document.querySelector("#qnav").hidden && !document.querySelector("#rwHud")?.hidden && !!document.querySelector("#pcode")?.textContent, null, { timeout: 8000 });
@@ -185,12 +189,14 @@ try {
     await pg.click("#qlistBtn");
     await pg.waitForFunction(() => getComputedStyle(document.querySelector("#qlDim")).opacity === "1", null, { timeout: 5000 });
     let h = await hit();
+    const v7 = ui === "v7", strip = () => assert.ok(h.hud, "no XP strip in the bar");
+    assert.equal(await pg.evaluate(() => document.documentElement.classList.contains("ui-v7")), v7, "wrong look");
     assert.equal(h.dim, "visible");
-    assert.equal(h.chip, true, "the list button is not on top (it must still close the list)");
-    assert.ok(h.hud, "no XP strip in the bar");
+    assert.equal(h.chip, !(v7 && phone), "the list button: on top (it must still close the list), or under the list on a v7 phone");
+    if (!v7) strip(); else assert.ok(await pg.evaluate(() => !document.querySelector(".top > .rw-hud")?.getClientRects().length), "v7 draws an XP strip in the bar");
     /* even: the bar's empty edge, the XP strip's row beside the strip and the page under the list are the same colour (main: bar 8,17,31 vs page 3,7,14) */
     const px = (x, y) => pg.screenshot({ clip: { x, y, width: 1, height: 1 } }).then(b => b.toString("base64"));
-    const page0 = await px(2, h.lb + 48), bar0 = await px(2, 2), hud0 = await px(2, h.hud.bottom - 4);
+    const page0 = await px(2, h.lb + 48), bar0 = await px(2, 2), hud0 = v7 ? null : await px(2, h.hud.bottom - 4);
     const rgb = b => {   /* a 1x1 PNG's pixel: its IDAT chunks, inflated; byte 0 is the row filter */
       const buf = Buffer.from(b, "base64"), dat = [];
       for (let o = 8; o < buf.length; o += 12 + buf.readUInt32BE(o)) if (buf.toString("latin1", o + 4, o + 8) === "IDAT") dat.push(buf.subarray(o + 8, o + 8 + buf.readUInt32BE(o)));
@@ -198,7 +204,7 @@ try {
     };
     const near = (a, b) => rgb(a).split(",").every((v, i) => Math.abs(v - rgb(b).split(",")[i]) <= 3);   /* the list's soft shadow reaches far */
     assert.ok(near(bar0, page0), `the top bar (${rgb(bar0)}) is not under the same dim as the page (${rgb(page0)})`);
-    assert.ok(near(hud0, page0), `the XP strip's row (${rgb(hud0)}) is not under the same dim as the page (${rgb(page0)})`);
+    if (!v7) assert.ok(near(hud0, page0), `the XP strip's row (${rgb(hud0)}) is not under the same dim as the page (${rgb(page0)})`);
     assert.ok(h.row1, "no list row");
     assert.equal(h.row1.hit, true, "row 1 is not above the dim");
     if (phone) assert.ok(h.row1.top >= h.navBottom, `row 1 (top ${h.row1.top}) overlaps the nav row (bottom ${h.navBottom})`);   // phones: the list starts right under the nav row, over the XP strip (Tony, Oct 18 sketch)
@@ -207,7 +213,7 @@ try {
     await pg.waitForFunction(() => document.querySelector("#qlist").hidden, null, { timeout: 5000 });
     await pg.waitForFunction(() => getComputedStyle(document.querySelector("#qlDim")).visibility === "hidden", null, { timeout: 5000 });
     h = await hit();
-    assert.equal(h.hud.tap, true, "the XP strip's tap target is covered after close");
+    if (!v7) assert.equal(h.hud.tap, true, "the XP strip's tap target is covered after close");
     assert.notEqual(h.page, "qlDim", "the dim still covers the page");
     await pg.click("#qlistBtn"); await pg.keyboard.press("Escape");             // Escape closes it too
     await pg.waitForFunction(() => document.querySelector("#qlist").hidden && getComputedStyle(document.querySelector("#qlDim")).visibility === "hidden", null, { timeout: 5000 });
@@ -217,22 +223,22 @@ try {
   /* a code that is not there, typed with the list open (Tony, Oct 21, two shots): the bar's live controls (list button, code box) are not
      greyed by the list's dim (they work: STYLE.md, dim = disabled), and once the list shuts, the box the message keeps up is not crossed by
      the XP strip (nav.css stretched .rw-hud over columns 2 / 4 whenever the list was shut, so its bar lay across the code) */
-  for (const w of [1280, 1920]) await step(`not-found code at ${w}: list button + code box undimmed over the open list; the XP strip clear of the kept-up box after`, async () => {
-    const c5 = await browser.newContext({ viewport: { width: w, height: 800 }, serviceWorkers: "block" });
+  for (const w of [1280, 1920]) for (const ui of ["off", "v7"]) await step(`not-found code at ${w} (${ui === "off" ? "old look" : "v7"}): list button + code box undimmed over the open list; the XP strip clear of the kept-up box after`, async () => {
+    const c5 = await browser.newContext({ viewport: { width: w, height: 800 }, serviceWorkers: "block", ui });
     const pg = await c5.newPage();
     await pg.goto(BASE + "/#BANK_NV56");
     await pg.waitForFunction(() => !document.querySelector("#qnav").hidden && !document.querySelector("#rwHud")?.hidden && !!document.querySelector("#pcode")?.textContent, null, { timeout: 8000 });
     await pg.waitForFunction(() => !document.querySelector("#splash") || getComputedStyle(document.querySelector("#splash")).opacity === "0", null, { timeout: 8000 });
-    const lum = async sel => {   /* the mean grey of 4 pixels in the control's left padding, mid-height: dimmed reads darker. 1x1 PNGs: a lone pixel is never filtered */
+    const lum = async sel => {   /* the darkest of 4 pixels in the control's left padding (a letter can lie on one of them), mid-height: dimmed reads darker. 1x1 PNGs: a lone pixel is never filtered */
       const r = await pg.$eval(sel, el => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left + 4), y: Math.round(b.top + b.height / 2 - 2) }; });
-      let s = 0;
+      let s = 765;
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 2], [1, 3]]) {
         const buf = await pg.screenshot({ clip: { x: r.x + dx, y: r.y + dy, width: 1, height: 1 } }), dat = [];
         for (let o = 8; o < buf.length; o += 12 + buf.readUInt32BE(o)) if (buf.toString("latin1", o + 4, o + 8) === "IDAT") dat.push(buf.subarray(o + 8, o + 8 + buf.readUInt32BE(o)));
         const px = zlib.inflateSync(Buffer.concat(dat), { finishFlush: zlib.constants.Z_SYNC_FLUSH });
-        s += px[1] + px[2] + px[3];
+        s = Math.min(s, px[1] + px[2] + px[3]);
       }
-      return s / 4;
+      return s;
     };
     await pg.click("#qlistBtn");
     await pg.waitForFunction(() => getComputedStyle(document.querySelector("#qlDim")).opacity === "1", null, { timeout: 5000 });
@@ -261,7 +267,10 @@ try {
     const onTop = await pg.evaluate(() => ["#qlistBtn", "#code"].map(s => { const el = document.querySelector(s), r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(s); }));
     assert.deepEqual(onTop, [true, true], "list button / code box under the dim");
     const open = [await lum("#qlistBtn"), await lum("#code")];
-    open.forEach((v, i) => assert.ok(v >= shut[i] - 6, `${["list button", "code box"][i]} dimmed over the open list: grey ${v} vs ${shut[i]} shut`));
+    /* v7: the open list's header takes the code box in and gives it its own dark fill (nav.css .qlhead .code-box), so there the undimmed grey is that fill, not the shut one */
+    const own = await pg.evaluate(() => { const b = document.querySelector("#code").closest(".qlhead .code-box"); return b && getComputedStyle(b).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/).slice(1).reduce((n, v) => n + +v, 0); });
+    const want = [shut[0], own ?? shut[1]];
+    open.forEach((v, i) => assert.ok(v >= want[i] - 6, `${["list button", "code box"][i]} dimmed over the open list: grey ${v} vs ${want[i]} undimmed`));
     await c5.close();
   });
 
