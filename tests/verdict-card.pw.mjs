@@ -333,6 +333,23 @@ try {
     await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps." });
     assert.deepEqual(bad, [], bad.join("\n      "));
   });
+  await step("360 card on: the last try of a choice question says what was picked, then No tries left, uncut, same after a reload", async () => {
+    for (const [code, sets, want] of [["PHYS_TTEX", [["a"], ["c"]], "You picked C \u00b7 No tries left"], ["PHYS_TALL", [["a", "b"], ["a", "b", "c", "d", "e", "f"]], "No tries left"]]) {
+      const { ctx, page } = await mkPhone(seqInit, { viewport: { width: 360, height: 780 } });
+      try {
+        await page.goto(`${BASE}/?ui=v7#${code}`); await page.waitForSelector('#q .opt[data-id="a"]', { timeout: 15000 });
+        for (const [n, ids] of sets.entries()) {
+          await skipRetryWait(page); for (const id of ids) await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo");
+          await page.waitForFunction(k => window.__drill?.state?.tries?.length === k && !document.documentElement.classList.contains("grading"), n + 1, { timeout: 8000 });
+          if (await page.evaluate(() => !!window.stemCluckOpen?.())) { await page.click("#cluck .cl-x"); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 }); }
+        }
+        const line = async when => { await cluckOpen(page); await waitCards(page, 2); await page.evaluate(() => document.fonts.ready);
+          const g = await page.evaluate(() => { const e = window.__live.all("#cluck #clTabEP > .vc-slot > .vc-card").at(-1).querySelector(".vc-one > span"); return { text: e.textContent.replace(/\s+/g, " ").trim(), cut: e.scrollWidth - e.clientWidth }; });
+          assert.ok(g.text === want && g.cut <= 0, `${code} ${when}: ${JSON.stringify(g)} want ${want}`); };
+        await line("live"); await page.reload(); await page.waitForFunction(() => window.__drill?.state?.tries?.length === 2, null, { timeout: 10000 }); await line("after a reload");
+      } finally { await ctx.close(); }
+    }
+  });
   await step("390 card on: an earlier wrong try does not fold (no typed/chose divider anywhere), its Cluck text and both verdict cards stay; same after a reload", async () => {
     const { ctx, page } = await mkPhone(() => { try { if (!sessionStorage.getItem("vc-fold-init")) { sessionStorage.setItem("vc-fold-init", "1"); localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.removeItem("stem-verdict-card"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } } catch { /* blocked */ } });
     // what the panel shows: no try divider (no .cl-st with a button or with any height/text), the first reply message not hidden, both cards visible

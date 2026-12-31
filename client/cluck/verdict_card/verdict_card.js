@@ -441,7 +441,10 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
     return { id: 'right', k: 'right', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
   }
   if (last.v === 'wrong' || last.v === 'locked') {
-    if (triesLeft === 0) return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'No <b>tries</b> left', eye: 'flat' };
+    if (triesLeft === 0) {
+      const picked = prob.type === 'mc' && prob.pick !== 'all' ? `You picked <b>${ans.letters || 'none'}</b> · ` : '';   // choose-all: the hero shows the letters; with 4 of them this line is cut at 360
+      return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: `${picked}No <b>tries</b> left`, eye: 'flat' };
+    }
     if (prob.type === 'mc') {
       const t = (hintShown(S, i, last, tries) || 'Check your answer').replace(/^QUACK\.?\s*/i, '');
       return { id: 'mc', k: 'wrong', hint: noDraw(t) ? 'Check your answer' : md ? md(t, true) : esc(t), one: `You picked <b>${ans.letters}${ans.pick}</b>`, eye: 'x' };
