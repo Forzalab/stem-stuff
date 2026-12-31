@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // same-code.mjs: JS tree proof (espree) and CSS output proof (esbuild) for codemap.py comments.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -8,7 +8,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const req = createRequire(join(ROOT, "tests", "package.json"));
 const [kind, oldPath, newPath] = process.argv.slice(2);
 function fail(msg) { console.log("FAIL: " + String(msg).split("\n").filter(Boolean).join("\nFAIL: ")); process.exit(1); }
-function pkg(name) { try { return req(name); } catch (e) { fail(name + " is not installed: cd tests && npm ci. No proof possible."); } }
+function pkg(name) {
+  try {
+    // espree is not a direct dependency; resolve it from eslint's own modules.
+    if (name !== "espree") return req(name);
+    const eslint = req.resolve("eslint");
+    if (!eslint.startsWith(realpathSync(join(ROOT, "tests", "node_modules")) + "/")) throw new Error("outside tests");
+    return createRequire(eslint)(name);
+  } catch (e) { fail(name + " is not installed: cd tests && npm ci. No proof possible."); }
+}
 function read(path) { try { return readFileSync(path, "utf8"); } catch (e) { fail(e.message); } }
 function clean(v) {
   if (Array.isArray(v)) return v.map(clean);
