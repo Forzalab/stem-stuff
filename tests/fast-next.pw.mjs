@@ -29,6 +29,15 @@ const ITEMS = LETTERS.split("").map((L, i) => ({
 const CODES = ITEMS.map(p => p.code);
 const SALT = "fastnext-salt";
 writeFileSync(join(BANKS, "BANK_FN12.json"), JSON.stringify({ v: 20261022, problems: ITEMS }));
+const MK23 = "BCDEFGHJKLMNPQRSTUVWXYZ";
+const mkBankItems = (prefix, n) => MK23.slice(0, n).split("").map((L, i) => ({
+  code: `${prefix}_${L}01`, type: "num", answer: String(i + 2), title: `Item ${i + 1}: add one`,
+  body: [{ type: "text", md: `Fast ${i + 1}: 1 + ${i + 1}` }]
+}));
+const ITEMS8 = mkBankItems("PHYS", 8), ITEMS23 = mkBankItems("CSCI26", 23);
+const CODES8 = ITEMS8.map(p => p.code), CODES23 = ITEMS23.map(p => p.code);
+writeFileSync(join(BANKS, "BANK_FA8.json"), JSON.stringify({ v: 20261022, problems: ITEMS8 }));
+writeFileSync(join(BANKS, "BANK_FB23.json"), JSON.stringify({ v: 20261022, problems: ITEMS23 }));
 const mk = (c, x) => ({ code: c, type: "num", answer: "3", title: "Fast " + c, body: [{ type: "text", md: "Fast " + c }], ...x }), TW = "CALC1_T41", TWN = "CALC1_T42", TWW = "CALC1_W45", TY = "CALC1_Y31";
 writeFileSync(join(BANKS, "BANK_TW12.json"), JSON.stringify({ v: 20261022, problems: [mk(TW), mk(TWN, { twin: "a", parent_template: TW, twin_topic: "Variant" }), mk(TY), ...["U43", "V44", "W45", "X46", "Y47", "Z48"].map(s => mk("CALC1_" + s))] }));
 const rec = x => ({ n: 1, right: 0, miss: 0, last: 0, wait: 30, gapIdx: 0, owe: false, first: "right", redeem: false, retry: 0, f: 0, ...x }), SEED = { v: 1, salt: "p4salt", pos: 3, seen: { [TW]: rec({ wait: 3, gapIdx: 1, owe: true, first: "wrong", miss: 1 }), "CALC1_U43": rec({ last: 1, f: 1 }), "CALC1_V44": rec({ last: 2, f: 2 }), [TWW]: rec({ last: 3, f: 3 }) }, hist: [{ c: TWW, r: 0, redeem: false }], at: 0 };
@@ -95,6 +104,28 @@ async function newPage(browser, flag) {
   await opened(page, CODES[0]);
   return { ctx, page, errors };
 }
+async function bankPage(browser, bankId, codes) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true });
+  await ctx.addInitScript(([s, b]) => { try {
+    if (localStorage.getItem("stem-q-" + b) === null) {
+      localStorage.setItem("stem-q-" + b, JSON.stringify({ v: 1, salt: s, pos: 0, seen: {}, hist: [], at: -1 }));
+    }
+    localStorage.setItem("stem-ob", "done");
+    for (const k of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + k, "9");
+    localStorage.setItem("stem-voice", "off");
+  } catch { /* blocked */ } }, [SALT, bankId]);
+  const page = await ctx.newPage();
+  const errors = []; page.on("pageerror", e => errors.push(String(e)));
+  await page.goto(BASE + "/?ui=v7#" + bankId);
+  await opened(page, codes[0]);
+  await page.evaluate(() => { window.__came = []; addEventListener("drill:problem", e => window.__came.push(e.detail.code)); });
+  return { ctx, page, errors };
+}
+const slowNext = async (page, prev) => {
+  await page.click("#qnext");
+  await page.waitForFunction(p => { const c = document.querySelector("#pcode")?.textContent; return c && c === location.hash.slice(1) && c !== p && !document.querySelector("#freeze").hidden; }, prev, { timeout: 8000 });
+  return page.$eval("#pcode", e => e.textContent);
+};
 const holdC = page => page.evaluate(() => { const real = structuredClone; window.__real = real; window.__held = []; window.structuredClone = v => v && typeof v.code === "string" ? new Promise((res, rej) => __held.push({ code: v.code, res: () => res(real(v)), rej })) : real(v); }), unholdC = page => page.evaluate(() => { if (window.__real) window.structuredClone = window.__real; });
 const SQ = page => page.evaluate(() => { const s = window.stemQueue.state(); return { code: document.querySelector("#pcode")?.textContent || "", hash: location.hash, msg: document.querySelector("#entryMsg")?.textContent || "", retry: !!document.querySelector("#retryLoad") && !document.querySelector("#retryLoad").hidden, at: s.at, pos: s.pos, hist: s.hist.map(h => h.c), seen: s.seen }; });
 const twinPage = async browser => {
@@ -144,6 +175,43 @@ try {
       } finally { await ctx.close(); }
     });
   }
+  await step("390x844 v7: bank of 8: 5 fast Next, then 20 slow Next reaches all 8 questions", async () => {
+    const { ctx, page, errors } = await bankPage(browser, "BANK_FA8", CODES8);
+    try {
+      const came = new Set([CODES8[0]]);
+      await page.evaluate(() => { for (let i = 0; i < 5; i++) document.querySelector("#qnext").click(); });
+      await page.waitForFunction(() => { const c = document.querySelector("#pcode")?.textContent; return c && c === location.hash.slice(1) && !document.querySelector("#freeze").hidden; }, null, { timeout: 8000 });
+      let prev = await page.$eval("#pcode", e => e.textContent);
+      came.add(prev);
+      for (let i = 0; i < 20 && came.size < CODES8.length; i++) {
+        prev = await slowNext(page, prev);
+        came.add(prev);
+      }
+      for (const c of await page.evaluate(() => window.__came)) came.add(c);
+      assert.equal(came.size, 8, `only ${came.size} of 8 questions came after 5 fast + 20 slow Next: ${[...came]}`);
+      assert.deepEqual([...came].sort(), [...CODES8].sort(), "not every question in the bank came");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7: bank of 23: 10 fast Next, a wrong answer, Next moves on, the miss comes back after 3 others", async () => {
+    const { ctx, page, errors } = await bankPage(browser, "BANK_FB23", CODES23);
+    try {
+      await page.evaluate(() => { for (let i = 0; i < 10; i++) document.querySelector("#qnext").click(); });
+      await page.waitForFunction(() => { const c = document.querySelector("#pcode")?.textContent; return c && c === location.hash.slice(1) && !document.querySelector("#freeze").hidden; }, null, { timeout: 8000 });
+      const miss = await page.$eval("#pcode", e => e.textContent);
+      await page.waitForTimeout(2200);                                    // not a spam guess (SPAM_MS = 2000)
+      await page.fill("#ans", "99");
+      await page.evaluate(() => new Promise(res => { addEventListener("drill:answer", () => res(), { once: true }); document.querySelector("#ansGo").click(); setTimeout(res, 4000); }));
+      const seen = [];
+      let prev = miss;
+      for (let i = 0; i < 4; i++) { prev = await slowNext(page, prev); seen.push(prev); }
+      assert.notEqual(seen[0], miss, "Next stayed on the missed question: " + JSON.stringify(seen));
+      assert.ok(!seen.slice(0, 3).includes(miss), "the miss came back before 3 others: " + JSON.stringify(seen));
+      assert.equal(seen[3], miss, "the miss did not come back after 3 others: " + JSON.stringify(seen));
+      assert.equal(new Set(seen).size, 4, "the 3 questions before the miss were not 3 distinct others: " + JSON.stringify(seen));
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
   /* a load that is really under way: app.js copies the item with structuredClone, so a held copy holds the load */
   const hold = page => page.evaluate(() => { const real = window.structuredClone; window.__held = []; window.structuredClone = v => new Promise(r => window.__held.push(() => r(real(v)))); window.__unhold = () => { window.structuredClone = real; window.__held.forEach(f => f()); }; });
   const unhold = page => page.evaluate(async () => { window.__unhold(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
@@ -186,13 +254,13 @@ try {
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
-  await step("v7: failed bank clears a held load's loadingCode; reopening the code fetches it again", async () => { const { ctx, page, errors } = await newPage(browser, "?ui=v7"); try {
+  await step("v7: failed bank clears an in-flight load's loadingCode; reopening the code fetches it again", async () => { const { ctx, page, errors } = await newPage(browser, "?ui=v7"); try {
     const hits = []; await page.route(/\/p\/CALC1_Y31\.json$/, route => new Promise(res => hits.push(() => res(route.continue()))));
     await page.evaluate(c => { location.hash = "#" + c; }, TY); for (let i = 0; i < 80 && !hits.length; i++) await page.waitForTimeout(25); assert.equal(hits.length, 1, "held first GET");
     await page.evaluate(() => { location.hash = "#BANK_NO12"; }); await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.trim().length > 0, null, { timeout: 5000 });
     await hits[0](); await page.waitForTimeout(100); await page.evaluate(() => history.back()); await page.waitForFunction(c => location.hash === "#" + c, TY, { timeout: 4000 }); for (let i = 0; i < 80 && hits.length < 2; i++) await page.waitForTimeout(25); assert.equal(hits.length, 2, "re-entry did not fetch the held code again");
     await hits[1](); await opened(page, TY); assert.deepEqual(errors, [], "page errors: " + errors.join("; ")); } finally { await ctx.close(); } });
-  await step("v7: a twin whose load fails keeps the owed review; Retry pays once, Prev/Next never pay twice", async () => {
+  await step("v7: a twin whose load fails still counts once as offered; Retry/Prev/Next never pay twice", async () => {
     const { ctx, page, errors } = await twinPage(browser);
     try {
       await page.click("#qnext");
@@ -201,25 +269,26 @@ try {
       await page.evaluate(() => window.__held[0].rej(new Error("network down")));
       await page.waitForFunction(() => !document.querySelector("#retryLoad").hidden, null, { timeout: 4000 });
       let s = await SQ(page);
-      assert.deepEqual([s.at, s.pos, s.seen[TWN], seenT(s)], [0, 3, undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+      assert.deepEqual([s.at, s.pos, s.seen[TWN].n, s.seen[TWN].last, seenT(s)], [0, 4, 1, 4, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 }]);
+      assert.deepEqual(s.hist, [TWW, TWN]);
       await unholdC(page);
       await page.click("#retryLoad");
       await opened(page, TWN);
       s = await SQ(page);
       assert.deepEqual([s.at, s.hist], [1, [TWW, TWN]]);
       assert.deepEqual(seenT(s), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 });
-      assert.deepEqual({ n: s.seen[TWN].n, last: s.seen[TWN].last, f: s.seen[TWN].f }, { n: 1, last: 4, f: 4 });
+      assert.deepEqual({ n: s.seen[TWN].n, last: s.seen[TWN].last, f: s.seen[TWN].f }, { n: 2, last: 5, f: 4 });
       await page.click("#qprev");
       await opened(page, TWW);
       await page.click("#qnext");
       await opened(page, TWN);
       s = await SQ(page);
-      assert.equal(s.seen[TWN].n, 1, "Prev then Next paid twice");
+      assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last], [2, 5], "Prev then Next paid twice");
       assert.equal(s.seen[TW].last, 4);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
-  await step("v7: overtaken load not counted; opening the held twin from the list pays once (P3 A)", async () => {
+  await step("v7: overtaken load already committed once; the list row is a new showing; the late failed load changes nothing (P3 A)", async () => {
     const { ctx, page, errors } = await twinPage(browser);
     try {
       await page.click("#qnext");
@@ -228,11 +297,11 @@ try {
       await page.click("#qnext");
       await page.waitForFunction(() => window.__held?.length === 2, null, { timeout: 4000 });
       const second = await page.evaluate(() => window.__held[1].code);
-      assert.ok(second !== TWN && second !== TWW, "second press picked the held twin again: " + second);
+      assert.ok(second !== TWN && second !== TWW, "second press picked the twin again: " + second);
       await page.evaluate(() => window.__held[1].res());
       await opened(page, second);
       let s = await SQ(page);
-      assert.deepEqual([s.at, s.pos, s.hist, s.seen[TWN], seenT(s)], [2, 4, [TWW, TWN, second], undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+      assert.deepEqual([s.at, s.pos, s.hist, s.seen[TWN].n, s.seen[TWN].last, seenT(s)], [2, 5, [TWW, TWN, second], 1, 4, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 }]);
       await page.click("#qlistBtn");
       await page.waitForFunction(() => !document.querySelector("#qlist").hidden, null, { timeout: 4000 });
       await page.evaluate(c => {
@@ -249,17 +318,17 @@ try {
       await page.evaluate(() => window.__held[2].res());
       await opened(page, TWN);
       s = await SQ(page);
-      assert.deepEqual([s.at, s.hist], [1, [TWW, TWN, second]]);
-      assert.deepEqual(seenT(s), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 5 });
-      assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last], [1, 5]);
+      assert.deepEqual([s.at, s.pos, s.hist], [3, 6, [TWW, TWN, second, TWN]]);
+      assert.deepEqual(seenT(s), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 });
+      assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last], [2, 6]);
       await page.evaluate(() => window.__held[0].rej(new Error("network down")));
       await page.waitForTimeout(150);
       s = await SQ(page);
-      assert.deepEqual([s.seen[TWN].n, seenT(s).owe, seenT(s).last], [1, false, 5]);
+      assert.deepEqual([s.seen[TWN].n, seenT(s).owe, seenT(s).last], [2, false, 4]);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
-  await step("v7: bank switch while a Next load is held pays nothing in the old bank (P3 E)", async () => {
+  await step("v7: bank switch while a Next load is in flight keeps the press committed in the old bank, no held entry (P3 E)", async () => {
     const { ctx, page, errors } = await twinPage(browser);
     try {
       await page.click("#qnext");
@@ -270,16 +339,16 @@ try {
       await page.evaluate(() => window.__held[0].res());
       await page.waitForTimeout(150);
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("stem-q-BANK_TW12")));
-      assert.equal(saved.seen[TWN], undefined);
-      assert.deepEqual(seenT({ seen: saved.seen }), { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 });
-      assert.equal(saved.pos, 3);
-      assert.equal(saved.hist.length, 2);
-      assert.equal(saved.hist.find(h => h.c === TWN).held, true);
+      assert.deepEqual([saved.seen[TWN].n, saved.seen[TWN].last], [1, 4]);
+      assert.deepEqual(seenT({ seen: saved.seen }), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 });
+      assert.equal(saved.pos, 4);
+      assert.deepEqual(saved.hist.map(h => h.c), [TWW, TWN]);
+      assert.equal(Object.hasOwn(saved.hist.find(h => h.c === TWN), "held"), false);
       assert.equal((await SQ(page)).seen[TWN], undefined);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
-  await step("v7: two held presses then Back stay on the open question; reload no double; Next opens both once (K3)", async () => {
+  await step("v7: two fast presses then Back stay on the open question; reload no double; Next opens both once (K3)", async () => {
     const { ctx, page, errors } = await newPage(browser, "?ui=v7");
     try {
       await hold(page);
@@ -287,26 +356,30 @@ try {
       await page.waitForFunction(() => window.__held?.length === 1, null, { timeout: 4000 });
       await page.click("#qnext");
       await page.waitForFunction(() => window.__held?.length === 2, null, { timeout: 4000 });
-      const pressed = await page.evaluate(() => window.stemQueue.state().hist.map(h => [h.c, !!h.held]));
-      assert.deepEqual(pressed, [[CODES[0], false], [EXPECTED[0], true], [EXPECTED[1], true]]);
+      const pressed = await page.evaluate(() => window.stemQueue.state().hist.map(h => [h.c, Object.hasOwn(h, "held")]));
+      assert.deepEqual(pressed, [[CODES[0], false], [EXPECTED[0], false], [EXPECTED[1], false]]);
       await page.evaluate(c => { location.hash = "#" + c; }, CODES[0]);
       await page.waitForFunction(c => location.hash === "#" + c && window.stemQueue.state().at === 0, CODES[0], { timeout: 4000 });
       await unhold(page);
       await page.waitForTimeout(150);
       const read = () => page.evaluate(() => {
         const s = window.stemQueue.state();
-        return { at: s.at, hist: s.hist.map(h => [h.c, !!h.held]), seen: Object.keys(s.seen) };
+        return { at: s.at, pos: s.pos, hist: s.hist.map(h => [h.c, Object.hasOwn(h, "held")]), seen: Object.keys(s.seen).sort() };
       });
+      const allSeen = [CODES[0], EXPECTED[0], EXPECTED[1]].sort();
+      const three = [[CODES[0], false], [EXPECTED[0], false], [EXPECTED[1], false]];
       let s = await read();
       assert.equal(s.at, 0);
-      assert.deepEqual(s.hist, [[CODES[0], false], [EXPECTED[0], true], [EXPECTED[1], true]]);
-      assert.deepEqual(s.seen, [CODES[0]]);
+      assert.equal(s.pos, 3);
+      assert.deepEqual(s.hist, three);
+      assert.deepEqual(s.seen, allSeen);
       await page.reload();
       await opened(page, CODES[0]);
       s = await read();
       assert.equal(s.at, 0);
-      assert.deepEqual(s.hist, [[CODES[0], false], [EXPECTED[0], true], [EXPECTED[1], true]]);
-      assert.deepEqual(s.seen, [CODES[0]]);
+      assert.equal(s.pos, 3);
+      assert.deepEqual(s.hist, three);
+      assert.deepEqual(s.seen, allSeen);
       await page.click("#qnext");
       await opened(page, EXPECTED[0]);
       await page.click("#qnext");
@@ -324,7 +397,7 @@ try {
       await page.evaluate(() => window.__held[0].rej(Object.assign(new Error("not found"), { status: 404 })));
       await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.includes("not found"), null, { timeout: 4000 });
       let s = await SQ(page);
-      assert.deepEqual([s.at, s.pos, s.seen[TWN], seenT(s)], [0, 3, undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+      assert.deepEqual([s.at, s.pos, s.seen[TWN].n, s.seen[TWN].last, seenT(s)], [0, 4, 1, 4, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 }]);
       await page.evaluate(w => { location.hash = "#" + w; }, TWW);
       await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.trim() === "", null, { timeout: 4000 });
       s = await SQ(page);
@@ -332,11 +405,11 @@ try {
       await page.reload();
       await opened(page, TWW);
       s = await SQ(page);
-      assert.deepEqual([s.at, s.hist.length === new Set(s.hist).size, s.seen[TWN], seenT(s)], [0, true, undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+      assert.deepEqual([s.at, s.hist.length === new Set(s.hist).size, s.seen[TWN].n, s.seen[TWN].last, seenT(s)], [0, true, 1, 4, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 }]);
       await page.click("#qnext");
       await opened(page, TWN);
       s = await SQ(page);
-      assert.deepEqual([s.at, s.hist, s.seen[TWN].n, seenT(s)], [1, [TWW, TWN], 1, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 }]);
+      assert.deepEqual([s.at, s.hist, s.seen[TWN].n, s.seen[TWN].last, seenT(s)], [1, [TWW, TWN], 1, 4, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 }]);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });

@@ -49,18 +49,6 @@ export function qResting(st, code, capN) {
   const cap = Math.max(0, capN | 0), others = st.pos + 1 - s.last - 1;
   return others < Math.max(Math.min(s.wait ?? 0, cap), Math.min(NEAR, cap));
 }
-export function payEntry(st, e) {
-  if (e.from) twinPaid(st, e.from);
-  qShow(st, e.c, e.from || null);
-  st.then = "then" in e ? e.then : st.then === e.c ? null : st.then;
-  delete e.held;
-}
-export function ahead(st) {
-  if (!st?.hist?.some(h => h.held)) return st;
-  const copy = { ...st, seen: Object.fromEntries(Object.entries(st.seen).map(([k, s]) => [k, { ...s }])), hist: st.hist.map(h => ({ ...h })) };
-  for (const h of copy.hist) if (h.held) payEntry(copy, h);
-  return copy;
-}
 const MAX = 60;
 const SPAM_MS = 2000;                                               // a pick faster than this is a guess (Fable fix 4)
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
@@ -524,30 +512,24 @@ function init() {
     const R = rd(); if (!R) return;
     if (e.r) R.set(e.c, e.r, e.redeem); else R.clear();
   }
-  function hold(st, e) {
-    st.hist = st.hist.slice(0, st.at + 1).concat([{ ...e, redeem: !!e.redeem, held: true }]).slice(-80);
+  /* a press on Next commits the pick at once and finally (no reserve, no rollback): the same as a slow skip */
+  function commit(st, e) {
+    if (e.from) twinPaid(st, e.from);                                // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, miss gaps reset (TQ-2FDA67)
+    qShow(st, e.c, e.from);                                           // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
+    if (st.then === e.c) st.then = null;
+    st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
     st.at = st.hist.length - 1;
     save();
   }
   function stand(st, code) {
-    const i = st.hist.findLastIndex((h, k) => k <= st.at && !h.held && h.c === code);
+    const i = st.hist.findLastIndex((h, k) => k <= st.at && h.c === code);
     if (i >= 0) st.at = i;
     return i >= 0;
   }
-  function payAt(st, i) {
-    st.at = i;
-    payEntry(st, st.hist[i]);
-    save();
-  }
-  function shown(code, e = null) {
+  function shown(code) {
     const st = Q(), h = st.hist[st.at];
-    const i = e ? -1 : st.hist.findIndex(x => x.held && x.c === code);
-    if (i >= 0) return payAt(st, i);
-    if (!e && h && h.c === code) return;
-    if (h && h.held && cur && !stand(st, cur)) stand(st, code);
-    const entry = e ? { ...e } : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
-    st.hist = st.hist.slice(0, st.at + 1).concat([entry], st.hist.slice(st.at + 1).filter(x => x.held)).slice(-80);
-    payAt(st, st.hist.indexOf(entry));
+    if (h && h.c === code) return;                                   // a reload, Prev / Next through history: the same showing
+    commit(st, { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false });
   }
   /* the next item: forward through history first, then a real waiting behind its snack, then the queue's pick */
   /* the nearest history item in direction d that is still in the list (an older upload's codes are skipped), or -1 */
@@ -557,10 +539,9 @@ function init() {
     return -1;
   }
   function upNext() {
-    let st = Q();
+    const st = Q();
     const fw = hop(st, 1);
     if (fw >= 0) return { e: st.hist[fw], step: fw };
-    st = ahead(st);
     if (st.mock && !st.mock.done) {                                    // the night-before mock (W103b): its list, then its misses (before the dead-easy opener)
       const m = mockNext(st.mock); save();
       if (m && m.end) note(`Night-before mock: ${m.score} / ${m.of}`);   // COPY-PENDING (W103b) the score line
@@ -588,7 +569,8 @@ function init() {
     }
     const sn = all().find(c => snack(c) && beforeOf(c) === code && !st.seen[c]);   // a snack goes once, before its real's first showing
     if (sn && !(st.seen[code] && st.seen[code].n) && !(window.stemSkipSnack && window.stemSkipSnack())) {
-      return { e: { c: (!dead(cur) && deadLead(st, deads, sn)) || sn, r: 0, redeem: false, then: code } };
+      st.then = code;                                                 // T28 P1: at random a dead-easy first (not twice in a row: cur is then the dead-easy), the snack next
+      return { e: { c: (!dead(cur) && deadLead(st, deads, sn)) || sn, r: 0, redeem: false } };
     }
     const again = !!(st.seen[code] && st.seen[code].n);           // any re-showing is a fresh round: never a closed card (rewards never pay twice)
     return { e: { c: code, r: again && code !== cur ? Math.floor(Date.now() / 1000) : 0, redeem, ...(from ? { from } : {}) } };
@@ -648,8 +630,7 @@ function init() {
     };
     const chev = (key, on, what) => `<button type="button" class="qchev" data-k="${esc(key)}" aria-expanded="${on}" aria-label="${esc(what)}"><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg></button>`;
     const ends = (label, arrow) => v7 ? label + arrow : arrow + label;   // v7: the arrow closes the row; the old look keeps it in front
-    const heldSeen = Object.fromEntries(st.hist.filter(h => h.held).map(h => [h.c, st.seen[h.c] || { n: 1, f: null }]));
-    const tree = listTree(codes, c => o.get(c), st.hist.some(h => h.held) ? { ...st.seen, ...heldSeen } : st.seen);
+    const tree = listTree(codes, c => o.get(c), st.seen);
     const famRows = tree.filter(e => e.fam);
     if (famRows.length && !seenCur.has(cur)) { seenCur.clear(); seenCur.add(cur); const f = famRows.find(e => e.fam.all.includes(cur)); if (f) fold.set(f.c, true); }   // the family holding the item on screen opens, once per item (a later collapse stays)
     list.classList.toggle("qtree", famRows.length > 0);
@@ -922,7 +903,7 @@ function init() {
     else {
       const n = upNext(); if (!n) { note("No more questions, no more eggs."); return; }
       e = n.e;
-      if (n.step != null) { st.at = n.step; save(); } else hold(st, e);   // reserve the queue slot on the press; nothing counts until shown
+      if (n.step != null) { st.at = n.step; save(); } else commit(st, e);
     }
     close(false);
     use(e);
@@ -972,7 +953,7 @@ function init() {
     st.mock = mockNew(mockList(pool().map(c => ({ code: c, ...o.get(c) })), st.salt));
     st.hist = st.hist.slice(0, st.at + 1); save();                   // Next plays the mock, not the history ahead
     if (st.mock.list[0] && st.mock.list[0] === cur) {                // already on X3 Q1: a fresh showing of it in place (go(1) would say "only question")
-      const n = upNext(); use(n.e); shown(cur, n.e);
+      const n = upNext(); use(n.e); commit(st, n.e);
       reload = cur; dispatchEvent(new HashChangeEvent("hashchange")); return;   // app.js fromHash reloads it (stemMock.again) in its fresh round
     }
     go(1);
