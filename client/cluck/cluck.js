@@ -1263,7 +1263,7 @@ function clPinSetSpare(px) {
 }
 function clPinSyncExpect(bd) { const s = clPinState(); if (s && bd) s.expect = bd.scrollTop; }
 function clPinTrim() {
-  const s = cl?.pin; if (!s?.active) return;
+  const s = cl?.pin; if (!s?.active && !s?.spare) return;                   // let go, its spare room stays: a figure drawn late takes from it
   const t = clPinTargets(), last = clPinLast(); if (!t || !last) return;
   const h = Math.max(0, t.readingBottom - last.getBoundingClientRect().bottom);
   if (h < s.spare - 0.5) clPinSetSpare(h);
@@ -1366,8 +1366,8 @@ function clPinFit(rested) {
     cl.el.classList.add("cl-pin");
     cl.el.querySelector(".cl-bd:not(.ag-clone)").style.overflowAnchor = "none";
   }
-  if (!s.active) return;
   if (cl.el.dataset.state === "dragging" || cl.el.dataset.state === "moving") return;
+  if (!s.active) { clPinTrim(); return; }
   const q = s.q; if (!q || !q.isConnected) return;
   const t = clPinTargets(); if (!t) return;
   const { bd, readingTop, readingBottom } = t;
