@@ -498,6 +498,7 @@ function init() {
 // == §queue ==
   /* ---------- the queue: one per bank (D64), saved after every change; the first open migrates the saved marks ---------- */
   let q = null, qFor = "", pending = null;
+  const inflight = new Map();                                       // code -> press record while its load is in flight
   let listDirty = false, listSig = "";                              // the closed list: rebuild lazily on open; structural changes rebuild at once (hidden list tests read rows)
   const sig0 = cs => cs.join("\u0001");
   function Q() {
@@ -514,18 +515,32 @@ function init() {
     const R = rd(); if (!R) return;
     if (e.r) R.set(e.c, e.r, e.redeem); else R.clear();
   }
+  const copy = r => r && { ...r };
+  function press(st, e) {                                            // reserve a press; copy state in case its load fails
+    const rec = { st, from: e.from || null, codeBefore: copy(st.seen[e.c]), fromBefore: copy(st.seen[e.from]), thenBefore: st.then };
+    inflight.set(e.c, rec); commit(st, e); rec.entry = st.hist[st.at];
+  }
+  function failed(rec) {                                             // its load failed: restore twin debt/count, keep the history slot
+    const st = rec.st, entry = rec.entry; inflight.delete(entry.c); if (Q() !== st) return;
+    if (rec.from) { rec.fromBefore ? st.seen[rec.from] = rec.fromBefore : delete st.seen[rec.from]; entry.from = rec.from; }
+    rec.codeBefore ? st.seen[entry.c] = rec.codeBefore : delete st.seen[entry.c];
+    if (st.then == null) st.then = rec.thenBefore; const i = st.hist.indexOf(entry); if (i>=0) { entry.held = true; if (st.at===i) st.at = Math.max(0,i-1); }
+    save();
+  }
   function commit(st, e) {                                           // reserve one showing now: queue + history + save
     if (e.from) twinPaid(st, e.from);                              // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, miss gaps reset (TQ-2FDA67)
     qShow(st, e.c, e.from);                                          // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
     if (st.then === e.c) st.then = null;
-    st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
+    st.hist = st.hist.slice(0, st.at + 1).filter(h => !h.held || h.c !== e.c).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
     st.at = st.hist.length - 1;
     save();
   }
   function shown(code, fresh = false) {                              // a load: history, else a new showing (a pick, a list row, a typed code)
     const st = Q(), h = st.hist[st.at];
-    if (!fresh && h && h.c === code) { pending = null; return; }     // a reload, Prev / Next through history: the same showing (pressed Next already committed it)
-    const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
+    if (!fresh && h && h.c === code) { pending = null; if (inflight.delete(code)) return;   // pressed Next: already paid
+      if (h.held) { if (h.from) twinPaid(st, h.from); qShow(st, code, h.from || null); delete h.held; save(); } return; }   // held: pay once when shown
+    const held = st.hist.find(x => x.held && x.c === code);
+    const e = pending && pending.c === code ? pending : held || { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
     pending = null;
     commit(st, e);
   }
@@ -914,7 +929,7 @@ function init() {
     else {
       const n = upNext(); if (!n) { note("No more questions, no more eggs."); return; }
       e = n.e;
-      if (n.step != null) { st.at = n.step; save(); } else commit(st, e);   // reserve the queue slot on the press, not on the async load commit
+      if (n.step != null) { st.at = n.step; save(); } else press(st, e);   // reserve the queue slot on the press, not on the async load commit
     }
     close(false);
     use(e);
@@ -1027,6 +1042,7 @@ function init() {
     if (c && all().includes(c) && !(h && h.c === c) && b >= 0 && st.hist[b].c === c) { pending = null; st.at = b; save(); use(st.hist[b]); }
     if (c) update(c);
   });
+  addEventListener("drill:fail", e => { const r = inflight.get(e.detail?.code), st = Q(); if (r && r.st === st) failed(r); });   // load failed
   addEventListener("drill:marks", () => { if (!nav.hidden) update(cur); });   // offline.js: a mark changed (the list ticks)
   addEventListener("drill:bank", () => update(cur));                         // a bank opened or left (app.js)
   const s = window.__drill && window.__drill.state;                   // a problem loaded before this module ran

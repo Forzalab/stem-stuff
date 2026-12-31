@@ -29,6 +29,10 @@ const ITEMS = LETTERS.split("").map((L, i) => ({
 const CODES = ITEMS.map(p => p.code);
 const SALT = "fastnext-salt";
 writeFileSync(join(BANKS, "BANK_FN12.json"), JSON.stringify({ v: 20261022, problems: ITEMS }));
+const mk = (c, x) => ({ code: c, type: "num", answer: "3", title: "Fast " + c, body: [{ type: "text", md: "Fast " + c }], ...x }), TW = "CALC1_T41", TWN = "CALC1_T42", TWW = "CALC1_W45", TY = "CALC1_Y31";
+writeFileSync(join(BANKS, "BANK_TW12.json"), JSON.stringify({ v: 20261022, problems: [mk(TW), mk(TWN, { twin: "a", parent_template: TW, twin_topic: "Variant" }), mk(TY), ...["U43", "V44", "W45", "X46", "Y47", "Z48"].map(s => mk("CALC1_" + s))] }));
+const rec = x => ({ n: 1, right: 0, miss: 0, last: 0, wait: 30, gapIdx: 0, owe: false, first: "right", redeem: false, retry: 0, f: 0, ...x }), SEED = { v: 1, salt: "p4salt", pos: 3, seen: { [TW]: rec({ wait: 3, gapIdx: 1, owe: true, first: "wrong", miss: 1 }), "CALC1_U43": rec({ last: 1, f: 1 }), "CALC1_V44": rec({ last: 2, f: 2 }), [TWW]: rec({ last: 3, f: 3 }) }, hist: [{ c: TWW, r: 0, redeem: false }], at: 0 };
+const seenT = s => { const r = s.seen[TW]; return { n: r.n, owe: r.owe, wait: r.wait, gapIdx: r.gapIdx, last: r.last }; };
 
 /* the expected ten Next slots: same replay as nav.js (qNew -> qShow opener -> qPick/qShow per press) */
 const { qNew, qShow, qPick, family, familyOf, twinGate } = await import("../client/pure_logic_modules/shuffle.mjs");
@@ -88,6 +92,13 @@ async function newPage(browser, flag) {
   await opened(page, CODES[0]);
   return { ctx, page, errors };
 }
+const holdC = page => page.evaluate(() => { const real = structuredClone; window.__real = real; window.__held = []; window.structuredClone = v => v && typeof v.code === "string" ? new Promise((res, rej) => __held.push({ code: v.code, res: () => res(real(v)), rej })) : real(v); }), unholdC = page => page.evaluate(() => { if (window.__real) window.structuredClone = window.__real; });
+const SQ = page => page.evaluate(() => { const s = window.stemQueue.state(); return { code: document.querySelector("#pcode")?.textContent || "", hash: location.hash, msg: document.querySelector("#entryMsg")?.textContent || "", retry: !!document.querySelector("#retryLoad") && !document.querySelector("#retryLoad").hidden, at: s.at, pos: s.pos, hist: s.hist.map(h => h.c), seen: s.seen }; });
+const twinPage = async browser => {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, serviceWorkers: "block" });
+  await ctx.addInitScript(kv => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); for (const [k, v] of Object.entries(kv)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v); } catch {} }, { "stem-src": "BANK_TW12", "stem-q-BANK_TW12": JSON.stringify(SEED) });
+  const page = await ctx.newPage(), errors = []; page.on("pageerror", e => errors.push(String(e))); await page.goto(BASE + "/#" + TWW); await opened(page, TWW); await holdC(page); return { ctx, page, errors };
+};
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
@@ -172,6 +183,31 @@ try {
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
+  await step("v7: failed bank clears a held load's loadingCode; reopening the code fetches it again", async () => { const { ctx, page, errors } = await newPage(browser, "?ui=v7"); try {
+    const hits = []; await page.route(/\/p\/CALC1_Y31\.json$/, route => new Promise(res => hits.push(() => res(route.continue()))));
+    await page.evaluate(c => { location.hash = "#" + c; }, TY); for (let i = 0; i < 80 && !hits.length; i++) await page.waitForTimeout(25); assert.equal(hits.length, 1, "held first GET");
+    await page.evaluate(() => { location.hash = "#BANK_NO12"; }); await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.trim().length > 0, null, { timeout: 5000 });
+    await hits[0](); await page.waitForTimeout(100); await page.evaluate(() => history.back()); await page.waitForFunction(c => location.hash === "#" + c, TY, { timeout: 4000 }); for (let i = 0; i < 80 && hits.length < 2; i++) await page.waitForTimeout(25); assert.equal(hits.length, 2, "re-entry did not fetch the held code again");
+    await hits[1](); await opened(page, TY); assert.deepEqual(errors, [], "page errors: " + errors.join("; ")); } finally { await ctx.close(); } });
+  await step("v7: a failed twin restores its debt and count; Retry pays once, Prev/Next never pay twice", async () => { const { ctx, page, errors } = await twinPage(browser); try {
+    await page.click("#qnext"); await page.waitForFunction(() => window.__held?.length === 1, null, { timeout: 4000 }); assert.equal(await page.evaluate(() => window.__held[0].code), TWN);
+    await page.evaluate(() => window.__held[0].rej(new Error("network down"))); await page.waitForFunction(() => !document.querySelector("#retryLoad").hidden, null, { timeout: 4000 });
+    let s = await SQ(page); assert.deepEqual([s.at, s.pos, s.seen[TWN], seenT(s)], [0, 4, undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+    await unholdC(page); await page.click("#retryLoad"); await opened(page, TWN); s = await SQ(page); assert.deepEqual([s.at, s.hist], [1, [TWW, TWN]]); assert.deepEqual(seenT(s), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 5 }); assert.deepEqual({ n: s.seen[TWN].n, last: s.seen[TWN].last, f: s.seen[TWN].f }, { n: 1, last: 5, f: 5 });
+    await page.click("#qprev"); await opened(page, TWW); await page.click("#qnext"); await opened(page, TWN); s = await SQ(page); assert.equal(s.seen[TWN].n, 1, "Prev then Next paid twice"); assert.equal(s.seen[TW].last, 5); assert.deepEqual(errors, [], "page errors: " + errors.join("; ")); } finally { await ctx.close(); } });
+  await step("v7: a twin failing while a later press is on screen rolls back; second fast Next never re-picks it; Prev pays once", async () => { const { ctx, page, errors } = await twinPage(browser); try {
+    await page.click("#qnext"); await page.waitForFunction(() => window.__held?.length === 1, null, { timeout: 4000 }); assert.equal(await page.evaluate(() => window.__held[0].code), TWN);
+    await page.click("#qnext"); await page.waitForFunction(() => window.__held?.length === 2, null, { timeout: 4000 }); const second = await page.evaluate(() => window.__held[1].code); assert.ok(second !== TWN && second !== TWW, "second fast Next picked the in-flight twin again: " + second);
+    await page.evaluate(() => window.__held[1].res()); await opened(page, second); await page.evaluate(() => window.__held[0].rej(Object.assign(new Error("not found"), { status: 404 }))); await page.waitForFunction(c => window.stemQueue.state().seen[c] === undefined, TWN, { timeout: 4000 });
+    let s = await SQ(page); assert.deepEqual([s.code, s.at, s.pos, s.hist, s.seen[TWN], seenT(s)], [second, 2, 5, [TWW, TWN, second], undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+    await unholdC(page); await page.click("#qprev"); await opened(page, TWN); s = await SQ(page); assert.deepEqual([s.at, s.seen[TWN].n, seenT(s)], [1, 1, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 6 }]);
+    await page.click("#qnext"); await opened(page, second); s = await SQ(page); assert.equal(s.seen[TWN].n, 1, "revisit paid the twin again"); assert.equal(s.seen[TW].last, 6); assert.deepEqual(errors, [], "page errors: " + errors.join("; ")); } finally { await ctx.close(); } });
+  await step("v7: after a 404, going back clears the message, queue is at 0, reload adds no doubled entry; Next pays the twin once", async () => { const { ctx, page, errors } = await twinPage(browser); try {
+    await page.click("#qnext"); await page.waitForFunction(() => window.__held?.length === 1, null, { timeout: 4000 }); await page.evaluate(() => window.__held[0].rej(Object.assign(new Error("not found"), { status: 404 }))); await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.includes("not found"), null, { timeout: 4000 });
+    let s = await SQ(page); assert.deepEqual([s.at, s.pos, s.seen[TWN], seenT(s)], [0, 4, undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+    await page.evaluate(w => { location.hash = "#" + w; }, TWW); await page.waitForFunction(() => document.querySelector("#entryMsg").textContent.trim() === "", null, { timeout: 4000 }); s = await SQ(page); assert.deepEqual([s.at, s.hash], [0, "#" + TWW]);
+    await page.reload(); await opened(page, TWW); s = await SQ(page); assert.deepEqual([s.at, s.hist.length === new Set(s.hist).size, s.seen[TWN], seenT(s)], [0, true, undefined, { n: 1, owe: true, wait: 3, gapIdx: 1, last: 0 }]);
+    await page.click("#qnext"); await opened(page, TWN); s = await SQ(page); assert.deepEqual([s.at, s.hist, s.seen[TWN].n, seenT(s)], [1, [TWW, TWN], 1, { n: 1, owe: false, wait: 30, gapIdx: 0, last: 5 }]); assert.deepEqual(errors, [], "page errors: " + errors.join("; ")); } finally { await ctx.close(); } });
 } finally {
   await browser.close();
   srv.kill();
