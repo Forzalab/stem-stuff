@@ -130,6 +130,12 @@
 /* one step above the thread's --s5 turn gap: --s6 (2rem) between the reply text and the first
    card, and between two stacked cards; the card itself is untouched */
 .cl #clTabEP > .vc-slot, .cl .msg > .vc-slot { margin-top: var(--s6); }
+.cl #clTabEP > .vc-slot:first-child, .cl #clTabEP > .cl-thread:first-child:empty + .vc-slot { margin-top: 0; }   /* the first thing in the list (TQ-A1B0C1) */
+/* a Compare reply under its card stands as far from it as any reply (TQ-A1B0C1); its status line is never drawn under the card */
+html.vc-on .cl #clTabEP > .vc-slot + .cl-thread > .cl-st:first-child:not(:has(> button)) { position: absolute; translate: 0 -1em; }   /* hidden line, still above its reply */
+html.vc-on .cl #clTabEP > .vc-slot + .cl-thread:has(> .cl-st:first-child + .cl-cmp):not(:has(> .cl-st > button)) { margin-top: 2rem; }
+html.vc-on .cl #clTabEP > .vc-slot + .cl-thread > .cl-st:first-child:not(:has(> button)) + .cl-cmp { margin-top: 0; }
+.cl .cl-bd { overflow-anchor: none; }   /* a new card and the reply under it grow down: the browser must not follow them (TQ-A1B0C1) */
 .vc-stack > .vc-slot { position: sticky; top: .5rem; z-index: var(--vc-zi, 0); transform-origin: 50% 0; }
 .vc-stack > .vc-slot.vc-stuck { --s: calc(1 - .06 * var(--vc-d, 0)); --o: calc(1 - .5 * min(var(--vc-d, 0), 1) - .2 * max(0, var(--vc-d, 0) - 1)); transform: translateY(var(--vc-ty, 0rem)) scale(var(--s)); }
 /* the fade is on the card, over a solid ground of the panel colour with the card's own shape (roll-up included): no text shows through */

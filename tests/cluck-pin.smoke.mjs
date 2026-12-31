@@ -1100,7 +1100,9 @@ const keepHalf = async () => {
     await page.locator("#cluck .cl-grab").tap(); await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 8000 }); await keepRest(page);
     const fr = await page.evaluate(() => window.__fr), step_ = i => Math.max(...fr.slice(1).map((f, k) => Math.abs(f[i] - fr[k][i]))), s = await halfSee(page);
     console.log(`     no send, half to full: gap ${s.gap.toFixed(1)}, biggest step text ${step_(0).toFixed(1)}, header ${step_(1).toFixed(1)}`);
-    assert.ok(s.gap <= 16, `dead space under the header at full: ${s.gap.toFixed(1)} px`);
+    const card = await page.evaluate(() => { const el = document.getElementById("cluck"), c = el.querySelector(":scope > .cl-bd:not(.ag-clone) .vc-slot"); return c ? c.getBoundingClientRect().top - el.querySelector(".cl-bar").getBoundingClientRect().bottom : Infinity; });
+    const gap = Math.min(s.gap, card);   // TQ-A1B0C1: the card stands first now, above its reply: the space is measured to it (its words start a padding lower)
+    assert.ok(gap <= 16 && gap >= -1, `dead space under the header at full: ${gap.toFixed(1)} px`);
     assert.ok(step_(0) <= step_(1) + 8, `the text jumped ${step_(0).toFixed(1)} px in one frame, the sheet ${step_(1).toFixed(1)}`);
   }));
   const halfPill = (name, vp, text, check) => step(`half ${vp.width}x${vp.height} ${name}`, () => with_(vp, "", async page => {

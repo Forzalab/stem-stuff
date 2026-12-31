@@ -129,7 +129,7 @@ function wishNew(ex) {                                                       // 
   const prev = wish && wish.code === S.code && (!wish.idle || wish.busy) ? wish : null;
   const spent = wish && wish.idle && !prev && wish.code === S.code ? wish.chat.filter(t => t.role === "user").length + (wish.spent || 0) - (wish.free || 0) : 0;   // free: the starter chip's one ask is not counted (the server does not count it either)
   if (wish && wish.ctl && !(prev && prev.busy)) wish.ctl.abort();
-  if (wish && wish.idle && cl) { if (!prev) clEmpty(); clBox().innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); clPinReset(); }
+  if (wish && wish.idle && cl) { if (!prev) clEmpty(); clBox().innerHTML = ""; cl.el.querySelector("#clTabEP .cl-quack")?.remove(); if (!cl.pin?.q?.matches(".vc-slot")) clPinReset(); }   // a card just placed keeps its place
   const w = (wish = Object.assign(newWish(), { spent }, ex));
   if (prev) Object.assign(w, { chat: prev.chat, cmp: prev.cmp, _thCmp: prev._thCmp, _thDone: prev._thDone || prev.idle, busy: !!prev.busy, spent: prev.spent ?? spent, free: prev.free || 0, out: !!prev.out });
   else clThreadLoad(w);   // TQ-5F5478: this question's saved thread (chat turns + Compare) rides along, so a reload / switch-back shows it again
@@ -616,7 +616,7 @@ function wishFrame(now) {
       say(w.off ? CLUCK_OFF : w.failed ? "Couldn't load Cluck." : "Cluck is out of wishes for this hour.");
     }
     clWait();                                                             // T1: the error line is the sheet's content: the wheel goes
-    x.classList.remove("wrun"); clCardRest(); return;
+    x.classList.remove("wrun"); return;
   }
   if (now < w.at || !t) {
     if (w.drawn !== -1) {                                                 // before the first word: nothing on the page (no caret, no status line)
@@ -648,7 +648,6 @@ function wishFrame(now) {
   x.classList.toggle("wrun", !end);                                       // the rim turns while Cluck thinks and types
   if (!end) { wishText(); return; }
   if (!w.said) { w.said = true; say("Cluck's steps are open."); clAsk(); }   // (the idle wish is born said: the box opening on load is not announced)   // no voice (Tony, Oct 5: "remove the voice option"): the screen reader hears this line
-  clCardRest();
 }
 /* the stage rows' home: above the reply in the open sheet (null = closed: stages.js paints when asked again, so opening shows the state so far) */
 function wishStgHost(w) {
@@ -1272,7 +1271,8 @@ function clPinTrim() {
 /* the question sent in this page session, while its turn is still the newest thing in the thread (phone only) */
 function clPinTurn() {
   const q = cl?.pin?.q; if (!q?.isConnected || bridge.sideMQ.matches) return null;
-  const later = [...cl.el.querySelectorAll("#clTabEP > .msg, #clTabEP > .cl-thread > :is(.me, .cl-cmp)")];   // a newer reply stands outside q's group
+  const own = q.classList.contains("vc-slot") && clBox()?.parentElement;   // a card's own reply stands under it
+  const later = [...cl.el.querySelectorAll("#clTabEP > .msg, #clTabEP > .cl-thread > :is(.me, .cl-cmp)")].filter(e => e !== own);   // a newer reply stands outside q's group
   return later.some(e => q.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) ? null : q;
 }
 const clAtEnd = bd => bd.scrollTop > 1 && bd.scrollTop >= bd.scrollHeight - bd.clientHeight - 1;   // a long list scrolled to its end
@@ -1348,7 +1348,15 @@ function clPinHead(top, bottom, full) {
   const rem = clPinRem(), second = (clPinSecond(q) || r.el.getBoundingClientRect().top + r.dy + r.lh + clPinBase(r.el, r.h)) - q.getBoundingClientRect().top;   // question top to what must be clear (still typing: a line's height)
   return CL_PIN_EM * rem + second <= bottom - 0.5 * rem - top ? "q" : "reply";
 }
-const clPinLine = head => (head === "reply" && clPinReplyLine(cl.pin.q)) || { el: cl.pin.q, dy: 0 };
+const clPinLine = head => cl.pin.q.classList.contains("vc-slot") ? clCardTop(cl.pin.q) : (head === "reply" && clPinReplyLine(cl.pin.q)) || { el: cl.pin.q, dy: 0 };
+function clCardTop(card) {                                                 // a held card is not painted at its own place (sticky): read that place from what stands under it
+  if (!card.isConnected) return { el: card, dy: 0 };
+  let e = card.nextElementSibling; while (e && !e.getClientRects().length) e = e.nextElementSibling;
+  const hold = (parseFloat(getComputedStyle(card).top) || 0) + (parseFloat(getComputedStyle(card.closest(".cl-bd")).paddingTop) || 0);
+  const air = Math.max(0, hold - CL_PIN_EM * clPinRem());                  // placed at the held line or under it, never over it (a header drag would hold it there)
+  return e ? { el: e, dy: -(card.offsetHeight + (parseFloat(getComputedStyle(e).marginTop) || 0) + (parseFloat(getComputedStyle(card.parentElement).rowGap) || 0) + air) } : { el: card, dy: -air };
+}
+const clPinTop = () => { const l = clPinLine("q"); return l.el.getBoundingClientRect().top + l.dy; };
 /* put the line that must stay under the header: the newest question, or the line the student scrolled to. rested: the sheet has just
    come to rest (another stop, a reopen, a turn, a keyboard): a pin that a close or a turn put away comes back here */
 function clPinFit(rested) {
@@ -1427,16 +1435,16 @@ function clPinUser() {                                                      // t
 }
 /* keep: the sheet closes or opens again, or the phone turns: the sent question and the student's own line outlive it */
 function clPinReply(w) {                                                  // TQ-BD99C4: a new reply under a kept one is treated like a new question: one move, its top under the header
-  const q = clBox()?.parentElement; if (painting || bridge.sideMQ.matches || wish !== w || !q || !clOld()) return;
+  const q = clBox()?.parentElement; if (painting || bridge.sideMQ.matches || wish !== w || !q || !clOld() || document.documentElement.classList.contains("vc-on")) return;   // with cards the card takes the top (clCardShow)
   if (cl.open && cl.tab === "explain") clPinStart(q, false);                // closed: the open lands on it (clHist)
 }
-function clPinPlace(q) {                                                    // no glide: q's top under the header now, with the spare room the list needs for it
+function clPinPlace(q, once) {                                              // no glide: q's top under the header now, with the spare room the list needs for it; once: placed, not held
   clPinReset();
   const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)");
-  Object.assign(clPinState(), { q, sent: true, active: true, free: false, once: null, anchor: null, head: "q" });
+  Object.assign(clPinState(), { q, sent: !once, active: true, free: false, once: once ? q : null, anchor: null, head: "q" });
   cl.el.classList.add("cl-pin"); bd.style.overflowAnchor = "none";
   clPinSetSpare(bd.clientHeight);
-  bd.scrollTop += q.getBoundingClientRect().top - cl.el.querySelector(".cl-bar").getBoundingClientRect().bottom - CL_PIN_EM * clPinRem();
+  bd.scrollTop += clPinTop() - cl.el.querySelector(".cl-bar").getBoundingClientRect().bottom - CL_PIN_EM * clPinRem();
   clPinSyncExpect(bd);
   clPinFit(true);                                                           // at rest: trims the spare (mid-rise it waits for the rest)
 }
@@ -1459,7 +1467,7 @@ function clPinReset(keep) {
 /* the send glide: one rAF scrollTop animation (220-460 ms, no native smooth-scroll dependency; reduced motion = jump).
    Resolves when the glide stops (or the user takes over / the pin is reset), so the words can start after it (R2). */
 function clPinStart(q, fullStop) {
-  if (!cl || bridge.sideMQ.matches) return Promise.resolve();
+  if (!cl) return Promise.resolve();
   const s = clPinState(), t = clPinTargets(); if (!s || !t) return Promise.resolve();
   const { bd, readingTop: liveTop, readingBottom } = t;
   const bar = fullStop ? cl.el.querySelector(".cl-bar") : null;
@@ -1471,7 +1479,7 @@ function clPinStart(q, fullStop) {
   bd.style.overflowAnchor = "none";
   const rem = clPinRem(), targetTop = readingTop + CL_PIN_EM * rem;
   if (fullStop && cl.el.dataset.state === "moving" && !bridge.reduceMQ.matches) {
-    const go = ++s.glideId, C = q.getBoundingClientRect().top - bd.getBoundingClientRect().top + bd.scrollTop, em = CL_PIN_EM * rem;
+    const go = ++s.glideId, C = clPinTop() - bd.getBoundingClientRect().top + bd.scrollTop, em = CL_PIN_EM * rem;
     s.gliding = true;
     return new Promise(res => {
       s.resolve = res; s.expect = bd.scrollTop; const stop = fit => { s.gliding = false; s.expect = bd.scrollTop; s.resolve = null; s.raf = 0; res(); if (fit) clPinFit(); };
@@ -1486,7 +1494,7 @@ function clPinStart(q, fullStop) {
       s.raf = requestAnimationFrame(step);
     });
   }
-  const qTop = q.getBoundingClientRect().top, S0 = bd.scrollTop;
+  const qTop = clPinTop(), S0 = bd.scrollTop;
   const S = Math.max(0, S0 + (qTop - targetTop));
   const last = clPinLast();
   if (last) {
@@ -1615,23 +1623,27 @@ function clShow(re, q) {                                                  // the
   const d = r.bottom > bottom ? r.bottom - bottom : r.top < top ? r.top - top : 0;
   if (d) sc.scrollTop += q ? Math.min(d, q.getBoundingClientRect().top - top) : d;
 }
-/* desktop (no pin): a graded try's verdict card can land under the ask bar: bring the newest one into view. A graded try is the student's own action, like a send, so the list
-   follows even after a scroll up by hand. While a chat reply types the list stays; at its end the same scroll, if the end of that reply is on screen. verdict_card.js mounts the card inside drill:answer, so this runs after it. */
-let cardDue = false;                                                        // a graded try's card waits for its reply to be typed
+/* a graded try starts a turn (TQ-A1B0C1): its card goes to the top of the view, as a sent question does, and its reply types under it. The
+   list never chases the end. While a chat reply types the list stays; at its end the same move, if the end of that reply is on screen.
+   verdict_card.js mounts the card inside drill:answer, so this runs after it. */
+let cardDue = false;                                                        // a graded try's card waits for a chat reply to be typed
 let listHand = false;                                                      // the student moved the list since the last send (the down arrow too): the finished reply then moves nothing (TQ-9D9FF8)
+const clHead = () => {                                                     // the newest card, while no question stands under it
+  const ep = cl.el.querySelector("#clTabEP"), card = [...ep.querySelectorAll(":scope > .vc-slot")].at(-1);
+  return card && ![...ep.querySelectorAll(":scope > .cl-thread > :is(.me, .cl-cmp)")].some(e => card.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) ? card : null;
+};
 function clCardShow() {
   cardDue = false;
-  if (!cl?.open || !bridge.sideMQ.matches) return;
-  if (wish?.busy) { cardDue = S.tries.length > 1; return; }               // a chat reply types: the list stays, clSend asks again at its end
-  const cards = [...cl.el.querySelectorAll("#clTabEP > .vc-slot")].filter(e => !e.closest(".g-copy")), card = cards.at(-1);
-  if (!card) return;
-  const re = clBox()?.parentElement;
-  clShow(card, +re?.dataset.k === cards.length ? re : null);              // this card's own reply keeps its first line on screen
-  cardDue = S.tries.length > 1 && !!wish && !wishTyped(wish);             // only a retyped reply: the first one is read from its top and the list stays (caret.pw, mock 8)
+  if (!cl?.open) return;
+  if (wish?.busy) { cardDue = true; return; }                               // a chat reply types: the list stays, clSend asks again at its end
+  if (!bridge.sideMQ.matches && cl.pin?.active && cl.pin.q?.matches(".msg.me") && S.tries.at(-1)?.v === "correct") return;   // a right answer types nothing: a pinned question stays (#923)
+  const card = clHead(); if (card) clPinStart(card, false);
 }
-/* from the second try the reply above the card is emptied and typed again: the same scroll once more when it is typed. Not after the student's own hand on the list
-   (read from input, not from scrollTop: the browser moves scrollTop itself while the reply grows back) */
-function clCardRest(re) { if (cardDue && (!re || re.isConnected && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top)) clCardShow(); }   // a chat reply (re): only with its end on screen
+function clCardRest(re) { if (cardDue && (bridge.sideMQ.matches || re.isConnected && re.getBoundingClientRect().bottom <= cl.el.querySelector(".cl-ft").getBoundingClientRect().top)) clCardShow(); }   // phone: only with that reply's end on screen
+function clSpareCut() {                                                    // desktop, a chat under a placed card: no empty room below what is on screen
+  const bd = cl.el.querySelector(".cl-bd:not(.ag-clone)"), s = clPinState();
+  if (s?.spare) clPinSetSpare(s.spare - Math.max(0, bd.scrollHeight - bd.clientHeight - bd.scrollTop));
+}
 for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(t, e => { if (e.target.closest?.(".cl-bd")) cardDue = false; if (e.target.closest?.(".cl")) clPinLetGo(); }, { capture: true, passive: true });
 /* listHand: an input AND a list it can move, never one of the two alone (the browser scrolls by itself; a click or a text mark scrolls nothing) */
 let clListAt = 0;                                                            // the list's scrollTop at its last scroll event: a passive wheel / touch can run after its own scroll
@@ -2088,7 +2100,7 @@ function thPut(code, rec) {
 }
 const thMark = s => String(s || "").replace(/ [✓✗]$/, "");
 function clThreadBase() { return cl?.el?.querySelector("#clTabEP > .cl-thread"); }
-/* the list in time order (TQ-BD99C4): chat before a miss, reply 1, card 1, chat after try 1, reply 2, card 2, ... One group of turns per try
+/* the list in time order (TQ-BD99C4): chat before a miss, card 1, reply 1, chat after try 1, card 2, reply 2, ... One group of turns per try
    count (.cl-thread[data-k]; base = before any), one LIVE reply box; earlier replies stand frozen (.msg.cl-old, .wtext.wold). The keys order them */
 const clBox = () => cl?.el.querySelector("#clTabEP > .msg:not(.cl-old) > .wtext") || null;
 const clOld = () => cl?.el.querySelector("#clTabEP > .msg.cl-old") || null;
@@ -2271,7 +2283,9 @@ function clHist(land) {                                                     // i
     st.children[1].replaceWith(b);
   });
   const old = cl.pin?.q, q = land && !bridge.sideMQ.matches && (old ? !old.isConnected : !cl.pin?.sent) && [...pane.querySelectorAll(".msg.me")].at(-1);   // next + back, reload: the question was painted anew
-  if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { Object.assign(clPinState(), { q, once: old ? null : q, free: false }); clPinFit(true); }   // no later miss under it: the reopen pin places it (#925; once: nothing sent since the load = place, keep no pin)
+  const head = land && !pane.hidden && clHead();                             // the newest turn begins with its card
+  if (head) { if (!(cl.pin?.q === head && cl.pin.free)) clPinPlace(head, !cl.pin?.sent); }
+  else if (q && (segs.length < 2 || segs.at(-1).items.includes(q))) { Object.assign(clPinState(), { q, once: old ? null : q, free: false }); clPinFit(true); }   // no later miss under it: the reopen pin places it (#925; once: nothing sent since the load = place, keep no pin)
   else if (land && segs.length > 1 && !pane.hidden && (!clPinTurn() || cl.pin.q === live && !cl.pin.free)) {
     if (!bridge.sideMQ.matches && live && segs.at(-1).st.nextElementSibling === live) clPinPlace(live);   // the newest reply, pinned
     else clScrollTopAt(segs.at(-1).st);
@@ -2282,10 +2296,10 @@ function clHist(land) {                                                     // i
    sheet (the page does not move). One /explain (not auto) per right answer, cached like the box text; a re-press scrolls to it. Not in the
    chat history (that alternates turns) */
 async function clCompare(w) {
-  const t = S.tries.at(-1) || {}, key = ckKey(w.code, t), top = el => clScrollTopAt(el);   // top: the message's top at the reading edge
+  const t = S.tries.at(-1) || {}, key = ckKey(w.code, t), top = el => clScrollTopAt(clHead() || el);   // top: the message's top at the reading edge, or the card it stands under
   if (!w._thDone) clThreadPaint(w);
   if (w.cmp && w.cmp.key === key && w.cmp.el.isConnected) { top(w.cmp.st || w.cmp.el); return; }
-  const n = S?.tries?.length || 0, th = (clThreadFor(n)?.childElementCount ? clThreadFor(n) : clThreadFor(n - 1)) || clThreadBase();   // time order: after a later chat turn, else above its card
+  const th = clThreadFor(S?.tries?.length || 0) || clThreadBase();   // time order: under the card of the right answer
   const tr = clTry(t), st = tr && clStatus(tr);
   const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;
@@ -2362,7 +2376,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   }
   if (v7Phone) cl.sheetFull?.();                                           // AC1: every phone-v7 send from the half stop slides to the full stop (0 when already full)
   const skipMode = phone && clPinSkipOn();                                  // FLAG (default OFF): skip-short-turns decision before the first word
-  if (!phone) scrollReply();                                                // Q5: desktop keeps the send scrollReply, no pin
+  if (!phone) { if (cl.pin?.active) { cl.pin.active = false; cl.el.classList.remove("cl-pin"); cl.el.querySelector(".cl-bd:not(.ag-clone)").style.removeProperty("overflow-anchor"); clSpareCut(); } scrollReply(); }   // Q5: desktop keeps the send scrollReply, no pin
   w.ctl = w.ctl || new AbortController();
   let text = "", err = "", inc = null, r = null, bytes = 0, ftok = null;
   const ty = { text: "", pos: 0, shown: 0, done: false, first: () => { if (V7()) stg.quiet(); } };   // mock 8: first word drawn = the think line goes quiet
@@ -2426,8 +2440,9 @@ async function clSend(msg, o = {}) {                                      // o.s
   clAsk();
   const ta = err && err !== "limit" && o.typed ? cl.el.querySelector(".cl-fi .ask textarea") : null;
   if (ta && !ta.value) { ta.value = msg; drPut(w.code, msg); askFit(ta); sendOn(ta.closest(".ask")); }   // TQ-0703A8: a failed reply gives the words back, unless new ones were typed
-  if (bridge.sideMQ.matches && box.isConnected && (err || cardDue || !listHand)) clShow(re, err || cardDue ? null : me);   // desktop: the finished reply (or the error line) ends above the ask bar, a long one stops with its question at the top; a waiting card goes on as before
-  clCardRest(re);                                                           // a try graded while this reply typed (after that scroll, which leaves the card under the bar)
+  if (bridge.sideMQ.matches && box.isConnected && !cardDue && (err || !listHand)) clShow(re, err ? null : me);   // desktop: the finished reply (or the error line) ends above the ask bar, a long one stops with its question at the top; a waiting card goes on as before
+  clCardRest(re);                                                           // a try graded while this reply typed: its card takes the top now
+  if (bridge.sideMQ.matches) clSpareCut();
   if (!w.out && bridge.sideMQ.matches) cl.el.querySelector(".ask textarea")?.focus();
 }
 

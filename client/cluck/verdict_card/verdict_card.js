@@ -197,31 +197,6 @@ export function mountStream(scroller, opts = {}) {
   container.classList.add('vc-stack');
   let ST = null, RAF = 0, zi = opts.z || 0, viewMO = null;
   const slotList = () => [...container.querySelectorAll(':scope > .vc-slot')];
-  /* #923: a new or redrawn card stays whole above the fade when the list was at its end. Cluck's .cl-bd is a
-     scroll box with a bottom mask; content above a card (the starter chips redrawing after the first try) can grow
-     later in the same turn. Follow the end through that frame's layout only when the list was at its end before
-     the card changed; a student who scrolled up, or a pinned phone turn with its own spare room, is never moved. */
-  let endHold = false, endRaf = 0;
-  const pinned = () => !!scroller.closest('.cl')?.classList.contains('cl-pin');
-  /* A waiting or typing reply: .wtext.wrun / .stg-run (the first reply), .cl.wbusy (a chat reply), or the first reply's box still empty outside the
-     idle box (.cl-idle): a card mounts before cluck.js puts a running sign on a reply that is about to start. The list never moves then. */
-  const replying = () => { const c = scroller.closest('.cl')?.classList; return !!c?.contains('wbusy') || !!scroller.querySelector('.wtext.wrun, .stg-run') || (!c?.contains('cl-idle') && !!scroller.querySelector('#clTabEP > .msg > .wtext:empty')); };
-  const atEnd = () => { const h = scroller.clientHeight; return h > 0 && !pinned() && !replying() && scroller.scrollHeight - h - scroller.scrollTop <= 1; };
-  const cancelEnd = () => { endHold = false; if (endRaf) { cancelAnimationFrame(endRaf); endRaf = 0; } };
-  const followEnd = () => {
-    if (!endHold) return;
-    if (pinned() || replying() || !scroller.clientHeight) { cancelEnd(); return; }
-    if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > .5) scroller.scrollTop = scroller.scrollHeight;
-  };
-  const holdEnd = wasEnd => {
-    if (!wasEnd) return;
-    endHold = true;
-    followEnd();
-    if (!endHold) return;
-    if (endRaf) cancelAnimationFrame(endRaf);
-    endRaf = requestAnimationFrame(() => { endRaf = requestAnimationFrame(() => { endRaf = 0; endHold = false; }); });
-  };
-  for (const t of ['wheel', 'touchstart', 'pointerdown', 'keydown']) scroller.addEventListener(t, cancelEnd, { capture: true, passive: true });
   /* Class names the CSS uses instead of :has(.vc-slot) / :has(.wview): no per-page :has selector
      work when there is no card (keeps the Ask Cluck / sheet smokes off a style-invalidation cost).
      Put them on the outer .cl, not .cl-bd: ask-glass watches .cl-bd attributes as a content change
@@ -254,11 +229,14 @@ export function mountStream(scroller, opts = {}) {
      that update() does not call stuck. A held card newer than the question is in front: the stack stays as it is. */
   function pushOut(wraps, stuck = [], cut = []) {
     wraps.forEach(w => w.style.translate = '');
-    // TQ-BD99C4: a reply under a kept one pushes like a question
-    const q = [...container.querySelectorAll(':scope > .cl-thread > .msg.me, :scope > .msg.cl-old ~ .msg:not(.cl-old)')].at(-1);
+    // TQ-A1B0C1: a turn that begins with its card pushes like a question: the card of a reply under a kept one
+    let card = container.querySelector(':scope > .msg.cl-old ~ .msg:not(.cl-old)');
+    while (card && !card.classList.contains('vc-slot')) card = card.previousElementSibling;
+    const me = [...container.querySelectorAll(':scope > .cl-thread > .msg.me')].at(-1);
+    const q = card && !(me && card.compareDocumentPosition(me) & Node.DOCUMENT_POSITION_FOLLOWING) ? card : me;
     if (!q?.getClientRects().length) return;
     const older = wraps.map(w => !!(w.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING));
-    if (stuck.some(i => !older[i])) return;
+    if (q !== card && stuck.some(i => !older[i])) return;
     const limit = q.getBoundingClientRect().top - 16 * U(); // 1rem of air: the card's shadow stays off the question
     const over = Math.max(0, ...wraps.map((w, i) => older[i] ? w.firstElementChild.getBoundingClientRect().bottom - (cut[i] || 0) - limit : 0));
     if (over > 0) wraps.forEach((w, i) => { if (older[i]) w.style.translate = `0 ${(-over).toFixed(3)}px`; });
@@ -347,7 +325,6 @@ export function mountStream(scroller, opts = {}) {
     update();
   }
   function add(state, o = {}) {
-    const wasEnd = !!o.follow && atEnd();   // only a card a new verdict made; one drawn again from the record never scrolls
     const slot = document.createElement('div');
     slot.className = 'vc-slot';
     slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
@@ -355,13 +332,7 @@ export function mountStream(scroller, opts = {}) {
     if (o.after && o.after.parentNode === container) o.after.after(slot); else if (o.before && o.before.parentNode === container) container.insertBefore(slot, o.before); else container.insertBefore(slot, container.querySelector(':scope > .cl-pin-rs'));
     syncSlots();
     refresh();
-    holdEnd(wasEnd);
     return slot;
-  }
-  function redraw(slot, state, follow) {
-    const wasEnd = !!follow && !!slot?.isConnected && atEnd();
-    slot?.replaceChildren(createCard(state));
-    return wasEnd;
   }
   function clear() {
     slotList().forEach(s => s.remove());
@@ -375,7 +346,6 @@ export function mountStream(scroller, opts = {}) {
     refresh();
   }
   const onScroll = () => {
-    if (endHold) followEnd();
     if (!ST || ST.stream !== scroller || RAF) return;
     RAF = requestAnimationFrame(() => { RAF = 0; update(); });
   };
@@ -386,10 +356,10 @@ export function mountStream(scroller, opts = {}) {
   // and every growth of the list: a reply typed above a card moves its place, and a stale place cut a strip out of that reply
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(refresh).observe(scroller);
-    if (container !== scroller) new ResizeObserver(() => { followEnd(); grown(); }).observe(container);
+    if (container !== scroller) new ResizeObserver(grown).observe(container);
   }
   refresh();
-  return { add, redraw, holdEnd, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
+  return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }
 
 /* flag: default ON (Tony 2026-12-21); ?vc=0 turns it off and remembers, ?vc=1 turns it back on (same pattern as fx.js stem-ui) */
@@ -527,7 +497,7 @@ export async function initApp() {
     if (after) o.after = after;
     return o;
   };
-  const addCard = (st, s, i, follow) => st.add(s, { ...placeOpts(i), follow });
+  const addCard = (st, s, i) => st.add(s, placeOpts(i));
   const ensure = () => {
     if (stream) return stream;
     // Mount in the reply pane #clTabEP, not .cl-thread (what Cluck's idle->wish/new-question reset
@@ -538,7 +508,7 @@ export async function initApp() {
     const flow = document.querySelector('#cluck #clTabEP');
     if (!scroller || !flow) return null;
     stream = mountStream(scroller, { container: flow });
-    pending.splice(0).forEach(({ s, i, follow }) => { slots[i] = addCard(stream, s, i, follow); });
+    pending.splice(0).forEach(({ s, i }) => { slots[i] = addCard(stream, s, i); });
     return stream;
   };
   /* One card per graded try, and it says what the state says. Drawn on drill:answer, on drill:problem (a reload or a question
@@ -546,13 +516,13 @@ export async function initApp() {
      no answer). A card whose words are the same is left alone; a changed one is drawn again in its own slot. */
   const forget = () => { pending = []; drawn = []; slots = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); };
   const drop = i => { pending = pending.filter(x => x.i !== i); if (slots[i]) { if (stream) stream.remove(slots[i]); else slots[i].remove(); } slots[i] = null; };
-  const syncCards = follow => {   // follow: a new verdict made this call (drill:answer)
+  const syncCards = () => {
     const S = window.__drill && window.__drill.state;
     if (!S || !S.prob) return;
     if (S.code !== syncedCode) { syncedCode = S.code; forget(); }
     const states = statesFromDrill(), keys = states.map(s => JSON.stringify(s));
     for (let i = keys.length; i < drawn.length; i++) drop(i);
-    let redrawn = false, redrawEnd = false;
+    let redrawn = false;
     states.forEach((s, i) => {
       if (keys[i] === drawn[i]) return;
       if (!s) { drop(i); return; }
@@ -561,16 +531,14 @@ export async function initApp() {
         if (pend.slot.isConnected) { slots[i] = pend.slot; pend = null; } else removePend();
       }
       if (slots[i]?.isConnected) {
-        if (stream) { if (stream.redraw(slots[i], s, follow)) redrawEnd = true; }
-        else slots[i].replaceChildren(createCard(s));
+        slots[i].replaceChildren(createCard(s));
         redrawn = true;
       }
-      else if (st) slots[i] = addCard(st, s, i, follow);
-      else { pending = pending.filter(x => x.i !== i); pending.push({ s, i, follow }); }
+      else if (st) slots[i] = addCard(st, s, i);
+      else { pending = pending.filter(x => x.i !== i); pending.push({ s, i }); }
     });
     drawn = keys; slots.length = keys.length;
     if (redrawn) stream?.refresh();
-    if (redrawEnd) stream?.holdEnd(true);
   };
   const panelOpen = () => { try { if (typeof window.stemCluckOpen === 'function') return !!window.stemCluckOpen(); } catch { /* other build */ } const el = document.querySelector('#cluck'); return !!el && !el.hidden; };
   const pendingState = () => {
@@ -607,9 +575,9 @@ export async function initApp() {
   }
   new MutationObserver(() => { ensure(); syncPending(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
   new MutationObserver(() => syncPending()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  addEventListener('drill:answer', () => { if (document.documentElement.classList.contains('grading')) { cycleOn = true; pendDone = true; } syncCards(true); });
+  addEventListener('drill:answer', () => { if (document.documentElement.classList.contains('grading')) { cycleOn = true; pendDone = true; } syncCards(); });
   addEventListener('drill:problem', () => { pendDone = false; forget(); syncCards(); });
-  addEventListener('drill:repaint', () => syncCards());
+  addEventListener('drill:repaint', syncCards);
   ensure();
   syncCards();
   syncPending();
