@@ -41,11 +41,11 @@
 .vw-tb tr.dim td { color: var(--muted); }
 
 /* figures: DESIGN-LANGUAGE strokes (idle 1.5, seen 2 dashed 6 4, tree 3.5, skip dotted 0 7); SVG user units, non-scaling */
-.vw-fig { position: relative; width: 100%; margin: 0; }
-.vw-fig svg { display: block; width: 100%; height: auto; max-height: var(--vw-fig); overflow: visible; }
+.vw-fig { position: relative; width: 100%; max-width: 100%; margin: 0; overflow-x: auto; }
+.vw-fig svg { display: block; width: calc(var(--fig-w, 400) / 20 * 1rem); height: auto; max-width: none; max-height: none; overflow: visible; }
 .vw-fig svg *, .vw-mark * { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .vw .nd circle { fill: var(--body); stroke: var(--muted); stroke-width: 1.5; }
-.vw .nd text { fill: var(--ink); font: 600 1rem var(--font); text-anchor: middle; dominant-baseline: central; }
+.vw .nd text { fill: var(--ink); font-family: var(--font); font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .vw .nd.front circle { stroke: var(--c1); stroke-width: 2; stroke-dasharray: 6 4; }
 .vw .nd.cur circle { fill: var(--c1); stroke: var(--ink); stroke-width: 3; }
 .vw .nd.done circle { fill: var(--c1); stroke: var(--c1); stroke-width: 2; }
@@ -53,7 +53,7 @@
 .ai-box .vw .nd:is(.cur, .done) text { fill: var(--help-ink); }
 .vw .nd.rec circle { fill: var(--body); stroke: var(--c1); stroke-width: 3; }   /* recorded, not fetched: heavy ring, no fill */
 .vw .nd.idle text { fill: var(--muted); }
-.vw .nd text.tg { fill: var(--muted); font: 400 0.8125rem var(--font); font-variant-numeric: tabular-nums; }
+.vw .nd text.tg { fill: var(--muted); font-family: var(--font); font-weight: 400; font-variant-numeric: tabular-nums; }
 .vw .ed { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .vw .ed.seen { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 6 4; }
 .vw .ed.tree { stroke: var(--c1); stroke-width: 3.5; }
@@ -62,18 +62,17 @@
 .vw .hd.tree { fill: var(--c1); }
 .vw .hd.seen { fill: var(--ink); }
 .vw .hd.skip { opacity: .6; }
-.vw .el { fill: var(--muted); font: 400 0.875rem var(--font); text-anchor: middle; }
+.vw .el { fill: var(--muted); font-family: var(--font); font-weight: 400; text-anchor: middle; }
 .vw .el.tree { fill: var(--c1); }
 .vw .el.seen { fill: var(--ink); }
-.vw .col { fill: var(--muted); font: 400 0.8125rem var(--font); text-anchor: middle; }
-/* Geometry (1:1 scale, y up): ink strokes, muted dims and arcs; fits the figure slot min(28svh, half the width) */
-.vw-geo svg { max-height: min(var(--vw-fig), 62vw); }   /* W340: 50vw drew labels under 0.8x the reply text at 390 once the frame took in the labels and their clearance */
+.vw .col { fill: var(--muted); font-family: var(--font); font-weight: 400; text-anchor: middle; }
+/* Geometry (1:1 scale, y up): ink strokes, muted dims and arcs; box follows the viewBox in rem (see .vw-fig svg) */
 .vw .gm { fill: none; stroke: var(--ink); stroke-width: 1.75; }
 .vw .gm-dim, .vw .gm-angle, .vw .gm-right { stroke: var(--muted); stroke-width: 1.25; }
 .vw .gm-arrow { stroke: var(--c1); stroke-width: 2.25; }
 .vw .gm-arrow polygon { fill: var(--c1); stroke: none; }
 .vw .gm-pt circle { fill: var(--ink); stroke: none; }
-.vw .gm-t { fill: var(--ink); font: 400 1.125rem var(--font); text-anchor: middle; }   /* W113 vet: 0.875rem drew at 11 px on a phone (meet scale ~0.8) */
+.vw .gm-t { fill: var(--ink); font-family: var(--font); font-weight: 400; text-anchor: middle; }   /* size = SVG font-size attr (18 viewBox units, views.js) */
 .vw .gm-t.gm-name { font-weight: 600; }
 .vw .gm-t.knock { stroke: var(--knock); stroke-width: 4; paint-order: stroke; }   /* placed on a stroke (figcheck place): a halo */
 .vw .gm-lead { stroke: var(--muted); stroke-width: 1; }
@@ -82,7 +81,7 @@
 .vw .cm.k1 circle { fill: var(--c1); stroke: var(--c1); }
 .vw .cm.k2 circle { fill: var(--body); stroke: var(--c2); stroke-width: 3; }
 .vw .cm.k3 circle { fill: var(--c3); stroke: var(--c3); }
-.vw .cm text { fill: var(--action-ink); font: 600 0.8125rem var(--font); text-anchor: middle; dominant-baseline: central; }
+.vw .cm text { fill: var(--action-ink); font-family: var(--font); font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .ai-box .vw .cm text { fill: var(--help-ink); }
 .vw .cm.k2 text, .ai-box .vw .cm.k2 text { fill: var(--ink); }
 

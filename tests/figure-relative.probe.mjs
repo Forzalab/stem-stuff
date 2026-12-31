@@ -27,6 +27,8 @@ const ALLOWLIST = join(ROOT, "tests", "fixtures", "figure-relative.allowlist.jso
 const FIGURE_SOURCES = [
   "client/cluck/openui_views/views.js",
   "client/cluck/openui_views/views.css",
+  "client/cluck/openui_views/figstyle.js",
+  "client/cluck/openui_views/figstyle.css",
 ];
 const RADII = new Set(["2px", "3px", "4px", "6px", "8px", "10px", "12px", "16px"]);
 const LENGTH_PROPS = new Set([
@@ -85,40 +87,49 @@ function cssDecls(src) {
 
 function scanFigureSources() {
   const errors = [];
-  const viewsJs = stripJsComments(rd("client/cluck/openui_views/views.js"));
-  const viewsCss = rd("client/cluck/openui_views/views.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const file of FIGURE_SOURCES) {
+    const base = file.split("/").pop();
+    if (file.endsWith(".js")) {
+      const raw = rd(file);
+      const js = stripJsComments(raw);
 
-  // 1a. px units in views.js (variable named `px` is not a unit).
-  const jsPx = [...viewsJs.matchAll(/(?:\d*\.?\d+px\b|\$\{[^}]+\}px\b|\bpx\s*[)};])/g)].map((m) => m[0]);
-  const jsQuotePx = [...viewsJs.matchAll(/["'`]px["'`]/g)].map((m) => m[0]);
-  for (const hit of [...jsPx, ...jsQuotePx]) errors.push(`views.js px literal: ${hit}`);
+      // 1a. px units in every JS figure source (variable named `px` is not a unit).
+      const jsPx = [...js.matchAll(/(?:\d*\.?\d+px\b|\$\{[^}]+\}px\b|\bpx\s*[)};])/g)].map((m) => m[0]);
+      const jsQuotePx = [...js.matchAll(/["'`]px["'`]/g)].map((m) => m[0]);
+      for (const hit of [...jsPx, ...jsQuotePx]) errors.push(`${base} px literal: ${hit}`);
 
-  // 1b. bare pixel constants in the figure drawing code of views.js.
-  const figStart = viewsJs.indexOf("// == §figure-marks ==");
-  const l0Start = viewsJs.indexOf("// == §l0 ==");
-  const doodleStart = viewsJs.indexOf("// == §doodle ==");
-  const figCode = [
-    figStart >= 0 && l0Start > figStart ? viewsJs.slice(figStart, l0Start) : "",
-    doodleStart >= 0 ? viewsJs.slice(doodleStart) : "",
-  ].join("\n");
-  for (const m of figCode.matchAll(/\b(?:style|cssText)\s*[:=]\s*(["'`])([^"'`]*)\1/g)) {
-    const css = m[2];
-    if (/(?:\d*\.?\d+px\b|\b(?:width|height|font-size|margin|padding|gap)\s*:\s*-?\d*\.?\d+\s*(?:;|$))/.test(css)) {
-      errors.push(`views.js figure inline style pixel constant: ${css.slice(0, 80)}`);
-    }
-  }
-  for (const m of figCode.matchAll(/\b(?:width|height|fontSize|minWidth|maxWidth|minHeight|maxHeight|font-size)\s*:\s*["']?\d*\.?\d+["']?\s*(?:[,;}])/g)) {
-    errors.push(`views.js figure bare pixel constant: ${m[0].trim()}`);
-  }
-
-  // 1c. px literals and bare pixel constants in views.css.
-  for (const d of cssDecls(viewsCss)) {
-    const px = d.value.match(/\d*\.?\d+px\b/g) || [];
-    for (const v of px) {
-      if (!(d.prop === "border-radius" && RADII.has(v))) errors.push(`views.css ${d.sel} { ${d.prop}: ${d.value} } px literal ${v}`);
-    }
-    if (LENGTH_PROPS.has(d.prop) && /^-?\d*\.?\d+$/.test(d.value) && d.value !== "0") {
-      errors.push(`views.css ${d.sel} { ${d.prop}: ${d.value} } bare pixel constant (unit missing)`);
+      // 1b. bare pixel constants in the figure drawing code: views.js §figure-marks/§doodle slices, figstyle.js whole library.
+      let figCode = js;
+      if (file === "client/cluck/openui_views/views.js") {
+        const figStart = raw.indexOf("// == §figure-marks ==");
+        const l0Start = raw.indexOf("// == §l0 ==");
+        const doodleStart = raw.indexOf("// == §doodle ==");
+        figCode = stripJsComments([
+          figStart >= 0 && l0Start > figStart ? raw.slice(figStart, l0Start) : "",
+          doodleStart >= 0 ? raw.slice(doodleStart) : "",
+        ].join("\n"));
+      }
+      for (const m of figCode.matchAll(/\b(?:style|cssText)\s*[:=]\s*(["'`])([^"'`]*)\1/g)) {
+        const css = m[2];
+        if (/(?:\d*\.?\d+px\b|\b(?:width|height|font-size|margin|padding|gap)\s*:\s*-?\d*\.?\d+\s*(?:;|$))/.test(css)) {
+          errors.push(`${base} figure inline style pixel constant: ${css.slice(0, 80)}`);
+        }
+      }
+      for (const m of figCode.matchAll(/\b(?:width|height|fontSize|minWidth|maxWidth|minHeight|maxHeight|font-size)\s*:\s*["']?\d*\.?\d+["']?\s*(?:[,;}])/g)) {
+        errors.push(`${base} figure bare pixel constant: ${m[0].trim()}`);
+      }
+    } else if (file.endsWith(".css")) {
+      // 1c. px literals and bare pixel constants in every CSS figure source.
+      const src = rd(file).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const d of cssDecls(src)) {
+        const px = d.value.match(/\d*\.?\d+px\b/g) || [];
+        for (const v of px) {
+          if (!(d.prop === "border-radius" && RADII.has(v))) errors.push(`${base} ${d.sel} { ${d.prop}: ${d.value} } px literal ${v}`);
+        }
+        if (LENGTH_PROPS.has(d.prop) && /^-?\d*\.?\d+$/.test(d.value) && d.value !== "0") {
+          errors.push(`${base} ${d.sel} { ${d.prop}: ${d.value} } bare pixel constant (unit missing)`);
+        }
+      }
     }
   }
   return { errors, sources: FIGURE_SOURCES };
