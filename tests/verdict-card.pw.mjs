@@ -52,7 +52,8 @@ const TYPES = [fmc("PHYS_TTEX", ["$150\\ \\text{N/m}$", "$200\\ \\text{N/m}$", "
   { code: "PHYS_TEXPR", type: "expr", var: "x", answer: "x^2/2", points: [1.5, 2.2, 3.1], how: "In x.", ...ft }, { code: "PHYS_TTEXT", type: "text", answer: LONGP, how: "Type the term.", ...ft },
   { code: "PHYS_TPRF", type: "proof", how: "Say it.", proof: { reference: "A mental frame.", keys: ["frame"], hint: "QUACK. Think of a frame." }, ...ft }];
 const desk = { ...seq, code: "PHYS_DESK", tries: 6, body: [{ type: "text", md: "DESKLONG probe." }] }, deskL = { ...desk, code: "PHYS_DESKL", body: [{ type: "text", md: "DESKLONG TALLREPLY probe." }] };
-mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, multi, multi2, multiN, ...TYPES, { ...desk, code: "PHYS_DESKX", body: [{ type: "text", md: "DESKLONG TALLREPLY XTALL probe." }] }] }));
+const mcStarter = { ...mc, code: "PHYS_MCST", title: "Starter choice", starter: "Which one is it?" };
+mkdirSync(BANKS); writeFileSync(join(BANKS, "BANK_FPV.json"), JSON.stringify({ v: 20261022, problems: [welcome, roll, seq, seq3, desk, deskL, { ...seq, code: "PHYS_SEQ6", tries: 6 }, other, ...many, sig, sigm, unit, unitn, unk, rep, check, mc, mcStarter, multi, multi2, multiN, ...TYPES, { ...desk, code: "PHYS_DESKX", body: [{ type: "text", md: "DESKLONG TALLREPLY XTALL probe." }] }] }));
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
   if (!JSON.parse(body || "{}").stream) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ choices: [{ message: { content: body.includes("PROOFRIGHT") ? '{"verdict": "correct", "hint": "ok"}' : '{"verdict": "on"}' } }] })); return; }
@@ -961,6 +962,62 @@ try {
       await part(0, "9", 2); await reload(); await check("2 parts reload");
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await ctx.close(); }
+  });
+  await step("1280x800 card on: a right-answer card stays whole above the fade (videos open/closed, 1366x650, 390x844)", async () => {
+    const run = async ({ w, h, phone = false, closeVideos = false }) => {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: 2, serviceWorkers: "block", reducedMotion: "no-preference" });
+      await ctx.addInitScript(liveInit); await ctx.addInitScript(seqInit); await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+      const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
+      try {
+        await page.goto(`${BASE}/?ui=v7#PHYS_MCST`);
+        await page.waitForFunction(() => !document.getElementById("splash") && window.__drill?.state?.code === "PHYS_MCST" && !!document.querySelector('#q .opt[data-id="a"]'), null, { timeout: 15000 });
+        if (!phone) {
+          await page.waitForFunction(() => window.stemCluckOpen?.() && !!document.querySelector("#cluck #clTabEP"), null, { timeout: 8000 });
+          await page.waitForFunction(() => !!document.querySelector("#cluck .cl-starter.has-free"), null, { timeout: 8000 });
+          await page.waitForSelector("#rot.docked", { state: "attached", timeout: 8000 });
+          if (closeVideos) {
+            await page.waitForFunction(() => /^Hide /.test(document.querySelector("#rot .rot-link")?.textContent || ""), null, { timeout: 8000 });
+            await page.click("#rot .rot-link");
+            await page.waitForFunction(() => /^Show /.test(document.querySelector("#rot .rot-link")?.textContent || ""), null, { timeout: 8000 });
+          }
+        }
+        await page.click('#q .opt[data-id="a"]');
+        if (await page.locator("#mcGo").isVisible().catch(() => false)) await page.click("#mcGo");
+        await page.waitForFunction(() => window.__drill?.state?.tries?.length === 1, null, { timeout: 9000 });
+        if (phone) {
+          await cluckOpen(page);
+          await page.waitForFunction(() => [...document.querySelectorAll("#cluck .wtext")].some(e => !e.closest(".g-copy") && /ball also spins/i.test(e.textContent || "")) && !document.querySelector("#cluck .wrun, #cluck .wcaret"), null, { timeout: 12000 });
+          if (await page.locator("#cluck .cl-more").isVisible().catch(() => false)) await page.click("#cluck .cl-more");
+          else await page.evaluate(() => { const bd = window.__live.one("#cluck .cl-bd"); bd.scrollTop = bd.scrollHeight; });
+          await page.waitForFunction(() => { const bd = window.__live.one("#cluck .cl-bd"); return bd.scrollTop >= bd.scrollHeight - bd.clientHeight - 1.5; }, null, { timeout: 6000 });
+        }
+        await page.waitForFunction(() => !!document.querySelector('#cluck #clTabEP .vc-card[data-vc-state="right"]'), null, { timeout: 8000 });
+        // hold still for 12 frames: scroll, sizes, card bottom and the fade value (state, not a fixed sleep)
+        await page.evaluate(() => new Promise(r => {
+          const bd = window.__live.one("#cluck .cl-bd"), card = () => window.__live.all("#cluck #clTabEP .vc-card").at(-1);
+          let last = "", n = 0;
+          const tick = () => {
+            const c = card(), k = `${bd.scrollTop}/${bd.scrollHeight}/${bd.clientHeight}/${c?.getBoundingClientRect().bottom}/${getComputedStyle(bd).getPropertyValue("--fb")}`;
+            n = k === last ? n + 1 : 0; last = k;
+            n < 12 ? requestAnimationFrame(tick) : r();
+          };
+          tick();
+        }));
+        const g = await page.evaluate(() => {
+          const bd = window.__live.one("#cluck .cl-bd"), card = window.__live.all("#cluck #clTabEP .vc-card").at(-1);
+          const cs = getComputedStyle(bd), b = bd.getBoundingClientRect(), c = card.getBoundingClientRect();
+          const fb = parseFloat(cs.getPropertyValue("--fb")), fz = parseFloat(cs.getPropertyValue("--fz"));
+          return { cardBottom: +c.bottom.toFixed(2), fadeStart: +(b.bottom - fb).toFixed(2), fadeEnd: +(b.bottom - fz).toFixed(2), gap: +((b.bottom - fb) - c.bottom).toFixed(2), below: bd.classList.contains("below"), scroll: `${bd.scrollTop.toFixed(1)}/${(bd.scrollHeight - bd.clientHeight).toFixed(1)}` };
+        });
+        console.log(`     card bottom ${g.cardBottom} vs fade start ${g.fadeStart} (ends ${g.fadeEnd}), card above fade ${g.gap}, below ${g.below}, scroll ${g.scroll}`);
+        assert.ok(g.gap >= -1, `${w}x${h}${phone ? " phone" : ""}${closeVideos ? " videos closed" : ""}: card bottom ${g.cardBottom} must be above the fade start ${g.fadeStart} (gap ${g.gap})`);
+        assert.deepEqual(errs, [], "page errors");
+      } finally { await ctx.close(); }
+    };
+    await run({ w: 1280, h: 800 });
+    await run({ w: 1280, h: 800, closeVideos: true });
+    await run({ w: 1366, h: 650 });
+    await run({ w: 390, h: 844, phone: true });
   });
   await step("390 pin sheet: 3 graded tries, half to full: the list fits, so no \"N lines\" button, and the last card is whole above the ask bar", async () => {
     const { ctx, page } = await mkSeqPhone(() => {});

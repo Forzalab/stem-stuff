@@ -197,6 +197,28 @@ export function mountStream(scroller, opts = {}) {
   container.classList.add('vc-stack');
   let ST = null, RAF = 0, zi = opts.z || 0, viewMO = null;
   const slotList = () => [...container.querySelectorAll(':scope > .vc-slot')];
+  /* #923: a new or redrawn card stays whole above the fade when the list was at its end. Cluck's .cl-bd is a
+     scroll box with a bottom mask; content above a card (the starter chips redrawing after the first try) can grow
+     later in the same turn. Follow the end through that frame's layout only when the list was at its end before
+     the card changed; a student who scrolled up, or a pinned phone turn with its own spare room, is never moved. */
+  let endHold = false, endRaf = 0;
+  const pinned = () => !!scroller.closest('.cl')?.classList.contains('cl-pin');
+  const atEnd = () => { const h = scroller.clientHeight; return h > 0 && !pinned() && scroller.scrollHeight - h - scroller.scrollTop <= 1; };
+  const cancelEnd = () => { endHold = false; if (endRaf) { cancelAnimationFrame(endRaf); endRaf = 0; } };
+  const followEnd = () => {
+    if (!endHold) return;
+    if (pinned() || !scroller.clientHeight) { cancelEnd(); return; }
+    if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > .5) scroller.scrollTop = scroller.scrollHeight;
+  };
+  const holdEnd = wasEnd => {
+    if (!wasEnd) return;
+    endHold = true;
+    followEnd();
+    if (!endHold) return;
+    if (endRaf) cancelAnimationFrame(endRaf);
+    endRaf = requestAnimationFrame(() => { endRaf = requestAnimationFrame(() => { endRaf = 0; endHold = false; }); });
+  };
+  for (const t of ['wheel', 'touchstart', 'pointerdown', 'keydown']) scroller.addEventListener(t, cancelEnd, { capture: true, passive: true });
   /* Class names the CSS uses instead of :has(.vc-slot) / :has(.wview): no per-page :has selector
      work when there is no card (keeps the Ask Cluck / sheet smokes off a style-invalidation cost).
      Put them on the outer .cl, not .cl-bd: ask-glass watches .cl-bd attributes as a content change
@@ -321,6 +343,7 @@ export function mountStream(scroller, opts = {}) {
     update();
   }
   function add(state, o = {}) {
+    const wasEnd = atEnd();
     const slot = document.createElement('div');
     slot.className = 'vc-slot';
     slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
@@ -328,7 +351,13 @@ export function mountStream(scroller, opts = {}) {
     if (o.after && o.after.parentNode === container) o.after.after(slot); else if (o.before && o.before.parentNode === container) container.insertBefore(slot, o.before); else container.insertBefore(slot, container.querySelector(':scope > .cl-pin-rs'));
     syncSlots();
     refresh();
+    holdEnd(wasEnd);
     return slot;
+  }
+  function redraw(slot, state) {
+    const wasEnd = !!slot?.isConnected && atEnd();
+    slot?.replaceChildren(createCard(state));
+    return wasEnd;
   }
   function clear() {
     slotList().forEach(s => s.remove());
@@ -342,6 +371,7 @@ export function mountStream(scroller, opts = {}) {
     refresh();
   }
   const onScroll = () => {
+    if (endHold) followEnd();
     if (!ST || ST.stream !== scroller || RAF) return;
     RAF = requestAnimationFrame(() => { RAF = 0; update(); });
   };
@@ -352,10 +382,10 @@ export function mountStream(scroller, opts = {}) {
   // and every growth of the list: a reply typed above a card moves its place, and a stale place cut a strip out of that reply
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(refresh).observe(scroller);
-    if (container !== scroller) new ResizeObserver(grown).observe(container);
+    if (container !== scroller) new ResizeObserver(() => { followEnd(); grown(); }).observe(container);
   }
   refresh();
-  return { add, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
+  return { add, redraw, holdEnd, refresh, clear, update, remove, slots: slotList, get st() { return ST; } };
 }
 
 /* flag: default ON (Tony 2026-12-21); ?vc=0 turns it off and remembers, ?vc=1 turns it back on (same pattern as fx.js stem-ui) */
@@ -524,7 +554,7 @@ export async function initApp() {
     if (S.code !== syncedCode) { syncedCode = S.code; forget(); }
     const states = statesFromDrill(), keys = states.map(s => JSON.stringify(s));
     for (let i = keys.length; i < drawn.length; i++) drop(i);
-    let redrawn = false;
+    let redrawn = false, redrawEnd = false;
     states.forEach((s, i) => {
       if (keys[i] === drawn[i]) return;
       if (!s) { drop(i); return; }
@@ -532,12 +562,17 @@ export async function initApp() {
       if (pend && pend.code === S.code && pend.i === i) {   // the Checking card's slot takes the result
         if (pend.slot.isConnected) { slots[i] = pend.slot; pend = null; } else removePend();
       }
-      if (slots[i]?.isConnected) { slots[i].replaceChildren(createCard(s)); redrawn = true; }
+      if (slots[i]?.isConnected) {
+        if (stream) { if (stream.redraw(slots[i], s)) redrawEnd = true; }
+        else slots[i].replaceChildren(createCard(s));
+        redrawn = true;
+      }
       else if (st) slots[i] = addCard(st, s, i);
       else { pending = pending.filter(x => x.i !== i); pending.push({ s, i }); }
     });
     drawn = keys; slots.length = keys.length;
     if (redrawn) stream?.refresh();
+    if (redrawEnd) stream?.holdEnd(true);
   };
   const panelOpen = () => { try { if (typeof window.stemCluckOpen === 'function') return !!window.stemCluckOpen(); } catch { /* other build */ } const el = document.querySelector('#cluck'); return !!el && !el.hidden; };
   const pendingState = () => {
