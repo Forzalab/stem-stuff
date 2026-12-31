@@ -190,7 +190,7 @@ weight() {
     retry-wait) echo 68 ;;   # CI-measured 68.4 s (run 51449063645, #938: the ui-v7 wait bar steps)
     tab-countdown) echo 20 ;;   # local estimate, shares the retry-wait clock setup (not CI-measured)
     cluck-drag) echo 20 ;;   # local estimate (not CI-measured)
-    smokes) echo 1266 ;; smokes@1) echo 169 ;; smokes@2) echo 193 ;; smokes@3) echo 188 ;; smokes@4) echo 189 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the higher of two measured splits (#925 with cluck-pin, #928 with cluck-type) until CI measures both together
+    smokes) echo 1266 ;; smokes@1) echo 306 ;; smokes@2) echo 193 ;; smokes@3) echo 188 ;; smokes@4) echo 321 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the higher of two measured splits (#925 with cluck-pin, #928 with cluck-type) until CI measures both together; @1 and @4 are estimates since cluck-pin is two smokes (local 133 s in @1, 137 s in @4)
     calc) echo 18 ;;   # Calc Coach smoke (calc-coach.js), own server + fixture bank, 390 only
     calc-pick) echo 8 ;;   # the calculator model picker smoke (calc-pick.js), own server, 390 only; local ~6 s
     welcome-first) echo 8 ;;   # the once-per-user welcome redirect (welcome-first.js), own server; local ~5 s

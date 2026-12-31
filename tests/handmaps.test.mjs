@@ -144,7 +144,8 @@ test("every client file with a real fetch( selects incident", () => {
 
 test("a changed smoke selects the smokes part that runs it, plus the logic units (#929: its own change ran no browser block)", () => {
   // stems, not literal file names (see the pinned-look test above). ask-glass is in smokes.pw.mjs PIN, the other is dealt round-robin.
-  const smokes = readdirSync(path.join(ROOT, "tests")).filter(f => f.endsWith(".smoke.mjs")).sort();
+  // cluck-pin-keep is pinned and takes no turn (smokes.pw.mjs NO_TURN).
+  const smokes = readdirSync(path.join(ROOT, "tests")).filter(f => f.endsWith(".smoke.mjs") && !f.startsWith("cluck-pin-keep.")).sort();
   for (const stem of ["desktop-no-page-scroll", "ask-glass"]) {
     const f = stem + ".smoke.mjs", i = smokes.indexOf(f);
     assert.ok(i >= 0, f + " exists");
