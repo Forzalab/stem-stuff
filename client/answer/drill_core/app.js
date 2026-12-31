@@ -183,6 +183,9 @@ function keyReset(b) {
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
+/* off after a judged wrong answer, until the next edit (keyVerdict sets it, keyReset clears it; a restored wrong answer has k-wait only). Enter obeys it too:
+   the same answer is never sent twice. The 10 s wait keeps its nudge. */
+const keyOff = b => !!b && !waiting() && (b.disabled || b.classList.contains("k-wait"));
 /* the live verdict: freeze the spin, ease to the next 180deg while the glyph morphs to the disabled arrow / tick, hold 600 ms,
    then morph back to the arrow in 200 ms. Wrong waits inert (the retry re-arms on the next edit); right ends
    as the normal --chip / --ink Next. Reduced motion: colours + shapes switch at once, no rotation. */
@@ -1207,7 +1210,9 @@ function placeKey() {
   if (!g || !chk) { cancelKeyLeave(); return; }
   if (keyLeaveChk && keyLeaveChk !== chk) cancelKeyLeave();
   const clearHost = keep => { q.querySelectorAll(".ch.key-host").forEach(c => { if (c !== keep) c.classList.remove("key-host"); }); };
-  const afterG = () => { if (chk.parentElement !== q || g.nextElementSibling !== chk) g.after(chk); };
+  // a moved node starts its CSS animations again: during the wait the ring of a moved key takes its elapsed time anew
+  const moved = () => ringClock(chk.querySelector("#mcGo"));
+  const afterG = () => { if (chk.parentElement !== q || g.nextElementSibling !== chk) { g.after(chk); moved(); } };
   const settle = () => { cancelKeyLeave(); chk.classList.remove("key-leaving"); };
   if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7")) { settle(); clearHost(null); afterG(); return; }
   if (all(S.prob) || g.classList.contains("all")) g.dataset.key = "below";
@@ -1218,7 +1223,7 @@ function placeKey() {
   if (cl) { const fb = $("#fb"); if (fb) fb.appendChild(cl); else cl.remove(); }
   if (mode === "tile") {
     settle(); clearHost(null);
-    if (chk.parentElement !== g || g.lastElementChild !== chk) g.appendChild(chk);
+    if (chk.parentElement !== g || g.lastElementChild !== chk) { g.appendChild(chk); moved(); }
     return;
   }
   const chs = [...q.querySelectorAll(".ch")];
@@ -1232,7 +1237,7 @@ function placeKey() {
     host.classList.add("key-host");
     const opt = host.querySelector(".opt");
     if (opt && host.firstElementChild !== opt) host.insertBefore(opt, host.firstElementChild);
-    if (chk.parentElement !== host || host.lastElementChild !== chk) host.appendChild(chk);
+    if (chk.parentElement !== host || host.lastElementChild !== chk) { host.appendChild(chk); moved(); }
     return;
   }
   clearHost(null);   // idle: the old host expands back at once; the key fades in place, then moves after .choices
@@ -1248,7 +1253,7 @@ function placeKey() {
       if (chk.parentElement !== old || g.querySelector(".ch.key-host") || old.classList.contains("key-host")) return;
       if (!S || S.prob.type !== "mc" || !root.classList.contains("ui-v7") || (g.dataset.key || "below") !== "beside") { chk.classList.remove("key-leaving"); return; }
       chk.classList.remove("key-leaving");
-      g.after(chk);
+      g.after(chk); moved();
     }, 200);
   } else { settle(); afterG(); }
 }
@@ -1683,7 +1688,7 @@ function wireMC(q) {
       if (e.key !== "Enter" || !S || S.finished) return;
       e.preventDefault();
       const n = [...q.querySelectorAll(".fix:not([hidden]) input")].find(x => !x.value.trim());
-      if (n) n.focus(); else submitMC();
+      if (n) n.focus(); else if (!keyOff($("#mcGo"))) submitMC();
       return;
     }
     const o = e.target.closest(".opt"); if (!o || !S || S.finished) return;
@@ -1695,7 +1700,7 @@ function wireMC(q) {
     const move = d => { const n = live[(i + d + live.length) % live.length]; roving(n); n.focus(); if (!many) select(n); };
     if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); move(1); }
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); if (many || o.getAttribute("aria-checked") === "true") submitMC(); else select(o); }
+    else if (e.key === "Enter") { e.preventDefault(); if (many || o.getAttribute("aria-checked") === "true") { if (!keyOff($("#mcGo"))) submitMC(); } else select(o); }
     else if (e.key === " ") { e.preventDefault(); if (many) tick(o); else select(o.getAttribute("aria-checked") === "true" ? null : o); }
     else if (many && S.prob.fix && /^(x|Backspace)$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); tick(o, "x"); }
     else if (/^([a-g]|[1-7])$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {         // A-G or 1-7 jump to that choice
@@ -1803,6 +1808,12 @@ function waitLive() {
   if (!e) { e = document.createElement("div"); e.id = "waitLive"; e.className = "sr-only"; e.setAttribute("aria-live", "polite"); document.body.append(e); }
   return e;
 }
+/* the ring's time is the app clock, set here only: as each vd-wait starts (first paint, reload, a re-shown key) and right after placeKey moves the key. --wd alone is late by the time to the first frame. */
+function ringClock(key) {
+  if (!key || !S || !S.wait) return;
+  for (const a of key.getAnimations({ subtree: true })) if (a.animationName === "vd-wait") a.currentTime = Date.now() - S.wait.t0 + a.effect.getTiming().delay;
+}
+document.addEventListener("animationstart", e => { if (e.animationName === "vd-wait") ringClock(e.target); });
 const waitReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function waitEls() {
   const p = S.prob;
@@ -1812,7 +1823,7 @@ function waitEls() {
 }
 function waitPaint() {
   const { btn, box } = waitEls(), n = Math.max(0, Math.ceil((S.wait.until - Date.now()) / 1000));
-  for (const e of [btn, box]) if (e && !e.style.getPropertyValue("--wd")) e.style.setProperty("--wd", `${-(Date.now() - S.wait.t0)}ms`);   // the sweep's animation-delay: a layer shown late (hidden -> shown) still starts at the elapsed time
+  for (const e of [btn, box, box && $("#mcGo")]) if (e && !e.style.getPropertyValue("--wd")) e.style.setProperty("--wd", `${-(Date.now() - S.wait.t0)}ms`);   // the sweep's animation-delay: a layer shown late (hidden -> shown) still starts at the elapsed time
   if (btn) {
     btn.classList.add("waiting"); btn.setAttribute("aria-disabled", "true"); btn.dataset.w = "1";
     if (!btn.dataset.lbl) btn.dataset.lbl = btn.getAttribute("aria-label") || "Check";
@@ -1827,6 +1838,7 @@ function waitPaint() {
 function waitClear() {
   clearTimeout(waitTimer); clearInterval(waitTick); waitTimer = waitTick = 0;
   document.querySelectorAll("#q .waiting").forEach(x => { x.classList.remove("waiting"); x.style.removeProperty("--wd"); });
+  $("#mcGo")?.style.removeProperty("--wd");   // single MC: the ring's key never has .waiting
   document.querySelectorAll("#q [data-w]").forEach(x => {
     x.removeAttribute("aria-disabled"); delete x.dataset.w;
     if (x.dataset.lbl) { x.setAttribute("aria-label", x.dataset.lbl); delete x.dataset.lbl; }
@@ -1984,7 +1996,7 @@ function wireFF() {
       if (e.key !== "Enter") return;
       e.preventDefault();
       const empty = ins.find(x => !x.value.trim());
-      if (empty) empty.focus(); else submitFF();
+      if (empty) empty.focus(); else if (!keyOff(go)) submitFF();
     });
   }
   go.addEventListener("click", submitFF);
@@ -2242,7 +2254,7 @@ function wireParts() {
     const { inp, go, box } = partEls(i);
     partKey(i);
     inp.addEventListener("input", () => { draftPut(S.code, i, inp.value); partKey(i); keyReset(go); box.classList.remove("bad"); vmark(box, null); if (xOn(i)) xPreview(xEls(i).pv, inp.value, null); });   // the arrow appears once there is text (like the code box); W137: the working + its value
-    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitPart(i); } });   // Enter submits THIS box
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!keyOff(go)) submitPart(i); } });   // Enter submits THIS box
     go.addEventListener("click", () => submitPart(i));
   });
 }

@@ -44,9 +44,10 @@ async function open(w, h) {
 }
 const read = page => page.evaluate(() => {
   const H = document.documentElement, main = document.querySelector("main"), R = e => { const r = e.getBoundingClientRect(); return { x: r.x, w: r.width, right: r.right }; };
+  const col = e => { const r = R(e), c = getComputedStyle(e), l = parseFloat(c.marginLeft), t = parseFloat(c.marginRight); return { x: r.x - l, w: r.w + l + t, right: r.right + t }; };   // the grid column: #freeze reaches 8px over it on both sides (room for the lifted row)
   const cs = getComputedStyle(main), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   const p = document.querySelector("#problem .md p"), out = { side: H.classList.contains("side"), v7: H.classList.contains("ui-v7"),
-    vw: innerWidth, docW: H.clientWidth, main: R(main), freeze: R(document.querySelector("#freeze")), sash: R(document.querySelector("#sash")),
+    vw: innerWidth, docW: H.clientWidth, main: R(main), freeze: col(document.querySelector("#freeze")), sash: R(document.querySelector("#sash")),
     work: R(document.querySelector("#work")), content: main.clientWidth - pad, para: null };
   if (p) {   // 65ch in px from the paragraph's own computed font: a hidden inline "0" is exactly 1ch
     const t = document.createElement("span"); t.textContent = "0"; t.style.cssText = "position:absolute;visibility:hidden;white-space:pre";

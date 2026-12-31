@@ -1167,6 +1167,7 @@ function clDrag(el) {
       const pin = sheetPin(peek, peek, gap);
       inset = pin; bd.style.setProperty("--cl-bt", pin + "px");
       paint(); atRest();
+      requestAnimationFrame(() => { if (phone() && cl.open) { vw = 0; onResize(); } });   // TQ-19A31B: measure again once shell.js has dropped the landscape .side class
     }
   });
 }
@@ -1617,9 +1618,9 @@ function clUserClose() {
   if (bridge.sideMQ.matches) return;                                      // NO-CLOSE: no desktop user path closes the sheet (dim, X, Escape, iOS Back, chip)
   if (!bridge.reduceMQ.matches && cl.sheetOut) cl.sheetOut(); else clClose();
 }
-function clClose(force) {                                                  // force: clReset only (a new question empties the box, applyMT opens it again)
+function clClose(force, keep) {                                            // force: clReset only (a new question empties the box, applyMT opens it again); keep: the window got narrow (phone turned, desktop resized), the repair ladder stays (TQ-83D0B8)
   if (!cl || !cl.open || (clPerm() && !force)) return;
-  rpUnmount(); if (!force) cluckToast();                                   // the brown repair box goes with the sheet; the first time ever, a note says where Cluck went
+  if (!keep) rpUnmount();   if (!force) cluckToast();                      // the brown repair box goes with the sheet; the first time ever, a note says where Cluck went
   window.stemT?.("cluck_dwell");   // telemetry: ms + scrolled_pct are measured in telemetry.js
   const back = !cl.auto || cl.el.contains(document.activeElement);         // focus goes back to the opener, but an auto-open never pulls it
   /* T2: fade the phone dim out before it is hidden. A sheetOut close wrote --da:0 when its settle began, so

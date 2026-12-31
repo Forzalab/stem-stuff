@@ -44,7 +44,7 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
   const T = `${W}x${H}`;
   const fabTop = () => page.evaluate(() => Math.round(document.querySelector("#padFab").getBoundingClientRect().top * 10) / 10);
   const geo = () => page.evaluate(() => { const f = document.querySelector("#padFab").getBoundingClientRect(), d = document.querySelector("#dock").getBoundingClientRect();
-    return { top: f.top, bottom: f.bottom, left: f.left, dockTop: d.top, vh: innerHeight, sy: Math.round(scrollY) }; });
+    return { top: f.top, bottom: f.bottom, left: f.left, dockTop: d.bottom > 0 ? d.top : innerHeight, vh: innerHeight, sy: Math.round(scrollY) }; });   // v7: no bar strip (#dock sits above the screen): the floor is the screen's edge
   const settle = settleFor(page);
   const shot = async name => { if (SHOTS && W === 390) { await settle(); await page.screenshot({ path: `${SHOTS}/fab-${name}-390.png` }); } };
   const range = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
@@ -60,8 +60,9 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     await page.evaluate(() => scrollTo(0, 1e6)); await settle();
     const g = await page.evaluate(() => { const r = e => e.getBoundingClientRect(), d = r(document.querySelector("#dock")), f = r(document.querySelector("#padFab"));
       const c = [...document.querySelectorAll("#q .opt, #q .ff, #q .send, #mcGo")].filter(e => e.offsetParent).map(r).sort((a, b) => b.bottom - a.bottom)[0];
-      return { cb: c.bottom, ct: c.top, cl: c.left, cr: c.right, dockTop: d.top, fabTop: f.top, fabBottom: f.bottom, fl: f.left, fr: f.right }; });
-    assert.ok(g.dockTop - g.cb <= 90, `dead gap ${Math.round(g.dockTop - g.cb)}px between the last control and the bar (max 90)`);
+      return { cb: c.bottom, ct: c.top, cl: c.left, cr: c.right, dockTop: d.bottom > 0 ? d.top : innerHeight, floor: d.bottom > 0 ? d.top : f.top, fabTop: f.top, fabBottom: f.bottom, fl: f.left, fr: f.right }; });
+    /* v7 has no bar under a lone question (bar strip gone): the button is the one fixed thing at the bottom, the gap is measured to it */
+    assert.ok(g.floor - g.cb <= 90, `dead gap ${Math.round(g.floor - g.cb)}px between the last control and the bar / button (max 90)`);
     assert.ok(g.cb <= g.dockTop, `last control under the bar: bottom ${g.cb} vs bar top ${g.dockTop}`);
     assert.ok(g.cb <= g.fabTop || g.cr <= g.fl || g.cl >= g.fr, `last control under the button: ${g.cb} vs ${g.fabTop}`);
     await page.evaluate(() => scrollTo(0, 0)); await settle();
@@ -230,6 +231,32 @@ for (const [W, H] of [[390, 844], [375, 667]]) {
     assert.ok(Math.abs(after - before) <= 2, `place not kept after reload: ${after} vs dropped ${before}`);
   });
   await step(`${W}x${H} no page errors`, async () => assert.deepEqual(errors, []));
+  await ctx.close();
+}
+/* a question list has a bar at the top: a drop on it rests under it, else the button takes the taps of Next and of the list (TQ-316862) */
+{
+  const W = 390, H = 844, BANK = "BANK_FABTOP", P = ["CSCI26_FB4", "CSCI26_FB5"].map(code => ({ ...CA, code, body: [{ type: "text", md: "One short line." }] }));
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+  await ctx.addCookies(DIET);
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
+  const page = await ctx.newPage(); page.setDefaultTimeout(6000);
+  await page.route(`**/b/${BANK}.json`, r => r.fulfill({ json: { code: BANK, problems: P, marks: {}, at: P[0].code } }));
+  const settle = settleFor(page), up = async () => { await page.waitForFunction(() => { const f = document.querySelector("#padFab"), n = document.querySelector("#qnav");
+    return !!f && !f.hidden && f.style.bottom !== "" && !!n && !n.hidden && document.fonts.status === "loaded" && !document.querySelector("#splash"); }, null, { timeout: 9000 }); await settle(); };
+  const free = () => page.evaluate(() => { const f = document.querySelector("#padFab").getBoundingClientRect();
+    const got = ["#qnext", "#qlistBtn"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(s); });
+    return { got, top: Math.round(f.top), bar: Math.round(document.querySelector("#qnav").getBoundingClientRect().bottom) }; });
+  await page.goto(`${BASE}/#${BANK}`, { waitUntil: "load" }); await up();
+  const cdp = await ctx.newCDPSession(page), touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  for (const [side, tx] of [["right", W - 40], ["left", 40]]) await step(`${W}x${H} question list: dropped on the top bar (${side}) the button rests under it, Next and the list take a tap, also after a reload`, async () => {
+    const f = await page.evaluate(() => { const r = document.querySelector("#padFab").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await touch("touchStart", f.x, f.y);
+    for (let i = 1; i <= 8; i++) await touch("touchMove", f.x + i * (tx - f.x) / 8, f.y + i * (36 - f.y) / 8);
+    await touch("touchEnd"); await page.waitForFunction(l => { const c = document.querySelector("#padFab").classList; return !c.contains("dragging") && c.contains("left") === l; }, side === "left", { timeout: 5000 }); await settle();
+    const a = await free(); assert.deepEqual(a.got, [true, true], "after the drop [Next, list]: " + JSON.stringify(a));
+    await page.reload({ waitUntil: "load" }); await up();
+    const b = await free(); assert.deepEqual(b.got, [true, true], "after a reload [Next, list]: " + JSON.stringify(b));
+  });
   await ctx.close();
 }
 /* phone sugar: no scratchpad (Tony, Oct 14: "HIDE THE SCRATCHPAD ON MOBILE SUGAR MODE"). No button, no pad, no peek, no room kept for

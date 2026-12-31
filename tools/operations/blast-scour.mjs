@@ -32,7 +32,7 @@
    hits: [{ line, snippet, why }] }.  Other line kinds: the meta line { meta: "blast-scour", scoured_sha, base_sha, ts, model, pr }
    and the override line { override: "scour-unavailable", head_sha, ts, by }.
    REOPEN rule ("anchor's code changed"): an item whose CAUSE changed reopens (cause_hash): a script item when its token's old -> new values
-   differ, an LLM item when the PR's diff of its cause file is another one than when it was marked. Editing the affected test to
+   differ, an LLM item when the PR's diff of its cause file is another one than when it was marked. The item's own file does not count: editing it to
    fix the item does NOT reopen it (that would loop). Script items the token scan no longer finds are dropped; LLM items carry.
    OVERRIDE (option A, Tony Nov 28): no TOTP in CI. Tony types his OTP in chat, a brain hook verifies it, the orc adds the label
    `scour-ok-tony`. The scour-unavailable path passes only if that label is present AND the override line's head_sha is this PR's
@@ -164,7 +164,7 @@ export function seedItems(j, sha = "") {
 // under and reopens when it is another one now, so no sha is needed: a rebase, a marks commit or a lost cache changes nothing. Returns { items, notes }.
 export function mergeItems({ existing, seeds, llm, causeHash = () => "", sha }) {
   const notes = [], prev = new Map(existing.map(i => [i.id, i])), out = new Map();
-  const hashOf = (it) => (it.source === "script" ? it.cause_hash : (it.cause_files || []).map(causeHash).filter(Boolean).join("+"));
+  const hashOf = (it) => (it.source === "script" ? it.cause_hash : (it.cause_files || []).filter(f => f !== it.file).map(causeHash).filter(Boolean).join("+"));
   const reopen = (it, why) => { notes.push(`reopened ${it.file} ${it.anchor}: ${why}`); return { ...it, status: "open", prev_status: it.status, prev_reason: it.reason || "", reason: "", by: "", ts: "" }; };
   const carry = (fresh, old) => {   // fresh = new data, old = stored status
     const now = hashOf(fresh), it = { ...fresh, scoured_sha: old.scoured_sha || fresh.scoured_sha, status: old.status, reason: old.reason || "", by: old.by || "", ts: old.ts || "", cause_hash: now || old.cause_hash || "" };
@@ -193,6 +193,9 @@ export function quietMs({ pushedAt, quietMin, now }) {
 // DeepSeek V4.1 Flash list price, $ per 1M tokens, double on weekdays 01-04 and 06-10 UTC (api-docs.deepseek.com/quick_start/pricing).
 const PRICE = { miss: 0.15, hit: 0.003, out: 0.60 };
 export const CAP_PR = 1, CAP_REPO = 5, CAP_WEEK_PCT = 99;   // $ per PR and per repo in 24 h, % of the plan's week. Here, not in the workflow: a PR runs main's copy, so it cannot raise its own cap.
+// Tony, Dec 28 2026 01:27 PST: 2 dollars per PR for 6 hours. The clock ends it, no second change needed.
+export const RAISED = { usd: 2, from: Date.parse("2026-12-28T09:27:00Z"), until: Date.parse("2026-12-28T15:30:00Z") };
+export const capPr = (now) => now >= RAISED.from && now < RAISED.until ? RAISED.usd : CAP_PR;
 export function callCost({ usage, secs = 0, at }) {   // no usage (cut, timed out) = what the model can have written in that time (measured Dec 20-22: ~125 tokens/s)
   const d = new Date(at), h = d.getUTCHours(), peak = d.getUTCDay() % 6 !== 0 && ((h >= 1 && h < 4) || (h >= 6 && h < 10)) ? 2 : 1;
   const u = usage || { prompt_tokens: 20000, completion_tokens: secs * 125 }, hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
@@ -216,12 +219,19 @@ export function spentToday({ json, pr, now }) {
 // The usage page: {"usage":{"weekly":{"status":"ok","percent":12}}}. Another shape or status = null (cannot see it), never 0.
 export function weekPctOf(j) { const w = j?.usage?.weekly; return w?.status === "ok" && typeof w.percent === "number" && w.percent >= 0 ? w.percent : null; }
 
+const usd = (n) => "$" + n.toFixed(2);
+
+// What the run did cost, shown at the end of every run. spent: { pr, repo } in $ of earlier runs, null = the counter was not read (never shown as 0).
+export function costLine({ spent, run, cap = CAP_PR }) {
+  const day = spent ? `this PR ${usd(spent.pr + run)} in 24 h, all PRs ${usd(spent.repo + run)} in 24 h` : "24 h sum unknown";
+  return `review cost: this run ${usd(run)}, ${day}; limits ${usd(cap)} and ${usd(CAP_REPO)}; price per million tokens $${PRICE.miss} in, $${PRICE.hit} cached, $${PRICE.out} out`;
+}
+
 // "" = go on, else the reason to stop. spent: { pr, repo } in $ or null; run: $ of this run; weekPct: % of the plan's week used, or null.
-export function fuse({ spent, run, weekPct = null }) {
-  const usd = (n) => "$" + n.toFixed(2);
+export function fuse({ spent, run, weekPct = null, cap = CAP_PR }) {
   if (weekPct !== null && weekPct >= CAP_WEEK_PCT) return `the plan's week is ${Math.round(weekPct)}% used (stop at ${CAP_WEEK_PCT}%)`;
-  if (!spent) return weekPct === null ? "neither the 24 h spend nor the plan's usage can be read" : run >= CAP_PR ? `this run spent ${usd(run)} (cap ${usd(CAP_PR)})` : "";
-  if (spent.pr + run >= CAP_PR) return `this PR spent ${usd(spent.pr + run)} in 24 h (cap ${usd(CAP_PR)})`;
+  if (!spent) return weekPct === null ? "neither the 24 h spend nor the plan's usage can be read" : run >= cap ? `this run spent ${usd(run)} (cap ${usd(cap)})` : "";
+  if (spent.pr + run >= cap) return `this PR spent ${usd(spent.pr + run)} in 24 h (cap ${usd(cap)})`;
   if (spent.repo + run >= CAP_REPO) return `all PRs spent ${usd(spent.repo + run)} in 24 h (cap ${usd(CAP_REPO)})`;
   return "";
 }
@@ -918,7 +928,9 @@ function git(repo, args, opt = {}) {
   const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 1 << 29, ...opt });
   return { ok: r.status === 0, out: r.stdout || "", err: r.stderr || "" };
 }
-const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js"];
+const EXCL = [":(exclude).blast", ":(exclude)*.lock", ":(exclude)package-lock.json", ":(exclude)client/vendor", ":(exclude)*.min.js",
+  // TQ-B3CB8D (Tony Dec 26): two files no reader can learn from. The Mermaid copy is compared byte for byte with a fresh build (tests/mermaid-api.test.mjs AC1); the other is base64 fonts of a test page. Whole paths, never a pattern.
+  ":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"];
 const SKIP_LIST = /(^|\/)(node_modules|vendor|\.blast)\/|\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|mp4|pdf|lock)$/i;
 
 function gather({ repo, base, head, pr }) {
@@ -997,12 +1009,17 @@ async function main(argv) {
   const headSha = process.env.HEAD_SHA || git(repo, ["rev-parse", head]).out.trim();
   const cacheDir = has("--dry") ? "" : process.env.SCOUR_CACHE_DIR || path.join(os.tmpdir(), "blast-scour-cache"), openFile = path.join(cacheDir, `items-pr-${pr}.jsonl`);
   const openText = cacheDir && fs.existsSync(openFile) ? fs.readFileSync(openFile, "utf8") : "";   // there = this PR was reviewed before
-  let g;
-  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + scrubError(e)); return 1; }
-  const model = process.env.SCOUR_MODEL || MODEL, log = (s) => console.error(s);
   // The meter: $ of this run, in <cache dir>/spent (cents) before and after every call, so a cancelled call is counted too.
   const inCi = process.env.SCOUR_CACHES_JSON !== undefined, spent = inCi ? spentToday({ json: process.env.SCOUR_CACHES_JSON, pr, now: Date.now() }) : { pr: 0, repo: 0 };
   let run = 0, last = null;
+  const cost = () => {   // the last line of every run: log + CI step summary. Outside CI no counter is read.
+    const line = costLine({ spent: inCi ? spent : null, run, cap: capPr(Date.now()) });
+    console.error(line);
+    if (process.env.GITHUB_STEP_SUMMARY) try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n"); } catch (e) { console.error(`scour: step summary not written (${scrubError(e).slice(0, 120)})`); }
+  };
+  let g;
+  try { g = gather({ repo, base: arg("--base"), head, pr }); } catch (e) { console.error("blast-scour: " + scrubError(e)); cost(); return 1; }
+  const model = process.env.SCOUR_MODEL || MODEL, log = (s) => console.error(s);
   const meter = (usd) => { run += usd; if (cacheDir) try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(path.join(cacheDir, "spent"), String(Math.ceil(run * 100))); } catch { /* the save step then keeps the old number */ } };
   meter(0);
   const ladder = makeLadder({ log, seed: `${pr}:${headSha}`, onUsage: (u) => { last = u; } });
@@ -1013,7 +1030,7 @@ async function main(argv) {
   })());
   const paid = async (m) => {
     await settle();
-    const why = fuse({ spent, run, weekPct: inCi ? await weekUsed() : null });
+    const why = fuse({ spent, run, weekPct: inCi ? await weekUsed() : null, cap: capPr(Date.now()) });
     if (why) throw Object.assign(new Error(`usage limit: ${why}`), { stop: true, allFailed: true });
     const t0 = Date.now(), hold = callCost({ secs: 160, at: t0 }); last = null; meter(hold);
     let ok = false;
@@ -1037,6 +1054,7 @@ async function main(argv) {
     if (!has("--dry") && (r.items.length || g.existingText)) { fs.mkdirSync(path.dirname(jf), { recursive: true }); fs.writeFileSync(jf, r.text); }
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
     printTable(r.items);
+    cost();
     return 1;
   }
   for (const n of r.notes) console.error(`blast-scour: ${n}`);
@@ -1044,6 +1062,7 @@ async function main(argv) {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `items_changed=${r.itemsChanged}\n`);
   console.error(r.itemsChanged ? `blast-scour: ${path.relative(repo, jf)} CHANGED: commit it to the PR branch (the CI artifact has it), then mark each open item.` : "blast-scour: the committed JSONL is up to date.");
   printTable(r.items);
+  cost();
   return 0;
 }
 
@@ -1207,6 +1226,7 @@ async function selfTest() {
   eq(await rejectMsg(() => callOpenCode([], { key: "key-zero-xyz", model: "m", baseUrl: "https://opencode.ai/x", fetchFn: async () => ({ ok: true, status: 200, text: async () => sse({ choices: [{ delta: { role: "assistant" }, finish_reason: "stop" }] }) + "data: [DONE]\r\n\r\n" }) })),
     "API reply has no message content (finish_reason=stop prompt_tokens=? completion_tokens=? reasoning_tokens=?)", "SSE with zero content + finish_reason keeps today's empty-reply error");
   for (const f of [sfile, pline.split("reasoning_file=")[1]]) { try { if (f) fs.unlinkSync(f); } catch {} }
+  eq(EXCL.filter(x => /mermaid|fixtures/.test(x)), [":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"], "only these two whole paths of the diagrams are unread");
   console.log("blast-scour self-test: ok");
   return 0;
 }

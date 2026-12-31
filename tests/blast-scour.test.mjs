@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, capPr, RAISED, costLine, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -457,6 +457,14 @@ test("budget: spend is read from the saved entry names; every cap stops, an unre
   assert.match(fuse({ spent: null, run: 0 }), /neither/);
   assert.equal(fuse({ spent: null, run: 0, weekPct: 10 }), "");
   assert.match(fuse({ spent: null, run: CAP_PR, weekPct: 10 }), /this run spent/);
+  // the 6 hour raise of Dec 28 2026: 2 dollars before its end, 1 dollar from then on
+  const spent = { pr: 1.03, repo: 1.5 }, inside = capPr(RAISED.until - 1), after = capPr(RAISED.until);
+  assert.deepEqual([capPr(RAISED.from - 1), inside, after], [1, 2, 1]);
+  assert.equal((RAISED.until - RAISED.from) / 36e5 < 6.1, true, "about 6 hours, no more");
+  assert.equal(fuse({ spent, run: 0, cap: inside }), "");
+  assert.match(fuse({ spent, run: 1, cap: inside }), /this PR spent \$2\.03 in 24 h \(cap \$2\.00\)/);
+  assert.match(fuse({ spent, run: 0, cap: after }), /this PR spent \$1\.03 in 24 h \(cap \$1\.00\)/);
+  assert.match(costLine({ spent, run: 0, cap: inside }), /limits \$2\.00 and \$5\.00/);
   const page = (w) => weekPctOf({ usage: { weekly: w } });
   assert.deepEqual([page({ status: "ok", percent: 12 }), page({ status: "limited", percent: 12 }), page({ status: "ok" }), weekPctOf({}), weekPctOf(null)], [12, null, null, null, null], "anything unknown is no zero");
   const usage = { prompt_tokens: 1e6, prompt_cache_hit_tokens: 5e5, completion_tokens: 1e6 };
@@ -615,8 +623,47 @@ test("a PR's life, whole script against a fake API: each piece of content is pai
     commit({ "client/z.js": "2\n" }); assert.deepEqual(await read(), [0, ["client/z.js"]], "F a late edit to one old line pays for that piece only");
     commit({ "client/g.js": "1\n" });
     const caches = (c) => JSON.stringify({ actions_caches: [{ key: `blast-scour-v2-7-1-1-c${c}`, created_at: new Date().toISOString() }] });
-    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100) }), [1, []], "E over the cap: red, nothing paid");
+    assert.deepEqual(await read({ SCOUR_CACHES_JSON: caches(100 * capPr(Date.now())) }), [1, []], "E over the cap: red, nothing paid");
     assert.deepEqual(await read({ SCOUR_CACHES_JSON: "unreadable" }), [1, []], "E no counter at all: red, nothing paid");
+  } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("review cost: every run, green or red, ends with what it, its PR and all PRs did cost, in the log and in the step summary", async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-cost-")), repo = path.join(d, "repo"), summary = path.join(d, "summary.md"); fs.mkdirSync(repo);
+  let calls = 0;
+  const usage = { ["prompt_" + "tokens"]: 1e6, ["completion_" + "tokens"]: 1e6 };   // one call: a million in, a million out
+  const server = createServer((q, s) => { q.resume(); q.on("end", () => {
+    if (q.method === "GET") { s.statusCode = 404; s.end(); return; }
+    calls++;
+    s.end(JSON.stringify({ choices: [{ message: { content: ANSWER }, finish_reason: "stop" }], usage }));
+  }); });
+  await new Promise(ok => server.listen(0, "127.0.0.1", ok));
+  const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); };
+  const commit = (f, t) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); git("add", "-A"); git("commit", "-qm", "c"); };
+  const now = Date.parse("2026-12-19T12:00:00Z");   // a Saturday: no peak price, so the sums below are literal
+  const saved = (...list) => JSON.stringify({ actions_caches: list.map(([pr, cents]) => ({ key: `blast-scour-v2-${pr}-1-1-c${cents}`, created_at: new Date(now - 6e4).toISOString() })) });
+  const run = async (caches) => {   // -> [exit code, the cost lines of the log, the step summary]
+    const env = { ...process.env, OPENCODE_API_KEY: "k", SCOUR_BASE_URL: `http://127.0.0.1:${server.address().port}`, SCOUR_CACHE_DIR: path.join(d, "cache"), SCOUR_HEAVY: "off", SCOUR_CACHES_JSON: caches, GITHUB_STEP_SUMMARY: summary };
+    for (const k of ["SCOUR_QUIET_MIN", "HEAD_SHA", "LABELS", "GITHUB_OUTPUT"]) delete env[k];
+    fs.rmSync(summary, { force: true });
+    const clock = `data:text/javascript,Date.now=()=>${now}`; let err = "";
+    const code = await new Promise(ok => { const c = spawn(process.execPath, ["--import", clock, path.join(HERE, "../tools/operations/blast-scour.mjs"), "--repo", repo, "--pr", "7", "--base", "main"], { env, stdio: ["ignore", "ignore", "pipe"] }); c.stderr.on("data", x => (err += x)); c.on("close", ok); });
+    return [code, err.split("\n").filter(l => l.startsWith("review cost: ")), fs.existsSync(summary) ? fs.readFileSync(summary, "utf8") : ""];
+  };
+  const tail = "; limits $1.00 and $5.00; price per million tokens $0.15 in, $0.003 cached, $0.6 out";
+  const line = (s) => "review cost: " + s + tail;
+  try {
+    git("init", "-q", "-b", "main"); commit("client/z.js", "0\n"); git("checkout", "-q", "-b", "pr"); commit("client/a.js", "export const a = 1;\n");
+    let want = line("this run $0.75, this PR $0.95 in 24 h, all PRs $1.25 in 24 h");
+    assert.deepEqual(await run(saved([7, 20], [8, 30])), [0, [want], want + "\n"], "20 cents saved for this PR, 30 for another, one call");
+    want = line("this run $0.00, this PR $0.00 in 24 h, all PRs $0.00 in 24 h");
+    assert.deepEqual(await run(saved()), [0, [want], want + "\n"], "all read, nothing saved: a zero is a zero");
+    want = line("this run $0.00, 24 h sum unknown");
+    assert.deepEqual(await run("unreadable"), [0, [want], want + "\n"], "no counter: unknown, never 0");
+    commit("client/b.js", "export const b = 2;\n");
+    want = line("this run $0.00, this PR $1.00 in 24 h, all PRs $1.00 in 24 h");
+    assert.deepEqual(await run(saved([7, 100])), [1, [want], want + "\n"], "a red run shows the line");
+    assert.equal(calls, 1);
   } finally { server.close(); fs.rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -850,4 +897,41 @@ test("rawHash in causeHashes: a stored false-positive bank mark opens when only 
   const r1 = await run(bd("server/data/problems.json", 2), "", [item]), marked = r1.text.replace('"status":"open","reason":""', '"status":"false-positive","reason":"ok"');
   assert.match(marked, /"cause_hash":"[0-9a-f]{12}"/);
   assert.equal((await run(bd("server/data/problems.json", 3), marked, [])).items.find(i => i.anchor === "cause").status, "open");
+});
+
+test("a note's own file does not reopen it (the fix); another cause file still does", () => {
+  const own = "tests/a.pw.mjs", other = "client/a.css";
+  const note = (cause_files, cause_hash) => ({ id: "n", file: own, anchor: "t", kind: "assert", source: "llm", cause_files, cause_hash, status: "remedied", reason: "fixed", hits: [] });
+  const after = (it, hashes) => { const r = mergeItems({ existing: [it], seeds: [], llm: [], causeHash: (f) => hashes[f] || "" }).items[0]; return [r.status, r.cause_hash]; };
+  assert.deepEqual(after(note([own], "a1"), { [own]: "a2" }), ["remedied", "a1"], "own file only, then the fix: stays, and an old stored hash needs no migration");
+  assert.deepEqual(after(note([own, other], "b1"), { [own]: "a2", [other]: "b1" }), ["remedied", "b1"], "own + other, only the own file changed: stays");
+  assert.deepEqual(after(note([own, other], "b1"), { [own]: "a2", [other]: "b2" }), ["open", "b2"], "own + other, the other changed: open");
+  assert.deepEqual(after(note([other], "b1"), { [other]: "b2" }), ["open", "b2"], "other cause file changed: open");
+});
+
+test("CI scour step: a branch that merged the base branch is read for its own files only (stored base.sha is old)", () => {
+  const yml = fs.readFileSync(path.join(HERE, "..", ".github/workflows/tests.yml"), "utf8"), job = yml.slice(yml.indexOf("\n  blast-scour:"));
+  const step = job.slice(job.indexOf("- id: scour\n"), job.indexOf("- id: spent")), body = step.slice(step.indexOf("run: |\n") + 7).replace(/^ {10}/gm, "");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "scour-base-"));
+  try {
+    const repo = path.join(d, "repo"), bin = path.join(d, "bin"), gate = path.join(d, "gate"); for (const x of [repo, bin, gate]) fs.mkdirSync(x);
+    for (const f of ["blast-scour.mjs", "blast-radius.mjs"]) fs.copyFileSync(path.join(HERE, "../tools/operations", f), path.join(gate, f));
+    fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\ncase \"$2\" in *caches*) echo '{\"actions_caches\":[]}';; esac\n", { mode: 0o755 });
+    const git = (...a) => { const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+    const put = (f) => { fs.mkdirSync(path.join(repo, "client"), { recursive: true }); fs.writeFileSync(path.join(repo, "client", f), `export const x = "${f}";\n`); git("add", "-A"); git("commit", "-qm", f); return git("rev-parse", "HEAD"); };
+    git("init", "-q", "-b", "main");
+    const old = put("z.js"); git("checkout", "-q", "-b", "pr"); put("pr.js");
+    git("checkout", "-q", "main"); put("main.js"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "pr"); const behind = git("rev-parse", "HEAD"); git("merge", "-q", "--no-ff", "main", "-m", "merge main");
+    const head = git("rev-parse", "HEAD");
+    const units = (ref, at = head) => {   // no key: the run stops red after it has cut the diff, nothing is paid
+      const env = { PATH: `${bin}:${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: d, RUNNER_TEMP: d, GITHUB_WORKSPACE: repo, SCOUR_CACHE_DIR: path.join(d, "cache-" + ref + at), SCOUR_BASE_URL: "http://127.0.0.1:9", SCOUR_HEAVY: "off", PR_NUMBER: "1", BASE_SHA: old, BASE_REF: ref, HEAD_SHA: at, REPO: "o/r", PR: "1" };
+      const r = spawnSync("bash", ["-c", body], { cwd: repo, encoding: "utf8", env });
+      fs.rmSync(path.join(repo, ".blast"), { recursive: true, force: true });
+      return /scour: (\d+) unit\(s\)/.exec(r.stderr)?.[1] ?? r.stderr;
+    };
+    assert.equal(units("main"), "1", "only the PR's file");
+    assert.equal(units("main", behind), "1", "behind main, not merged: the same list");
+    assert.equal(units("gone"), "2", "no such branch: the stored base sha, as before");
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

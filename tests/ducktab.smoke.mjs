@@ -39,7 +39,7 @@ async function fresh(ui) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: "block" });
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);   // flag only: no stem-mode=diet, so modeOf() = sugar
   const page = await ctx.newPage();
-  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}`);
+  await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "ducktab.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
   await opened(page);
@@ -68,7 +68,7 @@ try {
     await ctx.close();
   });
 
-  await step("E: no ui-v7: the button is NOT fixed", async () => {
+  await step("E: the old look (?ui=off): the button is NOT fixed", async () => {
     const { ctx, page } = await fresh(false);
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")), false, "the flag is off");
     await page.waitForTimeout(600);

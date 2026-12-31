@@ -248,5 +248,25 @@ try {
     assert.notEqual(r, false);
     await ctx.close();
   });
+  await step("calc.html without the flag: the start page (390 + 1280, four addresses), no coach data asked, Back skips calc.html", async () => {
+    const OTHER = BASE + "/privacy.html", wrong = [];
+    for (const [width, height] of [[390, 844], [1280, 800]]) for (const q of ["", "?model=ti36xpro&routine=R1", "?theme=light&step=2", "?cram=BANK_P3X"]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block" });   // no init script: nothing puts cc-calc-on on <html>
+      const page = await ctx.newPage(), errs = [], data = [];
+      page.on("pageerror", e => errs.push(e.message));
+      page.on("request", r => { if (/\/(calc-layout|calc-steps|cram)\.json/.test(r.url())) data.push(r.url().split("/").pop()); });
+      try {
+        await page.goto(OTHER);
+        await page.goto(BASE + "/calc.html" + q);
+        await page.waitForURL(u => u.pathname === "/", { timeout: 8000 });
+        await anyUp(page);
+        assert.deepEqual([data, errs], [[], []]);
+        await page.goBack();
+        assert.equal(page.url(), OTHER, "Back from the start page");
+      } catch (e) { wrong.push(`${width} "${q}": ${e.message.split("\n")[0]} (at ${page.url()})`); }
+      await ctx.close();
+    }
+    assert.equal(wrong.length, 0, `${wrong.length} of 8: ${wrong.slice(0, 3).join(" | ")}`);
+  });
 } finally { await browser.close(); srv.kill(); }
 console.log(failures ? `${failures} failed` : "all ok"); process.exit(failures ? 1 : 0);

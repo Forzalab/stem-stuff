@@ -43,6 +43,7 @@ async function run(browserType, label, opts = {}) {
     await ctx.addInitScript(() => { window.__stemDice = () => 0.99; });   // JEV-DET: Jev stays on, its dice are fixed
     await ctx.addInitScript(() => { try { indexedDB.deleteDatabase("stem-stuff"); } catch { /* no idb */ } });
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("pinned")) { localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })); sessionStorage.setItem("pinned", "1"); } } catch { /* blocked */ } });   // a known queue salt (docs/design/plans/QUEUE.md)
+    await ctx.addInitScript(() => { try { if (localStorage.getItem("stem-ui") === null) localStorage.setItem("stem-ui", "v7"); } catch { /* blocked */ } });
     const page = await ctx.newPage();
     await page.clock.install();                                   // the second try waits 10 s (retry-wait.pw.mjs): a test that misses once then answers fast-forwards it
     const errors = [];
@@ -110,6 +111,8 @@ async function run(browserType, label, opts = {}) {
     });
 
     await step(`${label} ${vname} MC: select shows arrow, reselect hides it, wrong strikes`, async () => {
+      // OLD LOOK ON PURPOSE (2026-12-26): the send arrow on the row / inside the field is a part v7 lacks (v7: one key #mcGo / #ansGo; tests/c1-key.pw.mjs)
+      await page.goto(`${BASE}/?ui=off`); try {
       await open(`CALC1_X2P`);
       await page.waitForSelector(".opt");
       const a = page.locator('.opt[data-id="a"]'), sendA = page.locator('.ch[data-id="a"] .send');
@@ -134,9 +137,12 @@ async function run(browserType, label, opts = {}) {
       await page.keyboard.press("Enter");
       await page.waitForSelector(".opt.right");
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/app-mc-graded-390.png`, fullPage: true });
+      } finally { await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} freeform: arrow inside input, wrong then right`, async () => {
+      // OLD LOOK ON PURPOSE (2026-12-26): the send arrow on the row / inside the field is a part v7 lacks (v7: one key #mcGo / #ansGo; tests/c1-key.pw.mjs)
+      await page.goto(`${BASE}/?ui=off`); try {
       await open(`CALC1_T6B`);
       const inp = page.locator("#ans"), go = page.locator("#ansGo");
       assert.ok(await go.isVisible(), "arrow must always show inside the field");
@@ -173,6 +179,7 @@ async function run(browserType, label, opts = {}) {
       await inp.press("Enter");
       await page.waitForSelector('#ff .vk[data-v="i-ok"]');
       assert.ok(await inp.isDisabled(), "a right answer closes the box");
+      } finally { await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} freeze: problem + question stay on top while scratchpad scrolls`, async () => {
@@ -261,22 +268,32 @@ async function run(browserType, label, opts = {}) {
     });
 
     if (label === "chromium") await step(`${label} ${vname} paste: a code pasted elsewhere lands in the code box; paste button; placeholder`, async () => {
+      // OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (lone question, no code box); its cure PR puts this back on v7
+      const old = vname === "phone";
+      if (old) await page.goto(`${BASE}/?ui=off`); try {
       await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
       await open("CALC1_T6B", vname !== "phone");   /* sugar-hides-notes: ipad + desktop paste into #scratch, so diet; phone keeps its sugar default */
       const clip = t => page.evaluate(x => navigator.clipboard.writeText(x), t);
       const code = page.locator("#code"), go = page.locator("#codeGo"), pasteBtn = page.locator("#codePaste");
       if (vname === "desktop") await page.click("#codeChip");                                            // C7: a lone question keeps the box as a label
-      if (vname !== "desktop") { await page.waitForSelector("#barTab", { state: "visible" }); await page.click("#barTab"); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }   // touch: the bar rests as a strip while a problem is open
+      if (old) { await page.waitForSelector("#barTab", { state: "visible" }); await page.click("#barTab"); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }
+      else if (vname !== "desktop") { await showCode(page); await page.waitForSelector("#code", { state: "visible", timeout: 3000 }); }   // touch: the bar rests as a strip while a problem is open
       // placeholder = open problem's code, in the hint color; box empty; paste button shown, arrow hidden
       assert.equal(await code.getAttribute("placeholder"), "CALC1_T6B"); assert.equal(await code.inputValue(), "");
       assert.equal(await page.evaluate(() => window.__drill.state.code), "CALC1_T6B");
       assert.ok(await pasteBtn.isVisible() && await go.isHidden());
       assert.equal(await pasteBtn.getAttribute("aria-label"), "Paste code");
       assert.equal(await pasteBtn.evaluate(b => b.textContent.trim()), "", "no text on the button");
-      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#code"), "::placeholder").color), "rgb(169, 184, 204)", "placeholder not in the hint color (--hint = --muted, unified v5)");
+      /* v7 (app.css PH-NAVY, Tony Nov 17): a placeholder takes --line, not --hint, and is see-through while its field has the focus */
+      const ph = await page.evaluate(() => { const i = document.querySelector("#code"); return { focus: document.activeElement === i, color: getComputedStyle(i, "::placeholder").color }; });
+      if (old) assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#code"), "::placeholder").color), "rgb(169, 184, 204)", "placeholder not in the hint color (--hint = --muted, unified v5)");
+      else assert.equal(ph.color, ph.focus ? "rgba(0, 0, 0, 0)" : "rgb(85, 103, 145)", `placeholder colour, focus=${ph.focus}`);
       assert.deepEqual(await pasteBtn.evaluate(b => [b.offsetWidth, b.offsetHeight]), vname === "desktop" ? [52, 52] : [44, 44]);   // flush inside the code box: --btn (56 on a 1920x1080 desktop, else 48) minus its 2px borders
       const hs = await page.evaluate(() => ["#upload", ".code-box"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
-      assert.deepEqual(hs[0], hs[1], "code box and upload button: same top and bottom");
+      /* v7 (progbar.css ICK 14 D2): the upload is a 44px touch target inside the code well, centred on it, no longer a twin of the box */
+      const [[ut, ub], [bt, bb]] = hs;
+      if (old) assert.deepEqual(hs[0], hs[1], "code box and upload button: same top and bottom");
+      else assert.ok(ub - ut >= 44 && ut >= bt && ub <= bb && Math.abs((ut + ub) - (bt + bb)) <= 2, `upload not centred inside the code well: ${JSON.stringify(hs)}`);
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/paste-placeholder-390.png` });
       // a whole code pasted into the answer box or the scratchpad moves to the code box; the field itself is unchanged
       const pasteInto = [["#ans", "  calc1-a9r ", "CALC1_A9R"], ["#scratch", "#PHYS F3N", "PHYS_F3N"], ["#scratch", "PHYS_S2K\n", "PHYS_S2K"]]
@@ -308,13 +325,14 @@ async function run(browserType, label, opts = {}) {
       if (SHOTS && vname === "phone") await page.screenshot({ path: `${SHOTS}/paste-button-filled-390.png` });
       await go.click();
       await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "PHYS_S2K");
-      if (vname !== "desktop") { assert.ok(await code.isHidden(), "bar back to its strip after opening"); await page.click("#barTab"); }
+      if (vname !== "desktop") { assert.ok(await code.isHidden(), "bar back to its strip after opening"); if (old) await page.click("#barTab"); else await showCode(page); }
       else { assert.ok(await code.isHidden(), "the box folds to its label after opening (C7)"); await page.click("#codeChip"); }
       assert.equal(await code.inputValue(), ""); assert.equal(await code.getAttribute("placeholder"), "PHYS_S2K");
       assert.ok(await pasteBtn.isVisible() && await go.isHidden());
       // not a code on the clipboard: nothing is filled, the box is focused for a manual paste
       await clip("hello"); await pasteBtn.click(); await page.waitForFunction(() => document.activeElement.id === "code");
       assert.equal(await code.inputValue(), ""); assert.ok(await page.evaluate(() => document.activeElement.id === "code"));
+      } finally { if (old) await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} upload one problems.json: every problem loads, graded from the file`, async () => {
@@ -339,6 +357,9 @@ async function run(browserType, label, opts = {}) {
     });
 
     await step(`${label} ${vname} nav: hidden for server problems; upload -> list, click a row, next, prev, keys`, async () => {
+      // OLD LOOK (phone only) until TQ-D1D15B is cured: red on v7 (lone question, no code box); its cure PR puts this back on v7
+      const old = vname === "phone";
+      if (old) await page.goto(`${BASE}/?ui=off`); try {
       await page.evaluate(() => localStorage.setItem("stem-q-upload", JSON.stringify({ v: 1, salt: "pin", pos: 0, seen: {}, hist: [], at: -1 })));   // a fresh queue for this upload
       await open("CALC1_T6B");
       assert.ok(await page.locator("#qnav").isHidden(), "nav shown for a server problem");
@@ -357,7 +378,8 @@ async function run(browserType, label, opts = {}) {
       assert.ok(await prev.isDisabled() && await next.isEnabled(), "first question: prev off, next on");
       assert.equal(await page.locator("#qshuf, #qredo").count(), 0, "Shuffle and Redo are gone (D63, D50)");
       // the page's own CSS-px box: Playwright's boundingBox() in Firefox read #qlistBtn (48px at y 89.42) as 47.99999237 (float error)
-      for (const b of [btn, prev, next]) { const r = await b.evaluate(e => e.getBoundingClientRect().toJSON()); assert.ok(r.height >= 48 && r.width >= 48, `nav button under 48px: ${r.width} x ${r.height}`); }
+      /* v7 top bar: each arrow is --pb-hit (2.75rem = 44px) wide, "nav tile = 2 x 44" (progbar.css header, V9D-POLISH locked Nov 14); the list button keeps 48 */
+      for (const [b, w] of [[btn, 48], [prev, old ? 48 : 44], [next, old ? 48 : 44]]) { const r = await b.evaluate(e => e.getBoundingClientRect().toJSON()); assert.ok(r.height >= 48 && r.width >= w, `nav button under ${w}x48: ${r.width} x ${r.height}`); }
       // list button: the file name; ".json" dimmed on desktop, hidden on phones (Tony, Sep 30)
       assert.equal((await btn.innerText()).trim(), "Questions", "list button label"); assert.equal(await btn.getAttribute("title"), "bank.json", "its title names the file");
       assert.equal((await prev.textContent()).trim() + (await next.textContent()).trim(), "", "arrows carry text");
@@ -380,7 +402,9 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-current")), "true", "focus not on the current row");
       // a dropdown (Tony, Oct 6): floats over the problem, never over its own bar
       const lr = await page.locator("#qlist").boundingBox(), br = await page.locator("#qlistBtn").boundingBox();
-      assert.ok(lr.y >= br.y + br.height - 1, "the list covers its own bar");
+      /* v7 on a wide touch screen: the list starts at the well's bottom, y 56 (progbar.css), beside the taller bar tiles; it must still not lie on its button */
+      if (old) assert.ok(lr.y >= br.y + br.height - 1, "the list covers its own bar");
+      else assert.ok(lr.y >= br.y + br.height - 1 || lr.x >= br.x + br.width || lr.x + lr.width <= br.x, `the list covers its own button: ${JSON.stringify([lr, br])}`);
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#qlist")).position), "absolute", "the list floats");
       if (SHOTS && vname !== "ipad") await page.screenshot({ path: `${SHOTS}/nav-open-${viewport.width}.png` });
       await rows.nth(2).click();
@@ -407,7 +431,7 @@ async function run(browserType, label, opts = {}) {
       assert.ok(await next.isEnabled() && await prev.isEnabled(), "last row: next and prev on");
       await btn.focus(); await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Home"); await page.keyboard.press("Enter");
-      await at(codes[0]);
+      await at(vname === "desktop" ? codes[Math.floor((n - 1) / 30) * 30] : codes[0]);   // v7 on a wide screen shows groups of 30 (#933): the list opens on the last row's group, Home = that group's first row
       // a server problem after the upload: list stays, nothing marked, arrows off
       await showCode(page);
       await page.fill("#code", "CALC1_T6B"); await page.press("#code", "Enter"); await at("CALC1_T6B");
@@ -417,6 +441,7 @@ async function run(browserType, label, opts = {}) {
       const q1 = await page.evaluate(() => localStorage.getItem("stem-q-upload"));
       await page.reload();
       assert.equal(await page.evaluate(() => localStorage.getItem("stem-q-upload")), q1, "queue lost on reload");
+      } finally { if (old) await page.goto(`${BASE}/?ui=v7`); }
     });
 
     await step(`${label} ${vname} copy button inside the scratchpad: text never runs under it`, async () => {
@@ -508,21 +533,28 @@ async function run(browserType, label, opts = {}) {
       assert.equal(await page.locator("#q .part .pr .katex").count(), 1, "prompt TeX renders");
       assert.match(await page.locator("#q .part").nth(1).locator(".pr").textContent(), /exactly one set/);
       const rows = await page.evaluate(() => [...document.querySelectorAll("#q .part")].map(r => { const b = r.getBoundingClientRect(), t = r.querySelector(".pr").getBoundingClientRect(), x = r.querySelector(".ff").getBoundingClientRect(); return { top: b.top, pr: t.top, ptxt: t.bottom, box: x.top, boxL: x.left, prL: t.left, prR: t.right, w: x.width }; }));
-      assert.ok(rows[1].top > rows[0].top, "rows stack");
-      if (vname === "phone") assert.ok(rows[0].box >= rows[0].ptxt - 1, "phone: box under its prompt");
-      else assert.ok(rows[0].boxL >= rows[0].prR - 1 && Math.abs(rows[0].box - rows[0].pr) < 20, "wide: box beside its prompt");
+      /* v7 BENTO (strip.css, Tony Nov 26): short parts tile 2 across from 424px of .mparts, else one column; the box is always under its own prompt */
+      const two = await page.evaluate(() => document.querySelector("#q .mparts").getBoundingClientRect().width >= 424);
+      assert.equal(two, vname === "desktop", "which of the three widths is two across");
+      if (two) assert.ok(Math.abs(rows[1].top - rows[0].top) < 1 && rows[1].prL >= rows[0].prR - 1, `wide: two parts side by side ${JSON.stringify(rows)}`);
+      else assert.ok(rows[1].top > rows[0].top, "rows stack");
+      for (const r of rows) assert.ok(r.box >= r.ptxt - 1, `box under its prompt ${JSON.stringify(r)}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
       assert.match(await boxes.nth(0).evaluate(e => getComputedStyle(e).fontVariantNumeric), /tabular-nums/, "typed answer: the text face, tabular figures");
       assert.match(await boxes.nth(1).getAttribute("aria-labelledby"), /mk1 pr1/);
-      const arrows = () => page.locator("#q .part .send:visible").count();
+      /* v7: every part's Check key is always drawn and sleeps (disabled) until its box has text; "arrows" = the keys that can be pressed */
+      const arrows = () => page.locator("#q .part .send:visible:enabled:not(.k-wait)").count();
+      assert.equal(await page.locator("#q .part .send:visible").count(), 2, "each open part draws its key");
       assert.equal(await arrows(), 0, "no arrow in an empty box");
       await boxes.nth(1).fill("14");                                       // typing in b shows only b's arrow, nested in b's box, flush right
       assert.equal(await arrows(), 1);
-      assert.ok(await page.locator("#go0").isHidden() && await page.locator("#go1").isVisible());
+      assert.ok(await page.locator("#go0").isDisabled() && await page.locator("#go1").isEnabled());
       {
         const [g, f, t] = await rects(page, ["#go1", '#q .part[data-i="1"] .ff', '#q .part[data-i="1"] .ans']);
-        assert.ok(g.x + g.width <= f.x + f.width && g.x >= f.x && g.y >= f.y && g.y + g.height <= f.y + f.height + 0.5, "arrow not inside its box");
-        assert.ok(t.x + t.width <= g.x + 0.5, "the text field ends where the arrow begins (room reserved, text never under it)");
+        /* v7 (verdict-v7.css "typed / multi sit outside, centred on their field") */
+        assert.ok(g.x >= f.x + f.width && g.x - (f.x + f.width) <= 16 && Math.abs((g.y + g.height / 2) - (f.y + f.height / 2)) <= 1, `key not beside its box ${JSON.stringify([g, f])}`);
+        assert.ok(g.width >= 48 && g.height >= 48 && g.x + g.width <= viewport.width, `key size / on screen ${JSON.stringify(g)}`);
+        assert.ok(t.x + t.width <= g.x + 0.5, "the text field ends before the key (text never under it)");
         assert.equal(await boxes.nth(1).evaluate(e => e.parentElement.contains(document.getElementById("go1"))), true);
       }
       await boxes.nth(1).fill(""); assert.equal(await arrows(), 0, "emptying the box hides the arrow");

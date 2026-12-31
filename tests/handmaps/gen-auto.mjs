@@ -4,6 +4,7 @@
 // (units flow from importers to what they import), (c) a root html shell's
 // <script src>/<link href> gives that file the shell's units. A file reached
 // ONLY through a shell gets no row (gate G4: it is unmapped -> all its pipe).
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,8 +27,9 @@ function walk(dir, out = []) {
 }
 
 const files = new Set(walk(ROOT));
+const isSmoke = (p) => p.startsWith("tests/") && p.endsWith(".smoke.mjs");
 const isTest = (p) =>
-  p.startsWith("tests/") && (/\.pw\.mjs$/.test(p) || /\.test\.mjs$/.test(p) || /(^|\/)test_[^/]*\.py$/.test(p));
+  isSmoke(p) || (p.startsWith("tests/") && (/\.pw\.mjs$/.test(p) || /\.test\.mjs$/.test(p) || /(^|\/)test_[^/]*\.py$/.test(p)));
 
 // PART_ENV (gate G7): parse run-all.sh, the one place parts are declared.
 const runAll = fs.readFileSync(path.join(ROOT, "tests/run-all.sh"), "utf8");
@@ -40,8 +42,22 @@ for (const m of (block ? block[1] : "").matchAll(/^\s*\[([^\]@]+@[^\]]+)\]=/gm))
   parts.get(base).push(name);
 }
 
+// Ask smokes.pw.mjs once for every smoke part (never one node start per row/smoke).
+const smokeParts = (() => {
+  let out;
+  try { out = execFileSync(process.execPath, [path.join(ROOT, "tests/smokes.pw.mjs"), "--parts"], { cwd: ROOT, encoding: "utf8" }); }
+  catch (e) { console.error(`gen-auto: smokes.pw.mjs --parts failed: ${e.message}`); process.exit(1); }
+  const map = new Map();
+  for (const line of out.trim().split("\n")) { const [name, part] = line.trim().split(/\s+/); if (name && part) map.set(name, part); }
+  return map;
+})();
 function testUnits(p) {
   const name = path.posix.basename(p);
+  if (isSmoke(p)) {
+    const part = smokeParts.get(name);
+    if (!part) { console.error(`gen-auto: smokes.pw.mjs --parts did not list ${name}`); process.exit(1); }
+    return [`smokes@${part}`];
+  }
   if (name.endsWith(".pw.mjs")) {
     const spec = name.slice(0, -".pw.mjs".length);
     return parts.get(spec) || [spec];
@@ -81,23 +97,27 @@ function resolveRef(token, from) {
 }
 
 const units = new Map();
-function add(file, names) {
+const smokeUnits = new Map();
+function add(map, file, names) {
   if (!names.length) return;
-  if (!units.has(file)) units.set(file, new Set());
-  const set = units.get(file);
+  if (!map.has(file)) map.set(file, new Set());
+  const set = map.get(file);
   for (const n of names) set.add(n);
 }
 
 // (a) tests name/import files.
-for (const f of files) {
-  if (!isTest(f)) continue;
-  const names = testUnits(f);
-  add(f, names);
-  const text = fs.readFileSync(path.join(ROOT, f), "utf8");
-  for (const m of text.matchAll(REF_RE)) {
-    for (const target of resolveRef(m[0], f)) add(target, names);
+function testEdges(map, smoke) {
+  for (const f of files) {
+    if (!isTest(f) || isSmoke(f) !== smoke) continue;
+    const names = testUnits(f);
+    add(map, f, names);
+    const text = fs.readFileSync(path.join(ROOT, f), "utf8");
+    for (const m of text.matchAll(REF_RE)) {
+      for (const target of resolveRef(m[0], f)) add(map, target, names);
+    }
   }
 }
+testEdges(units, false);
 
 // (b) import graph: a helper gets the union of its importers' units.
 const graph = new Map();
@@ -153,24 +173,24 @@ for (const f of files) {
   }
 }
 
-function propagate() {
+function propagate(map) {
   const queue = [];
   const queued = new Set();
-  for (const [f, set] of units) if (set.size) { queue.push(f); queued.add(f); }
+  for (const [f, set] of map) if (set.size) { queue.push(f); queued.add(f); }
   for (let i = 0; i < queue.length; i++) {
     const from = queue[i];
     queued.delete(from);
-    const set = units.get(from);
+    const set = map.get(from);
     for (const to of graph.get(from) || []) {
-      if (!units.has(to)) units.set(to, new Set());
-      const target = units.get(to);
+      if (!map.has(to)) map.set(to, new Set());
+      const target = map.get(to);
       let changed = false;
       for (const u of set) if (!target.has(u)) { target.add(u); changed = true; }
       if (changed && !queued.has(to)) { queue.push(to); queued.add(to); }
     }
   }
 }
-propagate();
+propagate(units);
 
 // (c) html shell -> the files it loads, only for files that already have units.
 for (const shell of HTML_SHELLS) {
@@ -185,7 +205,12 @@ for (const shell of HTML_SHELLS) {
     for (const u of units.get(shell)) units.get(rel).add(u);
   }
 }
-propagate();
+propagate(units);
+
+// Smoke edges only add smoke parts to rows that already exist; no html-shell edge.
+testEdges(smokeUnits, true);
+propagate(smokeUnits);
+for (const [file, set] of smokeUnits) { const row = units.get(file); if (row && row.size) for (const u of set) row.add(u); }
 
 const rows = [];
 for (const [file, set] of units) {

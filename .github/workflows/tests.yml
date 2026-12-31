@@ -2,7 +2,7 @@
 name: tests
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]   # live-ok: a label or draft-state change must re-run the verdict (VISUAL-PR GATE)
+    types: [synchronize, reopened, labeled, unlabeled, ready_for_review, converted_to_draft]   # live-ok: a label or draft-state change must re-run the verdict (VISUAL-PR GATE). No `opened`: the visual/nonvisual label starts the one run, `opened` made a cancelled twin with a red `all` (TQ-871302)
   push:
     branches: [main]
   schedule:
@@ -196,6 +196,7 @@ jobs:
           node tests/rails/side-artifacts.mjs --base "$base"
       - run: node --test tests/invariants.slow.mjs   # ~50 s whole-repo invariant loops (tests/INVARIANTS.md); kept out of npm test so --fast/--quick stay fast
       - run: node tools/operations/sleep-ratchet.mjs   # AC2.5: no spec may gain a waitForTimeout( above tests/sleep-baseline.json
+      - run: node tools/operations/px-ratchet.mjs   # no NEW px in CSS code (comments are free); the old ones are listed in tests/px-baseline.json
   block:   # one runner: LANES run-all.sh processes side by side, each with its own lane of specs, server and port
     needs: [decide, plan]
     if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && needs.plan.result == 'success' && !cancelled() && needs.decide.outputs.pipe != 'fast' && needs.plan.outputs.skip_block != 'true' && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.stamped != 'true'   # zero-.pw affected PR: no block work (unit still runs); stamped push (P4): the PR run already ran this tree
@@ -323,6 +324,8 @@ jobs:
         env: { PW_BROWSER: webkit, ENGINES: webkit, PW_FORCE_FALLBACK: "1" }
         run: SPECS="$WK_FALLBACK_SPECS" tests/run-all.sh 2>&1 | tee wk-fallback.log
   live-ok:   # VISUAL-PR GATE (Tony Nov 27): a PR needs label nonvisual (only when its real diff has no visual paths), or visual + the tony-cleared label; pull_request only (skipped elsewhere, `all` accepts that)
+    # The required name belongs to a ready PR alone: a skipped job counts as passed, so a hand-started run (or a draft) would clear the gate for a new PR on the same commit (TQ-871302, `opened` is gone)
+    name: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'live-ok' || 'live-ok (not a ready PR)' }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -352,6 +355,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180  # Tony Dec 19 22:22 PST: x3 for 8000-char chunks ("i dont mind long"). Was 60 (Tony Dec 17 14:14 PST: raised from 30 for the 300k output budget (#884). Under the old 32k cap (Dec 11-17, 36 jobs): longest job 22.7 min, mean reviewer call 61 s, max 20 calls per job; per-call limit is SCOUR_RUNG_TIMEOUT_MS
     permissions: { pull-requests: read, contents: read, actions: read }   # actions: read = the push time, the other workflows and the spend counter below. NEVER writes: the job cannot push to the PR branch
+    outputs:   # why it is red, for review-red-comment; read only when the job's result is failure
+      why: ${{ steps.scour.outputs.stopped == 'true' && 'stopped' || steps.codemap.outcome == 'failure' && 'codemap' || steps.pushed.outputs.red == 'true' && 'other-red' || steps.scour.outcome == 'success' && steps.check.outcome == 'failure' && 'open' || 'unfinished' }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -399,17 +404,18 @@ jobs:
           path: ${{ runner.temp }}/scour-cache
           key: blast-scour-v2-${{ github.event.pull_request.number }}-
           restore-keys: blast-scour-v2-${{ github.event.pull_request.number }}-   # the PR's newest entry; what is still valid in it is decided by content (unitKey)
-      - id: pushed   # the other workflows (secret-scan) are not in `needs`: all must be finished and good. Push time = the first run of this head, so a label event never restarts the countdown
+      - id: pushed   # a run cancelled by its twin (two labels at once) does not count; only cancelled runs = red (TQ-D695EF). the other workflows (secret-scan) are not in `needs`: all must be finished and good. Push time = the first run of this head, so a label event never restarts the countdown
         if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           for i in $(seq 1 30); do
             RUNS="$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")" || { sleep 20; continue; }
-            STATE="$(jq -r '[.workflow_runs[] | select(.name != "tests")] | group_by(.name) | map(max_by(.id))
+            STATE="$(jq -r '[.workflow_runs[] | select(.name != "tests")] | group_by(.name) | map(max_by([.conclusion != "cancelled", .id]))
               | if any(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) then "red" elif all(.status == "completed") then "green" else "wait" end' <<<"$RUNS")"
             [ "$STATE" = wait ] || break
             sleep 20
           done
+          [ "${STATE:-}" != red ] || echo "red=true" >> "$GITHUB_OUTPUT"
           [ "${STATE:-}" = green ] || { echo "::error::blast-scour STOPPED before it started: another check on this head is ${STATE:-unreadable}, not green"; exit 1; }
           echo "at=$(jq -r '[.workflow_runs[].created_at] | min' <<<"$RUNS")" >> "$GITHUB_OUTPUT"
       - id: scour
@@ -427,7 +433,9 @@ jobs:
           # the 24 h spend of every PR is in the names of the saved entries (spentToday); an unreadable list is no zero
           SCOUR_CACHES_JSON="$(gh api "repos/$REPO/actions/caches?key=blast-scour-v2-&sort=created_at&direction=desc&per_page=100" --jq '{actions_caches: [.actions_caches[] | {key, created_at}]}' || echo unreadable)"
           export SCOUR_CACHES_JSON
-          LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" | tee scour-table.txt
+          # the base BRANCH TIP (the script takes its merge-base with the head): $BASE_SHA stays old, so a merge of main into the branch was read as this PR's own code
+          BASE="$(git rev-parse --verify -q "origin/$BASE_REF^{commit}" || echo "$BASE_SHA")"
+          LABELS="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')" node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE" --head "$HEAD_SHA" | tee scour-table.txt
       - id: spent
         if: always() && steps.scour.outcome != '' && steps.scour.outcome != 'skipped'
         run: echo "cents=$(cat "$RUNNER_TEMP/scour-cache/spent" 2>/dev/null || echo 0)" >> "$GITHUB_OUTPUT"
@@ -450,7 +458,8 @@ jobs:
             echo "The job never pushes. Download artifact \`blast-scour-pr-$PR\` (this run), save it as \`.blast/pr-$PR.jsonl\` in the PR branch, mark each item (status remedied or false-positive with a reason, or ask-user), commit and push."
             echo '```'; cat scour-table.txt; echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: always() && steps.gate.outputs.run == 'true'
+      - id: check
+        if: always() && steps.gate.outputs.run == 'true'
         run: node "$RUNNER_TEMP/gate/blast-scour.mjs" --repo "$GITHUB_WORKSPACE" --pr "$PR" --check
       - if: always() && steps.scour.outcome == 'failure' && steps.scour.outputs.stopped == 'true'
         run: echo "::error::blast-scour STOPPED (see the scour step). A rerun or a box-seat scour spends the same plan, so do neither"; exit 1
@@ -575,6 +584,28 @@ jobs:
           name: flake-tickets-${{ github.run_id }}
           path: flake-tickets.md
           retention-days: 90
+  # REVIEW-RED COMMENT (Tony Dec 25): a red blast-scour says why in one PR comment per head. Not in all.needs. Every step swallows its own failure,
+  # so this job is never a failed job: retry.yml would answer one with rerun-failed-jobs, which pays for the review again.
+  review-red-comment:
+    needs: [blast-scour]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.blast-scour.result == 'failure' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { pull-requests: write, contents: read }
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        timeout-minutes: 2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          WHY: ${{ needs.blast-scour.outputs.why }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node tools/operations/ci-flake-ticket.mjs --review-red "$WHY" "$HEAD_SHA" "$RUN_URL" || echo "::warning::review-red comment not posted"
   # P5: the post-deploy verdict. The main push run IS the post-deploy full run. Confirmed red (a spec failed twice) -> dispatch ship.yml
   # mode=rollback to the last-known-good and, when the red covers more than one merge, the culprit matrix. An unjailed flaky spec only files a ticket
   # (the red run keeps the gate strict). A jailed flake or an infra failure (retry.yml reruns it) does nothing.

@@ -9,9 +9,9 @@ import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SKIP_DIRS = {".git", ".github", ".claude", ".agents", ".impeccable", ".vercel", "public", "api", "archive", "author", "banks", "k", "log", "tests", "tools", "math_engine", "server", "node_modules", "__pycache__", "scratch", "docs"}
-SKIP_FILES = {"problems.json", "tries.json", "tries.json.tmp", "serve.py", "deploy.sh", "host.log", ".host.pid",
-              "requirements.txt", "vercel.json", ".vercelignore", ".gitignore", "stem-stuff.html", "stem-stuff.html.tmp", "2", "skills-lock.json"}   # + every root *.py (server code) and dotfiles, see build()
+SKIP_DIRS = {".git", ".github", ".claude", ".agents", ".impeccable", ".vercel", "public", "api", "archive", "author", "banks", "k", "log", "tests", "tools", "math_engine", "server", "node_modules", "__pycache__", "scratch", "docs", "codemap", "shots"}
+ROOT_FILES = {"index.html", "sw.js", "calc.html", "privacy.html", "version.json", "LICENSE"}   # the only root files that ship (E-CI-07); stem-stuff.html is built below
+NOTICE = re.compile(r"licen[cs]e|notice|copying|copyright|^ofl", re.I)   # third-party license texts must ship beside their code; every other .md is an internal note
 
 
 def stamp(out):
@@ -67,7 +67,7 @@ def build(out):
         dirs[:] = [x for x in dirs if not (rel == "." and (x in SKIP_DIRS or x.startswith(".")))
                    and x not in ("node_modules", "__pycache__", ".git")]
         for f in files:
-            if rel == "." and (f in SKIP_FILES or f.startswith(".") or f.endswith(".py")):   # dotfiles (.env*, .vercelignore); root *.py = server code, never ships
+            if (rel == "." and f not in ROOT_FILES) or (f.endswith(".md") and not NOTICE.search(f)):
                 continue
             dst = os.path.join(out, rel, f)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
