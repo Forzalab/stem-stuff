@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { titleOf, fullTitle, texText, clip, triesSay } from "../client/answer/navigation/nav.js";
+import { titleOf, fullTitle, texText, clip, triesSay, ahead } from "../client/answer/navigation/nav.js";
 
 const bank = JSON.parse(readFileSync(new URL("../server/data/problems.json", import.meta.url), "utf8"));
 
@@ -55,4 +55,30 @@ test("a multi-part row with an open part says wrong tries, tries left (never No 
   assert.equal(triesSay({ x: 2, done: "out" }, 2, true), " No tries left.");
   assert.equal(triesSay({ x: 1, done: "correct" }, 2, true), " Correct.");
   assert.equal(triesSay({ x: 1, done: "open" }, 2), " 1 wrong, 1 try left.", "single-part wording changed");
+});
+test("ahead pays held entries on a copy and leaves the real queue untouched", () => {
+  const real = {
+    v: 1, salt: "s", pos: 2, then: null, hist: [{ c: "W", r: 0, redeem: false }], at: 0,
+    seen: {
+      W: { n: 1, right: 1, miss: 0, last: 2, wait: 30, gapIdx: 0, owe: false, first: "right", redeem: false, retry: 0, f: 1 },
+      T: { n: 1, right: 0, miss: 1, last: 0, wait: 3, gapIdx: 1, owe: true, first: "wrong", redeem: false, retry: 0, f: 0 }
+    }
+  };
+  real.hist.push({ c: "TW", r: 0, redeem: true, from: "T", then: "R", held: true });
+  real.hist.push({ c: "U", r: 0, redeem: false, held: true });
+  const untouched = structuredClone(real);
+  const copy = ahead(real);
+  assert.notEqual(copy, real);
+  assert.deepEqual(real, untouched, "ahead mutated the real queue");
+  assert.equal(real.hist[1].held, true);
+  assert.equal(real.hist[2].held, true);
+  assert.deepEqual([copy.pos, copy.then], [4, "R"]);
+  assert.deepEqual(copy.seen.tw, undefined);
+  assert.deepEqual([copy.seen.TW.n, copy.seen.TW.last, copy.seen.TW.f], [1, 3, 3]);
+  assert.deepEqual([copy.seen.T.n, copy.seen.T.owe, copy.seen.T.wait, copy.seen.T.gapIdx, copy.seen.T.last], [1, false, 30, 0, 3]);
+  assert.deepEqual([copy.seen.U.n, copy.seen.U.last, copy.seen.U.f], [1, 4, 4]);
+  assert.equal(copy.hist[1].held, undefined);
+  assert.equal(copy.hist[2].held, undefined);
+  const plain = { v: 1, salt: "s", pos: 1, seen: {}, hist: [{ c: "A", r: 0, redeem: false }], at: 0 };
+  assert.equal(ahead(plain), plain, "no held entry must use the real queue itself");
 });

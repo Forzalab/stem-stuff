@@ -782,7 +782,7 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   const t0 = Date.now(), path = `/b/${code}.json`, tp = traceparent();
   /* the boot restore (quiet) takes no number of its own (0 = "the student asked nothing"): any ask of theirs, before or after it starts, outranks it */
   const ask = quiet ? 0 : ++askN, mine = quiet ? 0 : ++bankN;
-  if (!quiet) { loadSeq++; loadingCode = null; failedCode = null; }   // a bank ask outranks a question load in flight
+  if (!quiet) loadingCode = null;   // a bank ask outranks a question load in flight
   /* quiet (the boot restore) still fills the list when a question was asked meanwhile; it only does not move the card (below) */
   const stale = () => mine !== bankN || (!quiet && ask !== askN);
   try {
@@ -835,7 +835,7 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
-let loadSeq = 0, loadingCode = null, failedCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
+let loadSeq = 0, loadingCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
 /* answer drafts (TQ-6E8B73): one localStorage key per question code + part, this browser only (stem-draft-<code>, stem-draft-<code>#<part>),
    7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Restored on load only when there is no submitted/last
    answer and the box is open; cleared when graded final, closed/read-only, reset, or the round changes. */
@@ -917,38 +917,31 @@ const deadCode = code => {
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
   const seq = ++loadSeq, h0 = location.hash;
-  loadingCode = code; failedCode = null;
+  loadingCode = code;
   try {
-  /* stale: a newer load took over, or the hash already names another question and its hashchange (fromHash) is about to run */
-  const stale = () => { const n = seq === loadSeq && location.hash !== h0 && hashCode(); return seq !== loadSeq || !!(n && n.prefix !== "BANK" && n.code !== code); };
   let prob;
   const ask = ++askN;
+  const stale = () => seq !== loadSeq || ask !== askN || (location.hash !== h0 && (n => !!n && n.prefix !== "BANK" && n.code !== code)(hashCode()));
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
   try {
     try { prob = await getProblem(code); } finally { if (f) modeFlip = false; }
-    if (stale()) return;                                          // a newer load took over while this one awaited
-    if (ask !== askN) return;                                     // or a newer ask (the last code asked wins, #997)
+    if (stale()) return;
     if (window.stemOffline && window.stemOffline.has(code)) {             // an upload: the server's mode rules, applied here
-      if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); loadingCode = null; return; }
+      if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); return; }
       prob = modeView(prob, modeOf());
     }
   }
   catch (e) {
-    dispatchEvent(new CustomEvent("drill:fail", { detail: { code, status: e.status || 0 } }));   // nav.js rolls a failed press's reserved slot back
-    if (stale()) return;                                          // stale failure: the last press owns the page
-    if (ask !== askN) return;                                     // stale failure of an older ask (#997)
-    loadingCode = null; failedCode = code;
+    if (stale()) return;
+    if (S && S.code) dispatchEvent(new CustomEvent("drill:stay", { detail: { code: S.code } }));
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
   }
-  if (stale()) return;
   const wl = welcomeDue(prob) ? await welcomeLadder(code) : null;         // the welcome Q1: its ladder (none: the item as a normal question)
   if (stale()) return;
-  if (ask !== askN) return;                                       // an older ask after the welcome Q1 (#997)
-  loadingCode = null;
   entryMsg("");
   putCode(""); codeIn.placeholder = code;   // the open problem's code is the placeholder
   remembered(code);
@@ -2820,12 +2813,14 @@ const fromHash = e => {                                                 // e: th
   if (!n) { if (location.hash.length > 1) note(`Quack, can't open ${location.hash.slice(1, 40)}.`); return; }   // a #code that is no code (T16: said, not silent)
   if (n.prefix !== "BANK" && S && S.code === n.code && window.stemMock?.again?.(n.code)) return load(n.code);   // the mock starting on the open X3 Q1 (nav.js, W103b): its fresh round
   if (n.prefix === "BANK") { if (!bank || bank.code !== n.code) return openBank(n.code); }
-  else if (!S || S.code !== n.code) {
-    if (loadingCode === n.code) return;                            // already loading this target (burst hashchange): coalesce
-    return load(n.code);
-  } else if (loadingCode ? loadingCode !== n.code : (failedCode != null || !retryLoad.hidden)) {   // back on the open question before the next one arrived (or after it failed): drop that load and its message
-    loadSeq++; loadingCode = null; entryMsg(""); retryLoad.hidden = true;
-    dispatchEvent(new CustomEvent("drill:stay", { detail: { code: n.code } }));   // nav.js: the queue steps back too (browser Back, a list row)
+  else if ((!S || S.code !== n.code) && loadingCode === n.code) return;   // one load per target; a burst hashchange coalesces
+  else if (!S || S.code !== n.code) return load(n.code);
+  else if (loadingCode !== n.code) {
+    loadSeq++;
+    loadingCode = null;
+    entryMsg("");
+    retryLoad.hidden = true;
+    dispatchEvent(new CustomEvent("drill:stay", { detail: { code: n.code } }));
   }
 };
 
