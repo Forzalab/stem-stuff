@@ -107,7 +107,7 @@ async function cluck(vp, watch = false, old = false, vc = true, tap = true) {
   });
   if (!watch && tap) await page.click("#cluck .wtext").catch(() => {});             // a tap skips the typing
   await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: watch ? 15000 : 6000 });
-  await page.waitForTimeout(400);                                       // keep: app timer (clMore's 150 ms show delay + the hint's 180 ms fade)
+  await page.waitForTimeout(400);                                       // keep: the hint's 180 ms fade
   return page;
 }
 /* the hint's geometry: the disc (.cl-more's 28px ::before), where the body's mask fade starts (4rem above its bottom), and every text line's
@@ -253,6 +253,88 @@ for (const [tag, vp] of VPS) {
     await page.context().close();
   });
 }
+
+/* TQ-C304BD (Tony's two films, Dec 31): the pill, the fades and the first line are right in EVERY frame, not only at rest. A kept chat (one question, a reply of 13 lines) is opened,
+   dragged and scrolled with real touches; after each frame's paint the page measures by itself, from the text's own rects, what is hidden under the reading box, and compares. */
+const KEPT = "Quack quack, hi friend, Cluck is so happy you asked!\n\nYou can read two things from the graph: the **amplitude** (how far from the middle) and the **period** (time for one full cycle). Which one helps you find the **angular frequency**, $\\omega$?\n\nThen look for the *maximum acceleration* formula for simple harmonic motion, the one with $A$ and $\\omega$. Your turn, quack!";
+async function kept(vp, reply) {
+  const phone = vp.width < 500, ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(([code, reply]) => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-welcome-done-" + code, "1"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9");
+    localStorage.setItem("stem-cluck-thread", JSON.stringify({ [code]: { chat: [{ role: "user", content: "How do I get maximum acceleration from the graph?", n: 0 }, { role: "assistant", content: reply, n: 0 }], spent: 0, free: 1, out: false, t: Date.now() } })); } catch { /* */ } }, [PROBS[0].code, reply]);
+  await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
+  const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+  await page.goto(BASE + "#BANK_CMORE");
+  await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden && (innerWidth > 500 || document.querySelector("#cluckBtn")?.getClientRects().length), null, { timeout: 10000 });
+  await page.evaluate(() => {
+    const F = window.__frames = [], ch = new MessageChannel();
+    window.__move = "";
+    ch.port1.onmessage = () => {                                            // posted from rAF: it runs after that frame was painted
+      const el = document.getElementById("cluck"), ask = el?.querySelector(".cl-ft .ask"); if (!ask || !el.getClientRects().length) return;
+      const bd = el.querySelector(".cl-bd:not(.ag-clone)"), ft = el.querySelector(".cl-ft"), pill = ft.querySelector(".cl-more"), bar = el.querySelector(".cl-bar"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), phone = innerWidth < 500;
+      const cs = getComputedStyle(bd), pc = getComputedStyle(pill), a = ask.getBoundingClientRect(), p = pill.getBoundingClientRect(), edge = ft.getBoundingClientRect().bottom + .75 * rem - parseFloat(cs.paddingBottom), head = (phone ? bar.getBoundingClientRect().bottom : bd.getBoundingClientRect().top);
+      let first = 1e9, last = -1e9, under = 0; const w = document.createTreeWalker(bd, NodeFilter.SHOW_TEXT), g = document.createRange();
+      for (let n; (n = w.nextNode());) { if (!n.data.trim() || n.parentElement.closest(".sr-only, .katex-mathml, [hidden]")) continue; g.selectNodeContents(n); for (const r of g.getClientRects()) if (r.width > 1) { first = Math.min(first, r.top); last = Math.max(last, r.bottom); if (r.bottom > edge + 6 && r.top < innerHeight) under++; } }
+      const mask = cs.maskImage !== "none", band = (e, ps) => { const s = getComputedStyle(e, ps); return s.content !== "none" && s.backgroundImage !== "none"; };
+      F.push({ move: window.__move, state: el.dataset.state || "", hidden: Math.round((last - edge) * 10) / 10, line: parseFloat(getComputedStyle(bd.querySelector(".cl-thread .wtext")).lineHeight), below: bd.classList.contains("below"), op: pc.visibility === "hidden" || pc.display === "none" ? 0 : +pc.opacity, n: pill.textContent.trim(),
+        dx: (p.left + p.right - a.left - a.right) / 2, gap: a.top - p.bottom, under, foot: mask ? parseFloat(cs.getPropertyValue("--fz")) > 40 : band(ft, "::before"), rim: getComputedStyle(ask.querySelector(".g-rim")).boxShadow !== "none", hole: Math.round(first - head), top: bd.classList.contains("qtop") || (mask ? bd.classList.contains("above") : band(bar, "::after")) });
+    };
+    const tick = () => { ch.port2.postMessage(0); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  });
+  return page;
+}
+const move = (page, name) => page.evaluate(n => { window.__move = n; }, name);
+const frames = (page, n) => page.evaluate(n => new Promise(r => { const k = () => n-- > 0 ? requestAnimationFrame(k) : r(); k(); }), n);
+const atStop = (page, s) => page.waitForFunction(s => { const e = document.getElementById("cluck"); return e.dataset.state === s && !e.classList.contains("cl-flat"); }, s, { timeout: 8000 });
+async function wrong(page, phone) {
+  const F = await page.evaluate(() => window.__frames), bad = {}, add = (k, f) => { (bad[`${k}, ${f.move}`] ||= { frames: 0, first: f }).frames++; };
+  let gap = null, prev = null;
+  for (const f of F) {
+    const num = parseInt(f.n, 10);
+    if (f.op > .05 && f.hidden < 0) add("a pill, nothing hidden", f);
+    if (f.hidden > 16 && !f.below && prev && prev.hidden > 16 && !prev.below) add("lines hidden, no pill", f);
+    if (phone && f.op > .05 && Math.abs((num || 0) - Math.max(1, Math.round(f.hidden / f.line))) > 1) add("a wrong number", f);
+    if (f.op > .05) { gap ??= f.gap; if (Math.abs(f.gap - gap) > 1 || Math.abs(f.dx) > 1) add("the pill is off its place", f); }
+    if (f.under && !f.foot) add("text runs behind the ask box", f);
+    if (!f.rim) add("the ask box has no border", f);
+    if (f.hole > 28) add("an empty hole under the header", f);
+    if (f.hole < -12 && !f.top) add("text cut under the header, no fade", f);
+    prev = f;
+  }
+  assert.ok(F.length > 60, "frames were seen: " + F.length);
+  assert.deepEqual(bad, {}, "wrong frames");
+}
+for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }]) await step(`${vp.width} every frame: open, drag to full, touch the list, address bar, drag down, tap the pill, up and down from the end, close: pill, number, fades and first line are right`, async () => {
+  const page = await kept(vp, KEPT), cdp = await page.context().newCDPSession(page), x = vp.width / 2;
+  const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const drag = async (y0, y1, n) => { await touch("touchStart", y0); for (let i = 1; i <= n; i++) { await touch("touchMove", y0 + (y1 - y0) * i / n); await frames(page, 1); } await frames(page, 8); await touch("touchEnd"); };   // held for 8 frames: no fling
+  const grab = () => page.evaluate(() => document.querySelector("#cluck .cl-bar").getBoundingClientRect().top + 14);
+  await move(page, "open"); await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen()); await atStop(page, "peek"); await frames(page, 20);
+  assert.match(await page.evaluate(() => document.querySelector("#cluck .cl-more-n").textContent), /^\d+ lines$/, "at the half stop lines are hidden");
+  await move(page, "drag to full"); await drag(await grab(), 20, 24); await atStop(page, "full"); await frames(page, 12);
+  await move(page, "touch the list"); await drag(vp.height * .45, vp.height * .45 - 40, 6); await atStop(page, "full"); await frames(page, 12);
+  await move(page, "address bar"); await page.setViewportSize({ width: vp.width, height: vp.height - 56 }); await frames(page, 12); await page.setViewportSize(vp); await frames(page, 12);
+  await move(page, "drag down"); await drag(await grab(), vp.height * .47, 20); await atStop(page, "peek"); await frames(page, 20);
+  await move(page, "tap the pill"); await page.locator("#cluck .cl-more").tap(); await page.waitForFunction(() => !document.querySelector("#cluck .cl-bd:not(.ag-clone)").classList.contains("below"), null, { timeout: 5000 }); await frames(page, 20);
+  await move(page, "up from the end"); await drag(await grab(), 20, 24); await atStop(page, "full"); await frames(page, 6);
+  await move(page, "down again"); await drag(await grab(), vp.height * .47, 20); await atStop(page, "peek"); await frames(page, 6);
+  await move(page, "close"); await page.locator("#cluck .cl-x").tap(); await page.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 5000 });
+  await wrong(page, true);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+await step("1280 every frame: wheel to the end and back: the arrow leaves and comes with the last line", async () => {
+  const page = await kept({ width: 1280, height: 800 }, KEPT + "\n\n" + Array.from({ length: 14 }, (_, i) => `Line ${i + 1} says how to read the period from the graph, step by step.`).join("\n\n"));
+  await page.evaluate(() => { if (!window.stemCluckOpen()) window.stemClOpen("explain", null, true); });
+  await page.waitForFunction(() => document.querySelector("#cluck .cl-bd:not(.ag-clone)")?.classList.contains("below"), null, { timeout: 5000 });
+  await page.evaluate(() => { window.__frames.length = 0; }); await move(page, "wheel");   // the opening on a computer is one step with the page's own layout
+  await page.locator("#cluck .cl-bd:not(.ag-clone)").hover({ position: { x: 60, y: 60 } });
+  const end = () => page.waitForFunction(() => { const b = document.querySelector("#cluck .cl-bd:not(.ag-clone)"); return b.scrollTop >= b.scrollHeight - b.clientHeight - 1; }, null, { timeout: 5000 });
+  for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 300); await frames(page, 2); } await end(); await frames(page, 15);
+  for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, -40); await frames(page, 2); } await frames(page, 15);
+  await wrong(page, false);
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
 
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAIL` : "all ok", "· shots:", SHOTS);

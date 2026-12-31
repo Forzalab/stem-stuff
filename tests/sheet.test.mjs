@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renumberSteps } from "../client/pure_logic_modules/steps.mjs";
-import { bodySwipe, radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1, firstStopTop } from "../client/pure_logic_modules/sheet.mjs";
+import { bodySwipe, radiusAt, dimAt, progress, clampPos, sheetLift, sheetPin, sheetTop, snapV1, firstStopTop, moreState } from "../client/pure_logic_modules/sheet.mjs";
 
 test("steps the model numbered '1.' each time still count 1, 2, 3", () => {
   const t = "1. The net force points toward the center — a = v^2/r\n$$F = ma$$\n1. Solve for the seat force — N - mg\n1. State the answer";
@@ -74,4 +74,14 @@ test("first stop stays below a visible MC tile, unchanged when none is below the
   assert.equal(snapV1(p, p, 844, 0), p, "the lifted first stop is still snapV1's dock");
   assert.equal(snapV1(p - 50, p, 844, -600), 0, "dragging up from it still snaps to full");
   assert.equal(snapV1(Math.round(p * 0.75), p, 844, 0, true), p, "dragging back down from full lands on it");
+});
+test("moreState: the N lines hint and the two fades come from one frame's geometry (TQ-C304BD)", () => {
+  const at = o => moreState({ head: 100, foot: 800, padTop: 4, padBottom: 100, first: 104, last: 700, band: 40, line: 24, ...o });
+  assert.deepEqual(at({}), { below: false, above: false, qtop: false, text: "" }, "all of it is seen");
+  assert.equal(at({ last: 708 }).below, false); assert.equal(at({ last: 709 }).text, "1 line");
+  assert.equal(at({ last: 1012 }).text, "13 lines"); assert.equal(at({ last: 1012, foot: 900 }).text, "9 lines", "the box grows: it counts down");
+  assert.deepEqual(at({ last: 1012, line: 0 }), { below: true, above: false, qtop: false, text: "" }, "the desktop disc has no number");
+  assert.equal(at({ last: undefined }).below, false, "no ask bar: no hint");
+  assert.equal(at({ first: 95 }).above, true); assert.equal(at({ first: 300 }).above, false);
+  assert.equal(at({ held: [110, 130] }).qtop, true); assert.equal(at({ held: [141, 160] }).qtop, false); assert.equal(at({ held: [60, 99] }).qtop, false);
 });

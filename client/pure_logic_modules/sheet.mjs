@@ -50,3 +50,11 @@ export const firstStopTop = (dock, tileBottom, h) => {
   if (tileBottom == null) return Math.round(dock);
   return Math.round(Math.min(Math.max(dock, Math.ceil(tileBottom + 8)), h - minH));
 };
+/* the "N lines" hint and the list's two fades, from one frame's geometry (screen px; TQ-C304BD). The reading box runs from `head` (the header's bottom edge) to
+   `foot` - padBottom (the room above the ask bar). first / last: the top and the bottom of what is drawn in the list (last undefined: no ask bar, no hint).
+   held: [top, bottom] of the line kept under the header, never faded there. line: the height of a text line, 0 = no number.
+   below = more than 8px of the list stands under the reading box; the number is that depth in lines; above = the same at the header. */
+export function moreState({ head, foot, padTop = 0, padBottom = 0, first, last, held, band = 0, line = 0 }) {
+  const hidden = last === undefined ? 0 : last - (foot - padBottom), below = hidden > 8, n = below && line ? Math.max(1, Math.round(hidden / line)) : 0;
+  return { below, above: first !== undefined && head + padTop - first > 8, qtop: !!held && held[1] > head && held[0] < head + band, text: n ? `${n} line${n > 1 ? "s" : ""}` : "" };
+}
