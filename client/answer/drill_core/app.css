@@ -515,7 +515,8 @@ html.ui-v7 .p .md .tbl-tex .katex { font-size: 1em; }
 
 .fig { position: relative; width: 100%; margin: var(--s2) 0; }
 .fig svg { display: block; overflow: visible; }
-.fig svg * { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.fig svg *:where(:not(.kf-svg *)) { vector-effect: non-scaling-stroke; }   /* a Mermaid Diagram's lines scale with its drawing; :where keeps the weight of the rule */
+.fig svg * { stroke-linecap: round; stroke-linejoin: round; }
 /* FIGURE shade steps (W157, Tony's amendment: figures only; app chrome never reads these). Per hue (the figure palette: ink c1 c2 c3 muted + ok bad mark)
    three Tailwind-style steps --fig-<hue>-1|2|3: 1 = the hue's own token (so a mark with no layer is drawn exactly as before), 2 / 3 = real,
    less-dim shades computed by tools/client_generators/layer_steps.mjs on the figure bg (--body): label text >= 4.5:1 (WCAG 1.4.3, so strokes pass 1.4.11's 3:1),
@@ -523,6 +524,8 @@ html.ui-v7 .p .md .tbl-tex .katex { font-size: 1em; }
    Dark navy page set here; Cluck's warm set under .ai-box .fig / .vw. The app is dark only today; a light theme adds its own set (1 = darkest). Never opacity. */
 :root, .fig, .vw { --fig-ink-1: var(--ink); --fig-muted-1: var(--muted); --fig-c1-1: var(--c1); --fig-c2-1: var(--c2); --fig-c3-1: var(--c3); --fig-ok-1: var(--correct); --fig-bad-1: var(--wrong); --fig-mark-1: var(--reward); --fig-sky-1: #5eb8ff; --fig-amber-1: #ffd23f; --fig-orange-1: #e0803a; --fig-violet-1: #8f78f5; --fig-pink-1: #f87fe0; --fig-cyan-1: #2fd9e6; }
 :root { --fig-ink-2: #c3c9d3; --fig-ink-3: #a1a8b3; --fig-muted-2: #8f9eb3; --fig-muted-3: #778599; --fig-c1-2: #7ba2d9; --fig-c1-3: #6385b3; --fig-c2-2: #d29a5f; --fig-c2-3: #a47d53; --fig-c3-2: #d97daf; --fig-c3-3: #b56b98; --fig-ok-2: #42c096; --fig-ok-3: #379b7f; --fig-bad-2: #e2576b; --fig-bad-3: #dc5569; --fig-mark-2: #d4ad81; --fig-mark-3: #ab8f70; --fig-sky-2: #52a1df; --fig-sky-3: #4789c0; --fig-amber-2: #d4b13c; --fig-amber-3: #ab9238; --fig-orange-2: #cf7839; --fig-orange-3: #bf7038; --fig-violet-2: #8a74ed; --fig-violet-3: #8672e7; --fig-pink-2: #d871c7; --fig-pink-3: #b964af; --fig-cyan-2: #29b5c3; --fig-cyan-3: #23919f; }
+/* A7 figure style base tokens: same values as client/cluck/openui_views/figstyle.css (source). */
+:root, .fig, .vw { --fig2-f: #33291f; --fig2-w: #f3ece3; --fig2-m: #cfc6ba; --fig2-d: #9f9386; --fig2-ink: #16110d; --fig2-acc: #ffa63e; --fig2-line: #8a7d70; --fig2-box: #33291f; --fig2-two: #3d571a; --fig2-two-d: #2f470f; --fig2-two-w: #f3ece3; --fig2-panel: #1e1813; }
 /* a mark's layer picks step N of its own hue (every token is a hue): .ly2 / .ly3 on an svg <g>, a label span or a view element; tone="hue" (openui,
    .tn-<hue>) paints the whole mark in that hue's step instead (--ink / --muted / --c1 are what its strokes and labels read). */
 .ly2 { --ink: var(--fig-ink-2); --muted: var(--fig-muted-2); --c1: var(--fig-c1-2); --c2: var(--fig-c2-2); --c3: var(--fig-c3-2); }

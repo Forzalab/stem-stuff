@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 200" role="img" aria-label="Mindmap-fan-210-next">
+<defs><pattern id="Mindmap-fan-210-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
+<path d="M75.5 109.5C107.5 109.5 107.5 42 139.5 42" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232.5 42C264.5 42 264.5 21 296.5 21L303.69 21" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232.5 42C264.5 42 264.5 63 296.5 63L303.97 63" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M75.5 109.5C107.5 109.5 107.5 119 139.5 119" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M232.5 119C264.5 119 264.5 119 296.5 119L303.94 119" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M75.5 109.5C107.5 109.5 107.5 177 139.5 177" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="11.5" y="84.5" width="64" height="50" rx="14" fill="#33291f"/>
+<text x="43.5" y="115.8" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Gas</text>
+<rect x="139.5" y="21" width="93" height="42" rx="14" fill="#33291f"/>
+<text x="186" y="48.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Heat</text>
+<text x="329" y="27.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Q in</text>
+<rect x="296.5" y="44" width="80" height="38" rx="14" fill="#ffa63e"/>
+<text x="336.5" y="69.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Q out</text>
+<rect x="139.5" y="98" width="93" height="42" rx="14" fill="#33291f"/>
+<text x="186" y="125.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Work</text>
+<rect x="296.5" y="100" width="112" height="38" rx="14" fill="url(#Mindmap-fan-210-next-p1)"/>
+<text x="352.5" y="125.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">W by gas</text>
+<rect x="139.5" y="156" width="93" height="42" rx="14" fill="#33291f"/>
+<text x="186" y="183.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Energy</text>
+</svg>

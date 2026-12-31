@@ -43,7 +43,8 @@
 /* figures: DESIGN-LANGUAGE strokes (idle 1.5, seen 2 dashed 6 4, tree 3.5, skip dotted 0 7); SVG user units, non-scaling */
 .vw-fig { position: relative; width: 100%; margin: 0; }
 .vw-fig svg { display: block; width: 100%; height: auto; max-height: var(--vw-fig); overflow: visible; }
-.vw-fig svg *, .vw-mark * { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig svg *:where(:not(.kf-svg *)), .vw-mark * { vector-effect: non-scaling-stroke; }   /* :where = a Diagram is left out, the weight of the rule stays */
+.vw-fig svg *, .vw-mark * { stroke-linecap: round; stroke-linejoin: round; }
 .vw .nd circle { fill: var(--body); stroke: var(--muted); stroke-width: 1.5; }
 .vw .nd text { fill: var(--ink); font: 600 1rem var(--font); text-anchor: middle; dominant-baseline: central; }
 .vw .nd.front circle { stroke: var(--c1); stroke-width: 2; stroke-dasharray: 6 4; }
@@ -131,6 +132,9 @@
 .vw-front .vw-chip.none { border-color: transparent; background: none; color: var(--muted); }
 .vw-st { font-weight: var(--w-em); line-height: var(--lh-title); }
 .vw-st:empty { display: none; }
+/* A8 nestable figures: a figure inside one step (current step only; capped height, its own scroll) */
+.vw-stepfig { max-block-size: min(30svh, 16rem); overflow-y: auto; max-width: 100%; }
+.vw-stepfig[hidden] { display: none; }
 .vw .gm-poly { fill: var(--body); stroke-width: 2; }   /* §2 outline; §6: the sheet fill covers what is behind */
 .vw .gm-fill { fill: color-mix(in srgb, var(--ink) 22%, var(--body)); }   /* §6: the mark's hue at 22 %, mixed onto the sheet so a wire behind stays hidden */
 .vw-anchor .gm { stroke-width: 2; }   /* §2 outline */
@@ -191,4 +195,27 @@
   .vw-reveal.open .vw-body { animation: vw-fade var(--d-move) ease-out both; }
 }
 @keyframes vw-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Mermaid Diagram kinds (flowchart / state / sequence / pie / timeline / mindmap): locked figure tokens; type sizes and weights are SVG attributes. */
+.vw-fig:has(> svg[data-kind]) { max-width: 100%; overflow-x: auto; background: var(--fig2-panel); padding-bottom: .05rem; }
+.vw:has(> .vw-fig > svg[data-kind]) { margin-top: 0; }
+/* v6 mock title: spur-cluck-v6.html caption template line 117 + .caption span CSS line 32 (it is data.title, never the kind name). */
+.vw-fig.kf-v6 > .kf-title { display: block; font-size: 1rem; color: var(--fig2-m); margin-top: .35rem; margin-bottom: 1.2rem; padding-left: .3rem; }
+.vw-fig .kf-svg { height: auto; max-height: none; overflow: visible; }   /* its own box: the height cap of the other figures does not count here */
+/* A diagram shrinks with a narrow column (320 on a 360 phone) down to 19.5rem, the height follows. Under 15rem the text is enlarged (200%): full width again, it scrolls */
+.vw-fig svg[data-kind] { width: max(clamp(19.5rem, 100%, var(--fig-w, 420) / 20 * 1rem), min(var(--fig-w, 420) / 20 * 1rem, (15rem - 100%) * 999)); }
+.vw-fig .kf-shape.plain { fill: var(--fig2-f); }
+.vw-fig .kf-shape.given { fill: var(--fig2-m); }
+.vw-fig .kf-shape.lit { fill: var(--fig2-acc); }
+.vw-fig .kf-shape.kf-mark-o { fill: var(--fig2-d); }
+.vw-fig .kf-shape.kf-mark-i { fill: var(--fig2-panel); }
+.vw-fig .kf-text { fill: var(--fig2-w); font-family: var(--font); }
+.vw-fig .kf-text.on-light { fill: var(--fig2-ink); }
+.vw-fig .kf-elabel, .vw-fig .ks-msg { fill: var(--fig2-m); }
+.vw-fig .kf-edge { fill: none; stroke: var(--fig2-m); stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig .kf-head { fill: var(--fig2-m); }
+.vw-fig .kf-head.open { fill: none; stroke: var(--fig2-m); stroke-linecap: round; stroke-linejoin: round; }
+.vw-fig .kf-life { fill: none; stroke: var(--fig2-m); stroke-linecap: round; }
+.vw-fig .kf-head:not(.open) { fill: var(--fig2-d); }
+.vw-fig .kf-edge-g:has(.kf-head:not(.open)) .kf-edge { stroke: var(--fig2-d); }
 

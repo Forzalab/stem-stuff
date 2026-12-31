@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 162" role="img" aria-label="Mindmap-fan-3x1-next">
+<defs><pattern id="Mindmap-fan-3x1-next-p1" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="10" height="10" fill="#3d571a"/><rect y="3" width="10" height="4" fill="#2f470f"/></pattern></defs>
+<path d="M128 81C142.25 81 142.25 23 156.5 23" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M261.5 23C275.75 23 275.75 23 290 23L297.48 23" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M128 81C142.25 81 142.25 81 156.5 81" fill="none" stroke="#f3ece3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M261.5 81C275.75 81 275.75 81 290 81L297.49 81" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M128 81C142.25 81 142.25 139 156.5 139" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M261.5 139C275.75 139 275.75 139 290 139L297.4 139" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0" y="56" width="128" height="50" rx="14" fill="url(#Mindmap-fan-3x1-next-p1)"/>
+<text x="64" y="87.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" paint-order="stroke" stroke="#3d571a" stroke-width="3" stroke-linejoin="round" text-anchor="middle" fill="#f3ece3">Study plan</text>
+<rect x="156.5" y="2" width="105" height="42" rx="14" fill="#33291f"/>
+<text x="209" y="29.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Reading</text>
+<text x="355" y="29.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Scan notes</text>
+<rect x="156.5" y="60" width="105" height="42" rx="14" fill="#ffa63e"/>
+<text x="209" y="87.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Practice</text>
+<text x="346" y="87.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Solve set</text>
+<rect x="156.5" y="118" width="105" height="42" rx="14" fill="#33291f"/>
+<text x="209" y="145.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Review</text>
+<text x="335" y="145.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Retest</text>
+</svg>

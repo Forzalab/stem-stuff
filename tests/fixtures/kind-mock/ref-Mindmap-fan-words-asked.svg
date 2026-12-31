@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 254" role="img" aria-label="Mindmap-fan-words-asked">
+<path d="M182 100.5C195.5 100.5 195.5 34 209 34" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M221,66V90Q221 100 231 100H240.07" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M182 100.5C195.5 100.5 195.5 167 209 167" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M221,188V212Q221 222 231 222H240.28" fill="none" stroke="#8a7d70" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0" y="75.5" width="182" height="50" rx="14" fill="#33291f"/>
+<text x="91" y="106.8" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Thermodynamics</text>
+<rect x="209" y="2" width="211" height="64" rx="14" fill="#ffa63e"/>
+<text x="314.5" y="29.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">Equilibrium</text>
+<text x="314.5" y="51.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="700" text-anchor="middle" fill="#16110d">constant</text>
+<text x="307" y="95.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Spontaneous</text>
+<text x="307" y="117.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">reaction</text>
+<rect x="209" y="146" width="211" height="42" rx="14" fill="#33291f"/>
+<text x="314.5" y="173.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#f3ece3">Electrochemistry</text>
+<text x="312" y="217.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">Concentration</text>
+<text x="312" y="239.3" font-family='"Space Grotesk", sans-serif' font-size="18" font-weight="620" text-anchor="middle" fill="#cfc6ba">cell</text>
+</svg>
