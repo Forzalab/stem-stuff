@@ -2434,8 +2434,10 @@ async function clSend(msg, o = {}) {                                      // o.s
   stg.finish(!err);                                                         // after the typing ends: the line stays until the reply is whole
   w.busy = false; if (wish !== w && live()) wish.busy = false;
   if (err) {
-    w.chat.pop(); if (o.starter) w.free = 0;                               // not answered: it does not count
-    if (err === "limit") { w.out = true; box.remove(); answered(); }   // it can never be sent: no draft left
+    /* a try graded meanwhile made a new wish with a copy of free and out: what the server said counts there too (wishNew) */
+    const both = wish === w ? [w] : [w, wish];
+    w.chat.pop(); if (o.starter) for (const x of both) x.free = 0;         // not answered: it does not count
+    if (err === "limit") { for (const x of both) x.out = true; box.remove(); answered(); }   // it can never be sent: no draft left
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : LOST_REPLY) + incHTML(inc);
   } else say(speakable(stripFigs(text)));   // TQ-12C8AE: the assistant turn was already pushed + saved above (before the typing settled), so a re-entry shows it, not a regen
   if (err === "hourly" && o.starter) { const a = drEnt(w.code)?.ask; if (a) drPut(w.code, drGet(w.code), { ...a, free: false }); }   // TQ-CB1D8E: the hourly refusal alone gives the free ask back (serve.py starter_give_back)

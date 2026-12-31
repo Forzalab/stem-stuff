@@ -44,11 +44,13 @@ const PROBS = [1, 2, 3].map(n => ({ code: `CALC1_CVT${n}`, title: `V2 ${n}`, typ
   saccharine: n === 3 ? { title: `V2 ${n}` } : { title: `V2 ${n}`, key: "Tick: a", slip: { b: "Half of it." } } }));   // CV3: no Cluck key
 PROBS.push({ code: "CALC1_CVT4", title: "V2 4", type: "num", answer: "42", body: txt("How many students are in the lab (4)?"),
   saccharine: { title: "V2 4", key: "Tick: 42" } });   // a numeric item: the wrong values are free text
+PROBS.push({ ...PROBS[0], code: "CALC1_CVT5", title: "V2 5", starter: "Why a ramp?" });
 writeFileSync(join(banks, "BANK_CVT.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const SHORT = ["Only the part of gravity along the ramp speeds it up.\n", "Tick: a. Egg-cellent."];
 const stubPicks = [];
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
+  if (!body) { res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); return; }   // GET /auth/key: a failed reply makes the page ask /health
   const jb = JSON.parse(body);
   const picked = /STUDENT PICKED: ([^\n]*)/.exec(JSON.stringify(jb.messages || []).replace(/\\n/g, "\n"))?.[1];   // the try /explain was asked about
   if (picked && jb.stream) stubPicks.push(picked);
@@ -397,6 +399,21 @@ if (dw_) await step(`@desk ${dw_}: a finished reply refocuses the ask field (des
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
+/* the free chip's reply ends after a graded try made a new wish: the number is still the server's (spent starter = 5, limit = closed) */
+for (const [name, want, reply] of [["fails", /5 left/, { status: 200, contentType: "text/plain", body: '\x1e{"error":"S-AAAAA","why":"upstream"}\n' }], ["is the limit", /wound down/, { status: 429, contentType: "application/json", body: '{"error": "limit"}' }]])
+  if (dw_) await step(`@desk ${dw_}: a try graded while the free chip's reply runs, then the reply ${name}: the count is the server's`, async () => {
+    const page = await open(dw_, "#BANK_CVT", true);
+    await page.evaluate(() => { location.hash = "#CALC1_CVT5"; }); await page.waitForFunction(() => document.querySelector("#cluck .cl-starter")?.textContent === "FreeWhy a ramp?", null, { timeout: 8000 }); await settled(page, "#q");
+    let end, sent; const held = new Promise(r => { end = r; }), asked = new Promise(r => { sent = r; });
+    await page.route("**/chat", async r => { sent(); await held; await r.fulfill(reply); });
+    await page.click("#cluck .cl-starter"); await asked;
+    await wrong(page); await page.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 5000 });
+    end(); await page.waitForFunction(() => !document.querySelector("#cluck").classList.contains("wbusy"), null, { timeout: 8000 });
+    await settled(page, "#cluck .cl-fi");
+    assert.match(await page.evaluate(() => document.querySelector("#cluck .cl-fi").textContent), want);
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);
