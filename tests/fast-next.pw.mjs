@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +38,8 @@ const ITEMS8 = mkBankItems("PHYS", 8), ITEMS23 = mkBankItems("CSCI26", 23);
 const CODES8 = ITEMS8.map(p => p.code), CODES23 = ITEMS23.map(p => p.code);
 writeFileSync(join(BANKS, "BANK_FA8.json"), JSON.stringify({ v: 20261022, problems: ITEMS8 }));
 writeFileSync(join(BANKS, "BANK_FB23.json"), JSON.stringify({ v: 20261022, problems: ITEMS23 }));
+copyFileSync(join(ROOT, "server", "data", "banks", "BANK_PSY8.json"), join(BANKS, "BANK_PSY8.json"));
+const PSY8 = JSON.parse(readFileSync(join(BANKS, "BANK_PSY8.json"), "utf8")).problems.map(p => p.code);
 const mk = (c, x) => ({ code: c, type: "num", answer: "3", title: "Fast " + c, body: [{ type: "text", md: "Fast " + c }], ...x }), TW = "CALC1_T41", TWN = "CALC1_T42", TWW = "CALC1_W45", TY = "CALC1_Y31";
 writeFileSync(join(BANKS, "BANK_TW12.json"), JSON.stringify({ v: 20261022, problems: [mk(TW), mk(TWN, { twin: "a", parent_template: TW, twin_topic: "Variant" }), mk(TY), ...["U43", "V44", "W45", "X46", "Y47", "Z48"].map(s => mk("CALC1_" + s))] }));
 const rec = x => ({ n: 1, right: 0, miss: 0, last: 0, wait: 30, gapIdx: 0, owe: false, first: "right", redeem: false, retry: 0, f: 0, ...x }), SEED = { v: 1, salt: "p4salt", pos: 3, seen: { [TW]: rec({ wait: 3, gapIdx: 1, owe: true, first: "wrong", miss: 1 }), "CALC1_U43": rec({ last: 1, f: 1 }), "CALC1_V44": rec({ last: 2, f: 2 }), [TWW]: rec({ last: 3, f: 3 }) }, hist: [{ c: TWW, r: 0, redeem: false }], at: 0 };
@@ -199,7 +201,7 @@ try {
       await page.evaluate(() => { for (let i = 0; i < 10; i++) document.querySelector("#qnext").click(); });
       await page.waitForFunction(() => { const c = document.querySelector("#pcode")?.textContent; return c && c === location.hash.slice(1) && !document.querySelector("#freeze").hidden; }, null, { timeout: 8000 });
       const miss = await page.$eval("#pcode", e => e.textContent);
-      await page.waitForTimeout(2200);                                    // not a spam guess (SPAM_MS = 2000)
+      await page.waitForFunction(() => Date.now() - window.__drill.state.start > 2100);   // not a spam guess (SPAM_MS = 2000)
       await page.fill("#ans", "99");
       await page.evaluate(() => new Promise(res => { addEventListener("drill:answer", () => res(), { once: true }); document.querySelector("#ansGo").click(); setTimeout(res, 4000); }));
       const seen = [];
@@ -209,6 +211,18 @@ try {
       assert.ok(!seen.slice(0, 3).includes(miss), "the miss came back before 3 others: " + JSON.stringify(seen));
       assert.equal(seen[3], miss, "the miss did not come back after 3 others: " + JSON.stringify(seen));
       assert.equal(new Set(seen).size, 4, "the 3 questions before the miss were not 3 distinct others: " + JSON.stringify(seen));
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("390x844 v7: BANK_PSY8 (file order): 10 fast Next = 10 different questions in file order, Prev x3 works", async () => {
+    const { ctx, page, errors } = await bankPage(browser, "BANK_PSY8", PSY8);
+    try {
+      await page.evaluate(() => { for (let i = 0; i < 10; i++) document.querySelector("#qnext").click(); });
+      await page.waitForLoadState("networkidle");
+      const tail = (await snap(page)).hist.slice(1);
+      assert.deepEqual(tail, PSY8.slice(1, 11), "10 fast Next did not walk the file order");
+      await opened(page, PSY8[10]);
+      for (const i of [9, 8, 7]) { await page.click("#qprev"); await opened(page, PSY8[i]); }
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
@@ -277,13 +291,13 @@ try {
       s = await SQ(page);
       assert.deepEqual([s.at, s.hist], [1, [TWW, TWN]]);
       assert.deepEqual(seenT(s), { n: 1, owe: false, wait: 30, gapIdx: 0, last: 4 });
-      assert.deepEqual({ n: s.seen[TWN].n, last: s.seen[TWN].last, f: s.seen[TWN].f }, { n: 2, last: 5, f: 4 });
+      assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last, s.pos], [1, 4, 4], "Retry counted the question twice");
       await page.click("#qprev");
       await opened(page, TWW);
       await page.click("#qnext");
       await opened(page, TWN);
       s = await SQ(page);
-      assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last], [2, 5], "Prev then Next paid twice");
+      assert.deepEqual([s.seen[TWN].n, s.seen[TWN].last], [1, 4], "Prev then Next paid twice");
       assert.equal(s.seen[TW].last, 4);
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }

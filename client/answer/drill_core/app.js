@@ -835,7 +835,7 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
-let loadSeq = 0, loadingCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
+let loadingCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
 /* answer drafts (TQ-6E8B73): one localStorage key per question code + part, this browser only (stem-draft-<code>, stem-draft-<code>#<part>),
    7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Restored on load only when there is no submitted/last
    answer and the box is open; cleared when graded final, closed/read-only, reset, or the round changes. */
@@ -916,12 +916,11 @@ const deadCode = code => {
 };
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
-  const seq = ++loadSeq, h0 = location.hash;
+  const ask = ++askN, h0 = location.hash;
   loadingCode = code;
   try {
   let prob;
-  const ask = ++askN;
-  const stale = () => seq !== loadSeq || ask !== askN || (location.hash !== h0 && (n => !!n && n.prefix !== "BANK" && n.code !== code)(hashCode()));
+  const stale = () => ask !== askN || (location.hash !== h0 && (n => !!n && n.prefix !== "BANK" && n.code !== code)(hashCode()));
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
@@ -935,7 +934,7 @@ async function load(code) {
   }
   catch (e) {
     if (stale()) return;
-    if (S && S.code) dispatchEvent(new CustomEvent("drill:stay", { detail: { code: S.code } }));
+    if (S && S.code) dispatchEvent(new CustomEvent("drill:stay", { detail: { code: S.code, lost: code } }));
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
@@ -970,7 +969,7 @@ async function load(code) {
   bridge.origRender();
   bridge.padRule();
   window.stemBrainrot?.sync();
-  } finally { if (seq === loadSeq) loadingCode = null; }   // a load that ends never leaves its own loadingCode behind; an older load never clears a newer one
+  } finally { if (ask === askN) loadingCode = null; }   // a load that ends never leaves its own loadingCode behind; an older load never clears a newer one
 }
 
 function render() {
@@ -2816,7 +2815,7 @@ const fromHash = e => {                                                 // e: th
   else if ((!S || S.code !== n.code) && loadingCode === n.code) return;   // one load per target; a burst hashchange coalesces
   else if (!S || S.code !== n.code) return load(n.code);
   else if (loadingCode !== n.code) {
-    loadSeq++;
+    askN++;
     loadingCode = null;
     entryMsg("");
     retryLoad.hidden = true;
