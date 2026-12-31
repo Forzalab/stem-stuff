@@ -1,17 +1,18 @@
 // qlist-stress.cjs (C4a ROUND 3 / phone fixes): 22 amounts x 6 widths x 3 positions = 396 combinations of the ui-v7 question list.
 // For each: a generated bank (CALC1_P0001..), load ?ui=v7, open the list at the first / middle / last question and check:
 //   no page horizontal overflow; #qlist visible inside the viewport; no search field (#qSearch/.qsearch);
-//   panel/code box borderless (0 borders, no inset hairline), panel bg #0d142a radius 1.5rem full width (no 54rem cap),
+//   panel/code box borderless (0 borders, no inset hairline), panel bg #0d142a radius 1.5rem edges on top bar tile outer edges (no 54rem cap),
 //   code box #02040d radius 1rem; wide header ONE row: #entry in .qlhead before #qGroups, upload 3rem no fill, code box 20rem x 3rem,
 //   group well #02040d radius 1rem, equal flex tabs 2.5rem tall, open tab bg #28324f/aria-selected/.on, current group .here/.cur,
 //   only open tab tabindex 0, labels not cut, tabs one line, fit rule k*(widest+1rem)+(k-1)*.25rem <= well-.5rem;
-//   phone one-card panel: #entry header at top (--card, radius 1.5rem 1.5rem 0 0, padding .75rem .75rem .5rem, gap .75rem,
-//   upload 3rem static beside a 3rem code well #02040d radius 1rem padding-left .75rem), #qlist hangs off entry's bottom (same width/x,
+//   phone one-card panel: #entry header at top (--card, radius 1.5rem 1.5rem 0 0, padding .75rem .75rem .5rem 0, gap 0,
+//   upload 2.75rem static beside a 3rem code well #02040d radius 1rem padding-left 1rem; upload meets code well), #qlist hangs off entry's bottom (same width/x,
 //   radius 0 0 1.5rem 1.5rem, border 0, bg #0d142a), #dock transparent/no shadow; dynamic .fade-b + mask gradient ONLY while rows are
 //   hidden below the fold (computed from scrollHeight/clientHeight/scrollTop; none when it fits or at the end);
 //   3 columns wide (distinct row lefts = 3) / single column phone; rows min-height 3rem, 3-track grid, .75rem col-gap, baseline,
-//   number/letter right edges aligned and titles left aligned per column, number col 2.25/3.25/4.25rem, current row fill #102542,
-//   title weight 650, number 1.56rem margin-block -.25rem; visible rows = group chunk / all on phone; current row in view;
+//   number/letter right edges aligned and titles left aligned per column, number col tight measured --qn-w (widest visible number
+//   + .4375rem rounded), current row fill #102542 and flat number col .4375rem wider left, title weight 650,
+//   number 1.56rem margin-block 0; visible rows = group chunk / all on phone; current row in view;
 //   no positioned row element; no nested scroller; wide qlist free viewport height, 142@1280 no scroll; phone titles wrap never cut;
 //   zero console/page errors.
 //   node tests/qlist-stress.cjs [port]
@@ -52,6 +53,7 @@ const probe = () => {
   const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
   if (q("#qlist").hidden) q("#qlistBtn").click();
   const R = e => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), t: +b.top.toFixed(2), b: +b.bottom.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2) }; };
+  const rng = e => { if (!e) return null; const g = document.createRange(); g.selectNodeContents(e); const b = g.getBoundingClientRect(); return { l: +b.left.toFixed(2), r: +b.right.toFixed(2), w: +b.width.toFixed(2) }; };
   const ql = q("#qlist"), ol = ql.querySelector("ol"), qlhead = ql.querySelector(".qlhead"), qg = q("#qGroups") || q(".qgs");
   const entry = q("#entry"), upload = q("#upload"), codeBox = q("#entry .code-box") || q(".code-box");
   const rootCs = cs(document.documentElement), rootFs = parseFloat(rootCs.fontSize);
@@ -81,12 +83,12 @@ const probe = () => {
     const gapH = hcs.columnGap && hcs.columnGap !== "normal" ? parseFloat(hcs.columnGap) : 0;
     const well = inner - ew - gapH;
     let c;
-    if (tabs.length) c = cs(qg.querySelector(".qgrp"));
-    else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qlhead.appendChild(b); c = cs(b); b.remove(); }
+    const FONT = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "wordSpacing", "fontVariantNumeric"], font = e => Object.fromEntries(FONT.map(k => [k, cs(e)[k]]));   // copied while the button is in the page (a removed one reads empty); tabular digits count: labels full of 1s are wider with them
+    if (tabs.length) c = font(qg.querySelector(".qgrp"));
+    else { const b = document.createElement("button"); b.className = "qgrp"; b.textContent = "1"; b.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0"; qg.appendChild(b); const hid = qg.hidden; qg.hidden = false; c = font(b); qg.hidden = hid; b.remove(); }
     const span = document.createElement("span");
     span.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0;pointer-events:none;";
-    span.style.fontFamily = c.fontFamily; span.style.fontSize = c.fontSize; span.style.fontWeight = c.fontWeight; span.style.fontStyle = c.fontStyle;
-    span.style.letterSpacing = c.letterSpacing; span.style.wordSpacing = c.wordSpacing;
+    Object.assign(span.style, c);
     document.body.appendChild(span);
     if (!window.__qlW) window.__qlW = {};
     const cache = window.__qlW;
@@ -108,8 +110,8 @@ const probe = () => {
     const ab = a.getBoundingClientRect();
     if (!(ab.height > 0)) continue;
     const li = a.closest("ol > li"), qt = a.querySelector(".qt"), qn = a.querySelector(".qn") || a.querySelector(".qa"), mk = a.querySelector(".mk");
-    const rA = R(a), rQn = R(qn), rQt = R(qt), rLi = li ? R(li) : null;
-    visRows.push({ href: a.getAttribute("href"), cur: a.hasAttribute("aria-current"), qnText: qn ? qn.textContent : "", qnR: rQn ? rQn.r : 0, qnW: rQn ? rQn.w : 0, qtL: rQt ? rQt.l : 0, qtR: rQt ? rQt.r : 0, qtW: rQt ? rQt.w : 0, qtH: rQt ? rQt.h : 0, qtSw: qt ? qt.scrollWidth : 0, qtCw: qt ? qt.clientWidth : 0, h: rA.h, rect: rA, liL: rLi ? rLi.l : 0, liRect: rLi, st: null });
+    const rA = R(a), rQn = R(qn), rQnRng = rng(qn), rQt = R(qt), rLi = li ? R(li) : null;
+    visRows.push({ href: a.getAttribute("href"), cur: a.hasAttribute("aria-current"), qnText: qn ? qn.textContent : "", qnR: rQn ? rQn.r : 0, qnW: rQn ? rQn.w : 0, qnTextW: rQnRng ? rQnRng.w : 0, qnTextL: rQnRng ? rQnRng.l : 0, qtL: rQt ? rQt.l : 0, qtR: rQt ? rQt.r : 0, qtW: rQt ? rQt.w : 0, qtH: rQt ? rQt.h : 0, qtSw: qt ? qt.scrollWidth : 0, qtCw: qt ? qt.clientWidth : 0, h: rA.h, rect: rA, liL: rLi ? rLi.l : 0, liRect: rLi, st: null });
     els.push({ a, qt, qn, mk, li });
   }
   const sampleIdx = new Set();
@@ -151,6 +153,7 @@ const probe = () => {
     open: !ql.hidden, qlOpen: document.documentElement.classList.contains("ql-open"),
     n, wide, rootFs, iw: innerWidth, ih: innerHeight, docSW: document.documentElement.scrollWidth, bodySW: document.body.scrollWidth,
     noSearch: !q("#qSearch") && !q(".qsearch"),
+    pbTiles: [...document.querySelectorAll("#qnav .pb-list, #qnav .pb, #qnav .pb-nav")].filter(e => !e.hidden && e.getClientRects().length).map(e => R(e)),
     ql: qlR, qlBg: qlCs.backgroundColor, qlRadius: qlCs.borderTopLeftRadius, qlRadii: radii(qlCs), qlBorder: [qlCs.borderTopWidth, qlCs.borderRightWidth, qlCs.borderBottomWidth, qlCs.borderLeftWidth], qlShadow: qlCs.boxShadow, qlMaxW: qlCs.maxWidth, qlMaxH: qlCs.maxHeight,
     qlOverflowY: qlCs.overflowY, qlScroll: [ql.scrollHeight, ql.clientHeight], qlScrollTop: ql.scrollTop,
     qlMask: [qlCs.maskImage, qlCs.webkitMaskImage].join(" "), fadeB: ql.classList.contains("fade-b"),
@@ -201,7 +204,8 @@ function check(s, { n, w, idx, code }) {
   ok(Math.abs(parseFloat(s.codeBoxRadius) - rem) <= 0.15, `code box radius ${s.codeBoxRadius} != 1rem`);
   if (wide) {
     ok(s.qlMaxW === "none", `wide panel max-width ${s.qlMaxW} != none`);
-    ok(s.ql.w >= s.iw * 0.9, `wide panel width ${s.ql.w} not full width (${s.iw})`);
+    { const tl = Math.min(...s.pbTiles.map(t => t.l)), tr = Math.max(...s.pbTiles.map(t => t.r));
+      ok(s.pbTiles.length > 0 && Math.abs(s.ql.l - tl) <= 0.5 && Math.abs(s.ql.r - tr) <= 0.5, `wide panel [${s.ql.l}, ${s.ql.r}] != top bar tile outer edges [${tl}, ${tr}]`); }
     ok(s.qlMaxH === "none" || parseFloat(s.qlMaxH) >= s.ih - s.ql.t - 64, `wide qlist max-height ${s.qlMaxH} still capped (top ${s.ql.t}, viewport ${s.ih})`);
     ok(s.entryInQhead, `#entry not in .qlhead on wide open (parent ${s.entryParentId})`);
     ok(s.entryBeforeGroups, `#entry not before #qGroups inside .qlhead (next ${s.entryNextId || s.entryNextCls})`);
@@ -229,8 +233,8 @@ function check(s, { n, w, idx, code }) {
     ok(s.entryBg === "rgb(13, 20, 42)", `phone #entry bg ${s.entryBg} != rgb(13, 20, 42)`);
     ok(Math.abs(parseFloat(s.entryRadii[0]) - 1.5 * rem) <= 0.15 && Math.abs(parseFloat(s.entryRadii[1]) - 1.5 * rem) <= 0.15, `phone #entry top radius ${s.entryRadii[0]}/${s.entryRadii[1]} != 1.5rem`);
     ok(Math.abs(parseFloat(s.entryRadii[2])) <= 0.01 && Math.abs(parseFloat(s.entryRadii[3])) <= 0.01, `phone #entry bottom radius ${s.entryRadii[2]}/${s.entryRadii[3]} != 0`);
-    ok([0.75, 0.75, 0.5, 0.75].every((v, i) => Math.abs(parseFloat(s.entryPad[i]) - v * rem) <= 0.15), `phone #entry padding ${JSON.stringify(s.entryPad)} != .75rem .75rem .5rem`);
-    ok(Math.abs(parseFloat(s.entryGap) - 0.75 * rem) <= 0.15, `phone #entry gap ${s.entryGap} != .75rem`);
+    ok([0.75, 0.75, 0.5, 0].every((v, i) => Math.abs(parseFloat(s.entryPad[i]) - v * rem) <= 0.15), `phone #entry padding ${JSON.stringify(s.entryPad)} != .75rem .75rem .5rem 0`);
+    ok(Math.abs(parseFloat(s.entryGap)) <= 0.15, `phone #entry gap ${s.entryGap} != 0`);
     ok(s.entryDisplay === "flex", `phone #entry display ${s.entryDisplay} != flex`);
     ok(Math.abs(s.entry.w - s.ql.w) <= 0.5, `phone entry width ${s.entry.w} != qlist width ${s.ql.w}`);
     ok(Math.abs(s.entry.l - s.ql.l) <= 0.5, `phone entry x ${s.entry.l} != qlist x ${s.ql.l}`);
@@ -238,16 +242,16 @@ function check(s, { n, w, idx, code }) {
     ok(/rgba\(0, 0, 0, 0\)|transparent/.test(s.dockBg || ""), `phone #dock has a fill ${s.dockBg}`);
     ok(s.dockShadow === "none", `phone #dock has a shadow ${s.dockShadow}`);
     ok(s.upload && s.upload.w >= 44 && s.upload.h >= 44, `phone upload missing ${JSON.stringify(s.upload)}`);
-    ok(s.upload && Math.abs(s.upload.w - 3 * rem) <= 1 && Math.abs(s.upload.h - 3 * rem) <= 1, `phone upload ${JSON.stringify(s.upload)} != 3rem x 3rem`);
+    ok(s.upload && Math.abs(s.upload.w - 2.75 * rem) <= 1 && Math.abs(s.upload.h - 2.75 * rem) <= 1, `phone upload ${JSON.stringify(s.upload)} != 2.75rem x 2.75rem`);
     ok(s.uploadPos === "static", `phone upload position ${s.uploadPos} != static`);
     ok(s.uploadDirectEntry, `phone upload is not a direct child of #entry`);
     ok(!s.uploadInCodeBox, `phone upload is inside .code-box`);
-    ok(s.upload && s.upload.r <= s.codeBox.l - 8, `phone upload right ${s.upload?.r} not beside code box left ${s.codeBox.l}`);
+    ok(s.upload && Math.abs(s.upload.r - s.codeBox.l) <= 0.5, `phone upload right ${s.upload?.r} does not meet code box left ${s.codeBox.l}`);
     ok(Math.abs(s.codeBox.h - 3 * rem) <= 1, `phone code box height ${s.codeBox.h} != 3rem`);
     ok(s.codeBoxBg === "rgb(2, 4, 13)", `phone code box bg ${s.codeBoxBg} != rgb(2, 4, 13)`);
     ok(Math.abs(parseFloat(s.codeBoxRadius) - rem) <= 0.15, `phone code box radius ${s.codeBoxRadius} != 1rem`);
     ok(s.codeBoxBorder.every(x => x === "0px"), `phone code box border ${JSON.stringify(s.codeBoxBorder)}`);
-    ok(Math.abs(parseFloat(s.codeBoxPadLeft) - 0.75 * rem) <= 0.15, `phone code box padding-left ${s.codeBoxPadLeft} != .75rem`);
+    ok(Math.abs(parseFloat(s.codeBoxPadLeft) - rem) <= 0.15, `phone code box padding-left ${s.codeBoxPadLeft} != 1rem`);
     /* dynamic bottom fade: .fade-b + mask gradient ONLY while rows are hidden below the fold */
     const [sh, ch] = s.qlScroll;
     const more = sh > ch + 1 && s.qlScrollTop + ch < sh - 1;
@@ -359,14 +363,23 @@ function check(s, { n, w, idx, code }) {
       if (r.cur) {
         ok(st.qtWeight === "650", `current title weight ${st.qtWeight} != 650`);
         ok(Math.abs(parseFloat(st.qnFs) - 1.56 * rem) <= 0.15, `current number font-size ${st.qnFs} != 1.56rem`);
-        ok(Math.abs(parseFloat(st.qnMt) + 0.25 * rem) <= 0.15 && Math.abs(parseFloat(st.qnMb) + 0.25 * rem) <= 0.15, `current number margin-block ${st.qnMt}/${st.qnMb} != -.25rem`);
+        ok(Math.abs(parseFloat(st.qnMt)) <= 0.15 && Math.abs(parseFloat(st.qnMb)) <= 0.15, `current number margin-block ${st.qnMt}/${st.qnMb} != 0`);
       }
     }
   }
-  const wantRem = n <= 99 ? "2.25rem" : n <= 999 ? "3.25rem" : "4.25rem";
-  ok(s.qnw === wantRem, `--qn-w "${s.qnw}" != "${wantRem}" for N=${n}`);
+  const widest = s.visRows.reduce((a, b) => !a || b.qnTextW > a.qnTextW ? b : a, null);
+  const widestW = widest ? widest.qnTextW * (widest.cur && widest.st ? 1.25 * rem / parseFloat(widest.st.qnFs) : 1) : 0;
+  if (widest) {
+    const gap = widest.qnTextL - widest.rect.l;
+    ok(gap <= rem + 0.01, `gap row-left to widest number (${widest.qnText}) ${gap.toFixed(2)}px > 1rem (${rem}px)`);
+  }
+  const wantRem = `${Math.ceil((widestW / rem) * 64) / 64 + 0.4375}rem`;
+  ok(/^[\d.]+rem$/.test(s.qnw) && Math.abs(parseFloat(s.qnw) * rem - parseFloat(wantRem) * rem) <= 0.75, `--qn-w "${s.qnw}" != "${wantRem}" for N=${n}`);
   const wantPx = parseFloat(wantRem) * rem;
-  for (const r of s.visRows) ok(Math.abs(r.qnW - wantPx) <= 0.75, `number col ${r.qnW.toFixed(2)}px != ${wantPx.toFixed(2)}px for N=${n}`);
+  for (const r of s.visRows) {
+    const curGrow = r.cur ? 0.4375 * rem : 0;
+    ok(Math.abs((r.qnW - curGrow) - wantPx) <= 0.75, `number col ${r.qnW.toFixed(2)}px != ${wantPx.toFixed(2)}px${r.cur ? " + .4375rem" : ""} for N=${n}`);
+  }
   /* columns + alignment + no overlap */
   const cols = new Map();
   for (const r of s.visRows) { const k = Math.round(r.liL / 4); if (!cols.has(k)) cols.set(k, []); cols.get(k).push(r); }

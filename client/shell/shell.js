@@ -24,7 +24,7 @@
 import { markNums } from "../pure_logic_modules/chg.mjs";
 import { build, stringify } from "../resources/texts/payload.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
-import { $, S, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
+import { $, S, asked, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
 import { clEl, clPerm, clPlace } from "../cluck/cluck.js";
 Object.defineProperties(bridge, {   // read (or set) from another part as bridge.<name> (split-app.mjs)
   FXL: { get: () => FXL, enumerable: true },
@@ -1217,10 +1217,10 @@ addEventListener("DOMContentLoaded", async () => {
   try {
     if (location.hash.length > 1 && window.stemWelcomeFirst && await window.stemWelcomeFirst.check()) { bridge.forceWelcome = true; history.replaceState(null, "", location.pathname + location.search); }   // a first-time user on a deep link: the welcome start first, once (welcome-first.js)
     const n = hashCode(), last = src(), q = !!n && n.prefix !== "BANK";
-    if (n && n.prefix === "BANK") await openBank(n.code);
+    if (n && n.prefix === "BANK") { if (!asked) await openBank(n.code); }   // typed before boot got here: not overruled
     else if (last && last !== "file") await openBank(last, { go: !q, quiet: true });
     else if (!last && !restored) await openBank("last", { go: !q, quiet: true });
-    await fromHash();
+    if (!asked) await fromHash();                                       // else the old #CODE would count as newer than the student's ask and drop it
   } catch { /* load() / openBank() report their own errors */ } finally { firstDone(); }
 });
 /* page.at (flight.js page(), flight recorder P1 §8): the app's state at a failure, as codes, counts and flags. Never a typed answer,

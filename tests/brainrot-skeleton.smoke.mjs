@@ -14,6 +14,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverUp, freePort } from "./lib/boot.mjs";
 import { settled } from "./lib/wait.mjs";
+import { freeze } from "./lib/clock.mjs";
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_modules/playwright"); }
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,7 +40,7 @@ const post = (event, info) => parent.postMessage(JSON.stringify({ event, info, i
 addEventListener("message", e => {
   let m; try { m = JSON.parse(e.data); } catch { return; }
   if (Number.isInteger(m.id)) slot = m.id;
-  if (m.event === "listening") post("initialDelivery", ${auto ? '{"playerState":1}' : "{}"});
+  if (m.event === "listening") post("initialDelivery", ${auto ? '{"playerState":1}' : 'id[0] === "u" ? {"playerState":-1} : {}'});   // id "u…": says it has not started
   if (${code} && !told && m.event === "command" && m.func === "addEventListener" && m.args[0] === "onError") { told = true; post("onError", ${code}); fetch("/__told/" + id); }
   if (!${code} && m.event === "test-play") { post("onStateChange", 1); fetch("/__playing/" + id); }
   if (m.event === "test-buffer") post("onStateChange", 3);
@@ -59,7 +60,7 @@ const cats = "abcdefgh".split("").map((x, i) => [x.toUpperCase(), [v(x.repeat(10
 
 /* one desktop page on the sugar question; cats = the fixture CATS, deadCats = category indexes whose FIRST requested video is served as
    a 404 stub that reports onError. -> { c, page, playing, seen } */
-async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }) {
+async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = false, view = { viewport: { width: 1366, height: 768 } }, picture = "abort") {
   const c = await b.newContext({ ...view, serviceWorkers: "block", reducedMotion: "reduce" });
   const playing = [], seen = [], told = [], paused = [], played = [], deadIds = new Set();
   await c.route(/\/brainrot\.js(\?|$)/, async r => {
@@ -70,6 +71,7 @@ async function open(cats, deadCats = new Set(), autoCats = new Set(), parked = f
   });
   await c.route(/youtube|ytimg|googlevideo/, async r => {
     const u = new URL(r.request().url());
+    if (u.origin === "https://i.ytimg.com" && /\/hq720\.jpg$/.test(u.pathname)) { if (picture === "abort") return r.abort(); const w = picture === "120" ? 120 : 640, h = Math.round(w * 9 / 16); return r.fulfill({ status: picture === "120" ? 404 : 200, contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#345"/></svg>` }); }
     if (u.origin === YT && u.pathname.startsWith("/embed/")) {
       const id = u.pathname.split("/").pop(), cat = catOf(cats, id);
       const dead = deadCats.has(cat) && (deadIds.has(id) || !seen.some(x => catOf(cats, x) === cat));
@@ -104,7 +106,9 @@ const tiles = page => page.$$eval("#rot.docked .duo .vid", vs => vs.map(v => {
   const sk = v.querySelector(".sk"), f = v.querySelector("iframe"), r = v.getBoundingClientRect();
   const ss = sk && getComputedStyle(sk), fs = f && getComputedStyle(f);
   const block = sk && sk.querySelector(".auto-skeleton__block--media"), bs = block && getComputedStyle(block);
+  const st = v.querySelector(".still"), si = st && st.querySelector("img"), sts = st && getComputedStyle(st);
   return { state: v.dataset.state, sk: !!sk && ss.display !== "none" && ss.visibility !== "hidden" && sk.getBoundingClientRect().width > 0,
+    still: !!st && !st.hidden && sts.display !== "none" && +sts.opacity > 0 && !!si && si.naturalWidth > 120,
     video: !!f && fs.visibility !== "hidden" && fs.display !== "none", bg: bs ? bs.backgroundColor : null,
     ratio: r.height / r.width, src: !!f?.getAttribute("src"), lazy: f?.getAttribute("loading"), dataSrc: f?.getAttribute("data-src"),
     spin: !!v.querySelector('[class*="spin" i], [class*="loader" i], [class*="throbber" i], [role="progressbar"]') };
@@ -158,7 +162,7 @@ try {
     assert.equal(await page.$$eval("#rot iframe", fs => fs.length), 8, "only the 8 real tiles are live at mount");
     for (const [i, t] of st.entries()) {
       assert.equal(t.state, "skeleton", `tile ${i} starts skeleton`);
-      assert.ok(t.sk, `tile ${i} skeleton is visible`);
+      assert.ok(t.sk && t.still === false, `tile ${i} skeleton is visible (wireframe only, no picture)`);
       assert.equal(t.video, false, `tile ${i} video is hidden while skeleton`);
       const L = luminance(t.bg);
       assert.ok(L !== null && L > 0.05 && L < 0.95, `tile ${i} skeleton is not near black/white: ${t.bg} (L ${L})`);
@@ -184,6 +188,7 @@ try {
   await step("after each tile's own player plays: every tile is the video, the skeleton is gone, and the XOR holds on every tile", async () => {
     const { c, page, playing } = await open(cats);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "all skeleton before play");
+    await freeze(page);   // stop the clock while the 8 reports arrive: runFor(4000) is 4 s after the last report, no real-time leak
     await play(page);
     await state1(page, 8);
     await page.clock.runFor(4000);
@@ -199,21 +204,36 @@ try {
       assert.equal(t.state, "video", `tile ${i} is video`);
       assert.equal(t.sk, false, `tile ${i} skeleton is gone`);
       assert.ok(t.video, `tile ${i} video is visible`);
-      assert.equal(t.sk === false && t.video === true, true, `tile ${i} is exactly one state`);
+      const wireOnly = t.sk && !t.still, picture = t.still && !t.video, video = t.video;
+      assert.equal([wireOnly, picture, video].filter(Boolean).length, 1, `tile ${i} is exactly one state: wireframe only, picture, or video`);
     }
     assert.deepEqual([...new Set(playing)].sort(), cats.map(x => x[1][0][0]).sort(), "every tile's player reported playing");
     await c.close();
   });
 
+  await step("a real still picture: all 8 tiles show it before any player plays with 0 wireframe-only tiles; test-play of one tile shows the video there and its picture is gone (opacity 0) while the other 7 keep the picture; a 120 px 404 picture leaves 8 of 8 wireframe only, still false", async () => {
+    const { c, page } = await open(cats, new Set(), new Set(), false, undefined, "real");
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid .still")].every(st => { const img = st.querySelector("img"); return !st.hidden && getComputedStyle(st).display !== "none" && +getComputedStyle(st).opacity > 0 && img && img.naturalWidth > 120; }), null, { timeout: 12000 });
+    const before = await tiles(page); assert.equal(before.length, 8, "8 docked tiles"); assert.ok(before.every(t => t.state === "skeleton" && !t.video && t.still), "all 8 tiles show the real picture before any player plays"); assert.equal(before.filter(t => t.sk && !t.still).length, 0, "0 wireframe-only tiles");
+    const id = await page.$eval("#rot.docked .duo .vid iframe", f => new URL(f.src).pathname.split("/").pop()); await post(page, id, "test-play"); await state1(page, 1); await page.clock.runFor(4400);
+    await page.waitForFunction(id => { const v = [...document.querySelectorAll("#rot.docked .duo .vid")].find(v => v.querySelector("iframe").src.includes("/embed/" + id)), st = v && v.querySelector(".still"); return !!st && v.dataset.state === "video" && +getComputedStyle(st).opacity === 0; }, id, { timeout: 12000 }); const after = await tiles(page); assert.equal(after[0].state, "video", "the played tile is video"); assert.ok(after[0].video && !after[0].sk && after[0].still === false, "the played tile shows the video and its picture is gone"); assert.equal(await page.$eval("#rot.docked .duo .vid .still", st => +getComputedStyle(st).opacity), 0, "the played tile's picture is opacity 0"); assert.ok(after.slice(1).every(t => t.state === "skeleton" && !t.video && t.still), "the other 7 tiles still show the picture");
+    await c.close(); const low = await open(cats, new Set(), new Set(), false, undefined, "120"); await low.page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid .still")].every(st => st.hidden), null, { timeout: 12000 });
+    const st120 = await tiles(low.page); assert.equal(st120.length, 8, "8 docked tiles"); assert.ok(st120.every(t => t.still === false), "the 120 px 404 picture is never seen"); assert.equal(st120.filter(t => t.sk && !t.still).length, 8, "8 of 8 tiles are wireframe only with the 120 px 404 picture"); await low.c.close();
+  });
+
   await step("a 404 tile is skeleton, then its same-category replacement plays", async () => {
     const cats3 = [["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2", 1)]], ["B", [v("bbbbbbbbbb1"), v("bbbbbbbbbb2")]], ["C", [v("cccccccccc1"), v("cccccccccc2")]]];
     const { c, page, playing, seen } = await open(cats3, new Set([0]));
-    const aIds = cats3[0][1].map(x => x[0]), aSeen = seen.filter(id => aIds.includes(id));
+    const aIds = cats3[0][1].map(x => x[0]);
+    await until(() => seen.some(id => aIds.includes(id)), "the dead tile was requested");
+    const aSeen = seen.filter(id => aIds.includes(id));
     const deadId = aSeen[0], spare = aIds.find(id => id !== deadId);
-    await page.waitForFunction(d => [...document.querySelectorAll("#rot iframe")].every(f => !f.src.includes("/embed/" + d)), deadId, { timeout: 8000 });
+    // waits for the dead stub's onError to reach the page and swap() to move that tile's iframe src off deadId; no page event exists for it
+    await page.waitForFunction(d => [...document.querySelectorAll("#rot iframe")].every(f => !f.src.includes("/embed/" + d)), deadId, { timeout: 20000 });
     await until(() => seen.includes(spare), "the replacement was requested");
     const mid = await page.$$eval("#rot .vid", (vs, s) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + s)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, spare);
     assert.deepEqual(mid, { state: "skeleton", video: false, sk: true }, "the tile is skeleton while the replacement loads");
+    assert.ok((await tiles(page)).every(t => t.sk && t.still === false), "the tile is skeleton while the replacement loads (wireframe only, no picture)");
     await reveal(page, 3);
     await page.waitForFunction(s => [...document.querySelectorAll("#rot .vid")].some(v => v.querySelector("iframe").src.includes("/embed/" + s) && v.dataset.state === "video"), spare, { timeout: 12000 });
     await until(() => new Set(playing).size === 3, "all 3 players reported playing");
@@ -223,9 +243,11 @@ try {
     const bIds = cats3[1][1].map(x => x[0]), bId = bIds.find(id => seen.includes(id)), b2 = bIds.find(id => id !== bId);
     await post(page, bId, "test-error");
     await until(() => seen.includes(b2), "B swapped to its spare");
+    await freeze(page);   // stop the clock: the swapped tile's hold checks are exact, not real time plus the wait
     await post(page, b2, "test-play"); await state1(page, 4); await page.clock.runFor(4000);
     assert.equal(await page.$$eval("#rot .vid", (vs, id) => vs.find(v => v.querySelector("iframe").src.includes(id))?.dataset.state, b2), "skeleton", "a swapped tile holds again for its new video");
     await page.clock.runFor(400);
+    await shown(page);
     assert.equal(await page.$$eval("#rot .vid", (vs, id) => vs.find(v => v.querySelector("iframe").src.includes(id))?.dataset.state, b2), "video", "the swapped tile shows after the hold");
     await c.close();
   });
@@ -236,12 +258,15 @@ try {
     await until(() => told.includes(deadId), "the dead tile reported onError");
     const d = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
     assert.deepEqual(d, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton");
+    assert.ok((await tiles(page)).every(t => t.sk && t.still === false), "the no-spare tile stays skeleton (wireframe only, no picture)");
+    await until(() => new Set(seen).size >= 8, "the 8 initial embeds were requested");
     assert.equal(new Set(seen).size, 8, `only the 8 initial embeds: ${[...new Set(seen)]}`);
     await reveal(page, 7);
     await page.waitForFunction(n => [...document.querySelectorAll("#rot.docked .duo .vid")].filter(v => v.dataset.state === "video").length === n, 7, { timeout: 12000 });
     await until(() => new Set(playing).size === 7, "the 7 good players reported playing");
     const after = await page.$$eval("#rot .vid", (vs, d) => { const v = vs.find(v => v.querySelector("iframe").src.includes("/embed/" + d)); return v && { state: v.dataset.state, video: getComputedStyle(v.querySelector("iframe")).visibility !== "hidden", sk: getComputedStyle(v.querySelector(".sk")).display !== "none" }; }, deadId);
     assert.deepEqual(after, { state: "skeleton", video: false, sk: true }, "the no-spare tile stays skeleton while the other 7 play");
+    const deadTiles = (await tiles(page)).filter(t => t.state === "skeleton"); assert.ok(deadTiles.length === 1 && deadTiles[0].sk && deadTiles[0].still === false, "the no-spare tile stays skeleton while the other 7 play (wireframe only, no picture)");
     await c.close();
   });
 
@@ -252,7 +277,8 @@ try {
     await until(() => new Set(playing).size === 8, "all 8 players reported playing");
     await page.evaluate(() => document.querySelectorAll("#rot iframe").forEach(f => { try { f.contentWindow.postMessage(JSON.stringify({ event: "test-buffer" }), "https://www.youtube-nocookie.com"); } catch { /* */ } }));
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
-    for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "skeleton", `tile ${i} buffers skeleton`); assert.ok(t.sk && !t.video, `tile ${i} skeleton visible, video hidden`); }
+    for (const [i, t] of (await tiles(page)).entries()) { assert.equal(t.state, "skeleton", `tile ${i} buffers skeleton`); assert.ok(t.sk && !t.video && t.still === false, `tile ${i} skeleton visible (wireframe only), video hidden`); }
+    await freeze(page);   // stop the clock while the 8 reports arrive: runFor(4000) is 4 s after the last report, no real-time leak
     await play(page);
     await state1(page, 16); await page.clock.runFor(4000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "playing again after buffering holds past YouTube's sign (filmed Dec 26: states 3, 1 draw it too)");
@@ -274,6 +300,7 @@ try {
     await page.waitForTimeout(1700);   // grace spent
     await buffer();
     await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
+    await freeze(page);   // stop the clock while the 8 reports arrive: runFor(4000) is 4 s after the last report, no real-time leak
     await play(page);
     await state1(page, 16); await page.clock.runFor(4000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "playing again after buffering holds past YouTube's sign (filmed Dec 26: states 3, 1 draw it too)");
@@ -296,11 +323,13 @@ try {
 
   await step("fold in the first hold keeps skeleton and restarts the hold", async () => {
     const { c, page, paused } = await open([["A", [v("aaaaaaaaaa1"), v("aaaaaaaaaa2")]]]);
+    await freeze(page);   // stop the clock: the first-hold, restart and 4 s hold checks are exact
     await play(page); await state1(page, 1); await page.clock.runFor(1000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "1 s into the first hold still skeleton");
     await page.evaluate(() => window.stemBrainrot.fold());
     await page.clock.runFor(10100);   // a fold pauses after the 10 s keep
     await until(() => paused.length === 1, "paused in the first hold");
+    await page.waitForFunction(() => [...document.querySelectorAll("#rot.docked .duo .vid")].every(v => v.dataset.state === "skeleton"), null, { timeout: 12000 });
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "after the late pause (out of sight) the tile holds again");
     await page.click("#rot .rot-link"); await state1(page, 2); await page.clock.runFor(4000);
     assert.ok((await tiles(page)).every(t => t.state === "skeleton"), "hold restarts from the next state 1");
@@ -321,10 +350,11 @@ try {
     await c.close();
   });
   await step("every new start hides YouTube's sign again: the video's own loop, and a long hide + show; a short hide + show has no new start", async () => {
-    const { c, page, paused, played } = await open([["A", [v("aaaaaaaaaa1")]]]);
+    const { c, page, paused, played, told } = await open([["A", [v("aaaaaaaaaa1")]]]);
     const state = async () => (await tiles(page))[0].state;
     await reveal(page, 1); await shown(page);
     assert.equal(await state(), "video", "first show");
+    await freeze(page);   // stop the clock: the loop and long-hide hold checks at 4 s are exact
     await post(page, "aaaaaaaaaa1", "test-loop"); await state1(page, 2);
     assert.equal(await state(), "skeleton", "the loop covers the tile at once");
     await page.clock.runFor(4000);
@@ -336,17 +366,30 @@ try {
     await page.click("#rot .rot-link");
     assert.equal(await state(), "video", "a short hide + show: no wait");
     await page.clock.runFor(11000);
+    const t0 = told.length; await post(page, "aaaaaaaaaa1", "test-ping"); await until(() => told.length === t0 + 1, "the short hide sent no command");
     assert.equal(paused.length + played.length, 0, "a short hide + show never stops the player");
     await page.evaluate(() => window.stemBrainrot.fold());
     await page.clock.runFor(10100);
     await until(() => paused.length === 1, "a long hide pauses");
     await page.evaluate(() => { document.querySelector("#rot .rot-link").click(); window.stemBrainrot.sync(); });
     await state1(page, 3);
+    await until(() => played.length >= 1, "one playVideo");
     assert.equal(played.length, 1, "a long hide + show: one playVideo, though playAll ran twice");
     await page.clock.runFor(4000);
     assert.equal(await state(), "skeleton", "a long hide + show holds past the sign");
     await page.clock.runFor(400); await shown(page);
+    const t1 = told.length; await post(page, "aaaaaaaaaa1", "test-ping"); await until(() => told.length === t1 + 1, "the hold sent no second playVideo");
+    assert.equal(played.length, 1, "a long hide + show: still one playVideo after the hold");
     assert.equal(await state(), "video", "after the long hide's hold");
+    await c.close();
+  });
+  await step("a parked player that says it has not started is paused only once it plays", async () => {
+    const { c, page, paused, told } = await open([["A", [v("uuuuuuuuuu1")]]], new Set(), new Set(), true);
+    const send = event => page.$eval("#rot iframe", (f, event) => f.contentWindow.postMessage(JSON.stringify({ event }), "*"), event);
+    await page.clock.runFor(1000); await send("test-ping"); await until(() => told.length === 1, "the player has had every command");
+    assert.equal(paused.length, 0, "no pause before the first start");
+    await send("test-play");
+    await until(() => paused.length === 1, "paused as it plays, no 10 s keep");
     await c.close();
   });
   await step("a dock built parked (never on screen) pauses its player at once", async () => {
@@ -367,7 +410,9 @@ try {
   await step("a player the browser paused while the tab was away gets one playVideo, on tab return or on Show", async () => {
     const { c, page, playing, told, played } = await open([["A", [v("aaaaaaaaaa1")]], ["B", [v("bbbbbbbbbb1")]]]);
     await reveal(page, 2);
+    await until(() => new Set(playing).size === 2, "both players reported playing before the return");
     const tab = hidden => page.evaluate(h => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
+    const ping = async () => { const t = told.length; await post(page, "aaaaaaaaaa1", "test-ping"); await until(() => told.length === t + 1, "ping answered"); };
     await tab(true);
     await post(page, "aaaaaaaaaa1", "test-pause");
     await page.waitForFunction(() => document.querySelector('#rot iframe[src*="aaaaaaaaaa1"]').parentElement.dataset.state === "skeleton", null, { timeout: 8000 });
@@ -377,10 +422,9 @@ try {
     assert.equal(await page.$eval('#rot iframe[src*="aaaaaaaaaa1"]', f => f.parentElement.dataset.state), "video", "the video is back after the hold");
     await tab(true); await tab(false);
     const n = playing.length;   // a command of that return would reach a player before this later message does
-    await play(page); await until(() => playing.length === n + 2, "both players answered");
+    await play(page); await until(() => playing.length === n + 2, "both players answered"); await ping();
     assert.deepEqual(played, ["aaaaaaaaaa1"], "a player that never stopped, or runs again, gets no command");
     // folded, paused by the browser while away: nothing on tab return, one playVideo on Show
-    const ping = async () => { const t = told.length; await post(page, "aaaaaaaaaa1", "test-ping"); await until(() => told.length === t + 1, "ping answered"); };
     await page.evaluate(() => window.stemBrainrot.fold());
     await tab(true);
     await post(page, "aaaaaaaaaa1", "test-pause");

@@ -2,8 +2,10 @@
 // Runs each one in turn (SMOKES_SHARD=N/M: a part of them); every smoke boots its own server (the port argument is ignored). Exit 1 if any fails.
 //   node tests/smokes.pw.mjs [port]
 //   node tests/smokes.pw.mjs --part <name>.smoke.mjs   prints the part (1..4) that runs this file, runs nothing (run-all.sh --affected)
+//   node tests/smokes.pw.mjs --parts                    prints "<name>.smoke.mjs <part>" for every smoke (gen-auto)
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -13,18 +15,26 @@ const PIN = { "mc-tile-type": 0, "inputbox-static": 1, "ask-align": 1, "ask-glas
 const [sn, sm] = (process.env.SMOKES_SHARD || "1/1").split("/").map(Number);
 const all = readdirSync(HERE).filter(f => f.endsWith(".smoke.mjs")).sort();
 const partOf = (f, i, m) => { const b = f.replace(/\.smoke\.mjs$/, ""); return b in PIN && m === 4 ? PIN[b] : i % m; };   // 0-based
+if (process.argv[2] === "--parts") {
+  all.forEach((f, i) => console.log(`${f} ${partOf(f, i, 4) + 1}`)); process.exit(0);
+}
 if (process.argv[2] === "--part") {
   const i = all.indexOf(process.argv[3]);
   if (i < 0) { console.error("no such smoke: " + process.argv[3]); process.exit(2); }
   console.log(partOf(all[i], i, 4) + 1); process.exit(0);
 }
-const files = all.filter((f, i) => sm === 1 || partOf(f, i, sm) === sn - 1);
-let bad = 0;
+const shardFiles = all.filter((f, i) => sm === 1 || partOf(f, i, sm) === sn - 1);
+const state = process.env.SMOKES_SHARD ? join(tmpdir(), `smokes-retry-${process.ppid}-${sn}-${sm}.txt`) : "";
+let files = shardFiles, bad = 0, failed = [];
+const want = state && existsSync(state) ? new Set(readFileSync(state, "utf8").split(/\s+/).filter(Boolean)) : null; if (want) unlinkSync(state);
+if (want && want.size && [...want].every(f => shardFiles.includes(f))) { files = shardFiles.filter(f => want.has(f)); console.log(`retry: only ${files.join(" ")}`); }
 for (const f of files) {
+  console.log(`start ${f} ${new Date().toTimeString().slice(0, 8)}`);
   const t = Date.now(), r = spawnSync(process.execPath, [join(HERE, f)], { stdio: "inherit", timeout: 240e3 });
   const ok = r.status === 0;
   console.log(`${ok ? "ok  " : "FAIL"} ${f} (${((Date.now() - t) / 1e3).toFixed(1)} s)`);
-  if (!ok) bad++;
+  if (!ok) { bad++; failed.push(f); }
 }
+if (state && failed.length) writeFileSync(state, failed.join("\n") + "\n");
 console.log(bad ? `smokes: ${bad}/${files.length} failed` : `smokes: all ${files.length} ok`);
 process.exit(bad ? 1 : 0);

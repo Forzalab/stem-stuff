@@ -2,6 +2,7 @@
 //   node tests/cluck-pin.smoke.mjs <port>                  -> RED on main 8f8edb36 (end jump + pin)
 //   MUTANT=scroll node tests/cluck-pin.smoke.mjs <port>    -> RED, catches a >0.08rem move while typing
 //   MUTANT=space  node tests/cluck-pin.smoke.mjs <port>    -> RED, catches scroll-past-last-line slack >0.35rem
+//   MUTANT=glide2 node tests/cluck-pin.smoke.mjs <port>    -> RED, catches one extra 30px scroll after the pin glide
 // Scenarios: LSL = short, long, short; SSL = short, short, long (each in a fresh phone context).
 // Own serve.py + fixture bank; POST /chat is stubbed in the page and streams the scripted reply at once
 // (the client types it word by word via wishType). The rAF recorder is scoped to the REAL pane #clTabEP and
@@ -36,7 +37,7 @@ try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8913", BASE = `http://127.0.0.1:${PORT}`;
 const MUTANT = process.env.MUTANT || "";
-if (MUTANT && MUTANT !== "scroll" && MUTANT !== "space") { console.error(`MUTANT must be "scroll" or "space" (got ${JSON.stringify(MUTANT)})`); process.exit(2); }
+if (MUTANT && MUTANT !== "scroll" && MUTANT !== "space" && MUTANT !== "glide2") { console.error(`MUTANT must be "scroll", "space" or "glide2" (got ${JSON.stringify(MUTANT)})`); process.exit(2); }
 const tmp = mkdtempSync(join(tmpdir(), "cpin-")), banks = join(tmp, "banks");
 mkdirSync(banks);
 const txt = md => [{ type: "text", md }];
@@ -182,6 +183,16 @@ async function runScenario(sc, expNorm) {
         bd.scrollTop = Math.min(max, before + 2.5 * rem);            // the mutant: add 2.5rem of scrollTop during typing
         if (bd.scrollTop > before) { window.__cpinMutScroll.ticks++; window.__cpinMutScroll.total += bd.scrollTop - before; }
       }, 50);
+    }
+    if (mutant === "glide2") {
+      document.addEventListener("submit", e => {
+        if (!e.target || !e.target.closest || !e.target.closest("#cluck .ask")) return;
+        setTimeout(() => {
+          const ep = document.getElementById("clTabEP");
+          const bd = ep && ep.parentElement && ep.parentElement.classList.contains("cl-bd") ? ep.parentElement : document.querySelector("#cluck > .cl-bd");
+          if (bd) bd.scrollTop -= 30;                                // the mutant: one extra 30 px scroll after the pin glide ended
+        }, 2500);
+      }, true);
     }
   }, { code: CODE, mutant: MUTANT });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
@@ -409,7 +420,9 @@ function analyze(frames, sc) {
     const win = sendWin(i);
     const eps = [];
     if (win) {
-      const mine = changes.filter(c => c.idx >= win[0] && c.idx < win[1]);
+      // the question-added frame is a one-frame layout move, not a scroll, unless scrollTop jumped in that frame
+      const mine = changes.filter(c => c.idx >= win[0] && c.idx < win[1]
+        && !(c.idx === win[0] && frames[c.idx - 1] && frames[c.idx] && frames[c.idx - 1].bd && frames[c.idx].bd && frames[c.idx].bd.st === frames[c.idx - 1].bd.st));
       for (const c of mine) {
         const last = eps[eps.length - 1];
         // a headless rAF stall (>150 ms; 318 ms seen with 2 CPU hogs) inside one ease-out glide: keep a smaller same-direction tail in the same episode
@@ -899,7 +912,7 @@ const KEEP_CASES = {
     assert.ok(await p.evaluate(() => { const r = document.querySelector("#cluck .cl-ft .ask textarea").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }), "the field stays above the keyboard"); await p.setViewportSize(vp); await framesFor(p, 15); },
   "F1 swipe down on the body": async p => { await keepFull(p); await keepSwipe(p, 195, 300, p.viewportSize().height - 40); },   // far enough to settle at half at ANY finger speed: 300 px on 844 sprang back on a slow runner (a slow short swipe is a scroll, by design)
   "F1b tap the reply, drag the header": async p => { await keepFull(p); await keepSwipe(p, 195, 230, 231); await framesFor(p, 5); const y = await keepBarY(p); await keepSwipe(p, 195, y, y + 330); },
-  "F2 turn and back before the words": async p => { await keepSend(p, ""); const vp = p.viewportSize(); await p.setViewportSize({ width: 844, height: 390 }); await framesFor(p, 10); await p.setViewportSize(vp); await keepRest(p); await keepReply(p); },
+  "F2 turn and back before the words": async p => { await keepSend(p, ""); const clTopPx = () => p.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top"))); const top0 = await clTopPx(), vp = p.viewportSize(); await p.setViewportSize({ width: 844, height: 390 }); await framesFor(p, 10); await p.setViewportSize(vp); await keepRest(p); const top1 = await clTopPx(); console.log(`     F2 ${vp.width}x${vp.height} turn: --cl-top ${top0}px -> ${top1}px`); await keepReply(p); assert.ok(Math.abs(top1 - top0) <= 1, `--cl-top moved after a turn and back: ${top0}px -> ${top1}px`); },
   "F3 close and reopen before the reply": async p => { await keepSend(p, ""); await p.evaluate(() => document.querySelector("#cluck .cl-x").click()); await p.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 4000 }); await p.evaluate(() => window.stemClOpen("explain", null)); await keepRest(p); await keepReply(p); },
   "F5 header drag while the reply stalls": async p => { await keepSend(p, ""); const y = await keepBarY(p); await keepSwipe(p, 195, y, y + 330); await keepRest(p); await keepReply(p); },
 };

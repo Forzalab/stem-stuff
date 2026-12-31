@@ -187,11 +187,16 @@ html.ql-open .top > .rw-hud::after { pointer-events: auto; }
    No borders / hairlines: state by fill, focus rings stay (2px --focus outline). No position on any row: open() reads
    a.offsetTop relative to #qlist. .qlhead, not .qhead: that is the question card's headline (qcard.js). */
 html.ui-v7 { --ql-ink-dim: #8492b6; --ql-tab: #28324f; }
+/* TQ-9FA1C7: the open list's left/right edges sit on the top bar tiles' outer edges (same inset formula as .top's padding) */
+html.ui-v7 .top { --ql-side: var(--gut); }
+html.ui-v7.dock-bottom.qnav-on:not(.side):not(.start) .top { --ql-side: .75rem; }
+html.ui-v7.side.qnav-on:not(.start) .top { --ql-side: max(var(--gut), calc((100% - var(--bar-main-w)) / 2 + var(--gut))); }
 
 /* wide panel: --card, radius 1.5rem, no padding/border, shadow-3 only; as wide as the gut-to-gut dropdown (no 54rem cap) */
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist {
   background: var(--card); border: 0; border-radius: calc(1.5rem); padding: 0; column-gap: 0;
   box-shadow: var(--shadow-3); max-width: none; max-height: none; overflow-y: auto; overscroll-behavior: contain;
+  left: var(--ql-side); right: var(--ql-side);
 }
 
 /* header: entry (left) + group well (right); sticky on wide so rows scroll under it */
@@ -215,9 +220,9 @@ html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #up
   background: transparent; box-shadow: none; color: var(--ql-ink-dim);
 }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload:hover { background: transparent; color: var(--ink); }
-html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload .ico { width: 1.5rem; height: 1.5rem; }
+html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > #upload .ico { width: 1.25rem; height: 1.25rem; }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > .code-box.code-box {
-  width: 20rem; height: 3rem; min-height: 3rem; flex: 0 0 20rem;
+  width: 20rem; height: 3rem; min-height: 3rem; flex: 0 0 20rem; padding-left: 1rem;
   border: 0; border-radius: calc(1rem); background: var(--page); box-shadow: none;
 }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qlhead #entry.entry > .code-box.code-box:has(input:focus-visible) {
@@ -235,7 +240,8 @@ html.ui-v7 #qlist.qlist .qgrp {
   appearance: none; -webkit-appearance: none;
   flex: 1 1 0; min-width: 0; height: 2.5rem; padding: 0; margin: 0; border: 0;
   border-radius: calc(.75rem); background: transparent; color: var(--ql-ink-dim);
-  font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1;
+  font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; transition: background-color .18s ease-out, color .18s ease-out;
 }
@@ -247,9 +253,10 @@ html.ui-v7 #qlist.qlist .qgrp[aria-selected="true"] { background: var(--ql-tab);
 html.ui-v7 #qlist.qlist .qgrp:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 html.ui-v7 #qlist .qmeasure { pointer-events: none; }
 
-/* scroll content: modes row (front bank), list padding, wide 3 columns */
-html.ui-v7 #qlist.qlist .qmodes { padding: 0 .75rem .5rem; }
-html.ui-v7 #qlist.qlist > ol { padding: .25rem .75rem 1rem; box-sizing: border-box; gap: 2px; }
+/* scroll content: modes row (old look only; ui-v7 hides Shuffle/Skip, TQ-3A0941), list padding, wide 3 columns */
+html.ui-v7 #qlist.qlist .qmodes { display: none; }
+html.ui-v7 #qlist.qlist > ol { padding: .25rem .75rem 1rem; box-sizing: border-box; gap: 0; }
+html.ui-v7 #qlist.qlist .qkids { gap: 0; }
 html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist > ol { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1rem; }
 
 /* rows: number/letter col --qn-w, title, marks; 48px min, baseline aligned, no borders */
@@ -257,7 +264,7 @@ html.ui-v7 #qlist.qlist a,
 html.ui-v7 #qlist.qlist ol.qtree a {
   display: grid; grid-template-columns: var(--qn-w, 2.25rem) minmax(0, 1fr) auto;
   gap: 0; column-gap: .75rem; align-items: baseline;
-  min-height: 3rem; padding: .75rem .75rem .75rem .5rem; border-radius: calc(1rem);
+  min-height: 3rem; line-height: 1.5; padding: .75rem .75rem .75rem .5rem; border-radius: calc(1rem);
   box-sizing: border-box; border: 0; width: auto;
   background: transparent; color: var(--ink); text-decoration: none;
 }
@@ -270,9 +277,8 @@ html.ui-v7 #qlist.qlist ol.qtree .qkids a {
 html.ui-v7 #qlist.qlist .qn,
 html.ui-v7 #qlist.qlist .qa {
   flex: none; width: var(--qn-w, 2.25rem); min-width: 0; text-align: right;
-  font-weight: 750; font-size: 1.25rem; line-height: 1.5rem;
+  font-weight: 750; font-size: 1.25rem; line-height: 1.5rem; letter-spacing: -.01em;
   font-variant-numeric: tabular-nums; color: var(--ink);
-  align-self: center; transform: translateY(-.2rem);
 }
 html.ui-v7 #qlist.qlist ol.qtree .qa { font-weight: 500; }
 html.ui-v7 #qlist.qlist ol.qtree .qkids .qa { width: 100%; min-width: 0; }
@@ -288,16 +294,18 @@ html.ui-v7:not(.dock-bottom):not(.start) #qlist.qlist .qt {
 
 /* marks: right column, x --wrong / tick --correct, other glyphs dim; "1 left" bright */
 html.ui-v7 #qlist.qlist .mk {
-  display: inline-flex; align-items: center; gap: 2px; align-self: center;
-  margin-left: 0; padding-left: var(--s2); grid-column: auto;
+  display: inline-flex; align-items: center; gap: .25rem; align-self: center;
+  margin-left: 0; padding-left: 0; grid-column: auto;
 }
-html.ui-v7 #qlist.qlist .mk .ico { color: var(--ql-ink-dim); }
+html.ui-v7 #qlist.qlist .mk .ico { color: var(--ql-ink-dim); width: 1.25rem; height: 1.25rem; }
 html.ui-v7 #qlist.qlist .mk .mk-x { color: var(--wrong); }
 html.ui-v7 #qlist.qlist .mk .mk-ok { color: var(--correct); }
 html.ui-v7 #qlist.qlist .mk-back { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist .mk-left {
-  color: var(--ink); font-size: var(--t-xs); font-weight: 600; line-height: 1; white-space: nowrap; margin-right: var(--s1);
+  color: var(--ink); font-size: .8rem; font-weight: 400; line-height: 1.5; white-space: nowrap; margin-right: .25rem;
 }
+html.ui-v7 #qlist.qlist a.gone .mk { opacity: 1; }   /* done rows: only the words are dim, the marks keep their colour */
+@supports (corner-shape: round) { html.ui-v7.ql-open #entry .code-box.code-box { corner-shape: round; } }   /* list open: plain round corners, like every other part of the panel */
 
 /* done rows: dim ink, no strike */
 html.ui-v7 #qlist.qlist a.gone .qt,
@@ -305,13 +313,16 @@ html.ui-v7 #qlist.qlist a.gone .qn,
 html.ui-v7 #qlist.qlist a.gone .qa { color: var(--ql-ink-dim); }
 html.ui-v7 #qlist.qlist a.gone .qt { text-decoration: none; }
 
-/* current row: bright ink, title 650, number 1.56rem with margin-block -.25rem (fixed line box, 0px layout move) */
+/* current row: bright ink, title 650, number 1.56rem; flat rows grow .4375rem left (right edge fixed), tree unchanged */
 html.ui-v7 #qlist.qlist ol a[aria-current] .qt,
 html.ui-v7 #qlist.qlist ol a[aria-current] .qn,
 html.ui-v7 #qlist.qlist ol a[aria-current] .qa { color: var(--ink); }
 html.ui-v7 #qlist.qlist ol a[aria-current] .qt { font-weight: 650; }
 html.ui-v7 #qlist.qlist ol a[aria-current] .qn:not(.qa) {
-  font-size: 1.56rem; line-height: 1.5rem; margin-block: -.25rem;
+  font-size: 1.56rem; line-height: 1.3125rem; height: 1.5rem; margin-block: 0;
+}
+html.ui-v7 #qlist.qlist > ol:not(.qtree) a[aria-current] .qn:not(.qa) {
+  width: calc(var(--qn-w, 2.25rem) + .4375rem); margin-left: -.4375rem;
 }
 
 /* fills: flat hover subtle; tree hover subtle (qrow/qkn tile), leaf/plain a; current = --action-fill (#102542), no shadow */
@@ -350,37 +361,43 @@ html.ui-v7 #qlist.qlist .qkn .qkt {
 html.ui-v7.dock-bottom.ql-open .dock {
   position: fixed; top: 0; bottom: auto; left: 0; right: 0;
   background: transparent; box-shadow: none;
-  padding: var(--v7-bar-top, 8px) var(--gut) 0;
+  padding: var(--v7-bar-top, .5rem) var(--ql-side) 0;
 }
 html.ui-v7.dock-bottom.ql-open #barTab { display: none; }
-/* entry = the panel's header: --card, top corners 1.5rem; upload 3rem beside the code well (static sibling, not over it) */
+/* entry = the panel's header: --card, top corners 1.5rem; upload 2.75rem (44px target, 1.25rem icon => .75rem empty each side) beside the code well */
 html.ui-v7.dock-bottom.ql-open #entry.entry {
-  display: flex; align-items: center; gap: .75rem;
+  display: flex; align-items: center; gap: 0;
   background: var(--card); border-radius: calc(1.5rem) calc(1.5rem) 0 0;
-  padding: .75rem .75rem .5rem; margin: 0 auto; width: auto; max-width: 30rem;
+  padding: .75rem .75rem .5rem 0; margin: 0 auto; width: auto; max-width: none;
   box-sizing: border-box; position: relative;
 }
 html.ui-v7.dock-bottom.ql-open #entry.entry > #upload {
   position: static; transform: none; left: auto; top: auto;
-  flex: 0 0 3rem; width: 3rem; height: 3rem; margin: 0; padding: 0; border: 0;
+  flex: 0 0 2.75rem; width: 2.75rem; height: 2.75rem; margin: 0; padding: 0; border: 0;
   border-radius: calc(1rem); background: transparent; box-shadow: none;
   color: var(--ql-ink-dim); z-index: auto;
 }
-html.ui-v7.dock-bottom.ql-open #entry.entry > #upload .ico { width: 1.5rem; height: 1.5rem; }
+html.ui-v7.dock-bottom.ql-open #entry.entry > #upload .ico { width: 1.25rem; height: 1.25rem; }
 html.ui-v7.dock-bottom.ql-open #entry.entry > #upload:hover { background: transparent; color: var(--ink); }
 /* phone open code well: --page, radius 1rem, no hairline, 3rem tall; text starts at --s3 (upload is a sibling, not inside it) */
 html.ui-v7.dock-bottom.ql-open #entry.entry > .code-box.code-box {
   flex: 1 1 0; min-width: 0; height: 3rem; min-height: 3rem; background: var(--page); border: 0;
-  border-radius: calc(1rem); box-shadow: none; padding-left: var(--s3);
+  border-radius: calc(1rem); box-shadow: none; padding-left: 1rem;
 }
 html.ui-v7.dock-bottom.ql-open #entry.entry > .code-box.code-box:has(input:focus-visible) {
   box-shadow: inset 0 0 0 1px var(--focus);
 }
+/* open list only: code text at rest = dim ink, paste icon dim + 20px; focused placeholder stays as today */
+html.ui-v7.ql-open #entry .code-box input { padding-left: 0; padding-bottom: .125rem; letter-spacing: 0; }
+html.ui-v7.ql-open #entry .code-box input:not(:focus)::placeholder { color: var(--ql-ink-dim); }
+html.ui-v7.ql-open #entry .code-box #codePaste { color: var(--ql-ink-dim); margin-right: calc(1rem - (var(--btn) - 1.25rem - .25rem) / 2); }
+html.ui-v7.ql-open #entry .code-box #codePaste:hover { color: var(--ink); }
+html.ui-v7.ql-open #entry .code-box #codePaste .ico { width: 1.25rem; height: 1.25rem; }
 /* list: top = entry's bottom (8px + .75rem + 3rem + .5rem), same width/x, bottom corners 1.5rem, no seam/overlap; default no mask */
 html.ui-v7.dock-bottom.ql-open #qlist.qlist {
   top: calc(var(--v7-bar-top, 8px) + 4.25rem) !important;
-  left: 0; right: 0; margin: 0 auto;
-  width: min(100% - 2 * var(--gut), 30rem); max-width: 30rem;
+  left: var(--ql-side); right: var(--ql-side); margin: 0;
+  width: auto; max-width: none;
   background: var(--card); border: 0; border-top: 0;
   border-radius: calc(1.5rem); border-top-left-radius: 0; border-top-right-radius: 0; padding: 0;
   box-shadow: var(--shadow-3); box-sizing: border-box;

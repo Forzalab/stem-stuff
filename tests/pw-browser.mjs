@@ -45,8 +45,10 @@ const KEYHINT_SEEN = `(() => { try { if (localStorage.getItem("stem-key-moved-1"
 const UI_OFF = `(() => { try { if (localStorage.getItem("stem-ui") === null) localStorage.setItem("stem-ui", "off"); } catch {} })();`;
 const YT_ROUTE = /youtube|ytimg|googlevideo/;
 /* an aborted iframe lands on an opaque chrome-error page, where scripts reading localStorage throw "Access is denied" (mc-bento pageerror):
-   a frame gets an empty page from the youtube origin instead; scripts/images/media are aborted */
-const ytStub = r => r.request().resourceType() === "document" ? r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><body></body>" }) : r.abort();
+   a frame gets an empty page from the youtube origin instead; a picture gets a 1x1 picture (the still pictures of the video tiles);
+   scripts and media are aborted */
+const YT_GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+const ytStub = r => { const t = r.request().resourceType(); return t === "document" ? r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><body></body>" }) : t === "image" ? r.fulfill({ status: 200, contentType: "image/gif", body: YT_GIF }) : r.abort(); };
 export const blockYouTube = async ctx => { if (!YOUTUBE) await ctx.route(YT_ROUTE, ytStub); };   // for raw-launch specs: the same YouTube route on a context (last-added route runs first); PW_YOUTUBE=1 keeps the real YouTube here too
 const FALLBACK = process.env.PW_FORCE_FALLBACK === "1";
 const INIT = `(() => { const s = CSS.supports.bind(CSS), no = /^(text-box-trim|text-box-edge|text-box|field-sizing)\\b/;
