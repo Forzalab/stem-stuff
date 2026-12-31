@@ -1005,6 +1005,8 @@ try {
       await page.evaluate(() => { window.__live.one("#cluck .cl-bd").scrollTop = 0; }); let f = await find();
       for (let y = 20; !f.hit && y < 1200; y += 20) { await page.evaluate(y => { window.__live.one("#cluck .cl-bd").scrollTop = y; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }, y); f = await find(); }
       assert.ok(f.hit, "a faded stacked card with reply text behind it: " + JSON.stringify(f));
+      /* the duck stands still: its endless bob / tilt / blink moves 6 edge pixels of its head by 1 of 255 between two shots of the same page (animations: "disabled" stops and restarts them) */
+      await page.addStyleTag({ content: ".vc-dk, .vc-dk * { animation: none !important; }" });
       const shot = () => page.screenshot({ clip: f.clip, animations: "disabled" });
       const withText = await shot();
       await page.evaluate(() => window.__live.all("#cluck #clTabEP .msg").forEach(m => { m.style.visibility = "hidden"; }));
