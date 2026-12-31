@@ -32,7 +32,7 @@
    preload at mount (no data-src, no loading="lazy", no IntersectionObserver loading). OPTION 1 (Tony, Nov 30): the three torus copies are gone (.dupe, copyHTML, loadCopies), so the world is the one duo and 8 players is
    the cap; the window loops by PER-TILE vertical wrap (a tile whose bottom left the window's top is moved down one whole wall; same iframe, same timestamp, no reload) and sideways motion is locked.
    Every player pauses once the dock has been folded for KEEP_MS and plays again when it unfolds; a shorter fold never stops them.
-   Each tile shows the splash's auto-skeleton block until ITS player reports playing; EVERY start (load, swap, unpause, the video's own loop) then
+   Each tile shows its video's still picture (the splash's auto-skeleton block when there is none) until ITS player reports playing; EVERY start (load, swap, unpause, the video's own loop) then
    waits out YouTube's measured pause/play glyph (HOLD_MS after state 1); buffering (state 3) in the middle of play returns the tile to the skeleton
    and holds the same way (except buffering inside the 1.5s re-entry grace after a tab return, TQ-FF9DBF), and
    initialDelivery / infoDelivery with playerState 1 counts as playing (autoplay can start before onStateChange is subscribed). The tiles are YouTube iframes, not <video> elements, so there is no
@@ -99,7 +99,7 @@
   const v7 = () => root.classList.contains("ui-v7");                     // Tony, Nov 14: the variant B look + phones showing it live behind html.ui-v7 (fx.js sets it in <head>)
   const off = () => !!sess("stem-rot-off") || slow();   // ✕ for this session, or a slow link (a phone: NOROT)
   const src = id => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}`
-    + "&controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+    + "&controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&playsinline=1&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
   /* keep the page's keyboard focus (Tony, Nov 17: "block it from taking focus"): an autoplaying player focuses itself when it loads, so the
      student's focus, and Escape for an open popover, ended up inside the cross-origin frame (stem-stuff-bugs brainrot-iframe-focus). We can't stop
      the frame calling focus(), so we hand focus back unless the user went in on purpose: the pointer is over that player, or Tab just moved it. */
@@ -161,12 +161,14 @@
     const T = tl[i] ??= { c: PICK[i], left: 3, slots: [], id: VIDS[i][0], title: VIDS[i][1], short: VIDS[i][2] };
     const s = { f, say, T, i, t: 0, heard: false, gone: false, played: false, reveal: 0, want: true, paused: false, stop: 0, seen: false, last: 0 };
     T.slots.push(s); slots.push(s);
+    /* ask from the start, not from the load event: at 3G load came 35 s late, with the video already moving (logged Dec 28). Never to about:blank */
+    const blank = () => { try { return !!f.contentWindow.location.href; } catch { return false; } };   // another site's page can't be read
+    const hail = () => { clearInterval(s.t); let n = 0; s.t = setInterval(() => { if (s.heard || ++n > 240) clearInterval(s.t); else if (!blank()) say({ event: "listening" }); }, 250); };
     f.addEventListener("load", () => {
-      clearInterval(s.t); s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0;
-      cover(s);   // a reload (a swap) starts on the skeleton and the hold again
-      let n = 0;
-      s.t = setInterval(() => { if (s.heard || ++n > 40) clearInterval(s.t); else say({ event: "listening" }); }, 250);
+      if (s.loaded || s.gone || !s.heard) { s.heard = s.gone = s.played = s.paused = s.seen = false; s.last = 0; cover(s); }   // a reload (a swap) starts on the skeleton and the hold again
+      s.loaded = true; hail();
     });
+    hail();
     return s;
   }
   /* W105: the category's next unused video, else another category's; never one already shown. The tile stays skeleton until the
@@ -178,7 +180,8 @@
     T.left--;
     const c = any(ks), [id, t, short] = any(free(c));
     shown.add(id); T.c = c; T.id = id; T.title = t; T.short = short;
-    for (const o of T.slots) { o.gone = true; cover(o); o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
+    for (const o of T.slots) { o.gone = true; cover(o); const still = o.f.parentElement.querySelector(".still"); if (still) still.firstChild.src = STILL(id);   // the old picture holds until the new one is in: no wireframe in between (3G film, Dec 28)
+      o.f.title = `${t}, muted`; o.f.parentElement.classList.toggle("short", !!short); setSrc(o.f, src(id)); }   // the tile's one player takes the new video
   }
   function setSrc(f, url) { if (f.hasAttribute("src")) f.src = url; else f.dataset.src = url; }   // a live iframe reloads; a flag-off 4-5 not loaded yet takes it when it shows
   addEventListener("message", e => {
@@ -186,14 +189,14 @@
     if (!s || s.gone) return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event === "readyToListen") return s.say({ event: "listening" });   // www-widgetapi.js answers it the same way
+    const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
+    if (typeof ps === "number") s.last = ps;
     if (!s.heard) {
       s.heard = true;
       s.say({ event: "command", func: "addEventListener", args: ["onError"] });
       s.say({ event: "command", func: "addEventListener", args: ["onStateChange"] });
       if (s.want) s.seen = true; else playing(s, false);
     }
-    const ps = m.info && typeof m.info === "object" ? m.info.playerState : undefined;
-    if (typeof ps === "number") s.last = ps;
     if ((m.event === "initialDelivery" || m.event === "infoDelivery") && ps === 1) { s.played = true; showVideo(s); }
     if (m.event === "onStateChange") {
       s.last = m.info;
@@ -201,6 +204,7 @@
       else if (m.info === 3 && s.played) { clearTimeout(s.reveal); s.reveal = 0; if (!document.hidden && Date.now() - visAt > REENTRY_MS) setState(s, "skeleton"); }   // buffering: skeleton, except in the re-entry grace (TQ-FF9DBF)
       else if (m.info === -1 || m.info === 0 || m.info === 2) cover(s);   // ended, looping or paused: the glyph is up until HOLD_MS after the next playing report
     }
+    if ((m.event === "onStateChange" ? m.info : ps) === 1 && !s.want && !s.stop) { s.paused = false; tell(s, false); }   // playing though it should not: its first start, or a pause that did not hold
     if (m.event === "onError") { cover(s); if (DEAD.includes(m.info)) swap(s); }   // W105: skeleton during the swap
   });
   /* every live player plays only while the dock shows; the dock folded (or parked) pauses all of them after KEEP_MS, so a quick hide + show has no
@@ -221,7 +225,16 @@
     if (on) { s.seen = true; clearTimeout(s.stop); s.stop = 0; wake(s); } else if (s.heard && s.seen && !s.paused && !s.stop && !NOROT.matches && !off()) { s.stop = setTimeout(() => { s.stop = 0; tell(s, false); }, KEEP_MS); return; }
     if (on || !s.seen || NOROT.matches || off()) tell(s, on);
   }
-  function tell(s, on) { if (!s.heard || s.paused === !on) return; s.paused = !on; if (on) { s.last = 0; cover(s); } s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] }); }
+  /* never pause a player that says it has not started (unstarted, buffering, cued): the real player then ignored the later playVideo, or
+     started anyway (logged Dec 28), and the tile stayed skeleton. It is paused as it reports playing. One that still reports playing on resume
+     sends no new report: hold from there */
+  const UNSTARTED = [-1, 3, 5];
+  function tell(s, on) {
+    if (!s.heard || s.paused === !on || (!on && !s.played && UNSTARTED.includes(s.last))) return;
+    s.paused = !on;
+    if (on) { cover(s); if (s.last === 1) showVideo(s); else s.last = 0; }
+    s.say({ event: "command", func: on ? "playVideo" : "pauseVideo", args: [] });
+  }
   function torus() { return !!el && el.classList.contains("docked") && v7(); }
 
   let el = null, duo = null, world = null, shelf = null, order = [], tab = null, link = null, stashed = innerHeight < 700, corner = store("stem-rot") || "bl", picked = store("stem-rot-pick") === "1", on = false, showT = 0, drag = null;
@@ -235,8 +248,16 @@
      ever (option 1: no copies; no data-src, no loading="lazy"); data-state flips skeleton -> video only when THIS iframe's player reports
      playing. Flag off: main's plain tile (no skeleton, no data-state) and main's lazy 4-5 (data-src + loading="lazy"). */
   const tileShell = (i, short, live) => `<div class="vid${short ? " short" : ""}" data-k="${i}"${live ? ' data-state="skeleton" aria-busy="true"' : ""}>${live ? '<span class="sk auto-skeleton" data-animate="true" aria-hidden="true"><span class="auto-skeleton__block auto-skeleton__block--media"></span></span>' : ""}`;
+  /* the still picture (docked v7): the video's own frame, over the skeleton until that tile's player is up. hq720 is the smallest size sharp
+     enough at dsf 2 (the tile shows about a fifth of the width), and a Short sits centred at full height in it, so app.css places both kinds.
+     A missing still answers 404 with a 120px grey picture, a refused one with none: both are dropped, and the skeleton shows. */
+  const STILL = id => `https://i.ytimg.com/vi/${id}/hq720.jpg`;
+  function watch(img) {
+    const check = () => { img.parentElement.hidden = img.naturalWidth <= 120; };
+    img.addEventListener("load", check); img.addEventListener("error", check);
+  }
   const vidHTML = ([id, t, short], i) => { const live = v7(), lazy = !live && i > 2;
-    return `${tileShell(i, short, live)}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
+    return `${tileShell(i, short, live)}${live ? `<span class="still" aria-hidden="true"><img alt="" src="${STILL(id)}"></span>` : ""}<iframe ${lazy ? "data-src" : "src"}="${src(id)}" title="${esc(t)}, muted"${!live && i > 1 ? ' loading="lazy"' : ""} allow="autoplay; encrypted-media; picture-in-picture; compute-pressure" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe></div>`; };
   function build() {
     el = document.createElement("div");
     el.id = "rot"; el.className = "rot"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Video corner"); el.hidden = true;
@@ -246,6 +267,7 @@
     duo.insertAdjacentHTML("beforeend", `<div class="ctl"><button type="button" data-act="min" aria-label="Make video small">${ico("i-min")}</button><button type="button" data-act="x" aria-label="Hide video for now">${ico("i-x")}</button></div>`);   // a child of the duo, not of the first player: v7 floats it above the picture, flag off still lays it on the first player's corner
     /* the window (html.ui-v7 only): the world is the one mosaic (option 1: no copies), moved up by a transform and wrapped per tile. */
     duo.querySelectorAll("iframe").forEach(listen);
+    duo.querySelectorAll(".still img").forEach(watch);
     world = document.createElement("div"); world.className = "world"; world.append(duo);
     tab = document.createElement("button");
     Object.assign(tab, { type: "button", className: "rtab" }); tab.dataset.act = "open"; tab.setAttribute("aria-label", "Show video");
@@ -457,11 +479,15 @@
     el.style.transform = `translate(${was.left - now.left}px, ${was.top - now.top}px)`;
     requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add("snap"); el.style.transform = ""; }));
   }
-  /* its parent: the notes column when side by side, else the page (the floating corner). Only a layout change moves it */
+  /* its parent: the notes column when side by side, else the page (the floating corner). Moving an iframe loads it again, so the warm-up
+     (not shown yet, the page not side by side yet) builds it in the notes column already: the first show moves nothing */
   function home() {
     const work = document.getElementById("work"), dock = docked() && !!work;
-    if (dock && el.parentElement !== work) work.prepend(el);
-    else if (!dock && el.parentElement !== document.body) document.body.append(el);
+    const host = work && (dock || !on) ? work : document.body;
+    if (el.parentElement !== host) {
+      if (el.isConnected) slots.forEach(s => { s.loaded = true; });   // a move: each player's next load is a new player
+      host === work ? work.prepend(el) : host.append(el);
+    }
     const was = el.classList.contains("docked");
     el.classList.toggle("docked", dock);
     if (dock) { Object.assign(el.style, { left: "", right: "", top: "", bottom: "", transform: "" }); stashed = userMin; }
