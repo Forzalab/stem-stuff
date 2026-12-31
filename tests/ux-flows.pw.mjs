@@ -395,7 +395,7 @@ flow(23, "cluck-errors", async (page, w) => {
   await page.waitForFunction(() => /Cluck is tired/.test(document.querySelector("#cluck #clTabEP .cl-thread")?.textContent || ""), null, { timeout: 5000 });
   out.push("/chat 429: 'Oh duck, Cluck is tired!'");
   // (e) no key on the server (a preview deploy has none, Oct 26): the real keyless /explain answers a plain 503. The press is never silent:
-  //     the sheet stays open and says Cluck is off; the duck button goes grey (cluckbtn.js state off), also on the next miss of this page load
+  //     the sheet stays open and says Cluck is off; the duck button goes grey (state off), also on the next miss of this page load
   await page.unroute("**/explain"); await page.unroute("**/chat");
   await page.keyboard.press("Escape"); await shut();
   await go(page, "CALC1_UX05");
