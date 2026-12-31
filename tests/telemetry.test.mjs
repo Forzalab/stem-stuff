@@ -354,7 +354,7 @@ test("T36 gate: ?me=1 / ?me=test / a hand-set stem-me on a device NOT in OWNER_F
       { ...base, right: false, verdict: "wrong", tries_left: 2, ms_since_open: 30000 },
       { ...base, right: false, verdict: "wrong", tries_left: 1, ms_since_open: 75000 },
       { ...base, right: true, verdict: "correct", tries_left: 1, ms_since_open: 90000 }], why);
-    const b = JSON.stringify(p);
+    const b = JSON.stringify(p.map(strip));
     for (const s of ["typed", "leftover", "collide", "spot", "fraction", "drop", "\"19\"", "\"43\"", "\"26\"", "try_ms", "\"gt\""]) assert.ok(!b.includes(s), s + " " + why);
   }
 });
@@ -375,7 +375,7 @@ test("T36 non-owner: pick payload byte-for-byte as before (no typed / trail / fa
       { ...base, right: false, verdict: "wrong", tries_left: 1, ms_since_open: 75000 },
       { ...base, right: true, verdict: "correct", tries_left: 1, ms_since_open: 90000 }]);
     assert.deepEqual(Object.keys(p[0]), ["code", "choice", "part", "right", "verdict", "tries_left", "ms_since_open", "sure", "distinct_id", "$current_url", "$lib"], "same keys in the same order as before T36");
-    const b = JSON.stringify(p);
+    const b = JSON.stringify(p.map(strip));
     for (const s of ["typed", "leftover", "collide", "spot", "fraction", "drop", "\"19\"", "\"43\"", "try_ms", "\"gt\""]) assert.ok(!b.includes(s), s);
   }
 });

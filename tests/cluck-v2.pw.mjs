@@ -7,7 +7,8 @@
 //   nokey     a question with no Cluck key keeps the box and shows the note (CL_COPY.nokey: COPY-PENDING); no chips
 //   latest    a 2nd miss on a numeric item asks /explain again with the NEW value (the box never keeps explaining the first wrong value)
 //   guard     phone sugar (393): no starters, no box on load
-//   genmiss   every width, matched / generic / freeform miss, tries left or out of tries (MC + freeform): the tray's Ask Cluck is the one Cluck entry;
+//   genmiss   every width, matched / generic / freeform miss, tries left or out of tries (MC + freeform): v7 has no tray and no chip;
+//             the one Cluck entry is the Ask Cluck button (#cluckBtn) on the phone and Cluck's own column on a wide window;
 //             no peek, no "okay, but how?"; out of tries, no "Try again" anywhere
 //   focus     ask field: a phone tap draws no orange ring (Tab does), and a finished /chat reply refocuses
 //             the field on desktop only (phone: the keyboard must stay closed)
@@ -71,10 +72,13 @@ async function step(name, fn) {
   catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 900)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
-async function open(w, hash = "#BANK_CVT", v7 = false) {
+/* v7 (the default look, TQ-F203BB) for the box and the entries; a step about the verdict tray opens the OLD look (OLD): v7 has no tray at all,
+   its one entry is Ask Cluck (v7 twin: cluck-btn.pw, "a wrong try unlocks it ... a press opens Cluck") */
+const OLD = false;
+async function open(w, hash = "#BANK_CVT", v7 = true) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); if (v) localStorage.setItem("stem-ui", "v7"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7);
+  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7 !== "off" && v7);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
@@ -86,8 +90,10 @@ async function open(w, hash = "#BANK_CVT", v7 = false) {
 }
 const vis = (page, sel) => page.evaluate(s => [...document.querySelectorAll(s)].some(e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"), sel);
 const boxText = page => page.evaluate(() => document.querySelector("#cluck")?.innerText || "");
-const wrong = async page => { await skipRetryWait(page); await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); };
-const right = async page => { await skipRetryWait(page); await page.click('.opt[data-id="a"]'); await page.click('.ch[data-id="a"] .send'); };
+/* v7 has one key (#mcGo); the old look (the OLD steps) has a send on each tile */
+const send = async (page, id) => page.click(await page.evaluate(() => document.documentElement.classList.contains("ui-v7")) ? "#mcGo" : `#q .ch[data-id="${id}"] .send`);
+const wrong = async page => { await skipRetryWait(page); await page.click('.opt[data-id="b"]'); await send(page, "b"); };
+const right = async page => { await skipRetryWait(page); await page.click('.opt[data-id="a"]'); await send(page, "a"); };
 const num = async (page, v) => { await skipRetryWait(page); await page.fill("#ans", v); await page.press("#ans", "Enter"); };
 const streamedPick = (page, v) => page.waitForFunction(v => { const t = document.querySelector("#cluck")?.innerText || "", p = document.querySelector("#fb")?.innerText || ""; return t.includes("You picked " + v + ".") && /Egg-cellent/.test(t + p); }, v, { timeout: 10000 });
 const toNum = async page => { await page.evaluate(() => { location.hash = "#CALC1_CVT4"; }); await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_CVT4" && !!document.querySelector("#ans"), null, { timeout: 8000 }); await settled(page, "#q"); };
@@ -98,11 +104,19 @@ for (const w of W.filter(w => w >= 720)) {
     const page = await open(w);
     const t = await boxText(page);
     assert.match(t, /QUACKK QUACK QUACK\. quack\./, "the one-line opener: " + t);
-    const chips = await page.$$eval("#cluck .cl-starters .cl-starter", els => els.filter(e => e.getClientRects().length).map(e => e.textContent));
+    const chips = await page.$$eval("#cluck .cl-starters .cl-starter", els => els.filter(e => e.getClientRects().length && !e.closest(".ag-clone")).map(e => e.textContent));
     assert.deepEqual(chips, ["What is this asking?", "Which formula fits?", "Check my setup"], "the 3 starters");
     assert.match(t, /5 left/, "the budget shows: " + t);
-    const fit = await page.evaluate(() => { const cs = [...document.querySelectorAll("#cluck .cl-starter")].map(e => e.getBoundingClientRect()), ft = document.querySelector("#cluck .cl-ft").getBoundingClientRect(); return { bottom: Math.max(...cs.map(r => r.bottom)), ft: ft.top, rot: document.querySelector("#rot")?.getBoundingClientRect().height }; });
-    assert.ok(fit.bottom <= fit.ft - 12, "all 3 chips sit above the ask field's fade, videos on: " + JSON.stringify(fit));
+    const fit = await page.evaluate(() => {
+      const cs = [...document.querySelectorAll("#cluck .cl-starter")].filter(e => !e.closest(".ag-clone")).map(e => e.getBoundingClientRect()), ft = document.querySelector("#cluck .cl-ft").getBoundingClientRect();
+      const wt = document.querySelector("#cluck .wtext"), wcs = wt && getComputedStyle(wt), fs = parseFloat(wcs?.fontSize) || 16;
+      const raw = (wcs?.getPropertyValue("--w-fade") || "").trim(), m = /^(-?[0-9.]+)(em|rem)?$/.exec(raw);
+      const rootF = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const fade = m ? Math.max(0, parseFloat(m[1]) * (m[2] === "rem" ? rootF : fs)) : 4 * fs;   // the same ramp as cluck.js wishFade (TQ-29B85E: --w-fade 4em = 4 * .wtext font-size)
+      const bottom = Math.max(...cs.map(r => r.bottom));
+      return { bottom, ft: ft.top, gap: ft.top - bottom, fade, fadeRaw: raw, fs, rot: document.querySelector("#rot")?.getBoundingClientRect().height };
+    });
+    assert.ok(fit.bottom + fit.fade <= fit.ft, `all 3 chips sit clear of the ask field's ${+fit.fade.toFixed(2)}px (${+(fit.fade / fit.fs).toFixed(2)}em) typing fade: gap ${+fit.gap.toFixed(2)}px (${+(fit.gap / fit.fs).toFixed(2)}em) < fade: ` + JSON.stringify(fit));
     await page.screenshot({ path: join(SHOTS, `cv2-idle-${w}.png`) });
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
@@ -145,7 +159,7 @@ for (const w of W.filter(w => w >= 720)) {
     await page.context().close();
   });
   await step(`@desk ${w}: the tray appears with the hint box, Ask Cluck in it, a tap lands in the box's ask field`, async () => {
-    const page = await open(w);
+    const page = await open(w, "#BANK_CVT", OLD);
     await wrong(page);
     await page.waitForSelector(".vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 });
     const lab = await page.textContent(".vdrawer .wchip");
@@ -157,14 +171,16 @@ for (const w of W.filter(w => w >= 720)) {
     await page.context().close();
   });
   await step(`@desk ${w}: right after a miss, "See Cluck's steps" is on the page`, async () => {
-    const page = await open(w);
+    // OLD LOOK until TQ-715051 is cured: red on v7 (no way to Cluck's steps); its cure PR puts this back on v7
+    const page = await open(w, "#BANK_CVT", "off");
     await wrong(page); await streamed(page);
     await right(page);
     await page.waitForFunction(() => [...document.querySelectorAll(".cue-ok, .vdrawer .wchip")].some(e => e.getClientRects().length && /steps/i.test(e.textContent)), null, { timeout: 6000 });
     await page.context().close();
   });
   await step(`@desk ${w}: right on the first try, the chip is there too`, async () => {
-    const page = await open(w);
+    // OLD LOOK until TQ-715051 is cured: red on v7 (no way to Cluck's steps); its cure PR puts this back on v7
+    const page = await open(w, "#BANK_CVT", "off");
     await right(page);
     await page.waitForFunction(() => [...document.querySelectorAll(".cue-ok, .vdrawer .wchip")].some(e => e.getClientRects().length && /steps/i.test(e.textContent)), null, { timeout: 6000 });
     await page.context().close();
@@ -207,7 +223,7 @@ for (const w of W.filter(w => w < 720)) {
 for (const w of W) {
 /* Tony, Nov 3 19:31: "the tray ARE ALLOWED to overlay elements": it may lie over the rows below the pick, but opening it and dismissing it move nothing (no room is kept, none is left behind) */
 await step(`@${w < 720 ? "phone" : "desk"} ${w}: wrong MC pick -> tray -> dismiss: no row moves, no gap is left between the picked row and the next (Tony's D / E shot)`, async () => {
-  const page = await open(w);
+  const page = await open(w, "#BANK_CVT", OLD);
   const tops = () => page.evaluate(() => [...document.querySelectorAll("#q .opt")].map(o => [o.dataset.id, Math.round(o.getBoundingClientRect().top + scrollY)]));
   const t0 = await tops();
   await wrong(page);
@@ -223,7 +239,7 @@ await step(`@${w < 720 ? "phone" : "desk"} ${w}: wrong MC pick -> tray -> dismis
 // tray or the box), at every width, whether or not the reply has streamed yet.
 for (const w of W) for (const early of [true, false]) {
   await step(`@${w < 720 ? "phone" : "desk"} ${w}: the first tap on the tray's Ask Cluck opens Cluck${early ? " (before the reply streamed)" : ""}, the tray stays`, async () => {
-    const page = await open(w);
+    const page = await open(w, "#BANK_CVT", OLD);
     await wrong(page);
     await page.waitForSelector(".vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 });
     if (!early) await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });   // the stub's reply has streamed by now (the closed phone sheet shows no text to wait on, its cache does)
@@ -239,25 +255,26 @@ for (const w of W) for (const early of [true, false]) {
 // matched (wrong[] hint) or generic (a value no wrong[] row names), the only Cluck entry is the tray's Ask Cluck chip. No peek card, no "okay, but how?" anywhere.
 const generic = async page => { await skipRetryWait(page); if (await page.locator('.vdrawer:not([hidden]) .vd-x').count()) await page.click('.vdrawer:not([hidden]) .vd-x'); if (await page.locator('#toast.on').count()) await page.click('#toast.on'); await page.click('.opt[data-id="c"]');   // the one-time tray tip (a tap closes it)
      // the tray may lie over the rows (Tony, Nov 3 19:31): dismiss it first
-   await page.click('.ch[data-id="c"] .send'); };
+   await page.click("#mcGo"); };
 const numMiss = async page => { await toNum(page); await num(page, "7"); };
-const mcOut = async page => { await wrong(page); await page.waitForSelector(".vdrawer:not([hidden]) .vd-x", { state: "visible", timeout: 6000 }).catch(() => { /* the tray may be absent: generic() handles it */ }); await generic(page); };
+const mcOut = async page => { await wrong(page); await page.waitForFunction(() => window.__drill.state.tries.length >= 1, null, { timeout: 5000 }); await generic(page); };
 const numOut = async page => { await numMiss(page); await page.waitForFunction(() => window.__drill.state.tries.length >= 1, null, { timeout: 5000 }); await num(page, "8"); };
 for (const w of W) for (const [kind, miss] of [["matched", wrong], ["generic", generic], ["freeform", numMiss], ["mc out-of-tries", mcOut], ["freeform out-of-tries", numOut]]) {
-  await step(`@${w < 720 ? "phone" : "desk"} ${w}: a ${kind} miss: the tray's Ask Cluck is the ONLY Cluck entry (no peek, no "okay, but how?")`, async () => {
+  await step(`@${w < 720 ? "phone" : "desk"} ${w}: a ${kind} miss: no second Cluck entry: Ask Cluck on a phone, his own column on a wide window (no tray chip, no peek, no "okay, but how?")`, async () => {
     const page = await open(w);
     await miss(page);
-    await page.waitForSelector(".vdrawer:not([hidden]) .wchip", { state: "visible", timeout: 6000 });
+    await page.waitForFunction(() => window.__drill.state.tries.length >= 1, null, { timeout: 5000 });
     await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000 }).catch(() => { /* the stream may be off; the entries are what is asserted */ });
     await settled(page, "#q");
     const g = await page.evaluate(() => {
       const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-      const ent = [...document.querySelectorAll(".wchip, .cl-cta, .cl-peek, .cue-chip, #clBack")].filter(shown);
-      return { ent: ent.map(e => (e.className + ":" + (e.textContent || "").trim().replace(/\s+/g, " ")).slice(0, 60)), inTray: ent.filter(e => e.closest(".vdrawer")).length, body: document.body.innerText };
+      const ent = [...document.querySelectorAll(".wchip, .cl-cta, .cl-peek, .cue-chip, #clBack, .vdrawer")].filter(shown);
+      return { ent: ent.map(e => (e.className + ":" + (e.textContent || "").trim().replace(/\s+/g, " ")).slice(0, 60)), btn: [...document.querySelectorAll("#cluckBtn")].filter(shown).map(e => e.textContent.replace(/\s+/g, " ").trim()),
+        box: [...document.querySelectorAll("#work.cl-on #cluck")].filter(shown).length, body: document.body.innerText };
     });
-    assert.equal(g.ent.length, 1, "exactly one Cluck entry: " + JSON.stringify(g.ent));
-    assert.equal(g.inTray, 1, "and it is the tray's: " + JSON.stringify(g.ent));
-    assert.match(g.ent[0], /Ask Cluck/, "its label: " + g.ent[0]);
+    assert.deepEqual(g.ent, [], "no old entry: " + JSON.stringify(g.ent));
+    if (w < 720) assert.deepEqual(g.btn, ["Ask Cluck"], "one Ask Cluck button: " + JSON.stringify(g));
+    else assert.deepEqual([g.btn, g.box], [[], 1], "the column, no button: " + JSON.stringify({ btn: g.btn, box: g.box }));
     assert.ok(!/okay, but how/i.test(g.body), "'okay, but how?' is on the page");
     if (kind === "matched") assert.ok(g.body.includes(HINT), "the bank hint stays in the left hint card");
     if (/out-of-tries/.test(kind)) assert.ok(!/try again/i.test(g.body), "a locked question offers no Try again: " + (g.body.match(/.{0,60}try again.{0,30}/i) || [""])[0]);

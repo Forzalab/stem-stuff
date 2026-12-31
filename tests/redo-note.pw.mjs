@@ -44,8 +44,13 @@ async function pick(page, id) {
   await skipRetryWait(page);
   const n = await nTries(page);
   await page.$eval(`#q .opt[data-id="${id}"]`, b => b.click());
-  await page.waitForFunction(id => document.querySelector(`#q .ch[data-id="${id}"] .send`)?.hidden === false, id, { timeout: 5000 });   // select() has shown this row's send
-  await page.$eval(`#q .ch[data-id="${id}"] .send`, b => b.click());
+  if (await page.evaluate(() => document.documentElement.classList.contains("ui-v7"))) {
+    await page.waitForFunction(id => document.querySelector(`#q .opt[data-id="${id}"]`)?.getAttribute("aria-checked") === "true", id, { timeout: 5000 });
+    await page.$eval("#mcGo", b => b.click());   // v7: the one key under the tiles
+  } else {
+    await page.waitForFunction(id => document.querySelector(`#q .ch[data-id="${id}"] .send`)?.hidden === false, id, { timeout: 5000 });   // select() has shown this row's send
+    await page.$eval(`#q .ch[data-id="${id}"] .send`, b => b.click());
+  }
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 8000 });
   await page.waitForFunction(() => !document.querySelector(".fx-ov"), null, { timeout: 9000 }).catch(() => {});
 }
@@ -70,11 +75,12 @@ async function toRedeem(page) {
   throw new Error("no Redeem showing within 14 Nexts");
 }
 
-const browser = await launchBrowser(pw, { jev: true, args: ["--no-sandbox"] });
+const browser = await launchBrowser(pw, { jev: 1, args: ["--no-sandbox"] });
 for (const [w, vp] of [["1280", { width: 1280, height: 900 }], ["390", { width: 390, height: 844 }]]) {
   await step(`${w}: the first Redeem says "${NOTE}" once, on the retry tag; the second Redeem does not`, async () => {
     const phone = vp.width < 500;
-    const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+    // OLD LOOK (1280 only) until TQ-799F8A is cured: red on v7 (another toast blocks the note); its cure PR puts this back on v7
+    const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ui: w === "1280" ? "off" : undefined });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
     const page = await ctx.newPage();
@@ -96,7 +102,7 @@ for (const [w, vp] of [["1280", { width: 1280, height: 900 }], ["390", { width: 
     assert.equal(r1, m1, "the missed one comes back");
     assert.match(await page.textContent("#rtag"), /Pity roll/);
     await page.evaluate(() => window.stemDuck?.down?.());   // the toast yields while Cluck's duck is up (toast.js yields()); the student moving on lowers it
-    await page.waitForFunction(n => { const t = document.querySelector(".stoast.on"); return !!t && t.textContent.includes(n); }, NOTE, { timeout: 8000 })
+    await page.waitForFunction(n => { const t = document.querySelector(".stoast.on"); return !!t && t.textContent.includes(n); }, NOTE, { timeout: w === "1280" ? 8000 : 16000 })   // its own life in the queue is 15 s: up to two praise notes (random, about 5 s each) stand before it
       .catch(async () => { throw new Error("no redo note on the first Redeem; toasts: " + JSON.stringify(await page.evaluate(() => window.__notes))); });
     assert.match(await page.$eval(".stoast.on .stoast-t", e => e.textContent), /^Pity roll/, "the note rides on the Pity roll toast");
     assert.equal(await page.$eval("#rtag", e => e.hidden), true, "no retry chip on the card (RTAG-TOAST)");

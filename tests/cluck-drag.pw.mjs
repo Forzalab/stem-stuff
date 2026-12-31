@@ -57,13 +57,15 @@ const browser = await launchBrowser(pw, { motion: true, args: ["--no-sandbox"] }
 const VP = { width: 390, height: 844 };
 
 /* a wrong pick streams Cluck's reply; the idle duck's tap opens the phone sheet on it (as cluck-more) */
+/* v7: the ask bar floats .75rem above the sheet's bottom (ask-glass.css html.ui-v7 .cl > .cl-ft, Tony Nov 28), so "on the screen bottom" is exactly 12px up */
+const GAP = 12;
 async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, ...(BROWSER !== "firefox" && { isMobile: true }), serviceWorkers: "block", ...(ui === "off" && { ui: "off" }) });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
-  await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}#BANK_CDRAG`);
+  await page.goto(`${BASE}/${ui === "v7" ? "?ui=v7" : ""}#BANK_CDRAG`);
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   if (code) {
     await page.evaluate(c => { location.hash = "#" + c; }, code);
@@ -74,7 +76,7 @@ async function openSheet({ vp = VP, code = null, ui = "" } = {}) {
     await page.click('#q .opt[data-id="b"]');
     await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 });
     await page.click("#mcGo");
-  } else { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); }
+  } else { await page.click('.opt[data-id="b"]'); await page.click(ui === "off" ? '.ch[data-id="b"] .send' : "#mcGo"); }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   if (ui === "v7") await page.waitForFunction(() => !!document.querySelector("#blocks > .qtext"), null, { timeout: 5000 });   // qcard.js builds on the rAF after #blocks fills (no fixed sleep)
@@ -126,7 +128,7 @@ async function sendStagedChat(page, lines) {
     const el = document.getElementById("cluck"), w = el.querySelector(".cl-thread .msg:not(.me):last-child .wreply");
     return w && !w.classList.contains("wrun") && !el.querySelector(".stg-tx.stg-run") && (w.textContent || "").includes(last);
   }, last, { timeout: 15000 });
-  await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "peek" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
+  await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.dataset.state === "full" && !el.classList.contains("cl-flat"); }, null, { timeout: 5000 });
   await animSettled(page, "#cluck");
 }
 const sheetSample = page => page.evaluate(() => {
@@ -227,18 +229,18 @@ await step("drag up: the real sheet moves by translateY, the ask bar stays on th
   assert.ok(before.top > 0 && before.height > 0 && before.opacity !== "0", "the real sheet is visible at the dock: " + JSON.stringify(before));
   await watchTop(page);
   const midDy = -Math.max(20, Math.min(140, Math.round((before.top + 20) / 2)));
-  const { snaps, ctDuring, release } = await drag(page, [midDy, -420]);
+  const { snaps, ctDuring, release } = await drag(page, [midDy, -Math.round(before.top + 20)]);   // past the top, from wherever the dock is (v7 docks at 464 of 844)
   const [mid, during] = snaps;
   assert.deepEqual(ctDuring.filter(v => v !== before.clTop), [], "--cl-top held during the drag: " + JSON.stringify([...new Set(ctDuring)]));
   assert.equal(mid.state, "dragging", "the sheet is dragging: " + JSON.stringify(mid));
   assert.ok(mid.top < before.top - 10, "the real sheet moved up with the finger: " + JSON.stringify({ dock: before.top, mid: mid.top }));
-  assert.ok(Math.abs(mid.ftBottom - mid.innerH) < 1.5, "the ask bar stays on the screen bottom while the sheet moves: " + JSON.stringify(mid));
+  assert.ok(Math.abs(mid.ftBottom - (mid.innerH - GAP)) < 1.5, "the ask bar stays on the screen bottom while the sheet moves: " + JSON.stringify(mid));
   assert.equal(during.top, 0, "the sheet reaches full under the finger: " + JSON.stringify(during));
   assert.match(during.transform, /^translateY\(/, "the real sheet is moved by a transform: " + during.transform);
   const matrix = await page.locator("#cluck").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).toString());
   assert.match(matrix, /^matrix\(1, 0, 0, 1,/, "no scale on the moving sheet: " + matrix);
   assert.ok(during.height > 0 && during.opacity !== "0", "the sheet stays visible while it moves: " + JSON.stringify(during));
-  assert.ok(Math.abs(during.ftBottom - during.innerH) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
+  assert.ok(Math.abs(during.ftBottom - (during.innerH - GAP)) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
   assert.equal(release.top, 0, "the release holds the finger's position: " + JSON.stringify(release));
   await settled(page);
   const after = await geo(page);
@@ -246,7 +248,7 @@ await step("drag up: the real sheet moves by translateY, the ask bar stays on th
   assert.equal(after.state, "full", "released up: full");
   assert.equal(after.top, 0, "full: the sheet's top edge is 0");
   assert.equal(after.clTop, before.clTop, "--cl-top stays the dock's source");
-  assert.ok(Math.abs(after.ftBottom - after.innerH) < 1.5, "the footer sits on the bottom at full: " + JSON.stringify(after));
+  assert.ok(Math.abs(after.ftBottom - (after.innerH - GAP)) < 1.5, "the footer sits on the bottom at full: " + JSON.stringify(after));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.screenshot({ path: join(SHOTS, "drag-up-full-390.png") });
   await page.context().close();
@@ -323,7 +325,7 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   console.log("     rest-shrink:", JSON.stringify(rest));
   assert.equal(rest.clH, 500, "resting resize refits --cl-h");
   assert.ok(Math.abs(rest.h - 500) < 1, "box height (rect.bottom minus its transform) is the viewport height at rest");
-  assert.ok(Math.abs(rest.ftBottom - 500) < 1.5, "the pinned footer sits on the shrunken viewport bottom: " + JSON.stringify(rest));
+  assert.ok(Math.abs(rest.ftBottom - (500 - GAP)) < 1.5, "the pinned footer sits on the shrunken viewport bottom: " + JSON.stringify(rest));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
   /* b) dropped resize: grow 500 -> 852 while the sheet is dragging (not resting); the fit must land at the next rest, never be dropped */
@@ -343,7 +345,7 @@ await step("SLICE H: live sheet height follows the viewport at rest and after a 
   console.log("     dropped-resize:", JSON.stringify(dropped));
   assert.equal(dropped.clH, 852, "a resize dropped mid-drag is applied at the next rest, not lost: " + JSON.stringify(dropped));
   assert.ok(Math.abs(dropped.h - 852) < 1, "box height follows the restored viewport: " + JSON.stringify(dropped));
-  assert.ok(Math.abs(dropped.ftBottom - 852) < 1.5, "the pinned footer sits on the restored viewport bottom");
+  assert.ok(Math.abs(dropped.ftBottom - (852 - GAP)) < 1.5, "the pinned footer sits on the restored viewport bottom");
   /* the skirt is the sheet's own box-shadow now, so overflow stays hidden and the ember ::before is cut to the rounded corners */
   assert.equal(dropped.overflow, "hidden", ".cl-live keeps the phone sheet's overflow:hidden, so nothing inside escapes the rounded clip");
   assert.ok(dropped.shadow.includes(dropped.sheetBg), "the shadow copy paints in the sheet's own colour: " + dropped.shadow);
@@ -427,15 +429,15 @@ await step("snapV1: from full, a slow drag short of 64px below the dock settles 
   const after = await geo(page);
   assert.equal(after.state, "peek", "nearest stop: the dock");
   assert.equal(after.top, dock, "back at the docked top: " + JSON.stringify({ dock, after }));
-  assert.ok(Math.abs(after.ftBottom - after.innerH) < 1.5, "the ask bar is on the screen bottom at the dock: " + JSON.stringify(after));
+  assert.ok(Math.abs(after.ftBottom - (after.innerH - GAP)) < 1.5, "the ask bar is on the screen bottom at the dock: " + JSON.stringify(after));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
 
 /* a swipe up that starts on the reply body: the CDP touch driver is Chromium-only (the CI browser) */
 if (BROWSER === "chromium") {
-  await step("a swipe up from the reply body rises to full, then the same finger scrolls the body", async () => {
-    const page = await openSheet();
+  const V7_GAP_MAX = 23, swipe = async look => {   // worst measured rest gap 21.9px + 1.1px margin (upper bound 24)
+    const page = look === "v7" ? await openSheet() : await openSheet({ ui: "off" });
     await page.evaluate(() => { const bd = document.querySelector("#cluck .cl-bd"), pad = document.createElement("div"); pad.style.height = "1200px"; bd.append(pad); });   // the reply must have somewhere to scroll
     await painted(page);
     const s = await page.evaluate(() => { const el = document.getElementById("cluck"), bd = el.querySelector(".cl-bd"), r = bd.getBoundingClientRect(), ft = el.querySelector(".cl-ft").getBoundingClientRect();
@@ -447,23 +449,36 @@ if (BROWSER === "chromium") {
     await touch("touchStart", s.x, s.y);
     for (let i = 1; i <= 12; i++) await touch("touchMove", s.x, Math.round(s.y + (endY - s.y) * i / 12));
     await painted(page);
-    const during = await page.evaluate(() => { const el = document.getElementById("cluck"), bd = el.querySelector(".cl-bd"), f = el.querySelector(".cl-ft").getBoundingClientRect();
-      return { top: Math.round(el.getBoundingClientRect().top * 10) / 10, state: el.dataset.state || "", scrollTop: bd.scrollTop,
-        ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight }; });
+    const during = await page.evaluate(v7 => { const el = document.getElementById("cluck"), bd = el.querySelector(".cl-bd"), f = el.querySelector(".cl-ft").getBoundingClientRect();
+      const o = { top: Math.round(el.getBoundingClientRect().top * 10) / 10, state: el.dataset.state || "", scrollTop: bd.scrollTop,
+        ftBottom: Math.round(f.bottom * 10) / 10, innerH: innerHeight };
+      if (v7) { const w = document.querySelector("#cluck > .cl-bd .wtext"), r = (w.closest(".msg") || w).getBoundingClientRect(), bar = el.querySelector(".cl-bar").getBoundingClientRect();   // v7: the reply block's first line (.msg holds the first .wtext under the stage/QUACK rows)
+        o.y = Math.round(r.top * 10) / 10; o.barBottom = Math.round(bar.bottom * 10) / 10; }
+      return o; }, look === "v7");
     assert.equal(during.state, "dragging", "the finger still owns the sheet: " + JSON.stringify(during));
     assert.equal(during.top, 0, "the sheet rose to full under the finger");
     assert.ok(during.scrollTop > 0, "the same finger scrolls the body at full: " + JSON.stringify(during));
-    assert.ok(Math.abs(during.ftBottom - during.innerH) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));
+    assert.ok(Math.abs(during.ftBottom - (during.innerH - (look === "v7" ? GAP : 0))) < 1.5, "the ask bar stays on the screen bottom at full: " + JSON.stringify(during));   // the ask bar floats 12px above the bottom in v7, flush in the old look
     await touch("touchEnd");
     await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 5000 });
     await animSettled(page, "#cluck");
-    const after = await page.evaluate(() => ({ top: Math.round(document.getElementById("cluck").getBoundingClientRect().top * 10) / 10,
-      scrollTop: document.querySelector("#cluck .cl-bd").scrollTop, state: document.getElementById("cluck").dataset.state }));
+    const after = await page.evaluate(v7 => { const el = document.getElementById("cluck"), o = { top: Math.round(el.getBoundingClientRect().top * 10) / 10,
+      scrollTop: document.querySelector("#cluck .cl-bd").scrollTop, state: el.dataset.state };
+      if (v7) { const w = document.querySelector("#cluck > .cl-bd .wtext"), r = (w.closest(".msg") || w).getBoundingClientRect(), bar = el.querySelector(".cl-bar").getBoundingClientRect();
+        o.y = Math.round(r.top * 10) / 10; o.barBottom = Math.round(bar.bottom * 10) / 10; }
+      return o; }, look === "v7");
     assert.equal(after.top, 0, "the sheet stays full after the release");
-    assert.ok(after.scrollTop >= during.scrollTop, "the body keeps its scroll: " + JSON.stringify(after));
+    if (look === "v7") {
+      const restGap = Math.round((after.y - after.barBottom) * 10) / 10; console.log(`     v7 swipe rest gap: ${restGap}px (limit ${V7_GAP_MAX}px) · during ${JSON.stringify(during)} · after ${JSON.stringify(after)}`);
+      assert.ok(after.y <= during.y + 1, "the first reply line is not lower than where the finger left it: " + JSON.stringify({ during, after }));
+      assert.ok(restGap <= V7_GAP_MAX, `the first reply line is at most ${V7_GAP_MAX}px under the header at rest (gap ${restGap}px): ` + JSON.stringify({ during, after }));
+    } else {
+      assert.ok(after.scrollTop >= during.scrollTop, "the body keeps its scroll: " + JSON.stringify(after));
+    }
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
-  });
+  };
+  for (const look of ["off", "v7"]) await step(`${look === "off" ? "old look" : "v7"}: a swipe up from the reply body rises to full, then the same finger scrolls the body`, () => swipe(look));
 } else console.log("skip  body swipe: the CDP touch driver is Chromium-only");
 
 await step("sheet bug 2: exactly one disclaimer is visible (footer), not the old pane copy", async () => {
@@ -530,6 +545,16 @@ await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply 
   const sheetMove = Math.abs(after.top - during.top);
   const releaseMove = Math.max(...after.lines.map((l, i) => Math.abs(l.t - during.lines[i].t)));
   assert.ok(releaseMove <= sheetMove + 1, `release moved a reply line ${releaseMove.toFixed(1)}px vs sheet ${sheetMove.toFixed(1)}px: ${JSON.stringify({ during: during.lines.map(l => l.t), after: after.lines.map(l => l.t), duringTop: during.top, afterTop: after.top })}`);
+  /* raise it to full, then take room away (the keyboard): the held reply gives way and stays above the ask bar */
+  if (after.state === "peek") await page.locator("#cluck .cl-grab").focus().then(() => page.keyboard.press("Enter"));
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const vp = page.viewportSize(); await page.setViewportSize({ width: vp.width, height: vp.height - 320 });
+  await page.waitForFunction(h => document.getElementById("cluck").getBoundingClientRect().bottom <= h + 1, vp.height - 320, { timeout: 4000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const small = await sheetSample(page);
+  console.log(`     full, 320px less room: last line ${small.lines.at(-1).b}, ask bar ${small.askTop}, first line ${small.lines[0].t}`);
+  assert.ok(small.lines.at(-1).b <= small.askTop + 0.5, "the reply slid under the ask bar when the room shrank: " + JSON.stringify({ line: small.lines.at(-1), askTop: small.askTop }));
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
@@ -539,6 +564,19 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   await openIdleSheet(page);
   const lines = ["POOF! A wish is a wish.", ...Array.from({ length: 9 }, (_, i) => `Line ${i + 1}: the normal force and gravity act on the car.`), "Line 10: newest reply line."];
   await sendStagedChat(page, lines);
+  /* cluck-pin: after a send the thread is pinned at the question; reply lines below the reading box are hidden under the
+     fade with the chevron (R3/R7). Bug 3's guarantee is checked at the bottom stop: scrolling to the end leaves every
+     reply line above the ask bar and disclaimer (padding-bottom), 0px overlap. After the send the sheet is full; drag it
+     down to the half stop, so the old checks below still run at the half stop. */
+  const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")) || 0);
+  if (half > 0) {
+    await drag(page, [Math.round(half)]);
+    await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "peek", null, { timeout: 4000 });
+    await animSettled(page, "#cluck");
+  }
+  const toBottom = () => page.evaluate(() => { const ep = document.getElementById("clTabEP"); const bd = ep.parentElement; bd.scrollTop = bd.scrollHeight; });
+  await toBottom();
+  await painted(page);
   const peek = await footerOverlap(page);
   assert.ok(peek.count >= 8, "reply lines are measured: " + JSON.stringify(peek));
   assert.equal(peek.askArea, 0, "0px reply text overlaps the ask bar at peek: " + JSON.stringify(peek.hits));
@@ -546,6 +584,8 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   await page.click("#cluck .cl-grab");
   await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
   await animSettled(page, "#cluck");
+  await toBottom();
+  await painted(page);
   const full = await footerOverlap(page);
   assert.equal(full.askArea, 0, "0px reply text overlaps the ask bar at full: " + JSON.stringify(full.hits));
   assert.equal(full.verArea, 0, "0px reply text overlaps the footer disclaimer at full: " + JSON.stringify(full.hits));

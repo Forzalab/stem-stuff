@@ -52,6 +52,8 @@ before(async () => {
   console.log("# app under test:", real ? "repo index.html" : "tests/e2e/fixture");
   symlinkSync(join(repo, "tests"), join(site, "tests"));
   browser = await pw.launch({ executablePath: exe, args: ["--no-sandbox"] });
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async o => { const c = await open(o); await c.addInitScript(() => { window.__stemDice = () => 0.99; }); return c; };   // JEV-DET: Jev stays on, its dice are fixed
 });
 after(async () => { await browser?.close(); if (site) rmSync(site, { recursive: true, force: true }); });
 
@@ -100,7 +102,7 @@ test("localhost: service worker caches shell + opened problem, works with server
     // Not opened before -> picker, then a file from disk answers the fetch.
     const pending = getProblem(page, "PHYS_S2K");
     await page.locator(".so:not([hidden])").waitFor();
-    await page.locator(".so input[type=file]").first().setInputFiles(join(repo, "problems.json"));
+    await page.locator(".so input[type=file]").first().setInputFiles(join(repo, "server/data/problems.json"));
     assert.equal(await pending, "PHYS_S2K");
   } finally { await ctx.close(); if (s.proc.exitCode === null && !s.proc.signalCode) await stop(s); }
 });
@@ -117,11 +119,11 @@ test("plain http (no SW): server down -> file picker loads problems.json, reject
     const input = page.locator(".so input[type=file]").first();
     await input.setInputFiles({ name: "junk.json", mimeType: "application/json", buffer: Buffer.from('{"a":1}') });
     await page.locator(".so-msg.bad").waitFor();
-    await input.setInputFiles(join(repo, "problems.json"));
+    await input.setInputFiles(join(repo, "server/data/problems.json"));
     assert.equal(await pending, CODE);
     assert.equal(await getProblem(page, "PHYS_F3N"), "PHYS_F3N", "every problem in the file kept in memory");
-    // Cancel -> fetch rejects (app shows its own error).
-    const cancelled = page.evaluate(() => fetch("p/CALC1_A9R.json").then(() => "ok", () => "rejected"));
+    // Cancel -> fetch rejects (app shows its own error). A code that no file holds.
+    const cancelled = page.evaluate(() => fetch("p/CALC1_NONE.json").then(() => "ok", () => "rejected"));
     await page.locator(".so:not([hidden])").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await cancelled, "rejected");
@@ -146,7 +148,7 @@ test("bundle: served stem-stuff.html opens from file:// and loads a problem via 
     assert.ok(!ext.some(u => /katex|app\.js|offline\.js/i.test(u)), "no external app/KaTeX loads: " + ext);
     const pending = getProblem(page2, CODE);
     await page2.locator(".so:not([hidden])").waitFor();
-    await page2.locator(".so input[type=file]").first().setInputFiles(join(repo, "problems.json"));
+    await page2.locator(".so input[type=file]").first().setInputFiles(join(repo, "server/data/problems.json"));
     assert.equal(await pending, CODE);
     await rendersMath(page2, CODE);
   } finally { await ctx.close(); await stop(s); }
@@ -157,6 +159,6 @@ test("serve.py: HEAD and GET on k/ and problems.json are 404", { skip, timeout: 
   try {
     for (const method of ["GET", "HEAD"]) assert.equal((await fetch(s.url + "k/x.json", { method })).status, 404, method);
     assert.equal((await fetch(s.url + "serve.py", { method: "HEAD" })).status, 404);
-    assert.equal((await fetch(s.url + "problems.json")).status, 404);
+    for (const p of ["problems.json", "server/data/problems.json"]) assert.equal((await fetch(s.url + p)).status, 404, p);
   } finally { await stop(s); }
 });

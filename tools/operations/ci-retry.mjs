@@ -40,15 +40,15 @@ export function shouldRetry(run, failedLog, failedJobs) {
 // A gate job that finished its work and said no: blast-scour findings, a codemap-gate red, a missing or wrong PR label (live-ok). A rerun
 // gives the same answer. Matched at the start of a log LINE (after the runner's timestamp), so the echoed step source never counts.
 // "scour unavailable" = the reviewer did not finish = a machine failure, also when older findings are listed next to it.
-const VERDICT = /^(?:\S+Z )?(?:blast-scour: BLOCKED, \d+ problem|codemap-gate: RED: |(?:##\[error\]|::error::)live-ok: )/m;
-const UNFINISHED = /^(?:\S+Z )?(?:##\[error\]|::error::)scour unavailable/m;
+const VERDICT = /^(?:\S+Z )?(?:blast-scour: (?:BLOCKED, \d+ problem|STOPPED, )|codemap-gate: RED: |(?:##\[error\]|::error::)(?:live-ok: |blast-scour:? STOPPED))/m;
+const UNFINISHED = /^(?:\S+Z )?(?:(?:##\[error\]|::error::)(?:blast-scour: )?scour unavailable|blast-scour: scour unavailable)/m;
 export function isVerdict(log) {
   const t = String(log || "");
   return VERDICT.test(t) && !UNFINISHED.test(t);
 }
 
-// The failed jobs a rerun could help: [{ name, log }] minus the verdict jobs. `all` only sums up the others, so it counts only when no other job failed.
+// The failed jobs a rerun could help: [{ name, log }] minus the verdict jobs. `all` only sums up the others, so it counts only when no other job failed. The job that comments on a red review never counts: a rerun would pay for the review again.
 export function machineFailures(jobs) {
-  const others = (jobs || []).filter(j => j.name !== "all");
+  const others = (jobs || []).filter(j => j.name !== "all" && j.name !== "review-red-comment");
   return others.length ? others.filter(j => !isVerdict(j.log)) : (jobs || []);
 }

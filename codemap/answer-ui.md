@@ -33,12 +33,15 @@ Non-goals: no grading or answer state ([drill](drill.md) app.js); no Cluck logic
 
 ## Entry points
 - strip.js: MutationObserver on the answer DOM. bento.js: `drill:problem` + MutationObserver. qcard.js: `drill:problem` / `drill:bank` + MutationObservers.
-- Key look: verdict-v7.css §key; key logic: app.js keyVerdict / keyReset / keyBusy ([files/app.js.md](files/app.js.md)).
+- MC key place (C1): bento.js sets `.choices[data-key]` = beside (text tiles 15rem+, numbers one per row) / tile (numbers 2+ per row) / below (pick-all, narrow text) and calls `window.stemKeyPlace` (app.js placeKey), which moves `.chk.key-slot`; look = bento.css section G + verdict-v7.css §key-c1. renderQuestion lays the tiles out at once (`stemBento.now`; `.key-still` = no transition while laying out), and qcard.js builds the card on `drill:problem` itself, not a frame later, so the start toast measures the final page. The one-time "Looking for the key?" hint shows only for `below`. The key keeps class `send` (toast.js finds it by `#q .send`). On phones `main::after` keeps the old key row's height free at the page foot, so a floating toast has a place off the answers (tests/toast-gap.pw.mjs).
+- The 10 s wait after a miss: app.js startWait sets `.waiting`; every key (typed, pick-all, single MC via `#q:has(.choices.waiting) #mcGo`) shows a 3px grey ring on its edge (verdict-v7.css `vd-wait` moves app.css's `--sweep`; the ring's time is the app clock, set by app.js `ringClock` on each `animationstart` and on a key placeKey moved; `--wd` = elapsed time for the frame before that), no tile drain under ui-v7. In the side column verdict-v7.css gives `#freeze` 8px each side for the typed row's focus lift and puts `.sash` back on top. Flag off keeps app.css's sweep and drain, so ui-v7 tile rules set `background-color` only. Reduced motion: 10 still steps, one per second (`steps(10)`).
+- Key look: verdict-v7.css §key; key logic: app.js keyVerdict / keyReset / keyBusy ([files/app.js.md](files/app.js.md)). Enter asks the same key first (app.js keyOff: off or k-wait = no send), so the same wrong answer is never sent twice.
 
 ## Edges out
 - bento.js -[calls]-> bento_feat.js:stemBentoFeat, bento_cost.js:stemBentoCost, bento_fill.js:stemBentoFill | window globals
 - bento_cost.js -[calls]-> bento_feat.js:stemBentoFeat
 - bento.js -[reads]-> DOM .choices[data-cs], event drill:problem
+- bento.js -[calls]-> app.js:stemKeyPlace (placeKey) | window global; without it: event drill:keylayout
 - strip.js -[reads]-> html.grading, field verdict classes
 - qcard.js -[calls]-> titles.mjs | dynamic import
 - qcard.js -[reads]-> event drill:problem, drill:bank
@@ -53,7 +56,7 @@ Non-goals: no grading or answer state ([drill](drill.md) app.js); no Cluck logic
 - splash_skeleton.mjs -[reads]-> rendered card / bar / tile CSS
 
 ## Tests
-- Closest PW: tests/mc-bento.pw.mjs, tests/strip-layers.pw.mjs, tests/strip-layers-mc.pw.mjs, tests/qcard.pw.mjs, tests/verdict-card.pw.mjs (characterization).
+- Closest PW: tests/c1-key.pw.mjs (key place), tests/mc-bento.pw.mjs, tests/strip-layers.pw.mjs, tests/strip-layers-mc.pw.mjs, tests/qcard.pw.mjs, tests/verdict-card.pw.mjs (characterization).
 - Smokes (lane tests/smokes.pw.mjs): inputbox-static, mc-tile-type, mc7, mc-align, ghost-glass, cluck-raise, verdict-draw, verdict-morph, key-moved-hint.
 - Closest unit: none in tests/; tools/audits/bento_feat_smoke.mjs + bento4_smoke.mjs (node).
 - Repro probe: tools/audits/mc-font-probe.mjs (Playwright; BANK_PSY4 + local BANK_P4X; exits 1 when a tile's words/letter leave the body step).

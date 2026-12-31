@@ -2,6 +2,7 @@
 // Runs each one in turn (SMOKES_SHARD=N/M: a part of them); every smoke boots its own server (the port argument is ignored). Exit 1 if any fails.
 //   node tests/smokes.pw.mjs [port]
 //   node tests/smokes.pw.mjs --part <name>.smoke.mjs   prints the part (1..4) that runs this file, runs nothing (run-all.sh --affected)
+//   node tests/smokes.pw.mjs --parts                    prints "<name>.smoke.mjs <part>" for every smoke (gen-auto)
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -13,6 +14,9 @@ const PIN = { "mc-tile-type": 0, "inputbox-static": 1, "ask-align": 1, "ask-glas
 const [sn, sm] = (process.env.SMOKES_SHARD || "1/1").split("/").map(Number);
 const all = readdirSync(HERE).filter(f => f.endsWith(".smoke.mjs")).sort();
 const partOf = (f, i, m) => { const b = f.replace(/\.smoke\.mjs$/, ""); return b in PIN && m === 4 ? PIN[b] : i % m; };   // 0-based
+if (process.argv[2] === "--parts") {
+  all.forEach((f, i) => console.log(`${f} ${partOf(f, i, 4) + 1}`)); process.exit(0);
+}
 if (process.argv[2] === "--part") {
   const i = all.indexOf(process.argv[3]);
   if (i < 0) { console.error("no such smoke: " + process.argv[3]); process.exit(2); }

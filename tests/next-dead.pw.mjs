@@ -117,17 +117,25 @@ async function mcWrongOnce(page, id) {
   await skipRetryWait(page);
   await page.waitForFunction(() => document.querySelectorAll("#q .opt:not(.wrong):not([aria-disabled])").length > 0, null, { timeout: 3000 });
 }
-/* the ACs' "visible under the choices, enabled, right answer shown" gate, within 3 s; a miss names what the page showed */
+/* the ACs' "visible in its C1 slot, enabled, right answer shown" gate, within 3 s; a miss names what the page showed.
+   C1 key placement: below = after .choices (#q .chk); beside = inside the picked/wrong .ch.key-host .chk.key-slot;
+   tile = .choices > .chk.key-slot as the last flex item. Every slot is inside #q and must show the full Next box. */
 async function nextReady(page, ac) {
   const ok = await page.waitForFunction(() => {
     const nx = document.querySelector("#q .nx"), ch = document.querySelector("#q .choices"); if (!nx || !ch) return false;
     const r = nx.getBoundingClientRect(), c = ch.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.top >= c.bottom - 2 && !!document.querySelector("#q .opt.right") && !nx.disabled;
+    if (!(r.width > 0 && r.height > 0 && !!document.querySelector("#q .opt.right") && !nx.disabled)) return false;
+    if (r.top >= c.bottom - 2) return true;   // below layout: the .chk row under the choices
+    const slot = nx.closest(".chk.key-slot"); if (!slot || !ch.contains(slot)) return false;
+    const sr = slot.getBoundingClientRect();
+    return sr.width > 0 && sr.height > 0 && sr.left >= c.left - 1 && sr.right <= c.right + 1 && sr.top >= c.top - 1 && sr.bottom <= c.bottom + 1
+      && r.left >= sr.left - 1 && r.right <= sr.right + 1 && r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1;
   }, null, { timeout: 3000 }).then(() => true).catch(() => false);
   if (ok) return;
-  const s = await page.evaluate(() => { const nx = document.querySelector("#q .nx"), ch = document.querySelector("#q .choices"), r = nx && nx.getBoundingClientRect(), c = ch && ch.getBoundingClientRect();
-    return { right: !!document.querySelector("#q .opt.right"), nx: !!nx, disabled: nx ? nx.disabled : null, pointerEvents: nx ? getComputedStyle(nx).pointerEvents : "", below: !!(r && c && r.top >= c.bottom - 2) }; });
-  assert.fail(`${ac}: the lower Next is not enabled under the choices (with the right answer shown) within 3 s: ${JSON.stringify(s)}`);
+  const s = await page.evaluate(() => { const nx = document.querySelector("#q .nx"), ch = document.querySelector("#q .choices"), r = nx && nx.getBoundingClientRect(), c = ch && ch.getBoundingClientRect(), slot = nx && nx.closest(".chk.key-slot");
+    return { right: !!document.querySelector("#q .opt.right"), nx: !!nx, disabled: nx ? nx.disabled : null, pointerEvents: nx ? getComputedStyle(nx).pointerEvents : "", below: !!(r && c && r.top >= c.bottom - 2),
+      inChoicesSlot: !!(slot && ch && ch.contains(slot)), slotRect: slot ? (x => [x.left, x.top, x.width, x.height])(slot.getBoundingClientRect()) : null, nxRect: r ? [r.left, r.top, r.width, r.height] : null }; });
+  assert.fail(`${ac}: the lower Next is not enabled in its C1 slot (below the choices, or inside the choices as the 4rem tile / host-tile side key) with the right answer shown within 3 s: ${JSON.stringify(s)}`);
 }
 async function lowerNext(page) {
   const nx = page.locator("#q .nx"); await nx.scrollIntoViewIfNeeded(); const b = await nx.boundingBox();

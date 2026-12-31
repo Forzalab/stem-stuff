@@ -24,7 +24,7 @@
 import { markNums } from "../pure_logic_modules/chg.mjs";
 import { build, stringify } from "../resources/texts/payload.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
-import { $, S, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
+import { $, S, asked, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
 import { clEl, clPerm, clPlace } from "../cluck/cluck.js";
 Object.defineProperties(bridge, {   // read (or set) from another part as bridge.<name> (split-app.mjs)
   FXL: { get: () => FXL, enumerable: true },
@@ -331,13 +331,29 @@ function autosave(ta) {
 }
 addEventListener("pagehide", () => autosave.flush && autosave.flush());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && autosave.flush) autosave.flush(); });
-/* RE-ENTRY GUARD (Tony Nov 17: coming back to the tab, a stray tap landed on Check and spent a try): for 1.5 s after the tab is shown again (visibilitychange only; a bfcache pageshow keeps buttons live, reload.pw "(b)"), taps on the
-   answer controls (Check / send arrows, MC choices, the code box Go) are swallowed; html.reentry dims them so the pause reads as intended */
-let reentryT = 0;
-const reentry = () => { clearTimeout(reentryT); document.documentElement.classList.add("reentry"); reentryT = setTimeout(() => document.documentElement.classList.remove("reentry"), 1500); };
+/* RE-ENTRY GUARD (Tony Nov 17: coming back to the tab, a stray tap landed on Check and spent a try; TQ-1474E5): REST is a full
+   1.5 s invisible guard on every return to visible, every device (visibilitychange only; bfcache pageshow keeps buttons live,
+   reload.pw "(b)"). While REST is on, TOUCH pointerdown/click on the answer controls (Check / send arrows, MC choices, code box Go)
+   are swallowed; mouse and pen pass, first non-touch pointerdown clears the dim; keyboard clicks pass. DIM: html.reentry
+   only when touchGuard() says touch. Detection: the last real pointerdown's pointerType (mouse/pen clears, touch
+   arms), falling back to the primary pointer (pointer: coarse) on a touch device before its first tap. Never any-pointer: coarse, which
+   is also true on a hybrid touchscreen laptop whose primary pointer is a mouse. */
+let reentryT = 0, restT = 0, restOn = false, lastPtr = "";
+addEventListener("pointerdown", e => { if (e.pointerType) { lastPtr = e.pointerType; if (lastPtr !== "touch") { clearTimeout(reentryT); document.documentElement.classList.remove("reentry"); } } }, { capture: true, passive: true });
+const touchGuard = () => lastPtr ? lastPtr === "touch" : matchMedia("(pointer: coarse)").matches;
+const reentry = () => {
+  clearTimeout(reentryT); clearTimeout(restT);
+  const H = document.documentElement;
+  restOn = true; restT = setTimeout(() => { restOn = false; restT = 0; }, 1500);
+  if (!touchGuard()) { H.classList.remove("reentry"); return; }
+  H.classList.add("reentry"); reentryT = setTimeout(() => H.classList.remove("reentry"), 1500);
+};
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reentry(); });
 for (const t of ["pointerdown", "click"]) document.addEventListener(t, e => {
-  if (!document.documentElement.classList.contains("reentry")) return;
+  if (!restOn) return;
+  /* a click says what made it: pointerType "touch" / "mouse", "" = keyboard. detail is no proof of a keyboard: Chrome 141 gives a first finger tap detail 0.
+     An engine whose click has no pointerType: the old rule */
+  if (t === "click" && e.pointerType === undefined ? e.detail === 0 || lastPtr !== "touch" : e.pointerType !== "touch") return;
   if (e.target.closest?.("#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo")) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 async function copyText(text) {
@@ -861,7 +877,7 @@ function applyMT() {
   sash.setAttribute("aria-valuetext", anchorName(k, r));
   sash.setAttribute("aria-label", `Question size: ${anchorName(k, r)}. Tap for ${anchorName(k, nextDown(k, r))}`);
   if (on) layoutMT(); else mtCap = null;
-  if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) { if (sideMQ.matches) bridge.cl.perm = false; else bridge.clClose(); }   // NO-CLOSE (Tony Nov 30): desktop diet keeps the sheet as a normal open one, no close path; phones close. the box opens by itself; it leaves when the window or mode no longer has the column
+  if (clPerm()) { if (!(bridge.cl && bridge.cl.open)) bridge.clOpen("explain", null, true); } else if (bridge.cl && bridge.cl.open && bridge.cl.perm) { if (sideMQ.matches) bridge.cl.perm = false; else bridge.clClose(false, true); }   // NO-CLOSE (Tony Nov 30): desktop diet keeps the sheet as a normal open one, no close path; phones close. the box opens by itself; it leaves when the window or mode no longer has the column
   if (noteAt() && !noteAt().getClientRects().length) hideToast();               // its anchor just went away (q | a when the page closes)
   fabSync();
 }
@@ -882,7 +898,8 @@ function layoutMT() {
       let cap = (innerHeight < 700 ? 1 / 3 : 0.45) * h;
       /* proof, keyboard up (Tony, Nov 8: question cut mid-line, "it stuck there"): 1/3 of the short screen left the question clipped over an
          empty proof box. The question hugs up to all the room but the box's floor (#q min-height 8rem + the sash row + main's padding) */
-      if (isProof() && root.classList.contains("kbup")) cap = Math.max(cap, h - 11 * 16);
+      /* v7 drops the answer box's 8rem floor while typing, so 10rem suffice here (TQ-04A9B2) */
+      if (isProof() && root.classList.contains("kbup")) cap = Math.max(cap, h - (root.classList.contains("ui-v7") ? 10 : 11) * 16);
       root.style.setProperty("--tile-h", Math.round(Math.max(56, Math.min(need, cap))) + "px");
     }
   } else root.style.setProperty("--kb-top", "0px");
@@ -1079,7 +1096,8 @@ function fabSync() {
 function fabBounds() {
   const h = fab.offsetHeight || 56, s = parseFloat(getComputedStyle(root).getPropertyValue("--s4")) * 16 || 16;
   const floor = root.clientHeight - dockRoom();   // layout viewport and the bar's resting height: nothing that moves while scrolling or while the URL bar slides
-  return { min: s + 8, max: Math.max(s + 8, floor - s - h), h };
+  const min = Math.max(s + 8, ($("#qnav")?.getBoundingClientRect().bottom || 0) + 8);   // under the bar of a question list: on it, the button took the taps of Next and the list (TQ-316862)
+  return { min, max: Math.max(min, floor - s - h), h };
 }
 /* avoid: step off answer controls under it. Only (re)appearing asks for it; a drag end never does (the drop is the user's choice), and a resize never does, or the
    button hops by a control's height with the scroll offset it happens to be at. */
@@ -1133,7 +1151,8 @@ function fabEnd(e) {
   const dx = e ? e.clientX - d.x0 : 0, dy = e ? e.clientY - d.y0 : 0, b = fabBounds();
   /* the drop, measured against the bar on screen (both rects are visual): no guess at how tall a slid-away URL bar is. Firefox for
      Android moves fixed-bottom things with its bottom toolbar (bug 1880375), Chrome by resizing; innerHeight means different things */
-  const bar = dockRoom() ? dock.getBoundingClientRect().top : innerHeight, gap = bar - (d.r.bottom + dy);
+  const dt = dock.getBoundingClientRect().top;                                     // ui-v7: the bar is not at the bottom (parked above the screen), only its room is kept
+  const bar = !dockRoom() ? innerHeight : dt > innerHeight / 2 ? dt : innerHeight - dockRoom(), gap = bar - (d.r.bottom + dy);
   const cx = d.r.left + d.r.width / 2 + dx, top = Math.min(b.max, Math.max(b.min, root.clientHeight - dockRoom() - gap - b.h));
   mtMem.fab = { side: cx < innerWidth / 2 ? "l" : "r", y: b.max > b.min ? (top - b.min) / (b.max - b.min) : 1 };
   mtMem.fabMoved = 1; mtSave();
@@ -1198,10 +1217,10 @@ addEventListener("DOMContentLoaded", async () => {
   try {
     if (location.hash.length > 1 && window.stemWelcomeFirst && await window.stemWelcomeFirst.check()) { bridge.forceWelcome = true; history.replaceState(null, "", location.pathname + location.search); }   // a first-time user on a deep link: the welcome start first, once (welcome-first.js)
     const n = hashCode(), last = src(), q = !!n && n.prefix !== "BANK";
-    if (n && n.prefix === "BANK") await openBank(n.code);
+    if (n && n.prefix === "BANK") { if (!asked) await openBank(n.code); }   // typed before boot got here: not overruled
     else if (last && last !== "file") await openBank(last, { go: !q, quiet: true });
     else if (!last && !restored) await openBank("last", { go: !q, quiet: true });
-    await fromHash();
+    if (!asked) await fromHash();                                       // else the old #CODE would count as newer than the student's ask and drop it
   } catch { /* load() / openBank() report their own errors */ } finally { firstDone(); }
 });
 /* page.at (flight.js page(), flight recorder P1 §8): the app's state at a failure, as codes, counts and flags. Never a typed answer,

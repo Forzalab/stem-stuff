@@ -1157,6 +1157,62 @@ class VaryNeverServed(unittest.TestCase):
 
 
 
+# == every server reader of a question's words sees the body AND `ask` (SCHEMA.md) ==
+ASK_Q = "How many zebras are in the 7th row?"
+ASK_NUM = {"code": "ZZZ_ASK_Q1", "type": "num", "answer": "41", "tol": 0.01, "body": [{"type": "text", "md": ["A farm has", "many rows."]}], "ask": ASK_Q,
+       "saccharine": {"key": "Count them."}}
+ASK_PROOF = {"code": "ZZZ_ASK_Q2", "type": "proof", "body": [{"type": "text", "md": "Let n be a whole number."}], "ask": ASK_Q,
+         "proof": {"reference": "Made up."}, "saccharine": {"key": "Made up."}}
+
+
+class AskRead(unittest.TestCase):
+    def test_explain_prompt(self):
+        self.assertIn("many rows.\n" + ASK_Q, serve.explain_prompt(ASK_NUM, None))
+
+    def test_leak_facts_ask_number_is_a_given(self):
+        self.assertEqual(serve.leak_facts(dict(ASK_NUM, answer="7"))[1], [])
+
+    def test_fig_ctx(self):
+        with unittest.mock.patch.object(serve.livefig, "on", return_value=True), unittest.mock.patch.object(serve.livefig, "context") as ctx:
+            serve.fig_ctx(ASK_NUM, None)
+        self.assertIn(ASK_Q, ctx.call_args.args[1])
+
+    def test_proof_judge(self):
+        seen = []
+
+        def post(payload, key, timeout):
+            seen.append(payload)
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": '{"verdict":"wrong","hint":"no"}'}}]}).encode())
+        with unittest.mock.patch.object(serve, "_or_post", post):
+            serve.proof_judge(ASK_PROOF, "my answer", "x")
+        self.assertIn(ASK_Q, seen[0]["messages"][1]["content"])
+
+    def test_mini_ctx(self):
+        self.assertIn(ASK_Q, serve.mini_ctx(ASK_NUM, ASK_NUM, "step", "text")["stem"])
+
+    def test_fig_spec(self):
+        p = dict(ASK_NUM, ask="What is the torque about the axis?")
+        with unittest.mock.patch.dict(os.environ, {"CLUCK_FIG_SPEC": "all"}), unittest.mock.patch.object(serve, "problems", return_value={p["code"]: p}):
+            self.assertEqual(serve.fig_spec(p["code"]), "rotation")
+
+    def test_cram_match(self):
+        data = {"items": {"OTHER": {"say": "made up words"}}, "match": [{"re": "zebras", "as": "OTHER"}]}
+        with unittest.mock.patch.object(serve, "cram_on", return_value=True), unittest.mock.patch.object(serve, "bank_of", return_value=serve.CRAM_BANK), \
+                unittest.mock.patch.object(serve, "cram_data", return_value=data), unittest.mock.patch.object(serve, "problems", return_value={ASK_NUM["code"]: ASK_NUM}):
+            self.assertIn("made up words", serve.cram_note(ASK_NUM["code"]))
+
+    def test_stem_takes_all_text_blocks_and_changes_nothing(self):
+        p = {"body": [{"type": "text", "md": "One."}, {"type": "graph"}, {"type": "text", "md": "Two."}], "ask": ASK_Q}
+        self.assertEqual([serve.stem(p), serve.stem(p)], ["One.\nTwo.\n" + ASK_Q] * 2)   # twice: the ask is not written into the body
+        self.assertEqual(serve.stem({"ask": ASK_Q}), ASK_Q)
+
+    def test_no_ask_or_a_bad_ask_adds_nothing(self):
+        clean = serve.explain_prompt(dict(ASK_NUM, ask=""), None)
+        self.assertNotIn("zebras", clean)
+        for bad in (None, "  ", 5, ["x"]):
+            self.assertEqual(serve.explain_prompt(dict(ASK_NUM, ask=bad), None), clean)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -2487,6 +2543,10 @@ class Flight(unittest.TestCase):
 class Guard(unittest.TestCase):
     """Start-up guard: warn about other serve.py processes, kill only on an explicit y at a terminal, refuse a taken port."""
     def setUp(self):
+        for name, pid in (("getpid", 3001), ("getppid", 3000)):       # fixed: a real run can own one of the fake numbers below, serve.py then skips it
+            p = unittest.mock.patch("os." + name, return_value=pid)
+            p.start()
+            self.addCleanup(p.stop)
         self.procs = []
         self.proc_root = tempfile.mkdtemp(prefix="fake-proc-", dir=TMP)
         self.fake(os.getpid(), "python3", "serve.py", "7001")        # ourselves: skipped

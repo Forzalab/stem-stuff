@@ -58,8 +58,23 @@ async function openSheet() {
   await page.waitForFunction(() => document.querySelector("#cluck .cl-bd .wtext:not(.wrun)")?.textContent.includes("A short canned reply."), null, { timeout: 8000 });
   await settled(page, "#cluck");
   await page.waitForFunction(() => { const el = document.getElementById("cluck"); return el.classList.contains("cl-live") && el.style.getPropertyValue("--cl-h") !== ""; }, null, { timeout: 3000 });
+  await glassDone(page);
   return page;
 }
+/* glassDone: the opening's own glass work is over, so a later copy of the reply belongs to the drag. A copy still pending at the press is not lost: ask-glass.js keeps s.dirty
+   while the sheet is cl-flat and copies at the release, which reads as "1 !== 0" (TQ-35F198). Done = the copy holds the reply's text, and none of ask-glass's sources is pending:
+   its copy timer (timer / dirty / chk), the unlock (onEnd), its 150 ms resize timer (rt). rt keeps its id after it fires, so it needs an order proof: a 150 ms timer set after
+   rt was read runs after rt's; the same id then = rt has fired and no new one was set. Any change in between = go round again. */
+const glassDone = page => page.evaluate(async () => {
+  const sc = document.querySelector("#cluck .cl-bd"), t0 = performance.now();
+  for (;;) {
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // a size change already made has reached the ResizeObserver
+    const s = sc._ag, rt = s?.rt;
+    await new Promise(r => setTimeout(r, 150));
+    if (s?.clone?.isConnected && s.clone.textContent === sc.textContent && !s.timer && !s.dirty && !s.chk && !s.onEnd && s.rt === rt) return;
+    if (performance.now() - t0 > 8000) throw new Error("the opening's glass copy never finished: " + JSON.stringify(s && { clone: !!s.clone, same: s.clone?.textContent === sc.textContent, timer: s.timer, dirty: s.dirty, chk: s.chk, unlock: !!s.onEnd, rt: [rt, s.rt] }));
+  }
+});
 /* the counters, all in the page */
 const instrument = page => page.evaluate(() => {
   const W = window.__sl = { ih: 0, own: 0, props: [], clones: 0 };

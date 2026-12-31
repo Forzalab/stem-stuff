@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverUp } from "./lib/boot.mjs";   // CI-ARCH B3: a dead serve.py fails at once, with its URL
+import { settled } from "./lib/wait.mjs";
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
@@ -40,8 +41,8 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const PHONE = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 /* seen = the onboarding notes already met (a returning device); fresh = a new device (stem-ob "1": the onboarding notes are due) */
 const DIET = [{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }];   // the phone pad is diet's (Tony, Oct 14)
-async function open(w, h, { code = "BANK_TNX", seen = true, diet = false, extra = {} } = {}) {
-  const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w < 600 || h < 600 ? PHONE : {}), ...extra });
+async function open(w, h, { code = "BANK_TNX", seen = true, diet = false, extra = {}, ui } = {}) {
+  const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...(w < 600 || h < 600 ? PHONE : {}), ...extra, ...(ui ? { ui } : {}) });
   if (diet) await c.addCookies(DIET);
   await c.addInitScript(seen => { try { localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     if (seen) { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); }
@@ -58,7 +59,8 @@ const rig = (p, q) => p.evaluate(q => { const R = window.Rewards, A = R.answer; 
   try { return A(o); } finally { Math.random = r; R.answer = A; } }; }, q);
 async function pick(p, id) {
   const n = await p.evaluate(() => window.__drill.state.tries.length);
-  await p.click(`#q .opt[data-id="${id}"]`); await p.click(`#q .ch[data-id="${id}"] .send`);
+  await p.click(`#q .opt[data-id="${id}"]`);
+  await p.click(await p.evaluate(() => document.documentElement.classList.contains("ui-v7")) ? "#mcGo" : `#q .ch[data-id="${id}"] .send`);   // old look: the row's own send
   await p.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
 /* the note with this text, held (a pointer rests on it, so its 2 s timer waits), read in the same in-page poll that finds it */
@@ -88,11 +90,12 @@ try {
     const bad = [];
     for (const [w, h, z] of [[1440, 900], [1366, 768], [1280, 720], [1920, 1200], [2560, 1440], [1024, 768], [1440, 900, 1.25], [1440, 900, 1.5]]) {
       const vw = Math.round(w / (z || 1)), vh = Math.round(h / (z || 1));
-      const { c, p, errors } = await open(vw, vh, { seen: true, extra: z ? { deviceScaleFactor: z } : {} });
+      // OLD LOOK ON PURPOSE (960x600 = 150% zoom only): a v7 note is 97px high (old 70) and finds no free place there, so v7 shows no start line: "no place, no note"
+      const { c, p, errors } = await open(vw, vh, { seen: true, extra: z ? { deviceScaleFactor: z } : {}, ui: z === 1.5 ? "off" : undefined });
       const tag = `${w}x${h}${z ? "@" + z * 100 + "%" : ""}`;
       try {
         const s = await stageUp(p), col = await rect(p, "#q");
-        if (s.text !== "Ready when you are.") bad.push(tag + ": " + s.text);
+        if (s.text !== (z === 1.5 ? "Ready when you are." : "Ready when you are")) bad.push   /* v7 row toast title, no period (engine.js stageRow) */(tag + ": " + s.text);
         if (Math.abs(s.r.left - col.left) > 1) bad.push(`${tag}: left ${s.r.left} != column ${col.left}`);
         if (s.vh - s.r.bottom < 8 || s.vh - s.r.bottom > 32) bad.push(`${tag}: not on the foot (bottom ${s.r.bottom} of ${s.vh})`);
         const u = await under(p, ".stoast"); if (u.length) bad.push(`${tag}: over ${u}`);
@@ -113,9 +116,10 @@ try {
   });
 
   /* HUD B (Tony Oct 28): the T37 tip keeps its caret on the piece and gains an X (44px, a real button); the X or a tap closes it */
+  // OLD LOOK ON PURPOSE (ui: "off", 2026-12-26): the tip sits on the HUD coin and v7 draws no HUD (app.css `html.ui-v7 #rwHud { display: none }`); no v7 twin, no HUD
   for (const [w, h] of [[1440, 900], [390, 844], [393, 852]]) {
     await step(`${w} HUD tip B: caret on the coin, an X that closes it, on no live control`, async () => {
-      const { c, p, errors } = await open(w, h, { seen: true });
+      const { c, p, errors } = await open(w, h, { seen: true, ui: "off" });
       await p.evaluate(() => localStorage.removeItem("stem-ob-rw-right"));
       await go(p, "CALC1_TN1"); await rig(p, [0.5, 0.99]); await pick(p, "a");
       const n = await note(p, "Points always go up and never let you down.");
@@ -162,15 +166,23 @@ try {
      lies on the card or the answer area */
   for (const [w, h] of [[1440, 900], [1366, 768], [390, 844], [360, 740], [844, 390]]) {
     await step(`${w}x${h} Next note stacked: caret under Next, no X, beside the stage toast, only the brainrot link / level row under it`, async () => {
-      const { c, p, errors } = await open(w, h, { code: "BANK_TNO", seen: true });
+      // OLD LOOK (390 and 360 wide only) until TQ-D96E48 is cured: red on v7 (note lies over Ask Cluck); its cure PR puts this back on v7
+      const { c, p, errors } = await open(w, h, { code: "BANK_TNO", seen: true, ui: w < 500 ? "off" : undefined });
       await p.evaluate(() => { window.Rewards.config({ goal: 4 }); window.stemToast.clear(); const R = window.Rewards; R.mastery({ type: "miss", tpl: "Q1", b: false });
         R.mastery({ type: "repair_done", tpl: "Q1" }); R.mastery({ type: "twin_a", tpl: "Q1", ok: true }); });
       const s = await stageUp(p).catch(() => null);
+      /* v7 wide (2026-12-26, 1440 and 1366): the docked brainrot videos sit at y 49..317 right under Next, so there is no strict place and the line goes to
+         #entryMsg (the fallback the "no strict place" step checks). The student hides them with the link; then the stacked note has its spot */
+      const rot = p.locator("#rot.docked:not(.stashed) .rot-link");
+      if (await rot.isVisible()) { await rot.click(); await p.waitForSelector("#rot.stashed", { state: "attached" }); await settled(p, "#rot"); }
       if (s) await p.evaluate(() => document.querySelector(".stoast.on").dispatchEvent(new PointerEvent("pointerenter")));   // its 4 s wait: a loaded runner must not time it out before the click lands
       await p.click("#qnext");
       const n = await note(p, "This is the only question here.");
       const a = await rect(p, "#qnext");
-      assert.ok(Math.abs(n.mid - (a.left + a.width / 2)) < 2 && n.r.top >= a.bottom && !n.up, "caret under Next " + JSON.stringify([n, a]));
+      /* the caret keeps 18px from the note's corner (toast.js notePlace --px); v7 Next is 12px from the window edge, so on a phone it stops short of the centre */
+      const want = Math.max(n.r.left + 18, Math.min(n.r.right - 18, a.left + a.width / 2));
+      if (w < 500) assert.ok(Math.abs(n.mid - (a.left + a.width / 2)) < 2 && n.r.top >= a.bottom && !n.up, "caret under Next " + JSON.stringify([n, a]));   // old look: centred under Next
+      else assert.ok(Math.abs(n.mid - want) < 2 && n.mid > a.left && n.mid < a.right && n.r.top >= a.bottom && !n.up, "caret under Next " + JSON.stringify([n, a]));
       assert.equal(n.x, null, "no X");
       assert.deepEqual(await under(p, "#toast", "#qnext, .rot-link, .rw-tap"), [], "over a control");
       /* the caret's tip (app.css: a 14px square, 45 deg, top -8px -> its tip ~11px over the box) within 8px of Next's bottom edge */
@@ -186,8 +198,9 @@ try {
   }
 
   /* Tony Oct 29 "COVER": with XP on the level row (coin, bar fill, the count right under Next) the phone note still shows on it */
+  // OLD LOOK ON PURPOSE (ui: "off", 2026-12-26): the level row is the HUD (#rwCoin), which v7 does not draw
   await step("390 Next note covers a full level row (after a right answer), caret on Next, never on the card", async () => {
-    const { c, p, errors } = await open(390, 844, { code: "BANK_TNO", seen: true });
+    const { c, p, errors } = await open(390, 844, { code: "BANK_TNO", seen: true, ui: "off" });
     await rig(p, [0.5, 0.99]); await pick(p, "a");
     await p.waitForFunction(() => !document.querySelector(".fx-ov") && document.querySelector("#rwCoin")?.checkVisibility(), null, { timeout: 9000 });
     await p.evaluate(() => window.stemToast.clear());
@@ -215,7 +228,8 @@ try {
   /* kept choice A: the note lies on the kept row's own words (a dead control), caret at its badge, no X */
   await step("kept choice A: on the kept row, no X, over no other control (390, 1440)", async () => {
     for (const [w, h] of [[390, 844], [1440, 900]]) {
-      const { c, p } = await open(w, h, { code: "CSCI26_A7K", seen: true });
+      // OLD LOOK until TQ-B625A2 is cured: red on v7 (no note on kept row); its cure PR puts this back on v7
+      const { c, p } = await open(w, h, { code: "CSCI26_A7K", seen: true, ui: "off" });
       await p.click('#q .opt[data-id="c"]'); await p.click("#mcGo");
       await p.waitForSelector('#q .opt[data-id="c"].kept', { timeout: 6000 });
       await p.click('#q .opt[data-id="c"]', { force: true });

@@ -15,6 +15,9 @@ Traps: hours with 0 requests are absent from the hour list, so "the last N
 rows" is not "the last N hours": compare bucket times. Day totals grow a
 little after the day ends (late events).
 
+A second line, last7=<date>:<n>,...: the 7 full UTC days before today (a day
+with no row = 0; under 8 rows in the day list = unknown, with the row count).
+
 Env: VERCEL_TOKEN (secret, never printed), VERCEL_TEAM_ID.
 Self-test (no network): python3 tools/operations/vercel_usage.py --selftest
 """
@@ -56,6 +59,15 @@ def judge(day_rows, hour_rows, now):
     return facts, alerts
 
 
+def last7(day_rows, now):
+    """the 7 full days before today, oldest first. Pure."""
+    if len(day_rows) < 8:
+        return f"last7=unknown (day list has {len(day_rows)} rows)"
+    days = {r["date"][:10]: count(r) for r in day_rows}
+    keys = [(now - dt.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7, 0, -1)]
+    return "last7=" + ",".join(f"{k}:{days.get(k, 0)}" for k in keys)
+
+
 def fetch(gran, start, end, token, team, tries=8):
     url = f"{API}?type=requests&from={start}&to={end}&granularity={gran}&teamId={team}"
     req = urllib.request.Request(url, headers={
@@ -88,6 +100,10 @@ def selftest():
     _, a = judge([row("2026-12-07T00:00:00.000Z", 29_000, 1_000)], [], now)
     assert a and a[0].startswith("ESCALATE"), a
     assert judge([], [], now)[1] == []
+    week = [row(f"2026-11-{d}T00:00:00.000Z", d) for d in (29, 30)] + [row(f"2026-12-0{d}T00:00:00.000Z", d, 1) for d in (1, 2, 3, 4, 6, 7)]
+    assert last7(week, now) == ("last7=2026-11-30:30,2026-12-01:2,2026-12-02:3,2026-12-03:4,2026-12-04:5,"
+                                "2026-12-05:0,2026-12-06:7"), last7(week, now)   # today is left out
+    assert last7(week[:7], now) == "last7=unknown (day list has 7 rows)"
     print("selftest ok")
 
 
@@ -110,10 +126,12 @@ def main():
     line = (f"day={facts['day']}:{facts['today']} top_hour_{BURST_HOURS}h={facts['top_hour']}:{facts['top_hour_n']} "
             f"sum_30d={facts['sum_30d']}")
     print(line)
+    week = last7(days, now)
+    print(week)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
-            f.write(f"### Vercel usage (requests, UTC)\n\n`{line}`\n\n" + "".join(f"- {a}\n" for a in alerts))
+            f.write(f"### Vercel usage (requests, UTC)\n\n`{line}`\n\n`{week}`\n\n" + "".join(f"- {a}\n" for a in alerts))
     red = False
     for a in alerts:
         hard = not a.startswith("WARN")

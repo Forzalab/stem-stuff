@@ -2,7 +2,7 @@
 //   (i)   before a try the Ask Cluck button has no data-st="first" and no aria-disabled (no note); the box shows the locked strip "Available after your first try." (44px, input disabled)
 //   (ii)  a bank item with `starter` shows ONE chip (the "Free" tag + its text) that sends POST /chat {starter:true} with history length 2, last entry = the text; no /explain before a try;
 //         an item without `starter` keeps the 3 generic chips
-//   (iii) after a graded try the bar is 56px (radius 20, the panel's width less the 12px inset, no cap) and the input is enabled
+//   (iii) after a graded try the bar is 56px (radius 20, the panel's width less the inset: 12px in the side column, --cl-in on the phone, no cap) and the input is enabled
 //   (iv)  typing sets the send button .on (the tangerine circle), clearing takes it off
 //   gecko Firefox UA (engine 'gecko'): no lens, no copy of the reply, the bar is ag-frost (backdrop-filter blur(16px) saturate(1.5)); gate dim keeps ag-solid
 //   think from the tap on a send (the locked strip's free starter chip AND the ready bar) until the first reply text, the bar wears the thinking sign (.think: ring opacity > .5 + glow), in lens / frost (gecko UA) / solid (fx-dim) and reduced motion
@@ -96,7 +96,7 @@ for (const w of [390, 1280]) {
       }
       await page.waitForSelector(FORM, { state: "visible", timeout: 8000 }); await settled(page, "#cluck");
       const f = await form(page); assert.ok(f.locked, "the bar is not locked"); assert.equal(f.txt, "Available after your first try.");
-      assert.ok(f.inL <= 13 && f.inR <= 13 && Math.abs(f.inL - f.inR) <= 1.5, "the locked strip is inset " + f.inL + " / " + f.inR + " from the panel sides");   // Tony Nov 28: nearly the panel's full width
+      assert.ok((w >= 720 ? f.inL <= 13 && f.inR <= 13 : Math.abs(f.inL - 20) <= 1 && Math.abs(f.inR - 20) <= 1) && Math.abs(f.inL - f.inR) <= 1.5, "the locked strip is inset " + f.inL + " / " + f.inR + " from the panel sides");   // side column (Tony Nov 28): nearly the panel's full width; phone (Tony Dec 28): one edge with header and body, --cl-in = 20 at root 16
       assert.ok(Math.abs(f.h - 44) <= 1.5, "strip height " + f.h); assert.ok(Math.abs(f.rad - (w >= 720 ? Math.max(12, f.col - 12) : 14)) <= .5, "strip radius " + f.rad + " column " + f.col)   // desktop side column: concentric = the column radius (--r-card, 25) - the 12 inset, floor 12 (ask-glass.css --ask-r); assert.equal(f.disabled, true, "the field is not disabled");
       assert.equal(await page.evaluate(sel => { const t = document.querySelector(sel); t.focus(); return document.activeElement === t; }, TA), false, "the locked field took focus");
       assert.equal(page.explains, 0, "an /explain call before a try");
@@ -136,7 +136,7 @@ for (const w of [390, 1280]) {
       await wrongTry(page, w);
       const f = await form(page); assert.equal(f.locked, false); assert.equal(f.disabled, false, "the field is still disabled");
       assert.ok(Math.abs(f.h - 56) <= 1.5, "bar height " + f.h); assert.ok(Math.abs(f.rad - (w >= 720 ? Math.max(12, f.col - 12) : 20)) <= .5, "bar radius " + f.rad + " column " + f.col);
-      assert.ok(f.inL <= 13 && f.inR <= 13 && Math.abs(f.inL - f.inR) <= 1.5, "the bar is inset " + f.inL + " / " + f.inR + " from the panel sides (no width cap: <= 12 + the panel border)");   // Tony Nov 28: as wide as the panel less the small inset, ready state
+      assert.ok((w >= 720 ? f.inL <= 13 && f.inR <= 13 : Math.abs(f.inL - 20) <= 1 && Math.abs(f.inR - 20) <= 1) && Math.abs(f.inL - f.inR) <= 1.5, "the bar is inset " + f.inL + " / " + f.inR + " from the panel sides (side column <= 12 + the panel border, phone --cl-in = 20)");   // Tony Nov 28: as wide as the panel less the small inset, ready state
       assert.ok(f.clone || f.solid || f.frost, "the glass copy is missing and no fallback class is set: " + JSON.stringify(f));
       if (!f.solid && !f.frost) assert.match(f.filt, /url\(/, "the lens filter is not applied");
       await page.fill(TA, "why sin and not cos?");
@@ -169,6 +169,21 @@ await step("gecko: a Firefox UA gets the plain frost: no lens filter, empty .g-c
     } finally { await ctx.close(); }
   }
 });
+await step("side frost while busy (TQ-9FCB94): the frost ::before stays the size of the bar, no gradient, no translate (app.css turning rim: .cl.wbusy, .cl:has(.wtext.wrun))", async () => {
+  const page = await open(1280);
+  try {
+    await showBox(page, 1280);
+    const r = await page.evaluate(sel => { const f = document.querySelector(sel), c = document.getElementById("cluck"), run = Object.assign(document.createElement("span"), { className: "wtext wrun" });
+      const read = () => { const s = getComputedStyle(f, "::before"); return { w: parseFloat(s.width), h: parseFloat(s.height), bg: s.backgroundImage, tr: s.translate, anim: s.animationName, bf: s.backdropFilter, after: getComputedStyle(f, "::after").content, bar: [f.offsetWidth, f.offsetHeight] }; };
+      f.classList.add("ag-frost"); c.classList.add("wbusy"); const wbusy = read(); c.classList.remove("wbusy");
+      c.append(run); const wrun = read(); run.remove();
+      return { side: document.documentElement.classList.contains("side"), wbusy, wrun }; }, FORM);
+    assert.ok(r.side, "not the side layout");
+    for (const k of ["wbusy", "wrun"]) { const x = r[k], why = k + " " + JSON.stringify(x);
+      assert.ok(Math.abs(x.w - x.bar[0]) <= 1 && Math.abs(x.h - x.bar[1]) <= 1, "::before is not the size of the bar: " + why);
+      assert.equal(x.bg, "none", why); assert.equal(x.tr, "none", why); assert.equal(x.anim, "none", why); assert.equal(x.after, "none", why); assert.match(x.bf, /blur\(16px\)/, why); }
+  } finally { await page.context().close(); }
+});
 /* THINK-GAP: /chat answers after 2.6 s (the server's NOTE call runs before the first word); sampled in that gap (CI lane budget: 5 locked engine cases + 2 ready ones, not 10) */
 const FFUA = "Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0";
 async function gap({ ua, dim, locked, calm }) {
@@ -190,7 +205,8 @@ async function gap({ ua, dim, locked, calm }) {
     for (const t of [500, 800, 700]) {
       await page.waitForTimeout(t);
       seen.push(await page.evaluate(sel => { const f = document.querySelector(sel), th = document.querySelector("#cluck .cl-thread"), reply = [...th.querySelectorAll(".msg:not(.me) .wtext")].map(e => e.textContent.trim()).join("");
-        return { cls: f.className, ring: +getComputedStyle(f.querySelector(".g-think")).opacity, glow: getComputedStyle(f.querySelector(".g-haze")).boxShadow !== "none", reply: reply.length, locked: f.classList.contains("locked") }; }, FORM));
+        const hz = getComputedStyle(f.querySelector(".g-haze"));
+        return { cls: f.className, ring: +getComputedStyle(f.querySelector(".g-think")).opacity, glow: hz.display !== "none" && hz.boxShadow !== "none", flat: document.getElementById("cluck").classList.contains("cl-flat"), reply: reply.length, locked: f.classList.contains("locked") }; }, FORM));
     }
     return seen;
   } finally { await ctx.close(); }
@@ -202,9 +218,10 @@ for (const [c, locked] of [[{ n: "blink lens" }, true], [{ n: "firefox UA (frost
       for (const x of seen) {
         assert.equal(x.reply, 0, "the reply text was already there (the gap is over): " + JSON.stringify(x));
         assert.match(x.cls, /\bthink\b/, "no .think on the bar in the wait: " + JSON.stringify(x));
-        assert.ok(x.ring > 0.5, "thinking ring not visible: " + JSON.stringify(x)); assert.ok(x.glow, "no thinking glow: " + JSON.stringify(x));
+        assert.ok(x.ring > 0.5, "thinking ring not visible: " + JSON.stringify(x)); assert.ok(x.flat || x.glow, "no thinking glow: " + JSON.stringify(x));   // cl-flat (sheet moving) turns the glow off on purpose: app.css:1281, ask-glass.css:117
         assert.equal(x.locked, locked, "the strip changed state");
       }
+      assert.ok(seen.slice(-2).every(x => !x.flat), "the sheet never came to rest: " + JSON.stringify(seen));
     });
 await step("off: without ?ui=v7 there is no glass bar (today's footer field)", async () => {
   const page = await open(1280, 1, "");

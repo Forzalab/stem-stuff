@@ -61,7 +61,7 @@ const tries = page => page.evaluate(() => window.__drill.state.tries.length);
 async function mc(page, id) {
   const n = await tries(page);
   if (await page.locator(".vdrawer:not([hidden]) .vd-x").count()) await page.click(".vdrawer:not([hidden]) .vd-x");   // the tray may lie over the next row (Tony, Nov 3 19:31): dismiss it first
-  await page.click(`.opt[data-id="${id}"]`); await page.click(`.ch[data-id="${id}"] .send`);
+  await page.click(`.opt[data-id="${id}"]`); await page.click("#mcGo");
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
 }
 async function part(page, i, v) {
@@ -69,9 +69,10 @@ async function part(page, i, v) {
   await page.fill(`${row} .ans`, v); await page.press(`${row} .ans`, "Enter");
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
 }
-/* the closed question's "See Cluck's steps" -> Compare's reply for the right try, typed out; then the chip */
+/* v7 (2026-12-26): no verdict tray; the one way to Cluck is #cluckBtn on the card.
+   the closed question's "See Cluck's steps" -> Compare's reply for the right try, typed out; then the chip */
 async function compare(page) {
-  await page.click(":is(#wish, .rbox) .cue-ok");
+  await page.click("#cluckBtn");
   await page.waitForFunction(() => /Power is work/.test(document.querySelector("#cluck .cl-cmp")?.textContent || "") && !document.querySelector("#cluck .cl-cmp .wcaret"), null, { timeout: 8000 });
   await settled(page, "#cluck");   // the reply's draw is done: a chip, if there were one, would be in the DOM now
 }
@@ -99,7 +100,7 @@ await step("multi (the Oct 28 path): finished, 'See Cluck\'s steps' asks /explai
   await part(page, 0, "5");
   await part(page, 0, "6");
   await part(page, 1, "10");
-  await page.click(":is(#wish, .rbox) .cue-ok");
+  await page.click("#cluckBtn");
   if (!page.sent.explain.length) await page.waitForFunction(() => /That is right/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 8000, polling: 100 });   // the miss's background ask (prefetch) has landed
   assert.deepEqual([page.sent.explain.at(-1)?.answer, page.sent.explain.at(-1)?.part], ["5", 0], "the pick names the newest wrong part");
   await page.click("#cluck .wtext").catch(() => {});                    // a tap skips the typing

@@ -127,6 +127,7 @@ if [ "$affected" -eq 1 ]; then
     while IFS=$'\t' read -r key names; do
       [ -n "$key" ] || continue; key="${key#./}"; case "$key" in \#*) continue ;; esac
       for n in $names; do
+        case "$n" in *.smoke.mjs) n="smokes@$(node tests/smokes.pw.mjs --part "$n")" || exit 1 ;; esac   # a row names the smoke, never its part: a new smoke moves the parts (#932)
         if [ "$n" = ALL ]; then
           if [ "$kind" = auto ]; then auto_units[$key]+=" $(all_of "$key" | paste -sd' ' -)"; else hand_units[$key]+=" $(all_of "$key" | paste -sd' ' -)"; fi
         elif [ "$kind" = auto ]; then auto_units[$key]+=" $n"; else hand_units[$key]+=" $n"; fi
@@ -186,10 +187,10 @@ weight() {
     bar) echo 15 ;; polish) echo 14 ;; choose-all-spam) echo 13 ;; bank|cluck-more) echo 12 ;; splash) echo 11 ;; livefig) echo 10 ;; figstream) echo 8 ;; figgap|caret) echo 8 ;; cluck-telemetry) echo 9 ;;
     fcard-reveal) echo 8 ;; codeblock|flight|views) echo 7 ;; mode-reset|reveal) echo 6 ;; part-feedback|why-chip|repair-gap|wide-content) echo 5 ;; blind|katex-wrap|measure-slots|net-retry|views-oui|views-static) echo 4 ;;
     popover) echo 10 ;; mcclick|privacy-reach) echo 3 ;; blur|font) echo 1 ;;
-    retry-wait) echo 49 ;;   # local estimate: 49.0 s, STEM_TODAY=2026-10-23, shared server (not CI-measured)
+    retry-wait) echo 68 ;;   # CI-measured 68.4 s (run 51449063645, #938: the ui-v7 wait bar steps)
     tab-countdown) echo 20 ;;   # local estimate, shares the retry-wait clock setup (not CI-measured)
     cluck-drag) echo 20 ;;   # local estimate (not CI-measured)
-    smokes) echo 1266 ;; smokes@1) echo 460 ;; smokes@2) echo 330 ;; smokes@3) echo 300 ;; smokes@4) echo 180 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = the pinned split, estimates
+    smokes) echo 1266 ;; smokes@1) echo 169 ;; smokes@2) echo 193 ;; smokes@3) echo 179 ;; smokes@4) echo 173 ;;   # tests/*.smoke.mjs in turn: CI 677 s for 26 at c5041f5, 940 + 326 s as even / odd halves on 59e5d2c (the weight was 60 on Nov 20: the planner then put it in a 16 min lane); parts = medians of 3 CI runs of the 35-smoke split (with cluck-type, #928: 8f24d93, 40f222a, bc7708c)
     calc) echo 18 ;;   # Calc Coach smoke (calc-coach.js), own server + fixture bank, 390 only
     calc-pick) echo 8 ;;   # the calculator model picker smoke (calc-pick.js), own server, 390 only; local ~6 s
     welcome-first) echo 8 ;;   # the once-per-user welcome redirect (welcome-first.js), own server; local ~5 s
@@ -242,6 +243,8 @@ weight() {
     depth) echo 25 ;;   # DEPTH 1 ui-v7 light-from-above: lit tops, well + gate, own server (estimate until CI timing)   # PROGBAR P5 v9d bar DOM/CSS behind html.ui-v7: flag off untouched, flag on geometry + states, own server (estimate until CI timing)
     fast-next) echo 30 ;;   # TQ-5266FB rapid Next: 3 pages at 390, own server (estimate until CI timing)
     c4a-qlist) echo 90 ;;   # C4a question list: rows, groups, one-row header, phone panel, 390 + 1100..1440, own server (estimate until CI timing)
+    drafts) echo 60 ;;   # TQ-6E8B73 answer drafts: typed / multi / proof survive Next, Prev and reload, own server (estimate until CI timing)
+    c1-key) echo 100 ;;   # C1 key placement smoke (submit key visual): beside/tile/below geometry, 0px move, spinner/Next, 390+1280, own serve.py
     mc-bento) echo 35 ;;   # MC-BENTO ui-v7 mosaic layout + state by fill, no borders; flag off unchanged, own server (estimate until CI timing)
     mc-hint-fold) echo 10 ;;   # MC-HINT-FOLD (Nov 23): a wrong 7-option MC tap at 390x844 scrolls the trap hint into view; own server
     toast-calc) echo 35 ;;   # BUG-TOAST-CALC: toast rect vs #q cards at 1280 + 390, own server (estimate until CI timing)
@@ -325,9 +328,11 @@ tags() {
     progbar-bar) echo "@layout @real-time" ;;
     progbar-wave) echo "@layout @real-time" ;;
     depth) echo "@layout @real-time" ;;   # DEPTH 1 depth shadows + 3:1 field gate, own server   # PROGBAR P5 bar geometry at 360 / 390 / 1280, own server
+    c1-key) echo "@layout @real-time" ;;   # C1 key placement: beside/tile/below geometry + motion at 390 / 1280, own server
     mc-bento) echo "@layout @real-time" ;;   # MC-BENTO layout spans at 768+ widths + PHONE-FILL justified rows at 390 / 360, own server
     fast-next) echo "@logic @real-time" ;;   # TQ-5266FB: ten Next presses in one tick, own server
     c4a-qlist) echo "@layout @real-time" ;;   # C4a question list geometry at 390 / 1100 / 1280 / 1440, own server
+    drafts) echo "@logic @real-time" ;;   # TQ-6E8B73 answer drafts, own server
     mc-hint-fold) echo "@layout @real-time" ;;   # MC-HINT-FOLD: the trap hint under the tiles, scrolled into view at 390x844
     toast-calc) echo "@layout @real-time" ;;   # BUG-TOAST-CALC, own server
     calc-toast) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
@@ -500,6 +505,7 @@ run() {   # run <name> <cmd...>: green = exit 0 AND no "FAIL" line (older script
     echo "FAIL $name $sr s"; [ -n "$t_first" ] && echo "     attempts: ${t_first} s first + ${t_retry} s retry (${s} s lane time)"
     local uf=""; [ "$name" = unittest ] && uf="$(unit_fails "$TMP/$name.log" | head -200)"
     if [ "$flaky" -eq 1 ]; then echo "     flaky: failed once, passed on retry, and not in the unexpired jail (tests/quarantine.json)"
+      grep -E -A3 "$FAIL_RE|Error" "$TMP/$name.try1.log" | head -30 | sed 's/^/     try 1: /'   # why it failed: no other place keeps attempt 1 in the webkit job
     elif [ -n "$uf" ] && grep -qE '^(FAIL|ERROR): ' <<<"$uf"; then sed 's/^/     /' <<<"$uf"   # the failing tests, not the log's head
     else grep -E -A3 "$FAIL_RE|Error" "$TMP/$name.log" | head -30 | sed 's/^/     /'; fi
     fails=$((fails + 1))
@@ -539,11 +545,12 @@ if [ "${#specs[@]}" -gt 0 ]; then
     [ "$base_" != "$name" ] && read -ra penv <<<"${PART_ENV[$name]}"
     case "$base_" in
       noclose) run "$name" node "$f" "$(free_port)" ;;   # NO-CLOSE smoke: a virtual unit, no env (lint-tags does not see it)
-      bank|calc|choose-all|done|katex-wrap|update|nav-stable|ios-back|easy|choose-all-spam|rewards|blind|redo-note|queue-walk|blink-fx|reveal|next-reset|livefig|figstream|figgap|caret|codeblock|incident|flight|cluck-more|dismiss|views-oui|part-feedback|noob|mock|proof|proof-timeout|proof-ladder|proof-kb|stages|copy-math|why-chip|repair-gap|welcome-app|views-static|toast-note|twin-first|desk-layout|desk-notes-off|progbar-baseline|progbar-bar|depth|toast-calc|shotqa|expr|units|twist|fcard-clip|reveal-box|guard|strip-layers|strip-layers-mc|dot1|cluck-permanent|cluck-v2|ladder-ui|reveal-tray|reveal-duck|fcard-reveal|ladderwire|tray-matrix|tray-anchor|cluck-lost|cluck-history|cluck-telemetry|lockhelp|calc-pick|welcome-first|net-retry|tap-targets|w3|wide-content|mc-bento|mc-hint-fold|brainrot-b|brainrot-torus|fport-ladder-verdict|verdict-card|cluck-btn|qcard|calc-toast|fport-hint-toast|gap-batch1|progbar-wave|think-light-scroll|cram-cta-off|smokes) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;; # TO FUTURE CLAUDE: mrege conflcits happend twice, so check b4 pushing PR
+      bank|calc|choose-all|done|katex-wrap|update|nav-stable|ios-back|easy|choose-all-spam|rewards|blind|redo-note|queue-walk|blink-fx|reveal|next-reset|livefig|figstream|figgap|caret|codeblock|incident|flight|cluck-more|dismiss|views-oui|part-feedback|noob|mock|proof|proof-timeout|proof-ladder|proof-kb|stages|copy-math|why-chip|repair-gap|welcome-app|views-static|toast-note|twin-first|desk-layout|desk-notes-off|progbar-baseline|progbar-bar|depth|toast-calc|shotqa|expr|units|twist|fcard-clip|reveal-box|guard|strip-layers|strip-layers-mc|dot1|cluck-permanent|cluck-v2|ladder-ui|reveal-tray|reveal-duck|fcard-reveal|ladderwire|tray-matrix|tray-anchor|cluck-lost|cluck-history|cluck-telemetry|lockhelp|calc-pick|welcome-first|net-retry|tap-targets|w3|wide-content|mc-bento|c1-key|mc-hint-fold|brainrot-b|brainrot-torus|fport-ladder-verdict|verdict-card|cluck-btn|qcard|calc-toast|fport-hint-toast|gap-batch1|progbar-wave|think-light-scroll|cram-cta-off|smokes) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;; # TO FUTURE CLAUDE: mrege conflcits happend twice, so check b4 pushing PR
       # bank|choose-all|done|katex-wrap|update|nav-stable|easy|choose-all-spam|rewards|blind|redo|blink-fx|reveal|next-reset|livefig|codeblock|cluck-more) run "$name" node "$f" "$(free_port)" ;;
       toast-gap) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" "$TMP/shots" ;;   # TOAST-GAP: own server, shots into the run TMP
       fast-next) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # TQ-5266FB: own server
       c4a-qlist) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # C4a: own server
+      drafts) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # TQ-6E8B73: own server
       toast-outside) run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "$(free_port)" ;;   # BUG-TOAST-DISMISS: own server
       *) if srv_gate "$name"; then run "$name" env ${penv[@]+"${penv[@]}"} node "$f" "http://127.0.0.1:$PORT" "$TMP/shots"
          else echo "FAIL $name 0.0 s"; echo "     shared server dead (see SERVER DEAD above)"; fails=$((fails + 1)); fi ;;

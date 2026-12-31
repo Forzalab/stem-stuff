@@ -667,6 +667,62 @@ test("starter (v 20261123): schema-check fails a missing / long / short / leakin
   assert.match(old.stderr, /warn: \d+ starter\(s\) missing or bad/);
 });
 
+// wrong-tap reasons (SCHEMA.md Version table, row 20261222): every wrong option needs its own non-empty, non-filler reason; older banks are untouched
+test("taps (v 20261222): schema-check fails missing/filler/copied tap reasons and passes a complete bank; an older bank is silent", () => {
+  const good = {
+    v: 20261222,
+    problems: [{
+      code: "PHYS_TAP", title: "Cart speed warm-up", type: "mc",
+      body: [{ type: "text", md: "A cart goes $6$ m in $2$ s. Find its speed." }],
+      choices: [{ id: "a", md: "$3$" }, { id: "b", md: "$12$" }, { id: "c", md: "$1/3$" }],
+      correct: "a", starter: "Why does speed use division here?", twin: null,
+      wrong: [
+        { choice: "b", error: "op-swap", hint: "QUACK. You multiplied distance by time. Divide instead." },
+        { choice: "c", error: "algebra", hint: "QUACK. You flipped the fraction. Put distance on top." },
+      ],
+      repair: { steps: [
+        { id: "given", label: "Name the unknown", kind: "pick", opts: [{ id: "a", md: "speed" }, { id: "b", md: "time" }], ok: "a",
+          miss: { b: "You already know time. Read the stem again." } },
+        { id: "sheet", label: "Which line on the sheet?", kind: "sheet", pool: ["V_AVG", "KE"], ok: "V_AVG",
+          miss: { KE: "Kinetic energy needs a mass and a speed. This asks for speed." } },
+        { id: "fill", label: "Set the fraction", kind: "fill", tex: "v=\\frac{d}{▢}", opts: ["t", "d", "x"], ok: "t",
+          miss: { d: "Distance goes on top. Check which quantity you divide by.", x: "x is not in this problem. Use the time from the stem." },
+          why: { q: "Why divide?", opts: ["speed is distance per time", "time is always on top", "speed is distance times time"], ok: 0,
+            miss: { 1: "Time is not always on top. Check which unit you want.", 2: "Multiplying distance by time gives the wrong units. Think of metres per second." } } },
+        { id: "answer", label: "Final answer", kind: "pick" },
+      ] },
+    }],
+  };
+  const dir = mkdtempSync(join(tmpdir(), "taps-"));
+  const run = (doc, name = "BANK_TAP") => {
+    const f = join(dir, `${name}.json`);
+    writeFileSync(f, JSON.stringify(doc));
+    return spawnSync("node", [fileURLToPath(new URL("../tools/bank_tools/schema-check.mjs", import.meta.url)), f], { encoding: "utf8" });
+  };
+  const V = 20261222;
+  const edit = f => { const b = structuredClone(good); f(b.problems[0]); return b; };
+  const ok = run(good);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(ok.stdout, "", "a complete v 20261222 bank passes silently");
+  const cases = [
+    ["missing mc hint", p => { p.wrong = p.wrong.filter(w => w.choice !== "c"); }, /PHYS_TAP choice c: no reason for a wrong tap/],
+    ["missing step miss", p => { delete p.repair.steps[0].miss; }, /PHYS_TAP step given option b: no reason for a wrong tap/],
+    ["missing sheet miss", p => { delete p.repair.steps[1].miss; }, /PHYS_TAP step sheet option KE: no reason for a wrong tap/],
+    ["missing why miss", p => { delete p.repair.steps[2].why.miss; }, /PHYS_TAP step fill why 1: no reason for a wrong tap/],
+    ["filler line", p => { p.wrong[0].hint = "QUACK. Try again."; }, /PHYS_TAP choice b: filler, say what went wrong/],
+    ["filler phrase", p => { p.wrong[0].hint = "QUACK. Good try, read the question once more."; }, /PHYS_TAP choice b: filler, say what went wrong/],
+    ["copied line", p => { p.wrong[1].hint = p.wrong[0].hint; }, /PHYS_TAP choice c: same line as option b/],
+  ];
+  for (const [why, f, re] of cases) {
+    const r = run(edit(f));
+    assert.equal(r.status, 1, `${why}: ${r.stdout}`);
+    assert.match(r.stdout, re, `${why}: ${r.stdout}`);
+  }
+  const old = run({ ...edit(p => { p.wrong = p.wrong.filter(w => w.choice !== "c"); delete p.repair.steps[0].miss; delete p.repair.steps[1].miss; delete p.repair.steps[2].why.miss; }), v: V - 1 });
+  assert.equal(old.status, 0, "an older bank never fails on taps");
+  assert.doesNotMatch(old.stdout + old.stderr, /no reason for a wrong tap|filler, say what went wrong|same line as option/, "an older bank prints nothing about taps");
+});
+
 // the proof type (W107, SCHEMA.md "Proof items"): a whole induction proof, graded by Cluck against the reference; the key block never leaves the server
 test("proof: the fixture validates; it needs proof + how; hint optional; no answer keys of the other types", () => {
   const fx = JSON.parse(readFileSync(new URL("./fixtures/proof-bank.json", import.meta.url), "utf8"));
