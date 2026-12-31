@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,9 +67,17 @@ const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), S
   STEM_TODAY: "2026-11-03", STEM_TRIES: join(TMP, "tries.json"), OPENROUTER_BASE: `http://127.0.0.1:${stub.address().port}`, OPENROUTER_API_KEY: "sk-test", CLAUDE_API: "" }, stdio: "ignore" });
 await serverUp(BASE);
 
-let failures = 0;
+let failures = 0, ran = 0;
+// VC_ONLY=<regex>: run only the steps whose name matches (the CI parts verdict-card@1..4, tests/run-all.sh PART_ENV; every step opens its own context). Every run,
+// a part too, checks EVERY step name against the table: a step that no part runs, or two parts run, fails. ONLY=<words> is for a run by hand.
+const PARTS = [...readFileSync(join(ROOT, "tests", "run-all.sh"), "utf8").matchAll(/^\s*\[(verdict-card@\d+)\]="VC_ONLY=([^"]+)"/gm)].map(m => [m[1], new RegExp(m[2])]);
+const VC_ONLY = process.env.VC_ONLY ? new RegExp(process.env.VC_ONLY) : null;
 async function step(name, fn) {
+  const mine = PARTS.filter(([, re]) => re.test(name)).map(([n]) => n);
+  if (mine.length !== 1) { failures++; console.log(`FAIL the parts in tests/run-all.sh: step "${name}" is in ${mine.join(" and ") || "no part"}, want exactly one`); }
+  if (VC_ONLY && !VC_ONLY.test(name)) return;
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  ran++;
   try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 2500)); }
 }
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
@@ -1087,5 +1095,7 @@ try {
 } finally {
   await browser.close(); srv.kill(); stub.close();
 }
+if (VC_ONLY && !ran) { failures++; console.log(`FAIL VC_ONLY /${process.env.VC_ONLY}/ matches no step`); }
+console.log(`steps run: ${ran}`);
 if (failures) { console.log(`${failures} FAILED`); process.exit(1); }
 console.log("all ok");

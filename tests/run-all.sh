@@ -70,6 +70,10 @@ declare -A PART_ENV=(
   [next-cue@2]="NC_MODE=diet"
   [upload-replace@1]="UR_ONLY=^393:"   # by width (every step opens its own context); no spaces: the env is split on whitespace
   [upload-replace@2]="UR_ONLY=^1280:"
+  [verdict-card@1]="VC_ONLY=^(360:|390:|768:|1366:|flag.off|360.card.on:|1280x800.card.on:)"   # by step name (every step opens its own context); no spaces: the env is split on whitespace
+  [verdict-card@2]="VC_ONLY=^[0-9]+x[0-9]+.(half|closed|full).two.cards:|^390.pin:"            # the spec itself fails on a step that is in no part or in two
+  [verdict-card@3]="VC_ONLY=reload,.switch"
+  [verdict-card@4]="VC_ONLY=^(390|1280).card.on:(?!.*reload,.switch)|^390.pin.sheet:"
   [smokes@1]="SMOKES_SHARD=1/4"      # tests/*.smoke.mjs in 4 parts (smokes.pw.mjs PIN: the heavy ones apart): CI 1266 s whole on 59e5d2c, the even / odd halves were 940 + 326 s and block 1/4 ran 17 of its 20 min
   [smokes@2]="SMOKES_SHARD=2/4"
   [smokes@3]="SMOKES_SHARD=3/4"
@@ -249,7 +253,7 @@ weight() {
     toast-calc) echo 35 ;;   # BUG-TOAST-CALC: toast rect vs #q cards at 1280 + 390, own server (estimate until CI timing)
     cluck-btn) echo 45 ;;   # CLUCK-BTN (ui-v7) smoke, own server (estimate until CI timing)
     qcard) echo 30 ;;   # QCARD-SWISS v2 (ui-v7) smoke, own server (estimate until CI timing)
-    verdict-card) echo 130 ;;   # VERDICT-CARD (ui-v7) smoke, own server; 50 steps, local 277 to 312 s on a busy box (CI estimate until its timing; 44.7 s with the old steps)
+    verdict-card) echo 795 ;; verdict-card@1) echo 210 ;; verdict-card@2) echo 229 ;; verdict-card@3) echo 189 ;; verdict-card@4) echo 167 ;;   # VERDICT-CARD (ui-v7) smoke, own server; 19 + 10 + 20 + 31 steps, local 204 / 222 / 183 / 162 s over 0.97 (upload-replace@1: 70 s local, 72 on CI): estimates until CI timing
     calc-toast) echo 30 ;;   # CALC-TOAST: calc card -> toast (ui-v7), own server (estimate until CI timing)
     cram-cta-off) echo 15 ;;   # CRAM-CTA-OFF, own server
     toast-gap) echo 25 ;;   # DUCK-V8-TOAST / TOAST-GAP: row toast geometry at 390 + 1366 + flag-off, own server (estimate until CI timing)
@@ -342,7 +346,7 @@ tags() {
     wide-content) echo "@layout @real-time" ;;   # WIDE-CONTENT, own server
     cluck-btn) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
     qcard) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
-    verdict-card) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
+    verdict-card@1|verdict-card@2|verdict-card@3|verdict-card@4) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
     fport-ladder-verdict) echo "@layout @real-time" ;;   # ui-v7 smoke, own server
     desk-notes-off) echo "@layout @real-time" ;;   # W97 desktop notes: diet kept, sugar hidden from first paint, phone kept
     units) echo "@layout @real-time" ;;   # W132 the answer line's unit: colour, weight, gap, same line; real clipboard
