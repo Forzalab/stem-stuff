@@ -203,11 +203,14 @@ export function mountStream(scroller, opts = {}) {
      the card changed; a student who scrolled up, or a pinned phone turn with its own spare room, is never moved. */
   let endHold = false, endRaf = 0;
   const pinned = () => !!scroller.closest('.cl')?.classList.contains('cl-pin');
-  const atEnd = () => { const h = scroller.clientHeight; return h > 0 && !pinned() && scroller.scrollHeight - h - scroller.scrollTop <= 1; };
+  /* A waiting or typing reply: .wtext.wrun / .stg-run (the first reply), .cl.wbusy (a chat reply), or the first reply's box still empty outside the
+     idle box (.cl-idle): a card mounts before cluck.js puts a running sign on a reply that is about to start. The list never moves then. */
+  const replying = () => { const c = scroller.closest('.cl')?.classList; return !!c?.contains('wbusy') || !!scroller.querySelector('.wtext.wrun, .stg-run') || (!c?.contains('cl-idle') && !!scroller.querySelector('#clTabEP > .msg > .wtext:empty')); };
+  const atEnd = () => { const h = scroller.clientHeight; return h > 0 && !pinned() && !replying() && scroller.scrollHeight - h - scroller.scrollTop <= 1; };
   const cancelEnd = () => { endHold = false; if (endRaf) { cancelAnimationFrame(endRaf); endRaf = 0; } };
   const followEnd = () => {
     if (!endHold) return;
-    if (pinned() || !scroller.clientHeight) { cancelEnd(); return; }
+    if (pinned() || replying() || !scroller.clientHeight) { cancelEnd(); return; }
     if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > .5) scroller.scrollTop = scroller.scrollHeight;
   };
   const holdEnd = wasEnd => {
@@ -343,7 +346,7 @@ export function mountStream(scroller, opts = {}) {
     update();
   }
   function add(state, o = {}) {
-    const wasEnd = atEnd();
+    const wasEnd = !!o.follow && atEnd();   // only a card a new verdict made; one drawn again from the record never scrolls
     const slot = document.createElement('div');
     slot.className = 'vc-slot';
     slot.style.setProperty('--vc-zi', String(o.zi != null ? o.zi : ++zi));
@@ -354,8 +357,8 @@ export function mountStream(scroller, opts = {}) {
     holdEnd(wasEnd);
     return slot;
   }
-  function redraw(slot, state) {
-    const wasEnd = !!slot?.isConnected && atEnd();
+  function redraw(slot, state, follow) {
+    const wasEnd = !!follow && !!slot?.isConnected && atEnd();
     slot?.replaceChildren(createCard(state));
     return wasEnd;
   }
@@ -529,7 +532,7 @@ export async function initApp() {
     if (after) o.after = after;
     return o;
   };
-  const addCard = (st, s, i) => st.add(s, placeOpts(i));
+  const addCard = (st, s, i, follow) => st.add(s, { ...placeOpts(i), follow });
   const ensure = () => {
     if (stream) return stream;
     // Mount in the reply pane #clTabEP, not .cl-thread (what Cluck's idle->wish/new-question reset
@@ -540,7 +543,7 @@ export async function initApp() {
     const flow = document.querySelector('#cluck #clTabEP');
     if (!scroller || !flow) return null;
     stream = mountStream(scroller, { container: flow });
-    pending.splice(0).forEach(({ s, i }) => { slots[i] = addCard(stream, s, i); });
+    pending.splice(0).forEach(({ s, i, follow }) => { slots[i] = addCard(stream, s, i, follow); });
     return stream;
   };
   /* One card per graded try, and it says what the state says. Drawn on drill:answer, on drill:problem (a reload or a question
@@ -548,7 +551,7 @@ export async function initApp() {
      no answer). A card whose words are the same is left alone; a changed one is drawn again in its own slot. */
   const forget = () => { pending = []; drawn = []; slots = []; if (pend) { const ps = pend.slot; pend = null; if (!stream) ps?.remove(); } if (stream) stream.clear(); };
   const drop = i => { pending = pending.filter(x => x.i !== i); if (slots[i]) { if (stream) stream.remove(slots[i]); else slots[i].remove(); } slots[i] = null; };
-  const syncCards = () => {
+  const syncCards = follow => {   // follow: a new verdict made this call (drill:answer)
     const S = window.__drill && window.__drill.state;
     if (!S || !S.prob) return;
     if (S.code !== syncedCode) { syncedCode = S.code; forget(); }
@@ -563,12 +566,12 @@ export async function initApp() {
         if (pend.slot.isConnected) { slots[i] = pend.slot; pend = null; } else removePend();
       }
       if (slots[i]?.isConnected) {
-        if (stream) { if (stream.redraw(slots[i], s)) redrawEnd = true; }
+        if (stream) { if (stream.redraw(slots[i], s, follow)) redrawEnd = true; }
         else slots[i].replaceChildren(createCard(s));
         redrawn = true;
       }
-      else if (st) slots[i] = addCard(st, s, i);
-      else { pending = pending.filter(x => x.i !== i); pending.push({ s, i }); }
+      else if (st) slots[i] = addCard(st, s, i, follow);
+      else { pending = pending.filter(x => x.i !== i); pending.push({ s, i, follow }); }
     });
     drawn = keys; slots.length = keys.length;
     if (redrawn) stream?.refresh();
@@ -609,9 +612,9 @@ export async function initApp() {
   }
   new MutationObserver(() => { ensure(); syncPending(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
   new MutationObserver(() => syncPending()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  addEventListener('drill:answer', () => { if (document.documentElement.classList.contains('grading')) { cycleOn = true; pendDone = true; } syncCards(); });
+  addEventListener('drill:answer', () => { if (document.documentElement.classList.contains('grading')) { cycleOn = true; pendDone = true; } syncCards(true); });
   addEventListener('drill:problem', () => { pendDone = false; forget(); syncCards(); });
-  addEventListener('drill:repaint', syncCards);
+  addEventListener('drill:repaint', () => syncCards());
   ensure();
   syncCards();
   syncPending();
