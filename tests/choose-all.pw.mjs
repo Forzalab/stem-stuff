@@ -349,7 +349,7 @@ try {
     await opened(p6, "CSCI26_U04");
     await p6.click("#mcGo");                                      // zero ticks = the key
     await p6.waitForFunction(() => window.__drill.state.finished, null, { timeout: 4000 });
-    const CHIP = "rgb(40, 51, 82)";   // v7 SHIPPED KEY: a right answer exits to the plain --chip Next, no green face (twin: verdict-card.pw)
+    const CHIP = "rgb(185, 211, 251)";   // every Next is ice (--action; was --chip rgb(40,51,82), Dec 29), no green face (twin: verdict-card.pw)
     const look = () => p6.evaluate(() => {
       const nx = document.querySelector("#q .nx");
       return { rows: [...document.querySelectorAll("#q .opt")].map(o => o.classList.contains("right")), nx: nx && getComputedStyle(nx).backgroundColor, bad: !!nx && nx.matches(".k-bad, .k-wait") };
