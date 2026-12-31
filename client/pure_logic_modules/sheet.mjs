@@ -15,7 +15,8 @@ export function dimAt(pos, peek, h, base = 0.8, hard = 0.96) {
 export const sheetTop = (pos, peek, gap = 0) => peek > 0 && pos <= peek ? gap + (peek - gap) * (pos / peek) : (pos > peek ? pos : gap);
 export const sheetLift = (pos, peek, gap = 0) => sheetTop(pos, peek, gap) - gap;
 /* how far the pinned content (body + ask bar) counter-translates: equal to the lift up to the dock,
-   so the content's net shift is 0 between full and dock and pos - peek below the dock. */
+   so counter-moved content has a net shift of 0 between full and dock and pos - peek below the dock
+   (the ask bar always; the body only when it does not ride with the header: cluck.js rides()). */
 export const sheetPin = (pos, peek, gap = 0) => Math.min(sheetLift(pos, peek, gap), Math.max(0, peek - gap));
 /* body-started two-phase swipe, both ways. start = sheet pos at touchstart (0 = full), scroll0 = body
    scrollTop at touchstart, dy = finger travel from start (+ = down), h = viewport height. At full a down

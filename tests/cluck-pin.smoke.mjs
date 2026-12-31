@@ -57,6 +57,8 @@ const VP = { width: 390, height: 844 };
 const norm = s => String(s || "").replace(/\s+/g, " ").trim();
 const normExp = SCENARIOS.map(s => s.replies.map(norm));
 
+writeFileSync(join(banks, "BANK_NBCK.json"), JSON.stringify({ v: 20261022, problems: ["CALC1_NBCK1", "CALC1_NBCK2"].map(code => ({ code, title: code, type: "mc", shuffle: false, body: txt("A gas cycle runs counterclockwise on a PV plot. Pick one."), correct: "a",
+  choices: ["one", "two", "three", "four"].map((md, i) => ({ id: "abcd"[i], md })), saccharine: { title: code, key: "Tick: a", slip: { b: "Two is not one." } } })) }));
 const srv = spawn("python3", [join(ROOT, "server", "http_server", "serve.py"), PORT], { env: { ...process.env, STEM_TODAY: "2026-10-30", STEM_BANKS: banks, STEM_TRIES: join(tmp, "tries.json"), OPENROUTER_API_KEY: "", CLAUDE_API: "" }, stdio: "ignore" });
 const kill = () => { try { srv.kill(); } catch { /* */ } };
 process.on("exit", kill); process.on("SIGINT", () => { kill(); process.exit(130); }); process.on("SIGTERM", () => { kill(); process.exit(143); });
@@ -842,7 +844,7 @@ for (const [name, act] of Object.entries(F4)) await step(`F4 ${name}: the flight
     assert.ok(ok, `the reply never came: ${JSON.stringify(st)}`); assert.deepEqual(errs, [], "page errors: " + errs.join("; "));
   } finally { await ctx.close().catch(() => {}); }
 });
-/* ---- desktop keeps main's end scroll; the pin never follows the thread to the desktop width ---- */
+/* ---- desktop: a reply too long to show with its question stops with the question at the top (TQ-9D9FF8); the pin never follows the thread to the desktop width ---- */
 /* ---- the sent question and the first line of its answer stay between the header and the ask bar when the sheet changes height, the phone turns, or the sheet is closed and opened (TQ-A65410, TQ-0AE292) ---- */
 const KEEP_REPLY = "The sign follows the direction of the loop. ".repeat(4), KEEP_LONG = "The sign follows the direction of the loop. ".repeat(9);
 const framesFor = (page, n) => page.evaluate(n => new Promise(r => { const f = () => --n <= 0 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
@@ -999,7 +1001,7 @@ const keepViewport = async vp => {
   try { await keepCases(vp); await keepHand(vp); if (vp === VP) await keepShort({ width: 390, height: 664 }); } finally { await keepBrowsers[vp.width].close().catch(() => {}); delete keepBrowsers[vp.width]; }
 };
 const deskWidth = async () => {
-  for (const from of ["desktop", "phone, then desktop width"]) await step(`${from}: the finished reply ends above the ask bar, no pin left at 1280`, async () => {
+  for (const from of ["desktop", "phone, then desktop width"]) await step(`${from}: a long finished reply stops with the question at the top and reply lines under it, no pin left at 1280`, async () => {
     const phone = from !== "desktop", ctx = await browser.newContext({ viewport: phone ? VP : { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "no-preference" });
     await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ } const f0 = window.fetch, long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the work.`).join("\n") + "\nEndk."; window.fetch = (u, o) => { const m = /(^|\/)(explain|chat)$/.exec(String(u)); return m ? Promise.resolve(new Response(m[2] === "chat" ? long : "First text. Done.", { status: 200, headers: { "content-type": "text/plain" } })) : f0(u, o); }; }, { code: CODE });
     const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
@@ -1011,9 +1013,42 @@ const deskWidth = async () => {
       const ask = async n => { const t = page.locator("#cluck .cl-ft .ask textarea"); await t.fill("Why is the work negative?"); await t.press("Enter"); await page.waitForFunction(n => { const r = [...document.querySelectorAll("#clTabEP .cl-thread .wreply")]; return r.length === n && /Endk\./.test(r.at(-1).textContent) && !document.querySelector("body > .ag-fly") && !document.querySelector("#cluck .cl-thread > .msg:last-child .stg-line[data-state=run]"); }, n, { timeout: 25000 }); };
       await ready(); await ask(1);
       if (phone) { assert.ok(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), "the phone turn is pinned"); await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForFunction(() => document.documentElement.classList.contains("side"), null, { timeout: 5000 }); await ready(); await ask(2); }
-      const m = await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const cl = document.getElementById("cluck"), bd = document.querySelector("#clTabEP").parentElement; r({ pin: cl.classList.contains("cl-pin"), spare: document.querySelector("#clTabEP > .cl-pin-rs").getBoundingClientRect().height, over: +([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1).getBoundingClientRect().bottom - (bd.getBoundingClientRect().bottom - parseFloat(getComputedStyle(bd).paddingBottom))).toFixed(1) }); }))));
+      const m = await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const cl = document.getElementById("cluck"), bd = document.querySelector("#clTabEP").parentElement; r({ pin: cl.classList.contains("cl-pin"), spare: document.querySelector("#clTabEP > .cl-pin-rs").getBoundingClientRect().height, over: +([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1).getBoundingClientRect().bottom - (bd.getBoundingClientRect().bottom - parseFloat(getComputedStyle(bd).paddingBottom))).toFixed(1), q: +([...document.querySelectorAll("#clTabEP .cl-thread .msg.me")].at(-1).getBoundingClientRect().top - bd.getBoundingClientRect().top).toFixed(1), more: bd.classList.contains("below"), at: +([...document.querySelectorAll("#clTabEP .cl-thread .msg.me")].at(-1).getBoundingClientRect().top - bd.getBoundingClientRect().top - parseFloat(getComputedStyle(bd).paddingTop)).toFixed(1), lines: (() => { const g = document.createRange(); g.selectNodeContents([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1)); const b = bd.getBoundingClientRect().bottom - parseFloat(getComputedStyle(bd).paddingBottom); return new Set([...g.getClientRects()].filter(r => r.width > 1 && r.height > 1 && r.bottom <= b + 0.5).map(r => Math.round(r.top))).size; })() }); }))));
       console.log(`     ${from}: ${JSON.stringify(m)}`);
-      assert.equal(m.pin, false, "a pin at 1280"); assert.equal(m.spare, 0, "spare room at 1280"); assert.ok(m.over <= 1, "the last line lies behind the ask bar: " + m.over + " px"); assert.deepEqual(errs, []);
+      assert.equal(m.pin, false, "a pin at 1280"); assert.equal(m.spare, 0, "spare room at 1280"); assert.ok(Math.abs(m.at) <= 2 && m.lines >= 3, "the question is not at the top edge with 3 reply lines under it: " + JSON.stringify(m)); assert.ok(m.over > 1 && m.more, "more below, and the arrow says so: " + JSON.stringify(m)); assert.deepEqual(errs, []);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+};
+/* desktop: once the student moves the list by hand while a reply types, the finished reply moves nothing; with no hand it stops at the question (TQ-9D9FF8) */
+const deskHand = async () => {
+  for (const hand of ["no hand", "a click in the list", "wheel down", "wheel up", "tap on the arrow"]) await step(`desktop, ${hand} while the reply types: the end of the reply ${/no hand|click/.test(hand) ? "puts the question at the top" : "moves nothing"}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", reducedMotion: "reduce" });
+    await ctx.addInitScript(({ code }) => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-" + code, "1"); } catch { /* */ }
+      const f0 = window.fetch; window.fetch = (u, o) => { const m = /(^|\/)(explain|chat)$/.exec(String(u)); if (!m) return f0(u, o); if (m[2] === "explain") return Promise.resolve(new Response("First text. Done.", { status: 200, headers: { "content-type": "text/plain" } }));
+        const enc = new TextEncoder(); return Promise.resolve(new Response(new ReadableStream({ start(c) { window.__h = { push: t => c.enqueue(enc.encode(t)), close: () => c.close() }; } }), { status: 200, headers: { "content-type": "text/plain" } })); }; }, { code: CODE });
+    const page = await ctx.newPage(); const errs = []; page.on("pageerror", e => errs.push(String(e)));
+    try {
+      await page.goto(`${BASE}/?ui=v7#BANK_CPIN`); await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+      await page.click('#q .opt[data-id="b"]'); await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 }); await page.click("#mcGo");
+      await page.waitForFunction(() => window.__drill.state.tries.length > 0, null, { timeout: 5000 }); await page.evaluate(() => window.stemClOpen("explain", null));
+      await page.waitForFunction(() => { const t = document.querySelector("#cluck .cl-ft .ask textarea"); return !!t && !t.disabled && !document.querySelector("#cluck .wrun") && /Done\./.test(document.querySelector("#cluck .wtext")?.textContent || ""); }, null, { timeout: 15000 });
+      const body = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the work.`).join("\n") + "\n";
+      const send = async () => { await page.evaluate(() => { window.__h = null; }); const t = page.locator("#cluck .cl-ft .ask textarea"); await t.fill("Why is the work negative?"); await t.press("Enter"); await page.waitForFunction(() => !!window.__h, null, { timeout: 5000 }); await page.evaluate(b => window.__h.push(b), body); await page.waitForFunction(() => /Line 30 of/.test([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1)?.textContent || ""), null, { timeout: 25000 }); };
+      const end = async () => { await page.evaluate(() => { window.__h.push("Endk."); window.__h.close(); }); await page.waitForFunction(() => /Endk\./.test([...document.querySelectorAll("#clTabEP .cl-thread .wreply")].at(-1)?.textContent || "") && !document.querySelector("#cluck .wrun") && !document.querySelector("#cluck .cl-thread > .msg:last-child .stg-line[data-state=run]"), null, { timeout: 25000 }); await framesFor(page, 4); };
+      const see = () => page.evaluate(() => { const bd = document.querySelector("#clTabEP").parentElement; return { st: Math.round(bd.scrollTop), q: +([...document.querySelectorAll("#clTabEP .cl-thread .msg.me")].at(-1).getBoundingClientRect().top - bd.getBoundingClientRect().top - parseFloat(getComputedStyle(bd).paddingTop)).toFixed(1) }; });
+      if (hand === "wheel up") { await send(); await end(); }   // older text to scroll up to
+      await send();
+      const before = await see();
+      if (hand === "tap on the arrow") await page.locator("#cluck .cl-more").click();
+      else if (hand === "a click in the list") await page.locator("#cluck > .cl-bd:not(.ag-clone) .cl-thread .wreply").last().click({ position: { x: 20, y: 8 } });
+      else if (hand !== "no hand") { const r = await page.locator("#cluck > .cl-bd:not(.ag-clone)").boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.wheel(0, hand === "wheel up" ? -3000 : 3000); }
+      if (!/no hand|click/.test(hand)) await page.waitForFunction(v => Math.abs(document.querySelector("#clTabEP").parentElement.scrollTop - v) > 20, before.st, { timeout: 5000 });
+      await page.evaluate(() => new Promise(r => { const bd = document.querySelector("#clTabEP").parentElement; let was = -1, same = 0; const f = () => { same = bd.scrollTop === was ? same + 1 : 0; was = bd.scrollTop; same > 20 ? r() : requestAnimationFrame(f); }; requestAnimationFrame(f); }));   // the hand's own scroll has ended
+      const held = await see(); await end(); const after = await see();
+      console.log(`     ${hand}: ${JSON.stringify({ before, held, after })}`);
+      if (/no hand|click/.test(hand)) assert.ok(Math.abs(after.q) <= 2, "the question is not at the top: " + JSON.stringify(after));
+      else assert.ok(Math.abs(after.st - held.st) <= 1, `the finished reply moved the list: scrollTop ${held.st} -> ${after.st}`);
+      assert.deepEqual(errs, []);
     } finally { await ctx.close().catch(() => {}); }
   });
 };
@@ -1037,12 +1072,12 @@ const halfSee = page => page.evaluate(() => {
   const more = el.querySelector(".cl-more"), q = [...bd.querySelectorAll(".msg.me")].at(-1)?.getBoundingClientRect();
   return { state: el.dataset.state, q: q ? [q.top, q.bottom] : null, hdr, gap: first ? first.t - hdr : 0, tops: rows.map(r => r.t), re, pill: bd.classList.contains("below") ? more.getBoundingClientRect().top + parseFloat(getComputedStyle(more, "::before").top) : null };   // the pill as it is seen
 });
-async function halfTouch(page, tag) {
+async function halfTouch(page, tag) {   // the text rides with the header: each line keeps its place under it (TQ-23CFC2)
   const y = await keepBarY(page), t = (type, at) => page.cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 120, y: at, id: 1 }] });
   for (const dy of [-6, -150, 6]) {
     const a = await halfSee(page); assert.equal(a.state, "peek", tag);
     await t("touchStart", y); await framesFor(page, 2); await t("touchMove", y + dy); await framesFor(page, 3);
-    const d = await halfSee(page), all = dy > 0 ? d.hdr - a.hdr : 0, moved = Math.max(...a.tops.map((v, i) => Math.abs(d.tops[i] - v - all)));   // under the half stop the whole sheet slides down with the finger
+    const d = await halfSee(page), all = d.hdr - a.hdr, moved = Math.max(...a.tops.map((v, i) => Math.abs(d.tops[i] - v - all)));
     await t("touchMove", y); await framesFor(page, 12); await t("touchEnd"); await keepRest(page);
     assert.equal(d.state, "dragging", tag);
     assert.ok(moved <= 1, `${tag}: a header touch and ${dy} px moved a line ${moved.toFixed(1)} px`);
@@ -1051,10 +1086,10 @@ async function halfTouch(page, tag) {
 const toHalf = async page => { const y = await keepBarY(page); await keepSwipe(page, 195, y, y + 330); await keepRest(page); assert.equal((await halfSee(page)).state, "peek", "at half"); };
 const keepHalf = async () => {
   const with_ = async (vp, explain, fn) => { const page = await keepBoot(vp, explain); try { await fn(page); assert.deepEqual(page.errs, []); } finally { await page.context().close(); } };
-  await step("half: a touch on the header moves no line (long reply after a send)", () => with_(VP, "", async page => {
+  await step("half: a touch on the header keeps every line at its place under the header (long reply after a send)", () => with_(VP, "", async page => {
     await keepSend(page, HALF_LONG); await toHalf(page); await halfTouch(page, "after a send");
   }));
-  await step("half: a touch on the header moves no line (long reply, opened and rested, no send)", () => with_(VP, HALF_LONG, async page => {
+  await step("half: a touch on the header keeps every line at its place under the header (long reply, opened and rested, no send)", () => with_(VP, HALF_LONG, async page => {
     await page.waitForFunction(() => /Point 13/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wrun"), null, { timeout: 20000 }); await keepRest(page);
     await halfTouch(page, "no send");
   }));
@@ -1083,7 +1118,53 @@ const keepHalf = async () => {
     const f = re.find(l => l.box); assert.ok(f && f.b <= s.pill + 0.5, "the formula is whole: " + msg);
   });
 };
-await Promise.all([deskWidth(), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
+await Promise.all([deskWidth().then(deskHand), keepViewport(VP), keepViewport({ width: 360, height: 640 })]);
+/* TQ-D07A96: chat, next problem, back: the sheet opens on the student's question with the reply under it, not on the oldest text */
+for (const reload of [false, true]) for (const vp of [VP, { width: 390, height: 664 }]) await step(`${reload ? "reload" : "next + back"} ${vp.width}x${vp.height}: the sheet opens on the last question and its reply`, async () => {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion: "no-preference" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); for (const c of [1, 2]) localStorage.setItem("stem-welcome-done-CALC1_NBCK" + c, "1"); } catch { /* */ }
+    window.__s = []; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), h = {}; window.__s.push(h);
+      return Promise.resolve(new Response(new ReadableStream({ start(c) { h.push = t => c.enqueue(enc.encode(t)); h.close = () => c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; });
+  try {
+    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    const at = code => page.waitForFunction(c => !document.getElementById("splash") && window.stemBank?.code && location.hash === "#" + c && !document.getElementById("freeze").hidden, code, { timeout: 15000 });
+    const openSheet = async () => { await page.locator("#cluckBtn").tap(); await page.waitForFunction(() => window.stemCluckOpen() && !!document.querySelector("#cluck .cl-ft .ask textarea"), null, { timeout: 8000 }); };
+    await page.goto(`${BASE}/?ui=v7#BANK_NBCK`); await at("CALC1_NBCK1");
+    await openSheet(); await keepSend(page, HALF_LONG);
+    if (reload) { await page.reload(); await at("CALC1_NBCK1"); }
+    else for (const code of ["CALC1_NBCK2", "CALC1_NBCK1"]) { await page.evaluate(c => { location.hash = "#" + c; }, code); await at(code); await framesFor(page, 30); }
+    await openSheet(); await keepRest(page);
+    const s = await halfSee(page), re = s.re.filter(l => l.t >= s.hdr - 1), msg = JSON.stringify({ hdr: s.hdr, pill: s.pill, q: s.q, re: s.re.slice(0, 3) });
+    assert.ok(re.length >= 2 && re[1].base <= (s.pill ?? vp.height) + 0.5, "2 reply lines: " + msg);
+    if (vp === VP) assert.ok(s.q[0] - s.hdr >= 0 && s.q[0] - s.hdr <= 16, "the question stands under the header: " + msg);
+    else assert.ok(re[0].t - s.hdr <= 60, "the last question or its reply is at the header: " + msg);
+    if (reload) { assert.equal(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), false, "placed, not pinned"); page.cdp = await ctx.newCDPSession(page); await halfTouch(page, "after a reload"); }
+    assert.deepEqual(page.errs, []);
+  } finally { await ctx.close(); }
+});
+/* the first reply above the question is not cached: after a reload it arrives after the one placement and grows the list */
+for (const [height, reducedMotion] of [[844, "reduce"], [844, "no-preference"], [664, "no-preference"]]) await step(`reload ${VP.width}x${height}, 2 verdict cards, 3 line first reply, motion ${reducedMotion}: the question ends under the header`, async () => {
+  const ctx = await browser.newContext({ viewport: { width: VP.width, height }, hasTouch: true, isMobile: true, serviceWorkers: "block", reducedMotion });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-welcome-done-CALC1_NBCK1", "1"); } catch { /* */ }
+    window.__s = []; const f0 = window.fetch; window.fetch = (u, o) => { if (!/(^|\/)chat$/.test(String(u))) return f0(u, o); const enc = new TextEncoder(), h = {}; window.__s.push(h);
+      return Promise.resolve(new Response(new ReadableStream({ start(c) { h.push = t => c.enqueue(enc.encode(t)); h.close = () => c.close(); } }), { status: 200, headers: { "content-type": "text/plain" } })); }; });
+  await ctx.route(/\/explain$/, r => r.fulfill({ status: 200, contentType: "text/plain", body: "QUACK. Check the direction of the loop on the plot first. Then decide which way the area counts, and look at the sign once more before you pick." }));
+  try {
+    const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
+    const at = () => page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 15000 });
+    const typed = () => page.waitForFunction(() => /before you pick/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.getElementById("cluck").classList.contains("wbusy"), null, { timeout: 20000 });
+    await page.goto(`${BASE}/?ui=v7#BANK_NBCK`); await at();
+    for (const [i, id] of ["b", "c"].entries()) { await page.click(`#q .opt[data-id="${id}"]`); await page.click("#mcGo"); await page.waitForFunction(n => window.__drill.state.tries.length === n, i + 1, { timeout: 8000 }); }
+    await page.locator("#cluckBtn").tap(); await typed(); await keepSend(page, HALF_LONG);
+    await page.reload(); await at(); await framesFor(page, 60); await page.locator("#cluckBtn").tap(); await typed(); await keepRest(page);
+    const s = await halfSee(page), re = s.re.filter(l => l.t >= s.hdr - 1), msg = JSON.stringify({ hdr: s.hdr, pill: s.pill, q: s.q });
+    assert.equal(await page.locator("#clTabEP .vc-slot").count(), 2, "2 cards");
+    if (height === 844) assert.ok(s.q[0] - s.hdr >= 0 && s.q[0] - s.hdr <= 16, "the question stands under the header: " + msg);
+    else assert.ok(s.q[0] - s.hdr <= 16 && re.length >= 2 && re[0].t - s.hdr <= 60 && re[1].base <= s.pill + 0.5, "the question or its reply is at the header, 2 lines free: " + msg);
+    assert.equal(await page.evaluate(() => document.getElementById("cluck").classList.contains("cl-pin")), false, "no pin left");
+    assert.deepEqual(page.errs, []);
+  } finally { await ctx.close(); }
+});
 await keepSettle();
 await keepHalf();
 await browser.close().catch(() => {});

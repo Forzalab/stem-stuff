@@ -509,7 +509,34 @@ await step("sheet bug 4 TQ-4DDD5E: idle sheet first content sits under the heade
   await page.context().close();
 });
 
-await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's screen y (no rest/drag layout swap)", async () => {
+await step("TQ-23CFC2: idle sheet, header dragged down and up: the first line keeps its distance to the header in each frame", async () => {
+  const page = await newSheetPage();
+  await openIdleSheet(page);
+  await page.locator("#cluck .cl-grab").focus(); await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.getElementById("cluck").dataset.state === "full", null, { timeout: 4000 });
+  await animSettled(page, "#cluck");
+  const gap = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.getElementById("cluck"), head = el.querySelector(".cl-bar").getBoundingClientRect().bottom;
+    r({ state: el.dataset.state, gap: el.querySelector("#clTabEP .msg .wtext").getBoundingClientRect().top - head, head });
+  }))));
+  const was = await gap(), b = await page.locator("#cluck .cl-bar").boundingBox();
+  const x = Math.round(b.x + b.width * 0.4), y = Math.round(b.y + b.height * 0.6);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ty) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: ty, id: 1 }] });
+  await touch("touchStart", y);
+  for (const dy of [40, 100, 180, 260, 180, 100]) {
+    await touch("touchMove", y + dy);
+    const now = await gap();
+    assert.equal(now.state, "dragging", JSON.stringify(now));
+    assert.ok(now.head - was.head > dy - 20, "the header follows the finger: " + JSON.stringify({ dy, was, now }));
+    assert.ok(Math.abs(now.gap - was.gap) <= 1, `at ${dy} px the first line left its place under the header: ${was.gap.toFixed(1)} -> ${now.gap.toFixed(1)}`);
+  }
+  await touch("touchEnd");
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply line's place under the header (no rest/drag layout swap)", async () => {
   const page = await openSheet({ ui: "v7" });
   /* Deterministic reply state: wait until the /explain reply is fully typed (both lines) and its finished status line is in the
      sheet before the touch drag starts. On a loaded CI runner the sheet opens while the first line is still typing
@@ -534,8 +561,8 @@ await step("sheet bug 1 TQ-D955D6: header touch-down + 6px up keeps every reply 
   assert.equal(during.state, "dragging", "the 6px move owns the drag: " + JSON.stringify({ before: before.state, during: during.state }));
   const headerMove = before.barTop - during.barTop;
   assert.ok(Math.abs(headerMove - 6) <= 12, "header follows the finger (moved " + headerMove.toFixed(1) + "px; <=12px from the 6px finger move)");
-  const shift = Math.max(...before.lines.map((l, i) => Math.abs(during.lines[i].t - l.t)));
-  assert.ok(shift <= 1, `reply lines moved ${shift.toFixed(1)}px on touch-down + 6px (must stay within 1px): before=${JSON.stringify(before.lines.map(l => l.t))} during=${JSON.stringify(during.lines.map(l => l.t))}`);
+  const shift = Math.max(...before.lines.map((l, i) => Math.abs(during.lines[i].t - l.t + headerMove)));   // TQ-23CFC2: a short reply rides with the header
+  assert.ok(shift <= 1, `reply lines left their place under the header by ${shift.toFixed(1)}px on touch-down + 6px (must stay within 1px): before=${JSON.stringify(before.lines.map(l => l.t))} during=${JSON.stringify(during.lines.map(l => l.t))}`);
   const newest = during.lines.at(-1);
   assert.ok(newest.b <= during.askTop + 0.5, "newest reply line stays above the ask bar during the drag: " + JSON.stringify({ newest, askTop: during.askTop }));
   await touch("touchEnd");
@@ -589,6 +616,35 @@ await step("sheet bug 3 TQ-906D19: reply text overlaps the ask bar or footer dis
   const full = await footerOverlap(page);
   assert.equal(full.askArea, 0, "0px reply text overlaps the ask bar at full: " + JSON.stringify(full.hits));
   assert.equal(full.verArea, 0, "0px reply text overlaps the footer disclaimer at full: " + JSON.stringify(full.hits));
+  assert.deepEqual(page.errs, [], "no page errors");
+  await page.context().close();
+});
+
+/* after a reload or next + back a short newest turn leaves the list at its end at full: that is no chat read to its end, so it rides (TQ-23CFC2) */
+for (const how of ["reload", "reload, then next + back"]) await step(`TQ-23CFC2: ${how}, then half, full, half: the last question stays under the header`, async () => {
+  const page = await newSheetPage({ chat: true });
+  await openIdleSheet(page);
+  await sendStagedChat(page, ["Yes: the sign is negative."]);
+  const ready = () => page.waitForFunction(() => !document.getElementById("splash") && !!window.stemBank?.code && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
+  await page.reload(); await ready();   // nothing sent since this load: the one-time landing, no pin
+  if (how !== "reload") {
+    const was = await page.evaluate(() => location.hash);
+    for (const hash of [was === "#CALC1_CDR2" ? "#CALC1_CDR3" : "#CALC1_CDR2", was]) {
+      await page.evaluate(h => { location.hash = h; }, hash);
+      await page.waitForFunction(h => document.querySelector("#pcode")?.textContent === h.slice(1) && !document.getElementById("freeze").hidden, hash, { timeout: 8000 });
+    }
+  }
+  const at = stop => page.waitForFunction(s => { const el = document.getElementById("cluck"); return window.stemCluckOpen() && el.dataset.state === s && !el.classList.contains("cl-flat"); }, stop, { timeout: 8000 });
+  if (!await page.evaluate(() => window.stemCluckOpen())) await page.locator("#cluckBtn").tap();
+  await at("peek"); await animSettled(page, "#cluck");
+  const q = () => page.evaluate(() => { const el = document.getElementById("cluck"), me = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .msg.me")].at(-1); return me ? +(me.getBoundingClientRect().top - el.querySelector(".cl-bar").getBoundingClientRect().bottom).toFixed(1) : null; });
+  const under = async tag => { const v = await q(); assert.ok(v !== null && v >= -1 && v <= 16, `${tag}: the last question is ${v} px under the header (0 to 16)`); };
+  await page.waitForFunction(() => { const el = document.getElementById("cluck"), me = [...el.querySelectorAll(":scope > .cl-bd:not(.ag-clone) .msg.me")].at(-1); if (!me) return false; const v = me.getBoundingClientRect().top - el.querySelector(".cl-bar").getBoundingClientRect().bottom; return v >= -1 && v <= 16; }, null, { timeout: 8000 });
+  await under("half");
+  await drag(page, [-500]); await at("full"); await animSettled(page, "#cluck");
+  const top = await q(); assert.ok(top !== null && top >= -1, `full: the last question is on the sheet (${top} px under the header)`);   // a short chat may sit low at full
+  const half = await page.evaluate(() => parseFloat(document.getElementById("cluck").style.getPropertyValue("--cl-top")));
+  await drag(page, [Math.round(half)]); await at("peek"); await animSettled(page, "#cluck"); await under("half again");
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
