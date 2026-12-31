@@ -24,7 +24,7 @@
 import { markNums } from "../pure_logic_modules/chg.mjs";
 import { build, stringify } from "../resources/texts/payload.mjs";
 import { modeOf } from "../pure_logic_modules/mode.mjs";
-import { $, S, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
+import { $, S, asked, bank, bridge, check, dock, drawFigures, esc, fitChoices, fromHash, hashCode, hideToast, icon, inflight, isProof, mainEl, maxTries, md, noteAt, obToast, off, oneBox, openBank, opts, partEls, proofTyping, retryLoad, root, say, select, snackChg, src, toast } from "../answer/drill_core/app.js";
 import { clEl, clPerm, clPlace } from "../cluck/cluck.js";
 Object.defineProperties(bridge, {   // read (or set) from another part as bridge.<name> (split-app.mjs)
   FXL: { get: () => FXL, enumerable: true },
@@ -898,7 +898,8 @@ function layoutMT() {
       let cap = (innerHeight < 700 ? 1 / 3 : 0.45) * h;
       /* proof, keyboard up (Tony, Nov 8: question cut mid-line, "it stuck there"): 1/3 of the short screen left the question clipped over an
          empty proof box. The question hugs up to all the room but the box's floor (#q min-height 8rem + the sash row + main's padding) */
-      if (isProof() && root.classList.contains("kbup")) cap = Math.max(cap, h - 11 * 16);
+      /* v7 drops the answer box's 8rem floor while typing, so 10rem suffice here (TQ-04A9B2) */
+      if (isProof() && root.classList.contains("kbup")) cap = Math.max(cap, h - (root.classList.contains("ui-v7") ? 10 : 11) * 16);
       root.style.setProperty("--tile-h", Math.round(Math.max(56, Math.min(need, cap))) + "px");
     }
   } else root.style.setProperty("--kb-top", "0px");
@@ -1216,10 +1217,10 @@ addEventListener("DOMContentLoaded", async () => {
   try {
     if (location.hash.length > 1 && window.stemWelcomeFirst && await window.stemWelcomeFirst.check()) { bridge.forceWelcome = true; history.replaceState(null, "", location.pathname + location.search); }   // a first-time user on a deep link: the welcome start first, once (welcome-first.js)
     const n = hashCode(), last = src(), q = !!n && n.prefix !== "BANK";
-    if (n && n.prefix === "BANK") await openBank(n.code);
+    if (n && n.prefix === "BANK") { if (!asked) await openBank(n.code); }   // typed before boot got here: not overruled
     else if (last && last !== "file") await openBank(last, { go: !q, quiet: true });
     else if (!last && !restored) await openBank("last", { go: !q, quiet: true });
-    await fromHash();
+    if (!asked) await fromHash();                                       // else the old #CODE would count as newer than the student's ask and drop it
   } catch { /* load() / openBank() report their own errors */ } finally { firstDone(); }
 });
 /* page.at (flight.js page(), flight recorder P1 §8): the app's state at a failure, as codes, counts and flags. Never a typed answer,

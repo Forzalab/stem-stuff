@@ -30,7 +30,7 @@ let fails = 0;
 async function step(name, fn) { try { await fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 700)); } }
 const browser = await launchBrowser(pw, { keyhint: true, motion: true });
 async function open(ctx, ui = true, file = FILE, first = "PSY_K01", quick = false) {
-  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}`);
+  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "keymoved.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await page.waitForFunction(first => (document.querySelector("#pcode")?.textContent || "") === first && (document.querySelector("#q")?.textContent || "").length > 20

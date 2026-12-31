@@ -155,3 +155,24 @@ test("a changed smoke selects the smokes part that runs it, plus the logic units
   }
   assert.match(affected("tests/gone.smoke" + ".mjs"), /^unmapped: /m);
 });
+
+test("smokes.pw.mjs --parts prints the --part answer for every smoke", () => {
+  const smokes = readdirSync(path.join(ROOT, "tests")).filter((f) => f.endsWith(".smoke.mjs")).sort();
+  const out = execFileSync("node", ["tests/smokes.pw.mjs", "--parts"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, SMOKES_SHARD: "1/0" } });
+  const got = new Map(out.trim().split("\n").filter(Boolean).map((l) => l.trim().split(/\s+/)));
+  assert.deepEqual([...got.keys()].sort(), smokes);
+  for (const f of smokes) assert.equal(got.get(f), execFileSync("node", ["tests/smokes.pw.mjs", "--part", f], { cwd: ROOT, encoding: "utf8" }).trim(), f);
+});
+test("toast.js gets every smoke part that names it, looked up at run time", () => {
+  const toast = ["client", "shell", "toast", "toast"].join("/") + ".js", units = affected(toast).trim().split("\n");
+  for (const stem of ["toast-coachbold", "reward-row-toast"]) {
+    const part = execFileSync("node", ["tests/smokes.pw.mjs", "--part", stem + ".smoke.mjs"], { cwd: ROOT, encoding: "utf8" }).trim();
+    assert.ok(units.includes("smokes@" + part), `${toast} -> smokes@${part}`);
+  }
+});
+test("smoke edges never create rows: first-row fallbacks stay unmapped", () => {
+  const cluckbtn = ["client", "cluck", "cluck_btn", "cluckbtn"].join("/") + ".js", out = affected(cluckbtn);
+  assert.match(out, /^unmapped: /m); assert.match(out, /^cluck-btn$/m);
+  const ink = ["tests", "lib", "mc-ink"].join("/") + ".mjs", inkOut = affected(ink);
+  assert.match(inkOut, /^unmapped: /m); assert.match(inkOut, /^unittest$/m); assert.match(inkOut, /^npm$/m);
+});

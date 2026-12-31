@@ -27,7 +27,7 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 let failures = 0;
 async function probe(flag, w, h, shot) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block" });
-  await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); if (f === "on") localStorage.setItem("stem-ui", "v7"); } catch { /* */ } }, flag);
+  await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-voice", "off"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-ui", f === "on" ? "v7" : "off"); } catch { /* */ } }, flag);
   const p = await c.newPage();
   await p.goto(BASE + "/#BANK_FHT");   // the start line "Ready when you are." shows by itself on a fresh bank
   await p.waitForSelector("#q .wl-ladder", { timeout: 12000 });   // was "#q .cc-welcome": under ui-v7 that card is the calc toast (Tony Nov 14), so wait for the welcome ladder

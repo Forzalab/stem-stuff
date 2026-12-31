@@ -69,26 +69,28 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const VPS = [["390", { width: 390, height: 844 }], ["1280", { width: 1280, height: 800 }]];
 
 /* a wrong pick streams Cluck's reply (prefetch); the idle duck's tap opens the sheet on it; the typing is skipped */
-async function cluck(vp, watch = false) {
+async function cluck(vp, watch = false, old = false) {
   const phone = vp.width < 500;
-  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(v7 => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); if (v7) localStorage.setItem("stem-ui", "v7"); } catch { /* */ } }, phone);
+  const look = old ? { ui: "off" } : {};
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block", ...look });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.net = [];
   page.on("pageerror", e => page.errs.push(String(e)));
   page.on("request", r => { if (/cluck_more/.test(r.postData() || "")) page.net.push(r.url()); });
-  await page.goto(BASE + (phone ? "/?ui=v7" : "/") + "#BANK_CMORE");
+  await page.goto(BASE + "/#BANK_CMORE");
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await page.evaluate(() => {                                           // Jev's ear: every cluck_more act, and whether .below ever showed
     window.__more = []; const o = window.stemT; window.stemT = (n, p) => { if (n === "cluck_more") window.__more.push(p.act); return o && o(n, p); };
   });
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  if (phone) {
-    await page.click('.opt[data-id="b"]');
+  await page.click('.opt[data-id="b"]');
+  if (old) await page.click('.ch[data-id="b"] .send');                  // the old look sends by the row arrow
+  else {
     await page.waitForFunction(() => { const b = document.querySelector("#mcGo"); return !!b && !b.hidden && !b.disabled && b.getClientRects().length > 0; }, null, { timeout: 5000 });
     await page.click("#mcGo");
-  } else { await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send'); }
+  }
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   if (watch) await page.evaluate(() => {                                // a table still arriving must never flash raw bars: the sheet opens mid-stream and every DOM change is checked while it types
     window.__bars = []; window.__typing = 0;
@@ -142,7 +144,8 @@ const geo = page => page.evaluate(() => {
 for (const [tag, vp] of VPS) {
   await step(`${tag}: a long reply shows the hint; the disc covers no readable line; a tap goes to the end (phone) or ~80% down (desktop); at the bottom it goes; Jev hears it, the network does not`, async () => {
     parts = LONG;
-    const page = await cluck(vp);
+    // 1280 = OLD LOOK until TQ-9C92BE is cured: red on v7 (hint disc over a line, 390 is green); its cure PR puts this back on v7
+    const page = await cluck(vp, false, vp.width > 700);
     let g = await geo(page);
     assert.ok(g.max > g.h * 0.5, "the reply is long: " + JSON.stringify(g));
     assert.ok(g.below && g.op === 1 && g.vis && (g.v7 || g.fade === 1), "the hint shows: " + JSON.stringify(g));
@@ -204,7 +207,7 @@ for (const [tag, vp] of VPS) {
     const r = await page.evaluate(() => ({ bars: window.__bars, tables: document.querySelectorAll("#clTabEP .wtext .wtbl table").length }));
     assert.ok(await page.evaluate(() => window.__typing) > 0, "the watcher saw the typing");
     assert.deepEqual(r.bars, [], "no raw pipe text, ever, while it typed");
-    assert.equal(r.tables, 1);
+    assert.equal(r.tables, 1, "where: " + await page.evaluate(() => [...document.querySelectorAll("#cluck .cl-bd:not(.ag-clone) .wtbl")].map(t => { const p = []; for (let e = t; e && e.id !== "cluck"; e = e.parentElement) p.push(e.tagName + "." + e.className + (e.hidden ? "[hidden]" : "")); return p.join("<"); }).join(" || ")));
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });

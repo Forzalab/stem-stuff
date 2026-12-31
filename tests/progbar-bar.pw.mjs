@@ -49,7 +49,7 @@ async function fresh(browser, flag, w = 390, h = 844, extra = {}) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...extra });
   await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
-    if (f === "on") localStorage.setItem("stem-ui", "v7"); }, flag);   // the real path: fx.js reads it in <head> and sets html.ui-v7
+    localStorage.setItem("stem-ui", f === "on" ? "v7" : "off"); }, flag);   // the real path: fx.js reads it in <head> and sets html.ui-v7
   const p = await c.newPage();
   const errs = []; p.on("pageerror", e => errs.push(String(e.message))); p.__errs = errs;
   await p.goto(BASE + "/#BANK_PB1");
@@ -211,7 +211,7 @@ try {
     await p.evaluate(() => document.documentElement.classList.remove("ui-v7")); await p.waitForFunction(() => !document.querySelector("#pbTile"));
     assert.deepEqual(await p.evaluate(() => [...document.querySelector("#qnav").children].map(e => e.id)), ["qlistBtn", "qprev", "qnext"]);
     await c.close();
-    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", ui: "off" });
     const q = await c2.newPage(); await q.goto(BASE + "/?ui=v7#BANK_PB1");
     await q.waitForSelector("#pbTile", { timeout: 8000 });
     assert.equal(await q.evaluate(() => localStorage.getItem("stem-ui")), "v7");
