@@ -530,7 +530,7 @@ function init() {
   let lost = null;                                                   // the code whose load failed (drill:stay): Retry is the same showing
   function shown(code) {
     const st = Q(), h = st.hist[st.at], retried = code === lost;
-    if (retried) lost = null;
+    lost = null;
     if (h && h.c === code) return;                                   // a reload, Prev / Next through history: the same showing
     const i = retried ? st.hist.findIndex((x, k) => k > st.at && x.c === code) : -1;   // it waits ahead: walk to it, the ones between stay in Prev
     if (i >= 0) { st.at = i; save(); return; }

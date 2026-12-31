@@ -2815,7 +2815,7 @@ const fromHash = e => {                                                 // e: th
   else if ((!S || S.code !== n.code) && loadingCode === n.code) return;   // one load per target; a burst hashchange coalesces
   else if (!S || S.code !== n.code) return load(n.code);
   else if (loadingCode !== n.code) {
-    askN++;
+    if (loadingCode !== null) askN++;
     loadingCode = null;
     entryMsg("");
     retryLoad.hidden = true;

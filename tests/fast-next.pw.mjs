@@ -427,6 +427,36 @@ try {
       assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
     } finally { await ctx.close(); }
   });
+  await step("v7: Back to the open question while a bank is loading keeps the bank ask", async () => {
+    const { ctx, page, errors } = await newPage(browser, "?ui=v7");
+    try {
+      const hits = []; await page.route(/\/b\/BANK_FA8\.json$/, route => new Promise(res => hits.push(() => res(route.continue()))));
+      await hold(page); await page.click("#qnext"); await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 4000 });
+      for (const s of ["#qlistBtn", "#codeChip", "#barTab"]) { if (await page.isVisible("#code")) break; if (await page.isVisible(s)) await page.click(s); } await page.fill("#code", "BANK_FA8"); await page.press("#code", "Enter");
+      for (let i = 0; i < 80 && !hits.length; i++) await page.waitForTimeout(25); assert.equal(hits.length, 1, "bank ask did not start");
+      await page.evaluate(() => history.back()); await page.waitForFunction(c => location.hash === "#" + c && window.stemQueue.state().at === 0, CODES[0], { timeout: 4000 });
+      await unhold(page); hits[0](); await opened(page, CODES8[0]);
+      assert.equal(await page.evaluate(() => window.stemBank.code), "BANK_FA8", "the bank ask was dropped");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
+  await step("v7: an old failed list row after Prev is a new showing (lost clears on every shown)", async () => {
+    const { ctx, page, errors } = await bankPage(browser, "BANK_PSY8", PSY8);
+    try {
+      for (let i = 1; i <= 3; i++) { await page.click("#qnext"); await opened(page, PSY8[i]); }
+      for (const c of [PSY8[2], PSY8[1]]) { await page.click("#qprev"); await opened(page, c); }
+      let s = await SQ(page); assert.deepEqual(s.hist, PSY8.slice(0, 4), "history P, A, D, B");
+      const openB = async () => { if (await page.$eval("#qlist", p => p.hidden)) await page.click("#qlistBtn"); await page.click(`#qlist a[href="#${PSY8[3]}"]`); };
+      await holdC(page); await openB(); await page.waitForFunction(() => window.__held?.length === 1, null, { timeout: 4000 });
+      await page.evaluate(() => window.__held[0].rej(new Error("network down"))); await page.waitForFunction(() => !document.querySelector("#retryLoad").hidden, null, { timeout: 4000 });
+      s = await SQ(page); assert.deepEqual([s.at, s.hist], [1, PSY8.slice(0, 4)], "failed B stands on A, history intact");
+      await unholdC(page); await page.evaluate(() => document.querySelector("#qprev").click()); await opened(page, PSY8[0]);
+      s = await SQ(page); const before = s.seen[PSY8[3]].n; await openB(); await opened(page, PSY8[3]); s = await SQ(page);
+      assert.deepEqual([s.at, s.hist], [1, [PSY8[0], PSY8[3]]], "B is a new showing, history P, B");
+      assert.equal(s.seen[PSY8[3]].n, before + 1, "B did not count as a new showing");
+      assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
+    } finally { await ctx.close(); }
+  });
 } finally {
   await browser.close();
   srv.kill();
