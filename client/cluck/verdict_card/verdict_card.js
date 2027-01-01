@@ -56,7 +56,7 @@ const choiceHTML = src => {   // a choice for the small line; '' when it is not 
 const letterOf = (prob, id, rec) => document.querySelector(`#q .opt[data-id="${CSS.escape(String(id))}"]`)?.dataset.l   // the letter on screen now (uploaded files shuffle there)
   || rec || String.fromCharCode(65 + (prob.choices || []).findIndex(c => c.id === id));
 const typeOf = (prob, part) => prob.type === 'multi' && part != null ? prob.parts?.[part]?.type || 'num' : prob.type;
-/* A hero that is not a number is fitted to the card by fitHero; letter = what stands there when a formula cannot. */
+/* fitHero fits every hero to the card; .vc-a = one that is not a number (words wrap); letter = what stands there when a formula cannot. */
 const ansHTML = (html, letter) => `<span class="vc-a">${html}</span>${letter ? `<span class="vc-let" hidden>${letter}</span>` : ''}`;
 const typed = v => { const t = String(v ?? '').trim(); return NUM_RE.test(t) ? numHTML(t) : ansHTML(esc(t)); };
 export function answerOf(prob, last) {   // { h: the hero (spec 2026-12-20 §3: the answer), letters, pick: what follows the letter in the small line }
@@ -70,23 +70,26 @@ export function answerOf(prob, last) {   // { h: the hero (spec 2026-12-20 §3: 
 }
 /* A drawn formula is whole or absent, in the hero and in the small line. Plain text ends with an ellipsis. */
 const tallest = el => Math.max(0, ...[...el.querySelectorAll('.katex-html .strut')].map(x => x.getBoundingClientRect().height));
-/* The hero: one line at 40px; else a formula drawn smaller down to 20px; else the mock's hint style, 2 lines; a formula that
-   would be cut there too gives the letter. */
+/* The hero, by measured room: one line at 40px; else what cannot wrap (a number, letters, a formula) is drawn smaller, down to 20px; else
+   the mock's hint style: words in 2 lines, a number or an answer with a unit in as many as it needs (no digit and no unit is lost); a
+   formula that would be cut there too gives the letter. */
+const DIGIT_MID = .3625;   // em: from the middle of the hero's line down to the digits' foot; the chips stand there (--db .46875rem at 40px)
 function fitHero(hero) {
-  const a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a.querySelector('.katex');
-  hero.className = 'vc-hero vc-ans'; a.style.fontSize = ''; a.hidden = false; if (spare) spare.hidden = true;
-  const full = parseFloat(getComputedStyle(hero).fontSize), max = parseFloat(getComputedStyle(hero).lineHeight) + 1;
-  const fits = () => a.scrollWidth <= a.clientWidth + 1 && hero.scrollWidth <= hero.clientWidth + 1 && hero.offsetHeight <= max;
+  const base = hero._vcBase || (hero._vcBase = hero.className), a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a && !!a.querySelector('.katex'), el = a || hero;
+  const size = (px, line) => { const r = 16 * U(); el.style.fontSize = px ? `${px / r}rem` : ''; if (px && !a) hero.style.setProperty('--db', `${(line / 2 - DIGIT_MID * px) / r}rem`); else hero.style.removeProperty('--db'); };
+  hero.className = base; size(0); if (a) a.hidden = false; if (spare) spare.hidden = true;
+  const full = parseFloat(getComputedStyle(hero).fontSize), line = parseFloat(getComputedStyle(hero).lineHeight);
+  const fits = () => (!a || a.scrollWidth <= a.clientWidth + 1) && hero.scrollWidth <= hero.clientWidth + (a ? 1 : 0) && hero.offsetHeight <= line + 1;
   if (fits()) return;
-  if (math) {
-    for (let px = full - 2 * U(); px >= HERO_MIN * U() - .1; px -= 2 * U()) { a.style.fontSize = `${px / (16 * U())}rem`; if (fits()) return; }
-    a.style.fontSize = '';
+  if (math || !a) {
+    for (let px = full - 2 * U(); px >= HERO_MIN * U() - .1; px -= 2 * U()) { size(px, line); if (fits()) return; }
+    size(0);
   }
-  hero.className = 'vc-hint vc-ans';
+  hero.className = 'vc-hint vc-ans' + (!a || hero.querySelector('.vc-u')?.textContent ? ' vc-whole' : '');
   if (!math) return;
   const words = a.cloneNode(true); words.querySelectorAll('.katex').forEach(x => x.remove());   // a formula alone does not wrap: letter
   if (words.textContent.trim() && hero.scrollHeight <= hero.clientHeight + 1 && hero.scrollWidth <= hero.clientWidth + 1) return;
-  hero.className = 'vc-hero vc-ans'; a.hidden = true; if (spare) spare.hidden = false;
+  hero.className = base; a.hidden = true; if (spare) spare.hidden = false;
 }
 /* The small line's choice may hold a formula up to 33px when the card gets no higher for it. */
 function fitPick(card, p) {
@@ -101,10 +104,10 @@ function fitPick(card, p) {
    frame has the final size; while KaTeX fonts still load, the formulas stay unseen and are fitted again when they are in. */
 export function fitCard(card) {
   if (!card.offsetWidth) return;
-  const run = () => { card.querySelectorAll('.vc-ans').forEach(fitHero); card.querySelectorAll('.vc-pick').forEach(p => fitPick(card, p)); };
+  const run = () => { card.querySelectorAll('.vc-hero, .vc-ans').forEach(fitHero); card.querySelectorAll('.vc-pick').forEach(p => fitPick(card, p)); };
   run();
-  if (document.fonts?.status !== 'loading' || !card.querySelector('.katex')) return;
-  card.classList.add('vc-wait');
+  if (document.fonts?.status !== 'loading') return;
+  if (card.querySelector('.katex')) card.classList.add('vc-wait');
   document.fonts.ready.then(() => { run(); card.classList.remove('vc-wait'); });
 }
 const one = s => `<div class="vc-one"><span>${s.one || ''}</span></div>`;
@@ -135,7 +138,7 @@ export function createCard(state) {
   t.innerHTML = cardHTML(normState(state));
   const el = t.content.firstElementChild;
   let w = 0;   // the width of the last fit; a closed panel is 0 and is fitted when it first shows
-  if (el.querySelector('.vc-pick, .vc-ans') && typeof ResizeObserver === 'function') new ResizeObserver(([e]) => { if (e.contentRect.width && e.contentRect.width !== w) { w = e.contentRect.width; fitCard(el); } }).observe(el);
+  if (el.querySelector('.vc-pick, .vc-hero') && typeof ResizeObserver === 'function') new ResizeObserver(([e]) => { if (e.contentRect.width && e.contentRect.width !== w) { w = e.contentRect.width; fitCard(el); } }).observe(el);
   return el;
 }
 

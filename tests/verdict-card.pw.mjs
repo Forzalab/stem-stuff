@@ -337,6 +337,7 @@ try {
     await run("PHYS_TALL", "right", pick("a", "c", "d", "e", "f", "g"), { hero: "A, C, D, E, F, G" });
     await run("PHYS_TALL", "nothing ticked", pick(), { one: "You picked none" });
     await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), { hero: "(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)" });
+    await run("PHYS_TEXPR", "wrong, long number: drawn smaller, not under the duck", type("0.0033333333"), { hero: "0.0033333333" });
     await run("PHYS_TTEXT", "right", type(LONGP), { hero: LONGP, one: "You got it right" });
     await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps." });
     assert.deepEqual(bad, [], bad.join("\n      "));
