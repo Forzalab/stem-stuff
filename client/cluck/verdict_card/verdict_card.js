@@ -167,7 +167,7 @@ function keepUnit(hero) {
   for (let n; (n = walk.nextNode());) if (!u.contains(n) && n.data.trim()) t = n;
   if (!t) return;
   const end = t.data.trimEnd().length, r = document.createRange(); r.setStart(t, end - 1); r.setEnd(t, end);
-  if (u.getBoundingClientRect().top < r.getBoundingClientRect().bottom - 4 * U()) return;
+  const q = r.getBoundingClientRect(); if (u.getBoundingClientRect().top < q.top + .75 * q.height) return;
   const keep = document.createElement('span'); keep.className = 'vc-nb'; keep.append(t.splitText(end - 1)); t.parentNode.insertBefore(keep, t.nextSibling); keep.append(u);
 }
 /* The small line's choice may hold a formula up to 33px when the card gets no higher for it. Beside a big letter (data-l) words may end in the line's ellipsis; each formula stands whole. */
@@ -175,7 +175,7 @@ function fitPick(card, p) {
   p.hidden = false;
   if (!p.querySelector('.katex')) return;
   const line = p.closest('.vc-one > span');
-  const end = line.getBoundingClientRect().right - 16 * U();   // 1rem: the ellipsis never bites a formula
+  const end = line.getBoundingClientRect().right - parseFloat(getComputedStyle(document.documentElement).fontSize);   // 1rem: the ellipsis never bites a formula
   const cut = p.dataset.l ? [...p.querySelectorAll('.katex')].some(k => k.getBoundingClientRect().right > end) : line.scrollWidth > line.clientWidth + 1;
   if (tallest(p) > MATH_H * 16 * U() + .5 || cut) { p.hidden = true; return; }
   const h = card.offsetHeight; p.hidden = true;
