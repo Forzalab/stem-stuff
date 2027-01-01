@@ -44,7 +44,7 @@ const unitOf = (p, part) => p.type === 'multi' && part != null ? String(p.parts?
 const unitHTML = u => esc(String(u == null ? '' : u)).replace(/\^(-?\d+)/g, '<sup>$1</sup>');
 const signBadge = sign => `<span class="vc-bad" role="img" aria-label="${sign}"><svg viewBox="0 0 24 24"><path d="${sign === 'minus' ? 'M3 12h18' : 'M12 3v18M3 12h18'}"/></svg></span>`;
 /* == §answer-text == what the card says for an answer, by type (TQ-394497): a number as before, typed text as typed, a choice by its letter. */
-const MATH_H = 33 / 16, HERO_MIN = 20;   // rem: tallest formula in the small line; px at a 16 root: smallest hero formula
+const MATH_H = 33 / 16;   // rem: tallest formula in the small line
 let md = null;   // the app's one text + formula drawing (app.js md), set by initApp on the drill page; importing it here would boot the app in the lab
 const noDraw = s => s.includes('$') && (!md || typeof katex === 'undefined');   // no drawing = no formula, never its source
 const choiceHTML = src => {   // a choice for the small line; '' when it is not one line of text and formulas
@@ -66,12 +66,13 @@ export function answerOf(prob, last) {   // { h: the hero (spec 2026-12-20 §3: 
   const many = prob.pick === 'all', rec = [].concat(last.l ?? []);
   const letters = [].concat(last.c ?? []).map((id, i) => letterOf(prob, id, rec[i])).sort().join(', ') || (many ? 'none' : '');
   const choice = !many && (prob.choices || []).find(c => c.id === last.c), text = choice ? choiceHTML(choice.md || choice.text) : '';
-  return { h: letters === 'none' ? 'None' : text ? ansHTML(text, esc(letters)) : esc(letters), letters: esc(letters), pick: text ? `<span class="vc-pick"> · ${text}</span>` : '', many: letters.length > 10 };
+  return { h: letters === 'none' ? 'None' : text ? ansHTML(text, esc(letters)) : esc(letters), letters: esc(letters), pick: text ? `<span class="vc-pick"> · ${text}</span>` : '' };
 }
 /* A drawn formula is whole or absent, in the hero and in the small line. Plain text ends with an ellipsis. */
 const tallest = el => Math.max(0, ...[...el.querySelectorAll('.katex-html .strut')].map(x => x.getBoundingClientRect().height));
-/* == §shorten == an answer that does not fit at full size is written shorter, by measured room (TQ-600B36): first the same value in fewer signs, then the
-   unit (never an orange one) or a choice's words go to the small line, last "…" for digits left away. A cut is used only when its full text stands whole in the small line. */
+/* == §shorten == the hero has two sizes, normal and one step lower (.vc-low). An answer that does not fit at normal size tries, by measured room (TQ-600B36, TQ-1477F8):
+   the same value in fewer signs; as typed, then fewer signs, one step lower; the unit (never an orange one) or a choice's words go to the small line; "…" for digits
+   left away. Each move or cut is tried at normal size, then lower. A cut is used only when its full text stands whole in the small line. */
 const SCI_RE = /^([+\-\u2212\u2013]?)(\d+\.?\d*|\.\d+)(?:[eE]([+\-]?\d+)|\s*[*x\u00d7]\s*10\^\(?([+\-]?\d+)\)?)?$/;
 const PICK_MIN = 5;   // rem: this much of a choice's words is seen in the small line, else the words stay in the hero
 function numOf(t) {   // { sg, int, fr, d: meaningful digits, x: power of ten of the first one, lead: zeros before it, e: typed with a power }; null = not a number, or 0
@@ -97,13 +98,14 @@ function cutForms(t) {   // his own form as long as 3 meaningful digits fit, els
   return [...own, ...pow];
 }
 const typedMath = t => /[*^/=+()]/.test(t) && !/[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(t);   // not a sentence
-/* The forms of one hero, best first: { n: its text, u: the unit goes down, L: the choice's letter stands big, s: html the small line adds }. */
+/* The forms of one hero, best first: { n: its text, u: the unit goes down, L: the choice's letter stands big, s: html the small line adds, k: one step lower }. */
 function formsOf({ t, html, u, free, sign, choice, math, words }) {
-  if (choice) return [{ L: 1, s: html }];
-  if (math || words) return [];
+  const down = f => ({ ...f, k: 1 }), both = fs => [...fs, ...fs.map(down)], typedLow = down({});
+  if (choice) return [typedLow, ...both([{ L: 1, s: html }])];
+  if (math || words) return [typedLow];
   const exact = exactForms(t), cut = cutForms(t), full = sign + html, low = f => ({ ...f, u: 1, s: f.s ? `${full} ${u}` : `in ${u}` });
   const up = exact.map(n => ({ n })), cuts = cut.map(n => ({ n, s: full }));
-  return free ? [...up, low({}), ...up.map(low), ...cuts, ...cuts.map(low)] : [...up, ...cuts];
+  return [...up, typedLow, ...up.map(down), ...both(free ? [low({}), ...up.map(low)] : []), ...both(free ? [...cuts, ...cuts.map(low)] : cuts)];
 }
 const say = el => { const c = el.cloneNode(true); c.querySelectorAll('sup').forEach(x => { x.textContent = '^' + x.textContent; }); return c.textContent.trim(); };
 function unshort(hero) {   // back to the answer as typed
@@ -121,46 +123,40 @@ function shorten(hero, a, spare, math, fits) {
   const forms = formsOf({ t, html, u, free: !!u && !unit.querySelector('.vc-bad'), sign: bad && (bad === 'minus' ? '\u2212' : '+'), choice: !!spare, math, words: !!a && !typedMath(t) });
   for (const f of forms) {
     const o = hero._vcShort = { at, html, unit, a, spare, num: null };
-    hero.classList.remove('vc-many'); if (f.n != null) at.textContent = f.n; unit.hidden = !!f.u;
+    hero.classList.toggle('vc-low', !!f.k); if (f.n != null) at.textContent = f.n; unit.hidden = !!f.u;
     if (f.L) { a.hidden = true; spare.hidden = false; }
-    if (f.s) { o.down = document.createElement('span'); o.down.className = 'vc-pick'; o.down.innerHTML = ` \u00b7 ${f.s}`; line.append(o.down); }
+    if (f.s) { o.down = document.createElement('span'); o.down.className = 'vc-pick'; if (f.L) o.down.dataset.l = 1; o.down.innerHTML = ` \u00b7 ${f.s}`; line.append(o.down); }
     let ok = fits();
     if (ok && f.L) { fitPick(hero.closest('.vc-card'), o.down); const r = o.down.getBoundingClientRect(); ok = !o.down.hidden && line.getBoundingClientRect().right - r.left >= Math.min(PICK_MIN * 16 * U(), r.width - 1) && line.offsetHeight <= parseFloat(getComputedStyle(line).lineHeight) + 1; }   // a tall formula never pushes the hero down
     else if (ok && f.s) ok = line.scrollWidth <= line.clientWidth;
+    if (ok && f.n == null && !f.u && !f.L) { hero._vcShort = null; num?.replaceWith(...num.childNodes); return true; }   // as typed, lower: nothing rewritten
     if (ok) { o.num = num; if (!math) { hero.setAttribute('role', 'img'); hero.setAttribute('aria-label', f.L ? `${spare.textContent}: ${t}` : `${bad} ${t} ${say(unit)}`.trim()); } return true; }
     unshort(hero); hero.className = base;
   }
   num?.replaceWith(...num.childNodes); return false;
 }
-/* The hero, by measured room: one line at 40px; else shorter content (§shorten); else what cannot wrap (a number, letters, a formula) is drawn smaller, down to 20px; else
-   the mock's hint style: words in 2 lines, a number or an answer with a unit in as many as it needs (no digit and no unit is lost); a
-   formula that would be cut there too gives the letter. */
-const DIGIT_MID = .3625;   // em: from the middle of the hero's line down to the digits' foot; the chips stand there (--db .46875rem at 40px)
+/* The hero, by measured room: one line at normal size; else §shorten (the only other size is one step lower); else the mock's hint style: words in 2 lines, a number or an
+   answer with a unit in as many as it needs (no digit and no unit is lost); a formula that would be cut there too gives the letter. */
 function fitHero(hero) {
-  const base = hero._vcBase || (hero._vcBase = hero.className), a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a && !!a.querySelector('.katex'), el = a || hero;
-  const size = (px, line) => { const r = 16 * U(); el.style.fontSize = px ? `${px / r}rem` : ''; if (px && !a) hero.style.setProperty('--db', `${(line / 2 - DIGIT_MID * px) / r}rem`); else hero.style.removeProperty('--db'); };
-  unshort(hero); hero.className = base; size(0); if (a) a.hidden = false; if (spare) spare.hidden = true;
-  const full = parseFloat(getComputedStyle(hero).fontSize), line = parseFloat(getComputedStyle(hero).lineHeight);
+  const base = hero._vcBase || (hero._vcBase = hero.className), a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a && !!a.querySelector('.katex');
+  unshort(hero); hero.className = base; if (a) a.hidden = false; if (spare) spare.hidden = true;
+  const line = parseFloat(getComputedStyle(hero).lineHeight);
   const fits = () => (!a || a.scrollWidth <= a.clientWidth + 1) && hero.scrollWidth <= hero.clientWidth + (a ? 1 : 0) && hero.offsetHeight <= line + 1;
-  if (fits() && !hero.classList.contains('vc-many')) return;
-  if (shorten(hero, a, spare, math, fits)) return;
-  if (fits()) return;
-  if (math || !a) {
-    for (let px = full - 2 * U(); px >= HERO_MIN * U() - .1; px -= 2 * U()) { size(px, line); if (fits()) return; }
-    size(0);
-  }
+  if (fits() || shorten(hero, a, spare, math, fits)) return;
   hero.className = 'vc-hint vc-ans' + (!a || hero.querySelector('.vc-u')?.textContent ? ' vc-whole' : '');
   if (!math) return;
   const words = a.cloneNode(true); words.querySelectorAll('.katex').forEach(x => x.remove());   // a formula alone does not wrap: letter
   if (words.textContent.trim() && hero.scrollHeight <= hero.clientHeight + 1 && hero.scrollWidth <= hero.clientWidth + 1) return;
   hero.className = base; a.hidden = true; if (spare) spare.hidden = false;
 }
-/* The small line's choice may hold a formula up to 33px when the card gets no higher for it. */
+/* The small line's choice may hold a formula up to 33px when the card gets no higher for it. Beside a big letter (data-l) words may end in the line's ellipsis; each formula stands whole. */
 function fitPick(card, p) {
   p.hidden = false;
   if (!p.querySelector('.katex')) return;
   const line = p.closest('.vc-one > span');
-  if (tallest(p) > MATH_H * 16 * U() + .5 || line.scrollWidth > line.clientWidth + 1) { p.hidden = true; return; }
+  const end = line.getBoundingClientRect().right - 16 * U();   // 1rem: the ellipsis never bites a formula
+  const cut = p.dataset.l ? [...p.querySelectorAll('.katex')].some(k => k.getBoundingClientRect().right > end) : line.scrollWidth > line.clientWidth + 1;
+  if (tallest(p) > MATH_H * 16 * U() + .5 || cut) { p.hidden = true; return; }
   const h = card.offsetHeight; p.hidden = true;
   if (h <= card.offsetHeight + .5) p.hidden = false;
 }
@@ -177,7 +173,7 @@ export function fitCard(card) {
 const one = s => `<div class="vc-one"><span>${s.one || ''}</span></div>`;
 const parts = s => { if (!s.parts) return ''; const gl = st => st === 'x' ? GL.x : st === 'ok' ? GL.right : '', cl = st => st === 'x' ? 'vc-x' : st === 'ok' ? 'vc-okp' : 'vc-none'; return `<div class="vc-parts">${s.parts.map((p, i) => { const st = s.status ? (s.status[i] || 'none') : (i === s.badPart ? 'x' : 'ok'), g = gl(st), said = st === 'x' ? 'wrong' : st === 'ok' ? 'right' : 'not tried yet'; return `<i class="${cl(st)}" role="img" aria-label="part ${p}: ${said}">${g ? `<svg viewBox="0 0 24 24" ${P} stroke-width="2.5">${g}</svg>` : ''}${p}</i>`; }).join('')}</div>`; };
 const H = s => { if (s.hint) return `<div class="vc-hint${/class="katex/.test(s.hint) ? ' vc-math' : ''}">${s.hint}</div>`; if (!s.h && !s.unit) return ''; const u = s.unit || '', ub = /class="[^"]*\bvc-bad\b/.test(u); const ans = String(s.h).startsWith('<span class="vc-a">'), sweep = s.k === 'pending';
-  return `<div class="vc-hero${s.many ? ' vc-many' : ''}${ans ? ' vc-ans' : ''}">${sweep && ans ? s.h.replace('"vc-a"', '"vc-a vc-sw"') : sweep ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u${ub ? ' vc-ub' : ''}">${u}</span></div>`; };
+  return `<div class="vc-hero${ans ? ' vc-ans' : ''}">${sweep && ans ? s.h.replace('"vc-a"', '"vc-a vc-sw"') : sweep ? `<span class="vc-sw">${s.h}</span>` : s.h}<span class="vc-u${ub ? ' vc-ub' : ''}">${u}</span></div>`; };
 const duck = s => `<svg class="vc-dk" viewBox="0 0 104 104" aria-hidden="true"><g class="vc-dk-all"><ellipse class="f" cx="46" cy="76" rx="38" ry="25"/><path class="ch" d="M84 76a38 25 0 0 1-19 21.6C58 90 56 76 60 60c10 1 20 6 24 16z"/><path class="w" d="M22 74q16 14 34 0"/><g class="vc-dk-head"><path class="cl2" d="M42 54q20 16 41 3"/><circle class="f hd" cx="62" cy="40" r="25"/><path class="q" d="M84 36l18 6-18 8z"/><g class="vc-dk-eye">${EYES[s.eye] || EYES.x}</g></g></g></svg>`;
 const track = () => {
   const y = i => i * RH + RH / 2, n = STEPS.length;
@@ -484,12 +480,12 @@ function stateFromTry(S, last, triesLeft, i = S.tries.length - 1, tries = S.trie
   if (!last) return null;
   const ans = answerOf(prob, last);
   if (last.v === 'correct') {
-    return { id: 'right', k: 'right', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
+    return { id: 'right', k: 'right', h: ans.h, unit: unitHTML(unitOf(prob, last.part)), one: 'You got it <b>right</b>', eye: 'happy' };
   }
   if (last.v === 'wrong' || last.v === 'locked') {
     if (triesLeft === 0) {
       const picked = prob.type === 'mc' && prob.pick !== 'all' ? `You picked <b>${ans.letters || 'none'}</b> · ` : '';   // choose-all: the hero shows the letters; with 4 of them this line is cut at 360
-      return { id: 'last', k: 'out', h: ans.h, many: ans.many, unit: unitHTML(unitOf(prob, last.part)), one: `${picked}No <b>tries</b> left`, eye: 'flat' };
+      return { id: 'last', k: 'out', h: ans.h, unit: unitHTML(unitOf(prob, last.part)), one: `${picked}No <b>tries</b> left`, eye: 'flat' };
     }
     if (prob.type === 'mc') {
       const t = (hintShown(S, i, last, tries) || 'Check your answer').replace(/^QUACK\.?\s*/i, '');
