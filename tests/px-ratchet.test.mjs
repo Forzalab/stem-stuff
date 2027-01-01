@@ -1,4 +1,4 @@
-// The px ratchet (tools/operations/px-ratchet.mjs): new px in CSS code = red with file:line, px in a comment = green.
+// The px ratchet (tools/operations/px-ratchet.mjs): new px in CSS code or written by JS = red with file:line, px in a comment = green.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,4 +45,23 @@ test("--write shrinks the list, it never lets a new px in", () => {
   const d = tree(".a{width: 13px}", { "client/a.css": { "width: 12px": 2 } });
   assert.equal(run(d, "--write").rc, 1);
   assert.deepEqual(JSON.parse(readFileSync(join(d, "tests/px-baseline.json"), "utf8")), {});
+});
+
+const js = (code, base = {}) => { const d = tree("", base); writeFileSync(join(d, "client/b.js"), code); return run(d); };
+test("JS: a new literal px is red with file:line and rem", () => {
+  for (const [code, px] of [['e.style.fontSize = "20px";', "20px = 1.25rem"], ['h = `<i style="width:20px"></i>`;', "20px"], ["e.style.top = `${12}px`;", "12px = 0.75rem"],
+    ['e.style.left = 20 + "px";', "20px"], ['s = "calc(21px + " + push + "px)";', "21px"], ['s = `a ${b ? "0px" : c}`;', "0px"]]) {
+    const r = js("// x\n" + code);
+    assert.equal(r.rc, 1, code); assert.match(r.out, /client\/b\.js:2 /); assert.ok(r.out.includes(px), r.out);
+  }
+});
+test("JS: a measured value, a comment, a probe text and a regex are green", () => {
+  const r = js(['e.style.width = `${n}px`; e.style.top = y + "px"; e.style.left = w + 12 + "px";', "// 20px", "/* 3px */ const re = /['\"]9px/;",
+    'matchMedia("(max-width: 480px)"); const Q = "(min-width: 720px)"; document.fonts.load("20px KaTeX_Main"); CSS.supports(p, "blur(1px)");'].join("\n"));
+  assert.equal(r.rc, 0, r.out);
+});
+test("JS: an old px stays green, the same one twice is red", () => {
+  const base = { "client/b.js": { 'e.style.fontSize = "20px': 1 } };
+  assert.equal(js('e.style.fontSize = "20px";', base).rc, 0);
+  assert.equal(js('e.style.fontSize = "20px";\ne.style.fontSize = "20px";', base).rc, 1);
 });
