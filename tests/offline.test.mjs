@@ -22,7 +22,7 @@ test("problems: network-first", () => {
   assert.equal(r("p/CALC1_T6B.json?v=2"), "problem");
 });
 test("shell: cache-first", () => {
-  for (const p of ["", "index.html", "privacy.html", "client/answer/drill_core/app.js", "client/answer/drill_core/app.css", "client/shell/offline.js", "client/calc/cram.json", "client/pure_logic_modules/codes.mjs", "client/cluck/figures/graph.js", "client/shell/fx.js", "client/shell/telemetry/telemetry.js", "client/cluck/jev_nudges/intent.js", "client/resources/texts/nudge-lines.js", "client/resources/texts/seen-lines.js", "client/resources/texts/payload.mjs",
+  for (const p of ["", "index.html", "privacy.html", "client/answer/drill_core/app.js", "client/answer/drill_core/app.css", "client/shell/offline.js", "client/calc/cram.json", "shared/openui/library.json", "client/pure_logic_modules/codes.mjs", "client/cluck/figures/graph.js", "client/shell/fx.js", "client/shell/telemetry/telemetry.js", "client/cluck/jev_nudges/intent.js", "client/resources/texts/nudge-lines.js", "client/resources/texts/seen-lines.js", "client/resources/texts/payload.mjs",
     "client/vendor/katex/katex.min.js", "client/vendor/katex/fonts/KaTeX_Main-Regular.woff2", "client/answer/explain_box/explain-box.css",
     "client/rewards/engine.js", "client/rewards/fx.js", "client/rewards/icons.js", "client/rewards/rewards.css", "client/vendor/confetti.browser.js", "client/vendor/fonts/press-start-2p-latin-400-normal.woff2"])
     assert.equal(r(p), "shell", p);

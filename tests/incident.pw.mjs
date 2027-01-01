@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { try { pw = require("/opt/node22/lib/node_modules/playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); } }
 
-// BIG PLAN V1 (Tony Nov 2): this spec drives the error CHIP, which desktop sugar no longer shows (its open box takes the error), so it runs on the phone profile
+// v7 (TQ-F203BB): there is no error chip on the card; a phone student opens Cluck (#cluckBtn) and the sheet says it, so this spec runs on the phone profile
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? process.argv[2] : "8877", BASE = `http://127.0.0.1:${PORT}`;
 const tmp = mkdtempSync(join(tmpdir(), "inc-")), banks = join(tmp, "banks"), SHOTS = process.argv[3] || tmp;
@@ -71,7 +71,9 @@ const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 const CODE = /[ES]-[2-9A-HJ-NP-Z]{5}/;
 const REASONS = /upstream|http|network|budget|credit|stream|timeout|empty|cap|exception/i;
 
-/* the bank's question, a wrong pick: Cluck's reply is asked for in the background (the first question this session) */
+/* the bank's question, a wrong pick: Cluck's reply is asked for in the background (the first question this session). That one fails first; then the student
+   taps Ask Cluck, which asks AGAIN (v7's "tap to try again"): the sheet shows the second code, so the SECOND beacon is the one to compare with */
+const explained = page => Promise.race(["requestfinished", "requestfailed"].map(ev => page.waitForEvent(ev, { predicate: r => new URL(r.url()).pathname === "/explain", timeout: 15000 })));
 async function wrong({ explain, debug = false, off = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });
@@ -83,15 +85,22 @@ async function wrong({ explain, debug = false, off = false } = {}) {
   page.on("request", r => { if (new URL(r.url()).pathname === "/log/incident") page.beacons.push(JSON.parse(r.postData() || "{}")); });
   await page.goto(BASE + (debug ? "/?debug=1" : "/") + "#BANK_INC");
   await page.waitForFunction(() => !document.getElementById("splash") && /^#CALC1_INC1/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
-  await page.waitForFunction(() => /Send Tony this code/.test([...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.textContent).join(" ")), null, { timeout: 10000 });
+  const background = explained(page); background.catch(() => {});
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
+  await background;
+  if (!off) await until(() => page.beacons.length >= 1);
+  const again = explained(page); again.catch(() => {});
+  await page.click("#cluckBtn");
+  await again;
+  if (!off) await until(() => page.beacons.length >= 2);
+  await page.waitForFunction(c => { const x = document.querySelector("#cluck .wtext")?.textContent || ""; return /Send Tony this code/.test(x) && x.includes(c); }, off ? "" : page.beacons.at(-1)?.code ?? "", { timeout: 10000 });
   return page;
 }
-/* what the student SEES on the chip; and the incident line the chip carries. Tony (Nov 2, 22:08): the drawer's chip keeps "Send Tony this code" hidden (strip.css `.vdrawer > .wchip .inc`), so the code is read
-   from the .inc node (the beacon and the sheet carry it too) and the drawer's visible words are only the old ones. Tony will say later where errors go. */
-const chip = page => page.evaluate(() => [...document.querySelectorAll("#wish, .rbox .wchip")].map(e => e.innerText).join(" ").replace(/\s+/g, " ").trim());
-const inc = page => page.evaluate(() => [...document.querySelectorAll("#wish .inc, .rbox .wchip .inc")].map(e => e.textContent).join(" ").replace(/\s+/g, " ").trim());
-const SEEN = /^Oops, didn't load\. Tap to try again\.$/;
+/* what the student SEES in Cluck's sheet; and the incident line under it (the code, selectable) */
+const chip = page => page.evaluate(() => (document.querySelector("#cluck .wtext")?.innerText || "").replace(/\s+/g, " ").trim());
+const inc = page => page.evaluate(() => (document.querySelector("#cluck .wtext .inc")?.textContent || "").replace(/\s+/g, " ").trim());
+const SEEN = /^Couldn't load Cluck\. Try again Send Tony this code: [ES]-[2-9A-HJ-NP-Z]{5}( Tracking turned off\.)?$/;
+const words = t => t.replace(/[ES]-[2-9A-HJ-NP-Z]{5}/g, "");   // a random code can spell a reason word
 /* a bounded wait on state (50 ms steps; the asserts below say what is missing), never a fixed sleep */
 const until = async (get, tries = 60) => { for (let i = 0; i < tries; i++) { const v = await get(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } return null; };
 const beacon = async (page, n = 1) => { await until(() => page.beacons.length >= n); return page.beacons; };
@@ -101,8 +110,8 @@ await step("/explain 502 + X-Incident: the old words + the server's code; no rea
   const t = await chip(page), ic = await inc(page);
   assert.match(t, SEEN, t);
   assert.match(ic, /^Send Tony this code: S-7K3QX$/, ic);
-  assert.ok(!REASONS.test(t), "no reason words: " + t);
-  const [b] = await beacon(page);
+  assert.ok(!REASONS.test(words(t)), "no reason words: " + t);
+  const [, b] = await beacon(page, 2);
   assert.deepEqual([b.code, b.where, b.reason, b.status, b.phase, b.path, b.q], ["S-7K3QX", "explain", "upstream", 502, "headers", "/explain", "CALC1_INC1"]);
   assert.ok(!/two|one|three/i.test(JSON.stringify(b)), "no question / answer text in the beacon");
   await page.screenshot({ path: join(SHOTS, "incident-502.png") });
@@ -115,14 +124,14 @@ await step("a plain 500 (no header): the page's own E- code; the sheet says \"Co
   assert.match(t, SEEN, t);
   assert.match(ic, /^Send Tony this code: E-[2-9A-HJ-NP-Z]{5}$/, ic);
   const code = ic.match(CODE)[0];
-  await page.click(":is(#wish, .rbox) .wchip");                                    // a tap = Try again (still 500): a new code
+  await page.click("#cluck .wtext .wretry");                                       // Try again (still 500): a new code
   await page.waitForFunction(c => { const x = document.querySelector("#cluck .wtext")?.innerText || ""; return /Couldn't load Cluck\./.test(x) && /Send Tony this code: E-/.test(x) && !x.includes(c); }, code, { timeout: 8000 });
   const sheet = await page.evaluate(() => document.querySelector("#cluck .wtext").innerText.replace(/\s+/g, " ").trim());
   assert.match(sheet, /^Couldn't load Cluck\. Try again Send Tony this code: E-[2-9A-HJ-NP-Z]{5}$/, sheet);
   const sel = await page.evaluate(() => getComputedStyle(document.querySelector("#cluck .wtext .inc")).userSelect);
   assert.notEqual(sel, "none", "the code is selectable");
-  const bs = await beacon(page, 2);
-  assert.deepEqual(bs.map(b => [b.reason, b.status]), [["http", 500], ["http", 500]]);
+  const bs = await beacon(page, 3);
+  assert.deepEqual(bs.map(b => [b.reason, b.status]), [["http", 500], ["http", 500], ["http", 500]]);   // background, Ask Cluck, Try again
   /* P2: /health also asks OpenRouter's /auth/key, at most once a minute (two /health calls so far: steps 1 and 2); no number reaches the page */
   assert.deepEqual(bs[0].fr.health, { claude: null, or: "ok" }, "OpenRouter's key has 0.50 left: ok");
   assert.equal(keyCalls, 1, "auth/key asked once for both /health calls");
@@ -137,7 +146,7 @@ await step("headers, then the connection drops: a code shows, the beacon says ph
   const t = await chip(page), ic = await inc(page);
   assert.match(t, SEEN, t);
   assert.match(ic, /^Send Tony this code: E-[2-9A-HJ-NP-Z]{5}$/, ic);
-  const [b] = await beacon(page);
+  const [, b] = await beacon(page, 2);
   assert.equal(b.code, ic.match(CODE)[0]);
   assert.deepEqual([b.where, b.phase, b.status, b.bytes], ["explain", "stream", 200, 0]);
   assert.match(b.err || "", /Error/);
@@ -145,15 +154,15 @@ await step("headers, then the connection drops: a code shows, the beacon says ph
 });
 
 await step("OpenRouter out of credit (402), end to end: fast 503 + X-Incident budget_cap; the student sees the old words + the code only", async () => {
-  broke = true; orCalls = 0; logs.length = 0;
+  broke = true; orCalls = 0; logs.length = 0; traces.length = 0;
   const page = await wrong();
   const t = await chip(page), ic = await inc(page);
   assert.match(t, SEEN, t);
   assert.match(ic, /^Send Tony this code: S-[2-9A-HJ-NP-Z]{5}$/, ic);
-  assert.ok(!REASONS.test(t + " " + ic), "no 'credit' / budget words: " + t + " " + ic);
+  assert.ok(!REASONS.test(words(t + " " + ic)), "no 'credit' / budget words: " + t + " " + ic);
   const code = ic.match(CODE)[0];
   assert.equal(orCalls, 0, "no Cluck model tried once the NOTE call said out of credit");
-  const [b] = await beacon(page);
+  const [, b] = await beacon(page, 2);
   assert.deepEqual([b.code, b.reason, b.status], [code, "budget_cap", 503]);
   await until(() => logs.some(l => l.src === "client"));   // serve.py's stderr arrives on its own time
   assert.ok(logs.some(l => l.incident === code && l.src === "server" && l.reason === "budget_cap" && l.where === "explain"), "the server's line: " + JSON.stringify(logs));
@@ -164,9 +173,10 @@ await step("OpenRouter out of credit (402), end to end: fast 503 + X-Incident bu
   assert.equal(cl.trace_id, b.trace_id, "the beacon's trace id is the request's (traceparent)");
   assert.equal(sv.trace_id, b.trace_id, "the server's line shares it");
   /* P2: the request's ONE trace line: its status (200: the page asks for stages, so the failure is in-band, the status was sent before it; the beacon above keeps 503), the NOTE call's 402, its S- codes, the same trace id */
-  await until(() => traces.some(x => x.path === "/explain"));
-  const tl = traces.filter(x => x.path === "/explain");
-  assert.equal(tl.length, 1, "one trace line: " + JSON.stringify(traces));
+  await until(() => traces.filter(x => x.path === "/explain").length >= 2);
+  assert.equal(traces.filter(x => x.path === "/explain").length, 2, "one trace line per request (background, Ask Cluck): " + JSON.stringify(traces));
+  const tl = traces.filter(x => x.path === "/explain" && x.trace_id === b.trace_id);
+  assert.equal(tl.length, 1, "one trace line for the shown request: " + JSON.stringify(traces));
   assert.deepEqual([tl[0].status, tl[0].trace_id, tl[0].q, tl[0].done], [200, b.trace_id, "CALC1_INC1", true]);
   assert.ok(tl[0].inc.includes(code) && tl[0].phases.some(p => p.p === "note" && p.status === 402), JSON.stringify(tl[0]));
   await page.screenshot({ path: join(SHOTS, "incident-budget.png") });
@@ -184,7 +194,7 @@ await step("/check times out twice in a row (P2): the 2nd is its own incident, t
   page.on("request", r => { if (new URL(r.url()).pathname === "/log/incident") page.beacons.push(JSON.parse(r.postData() || "{}")); });
   await page.goto(BASE + "/#BANK_INC");
   await page.waitForFunction(() => !document.getElementById("splash") && /^#CALC1_INC1/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(() => document.querySelector(".verdict.wait .inc") && /Timeout!/.test(document.body.innerText), null, { timeout: 15000 });
   const first = await page.evaluate(() => document.querySelector(".verdict.wait .inc").dataset.inc);
   await page.click(".verdict.wait .retry");
@@ -208,8 +218,8 @@ await step("tracking off (privacy.html \"Don't record me\"): the code still show
 await step("debug mode (?debug=1, Tony only): the code AND its reason; ?debug=0 turns it off", async () => {
   broke = true;
   let page = await wrong({ debug: true });
-  assert.match(await chip(page), SEEN);
-  assert.match(await inc(page), /Send Tony this code: S-[2-9A-HJ-NP-Z]{5} budget_cap$/);
+  assert.match(await chip(page), /^Couldn't load Cluck\. Try again Send Tony this code: S-/);   // the sheet's debug view adds its own details after the code
+  assert.match(await inc(page), /^Send Tony this code: S-[2-9A-HJ-NP-Z]{5} budget_cap( v|$)/);   // the sheet's debug view appends a details line ("vdev · explain 503 …")
   assert.equal(await page.evaluate(() => localStorage.getItem("stem-debug")), "1");
   await page.goto(BASE + "/?debug=0#CALC1_INC1");
   assert.equal(await page.evaluate(() => localStorage.getItem("stem-debug")), null);
