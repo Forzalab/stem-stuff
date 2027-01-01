@@ -163,12 +163,14 @@ for (const w of WIDTHS) {
     await ready(page, "#" + PROOF, "#ans");
     await page.fill("#ans", "Base case: n = 1.\nAssume it for k.\nAdd 3k+2 and factor.");
     await freeze(page);
+    const hint0 = await text(page, "#how");
     await page.click("#ansGo");
     const req = await until(() => held.check[before], "the proof /check request");
-    return { page, req };
+    const ansTop = await page.$eval("#ans", e => e.getBoundingClientRect().top - document.querySelector("#q").getBoundingClientRect().top);
+    return { page, req, ansTop, hint0 };
   };
   await step(`${tag}: proof Check: the flag is sent, the chip counts to 25, ONE status line, the verdict is today's`, async () => {
-    const { page, req } = await proofOpen();
+    const { page, req, ansTop, hint0 } = await proofOpen();
     assert.equal(req.body.stages, true);
     req.write(ev("read", "start"));
     await waitSel(page, "#q .stg .stg-tx");
@@ -182,11 +184,24 @@ for (const w of WIDTHS) {
     await page.clock.runFor(2000);
     assert.equal(await text(page, "#q .stg .stg-tmr"), "3s / 25s");
     req.write(ev("grade", "end") + ev("record", "start") + ev("record", "end") + JSON.stringify({ verdict: "wrong", triesLeft: 2, grade: "partial", hint: "QUACK. Where do you check n = 1?" }) + "\n"); req.end();
+    await waitSel(page, "#how .how-ok");
+    assert.equal(await text(page, "#how .how-ok"), "Saved!", "the hint rolls to Saved!");
+    assert.notEqual(await page.$eval("#how .how-ok", e => {
+      const p = document.createElement("span"); p.style.color = "var(--correct)"; document.body.append(p);
+      const c = getComputedStyle(p).color; p.remove();
+      return getComputedStyle(e).color === c;
+    }), true, "Saved! is not the green correct colour");
+    assert.equal(await text(page, "#q #stgp"), "", "the old stage line is gone");
+    const pos = () => page.$eval("#ans", e => { const y = e.getBoundingClientRect().top; return [y, y - document.querySelector("#q").getBoundingClientRect().top]; });
+    const during = await pos();
+    assert.equal(during[1], ansTop, "the answer box stays put during the roll");
     await waitSel(page, "#rubric [data-v]");
     assert.match(await text(page, "#fb .cluck"), /Where do you check n = 1\?/, "the verdict card is today's");
-    await page.waitForFunction(() => document.querySelector("#q .stg-line")?.getAttribute("data-state") === "ok", null, { timeout: 5000 });
-    assert.match(await text(page, "#q .stg .stg-tx"), /Wrote it in the duck diary/);
     assert.equal(await page.evaluate(() => window.__drill.state.tries.length), 1);
+    for (let i = 0; i < 80 && await page.locator("#how .how-ok").count(); i++) await new Promise(r => setTimeout(r, 50));
+    assert.deepEqual(await pos(), during, "the answer box stays put after the roll");
+    assert.equal(await text(page, "#how"), hint0, "the hint is back after the roll");
+    assert.equal(await page.locator("#how.how-roll, #how .how-ok").count(), 0, "no Saved! or roll class after the roll");
     await noScroll(page);
     assert.deepEqual(page.errs, []);
     await page.context().close();

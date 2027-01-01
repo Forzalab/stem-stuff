@@ -30,8 +30,14 @@ html.ui-v7 .rp .rp-in { border: 0; border-radius: 12px; background: var(--page);
 html.ui-v7 .rp .rp-in:focus { border: 0; box-shadow: var(--well); outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 
 /* Check / Next: no edge; on the warm welcome sheet they stay --help-ink on --help (7.67:1, welcome.css), elsewhere --action */
-html.ui-v7 .rp :is(.rp-check, .rp-next), html.ui-v7 section.wl > .nx .nf { border: 0; border-radius: 12px; }
+html.ui-v7 .rp :is(.rp-check, .rp-next), html.ui-v7 section.wl > .nx .nf { border: 0; }
+/* KEY-35 (Tony Dec 28): the two Next faces are wide, so their corner is --r-key-k of the HEIGHT: the study Next is 2.75rem tall, the .nx face is --btn less its 2px padding each side. */
+html.ui-v7 .rp .rp-next { height: calc(var(--btn) - .25rem); border-radius: calc((var(--btn) - .25rem) * var(--r-key-k)); }
+html.ui-v7 section.wl > .nx .nf { border-radius: calc((var(--btn) - 4 * var(--bw)) * var(--r-key-k)); }
+@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-next, html.ui-v7 section.wl > .nx .nf { corner-shape: superellipse(var(--corner-k)); } }
 
+
+html.ui-v7 .rp .rp-next { color: var(--action-ink); }
 
 /* a catch-all: no line of any kind inside the ladder card at rest (divider, pill, chip, dashed ghost input / Check). KaTeX draws its fraction bar / rules with borders: left alone. */
 html.ui-v7 section.wl :is(.rp-line, .rp-step, .rp-head, .rp-val-ui, .rp-why, .rp-ghost, .rp-ghost *, .rp-locked *, .rp-in, .rp-check, .rp-next, .rp-chip, .rp-skip, .nx, .nx *):not(.katex, .katex *) { border: 0; }
@@ -78,21 +84,21 @@ html.ui-v7 .rp .rp-num { flex-wrap: nowrap; gap: 13.5px; align-items: center; }
 html.ui-v7 .rp .rp-check { --key-g-arrow: path("M5 12 L8.5 12 L12 12 L15.5 12 L19 12 M13 6 L16 9 L19 12 L16 15 L13 18");
   --key-g-spin: path("M12 4.5 L16.57 6.05 L19.24 10.06 L18.93 14.87 L15.75 18.5 M12 19.5 L7.43 17.95 L4.76 13.94 L5.07 9.13 L8.25 5.5");
   display: grid; place-items: center; flex: none; width: 3.75rem; height: 3.75rem; min-width: 3.75rem; min-height: 3.75rem; margin: 0; padding: 0; border: 0;
-  border-radius: calc(1.125rem * var(--r-k)); background: var(--chip); color: var(--ink); box-shadow: none;
+  border-radius: var(--r-key); background: var(--action); color: var(--action-ink); box-shadow: none;
   transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), color 200ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms cubic-bezier(0.2, 0, 0, 1), transform 120ms ease-out; }
-@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-check { corner-shape: superellipse(var(--corner-k-s)); } }
+@supports (corner-shape: superellipse(2)) { html.ui-v7 .rp .rp-check { corner-shape: superellipse(var(--corner-k)); } }
 html.ui-v7 .rp .rp-check .ib1-go { display: block; width: 24px; height: 24px; overflow: visible; }
 html.ui-v7 .rp .rp-check .ib1-go path { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; d: var(--key-g-arrow); transition: d 200ms cubic-bezier(0.2, 0, 0, 1); }
 html.ui-v7 .rp .rp-check .rp-check-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (hover: hover) { html.ui-v7 .rp .rp-check:not(:disabled):hover { background: color-mix(in srgb, var(--chip) 82%, #fff); color: var(--ink); } }
+@media (hover: hover) { html.ui-v7 .rp .rp-check:not(:disabled):hover { background: var(--action-on); } }
 html.ui-v7 .rp .rp-check:not(:disabled):active { transform: scale(.96); }
 html.ui-v7 .rp .rp-check:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-html.ui-v7 .rp .rp-check:disabled { opacity: .35; cursor: default; }
+html.ui-v7 .rp .rp-check:disabled { cursor: default; }
+html.ui-v7 .rp .rp-check:disabled:where(:not([aria-busy="true"], .rp-ghost *)) { background: var(--float); color: var(--line); }
 @keyframes rp-key-spin { to { rotate: 360deg; } }
 html.ui-v7 .rp .rp-check[aria-busy="true"] { opacity: 1; cursor: progress; }
 html.ui-v7 .rp .rp-check[aria-busy="true"] .ib1-go path { d: var(--key-g-spin); transition-duration: 120ms; }
 html.ui-v7 .rp .rp-check[aria-busy="true"] .ib1-go { animation: rp-key-spin 700ms linear 120ms infinite; }
-html.ui-v7 .rp .rp-ghost .rp-check:disabled { opacity: 1; }                       /* a not-yet-answerable step is already blended into the card */
 @media (prefers-reduced-motion: reduce) { html.ui-v7 .rp .rp-check { transition: none; } html.ui-v7 .rp .rp-check:not(:disabled):active { transform: none; } html.ui-v7 .rp .rp-check[aria-busy="true"] .ib1-go { animation: none; } html.ui-v7 .rp .rp-check .ib1-go path { transition: none; } }
 
 /* LADDER-HINT (Tony Nov 26): the hint card inside the ladder wraps its text (shrink-to-fit, long hints still wrap at the row), sits on the input's content column
