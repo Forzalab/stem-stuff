@@ -162,6 +162,7 @@ for (const w of WIDTHS) {
     await page.goto(BASE + "/#" + PROOF);
     await ready(page, "#" + PROOF, "#ans");
     await page.fill("#ans", "Base case: n = 1.\nAssume it for k.\nAdd 3k+2 and factor.");
+    await page.$eval("#ans", e => e.blur()); await page.waitForFunction(() => !document.documentElement.classList.contains("mt"), null, { timeout: 5000 });   // a phone hides the hint line while the box is typed in: typing ends first, then the box must not move
     await freeze(page);
     const hint0 = await text(page, "#how");
     await page.click("#ansGo");
