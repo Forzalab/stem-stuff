@@ -1687,6 +1687,9 @@ function clRestore() {                                                      // a
   const w = wishNew({ started: false });
   if (!wishFromCache(w)) wish = null;
 }
+/* the late focus moves of an open (after its first frame): a field outside the sheet that the student went to since the tap (at = the focus then)
+   keeps the focus. Taken away, the Enter of an answer pressed Close or sent the starter chip */
+const clTyping = at => { const a = document.activeElement; return !!a && a !== at && a.matches("input, textarea") && !cl.el.contains(a); };
 function clOpen(tab, from, auto) {                                        // auto (the desktop default, Tony Oct 5): no focus, no scroll
   clearTimeout(clDimT); clDimT = 0; document.documentElement.classList.remove("cl-closing");   // T2: a reopen during the dim's fade cancels it
   window.stemT?.("cluck_open", { tab, auto: !!auto });   // telemetry (NO-CLOSE: no back-row humour kind any more)
@@ -1700,6 +1703,7 @@ function clOpen(tab, from, auto) {                                        // aut
   cl.open = true; cl.from = from; cl.auto = !!auto; cl.el.hidden = false; cl.fold = tab === "steps";   // opened for the steps: the fold opens; for a miss: it starts closed
   clTop();                                                                  // after hidden = false: the half stop measures the header and footer
   const openingPhone = !bridge.sideMQ.matches, gen = cl.gen = (cl.gen || 0) + 1; cl.later = null;   // a new open supersedes a still-pending deferred build (clFlushOpen runs the current one)
+  const at = document.activeElement;
   clPlace(); clWait();                                                      // T1: the wheel rides the first painted frame (clWait)
   /* T1 (phone): only what the rise needs runs in the tap's task: the sheet is placed and sheetIn starts the rise in this frame. The ask
      field, the tab render, its focus and every measuring read wait until after the first painted frame (rAF, then a task), so none of
@@ -1707,7 +1711,7 @@ function clOpen(tab, from, auto) {                                        // aut
   const later = () => {
     if (cl.later === later) cl.later = null;                                // run (or flushed): no longer pending; the gen guard below still rejects a stale build
     if (!cl.open || cl.gen !== gen) return;                                 // a close or a newer open replaced this one in the one-frame wait
-    clAsk(true); clTab(tab, !auto, openingPhone); bridge.padRule();
+    clAsk(true); clTab(tab, !auto && !clTyping(at), openingPhone); bridge.padRule();
     if (!openingPhone) bridge.layoutFreeze();
     if (bridge.sideMQ.matches && !auto) {                                            // its ask field lands in view. The sheet fits the window below the column's top (app.css
       const ft = cl.el.querySelector(".cl-ft"), r = ft.getBoundingClientRect();   // #work.cl-on), so the page moves only when the field is really off screen (W129 L4: "start" scrolled the page under the student)
@@ -1778,9 +1782,10 @@ const clPreTry = () => preTry() && (!!S.wl || !wlDone(S.code));             // a
 function clEnter() {
   if (clAvail() !== "ready") return false;
   if (V7() && preTry()) {                                                    // the box holds Cluck's opener, the starter chip and the ask strip; the chip takes focus
+    const at = document.activeElement;
     if (!cl || !cl.open) clOpen("explain", ENTRY);
     afterPaint(() => {                                                       // T1: clOpen builds the starters past the first frame; the same chip still takes the focus
-      const chip = cl && cl.open && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length) chip.focus({ preventScroll: true });
+      const chip = cl && cl.open && cl.el.querySelector(".cl-starter"); if (chip && chip.getClientRects().length && !clTyping(at)) chip.focus({ preventScroll: true });
     });
     return true;
   }
