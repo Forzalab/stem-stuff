@@ -2322,12 +2322,13 @@ async function clCompare(w) {
   w.cmp = { key, el: box, st };
   if (st) th.append(st);
   th.append(box); clHist(); top(st || box);
-  const i = triesN(), place = { n: +(th.dataset.k || 0), at: w.chat.length, key };
+  const i = triesN(), place = { n: +(th.dataset.k || 0), at: w.chat.length + (w.chat.at(-1)?.role === "user" ? 1 : 0), key };   // a question still waiting for its answer keeps the answer with it
   const keep = text => rpSave(w, i, text, place);
   const ty = { text: ckGet(key), pos: 0, shown: 0, done: false }, typed = wishType(re, ty);
   window.stemT?.("cluck_ask", { kind: "other", ...ckTel(), item: w.code, text: "" });   // telemetry: the Compare press
   if (ty.text) { ty.done = true; keep(ty.text); clThreadSave(w); typed.then(() => top(st || box)); return; }    // this browser has it: no call (TQ-5F5478: the Compare joins the saved thread)
-  w.busy = true; clAsk();
+  const mine = !w.busy;                                                     // a chat reply still runs: the busy flag is its own, or the next question goes out as a 2nd student turn in a row (400)
+  if (mine) { w.busy = true; clAsk(); }
   const t0 = Date.now(), tp = traceparent(), fr = frReq("explain", tp);
   let r = null, bytes = 0, inc = null, ftok = null;
   const fail = x => { inc = reqInc("explain", "/explain", t0, { q: w.code, tp, ...x }); };
@@ -2349,7 +2350,7 @@ async function clCompare(w) {
   const ok = !!r && r.ok && ty.text.trim() && !inc;
   if (ok) { ty.done = true; if (ckOk(r)) ckPut(key, ty.text); keep(ty.text); clThreadSave(w); await typed; if (wish !== w) return; top(st || box); say(speakable(stripFigs(ty.text))); }   // TQ-5F5478: cache + thread save land before the typing settles, as in clSend: a reload with the Compare already on screen must not lose it
   else { ty.off = true; w.cmp = null; re.innerHTML = wishHTML(r && r.status === 429 ? "Oh duck, Cluck is tired! Come back later." : "Didn't load. Tap Compare to try again.") + incHTML(inc); }   // COPY-PENDING: the Compare retry line
-  w.busy = false; clAsk();
+  if (mine) { w.busy = false; clAsk(); }
 }
 async function clSend(msg, o = {}) {                                      // o.starter: the bank's starter chip (POST /chat {starter:true}: its one ask is free); o.from: the v7 send morph's first box (ask-glass.js flip)
   const w = wish, t = askTry();

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { launchBrowser } from "./pw-browser.mjs";
 import { serverUp } from "./lib/boot.mjs";
 import { settled } from "./lib/wait.mjs";
+import { skipRetryWait } from "./lib/clock.mjs";
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { pw = require("/opt/node22/lib/node_modules/playwright"); }
 
@@ -34,7 +35,7 @@ try {
     const f0 = window.fetch;   // POST chat: a stream the test writes through window.__chat
     window.fetch = (u, o) => {
       if (!/(^|\/)chat$/.test(String(u))) return f0(u, o);
-      window.__chatBody = JSON.parse(o.body);
+      window.__chatBody = JSON.parse(o.body); (window.__chats ||= []).push(window.__chatBody.history.map(t => t.role[0]).join(""));
       const enc = new TextEncoder();
       return Promise.resolve(new Response(new ReadableStream({ start(c) { window.__chat = { w: s => c.enqueue(enc.encode(s)), end: () => c.close() }; } }), { status: 200, headers: { "content-type": "text/plain" } }));
     };
@@ -63,6 +64,28 @@ try {
     await page.waitForFunction(() => !document.querySelector("#cluck .cl-thread .msg:not(.me):last-child .stg-tx.stg-run"), null, { timeout: 8000 });
     console.log("ok   390 free starter /chat: ONE status line while streaming, sweep stops at the first word");
   } catch (e) { fails++; console.log("FAIL 390 free starter /chat thinking line\n     ", String(e.message).slice(0, 600)); }
+  /* the steps (POST /explain) asked while a chat reply still runs: the field stays shut until that reply ends, so two student turns never go out in a row (400) */
+  try {
+    let asked = 0; await ctx.route("**/explain", r => { asked++; return r.fulfill({ status: 200, contentType: "text/plain", headers: { "X-Cluck-Reveal": "0" }, body: `Explain number ${asked}.\n` }); });
+    const p = await ctx.newPage(), box = "#cluck .ask textarea", chats = () => p.evaluate(() => window.__chats || []);
+    const has = (sel, t) => p.waitForFunction(([sel, t]) => [...document.querySelectorAll(sel)].some(e => e.textContent.includes(t)), [sel, t], { timeout: 9000 });
+    const answer = async (v, n) => { await skipRetryWait(p); await p.fill("#ans", v); await p.press("#ans", "Enter"); await p.waitForFunction(n => window.__drill.state.tries.length === n, n, { timeout: 6000 }); };
+    const ask = async t => { await p.fill(box, t); await p.press(box, "Enter"); };
+    await p.goto(`${BASE}/?ui=v7#BANK_CST`);
+    await p.waitForFunction(() => document.querySelector("#pcode")?.textContent === "CALC1_CST1" && !document.getElementById("splash"), null, { timeout: 15000 }); await settled(p);
+    await answer("7", 1); await p.evaluate(() => window.stemCluckAsk.enter());
+    await has("#cluck .wtext", "Explain number 1"); await p.waitForFunction(s => !document.querySelector(s)?.disabled, box, { timeout: 9000 }); await settled(p, "#cluck");
+    await ask("why seven?"); await p.waitForFunction(() => window.__chats?.length === 1, null, { timeout: 5000 });
+    await p.evaluate(() => window.stemCluckClose()); await p.waitForFunction(() => !window.stemCluckOpen(), null, { timeout: 6000 });
+    await answer("42", 2); await p.evaluate(() => window.stemCluckAsk.enter());
+    await has("#cluck .cl-cmp .wtext", "Explain number 2"); await settled(p, "#cluck");
+    await ask("and then?"); assert.deepEqual(await chats(), ["auau"], "a question went out while the one before had no answer (a = Cluck, u = student; the first pair is the free chip above)");
+    await p.evaluate(() => { window.__chat.w("Reply one.\n"); window.__chat.end(); }); await has("#cluck .cl-thread .wtext", "Reply one");
+    await p.waitForFunction(() => !document.querySelector("#cluck .ask .send").disabled, null, { timeout: 9000 });
+    await p.press(box, "Enter"); await p.waitForFunction(() => window.__chats.length === 2, null, { timeout: 5000 });
+    assert.deepEqual([(await chats())[1], asked], ["auauau", 2], "the turns take turns; two /explain");
+    console.log("ok   390 the steps asked while a chat reply runs: the next question waits for that reply");
+  } catch (e) { fails++; console.log("FAIL 390 the steps asked while a chat reply runs\n     ", String(e.message).slice(0, 600)); }
   await ctx.close();
 } finally { await browser.close(); srv.kill(); }
 process.exit(fails ? 1 : 0);
