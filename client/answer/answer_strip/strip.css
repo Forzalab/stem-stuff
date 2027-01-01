@@ -231,6 +231,7 @@ html.ui-v7 #q .ib4-ring {
   -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box; -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box;
 }
+html.ui-v7 #q .ib-cut { position: absolute; inset: calc(-2 * var(--ring-field)); overflow: hidden; pointer-events: none; }   /* a bit larger than the ring, so the ring's mask alone draws the edge */
 html.ui-v7 #q .ib3-glow {
   position: absolute; z-index: 2; inset: -3px; border-radius: calc(1.125rem * var(--r-k) + 3px); corner-shape: inherit;
   padding: 6.5px; pointer-events: none; overflow: hidden; filter: blur(7px); opacity: .45;
@@ -276,8 +277,8 @@ html.ui-v7.grading #q .mparts .part.g-on > .ff:not(.ok):not(.bad):not(.cue):not(
 /* ===== IB-4 SOFT LIFT, VERDICT (Tony Nov 24; SOFT-LIFT-SPEC §0.3 §7; mock PICK-soft-lift.src.html right/wrong). html.ui-v7 only.
    The aurora (IB-3) freezes at its last head angle and the verdict colour starts as the SAME ~173deg arc, recoloured in place; then the
    ring closes in 440ms. COMPOSITOR RULE: no @property, no per-frame conic repaint. The three verdict arcs are fixed conic gradients
-   under the same static ring-field border mask (the shared .ib3-ring/.ib4-ring rule; the mask cuts them at the border box, not
-   overflow: hidden, which would clip them at the padding box); only their transform rotates (WAAPI, built per field in strip.js). A is the frozen aurora arc; B and
+   under the same static ring-field border mask (the shared .ib3-ring/.ib4-ring rule; the mask cuts them at the border box, and .ib-cut,
+   one step outside it, keeps the big circles from widening the page); only their transform rotates (WAAPI, built per field in strip.js). A is the frozen aurora arc; B and
    C are the two closing arcs (172.8deg + the last 15.48deg), their extra tail always covered by the layer behind, so the union is one
    unbroken, growing arc. The ring STAYS as the final outline for right and wrong; the real .ff border is never recoloured (§0.3). The
    tick / cross waits for the close, then DRAWS on (stroke-dashoffset, pathLength 1: tick .24s, the cross 2 x .14s in sequence) with a
