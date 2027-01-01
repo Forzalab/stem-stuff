@@ -77,6 +77,11 @@
   "width: 44px": 2,
   "width: 88px": 1
  },
+ "client/answer/answer_strip/bento.js": {
+  "size:\" + (cs ? cs.fontSize : \"20px": 1,
+  "ht:\" + (cs ? cs.lineHeight : \"28px": 1,
+  "r.offsetHeight + 12 + \"px\" : \"0px": 1
+ },
  "client/answer/answer_strip/strip.css": {
   "--ib-well: inset 0 2px 5px rgb(0 0 0 / .5)": 1,
   "--part-optical: 2px": 1,
@@ -456,6 +461,12 @@
   "width: min(var(--pop-w), calc(100vw - 32px))": 1,
   "width: var(--w, 176px)": 1
  },
+ "client/answer/drill_core/app.js": {
+  "st KF_FLOOR = 0.7, KF_FADE = \"24px": 1,
+  "m.scrollLeft > 1 ? KF_FADE : \"0px": 1,
+  ".scrollWidth - 1 ? KF_FADE : \"0px": 1,
+  "tyle.setProperty(\"--wrap-f\", \"0px": 1
+ },
  "client/answer/explain_box/explain-box.css": {
   "border-radius: 6px": 1,
   "border: var(--bw, 1px) solid var(--edge)": 1,
@@ -464,6 +475,9 @@
   "min-height: calc(4lh + 1.5rem + 4px)": 1,
   "scroll-padding-bottom: 56px": 1
  },
+ "client/answer/explain_box/explain-box.js": {
+  ", { position: \"fixed\", left: \"-10000px": 2
+ },
  "client/answer/keyf_glass/keyf-glass.css": {
   "-webkit-mask-image: radial-gradient(circle var(--kg-hr, 260px) at var(--kg-mx, 50%) var(--kg-my, 50%), #000 0, transparent 100%)": 1,
   "border-radius: 999px": 1,
@@ -471,6 +485,9 @@
   "filter: blur(var(--kg-scrim-blur, 18px))": 1,
   "mask-image: radial-gradient(circle var(--kg-hr, 260px) at var(--kg-mx, 50%) var(--kg-my, 50%), #000 0, transparent 100%)": 1,
   "text-shadow: 0 0 6px rgb(243 247 252 / calc(var(--kg-rh, 0) * var(--kg-glow, .12)))": 1
+ },
+ "client/answer/keyf_glass/keyf-glass.js": {
+  "tyle.boxShadow = \"inset 0 0 0 1px": 1
  },
  "client/answer/navigation/nav.css": {
   "--qt-chev: 28px": 1,
@@ -496,6 +513,11 @@
   "width: 14px": 1,
   "width: 16px": 1,
   "width: 20px": 1
+ },
+ "client/answer/navigation/nav.js": {
+  "wrap;pointer-events:none;left:-9999px": 1,
+  "ext = \"position:absolute;left:-9999px": 1,
+  "solute;visibility:hidden;left:-9999px": 1
  },
  "client/answer/progbar/progbar.css": {
   "--bar-main-w: min(84vw, 1280px, calc(var(--s6) + 38rem / var(--r, .55)))": 1,
@@ -614,6 +636,10 @@
   "transform: translate(calc(var(--k) * -12px), 0)": 1,
   "width: 18px": 1,
   "width: 1px": 1
+ },
+ "client/answer/qcard/qcard.js": {
+  "g\" in cv) cv.letterSpacing = \"0px": 1,
+  "sh) f.style.marginTop = \"calc(21px": 1
  },
  "client/calc/coach/calc-coach.css": {
   "--gap: 10px": 1,
@@ -756,6 +782,15 @@
   "width: 18px": 1,
   "width: 22px": 1
  },
+ "client/cluck/ask_glass/ask-glass.js": {
+  "r, bg: 'rgba(0,0,0,0)', rad: '0px": 1,
+  "(0,0,0,0)', rad: '0px', pad: '0px": 1
+ },
+ "client/cluck/cluck.js": {
+  "ssText = `position:fixed;left:-10000px": 1,
+  "n:absolute;left:0;top:0;width:1px": 1,
+  "left:0;top:0;width:1px;height:1px": 1
+ },
  "client/cluck/cluck_btn/cluckbtn.css": {
   "border-radius: 12px": 1,
   "gap: 10px": 1,
@@ -769,6 +804,10 @@
   "transform: translateY(-3px)": 1,
   "transform: translateY(2px) rotate(8deg)": 1,
   "width: 24px": 1
+ },
+ "client/cluck/figures/drawin.js": {
+  "offset: 0 }, { filter: \"blur(0px": 1,
+  "T.blurEnd }, { filter: \"blur(0px": 1
  },
  "client/cluck/mini_cluck/minicluck.css": {
   "@supports (backdrop-filter: blur(1px))": 1,
@@ -849,6 +888,10 @@
   "border-radius: 8px": 1,
   "min-height: 36px": 1,
   "outline-offset: 2px": 1
+ },
+ "client/rewards/fx.js": {
+  "ty: 0, transform: 'translateY(-16px": 1,
+  "ate([{ transform: 'translateY(14px": 1
  },
  "client/rewards/rewards.css": {
   "--rw-pill: 999px": 1,
@@ -994,6 +1037,22 @@
   "outline-offset: 2px": 1,
   "width: 1px": 1
  },
+ "client/shell/offline.js": {
+  "ustify-content:center;padding:16px": 1,
+  "ground:var(--so-sheet);border:1px": 1,
+  "--line,#394a61);border-radius:12px": 1,
+  "rder-radius:12px;box-shadow:0 12px": 1,
+  "radius:12px;box-shadow:0 12px 40px": 1,
+  "color:var(--so-focus);outline:2px": 1,
+  "ar(--so-focus);outline-offset:-8px": 1,
+  "input{position:absolute;width:1px": 1,
+  "ion:absolute;width:1px;height:1px": 2,
+  "so-sr{position:absolute;width:1px": 1,
+  "@media (max-width:480px": 1,
+  "{max-width:none;border-radius:14px": 1,
+  "width:none;border-radius:14px 14px": 1,
+  "-in{from{transform:translateY(8px": 1
+ },
  "client/shell/repair/ladder-v7.css": {
   "--ib-well: inset 0 2px 5px rgb(0 0 0 / .5)": 1,
   "@media (max-height: 700px)": 1,
@@ -1030,6 +1089,15 @@
   "min-width: 44px": 1,
   "outline-offset: 2px": 1,
   "text-underline-offset: 3px": 1
+ },
+ "client/shell/shell.js": {
+  ":0;left:0;opacity:0;font-size:16px": 1,
+  "ax(0, vv.offsetTop) + \"px\" : \"0px": 2,
+  "om ? dockRoom(true) + \"px\" : \"0px": 1,
+  "le.setProperty(\"--freeze-h\", \"0px": 1,
+  "classList.contains(\"open\") ? \"0px": 1,
+  "tyle.setProperty(\"--tile-h\", \"56px": 1,
+  "tyle.setProperty(\"--kb-top\", \"0px": 1
  },
  "client/shell/toast/toast.css": {
   "border-radius: 10px": 1,
