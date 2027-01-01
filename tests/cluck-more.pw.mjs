@@ -266,9 +266,9 @@ async function kept(vp, reply) {
   await page.goto(BASE + "#BANK_CMORE");
   await page.waitForFunction(() => !document.getElementById("splash") && window.stemBank?.code && !document.getElementById("freeze").hidden && (innerWidth > 500 || document.querySelector("#cluckBtn")?.getClientRects().length), null, { timeout: 10000 });
   await page.evaluate(() => {
-    const F = window.__frames = [], ch = new MessageChannel();
+    const F = window.__frames = []; let ro = null;
     window.__move = "";
-    ch.port1.onmessage = () => {                                            // posted from rAF: it runs after that frame was painted
+    const see = () => {                                                      // after the layout of a frame and after the page's own observers: what is read is what is painted
       const el = document.getElementById("cluck"), ask = el?.querySelector(".cl-ft .ask"); if (!ask || !el.getClientRects().length) return;
       const bd = el.querySelector(".cl-bd:not(.ag-clone)"), ft = el.querySelector(".cl-ft"), pill = ft.querySelector(".cl-more"), bar = el.querySelector(".cl-bar"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), phone = innerWidth < 500;
       const cs = getComputedStyle(bd), pc = getComputedStyle(pill), a = ask.getBoundingClientRect(), p = pill.getBoundingClientRect(), edge = ft.getBoundingClientRect().bottom + .75 * rem - parseFloat(cs.paddingBottom), head = (phone ? bar.getBoundingClientRect().bottom : bd.getBoundingClientRect().top);
@@ -278,7 +278,7 @@ async function kept(vp, reply) {
       F.push({ move: window.__move, state: el.dataset.state || "", hidden: Math.round((last - edge) * 10) / 10, line: parseFloat(getComputedStyle(bd.querySelector(".cl-thread .wtext")).lineHeight), below: bd.classList.contains("below"), op: pc.visibility === "hidden" || pc.display === "none" ? 0 : +pc.opacity, n: pill.textContent.trim(),
         dx: (p.left + p.right - a.left - a.right) / 2, gap: a.top - p.bottom, under, foot: mask ? parseFloat(cs.getPropertyValue("--fz")) > 40 : band(ft, "::before"), rim: getComputedStyle(ask.querySelector(".g-rim")).boxShadow !== "none", hole: Math.round(first - head), top: bd.classList.contains("qtop") || (mask ? bd.classList.contains("above") : band(bar, "::after")) });
     };
-    const tick = () => { ch.port2.postMessage(0); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    const tick = () => { ro?.disconnect(); ro = new ResizeObserver(see); ro.observe(document.body); requestAnimationFrame(tick); }; requestAnimationFrame(tick);   // a new observer each frame: the last made is called last
   });
   return page;
 }

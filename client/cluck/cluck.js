@@ -874,7 +874,7 @@ function clDrag(el) {
     setKeep(low);
   };
   const hole = at => riding ? 0 : Math.max(0, keep - sheetLift(at, peek, gap));   // the empty room the hold would show under the header at `at`
-  cl.foot = () => el.getBoundingClientRect().bottom - (el.classList.contains("cl-live") ? sheetPin(pos, peek, gap) : 0);   // the reading box's bottom, paddings included: it stands with the ask bar
+  cl.foot = () => el.getBoundingClientRect().bottom - (el.clientHeight - bd.offsetTop - bd.offsetHeight) - (el.classList.contains("cl-live") ? sheetPin(pos, peek, gap) : 0);   // the reading box's bottom, paddings included: it stands with the ask bar (v7: the sheet's end; old look: the top of the ask bar, which stands under the list)
   cl.rising = () => !!rise;
   /* everything rides, but a chat read to its end (clReadToEnd; it keeps its end above the ask bar) and, on the old look, a short reply ::before holds at the bottom.
      A pinned question is not "at the end": its spare room puts scrollTop there. */
