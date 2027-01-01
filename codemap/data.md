@@ -23,6 +23,7 @@ Non-goals: nothing here is served raw ([server](server.md) sends the public view
 | `server/data/problems.json` | Question set (answers inside: never public). | questions |
 | `server/data/skills.json` | Skill list. | skills |
 | `server/data/banks/` | Practice banks with answers (server only). | a bank |
+| `server/data/banks/figs/` | One PNG per graph block, `<code>-<i>.png`, drawn by `tools/bank_tools/fig_png.mjs` (ship.sh draws them again). Only Cluck's Claude arm gets them (serve.py `fig_images`), no page shows them. Same block = same PNG, so the count of different files = the count of different blocks. | a graph block, graph.js drawing, fig_png.mjs |
 | `server/data/prompts/` | Runtime LLM system prompts (cluck-v4.txt, cluck-style.txt, mini-cluck.txt). | Cluck prompt text |
 | `SCHEMA.md` | Format of problems, banks, graph blocks, ladders. | any data format |
 | `tools/bank_tools/` | Bank checks + edits (bankcheck.py, slips.py, schema-check.mjs, tol.py, fig_png.mjs, mc_style.py = MCX-1: classify each mc item's `choice_style` math / text and write it). | banks, problems |
