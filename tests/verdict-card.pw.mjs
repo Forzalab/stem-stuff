@@ -314,9 +314,9 @@ try {
         if (/\$|\\|\[object/.test(got.text)) miss.push("raw: " + got.text);
         if (got.out.length) miss.push("too wide: " + got.out);
         if (!got.duck) miss.push("duck outside");
-        if (got.high) miss.push("card " + got.high + "px, the multiple choice card with a 2 line hint is 108");
+        if (got.high > (want.high || 0)) miss.push("card " + got.high + "px, the multiple choice card with a 2 line hint is 108" + (want.high ? ", this one may be " + want.high : ""));
         if (got.line > 35) miss.push("small line " + got.line);
-        for (const [key, val] of Object.entries(want)) if (got[key] !== val) miss.push(`${key} ${JSON.stringify(got[key])} != ${JSON.stringify(val)}`);
+        for (const [key, val] of Object.entries(want)) if (key !== "high" && got[key] !== val) miss.push(`${key} ${JSON.stringify(got[key])} != ${JSON.stringify(val)}`);
         if (miss.length) bad.push(`${code} ${how}: ${miss.join("; ")}`);
       } catch (e) { bad.push(`${code} ${how}: ${e.message.split("\n")[0]}`); } finally { await ctx.close(); }
     };
@@ -336,7 +336,7 @@ try {
     await run("PHYS_TALL", "wrong", pick("a", "b", "c", "d", "e", "f"), { one: "You picked A, B, C, D, E, F" });
     await run("PHYS_TALL", "right", pick("a", "c", "d", "e", "f", "g"), { hero: "A, C, D, E, F, G" });
     await run("PHYS_TALL", "nothing ticked", pick(), { one: "You picked none" });
-    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), { hero: "(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)" });
+    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), { hero: "(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)", high: 140 });   // Tony Jan 1 2027 "card ok": a long formula keeps 1.625rem and takes a second line, never a third smaller size
     await run("PHYS_TEXPR", "wrong, long number: drawn smaller, not under the duck", type("0.0033333333"), { hero: "0.0033333333" });
     await run("PHYS_TTEXT", "right", type(LONGP), { hero: LONGP, one: "You got it right" });
     await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps." });
