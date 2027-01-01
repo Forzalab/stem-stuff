@@ -47,6 +47,10 @@
 .vc-hero { margin-right: -.5625rem; }   /* up to .25rem from the drawn duck, whose box has .35rem of air */
 .vc-hero.vc-low { --vc-size: var(--vc-low); }   /* one step lower (TQ-1477F8) */
 .vc-hero.vc-mid { --vc-size: var(--vc-mid); }   /* a long typed answer */
+.vc-hint.vc-ans { overflow-wrap: anywhere; }
+.vc-hint.vc-whole { display: block; }   /* a number, or an answer with a unit: all of it, never clamped */
+.vc-hint .vc-u { display: inline-block; color: var(--vc-b); margin-left: .375rem; }   /* the unit goes to the next line whole */
+.vc-hint .vc-bad svg { width: .7em; height: .7em; fill: none; stroke: currentColor; stroke-width: 5.6; }
 .vc-hint.vc-math { display: block; overflow-x: auto; }   /* a formula is never clamped away: the whole hint, wrapped */
 .vc-hero .vc-u { font: 400 1.25rem/1 var(--vc-f); color: var(--vc-b); letter-spacing: 0; margin-left: .375rem; }
 .vc-bad { display: inline-block; background: var(--vc-hit); color: var(--vc-hitink); border-radius: .5rem; padding: 0 .375rem; margin-right: .375rem; transform-origin: 50% 60%; }

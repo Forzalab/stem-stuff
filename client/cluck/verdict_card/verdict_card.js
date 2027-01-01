@@ -135,8 +135,9 @@ function shorten(hero, a, spare, math, fits) {
   num?.replaceWith(...num.childNodes); return false;
 }
 /* The hero, by measured room: one line at normal size; else §shorten (the only other size is one step lower); else the answer as typed, at the middle size, on as many lines as
-   it needs (.vc-wrap; nothing is lost). A typed formula breaks only before + - * / or after an opening bracket; a drawn formula that would stick out gives the letter. */
-const BREAK_RE = /(?<=[([{])|(?<![\^*/+\-\u2212([{=]\s*|\d\.?e)(?=[+\-*/\u2212])/;
+   it needs (.vc-wrap; nothing is lost). Over 3 such lines it is too long to be a hero: the mock's hint style instead (words in 2 lines, a number or an answer with a unit whole).
+   A typed formula breaks before + - * /; after an opening bracket only when those breaks do not fit. A drawn formula that would stick out gives the letter. */
+const OP_RE = /(?<![\^*/+\-\u2212([{=]\s*|\d\.?e)(?=[+\-*/\u2212])/, BREAK_RE = new RegExp(`(?<=[([{])|${OP_RE.source}`);
 function fitHero(hero) {
   const base = hero._vcBase || (hero._vcBase = hero.className);
   unshort(hero); hero.className = base;
@@ -147,18 +148,26 @@ function fitHero(hero) {
   const fits = () => (!a || a.scrollWidth <= a.clientWidth + 1) && hero.scrollWidth <= hero.clientWidth + (a ? 1 : 0) && hero.offsetHeight <= line + 1;
   if (fits() || shorten(hero, a, spare, math, fits)) return;
   hero.classList.add('vc-mid', 'vc-wrap');
-  if (math) {   // a formula alone does not wrap: letter
-    const words = a.cloneNode(true); words.querySelectorAll('.katex').forEach(x => x.remove());
-    if (words.textContent.trim() && hero.scrollWidth <= hero.clientWidth + 1) return;
-    hero.className = base; a.hidden = true; if (spare) spare.hidden = false;
-    return;
+  const wide = () => hero.scrollWidth > hero.clientWidth + 1, long = () => hero.offsetHeight > 3.5 * parseFloat(getComputedStyle(hero).lineHeight);
+  const words = math && a.cloneNode(true); words && words.querySelectorAll('.katex').forEach(x => x.remove());   // a formula alone does not wrap: letter
+  if (math) { if (words.textContent.trim() && !wide() && !long()) return; }
+  else {
+    const typed = hero._vcTyped = hero.innerHTML;
+    const cut = re => {
+      hero.innerHTML = typed;
+      const at = re && hero.querySelector('.vc-a');
+      if (at) at.innerHTML = at.textContent.split(re).map(x => { const t = x.trimEnd(); return `<span class="vc-nb">${esc(t)}</span>${x.slice(t.length)}`; }).join('<wbr>');
+      keepUnit(hero);
+      return !wide() && !long();
+    };
+    if (a && typedMath(a.textContent) ? cut(OP_RE) || cut(BREAK_RE) : cut()) return;
+    if (wide()) { hero.classList.add('vc-any'); if (cut()) return; }   // one piece is wider than the card
+    hero.innerHTML = typed;
   }
-  const typed = hero._vcTyped = hero.innerHTML;
-  if (a && typedMath(a.textContent)) {
-    a.innerHTML = a.textContent.split(BREAK_RE).map(x => { const t = x.trimEnd(); return `<span class="vc-nb">${esc(t)}</span>${x.slice(t.length)}`; }).join('<wbr>');
-  }
-  keepUnit(hero);
-  if (hero.scrollWidth > hero.clientWidth + 1) { hero.innerHTML = typed; hero.classList.add('vc-any'); keepUnit(hero); }   // one piece is wider than the card
+  hero.className = 'vc-hint vc-ans' + (!a || hero.querySelector('.vc-u')?.textContent ? ' vc-whole' : '');
+  if (!math) return;
+  if (words.textContent.trim() && hero.scrollHeight <= hero.clientHeight + 1 && hero.scrollWidth <= hero.clientWidth + 1) return;
+  hero.className = base; hero.querySelector('.vc-a').hidden = true; if (spare) spare.hidden = false;
 }
 /* A unit that would stand alone on a line takes the last sign down with it. */
 function keepUnit(hero) {
@@ -185,7 +194,7 @@ function fitPick(card, p) {
    frame has the final size; while KaTeX fonts still load, the formulas stay unseen and are fitted again when they are in. */
 export function fitCard(card) {
   if (!card.offsetWidth) return;
-  const run = () => { card.querySelectorAll('.vc-hero').forEach(fitHero); card.querySelectorAll('.vc-pick').forEach(p => fitPick(card, p)); };
+  const run = () => { card.querySelectorAll('.vc-hero, .vc-ans').forEach(fitHero); card.querySelectorAll('.vc-pick').forEach(p => fitPick(card, p)); };
   run();
   if (document.fonts?.status !== 'loading') return;
   if (card.querySelector('.katex')) card.classList.add('vc-wait');
