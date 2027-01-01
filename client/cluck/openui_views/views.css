@@ -120,6 +120,7 @@
 :is(#cluck, .vw) .vw-foot .btn.vw-next { background: var(--action); border-color: transparent; color: var(--field); }
 :is(#cluck, .vw) .vw-foot .btn.vw-next:hover:not(:disabled) { background: var(--action-on); }
 :is(#cluck, .vw) .vw-foot .btn.vw-next:active:not(:disabled) { background: color-mix(in srgb, var(--action) 84%, var(--field)); }
+html.ui-v7 :is(#cluck, .vw) .vw-foot .btn.vw-next:not(:disabled) { color: var(--action-ink); }
 :is(#cluck, .vw) .vw-foot .btn.vw-next:disabled { background: color-mix(in srgb, var(--action) 30%, var(--sheet)); color: var(--muted); opacity: 1; }
 :is(#cluck, .vw) :is(.vw-foot .btn.vw-back, .vw-top .btn.vw-all-b) { background: color-mix(in srgb, var(--ink) 10%, var(--sheet)); border-color: transparent; color: var(--ink); }
 :is(#cluck, .vw) :is(.vw-foot .btn.vw-back, .vw-top .btn.vw-all-b):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 16%, var(--sheet)); }

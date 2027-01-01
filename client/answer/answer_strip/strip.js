@@ -247,8 +247,8 @@
     var vk = e.target.closest && e.target.closest(BTN);
     if (vk) { e.preventDefault(); toggle(vk); }
   });
-  /* ui-v7 focus (round 3): a mouse or tap on the typed field marks it [data-ptr] (no focus ring); the keyboard clears it, so Tab focus shows the outline */
-  D.addEventListener("pointerdown", function (e) { var f = e.target.closest && e.target.closest("#q .ff, .code-box"); if (f) f.setAttribute("data-ptr", ""); }, true);
+  /* ui-v7 focus (round 3): a mouse or tap on the code box marks it [data-ptr] (no focus ring); the keyboard clears it, so Tab focus shows the outline */
+  D.addEventListener("pointerdown", function (e) { var f = e.target.closest && e.target.closest(".code-box"); if (f) f.setAttribute("data-ptr", ""); }, true);
   D.addEventListener("keydown", function () { D.querySelectorAll("[data-ptr]").forEach(function (f) { f.removeAttribute("data-ptr"); }); }, true);
   D.addEventListener("keydown", function (e) {
     var vk = e.target.closest && e.target.closest("#q .ff .vk[role=button]");
@@ -275,19 +275,6 @@
     if (!drawer || drawer.hidden || !e.target.closest || !e.target.closest("#ff, .part")) return;
     close(false);
   }, true);
-  /* IB-2 (SOFT-LIFT §4): a key press nudges the field's outline strength only. [data-ib2] is the CSS hook (strip.css):
-     a new character 90%, a delete 60%, then back to the focus 75% over 320ms. Two frames so the stronger colour paints first. */
-  D.addEventListener("input", function (e) {
-    var t = e.target;
-    if (!t || !t.matches || !t.matches("#q .ff > input.ans")) return;
-    var ff = t.parentElement, it = e.inputType || "";
-    if (!ff || ff.classList.contains("proof") || !/^(insert|delete)/.test(it)) return;
-    if (ff.classList.contains("ok") || ff.classList.contains("bad") || ff.classList.contains("cue") || ff.classList.contains("rbox")) return;
-    var g = (ff._ib2g = (ff._ib2g || 0) + 1);
-    ff.setAttribute("data-ib2", it.indexOf("delete") === 0 ? "del" : "add");
-    requestAnimationFrame(function () { requestAnimationFrame(function () { if (ff._ib2g === g) ff.removeAttribute("data-ib2"); }); });
-  }, true);
-
   /* IB-3 (SOFT-LIFT §0.1 §0.4 §6): THINKING on the two typed fields. While html.grading names a field (the single typed #ff; a
      multi part only while it is .g-on) strip.js adds the aurora ring layers and sets the input readOnly. The ring is the compositor
      cure from app.css "the rim turns on the compositor": a big square with the conic gradient is ROTATED by transform keyframes
@@ -380,7 +367,7 @@
 
   /* IB-4 (SOFT-LIFT-SPEC §0.3 §7; mock PICK-soft-lift.src.html right/wrong): VERDICT RING on the two typed fields, html.ui-v7 only.
      The aurora's last head angle (read off the running .ib3-spin) is frozen; the verdict colour starts as the SAME ~173deg arc (layer A,
-     static) and the ring closes by rotating two fixed conic arcs under the same static 3.5px mask (transform-only, no @property, no
+     static) and the ring closes by rotating two fixed conic arcs under the same static ring-field border mask (transform-only, no @property, no
      conic repaint per frame):
        A: 173.88deg, static at a0-173.88 (the frozen aurora arc, recoloured in place; 1.08deg of tail overlap for the final seam)
        B: 172.8deg,  rotates from a0-172.8 to a0  -> reveals a0..a0+172.8 (its extra tail always sits under A)

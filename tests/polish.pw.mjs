@@ -57,8 +57,8 @@ for (const [W, H] of [[375, 667], [390, 844], [430, 932], [1920, 1080]]) {
     if (!ONLY_SHOTS) {
       const s = await page.$eval("#scratch", e => { const c = getComputedStyle(e); return { o: c.outlineStyle, w: c.outlineWidth, bc: c.borderTopColor, sh: c.boxShadow }; });
       assert.ok(s.o === "none" || s.w === "0px", `outline ${s.o} ${s.w}`);
-      assert.equal(s.sh, "rgba(0, 0, 0, 0.5) 0px 2px 3px 0px inset, rgb(90, 169, 255) 0px 0px 0px 1px inset", "the 1px inset that makes the edge 2px");   // TQ-F203BB, Dec 27: v7 keeps var(--well) under it (app.css html.ui-v7 .xb textarea:focus)
-      assert.equal(s.bc, "rgb(90, 169, 255)", "border in --focus");
+      assert.equal(s.sh, "rgba(0, 0, 0, 0.5) 0px 2px 3px 0px inset, rgb(185, 211, 251) 0px 0px 0px 1px inset", "the 1px inset that makes the edge 2px");   // TQ-F203BB, Dec 27: v7 keeps var(--well) under it (app.css html.ui-v7 .xb textarea:focus)
+      assert.equal(s.bc, "rgb(185, 211, 251)", "border in --focus (ICE; was rgb(90,169,255), Dec 29)");
     }
   });
   if (phone) {

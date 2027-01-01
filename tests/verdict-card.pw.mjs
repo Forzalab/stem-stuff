@@ -122,7 +122,7 @@ try {
         assert.ok(!/ 0px/.test(g.radius), "the box keeps all four corners (no flat join): " + g.radius);
         assert.equal(g.bg, g.restBg, "right: the box keeps its resting ground (SPEC §7 BACKGROUND now covers the closed box too)"); assert.equal(g.vkBg, "rgba(0, 0, 0, 0)", "the mark is a plain glyph, no slot tile (VERDICT-MARK-INERT, Tony Nov 15)");
         assert.ok(g.nf.w > 0 && g.nfBg === "rgba(0, 0, 0, 0)" && !g.nxKv, "Next has no plate of its own and no verdict tint: " + g.nfBg + " " + g.nxKv);
-        assert.equal(g.nxBg, "rgb(40, 51, 82)", "SHIPPED KEY: right exits to the plain --chip Next: " + g.nxBg);
+        assert.equal(g.nxBg, "rgb(185, 211, 251)", "every Next is ice (was --chip rgb(40,51,82); Dec 29): " + g.nxBg);
         assert.match(String(g.nxD), /M\s*5\s+12/, "SHIPPED KEY: the arrow is back: " + g.nxD);
       } else {
         assert.equal(g.bg, g.restBg, "wrong: SPEC §7 BACKGROUND (Tony Nov 25 07:38): the box keeps its resting ground"); assert.equal(g.ffBw, "0px 0px 0px 0px");

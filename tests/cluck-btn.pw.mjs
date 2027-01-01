@@ -26,7 +26,7 @@ const col = s => { if (/^oklab/i.test(s)) { const m = s.match(/-?\d*\.?\d+/g).ma
 const rgb = a => `rgb(${Math.round(a[0])}, ${Math.round(a[1])}, ${Math.round(a[2])})`;
 const lum = s => { const m = s.match(/[\d.]+/g).map(Number); const [r, g, b] = m.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const OFF_FILL = "rgb(47, 66, 104)", OFF_DUCK = "rgb(66, 107, 164)";   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / --action 50% quiet duck over --chip; 1.84:1 */
+const OFF_FILL = "rgb(66, 80, 113)", OFF_DUCK = "rgb(108, 127, 163)";   /* COLD TINT (Tony Dec 7 11:38): --action 20% wash / --action 50% quiet duck over --chip; 1.99:1 */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = /^\d+$/.test(process.argv[2] || "") ? +process.argv[2] : 8899, BASE = `http://127.0.0.1:${PORT}`;
@@ -140,7 +140,7 @@ try {
         await settled(page, "#cluckBtn");
         s = await read();
         assert.equal(s.st, "off"); assert.equal(s.aria, "true");
-        assert.notEqual(s.bg, "rgb(255, 166, 62)", w + ": off is still tangerine (the bug)"); assert.equal(rgb(col(s.bg)), OFF_FILL, w + ": off fill is the 14% --action wash, computed " + s.bg);
+        assert.notEqual(s.bg, "rgb(255, 166, 62)", w + ": off is still tangerine (the bug)"); assert.equal(rgb(col(s.bg)), OFF_FILL, w + ": off fill is the 20% --action wash, computed " + s.bg);
         assert.notEqual(rgb(col(s.bg)), s.chip, w + ": off fill is not the plain --chip slate: " + s.bg);
         assert.ok(col(s.bg)[2] >= col(s.bg)[0], w + ": off fill is not cool (blue < red): " + s.bg);
         assert.equal(rgb(col(s.duck)), OFF_DUCK, w + ": off duck is the quiet --action blue, computed " + s.duck); assert.equal(s.shadow, "none", w + ": off keeps no raise");
