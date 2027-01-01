@@ -70,16 +70,80 @@ export function answerOf(prob, last) {   // { h: the hero (spec 2026-12-20 §3: 
 }
 /* A drawn formula is whole or absent, in the hero and in the small line. Plain text ends with an ellipsis. */
 const tallest = el => Math.max(0, ...[...el.querySelectorAll('.katex-html .strut')].map(x => x.getBoundingClientRect().height));
-/* The hero, by measured room: one line at 40px; else what cannot wrap (a number, letters, a formula) is drawn smaller, down to 20px; else
+/* == §shorten == an answer that does not fit at full size is written shorter, by measured room (TQ-600B36): first the same value in fewer signs, then the
+   unit (never an orange one) or a choice's words go to the small line, last "…" for digits left away. A cut is used only when its full text stands whole in the small line. */
+const SCI_RE = /^([+\-\u2212\u2013]?)(\d+\.?\d*|\.\d+)(?:[eE]([+\-]?\d+)|\s*[*x\u00d7]\s*10\^\(?([+\-]?\d+)\)?)?$/;
+const PICK_MIN = 5;   // rem: this much of a choice's words is seen in the small line, else the words stay in the hero
+function numOf(t) {   // { sg, int, fr, d: meaningful digits, x: power of ten of the first one, lead: zeros before it, e: typed with a power }; null = not a number, or 0
+  const m = SCI_RE.exec(t); if (!m) return null;
+  const [int, fr = ''] = m[2].split('.'), all = int + fr, lead = all.search(/[1-9]/); if (lead < 0) return null;
+  let d = all.slice(lead); const e = m[3] ?? m[4];
+  if (!m[2].includes('.')) d = d.replace(/0+$/, '');   // end zeros of a whole number only give its size; after a point they carry meaning
+  return { sg: m[1], int, fr, d, lead, x: int.length - 1 - lead + Number(e || 0), e: e != null };
+}
+const mant = d => d[0] + (d.length > 1 ? '.' + d.slice(1) : '');
+function exactForms(t) {   // 0.00001230 = 1.230e-5; A, C, D = ACD
+  if (/^[A-Z](, [A-Z])+$/.test(t)) return [t.replace(/, /g, '')];
+  const v = numOf(t), f = v && `${v.sg}${mant(v.d)}e${v.x}`;
+  return f && f.length < t.length ? [f] : [];
+}
+function cutForms(t) {   // his own form as long as 3 meaningful digits fit, else the power of ten; digits are left away, never rounded
+  const v = numOf(t); if (!v) return [];
+  const own = [], pow = [], from = v.int.length - v.lead;   // meaningful digits before the point
+  for (let n = Math.min(v.d.length - 1, 14); n >= 3; n--) {
+    if (!v.e && v.fr && n > from) own.push(`${v.sg}${v.int || '0'}.${v.fr.slice(0, n - from)}\u2026`);
+    pow.push(`${v.sg}${mant(v.d.slice(0, n))}\u2026e${v.x}`);
+  }
+  return [...own, ...pow];
+}
+const typedMath = t => /[*^/=+()]/.test(t) && !/[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(t);   // not a sentence
+/* The forms of one hero, best first: { n: its text, u: the unit goes down, L: the choice's letter stands big, s: html the small line adds }. */
+function formsOf({ t, html, u, free, sign, choice, math, words }) {
+  if (choice) return [{ L: 1, s: html }];
+  if (math || words) return [];
+  const exact = exactForms(t), cut = cutForms(t), full = sign + html, low = f => ({ ...f, u: 1, s: f.s ? `${full} ${u}` : `in ${u}` });
+  const up = exact.map(n => ({ n })), cuts = cut.map(n => ({ n, s: full }));
+  return free ? [...up, low({}), ...up.map(low), ...cuts, ...cuts.map(low)] : [...up, ...cuts];
+}
+const say = el => { const c = el.cloneNode(true); c.querySelectorAll('sup').forEach(x => { x.textContent = '^' + x.textContent; }); return c.textContent.trim(); };
+function unshort(hero) {   // back to the answer as typed
+  const o = hero._vcShort; if (!o) return;
+  hero._vcShort = null; o.at.innerHTML = o.html; o.unit.hidden = false; o.down?.remove();
+  if (o.a) o.a.hidden = false; if (o.spare) o.spare.hidden = true;
+  if (o.num) o.num.replaceWith(...o.num.childNodes);
+  hero.removeAttribute('role'); hero.removeAttribute('aria-label');
+}
+function shorten(hero, a, spare, math, fits) {
+  const unit = [...hero.children].filter(x => x.matches('.vc-u')).at(-1), line = hero.parentElement.querySelector('.vc-one > span'); if (!unit || !line) return false;
+  let at = a || hero.querySelector('.vc-sw'), num = null;
+  if (!at) { const t = [...hero.childNodes].find(x => x.nodeType === 3 && x.data.trim()); if (!t) return false; at = num = document.createElement('span'); t.replaceWith(at); at.append(t); }
+  const html = at.innerHTML, t = at.textContent.trim(), u = unit.innerHTML, bad = hero.querySelector(':scope > .vc-bad')?.getAttribute('aria-label') || '', base = hero.className;
+  const forms = formsOf({ t, html, u, free: !!u && !unit.querySelector('.vc-bad'), sign: bad && (bad === 'minus' ? '\u2212' : '+'), choice: !!spare, math, words: !!a && !typedMath(t) });
+  for (const f of forms) {
+    const o = hero._vcShort = { at, html, unit, a, spare, num: null };
+    hero.classList.remove('vc-many'); if (f.n != null) at.textContent = f.n; unit.hidden = !!f.u;
+    if (f.L) { a.hidden = true; spare.hidden = false; }
+    if (f.s) { o.down = document.createElement('span'); o.down.className = 'vc-pick'; o.down.innerHTML = ` \u00b7 ${f.s}`; line.append(o.down); }
+    let ok = fits();
+    if (ok && f.L) { fitPick(hero.closest('.vc-card'), o.down); const r = o.down.getBoundingClientRect(); ok = !o.down.hidden && line.getBoundingClientRect().right - r.left >= Math.min(PICK_MIN * 16 * U(), r.width - 1) && line.offsetHeight <= parseFloat(getComputedStyle(line).lineHeight) + 1; }   // a tall formula never pushes the hero down
+    else if (ok && f.s) ok = line.scrollWidth <= line.clientWidth;
+    if (ok) { o.num = num; if (!math) { hero.setAttribute('role', 'img'); hero.setAttribute('aria-label', f.L ? `${spare.textContent}: ${t}` : `${bad} ${t} ${say(unit)}`.trim()); } return true; }
+    unshort(hero); hero.className = base;
+  }
+  num?.replaceWith(...num.childNodes); return false;
+}
+/* The hero, by measured room: one line at 40px; else shorter content (§shorten); else what cannot wrap (a number, letters, a formula) is drawn smaller, down to 20px; else
    the mock's hint style: words in 2 lines, a number or an answer with a unit in as many as it needs (no digit and no unit is lost); a
    formula that would be cut there too gives the letter. */
 const DIGIT_MID = .3625;   // em: from the middle of the hero's line down to the digits' foot; the chips stand there (--db .46875rem at 40px)
 function fitHero(hero) {
   const base = hero._vcBase || (hero._vcBase = hero.className), a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a && !!a.querySelector('.katex'), el = a || hero;
   const size = (px, line) => { const r = 16 * U(); el.style.fontSize = px ? `${px / r}rem` : ''; if (px && !a) hero.style.setProperty('--db', `${(line / 2 - DIGIT_MID * px) / r}rem`); else hero.style.removeProperty('--db'); };
-  hero.className = base; size(0); if (a) a.hidden = false; if (spare) spare.hidden = true;
+  unshort(hero); hero.className = base; size(0); if (a) a.hidden = false; if (spare) spare.hidden = true;
   const full = parseFloat(getComputedStyle(hero).fontSize), line = parseFloat(getComputedStyle(hero).lineHeight);
   const fits = () => (!a || a.scrollWidth <= a.clientWidth + 1) && hero.scrollWidth <= hero.clientWidth + (a ? 1 : 0) && hero.offsetHeight <= line + 1;
+  if (fits() && !hero.classList.contains('vc-many')) return;
+  if (shorten(hero, a, spare, math, fits)) return;
   if (fits()) return;
   if (math || !a) {
     for (let px = full - 2 * U(); px >= HERO_MIN * U() - .1; px -= 2 * U()) { size(px, line); if (fits()) return; }

@@ -39,6 +39,8 @@
 .vc-hint .vc-u { display: inline-block; color: var(--vc-b); margin-left: .375rem; }   /* the unit goes to the next line whole */
 .vc-hint .vc-bad svg { width: .7em; height: .7em; fill: none; stroke: currentColor; stroke-width: 5.6; }
 .vc-wait .katex { visibility: hidden; }   /* until KaTeX's fonts are in and the size is final */
+.vc-one sup { line-height: 0; }   /* a unit in the small line never makes the line higher */
+.vc-hero [hidden] { display: none; }
 .vc-hero.vc-many { font-size: 1.5rem; }   /* more than 4 letters */
 .vc-hint.vc-math { display: block; overflow-x: auto; }   /* a formula is never clamped away: the whole hint, wrapped */
 .vc-hero .vc-u { font: 400 1.25rem/1 var(--vc-f); color: var(--vc-b); letter-spacing: 0; margin-left: .375rem; }
