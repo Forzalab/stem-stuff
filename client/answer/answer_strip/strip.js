@@ -323,13 +323,16 @@
     st.spins.forEach(function (s) { st.anims.push(s.animate(kf, opt)); });
     st.w = w; st.h = h;
   }
+  function ibCut(ring) {                                     // the circles hang in .ib-cut: it clips them just outside the field, so they never widen the page
+    var c = D.createElement("i"); c.className = "ib-cut"; c.setAttribute("aria-hidden", "true"); ring.append(c); return c;
+  }
   function ib3Start(f) {
     var ring = D.createElement("div"), glow = D.createElement("div");
     ring.className = "ib3-ring"; glow.className = "ib3-glow";
     ring.setAttribute("aria-hidden", "true"); glow.setAttribute("aria-hidden", "true");
     var a = D.createElement("i"), b = D.createElement("i");
     a.className = b.className = "ib3-spin"; a.setAttribute("aria-hidden", "true"); b.setAttribute("aria-hidden", "true");
-    ring.append(a); glow.append(b); f.append(ring, glow);
+    ibCut(ring).append(a); glow.append(b); f.append(ring, glow);
     var inp = f.querySelector("input.ans");
     inp.readOnly = true;                                      // the input is read-only while checking (SOFT-LIFT §6)
     f.setAttribute("aria-busy", "true");
@@ -410,9 +413,10 @@
     var ring = D.createElement("div");
     ring.className = "ib4-ring"; ring.dataset.v = want; ring.dataset.a0 = (+a0 || 0).toFixed(2);
     ring.setAttribute("aria-hidden", "true");
+    var box = ibCut(ring);
     function arc(cls, len) {
       var i = D.createElement("i"); i.className = "ib4-arc " + cls; i.dataset.len = len; i.setAttribute("aria-hidden", "true");
-      ring.append(i); return i;
+      box.append(i); return i;
     }
     var A = arc("ib4-a", LA), B = arc("ib4-b", LB), C = arc("ib4-c", LC);
     var set = function (el, deg) { el.style.transform = "rotate(" + (+deg).toFixed(3) + "deg)"; };
