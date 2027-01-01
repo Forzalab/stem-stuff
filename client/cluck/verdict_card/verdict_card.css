@@ -144,7 +144,7 @@
    card, and between two stacked cards; the card itself is untouched */
 .cl #clTabEP > .vc-slot, .cl .msg > .vc-slot { margin-top: var(--s6); }
 .cl #clTabEP > .vc-slot:first-child, .cl #clTabEP > .cl-thread:first-child:empty + .vc-slot { margin-top: 0; }   /* the first thing in the list (TQ-A1B0C1) */
-.cl #clTabEP > .cl-starters[hidden]:first-child + .cl-thread:empty + .vc-slot { margin-top: .5rem; }   /* only hidden things stand over it: its own place = its sticky place (top below), no empty room to scroll past (TQ-3D636A) */
+.cl #clTabEP > .cl-starters[hidden]:first-child + .vc-slot, .cl #clTabEP > .cl-starters[hidden]:first-child + .cl-thread:empty + .vc-slot { margin-top: .5rem; }   /* only hidden things stand over it: its own place = its sticky place (top below), no empty room to scroll past (TQ-3D636A); the same gap once the first chat has moved the thread under the card, so the card keeps its place */
 /* a Compare reply under its card stands as far from it as any reply (TQ-A1B0C1); its status line is never drawn under the card */
 html.vc-on .cl #clTabEP > .vc-slot + .cl-thread > .cl-st:first-child:not(:has(> button)) { position: absolute; translate: 0 -1em; }   /* hidden line, still above its reply */
 html.vc-on .cl #clTabEP > .vc-slot + .cl-thread:has(> .cl-st:first-child + .cl-cmp):not(:has(> .cl-st > button)) { margin-top: 2rem; }
