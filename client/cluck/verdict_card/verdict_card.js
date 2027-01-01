@@ -83,8 +83,7 @@ function numOf(t) {   // { sg, int, fr, d: meaningful digits, x: power of ten of
   return { sg: m[1], int, fr, d, lead, x: int.length - 1 - lead + Number(e || 0), e: e != null };
 }
 const mant = d => d[0] + (d.length > 1 ? '.' + d.slice(1) : '');
-function exactForms(t) {   // 0.00001230 = 1.230e-5; A, C, D = ACD
-  if (/^[A-Z](, [A-Z])+$/.test(t)) return [t.replace(/, /g, '')];
+function exactForms(t) {   // 0.00001230 = 1.230e-5; letters keep their commas (A, C, D)
   const v = numOf(t), f = v && `${v.sg}${mant(v.d)}e${v.x}`;
   return f && f.length < t.length ? [f] : [];
 }
