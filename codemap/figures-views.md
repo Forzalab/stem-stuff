@@ -27,7 +27,7 @@ Non-goals: no parsing / gating / leak checks of replies (oui.py + views_gate.py 
 | `client/cluck/figures/formula-figs.js` | Small pictures for formula-sheet rows (`FormulaFigs`). | formula sheet figures |
 | `client/cluck/openui_views/views.js` | OpenUI Lang renderer in the browser: register / render / stream / mountView, class Session (per-statement paint + error boundary), drawGraph, drawGeometry, components View Head Text Table Graph Geometry Callout Answer Steps Hints Predict Reveal Doodle. Has a CODEMAP header. | a Cluck reply view renders wrong; add or change a view component |
 | `client/cluck/openui_views/views-lib.js` | Component list of the stem view library (from shared/openui/library.json). | add a view component |
-| `client/cluck/openui_views/views.css` | Styles of the views. | view look |
+| `client/cluck/openui_views/views.css` | Styles of the views. Under `html.ui-v7` the step Next ink is `--action-ink`. | view look |
 | `shared/openui/` | OpenUI view registry (registry.json, the source), library.json (generated), checkers.json, prompts. | view components |
 | `client/labs/views_demo/` | The views demo only (views-demo*). Old prototype pages are in `archive/try/`. | views demo |
 

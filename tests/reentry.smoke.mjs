@@ -149,7 +149,7 @@ await step("touch phone: tab return keeps guard: dim .55, click swallowed, live 
     assert.deepEqual(page.errs, [], "page errors: " + page.errs.join("; "));
   } finally { await ctx.close(); }
 });
-await step("touch phone: the submit key dims and wakes with the tiles, and has their corners", async () => {
+await step("touch phone: the submit key dims and wakes with the tiles, and keeps its own 35% corner", async () => {
   const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, touch: true });
   try {
     await tapAt(page, await center(page, "#q .opt"));
@@ -157,7 +157,7 @@ await step("touch phone: the submit key dims and wakes with the tiles, and has t
     const look = () => page.evaluate(() => ["#q .opt", "#mcGo"].map(s => { const c = getComputedStyle(document.querySelector(s)); return { o: +c.opacity, r: c.borderTopLeftRadius }; }));
     const both = t => page.waitForFunction(t => ["#q .opt", "#mcGo"].every(s => Math.abs(+getComputedStyle(document.querySelector(s)).opacity - t) <= 0.011), t, { timeout: 2500 }).catch(async () => assert.fail(`tiles and key not both at ${t}: ${JSON.stringify(await look())}`));
     const [tile, key] = await look();
-    assert.equal(key.r, tile.r, "corners of the key under the tiles = corners of a tile");
+    assert.deepEqual([key.r, tile.r], ["35%", "16px"], "the key under the tiles is --r-key (KEY-35), a tile keeps its 1rem");
     await returnToTab(page); await both(0.55);
     await both(1);
   } finally { await ctx.close(); }
