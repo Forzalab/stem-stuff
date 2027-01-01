@@ -427,6 +427,21 @@ for (const [name, want, reply] of [["fails", /5 left/, { status: 200, contentTyp
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
+/* the page counts as the server does: a free ask that never left the device is not spent; one sent with no answer may be, so it stays spent */
+for (const [name, tag] of [["with no net is never sent: Free is back and the next one is free", true], ["is sent and the line breaks: no Free, as the server may have counted it", false]])
+  if (dw_) await step(`@desk ${dw_}: the free chip ${name}`, async () => {
+    const page = await open(dw_, "#BANK_CVT", true), chip = () => page.evaluate(() => document.querySelector("#cluck .cl-starters:not([hidden]) .cl-starter")?.textContent);
+    await page.evaluate(() => { location.hash = "#CALC1_CVT5"; }); await page.waitForFunction(() => document.querySelector("#cluck .cl-starter")?.textContent === "FreeWhy a ramp?", null, { timeout: 8000 }); await settled(page, "#q");
+    if (tag) await page.context().setOffline(true); else await page.route("**/chat", r => r.abort("connectionreset"));
+    await page.click("#cluck .cl-starter");
+    await page.waitForFunction(() => /Oops, didn't load/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.querySelector("#cluck").classList.contains("wbusy"), null, { timeout: 8000 });
+    await page.context().setOffline(false); await page.unroute("**/chat"); await settled(page, "#cluck .cl-fi");
+    assert.equal(await chip(), (tag ? "Free" : "") + "Why a ramp?", "the chip after the failure");
+    await page.click("#cluck .cl-starter"); await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.querySelector("#cluck").classList.contains("wbusy"), null, { timeout: 10000 });
+    assert.deepEqual([!!page.chats.at(-1).starter, await page.evaluate(() => document.querySelector("#cluck .cl-fi .left").textContent)], tag ? [true, "5 left"] : [false, "4 left"], "starter sent, count");
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);

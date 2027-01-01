@@ -2413,6 +2413,7 @@ async function clSend(msg, o = {}) {                                      // o.s
   addEventListener("pagehide", onHide);
   const t0 = Date.now(), tp = traceparent(), fail = x => { err = "fail"; inc = reqInc("chat", "/chat", t0, { q: w.code, tp, ...x }); }, fr = frReq("chat", tp);
   let sErr = null, flagFirst = false;
+  const noNet = navigator.onLine === false;                                // the browser had no net at the send: with no answer either, the ask never left this device
   try {
     window.stemBrainrot?.fold?.();                                        // Tony, Nov 3: Cluck starts to generate: the brainrot folds (desktop)
     r = await fetch("chat", { method: "POST", headers: { "content-type": "application/json", traceparent: tp }, credentials: "same-origin", signal: w.ctl.signal,
@@ -2452,7 +2453,7 @@ async function clSend(msg, o = {}) {                                      // o.s
     if (err === "limit") { for (const x of both) x.out = true; box.remove(); answered(); }   // it can never be sent: no draft left
     else re.innerHTML = wishHTML(err === "hourly" ? "Oh duck, Cluck is tired! Come back later." : LOST_REPLY) + incHTML(inc);
   } else say(speakable(stripFigs(text)));   // TQ-12C8AE: the assistant turn was already pushed + saved above (before the typing settled), so a re-entry shows it, not a regen
-  if (err === "hourly" && o.starter) { const a = drEnt(w.code)?.ask; if (a) drPut(w.code, drGet(w.code), { ...a, free: false }); }   // TQ-CB1D8E: the hourly refusal alone gives the free ask back (serve.py starter_give_back)
+  if ((err === "hourly" || noNet && !r) && o.starter) { const a = drEnt(w.code)?.ask; if (a) drPut(w.code, drGet(w.code), { ...a, free: false }); }   // TQ-CB1D8E: the free ask is back after the hourly refusal (serve.py starter_give_back) or when it was never sent. Sent and no answer = unknown: it stays spent, so the page never offers a question the server refuses
   clThreadSave(w);   // TQ-5F5478: the finished turn (or the limit) is saved before the field redraws; a failed turn was already popped above
   removeEventListener("pagehide", onHide);
   clAsk();
