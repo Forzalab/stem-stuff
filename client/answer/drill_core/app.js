@@ -179,7 +179,7 @@ function keyGlyph(b, name) {
 }
 function keyReset(b) {
   if (!b) return;
-  clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
+  clearTimeout(b._kIn); clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
@@ -194,12 +194,12 @@ function keyVerdict(b, v, src) {
   const fs = keySvg(src || b), s = keySvg(b);
   let a = 0, spinning = false;
   if (fs) { const k = keyAngle(src || b); if (k != null) { a = k; spinning = true; } else if (src && typeof src._kA === "number") { a = src._kA; spinning = true; } }
-  clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
+  clearTimeout(b._kIn); clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-wait", "k-ok", "k-bad", "k-exit");
   if (v === "bad" && !b.classList.contains("nx")) b.disabled = true;   // T17b-1: the .nx is a nav key, not the retry Check: a finished item has no next edit to re-arm it
   const swap = () => { if (!KEY_CSS_D) { b.classList.add("k-swap"); clearTimeout(b._kSpin); b._kSpin = setTimeout(() => b.classList.remove("k-swap"), 220); } };
   /* grading is removed one task after feedback(): stage after it, so the busy rules never fight the verdict */
-  setTimeout(() => {
+  b._kIn = setTimeout(() => {
     if (spinning && KEY_CSS_D && a) {
       b.classList.add("k-stop", "k-spin"); if (s) s.style.rotate = a + "deg";
       void b.getBoundingClientRect();
