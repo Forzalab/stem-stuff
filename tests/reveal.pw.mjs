@@ -69,7 +69,7 @@ const rows = page => page.$$eval("#q .opt", os => os.map(o => ({ id: o.dataset.i
 
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 try {
-  const mk = async (diet, ui) => {
+  const mk = async (diet, { ui } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: "block", ...(ui ? { ui } : {}) });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); localStorage.setItem("stem-voice", "off"); } catch { /* */ } });
     if (diet) await ctx.addCookies([{ name: "stem-mode", value: "diet", url: BASE }, { name: "stem-mode-v", value: "2", url: BASE }]);
@@ -149,7 +149,7 @@ try {
   });
   await S.ctx.close();
 
-  const O = await mk(false, "off");
+  const O = await mk(false, { ui: "off" });
   await step("old look, sugar mc: a lockout reveal is not a right answer: no calm nod", async () => {
     await O.page.route("**/explain", () => new Promise(() => {}));   // held while the lockout paints; the second paint does not replace the chip again
     await go(O.page, "CALC1_V01");

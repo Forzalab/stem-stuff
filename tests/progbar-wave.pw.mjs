@@ -44,12 +44,12 @@ async function typePart(page, i, v) {
   await page.fill(`#q .part[data-i="${i}"] .ans`, v); await page.press(`#q .part[data-i="${i}"] .ans`, "Enter");
   await page.waitForFunction(k => window.__drill.state.tries.length > k, n, { timeout: 6000 });
 }
-/* a fresh context on the bank; flag = "on" stores stem-ui=v7 (fx.js then sets html.ui-v7 before first paint), "off" leaves it */
+/* a fresh context on the bank; flag = "on" stores stem-ui=v7 (fx.js then sets html.ui-v7 before first paint), "off" stores the old look */
 async function fresh(browser, flag, w = 390, h = 844, extra = {}) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", ...extra });
   await c.addInitScript(f => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); localStorage.setItem("stem-voice", "off");
     for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
-    if (f === "on") localStorage.setItem("stem-ui", "v7"); }, flag);   // the real path: fx.js reads it in <head> and sets html.ui-v7
+    localStorage.setItem("stem-ui", f === "on" ? "v7" : "off"); }, flag);   // the real path: fx.js reads it in <head> and sets html.ui-v7
   const p = await c.newPage();
   const errs = []; p.on("pageerror", e => errs.push(String(e.message))); p.__errs = errs;
   await p.goto(BASE + "/#BANK_PB1");

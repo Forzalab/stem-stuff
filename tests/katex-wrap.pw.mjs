@@ -49,7 +49,16 @@ function measure() {
     const box = t.getBoundingClientRect(), row = t.closest(".opt").dataset.l;
     for (const k of t.querySelectorAll(".katex")) {
       const r = k.getBoundingClientRect(), sc = k.closest(".kx-scroll"), v = (sc || k).getBoundingClientRect();   // a scroller shows only its box
-      if (v.right > box.right + 1 || v.left < box.left - 1) { out.overflow++; out.where.push(`${row} overflow`); }
+      /* v7 LONG-MATH (bento.css, Tony Nov 18): a formula wider than its full row makes the tile's WORDS scroll (.opt[data-x] .txt), nothing is cut. Then the
+         words' box must sit inside the tile and the formula inside what it scrolls to; a .txt that does not scroll must hold the formula itself */
+      if (getComputedStyle(t).overflowX === "auto") {
+        const tile = t.closest(".opt").getBoundingClientRect();
+        if (box.right > tile.right + 1 || box.left < tile.left - 1 || v.right - box.left + t.scrollLeft > t.scrollWidth + 1) { out.overflow++; out.where.push(`${row} overflow (scrolling tile)`); }
+        else if (v.right > box.right + 1) out.scrolled++;
+      } else {   // a .txt that does not scroll clips nothing (bento.css: .kx-scroll overflow visible): the row is the tile, less its 20px side inset (the letter's left: 20px)
+        const tile = t.closest(".opt").getBoundingClientRect(), v7 = document.documentElement.classList.contains("ui-v7");
+        if (v.right > (v7 ? tile.right - 20 : box.right) + 1 || v.left < box.left - 1) { out.overflow++; out.where.push(`${row} overflow`); }
+      }
       const bs = [...k.querySelectorAll(".katex-html > .base")].map(b => b.getBoundingClientRect());   // a new line starts below where the last one ended
       if (bs.some((b, i) => i && b.top >= bs[i - 1].bottom - 1)) { out.broken++; out.where.push(`${row} broken`); }
       if (sc) out.scrolled++;

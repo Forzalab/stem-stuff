@@ -66,7 +66,7 @@ async function fresh(init = {}) {
   return { ctx, page: await ctx.newPage() };
 }
 try {
-  const { ctx, page } = await fresh();
+  let { ctx, page } = await fresh();
   await step("fresh '/': the Exam 2 bank's dead-easy opener, the bar says 'Exam 2' only, no bank menu", async () => {
     await page.goto(BASE + "/");
     await opened(page, PLAN[0]);
@@ -85,6 +85,13 @@ try {
     await opened(page, PLAN[4]);
     assert.equal(tierOf(PLAN[4]), 2);
   });
+
+  // TQ-3A0941: the next two steps press the front bank's Shuffle / Skip keys; only the old look has them, so carry this device over
+  const oldUrl = page.url(), oldState = await ctx.storageState();
+  await ctx.close();
+  ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", ui: "off", storageState: oldState });
+  page = await ctx.newPage();
+  await page.goto(oldUrl); await anyOpen(page);
 
   await step("'Shuffle' switches to the shuffle queue and stays switched; 'Start with easy ones' switches back", async () => {
     await page.click("#qlistBtn");
