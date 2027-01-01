@@ -77,7 +77,13 @@ const shouldPrefetch = code => !painting && wishLog().length < WISH_AUTO && seen
    (a new deploy = new prompts = a fresh reply), value { text, t }; the last 30 kept, none older than 7 days. A revisit or a reload shows the
    text at once: no new call, no wait lines, no caret. Blocked or full storage = no cache, as before */
 const CK = "stem-cluck", CK_MAX = 30, CK_TTL = 7 * 864e5;
-const ckKey = (code, t, n) => { const p = t ? (t.c ?? t.a ?? "") : ""; return "v2|" + code + "|" + (window.stemRedo?.has(code) ? window.stemRedo.get().n : "-") + "|" + (Number.isInteger(n) ? n : (S && S.code === code ? S.tries.length : 0)) + "|" + (t && Number.isInteger(t.part) ? t.part + ":" : "") + (Array.isArray(p) ? [...p].map(String).sort().join(",") : String(p)) + "|" + (document.querySelector('meta[name="stem-build"]')?.content || "dev"); };
+/* one number for a try, live and after a reload: a check with no verdict ("pending": no net, a 5xx) is no try, and a "locked" one is not kept
+   (app.js saveDone keeps right and wrong ones only). Never an index into S.tries: that one moves when a pending entry goes */
+const triesOk = () => (S?.tries || []).filter(t => t.v === "correct" || t.v === "wrong");        // triesOk()[n - 1] = try n
+const triesIn = () => (S?.tries || []).filter(t => t.v !== "pending");
+const tryNo = t => { const i = S?.tries ? S.tries.indexOf(t) : -1; return i < 0 ? 0 : S.tries.slice(0, i).filter(x => x.v === "correct" || x.v === "wrong").length + (t.v === "pending" ? 0 : 1); };
+const triesN = () => tryNo(triesIn().at(-1));
+const ckKey = (code, t, n) => { const p = t ? (t.c ?? t.a ?? "") : ""; return "v2|" + code + "|" + (window.stemRedo?.has(code) ? window.stemRedo.get().n : "-") + "|" + (Number.isInteger(n) ? n : (S && S.code === code ? triesN() : 0)) + "|" + (t && Number.isInteger(t.part) ? t.part + ":" : "") + (Array.isArray(p) ? [...p].map(String).sort().join(",") : String(p)) + "|" + (document.querySelector('meta[name="stem-build"]')?.content || "dev"); };
 /* F3 (desync): key = "v2|" code | round ("-" outside a redo round, the value check() sends) | tries used so far | sorted picks | build. The round and the
    tries decided the reply on the server (REVEAL, the pre-try rule), so they are part of the key. Old-shape keys (no "v2|") never match: they die by TTL / the cap.
    A reply the server marked closed / REVEAL yes (response header X-Cluck-Reveal: 1) is never put in: ckOk(r) is true only for an explicit "0" (no header = unknown = not cached) */
@@ -96,11 +102,11 @@ function wishFromCache(w) {                                                // a 
      But when that try IS a miss (askTry: the latest wrong, or the last try on a non-multi), it is the only candidate: probing
      older tries served the FIRST miss's reply after a 2nd wrong and no new /explain ever fired for the new value (cluck-v2). */
   const at = askTry(), wrong = [...S.tries].reverse().find(x => x.v === "wrong");
-  const cands = [...new Set(at?.v === "wrong" ? [at] : [at, wrong, ...[...S.tries].reverse()].filter(Boolean))];
+  const cands = [...new Set(at?.v === "wrong" ? [at] : [at, wrong, ...triesIn().reverse()].filter(Boolean))];
   for (const t of cands) {
-    const i = S.tries.indexOf(t) + 1, mine = rpList(w.code).find(e => !e.c && e.i === i);
+    const i = tryNo(t), mine = rpList(w.code).find(e => !e.c && e.i === i);
     if (mine) { const text = mine.text; Object.assign(w, { key: ckKey(w.code, t, i), n: i, tr: clTry(t), text, quack: mine.q, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 }); return true; }
-    for (const key of [...new Set([ckKey(w.code, t, S.tries.indexOf(t) + 1), ckKey(w.code, t)])]) {
+    for (const key of [...new Set([ckKey(w.code, t, i), ckKey(w.code, t)])]) {
       if (w._thCmp?.text && key === w._thCmp.key) continue;
       const text = ckGet(key);
       if (!text) continue;
@@ -133,7 +139,7 @@ function wishNew(ex) {                                                       // 
   const w = (wish = Object.assign(newWish(), { spent }, ex));
   if (prev) Object.assign(w, { chat: prev.chat, cmp: prev.cmp, _thCmp: prev._thCmp, _thDone: prev._thDone || prev.idle, busy: !!prev.busy, spent: prev.spent ?? spent, free: prev.free || 0, out: !!prev.out });
   else clThreadLoad(w);   // TQ-5F5478: this question's saved thread (chat turns + Compare) rides along, so a reload / switch-back shows it again
-  w.n = S.tries.indexOf(askTry()) + 1;
+  w.n = tryNo(askTry());
   if (prev && prev.n && prev.n !== w.n) clFreeze(prev);                    // a new try: the old reply stays, the live box moves on
   clFlow(w);
   return w;
@@ -151,7 +157,7 @@ function wishOnWrong() {
      number) restarts the stream with the latest try, so the box never keeps explaining the first one (C4a, "stream every miss") */
   if (wish && wish.code === S.code && !wish.idle && !(wish.started && wish.key && wish.key !== ckKey(wish.code, askTry()))) { wishPaint(); window.stemCluckBtn?.sheen("wrong"); return; }
   if (painting && V7() && idleStays()) return;
-  if (!painting) rpForget(S.tries.indexOf(askTry()) + 1);                  // a try just graded has no reply yet: a saved one is from a wiped record
+  if (!painting) rpForget(tryNo(askTry()));                  // a try just graded has no reply yet: a saved one is from a wiped record
   const w = wishNew();
   /* a wrong answer never opens Cluck by itself (B7 ii, Tony Oct 18):
      Desktop with the sheet already open (the free steps): it turns to Cluck's text, as before */
@@ -163,13 +169,13 @@ function wishOnWrong() {
   if (w.started) { wishStart(true); clPinReply(w); auto(); }                             // the reply streams now, in the background: one request, reused on open
 }
 const scratchTail = () => ($("#scratch")?.value || "").slice(-1500);      // the newest work: the NOTE reads the move (serve.py SCRATCH_MAX)
-const askTry = () => (S.prob.type === "multi" && [...S.tries].reverse().find(x => x.v === "wrong")) || S.tries.at(-1) || {};   // the try Cluck is asked about (/explain and /chat agree)
+const askTry = () => (S.prob.type === "multi" && [...S.tries].reverse().find(x => x.v === "wrong")) || triesIn().at(-1) || S.tries.at(-1) || {};   // the try Cluck is asked about (/explain and /chat agree)
 const wishRound = code => (window.stemRedo.has(code) ? { round: window.stemRedo.get().n } : {});   // app.js check()'s expression: a redo round's tries namespace
 /* telemetry (cluck_ask / cluck_reply): where the student is when Cluck is asked. code = the bank, item = the question; telemetry.js scrubs the text */
 const ckTel = () => ({ code: bank ? bank.code : null, item: S ? S.code : null, tries_left: S ? Math.max(0, maxTries(S.prob) - S.tries.length) : null, after_wrong: !!S && S.tries.some(x => x.v === "wrong") });
 async function wishStart(auto) {
-  const w = wish, t = askTry(), key = ckKey(w.code, t, S.tries.indexOf(t) + 1 || S.tries.length);   // a multi: the part that was missed (the newest try may be a later right part: the drawer's Ask Cluck came after it); the count is the explained try's own index, so a re-entry probes back to it (TQ-12C8AE)
-  w.n = S.tries.indexOf(t) + 1 || S.tries.length; clFlow(w);
+  const w = wish, t = askTry(), key = ckKey(w.code, t, tryNo(t));   // a multi: the part that was missed (the newest try may be a later right part: the drawer's Ask Cluck came after it); the count is the explained try's own index, so a re-entry probes back to it (TQ-12C8AE)
+  w.n = tryNo(t); w.s = rpSig(t); clFlow(w);
   w.fresh = true;                                         // FIG-DRAW-IN: this reply is being streamed now (a cache hit never sets it: static)
   w.key = key; w.tr = clTry(t);                                                           // the try this text explains (Compare: a later right one needs its own)
   w.started = true; w.ctl = new AbortController();
@@ -2166,7 +2172,7 @@ function clFreeze(p) {                                                    // the
 }
 function clThreadFor(n) {                                                 // the group for turns sent after n graded tries; an empty first .cl-thread serves whichever comes first
   const ep = cl?.el?.querySelector("#clTabEP"), base = ep?.querySelector(":scope > .cl-thread"); if (!base) return null;
-  const k = Math.min(Number.isInteger(n) ? n : 0, Math.max(ep.querySelectorAll(":scope > .vc-slot").length, S?.tries?.length || 0));
+  const k = Math.min(Number.isInteger(n) ? n : 0, Math.max(ep.querySelectorAll(":scope > .vc-slot").length, triesN()));
   let th = [...ep.querySelectorAll(":scope > .cl-thread")].find(t => +(t.dataset.k || 0) === k && (k || t.childElementCount || t === base));
   if (th) return th;
   if (base.childElementCount) { th = document.createElement("div"); th.className = "cl-thread"; th.setAttribute("aria-live", "polite"); } else th = base;
@@ -2177,12 +2183,13 @@ function clThreadFor(n) {                                                 // the
    in the round they were written in and while their try still stands: a redo round or a teacher reset shows none */
 const rpRound = code => wishRound(code).round ?? 0;
 const rpSig = t => JSON.stringify([t?.c ?? t?.a ?? "", t?.part ?? null]);
-const rpLive = (e, code) => e.round === rpRound(code) && !!S?.tries?.[e.i - 1] && rpSig(S.tries[e.i - 1]) === e.s;
+const rpLive = (e, code) => e.round === rpRound(code) && !!triesOk()[e.i - 1] && rpSig(triesOk()[e.i - 1]) === e.s;
 const rpList = code => code === S?.code ? (thGet(code)?.replies || []).filter(e => rpLive(e, code)) : [];
 function rpSave(w, i, text, cmp) {                                        // i = tries counted at the try it explains; cmp = { n: group, at: turns before it, key }
-  if (!w || w.code !== S?.code || !S.tries[i - 1] || !text) return;
+  const t = triesOk()[i - 1];
+  if (!w || w.code !== S?.code || !t || !text || !cmp && w.s && w.s !== rpSig(t)) return;   // w.s: the try the text was asked about; it never goes under another one's card
   const r = thGet(w.code) || { chat: w.chat.at(-1)?.role === "user" ? w.chat.slice(0, -1) : w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out };
-  const e = { n: i, ...cmp, i, text, q: cmp ? "" : w.quack, round: rpRound(w.code), s: rpSig(S.tries[i - 1]), c: cmp ? 1 : 0 };
+  const e = { n: i, ...cmp, i, text, q: cmp ? "" : w.quack, round: rpRound(w.code), s: rpSig(t), c: cmp ? 1 : 0 };
   thPut(w.code, { ...r, replies: [...(r.replies || []).filter(x => !(x.i === e.i && x.round === e.round && x.c === e.c)), e], t: Date.now() });
 }
 function rpForget(i) {                                                   // saved replies of try i and later, this round
@@ -2194,7 +2201,7 @@ function rpPaint(w) {                                                     // the
   for (const e of rpList(w.code)) {
     if (e.c || e.i >= w.n) continue;
     const re = clOldBox(e.i); if (!re) continue;
-    const tr = clTry(S.tries[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
+    const tr = clTry(triesOk()[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
     re.innerHTML = wishHTML(e.text, true); wishFigs(re);
     if (e.q) re.insertAdjacentHTML("beforebegin", `<p class="cl-quack">${esc(e.q)}</p>`);
   }
@@ -2210,7 +2217,7 @@ function clThreadLoad(w) {
   const r = thGet(w.code); if (!r) return;
   const turns = r.chat.filter(t => t && (t.role === "user" || t.role === "assistant") && typeof t.content === "string" && t.content.trim()).map(t => ({ ...t }));
   if (turns.some(t => !Number.isInteger(t.n))) {                            // old records: turns before the cut = base; last `after` user turns + replies = newest try at load (base if <= 1)
-    const a = Math.max(0, r.after || 0), k = S && S.code === w.code ? (S.tries?.length || 0) : 0;
+    const a = Math.max(0, r.after || 0), k = S && S.code === w.code ? triesN() : 0;
     let cut = turns.length;
     if (a) { let seen = 0; for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === "user" && ++seen === a) { cut = i; break; } }
     turns.forEach((t, i) => { if (!Number.isInteger(t.n)) t.n = i < cut ? Math.min(1, k) : k; });
@@ -2240,7 +2247,7 @@ function clThreadPaint(w) {
   const cmps = rpList(w.code).filter(e => e.c);
   const paintCmp = upto => {
     while (cmps.length && cmps[0].at <= upto) {
-      const e = cmps.shift(), th = clThreadFor(e.n) || clThreadBase(), tr = clTry(S.tries[e.i - 1]); if (!th || w.cmp?.key === e.key && w.cmp.el?.isConnected) continue;
+      const e = cmps.shift(), th = clThreadFor(e.n) || clThreadBase(), tr = clTry(triesOk()[e.i - 1]); if (!th || w.cmp?.key === e.key && w.cmp.el?.isConnected) continue;
       const st = tr ? clStatus(tr) : null, box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
       const re = box.lastChild; re.innerHTML = wishHTML(e.text, true); wishFigs(re);
       if (st) th.append(st); th.append(box);
@@ -2248,7 +2255,7 @@ function clThreadPaint(w) {
     }
   };
   /* time order wins: a redo counts its tries from 1 again, so a turn of an earlier round (rd) stands first, one of a later round last, and none stands after a later one */
-  const at = [], k = S?.tries?.length || 0, rd = rpRound(w.code); w.chat.reduceRight((m, t, i) => (at[i] = Math.min(m, (t.rd ?? rd) > rd ? k : (t.rd ?? rd) < rd ? 0 : t.n ?? m)), k);
+  const at = [], k = triesN(), rd = rpRound(w.code); w.chat.reduceRight((m, t, i) => (at[i] = Math.min(m, (t.rd ?? rd) > rd ? k : (t.rd ?? rd) < rd ? 0 : t.n ?? m)), k);
   w.chat.forEach((t, i) => {
     paintCmp(i);
     const host = clThreadFor(at[i]) || clThreadBase(); if (!host) return;
@@ -2261,7 +2268,7 @@ function clThreadPaint(w) {
     const st = c.tr ? clStatus({ v: c.tr.v, label: c.tr.label, full: c.tr.full, html: "" }) : null;
     const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
     const re = box.lastChild; re.innerHTML = wishHTML(c.text, true); wishFigs(re);
-    const th = clThreadFor(S?.tries?.length || 0) || clThreadBase();
+    const th = clThreadFor(triesN()) || clThreadBase();
     if (th) { if (st) th.append(st); th.append(box); }
     w.cmp = { key: c.key, el: box, st };
   }
@@ -2308,14 +2315,14 @@ async function clCompare(w) {
   const t = S.tries.at(-1) || {}, key = ckKey(w.code, t), top = el => clScrollTopAt(clHead() || el);   // top: the message's top at the reading edge, or the card it stands under
   if (!w._thDone) clThreadPaint(w);
   if (w.cmp && w.cmp.key === key && w.cmp.el.isConnected) { top(w.cmp.st || w.cmp.el); return; }
-  const th = clThreadFor(S?.tries?.length || 0) || clThreadBase();   // time order: under the card of the right answer
+  const th = clThreadFor(triesN()) || clThreadBase();   // time order: under the card of the right answer
   const tr = clTry(t), st = tr && clStatus(tr);
   const box = document.createElement("div"); box.className = "msg cl-cmp"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;
   w.cmp = { key, el: box, st };
   if (st) th.append(st);
   th.append(box); clHist(); top(st || box);
-  const i = S.tries.length, place = { n: +(th.dataset.k || 0), at: w.chat.length, key };
+  const i = triesN(), place = { n: +(th.dataset.k || 0), at: w.chat.length, key };
   const keep = text => rpSave(w, i, text, place);
   const ty = { text: ckGet(key), pos: 0, shown: 0, done: false }, typed = wishType(re, ty);
   window.stemT?.("cluck_ask", { kind: "other", ...ckTel(), item: w.code, text: "" });   // telemetry: the Compare press
@@ -2347,7 +2354,7 @@ async function clCompare(w) {
 async function clSend(msg, o = {}) {                                      // o.starter: the bank's starter chip (POST /chat {starter:true}: its one ask is free); o.from: the v7 send morph's first box (ask-glass.js flip)
   const w = wish, t = askTry();
   if (!w || w.busy || !wishTyped(w)) return;
-  const tryN = Math.max(0, S?.tries?.length || 0), th = clThreadFor(tryN) || clThreadBase(); if (!th) return;
+  const tryN = triesN(), th = clThreadFor(tryN) || clThreadBase(); if (!th) return;
   const me = document.createElement("div"); me.className = "msg me"; me.innerHTML = clWho(true) + '<p class="md"></p>'; me.lastChild.textContent = msg;
   const box = document.createElement("div"); box.className = "msg"; box.innerHTML = clWho(false) + `<div class="wtext wreply"></div>`;
   const re = box.lastChild;

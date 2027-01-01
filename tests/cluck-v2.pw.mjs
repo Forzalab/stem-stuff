@@ -202,6 +202,19 @@ for (const w of W.filter(w => w >= 720)) {
     assert.deepEqual(stubPicks.filter(x => /^(3|7)$/.test(x)), ["3", "7"], "/explain was asked about each miss, newest last: " + stubPicks);
     await page.context().close();
   });
+  await step(`@desk ${w}: a check with no verdict is no try: the reply to the next wrong one stands after a reload, no second /explain`, async () => {
+    const page = await open(w); await toNum(page);
+    let asked = 0; page.on("request", r => { if (/\/explain$/.test(r.url())) asked++; });
+    await page.route("**/check", r => r.fulfill({ status: 500, body: "" }));
+    await num(page, "7"); await page.waitForFunction(() => window.__drill.state.tries.at(-1)?.v === "pending", null, { timeout: 8000 });
+    await page.unroute("**/check"); await num(page, "7"); await streamedPick(page, "7");
+    await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck-thread") || ""), null, { timeout: 8000 });
+    await page.reload(); await page.waitForFunction(() => window.__drill?.state?.tries.length === 1, null, { timeout: 10000 }); await settled(page);
+    assert.match(await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || ""), /You picked 7/, "the reply is back");
+    assert.equal(asked, 1, "no second /explain");
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
   await step(`@desk ${w}: the tray appears with the hint box, Ask Cluck in it, a tap lands in the box's ask field`, async () => {
     const page = await open(w, "#BANK_CVT", OLD);
     await wrong(page);
