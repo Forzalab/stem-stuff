@@ -2110,8 +2110,9 @@ function clLab(b, st, lab) {                                                // t
 const THK = "stem-cluck-thread", TH_TTL = 7 * 864e5;
 const thAll = () => { try { const o = JSON.parse(localStorage.getItem(THK)); return o && typeof o === "object" ? Object.entries(o).filter(([, v]) => v && Array.isArray(v?.chat) && Date.now() - v.t < TH_TTL) : []; } catch { return []; } };
 const thGet = code => code ? thAll().find(([k]) => k === code)?.[1] || null : null;
+const thTalk = v => !!(v.chat.length || v.spent || v.cmp || v.replies?.some(e => e.c));   // 8 places for the chats, 8 more for replies alone: a reply never costs a chat its place
 function thPut(code, rec) {
-  try { localStorage.setItem(THK, JSON.stringify(Object.fromEntries([...thAll().filter(([k]) => k !== code), [code, rec]].slice(-8)))); } catch { /* blocked or full */ }
+  try { localStorage.setItem(THK, JSON.stringify(Object.fromEntries([...thAll().filter(([k]) => k !== code), [code, rec]].reverse().filter((p => ([, v]) => p[+thTalk(v)]++ < 8)([0, 0])).reverse()))); } catch { /* blocked or full */ }
 }
 const thMark = s => String(s || "").replace(/ [✓✗]$/, "");
 function clThreadBase() { return cl?.el?.querySelector("#clTabEP > .cl-thread"); }
