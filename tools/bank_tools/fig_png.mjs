@@ -68,7 +68,7 @@ try {   // the launch too: a failed one must not leave .render.html in banks/fig
     throw new Error("fig_png: window.FigCheck is not set before graph.js render");
   }
   for (const { name, block } of all) {
-    const draw = w => page.evaluate(([b, w]) => { const f = document.getElementById("f"); f.style.width = w + "px"; f.innerHTML = ""; Graph.render(f, b); return f.getBoundingClientRect().height; }, [block, w]);
+    const draw = w => page.evaluate(([b, w]) => { const f = document.getElementById("f"); f.style.width = w + "px"; f.innerHTML = ""; f._g = null; Graph.render(f, b);   /* graph.js keeps the parsed block on the element: without the null every picture is the first one */ return f.getBoundingClientRect().height; }, [block, w]);
     let h = await draw(W);
     if (h > H) h = await draw(Math.max(160, Math.floor(W * H / h)));
     const raw = await page.locator("#f").screenshot({ animations: "disabled" });
