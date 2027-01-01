@@ -70,9 +70,9 @@ export function answerOf(prob, last) {   // { h: the hero (spec 2026-12-20 §3: 
 }
 /* A drawn formula is whole or absent, in the hero and in the small line. Plain text ends with an ellipsis. */
 const tallest = el => Math.max(0, ...[...el.querySelectorAll('.katex-html .strut')].map(x => x.getBoundingClientRect().height));
-/* == §shorten == the hero has two sizes, normal and one step lower (.vc-low). An answer that does not fit at normal size tries, by measured room (TQ-600B36, TQ-1477F8):
-   the same value in fewer signs; as typed, then fewer signs, one step lower; the unit (never an orange one) or a choice's words go to the small line; "…" for digits
-   left away. Each move or cut is tried at normal size, then lower. A cut is used only when its full text stands whole in the small line. */
+/* == §shorten == the hero has three sizes: normal, one step lower (.vc-low) and, for an answer as typed only, a middle one under it (.vc-mid). An answer that does not fit at normal size tries, by measured room (TQ-600B36, TQ-1477F8):
+   the same value in fewer signs; as typed, then fewer signs, one step lower; as typed at the middle size; a choice's words go to the small line; "…" for digits left
+   away. The unit never leaves the number's side. Each move or cut is tried at normal size, then lower. A cut is used only when its full text stands whole in the small line. */
 const SCI_RE = /^([+\-\u2212\u2013]?)(\d+\.?\d*|\.\d+)(?:[eE]([+\-]?\d+)|\s*[*x\u00d7]\s*10\^\(?([+\-]?\d+)\)?)?$/;
 const PICK_MIN = 5;   // rem: this much of a choice's words is seen in the small line, else the words stay in the hero
 function numOf(t) {   // { sg, int, fr, d: meaningful digits, x: power of ten of the first one, lead: zeros before it, e: typed with a power }; null = not a number, or 0
@@ -98,19 +98,18 @@ function cutForms(t) {   // his own form as long as 3 meaningful digits fit, els
   return [...own, ...pow];
 }
 const typedMath = t => /[*^/=+()]/.test(t) && !/[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(t);   // not a sentence
-/* The forms of one hero, best first: { n: its text, u: the unit goes down, L: the choice's letter stands big, s: html the small line adds, k: one step lower }. */
-function formsOf({ t, html, u, free, sign, choice, math, words }) {
-  const down = f => ({ ...f, k: 1 }), both = fs => [...fs, ...fs.map(down)], typedLow = down({});
+/* The forms of one hero, best first: { n: its text, L: the choice's letter stands big, s: html the small line adds, k: 1 = one step lower, 2 = middle size }. */
+function formsOf({ t, html, sign, choice, math, words }) {
+  const down = f => ({ ...f, k: 1 }), both = fs => [...fs, ...fs.map(down)], typedLow = down({}), typedMid = { k: 2 };
   if (choice) return [typedLow, ...both([{ L: 1, s: html }])];
-  if (math || words) return [typedLow];
-  const exact = exactForms(t), cut = cutForms(t), full = sign + html, low = f => ({ ...f, u: 1, s: f.s ? `${full} ${u}` : `in ${u}` });
-  const up = exact.map(n => ({ n })), cuts = cut.map(n => ({ n, s: full }));
-  return [...up, typedLow, ...up.map(down), ...both(free ? [low({}), ...up.map(low)] : []), ...both(free ? [...cuts, ...cuts.map(low)] : cuts)];
+  if (math || words) return [typedLow, typedMid];
+  const up = exactForms(t).map(n => ({ n })), cuts = cutForms(t).map(n => ({ n, s: sign + html }));
+  return [...up, typedLow, ...up.map(down), typedMid, ...both(cuts)];
 }
 const say = el => { const c = el.cloneNode(true); c.querySelectorAll('sup').forEach(x => { x.textContent = '^' + x.textContent; }); return c.textContent.trim(); };
 function unshort(hero) {   // back to the answer as typed
   const o = hero._vcShort; if (!o) return;
-  hero._vcShort = null; o.at.innerHTML = o.html; o.unit.hidden = false; o.down?.remove();
+  hero._vcShort = null; o.at.innerHTML = o.html; o.down?.remove();
   if (o.a) o.a.hidden = false; if (o.spare) o.spare.hidden = true;
   if (o.num) o.num.replaceWith(...o.num.childNodes);
   hero.removeAttribute('role'); hero.removeAttribute('aria-label');
@@ -119,35 +118,57 @@ function shorten(hero, a, spare, math, fits) {
   const unit = [...hero.children].filter(x => x.matches('.vc-u')).at(-1), line = hero.parentElement.querySelector('.vc-one > span'); if (!unit || !line) return false;
   let at = a || hero.querySelector('.vc-sw'), num = null;
   if (!at) { const t = [...hero.childNodes].find(x => x.nodeType === 3 && x.data.trim()); if (!t) return false; at = num = document.createElement('span'); t.replaceWith(at); at.append(t); }
-  const html = at.innerHTML, t = at.textContent.trim(), u = unit.innerHTML, bad = hero.querySelector(':scope > .vc-bad')?.getAttribute('aria-label') || '', base = hero.className;
-  const forms = formsOf({ t, html, u, free: !!u && !unit.querySelector('.vc-bad'), sign: bad && (bad === 'minus' ? '\u2212' : '+'), choice: !!spare, math, words: !!a && !typedMath(t) });
+  const html = at.innerHTML, t = at.textContent.trim(), bad = hero.querySelector(':scope > .vc-bad')?.getAttribute('aria-label') || '', base = hero.className;
+  const forms = formsOf({ t, html, sign: bad && (bad === 'minus' ? '\u2212' : '+'), choice: !!spare, math, words: !!a && !typedMath(t) });
   for (const f of forms) {
-    const o = hero._vcShort = { at, html, unit, a, spare, num: null };
-    hero.classList.toggle('vc-low', !!f.k); if (f.n != null) at.textContent = f.n; unit.hidden = !!f.u;
+    const o = hero._vcShort = { at, html, a, spare, num: null };
+    hero.classList.toggle('vc-low', f.k === 1); hero.classList.toggle('vc-mid', f.k === 2); if (f.n != null) at.textContent = f.n;
     if (f.L) { a.hidden = true; spare.hidden = false; }
     if (f.s) { o.down = document.createElement('span'); o.down.className = 'vc-pick'; if (f.L) o.down.dataset.l = 1; o.down.innerHTML = ` \u00b7 ${f.s}`; line.append(o.down); }
     let ok = fits();
     if (ok && f.L) { fitPick(hero.closest('.vc-card'), o.down); const r = o.down.getBoundingClientRect(); ok = !o.down.hidden && line.getBoundingClientRect().right - r.left >= Math.min(PICK_MIN * 16 * U(), r.width - 1) && line.offsetHeight <= parseFloat(getComputedStyle(line).lineHeight) + 1; }   // a tall formula never pushes the hero down
     else if (ok && f.s) ok = line.scrollWidth <= line.clientWidth;
-    if (ok && f.n == null && !f.u && !f.L) { hero._vcShort = null; num?.replaceWith(...num.childNodes); return true; }   // as typed, lower: nothing rewritten
+    if (ok && f.n == null && !f.L) { hero._vcShort = null; num?.replaceWith(...num.childNodes); return true; }   // as typed, lower: nothing rewritten
     if (ok) { o.num = num; if (!math) { hero.setAttribute('role', 'img'); hero.setAttribute('aria-label', f.L ? `${spare.textContent}: ${t}` : `${bad} ${t} ${say(unit)}`.trim()); } return true; }
     unshort(hero); hero.className = base;
   }
   num?.replaceWith(...num.childNodes); return false;
 }
-/* The hero, by measured room: one line at normal size; else §shorten (the only other size is one step lower); else the mock's hint style: words in 2 lines, a number or an
-   answer with a unit in as many as it needs (no digit and no unit is lost); a formula that would be cut there too gives the letter. */
+/* The hero, by measured room: one line at normal size; else §shorten (the only other size is one step lower); else the answer as typed, at the middle size, on as many lines as
+   it needs (.vc-wrap; nothing is lost). A typed formula breaks only before + - * / or after an opening bracket; a drawn formula that would stick out gives the letter. */
+const BREAK_RE = /(?<=[([{])|(?<![\^*/+\-\u2212([{=]\s*|\d\.?e)(?=[+\-*/\u2212])/;
 function fitHero(hero) {
-  const base = hero._vcBase || (hero._vcBase = hero.className), a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a && !!a.querySelector('.katex');
-  unshort(hero); hero.className = base; if (a) a.hidden = false; if (spare) spare.hidden = true;
+  const base = hero._vcBase || (hero._vcBase = hero.className);
+  unshort(hero); hero.className = base;
+  if (hero._vcTyped != null) { hero.innerHTML = hero._vcTyped; hero._vcTyped = null; }
+  const a = hero.querySelector('.vc-a'), spare = hero.querySelector('.vc-let'), math = !!a && !!a.querySelector('.katex');
+  if (a) a.hidden = false; if (spare) spare.hidden = true;
   const line = parseFloat(getComputedStyle(hero).lineHeight);
   const fits = () => (!a || a.scrollWidth <= a.clientWidth + 1) && hero.scrollWidth <= hero.clientWidth + (a ? 1 : 0) && hero.offsetHeight <= line + 1;
   if (fits() || shorten(hero, a, spare, math, fits)) return;
-  hero.className = 'vc-hint vc-ans' + (!a || hero.querySelector('.vc-u')?.textContent ? ' vc-whole' : '');
-  if (!math) return;
-  const words = a.cloneNode(true); words.querySelectorAll('.katex').forEach(x => x.remove());   // a formula alone does not wrap: letter
-  if (words.textContent.trim() && hero.scrollHeight <= hero.clientHeight + 1 && hero.scrollWidth <= hero.clientWidth + 1) return;
-  hero.className = base; a.hidden = true; if (spare) spare.hidden = false;
+  hero.classList.add('vc-mid', 'vc-wrap');
+  if (math) {   // a formula alone does not wrap: letter
+    const words = a.cloneNode(true); words.querySelectorAll('.katex').forEach(x => x.remove());
+    if (words.textContent.trim() && hero.scrollWidth <= hero.clientWidth + 1) return;
+    hero.className = base; a.hidden = true; if (spare) spare.hidden = false;
+    return;
+  }
+  const typed = hero._vcTyped = hero.innerHTML;
+  if (a && typedMath(a.textContent)) {
+    a.innerHTML = a.textContent.split(BREAK_RE).map(x => { const t = x.trimEnd(); return `<span class="vc-nb">${esc(t)}</span>${x.slice(t.length)}`; }).join('<wbr>');
+  }
+  keepUnit(hero);
+  if (hero.scrollWidth > hero.clientWidth + 1) { hero.innerHTML = typed; hero.classList.add('vc-any'); keepUnit(hero); }   // one piece is wider than the card
+}
+/* A unit that would stand alone on a line takes the last sign down with it. */
+function keepUnit(hero) {
+  const u = hero.querySelector(':scope > .vc-u'); if (!u?.textContent) return;
+  const walk = document.createTreeWalker(hero, NodeFilter.SHOW_TEXT); let t = null;
+  for (let n; (n = walk.nextNode());) if (!u.contains(n) && n.data.trim()) t = n;
+  if (!t) return;
+  const end = t.data.trimEnd().length, r = document.createRange(); r.setStart(t, end - 1); r.setEnd(t, end);
+  if (u.getBoundingClientRect().top < r.getBoundingClientRect().bottom - 4 * U()) return;
+  const keep = document.createElement('span'); keep.className = 'vc-nb'; keep.append(t.splitText(end - 1)); t.parentNode.insertBefore(keep, t.nextSibling); keep.append(u);
 }
 /* The small line's choice may hold a formula up to 33px when the card gets no higher for it. Beside a big letter (data-l) words may end in the line's ellipsis; each formula stands whole. */
 function fitPick(card, p) {
@@ -164,7 +185,7 @@ function fitPick(card, p) {
    frame has the final size; while KaTeX fonts still load, the formulas stay unseen and are fitted again when they are in. */
 export function fitCard(card) {
   if (!card.offsetWidth) return;
-  const run = () => { card.querySelectorAll('.vc-hero, .vc-ans').forEach(fitHero); card.querySelectorAll('.vc-pick').forEach(p => fitPick(card, p)); };
+  const run = () => { card.querySelectorAll('.vc-hero').forEach(fitHero); card.querySelectorAll('.vc-pick').forEach(p => fitPick(card, p)); };
   run();
   if (document.fonts?.status !== 'loading') return;
   if (card.querySelector('.katex')) card.classList.add('vc-wait');
