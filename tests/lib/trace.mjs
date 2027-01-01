@@ -64,7 +64,7 @@ const PAGE = `(() => {
   on("animationstart", e => send("anim.start", name(e.target), e.animationName));
   on("animationend", e => send("anim.end", name(e.target), e.animationName));
   on("hashchange", () => send("hash", "", location.hash.slice(0, 40)));
-  for (const n of ["drill:problem", "drill:answer", "drill:bank", "drill:pb", "drill:qlist", "drill:marks", "drill:note", "stem:layers", "stem:login", "stem:incident"])
+  for (const n of ["drill:problem", "drill:answer", "drill:bank", "drill:pb", "drill:qlist", "drill:marks", "drill:note", "drill:stay", "stem:layers", "stem:login", "stem:incident"])
     on(n, () => send("app", n));
   let pop = false;   /* the app's own popover (client/shell/popover.js) holds its state in a closure; it fires stem:layers on open and close */
   on("stem:layers", () => { const a = window.Pop && window.Pop.anchor && window.Pop.anchor(); if (!!a === pop) return; pop = !!a; send(pop ? "pop.open" : "pop.close", pop ? name(a) : ""); });
