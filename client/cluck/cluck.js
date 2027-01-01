@@ -2056,7 +2056,7 @@ addEventListener("drill:repaint", () => {                                  // TQ
   const open = cl?.open; wishReset();
   if (open && bridge.sideMQ.matches) clOpen("explain", ENTRY, true);
 });
-addEventListener("drill:problem", () => { if (cl?.open && S?.tries?.length && !(wish && wish.code === S.code && !wish.idle)) { clRestore(); if (wish?.code === S.code) clTab("explain", false); } });
+addEventListener("drill:problem", () => { if (cl?.open && S?.tries?.length && !(wish && wish.code === S.code && !wish.idle)) { clRestore(); if (wish?.code === S.code) { clTab("explain", false); rpPaint(wish); } } });
 /* G (Tony, Oct 21): the ask box wraps and grows with its text up to its CSS max-height (min(6 lines, 40vh)), then scrolls inside; no animation */
 function askFit(ta) {
   if (!ta.value) { ta.style.height = ""; ta.style.overflowY = "hidden"; return; }   // empty: the CSS one line (ASK-ALIGN). scrollHeight would count a wrapped placeholder (a narrow column for a moment) and keep the field tall
@@ -2200,7 +2200,7 @@ function rpForget(i) {                                                   // save
 function rpPaint(w) {                                                     // the earlier replies this page has not drawn (a reload, a sheet built late)
   if (!cl) return;
   for (const e of rpList(w.code)) {
-    if (e.c || e.i >= w.n) continue;
+    if (e.c || (!w.idle && e.i >= w.n)) continue;
     const re = clOldBox(e.i); if (!re) continue;
     const tr = clTry(triesOk()[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
     re.innerHTML = wishHTML(e.text, true); wishFigs(re);
