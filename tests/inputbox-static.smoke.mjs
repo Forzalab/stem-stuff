@@ -1,7 +1,7 @@
 // INPUTBOX-STATIC smoke (IB-1 "Soft lift" + IB-2 focus/typing + IB-3 thinking + IB-4 verdict, Tony Nov 24): the look and motion of the two typed-answer inputs under html.ui-v7 only.
 //   single answer box: 60px, 1.5px outline, Atkinson 600 value, Check key outside on the right (60x60), fills the column on desktop (no 400px cap, Tony Nov 25).
 //   multi-part rows: 22px hang column (18 + --s1), the ONE shared answer letter (20/28 MCX-2, 600, uppercase, --ink-letter), 16/24 prompt and hint, 60px field (1fr, fills the row), 16px gap (Nov 25, was 24), no hairline, the grey hint under each box (.phow).
-//   IB-2: focus = scale(1.014) in place + shadow underneath + --action 75% edge (.42s); key press nudges the edge 90%/60% and back in ~320ms;
+//   IB-2: focus = scale(1.014) in place + shadow underneath + one ring inside the edge (--ring-field wide, color --focus: the ::before in verdict-v7.css);
 //   judged fields never lift; reduced motion = colours only.
 //   IB-3: while a typed answer is checked the ring animates ONLY transform (perimeter-spaced rotate keyframes: equal px/step on 286x60 and
 //   400x60), the box sinks scale(.986), the input is readOnly, the typed key loses app.css's spinner (MC keeps it), reduced motion = a static
