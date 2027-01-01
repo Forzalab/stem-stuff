@@ -624,7 +624,11 @@ function init() {
     if (focused === prev || focused === next) {                      // never leave focus on a disabled arrow
       if (focused.disabled) (focused === prev ? next : prev).disabled ? btn.focus() : (focused === prev ? next : prev).focus();
     }
-    if (panel.hidden && codes.join() === listSig && !marks(mark(cur), o.get(cur)).html) return;
+    if (panel.hidden && codes.join() === listSig && !marks(mark(cur), o.get(cur)).html) {   // closed list, same rows: no rebuild, openList does it
+      const at = list.querySelector("a[aria-current]");
+      if (at && at.getAttribute("href") !== "#" + cur) at.removeAttribute("aria-current");   // but never a mark on a question that is no longer open
+      return;
+    }
     /* one row = its number + one label, the whole title (owner, Oct 6). Twin families (SCHEMA.md "Twins", shuffle.mjs listTree) are a tree:
        the root keeps today's row (its number + title) behind a chevron that opens its SEEN twins (a / b / c, the mark at the right);
        a bank without twins is today's flat list, row for row */
