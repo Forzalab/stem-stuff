@@ -1317,7 +1317,7 @@ html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before
   filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
   text-shadow: none !important;
 }
-html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *:not(.ask, .g-rim),   /* the ask bar's rim and shadow and the pill's shadow stay: they stand still inside a layer that moves whole (TQ-C304BD) */
+html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *:not(.g-rim),   /* the ask bar's rim and the pill's shadow stay: they stand still inside a layer that moves whole (TQ-C304BD); the bar's own drop shadow is off while the sheet moves (sheet-lag.smoke) */
 html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *:not(.cl-more)::before, html:not(.side) #cluck.cl-flat *::after { box-shadow: none; }
 html:not(.side) .cl-dim { background: var(--scrim); opacity: var(--da, .8); }   /* 80% at the dock, 96% at full: a hard dim, no blur */
 @media (prefers-reduced-motion: no-preference) {   /* T2/T5: the dim, the sheet's corners and the full-stop safe-area shift animate toward the settle target; reduced motion keeps them instant */
