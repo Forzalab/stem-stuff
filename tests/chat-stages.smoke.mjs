@@ -49,7 +49,7 @@ try {
   await page.click("#cluck .cl-starter");
   await page.waitForFunction(() => !!window.__chat, null, { timeout: 5000 });
   const RS = "\x1e", ev = (stage, at) => RS + JSON.stringify({ stage, at }) + "\n";
-  const line = () => page.evaluate(() => { const m = [...document.querySelectorAll("#cluck .cl-thread .msg:not(.me)")].at(-1), h = m && m.querySelector(".stg");
+  const line = () => page.evaluate(() => { const m = [...document.querySelectorAll("#clTabEP .cl-thread .msg:not(.me)")].at(-1), h = m && m.querySelector(".stg");
     return { rows: h && h.querySelector(".stg-tx") && h.querySelector(".stg-tx").getClientRects().length ? 1 : 0, run: !!(h && h.querySelector(".stg-tx.stg-run")) }; });
   try {
     assert.equal(await page.evaluate(() => window.__chatBody.stages), true, "the free /chat ask does not ask for stages");
@@ -60,7 +60,7 @@ try {
     await page.waitForTimeout(150);
     x = await line(); assert.ok(x.rows >= 1 && !x.run, "the thinking line must stay and be quiet from the first word (mock 8): " + JSON.stringify(x));
     await page.evaluate(s => { window.__chat.w(s); window.__chat.end(); }, ev("write", "end"));
-    await page.waitForFunction(() => !document.querySelector("#cluck .cl-thread .msg:not(.me):last-child .stg-tx.stg-run"), null, { timeout: 8000 });
+    await page.waitForFunction(() => !document.querySelector("#clTabEP .cl-thread .msg:not(.me):last-child .stg-tx.stg-run"), null, { timeout: 8000 });
     console.log("ok   390 free starter /chat: ONE status line while streaming, sweep stops at the first word");
   } catch (e) { fails++; console.log("FAIL 390 free starter /chat thinking line\n     ", String(e.message).slice(0, 600)); }
   await ctx.close();

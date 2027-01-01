@@ -2,8 +2,8 @@
 // kind "twin": the step checks the old look itself, it goes with that look (TQ-3A5CFD). kind "bug": red on the live look because of a bug, its cure takes the entry out.
 import { test } from "node:test"; import assert from "node:assert/strict"; import { readFileSync, readdirSync } from "node:fs";
 const DIR = new URL("./", import.meta.url), LIST = JSON.parse(readFileSync(new URL("old-look.json", DIR), "utf8"));
-// ui: "off" (also ui: x ?? "off") | ?ui=off | ?ui=${old ? "off" : "v7"} | setItem("stem-ui", … "off") | "stem-ui": "off" | for (const ui of ["off", …]) | open(…, "off") | [721, "off"]
-const ASKS = /\bui: ?[^,}]*["']off["']|[?&]ui=off\b|[?&]ui=\$\{[^}]*["']off["']|["']stem-ui["'](?:: ?|, ?)[^)}]*["']off["']|\bui\b[^;]* of \[.*["']off["']|\bopen\([^;]*["']off["']\)|\[\d+, ["']off["']\]/;
+// ui: "off" (also ui: x ?? "off") | ?ui=off | ?ui=${old ? "off" : "v7"} | setItem("stem-ui", … "off") | "stem-ui": "off" | for (const ui of ["off", …]) | open(…, "off") and open("off", …) | [721, "off"]
+const ASKS = /\bui: ?[^,}]*["']off["']|[?&]ui=off\b|[?&]ui=\$\{[^}]*["']off["']|["']stem-ui["'](?:: ?|, ?)[^)}]*["']off["']|\bui\b[^;]* of \[.*["']off["']|\bopen\([^;]*["']off["'] *[,)]|\[\d+, ["']off["']\]/;
 const uses = src => src.split("\n").filter(l => ASKS.test(l.replace(/(^|\s)\/\/.*$/, "").replace(/\/\*.*?\*\//g, "")) && !/^\s*(await )?step\(/.test(l)).length;
 test("the old look is asked for only where the list says so", t => {
   const found = {}, listed = {};
