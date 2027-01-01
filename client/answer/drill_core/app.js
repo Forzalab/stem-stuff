@@ -179,7 +179,7 @@ function keyGlyph(b, name) {
 }
 function keyReset(b) {
   if (!b) return;
-  clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
+  clearTimeout(b._kIn); clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-ok", "k-bad", "k-wait", "k-stop", "k-spin", "k-swap");
   keyGlyph(b, "arrow");
 }
@@ -194,12 +194,12 @@ function keyVerdict(b, v, src) {
   const fs = keySvg(src || b), s = keySvg(b);
   let a = 0, spinning = false;
   if (fs) { const k = keyAngle(src || b); if (k != null) { a = k; spinning = true; } else if (src && typeof src._kA === "number") { a = src._kA; spinning = true; } }
-  clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
+  clearTimeout(b._kIn); clearTimeout(b._kHold); clearTimeout(b._kDone); clearTimeout(b._kSpin);
   b.classList.remove("k-wait", "k-ok", "k-bad", "k-exit");
   if (v === "bad" && !b.classList.contains("nx")) b.disabled = true;   // T17b-1: the .nx is a nav key, not the retry Check: a finished item has no next edit to re-arm it
   const swap = () => { if (!KEY_CSS_D) { b.classList.add("k-swap"); clearTimeout(b._kSpin); b._kSpin = setTimeout(() => b.classList.remove("k-swap"), 220); } };
   /* grading is removed one task after feedback(): stage after it, so the busy rules never fight the verdict */
-  setTimeout(() => {
+  b._kIn = setTimeout(() => {
     if (spinning && KEY_CSS_D && a) {
       b.classList.add("k-stop", "k-spin"); if (s) s.style.rotate = a + "deg";
       void b.getBoundingClientRect();
@@ -782,6 +782,7 @@ async function openBankIn(code, { go = true, quiet = false } = {}) {
   const t0 = Date.now(), path = `/b/${code}.json`, tp = traceparent();
   /* the boot restore (quiet) takes no number of its own (0 = "the student asked nothing"): any ask of theirs, before or after it starts, outranks it */
   const ask = quiet ? 0 : ++askN, mine = quiet ? 0 : ++bankN;
+  if (!quiet) loadingCode = null;   // a bank ask outranks a question load in flight
   /* quiet (the boot restore) still fills the list when a question was asked meanwhile; it only does not move the card (below) */
   const stale = () => mine !== bankN || (!quiet && ask !== askN);
   try {
@@ -834,6 +835,7 @@ function setBusy(v, row) {   // row: a multi-part item's own part (only its Chec
   if (v) busyT = setTimeout(() => { H.classList.add("grading"); keyBusy(); }, 150); else { H.classList.remove("grading"); keyBusy(); }
 }
 let S = null;        // { code, prob, start, tries, hints, triesLeft, finished, selected, box }
+let loadingCode = null;   // latest load wins: rapid Next presses must not let an older await render over the last press
 /* answer drafts (TQ-6E8B73): one localStorage key per question code + part, this browser only (stem-draft-<code>, stem-draft-<code>#<part>),
    7 days, last 24 kept (Cluck's ask draft style); every call swallows blocked storage. Restored on load only when there is no submitted/last
    answer and the box is open; cleared when graded final, closed/read-only, reset, or the round changes. */
@@ -914,27 +916,31 @@ const deadCode = code => {
 };
 async function load(code) {
   if (!codes.isCode(code)) { note(`Quack, can't open ${code}.`); return; }   // T16: said, not silent
+  const ask = ++askN, h0 = location.hash;
+  loadingCode = code;
+  try {
   let prob;
-  const ask = ++askN;
+  const stale = () => ask !== askN || (location.hash !== h0 && (n => !!n && n.prefix !== "BANK" && n.code !== code)(hashCode()));
   retryLoad.hidden = true;
   const f = !modeFlip && forceSugarOnce(code);                            // a question of a forced bank, opened directly
   if (f) modeFlip = true;
   try {
     try { prob = await getProblem(code); } finally { if (f) modeFlip = false; }
-    if (ask !== askN) return;
+    if (stale()) return;
     if (window.stemOffline && window.stemOffline.has(code)) {             // an upload: the server's mode rules, applied here
       if (modeHidden(prob, modeOf())) { entryMsg(`Can't open ${code} here.`); return; }
       prob = modeView(prob, modeOf());
     }
   }
   catch (e) {
-    if (ask !== askN) return;
+    if (stale()) return;
+    if (S && S.code) dispatchEvent(new CustomEvent("drill:stay", { detail: { code: S.code, lost: code } }));
     entryMsg(e.status === 404 ? deadCode(code) : timedOut(e) ? "Loading timed out, that's on me (╥﹏╥)" : "Failed to load.", "bad", e.status === 404 ? null : e.inc);   // the kaomoji: Tony #36 [[sad kaomoji]], OK'd Oct 26
     if (e.status !== 404) { retryLoad.hidden = false; retryLoad.onclick = () => load(code); }
     return;
   }
   const wl = welcomeDue(prob) ? await welcomeLadder(code) : null;         // the welcome Q1: its ladder (none: the item as a normal question)
-  if (ask !== askN) return;
+  if (stale()) return;
   entryMsg("");
   putCode(""); codeIn.placeholder = code;   // the open problem's code is the placeholder
   remembered(code);
@@ -963,6 +969,7 @@ async function load(code) {
   bridge.origRender();
   bridge.padRule();
   window.stemBrainrot?.sync();
+  } finally { if (ask === askN) loadingCode = null; }   // a load that ends never leaves its own loadingCode behind; an older load never clears a newer one
 }
 
 function render() {
@@ -2823,7 +2830,15 @@ const fromHash = e => {                                                 // e: th
   if (!n) { if (location.hash.length > 1) note(`Quack, can't open ${location.hash.slice(1, 40)}.`); return; }   // a #code that is no code (T16: said, not silent)
   if (n.prefix !== "BANK" && S && S.code === n.code && window.stemMock?.again?.(n.code)) return load(n.code);   // the mock starting on the open X3 Q1 (nav.js, W103b): its fresh round
   if (n.prefix === "BANK") { if (!bank || bank.code !== n.code) return openBank(n.code); }
+  else if ((!S || S.code !== n.code) && loadingCode === n.code) return;   // one load per target; a burst hashchange coalesces
   else if (!S || S.code !== n.code) return load(n.code);
+  else if (loadingCode !== n.code) {
+    if (loadingCode !== null) askN++;
+    loadingCode = null;
+    entryMsg("");
+    retryLoad.hidden = true;
+    dispatchEvent(new CustomEvent("drill:stay", { detail: { code: n.code } }));
+  }
 };
 
 export { $, S, asked, bank, check, cueRight, dock, drawFigures, esc, fitChoices, frReq, fromHash, hashCode, hideToast, icon, incHTML, inflight, isProof, mainEl, maxTries, md, mockHold, noteAt, obToast, off, oneBox, openBank, opts, painting, partEls, proofTyping, rboxSync, renderMath, reqInc, retryLoad, root, rpUnmount, say, select, snackChg, src, toast, waitReduced, xInc };

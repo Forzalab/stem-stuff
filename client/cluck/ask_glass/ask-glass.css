@@ -91,7 +91,7 @@ html.ui-v7 .ask.ag > .g-haze {
   box-shadow: none;                      /* at rest there is no glow: the box-shadow belongs to .think only */
 }
 html.ui-v7 .ask.ag.think > .g-haze {
-  background: none;
+  background: none; transition: none;   /* the pulse below owns the opacity: WebKit starts a fade on the same property again at each typed letter */
   box-shadow: inset 0 0 6px 0 rgb(255 140 50 / .55), inset 0 0 1.5px 0 rgb(255 190 120 / .6), 0 0 10px 1px rgb(255 122 26 / .38), 0 0 3px 0 rgb(255 94 122 / .3);
   animation: ag-glow-in .45s ease-out both, ag-breathe 3.6s ease-in-out .45s infinite;
 }
@@ -151,6 +151,7 @@ html.ui-v7.side .ask.ag.ag-frost::before {
 }
 html.ui-v7.side .ask.ag > .g-copy,
 html.ui-v7.side .ask.ag > .g-haze { transition: opacity var(--drag-fade-out) ease, visibility 0s linear 0s; }
+html.ui-v7.side .ask.ag.think > .g-haze { transition: visibility 0s linear 0s; }   /* as above: no opacity fade while the pulse runs; the drag rule below has its own fade, without the pulse */
 html.ui-v7.side .ask.ag > .g-tint { transition: background-color var(--drag-fade-out) ease; }
 html.ui-v7.side.mt-drag .ask.ag.ag-frost::before,
 html.ui-v7.side.mt-drag .ask.ag > .g-copy,
