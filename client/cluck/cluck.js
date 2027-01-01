@@ -1716,7 +1716,7 @@ function clOpen(tab, from, auto) {                                        // aut
   };
   if (!openingPhone) { later(); cl.sheetIn(); return void dispatchEvent(new CustomEvent("stem:layers")); }
   cl.sheetIn();
-  if (clOld() || bridge.reduceMQ.matches) later(); else { cl.later = later; afterPaint(later); }       // kept replies, and a sheet with no rise (reduced motion): built and placed before the first paint, or that frame shows another place (TQ-BD99C4, TQ-C304BD)
+  if (clOld()) later(); else { cl.later = later; if (bridge.reduceMQ.matches) queueMicrotask(later); else afterPaint(later); }   // kept replies: built and placed before the first paint, or that frame shows the oldest (TQ-BD99C4). No rise (reduced motion): the same frame too, once the cards stand (verdict_card.js mounts them in a microtask; TQ-C304BD)
   dispatchEvent(new CustomEvent("stem:layers"));                            // nav.js: the iOS Back button
 }
 const clPerm = () => modeOf() === "sugar" && bridge.sideMQ.matches && !!S;           // BIG PLAN V1 (Tony Nov 2, 22:49): desktop sugar keeps Cluck's box open from the first paint. NO-CLOSE (Tony Nov 30): no X, no Escape close, no dismiss on any desktop; phones keep both
