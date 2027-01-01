@@ -80,7 +80,8 @@ function numOf(t) {   // { sg, int, fr, d: meaningful digits, x: power of ten of
   const [int, fr = ''] = m[2].split('.'), all = int + fr, lead = all.search(/[1-9]/); if (lead < 0) return null;
   let d = all.slice(lead); const e = m[3] ?? m[4];
   if (!m[2].includes('.')) d = d.replace(/0+$/, '');   // end zeros of a whole number only give its size; after a point they carry meaning
-  return { sg: m[1], int, fr, d, lead, x: int.length - 1 - lead + Number(e || 0), e: e != null };
+  const x = int.length - 1 - lead + Number(e || 0); if (!Number.isSafeInteger(x)) return null;   // a power this long has no shorter form: it stays as typed
+  return { sg: m[1], int, fr, d, lead, x, e: e != null };
 }
 const mant = d => d[0] + (d.length > 1 ? '.' + d.slice(1) : '');
 function exactForms(t) {   // 0.00001230 = 1.230e-5; letters keep their commas (A, C, D)
@@ -136,7 +137,7 @@ function shorten(hero, a, spare, math, fits) {
 /* The hero, by measured room: one line at normal size; else §shorten (the only other size is one step lower); else the answer as typed, at the middle size, on as many lines as
    it needs (.vc-wrap; nothing is lost). Over 3 such lines it is too long to be a hero: the mock's hint style instead (words in 2 lines, a number or an answer with a unit whole).
    A typed formula breaks before + - * /; after an opening bracket only when those breaks do not fit. A drawn formula that would stick out gives the letter. */
-const OP_RE = /(?<![\^*/+\-\u2212([{=]\s*|\d\.?e)(?=[+\-*/\u2212])/, BREAK_RE = new RegExp(`(?<=[([{])|${OP_RE.source}`);
+const OP_RE = /(?<![\^*/+\-\u2212([{=]\s*|\d\.?[eE])(?=[+\-*/\u2212])/, BREAK_RE = new RegExp(`(?<=[([{])|${OP_RE.source}`);
 function fitHero(hero) {
   const base = hero._vcBase || (hero._vcBase = hero.className);
   unshort(hero); hero.className = base;
