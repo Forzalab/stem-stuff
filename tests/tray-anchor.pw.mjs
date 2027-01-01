@@ -62,7 +62,9 @@ async function step(name, fn) {
   try { await fn(); console.log("ok  ", name); } catch (e) { failures++; console.log("FAIL", name, "\n     ", String(e.message).slice(0, 1800)); }
 }
 const SETTLE = 600;   // > the drawer's 380 ms slide
-const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
+// OLD LOOK ON PURPOSE (ui: "off", 2026-12-26): this whole spec is the verdict tray (.vdrawer) and the inline answer line, and v7 draws neither
+// (twin: tests/verdict-card.pw.mjs "flag on: ... no tray, the slot is the Cluck button")
+const browser = await launchBrowser(pw, { args: ["--no-sandbox"], ui: "off" });
 async function open(code, width = 390) {
   const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-jev", "0"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } });

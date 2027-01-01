@@ -20,7 +20,7 @@ html.ui-v7 .ff.bad *, html.ui-v7 .ff.rbox.cue:not(.ok) * { border: 0; box-shadow
 /* the status slot: the X (wrong) / tick (right) sits in a deep step of the row's own hue (REVIEW2 s3 item 4), glyph in --wrong / --correct, a small raise shadow, no edge */
 html.ui-v7 .ff { --mc-right: #0c2c22; --wrong-deep: #33141f; --correct-deep: #0b2a1f; }
 html.ui-v7 .ff.rbox.ok { background: var(--mc-right); }
-html.ui-v7 #q .ff.bad .btn-go { background: var(--wrong-deep); box-shadow: var(--shadow-raise); border: 0; border-radius: 12px; }
+html.ui-v7 #q .ff.bad .btn-go { background: var(--wrong-deep); box-shadow: var(--shadow-raise); border: 0; border-radius: var(--r-key); }
 html.ui-v7 .ff.rbox.ok .vk { width: 2.75rem; height: 2.75rem; align-self: center; border-radius: .75rem; background: var(--correct-deep); box-shadow: var(--shadow-raise); }
 /* the orange corner dot on the judged row (app.css "Cluck has help here", an indicator, not a button) stays; under ui-v7 it is a small rounded square (no circles) with no outline ring */
 html.ui-v7 :is(.ch:has(> .opt.wrong), #ff.ff:has(> .vk:is([data-v="i-x"], [data-v="i-lock"])), .part:has(> .ff > .vk:is([data-v="i-x"], [data-v="i-lock"])))::after { border-radius: 3px !important; outline: 0 !important; content: none !important; }   /* Tony Nov 23: drop the DOT-1 help dot on v7 */
@@ -76,10 +76,20 @@ html.ui-v7 .code-box, html.ui-v7 .code-box:hover, html.ui-v7 .code-box:focus-wit
 html.ui-v7 #q .ff:not(.ok):not(.bad):not(.rbox), html.ui-v7 .code-box, html.ui-v7.proof-split #q .ff.proof:not(.ok):not(.bad) {
   background: #060b1b;
 }
-/* focus (Tony Nov 15, round 3): no glow. Keyboard focus = the offset outline (focus-visible); a mouse or tap focus (strip.js sets [data-ptr] on pointerdown) shows no ring, only the well */
-/* round 4: the outline wraps the whole field (the well), never the inner input; the input itself never shows one. A judged field (.bad / .ok) shows none either. */
+/* focus (Tony Nov 15, round 3; ring inside, Dec 29): no glow. The one ring is inset (--ring-field, inside the edge, so the field+ring
+   is as high as its key); the typed field shows it on every focus (also after a tap — it had no other ring), the code box on keyboard focus
+   only (strip.js sets [data-ptr] on pointerdown). */
+/* round 4: the ring wraps the whole field (the well), never the inner input; the input itself never shows one. A judged field (.bad / .ok) shows none either. */
+/* the typed field draws it on ::before: the focus lift scales the box, and Chromium pixel-snaps a transformed box's own layer (the painted
+   field ends ~0.4px short of its layout edge); the outline overhangs by --bw and clip-path: border-box cuts it back at the edge, which
+   rasterizes the ring on the scaled edge so it stays flush with the key. Screen readers/DOM unchanged (absolute, empty, no pointer). */
 html.ui-v7 #q .ff input:focus-visible, html.ui-v7 #q .ff input:focus, html.ui-v7 .code-box input:focus-visible, html.ui-v7 .code-box input:focus { outline: none; }
-html.ui-v7 #q .ff:has(input:focus-visible):not(.bad):not(.ok):not(.rbox):not([data-ptr]), html.ui-v7 .code-box:has(input:focus-visible):not([data-ptr]) { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--r-tile); }
+html.ui-v7 .code-box:has(input:focus-visible):not([data-ptr]) { outline: var(--ring-field) solid var(--focus); outline-offset: calc(-1 * var(--ring-field)); border-radius: var(--r-tile); }
+html.ui-v7 #q .ff:has(input:focus):not(.bad):not(.ok):not(.rbox)::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; corner-shape: inherit;
+  outline: calc(var(--ring-field) + var(--bw)) solid var(--focus); outline-offset: calc(-1 * var(--ring-field));
+  clip-path: border-box; pointer-events: none;
+}
 html.ui-v7 #q .ff input:focus::placeholder { color: var(--hint); }   /* the placeholder shows while the field is empty, focus or not */
 html.ui-v7 #q > .how { display: block !important; font-size: var(--fs--1); line-height: var(--lh--1); color: var(--muted); }   /* ICK PR-A (A1, ICK-R1 3a): the "Tick all..." line is a caption: 13px, muted */   /* the hint line stays (the caption's :has rule hid it on focus) */
 html.ui-v7 .ff > .fl { display: none; }   /* Tony Nov 15 (round 3): no floating caption; the placeholder is the only label, and it hides when typing */
@@ -104,15 +114,15 @@ html.ui-v7 #q .ff, html.ui-v7 .code-box { border-radius: var(--r-tile); }   /* I
 html.ui-v7 #q .ff.proof { border-radius: var(--r-tile); }   /* ICK4-SQUIRCLE-C: the proof box takes the one tile radius (20 under corner-shape) */
 html.ui-v7.proof-split #q .ff.proof { border-radius: var(--r-tile); }   /* same radius in the proof split: beats app.css's 16px proof-axis rule at equal specificity, later file */
 html.ui-v7 #q .ff.rbox.ok { border-radius: var(--r-tile) 0 0 var(--r-tile); }   /* NEXT-LINK (Tony Nov 15 "link the Next button and the input box together"): the #q .ff radius above out-ranked the pill's flat join (.ff.rbox.ok, top of file) */
-html.ui-v7 #q .ff .send, html.ui-v7 .code-box .btn-go { border-radius: var(--r-tile); }
+html.ui-v7 #q .ff .send, html.ui-v7 .code-box .btn-go { border-radius: var(--r-key); }
 /* PROOF-BOX (Tony Nov 16): the proof box container has ZERO border; the how line + the textarea text sit on one 12px inner margin (placeholder no longer on the edge) */
 html.ui-v7 #q.q:has(.ff.proof), html.ui-v7 #work > #q.q:has(.ff.proof) { border: 0; }   /* 2 ids: beats html.proof-split #work > #q (app.css) */
 html.ui-v7 #q .ff.proof > textarea { padding: 12px 56px 12px 12px; }
 html.ui-v7 #q:has(.ff.proof) .how { padding-inline: 12px; }
-/* GO-MUTED (Tony Nov 16 "too vibrant"): the send / go arrows join the Ask Cluck family instead of the saturated --action blue: navy fill, grey arrow; hover = one step lighter + ink + the raise. Verdict colours (.bad / .ok) keep their own rules */
-html.ui-v7 :is(#q .ff .send, #q .ff .btn-go, .code-box .btn-go, html.start .code-box .btn-go) { background: var(--chip, #283352); color: #a7b5d2; border-color: transparent; box-shadow: inset 0 1px 0 hsl(225 60% 90% / .06), var(--shadow-raise); }
-@media (hover: hover) { html.ui-v7 :is(#q .ff .send, #q .ff .btn-go, .code-box .btn-go):hover { background: color-mix(in srgb, var(--chip, #283352) 82%, #fff); color: var(--ink); } }
-html.ui-v7 :is(#q .ff .send, #q .ff .btn-go, .code-box .btn-go):active { background: color-mix(in srgb, var(--chip, #283352) 90%, #000); }
+/* GO-MUTED (Tony Nov 16 "too vibrant"; ICE Dec 28: the ready Check keys and the code arrow are --action again): the arrows in a field join the Ask Cluck family instead of the saturated --action blue: navy fill, grey arrow; hover = one step lighter + ink + the raise. Verdict colours (.bad / .ok) keep their own rules */
+html.ui-v7 :is(#q .ff .send, #q .ff .btn-go) { background: var(--chip, #283352); color: #a7b5d2; border-color: transparent; box-shadow: inset 0 1px 0 hsl(225 60% 90% / .06), var(--shadow-raise); }
+@media (hover: hover) { html.ui-v7 :is(#q .ff .send, #q .ff .btn-go):hover { background: color-mix(in srgb, var(--chip, #283352) 82%, #fff); color: var(--ink); } }
+html.ui-v7 :is(#q .ff .send, #q .ff .btn-go):active { background: color-mix(in srgb, var(--chip, #283352) 90%, #000); }
 /* SQUIRCLE-ALL (Tony, Nov 16): the codeblock (proof box) and every input box share the squircle; the codeblock takes the 16px tile radius */
 html.ui-v7 #q .cb:not(.opt .cb) { border-radius: 16px; }
 @supports (corner-shape: superellipse(2)) { html.ui-v7 :is(#q .cb, input:not([type=checkbox], [type=radio], [type=range]), textarea, select) { corner-shape: superellipse(var(--corner-k)); } }
@@ -215,19 +225,19 @@ html.ui-v7 #q .ff :is(input, textarea), html.ui-v7 #q .ff :is(input, textarea)::
 /* == §key == SHIPPED KEY (Tony Nov 26, try-SHIPPED.html is the spec): ONE key for every answer's Check and its Next.
    Five families, one rule set: typed #ansGo, each multi part's .send, MC #mcGo (in the .chk row under the choices, never in a tile), pick-all #mcGo,
    proof #ansGo, and the .nx that replaces each of them.
-   LOOK   every family = the typed key: 60x60 OUT and 60x60 IN, radius calc(18px * --r-k) + corner-shape superellipse(1.52), flat --chip face, --ink glyph.
+   LOOK   every family = the typed key: 60x60 OUT and 60x60 IN, corner --r-key (35%) + corner-shape superellipse(--corner-k), flat --key-face (--action when ready), --key-ink glyph.
    GLYPH  ONE <svg viewBox="0 0 24 24"><path> per key; the CSS owns `d` (--key-g-*) so arrow -> spin -> disabled arrow / tick interpolates on one command list.
           The d attribute in app.js is the no-CSS-d fallback (Safari): @supports not (d: path("M0 0")) cross-fades the glyph instead.
    SIZE   OUT 60 = beside or under what it submits (typed, multi, MC, pick-all); IN 60 = inside its box (proof, inset 8).
    PLACE  typed / multi: right of the field, 12px gap, centred. MC / pick-all: the .chk row under the choices, right edge. proof: in the box, bottom-right 8.
-   STAGES empty = .35 + inert · idle = full · hover = face 82% + white · focus-visible = --ring --focus, offset 2 · active = scale(.96) 120ms ·
+   STAGES empty = the off look: --float face, --line arrow, inert (--key-off only where that rule does not apply: the 10 s countdown, .waiting / .choices.waiting, dims only the arrow) · idle = full · hover = face 82% + white · focus-visible = --ring --focus, offset 2 · active = scale(.96) 120ms ·
           BUSY / grading = arrow morphs to spin in 120ms, then the svg rotates 700ms linear infinite, face stays full (no ::after spinner, no .55 dim) ·
           VERDICT = freeze the spin at its angle, ease to the next 180deg (120ms) while `d` morphs to disabled arrow / tick and face / glyph shift in 120ms
           (bad = resting fill / grey, ok = --correct-fill / --correct) · HOLD 600ms · EXIT 200ms back to the arrow (wrong -> disabled grey until the
-          answer changes; right -> normal --chip / --ink Next). No dash draw on the key (the chip / box marks keep #766's .vmark-live draw). */
+          answer changes; right -> the ice Next, --action / --action-ink). No dash draw on the key (the chip / box marks keep #766's .vmark-live draw). */
 html.ui-v7 {
   --key-out: 3.75rem; --key-in: 3.75rem; --key-duck: 2.75rem; --key-inset: .5rem; --key-gap: .75rem;   /* ZOOM-C (Tony Nov 28): rem, the keys scale with the text */
-  --key-r-out: var(--r-card); --key-r-in: calc(var(--r-tile) - var(--key-inset));
+  --key-r-in: calc(var(--r-tile) - var(--key-inset));   /* the in-box duck's corner; the keys wear --r-key */
   --key-face: var(--chip); --key-ink: var(--ink);
   --key-off: .35; --key-disabled-ink: #aab1bd;
   --key-fast: 120ms; --key-ex: 200ms; --key-exit: cubic-bezier(0.2, 0, 0, 1);
@@ -247,11 +257,11 @@ html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .
 }
 /* size + radius: OUT */
 html.ui-v7 #q :is(.ff#ff:not(.proof, .rbox) > :is(#ansGo, .nx), .mparts .part > .ff > :is(.send, .nx), .chk > :is(#mcGo, .nx)) {
-  width: var(--key-out); min-width: var(--key-out); height: var(--key-out); min-height: var(--key-out); border-radius: var(--key-r-out);
+  width: var(--key-out); min-width: var(--key-out); height: var(--key-out); min-height: var(--key-out); border-radius: var(--r-key);
 }
 /* size + radius: IN (proof stays inside its box) */
 html.ui-v7 #q .ff.proof#ff > :is(#ansGo, .nx) {
-  width: var(--key-in); min-width: var(--key-in); height: var(--key-in); min-height: var(--key-in); border-radius: var(--key-r-in);
+  width: var(--key-in); min-width: var(--key-in); height: var(--key-in); min-height: var(--key-in); border-radius: var(--r-key);
   position: absolute; left: auto; right: var(--key-inset); top: auto; bottom: var(--key-inset); margin: 0;
 }
 /* place: typed / multi sit outside, centred on their field (the field has no edge now: --ffb = 0) */
@@ -259,7 +269,6 @@ html.ui-v7 #q :is(.ff#ff:not(.proof, .rbox) > :is(#ansGo, .nx), .mparts .part > 
   position: absolute; left: calc(100% + var(--key-gap)); right: auto; top: 50%; bottom: auto; margin-top: calc(var(--key-out) / -2);
 }
 html.ui-v7 #q .chk { margin-top: var(--s4); }
-html.ui-v7 #q .choices ~ .chk { --key-r-out: 1rem; }   /* KEY-16 (Tony Dec 26): the key under the tiles has the tiles' 1rem corners, not the card's */
 html.ui-v7 #q .choices ~ .chk { margin-top: var(--s5); }   /* CARD-GAPS (Tony Dec 1): answers -> feedback row (D) == card -> answers (C) == --s5; tile gutter == row gap == .5rem (bento.css) */
 html.ui-v7 #q .chk > :is(#mcGo, .nx) { position: relative; inset: auto; }
 /* glyph: one 24-grid path; the sprite i-go / i-tri and the word stay in the DOM for the flag-off page and the screen reader */
@@ -274,13 +283,22 @@ html.ui-v7 #q :is(.ff#ff:not(.rbox), .mparts .part > .ff, .chk) > .nx .nf {
   display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; corner-shape: inherit; background: none; color: inherit; box-shadow: none; transform: none;
 }
 html.ui-v7 #q :is(.ff#ff:not(.rbox), .mparts .part > .ff, .chk) > .nx .nf > span { display: none; }
+/* ICE (Tony Dec 28; Next Dec 29): a Check key that can be pressed (and its spinner) wears the primary. Waiting, judged and restored-wrong keys keep the navy face. */
+html.ui-v7 #q:not(:has(.choices.waiting)) :not(.ff.bad) > :is(#ansGo, .send, #mcGo):not(.nx, .waiting, .k-wait, .k-bad, .k-ok) { --key-face: var(--action); --key-ink: var(--action-ink); --key-ring: var(--action-ink); }
+/* every Next is ice as soon as it can be pressed, also after the last miss (T17b-1 makes .nx.k-wait a live nav key) */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx) { --key-face: var(--action); --key-ink: var(--action-ink); --key-ring: var(--action-ink); }
 /* states: empty / wait */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo):disabled { opacity: var(--key-off); cursor: default; pointer-events: none; }
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-wait { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); cursor: default; pointer-events: none; animation: none; }   /* .g-next pins opacity 1 with fill both: the dim needs the landing animation off */
-/* a restored judged-wrong field shows the final state static: its key is the dimmed arrow until the answer changes (no replay) */
-html.ui-v7 #q :is(.ff#ff.bad:not(.cue, .rbox) > #ansGo:not(.k-bad, .k-ok), .mparts .part > .ff.bad:not(.shut) > .send:not(.k-bad, .k-ok)) { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); }
-/* focus-visible: the app's one keyboard ring */
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx):focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo).k-wait { opacity: 1; background: var(--float); color: var(--line); cursor: default; pointer-events: none; animation: none; }   /* the retry Check after a miss: quiet off, same as the empty state; .g-next pins opacity 1 with fill both: the dim needs the landing animation off */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx).k-wait { opacity: 1; background: var(--key-face); color: var(--key-ink); cursor: default; pointer-events: none; animation: none; }   /* the lower Next after a final miss stays ice */
+/* OFF (nothing to check yet): a quiet key, not a faded one */
+html.ui-v7:not(.grading) #q#q#q:not(:has(.choices.waiting)) :not(.ff.bad) > :is(#ansGo, .send, #mcGo):disabled:not(.nx, .waiting, .k-wait, .k-bad, .k-ok) { opacity: 1; background: var(--float); color: var(--line); transition: none; }
+html.ui-v7:not(.grading) #freezeIn#freezeIn #q#q:not(:has(.choices.waiting)) .chk > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) .ib1-go { opacity: 1; }   /* the empty tile key too: its arrow is --line, not dimmed twice */
+/* a restored judged-wrong field shows the final state static: its key is the quiet off look until the answer changes (no replay) */
+html.ui-v7 #q :is(.ff#ff.bad:not(.cue, .rbox) > #ansGo:not(.k-bad, .k-ok), .mparts .part > .ff.bad:not(.shut) > .send:not(.k-bad, .k-ok)) { opacity: 1; background: var(--float); color: var(--line); }
+/* focus-visible: the app's one keyboard ring, drawn INSIDE the key so its height does not grow: .125rem, .1875rem from the edge
+   (outline-offset = -(.125rem + .1875rem)); ink --action-ink on an ice key, --focus on a navy or quiet key (>= 3:1) */
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx):focus-visible { outline: .125rem solid var(--key-ring, var(--focus)); outline-offset: -.3125rem; }
 /* BUSY / grading: the arrow morphs to the spinner (120ms), then the svg turns 700ms linear infinite; face stays --chip full */
 @keyframes key-spin { to { rotate: 360deg; } }
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo) { opacity: 1; cursor: progress; }
@@ -290,15 +308,17 @@ html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo)::after { content: none; animation: none; }
 html.ui-v7.grading #q :is(.ff#ff:not(.proof, .rbox) > #ansGo, .mparts .part.g-on > .ff > .send, .chk > #mcGo, .ff.proof#ff > #ansGo) > .ib1-go { visibility: visible; }
 /* VERDICT: the spin freezes on the next half-turn while the glyph becomes the disabled arrow / tick and the face shifts; 120ms */
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad { opacity: 1; background: var(--key-face); color: var(--key-disabled-ink); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .mparts .part > .ff > .send, .chk > #mcGo).k-bad { opacity: 1; background: var(--float); color: var(--line); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx).k-bad { opacity: 1; background: var(--key-face); color: var(--key-ink); cursor: default; pointer-events: none; transition-duration: var(--key-fast); }
 /* T17b-1: the lower Next is a navigation key, not a retry Check: a bad verdict keeps the neutral arrow but must take a tap
    (the retry Check above stays inert until its next edit re-arms it). !important: the shared .k-wait / .k-bad look must stay. */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx):is(.k-bad, .k-wait) { pointer-events: auto !important; cursor: pointer !important; }
-/* T17b-2 (Tony Dec 7): the lower Next is a live nav key after a final miss, so it keeps the right-answer live look: only the retry Check wears the
-   shared .k-bad / .k-wait grey ink. Background / opacity / border-width already match; the border colour and the arrow stroke follow currentColor.
-   !important: the shared state rules carry two ids (their :is list names #ff > #ansGo), more than a .nx-only selector can claim. */
+/* T17b-2 (Tony Dec 7; Next ice Dec 29): the lower Next is a live nav key after a final miss, so it keeps the same live ice look as the
+   right-answer Next: only the retry Check wears the quiet off look. Background / opacity / border-width already match; the border colour
+   and the arrow stroke follow currentColor.
+   !important: the state rules carry two ids (their :is list names #ff > #ansGo), more than a .nx-only selector can claim. */
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .nx, .chk > .nx):is(.k-bad, .k-wait) { color: var(--key-ink) !important; }
-html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok { background: var(--correct-fill); color: var(--correct); transition-duration: var(--key-fast); }
+html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok { background: var(--correct-fill); color: var(--correct); --key-ring: var(--focus); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-bad .ib1-go path { d: var(--key-g-arrow); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-ok .ib1-go path { d: var(--key-g-tick); transition-duration: var(--key-fast); }
 html.ui-v7 #q :is(.ff#ff:not(.rbox) > #ansGo, .ff#ff:not(.rbox) > .nx, .mparts .part > .ff > .send, .mparts .part > .ff > .nx, .chk > #mcGo, .chk > .nx).k-stop { transition-duration: var(--key-fast); }
@@ -356,35 +376,33 @@ html.ui-v7 .vmark-live[data-v="i-x"] svg path + path, html.ui-v7 svg.vmark-live[
 /* == §key-c1 == C1 KEY PLACEMENT (submit key visual, TQ-4DFBCC): the MC key in the beside / tile placements (data-key on .choices;
    app.js moves .chk.key-slot into the tile or the picked/wrong .ch.key-host). Dimensions, radius, arrow + leaving states only:
    the skin, glyph, spinner, verdict, focus and reduced-motion rules in §key above still apply unchanged. */
-/* the key fills its 4rem slot in both new placements: full height, tile radius (1rem), no border; face --chip from §key */
+/* the key fills its 4rem slot in both new placements: full height, no border; face from §key. It is as tall as its tile, not square: the slot is a size
+   container, so the corner is --r-key-k of the key's HEIGHT on both axes (KEY-35). */
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot,
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot { container-type: size; }
+html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="tile"] > .chk.key-slot { min-height: 4.5rem; }
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > :is(#mcGo, .nx),
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="beside"] .ch > .chk.key-slot > :is(#mcGo, .nx) {
   width: 100%; min-width: 0; max-width: none; height: 100%; min-height: 4rem; align-self: stretch; flex: 1 1 auto;
-  border: 0; border-radius: 1rem;
+  border: 0; border-radius: calc(var(--r-key-k) * 100cqh);
 }
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="tile"] > .chk.key-slot > :is(#mcGo, .nx),
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-cs="math"][data-key="beside"] .ch > .chk.key-slot > :is(#mcGo, .nx) {
   min-height: 4.5rem;
 }
-/* KEYFIX (Dec 22): the single-choice flow key corners match the mock: beside / tile keys plain round 1rem;
-   the below key had the mock's 1.5625rem; Tony Dec 26: 1rem like the tiles above it (KEY-16). Pick-all keeps its squircle. */
-@supports (corner-shape: superellipse(2)) {
-  html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > :is(#mcGo, .nx) { corner-shape: round; }
-}
-html.ui-v7 #freezeIn #q:has(> .choices.bento.flow:not(.all)) > .chk.key-slot > :is(#mcGo, .nx) { border-radius: 1rem; }
-/* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px + --mc-dim when the tile key waits (mock stroke-width 2 / --dim) in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
+/* KEYFIX arrow (Dec 22): the flow single-choice key arrow is 2px; --mc-dim only while the 10 s wait runs (.choices.waiting), at rest §key OFF wins with --line in beside / tile / below, before and after a pick; grading spinner and .nx keep their own look. */
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go { width: 1.5rem; height: 1.5rem; }
 html.ui-v7:not(.grading) #freezeIn #q:has(> .choices.bento.flow:not(.all)) .chk.key-slot > #mcGo:not(.k-ok, .k-bad) .ib1-go path { stroke-width: 2; }
 html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow:not(.all)[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { color: var(--mc-dim); }
 /* beside: letting go fades the key out in place inside the old tile for 200ms (app.js .key-leaving), then returns it below */
 html.ui-v7 #freezeIn #q .choices.bento.flow .ch > .chk.key-slot.key-leaving { opacity: 0; pointer-events: none; }
-/* beside: on pick the key face is immediately --chip; only the arrow fades in (.16s ease-out, .06s delay) */
+/* beside: on pick the key face is immediately --action (--key-face); only the arrow fades in (.16s ease-out, .06s delay) */
 @keyframes c1-arrow-in { from { opacity: 0; } to { opacity: 1; } }
 html.ui-v7 #q .choices.bento.flow[data-key="beside"] .ch.key-host > .chk.key-slot:not(.key-leaving) > #mcGo .ib1-go {
   animation: c1-arrow-in .16s ease-out .06s both;
 }
-/* tile: before pick the key is a plain tile (--sheet, like the answers; overrides the :disabled opacity .35 from §key) with the arrow at .45;
-   a pick lights its face to --chip and the arrow to 1 (mock .m .key). Checking / verdict states keep the §key face. */
+/* tile: before pick §key OFF wins (--float face, --line arrow at 1); the --sheet face and dim arrow below show only while the 10 s wait runs (.choices.waiting);
+   a pick lights its face to --action (--key-face). Checking / verdict states keep the §key face. */
 html.ui-v7 #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled { opacity: 1; }
 html.ui-v7:not(.grading) #freezeIn #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo:disabled:not(.k-wait, .k-bad, .k-ok) { background: var(--sheet); }
 html.ui-v7 #q .choices.bento.flow[data-key="tile"] > .chk.key-slot > #mcGo .ib1-go { opacity: 1; transition: opacity .2s ease-out; }

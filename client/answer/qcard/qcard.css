@@ -225,8 +225,8 @@ html.ui-v7 {
   --ick7-fill: var(--help, #ffa63e);      /* tangerine = the app's --help token, no new colour */
   --ick7-ink: var(--page, #02040d);       /* the navy the duck is drawn in (--page = navy-900) */
   --ick7-eye: var(--help-on, #ffdcc0);    /* kept: verdict-v7.css's in-box duck reads its beak + eye from here */
-  --ick7-fill-off: color-mix(in oklab, var(--action) 14%, var(--chip));   /* COLD TINT (Tony Dec 7 11:38): --action wash, quiet duck; replaces the CLUCK-NOKEY fade and the warm tangerine wash */
-  --ick7-ink-off: color-mix(in oklab, var(--action) 50%, var(--chip));    /* COLD TINT duck: --action 50% over --chip = 1.84:1 on the wash (quiet band 1.6-2.0); --action 30% / --muted is 4.68:1, too salient */
+  --ick7-fill-off: color-mix(in oklab, var(--action) 20%, var(--chip));   /* COLD TINT (Tony Dec 7 11:38): --action wash, quiet duck; replaces the CLUCK-NOKEY fade and the warm tangerine wash */
+  --ick7-ink-off: color-mix(in oklab, var(--action) 50%, var(--chip));    /* COLD TINT duck: --action 50% over --chip = 1.99:1 on the 20% wash under ICE (quiet band 1.6-2.0; a 14% wash of ice read 2.28) */
 }
 /* the button, ALL qc7 cards: in flow (float right), so the title + text wrap beside it. TWO selectors: the plain one covers every card, the .qbr one out-specifies the
    KICKER-C link block above (that one is one class heavier and its padding / margin are !important) - the old tab block's `> button.cluckbtn` trick. position: relative +

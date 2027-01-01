@@ -476,7 +476,8 @@ function init() {
   const all = () => { const o = off(); return (o && o.codes ? o.codes() : []).filter(c => !(window.stemHidden && window.stemHidden(c))); };
   const pool = () => all().filter(c => !snack(c) && !dead(c));                 // the queue plays the reals; a snack rides in front of its real
   const SEQ = new Set(["BANK_PSY8"]);   // Tony Nov 8: Next walks these banks in file order (flashcards, then MC), wrapping at the end; no queue
-  const seqNext = () => { const b = bank(); if (!b || !SEQ.has(b.code)) return null; const cs = all(); if (!cs.length) return null; return cs[(cs.indexOf(cur) + 1) % cs.length]; };
+  const lastCode = () => { const st = Q(), h = st.hist[st.at]; return h ? h.c : cur; };   // the last press: a fast one is ahead of the screen (cur)
+  const seqNext = () => { const b = bank(); if (!b || !SEQ.has(b.code)) return null; const cs = all(); if (!cs.length) return null; return cs[(cs.indexOf(lastCode()) + 1) % cs.length]; };
   const deck = st => twinGate(pool(), c => off() && off().get(c), st.seen);   // todo 121: a twin waits for its template's miss (the mock uses pool)
   /* topic: the bank's topic / parent, else the sugar title's "Question N" (its variants A, B, C group: no near-repeats), else the code */
   const group = p => { const m = /^(.*?\bQuestion\s+\d+)\b/i.exec(String(p.title || (p.saccharine && p.saccharine.title) || "")); return m ? m[1] : null; };
@@ -497,11 +498,11 @@ function init() {
 
 // == §queue ==
   /* ---------- the queue: one per bank (D64), saved after every change; the first open migrates the saved marks ---------- */
-  let q = null, qFor = "", pending = null;
+  let q = null, qFor = "", listSig = "";
   function Q() {
     const id = bank() ? bank().code : "upload";
     if (q && qFor === id) return q;
-    qFor = id; pending = null;
+    qFor = id;
     q = qLoad(id);
     if (!q) { q = qMigrate(qNew(Math.random().toString(36).slice(2)), pool(), mark); qSave(id, q); }
     return q;
@@ -512,17 +513,28 @@ function init() {
     const R = rd(); if (!R) return;
     if (e.r) R.set(e.c, e.r, e.redeem); else R.clear();
   }
-  function shown(code, fresh = false) {                              // a load: history, else a new showing (a pick, a list row, a typed code)
-    const st = Q(), h = st.hist[st.at];
-    if (!fresh && h && h.c === code) return;                         // a reload, Prev / Next through history: the same showing
-    const e = pending && pending.c === code ? pending : { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false };
-    pending = null;
-    if (e.from) twinPaid(st, e.from);                              // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, miss gaps reset (TQ-2FDA67)
-    qShow(st, code, e.from);                                         // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
-    if (st.then === code) st.then = null;
+  /* a press on Next commits the pick at once and finally (no reserve, no rollback): the same as a slow skip */
+  function commit(st, e) {
+    if (e.from) twinPaid(st, e.from);                                // a twin stood in for this owed redo (shuffle.mjs redoPick): debt paid, miss gaps reset (TQ-2FDA67)
+    qShow(st, e.c, e.from);                                           // the twin showing is the review: the original rests FAR measured from this slot (TQ-2FDA67)
+    if (st.then === e.c) st.then = null;
     st.hist = st.hist.slice(0, st.at + 1).concat([{ c: e.c, r: e.r, redeem: !!e.redeem }]).slice(-80);
     st.at = st.hist.length - 1;
     save();
+  }
+  function stand(st, code) {
+    const i = st.hist.findLastIndex((h, k) => k <= st.at && h.c === code);
+    if (i >= 0) st.at = i;
+    return i >= 0;
+  }
+  let lost = null;                                                   // the code whose load failed (drill:stay): Retry is the same showing
+  function shown(code) {
+    const st = Q(), h = st.hist[st.at], retried = code === lost;
+    lost = null;
+    if (h && h.c === code) return;                                   // a reload, Prev / Next through history: the same showing
+    const i = retried ? st.hist.findIndex((x, k) => k > st.at && x.c === code) : -1;   // it waits ahead: walk to it, the ones between stay in Prev
+    if (i >= 0) { st.at = i; save(); return; }
+    commit(st, { c: code, r: rd() && rd().has(code) ? rd().get().n : 0, redeem: false });
   }
   /* the next item: forward through history first, then a real waiting behind its snack, then the queue's pick */
   /* the nearest history item in direction d that is still in the list (an older upload's codes are skipped), or -1 */
@@ -532,7 +544,7 @@ function init() {
     return -1;
   }
   function upNext() {
-    const st = Q();
+    const st = Q(), last = lastCode();
     const fw = hop(st, 1);
     if (fw >= 0) return { e: st.hist[fw], step: fw };
     if (st.mock && !st.mock.done) {                                    // the night-before mock (W103b): its list, then its misses (before the dead-easy opener)
@@ -549,24 +561,24 @@ function init() {
     if (od) return { e: { c: od, r: 0, redeem: false } };
     const live = new Set(deck(st));
     let code = null, redeem = false, from = null;
-    if (st.then && live.has(st.then) && st.then !== cur) { code = st.then; redeem = !!(st.seen[code] && st.seen[code].owe); }
+    if (st.then && live.has(st.then) && st.then !== last) { code = st.then; redeem = !!(st.seen[code] && st.seen[code].owe); }
     else {
       const p0 = noob() ? ramp(st, [...live], tierOf, famOf) : qPick(st, [...live], topicOf, famOf);
       if (!p0) return null;
-      let p = redoPick(st, p0, deck(st), c => off() && off().get(c), cur);   // SCHEMA.md "Twins": a redo serves an unseen twin, never the same item verbatim
+      let p = redoPick(st, p0, deck(st), c => off() && off().get(c), last);   // SCHEMA.md "Twins": a redo serves an unseen twin, never the same item verbatim
       if (qResting(st, p.code, live.size - 1)) {   // a subset lane served a code still resting its wait: re-pick without the resting codes (all resting -> the pick stands)
         const alt = [...live].filter(c => !qResting(st, c, live.size - 1));
-        if (alt.length) { const q0 = noob() ? ramp(st, alt, tierOf, famOf) : qPick(st, alt, topicOf, famOf); if (q0) p = redoPick(st, q0, alt, c => off() && off().get(c), cur); }
+        if (alt.length) { const q0 = noob() ? ramp(st, alt, tierOf, famOf) : qPick(st, alt, topicOf, famOf); if (q0) p = redoPick(st, q0, alt, c => off() && off().get(c), last); }
       }
       code = p.code; redeem = p.redeem; from = p.from;
     }
     const sn = all().find(c => snack(c) && beforeOf(c) === code && !st.seen[c]);   // a snack goes once, before its real's first showing
     if (sn && !(st.seen[code] && st.seen[code].n) && !(window.stemSkipSnack && window.stemSkipSnack())) {
-      st.then = code;                                                 // T28 P1: at random a dead-easy first (not twice in a row: cur is then the dead-easy), the snack next
-      return { e: { c: (!dead(cur) && deadLead(st, deads, sn)) || sn, r: 0, redeem: false } };
+      st.then = code;                                                 // T28 P1: at random a dead-easy first (not twice in a row: last is then the dead-easy), the snack next
+      return { e: { c: (!dead(last) && deadLead(st, deads, sn)) || sn, r: 0, redeem: false } };
     }
     const again = !!(st.seen[code] && st.seen[code].n);           // any re-showing is a fresh round: never a closed card (rewards never pay twice)
-    return { e: { c: code, r: again && code !== cur ? Math.floor(Date.now() / 1000) : 0, redeem, ...(from ? { from } : {}) } };
+    return { e: { c: code, r: again && code !== last ? Math.floor(Date.now() / 1000) : 0, redeem, ...(from ? { from } : {}) } };
   }
   /* the first question of a bank or an upload (app.js openBank, offline.js first()): the queue's pick, but a fresh queue (nothing
      shown or saved yet) starts where the author starts, the first real question of the file */
@@ -612,6 +624,7 @@ function init() {
     if (focused === prev || focused === next) {                      // never leave focus on a disabled arrow
       if (focused.disabled) (focused === prev ? next : prev).disabled ? btn.focus() : (focused === prev ? next : prev).focus();
     }
+    if (panel.hidden && codes.join() === listSig && !marks(mark(cur), o.get(cur)).html) return;
     /* one row = its number + one label, the whole title (owner, Oct 6). Twin families (SCHEMA.md "Twins", shuffle.mjs listTree) are a tree:
        the root keeps today's row (its number + title) behind a chevron that opens its SEEN twins (a / b / c, the mark at the right);
        a bank without twins is today's flat list, row for row */
@@ -640,6 +653,7 @@ function init() {
         : e.fam.kids.map(leaf).join("");
       return `<li class="qfam${on ? " open" : ""}"><div class="qrow">${ends(row(e.c, n, n, rm), chev(e.c, on, "Attempts of question " + n))}</div><ul class="qkids"${on ? "" : " hidden"}>${kids}</ul></li>`;
     }).join("");
+    listSig = codes.join();
     if (v7) {
       topN = list.children.length;
       qnW();
@@ -826,6 +840,7 @@ function init() {
     panel.hidden = false;
     if (v7) { qnW(); entrySync(); }
     btn.setAttribute("aria-expanded", "true");
+    if (list.querySelector("a[aria-current]")?.getAttribute("href") !== "#" + cur) update(cur);   // lazy rebuild when the closed list is stale
     showList(true);
     if (v7) { layoutGroups(true); applyGroups(); fit(); }             // measure after the entry moved and the panel is visible, then show the current group
     const r = rows();
@@ -893,17 +908,18 @@ function init() {
     else {
       const n = upNext(); if (!n) { note("No more questions, no more eggs."); return; }
       e = n.e;
-      if (n.step != null) { st.at = n.step; save(); } else pending = e;
+      if (n.step != null) { st.at = n.step; save(); } else commit(st, e);
     }
     close(false);
     use(e);
-    if (e.c === cur) {                                               // already on screen: a one-question list, the same code, a new showing
-      if (d > 0 && pending) shown(e.c, true);
+    const h = location.hash.slice(1), back = e.c === cur && h !== cur && codes.includes(h);   // hash already left cur while cur loads: app.js drops that load
+    if (e.c === cur && !back) {                                      // already on screen: one-question list, same code, new showing
       update(cur); note("This is the only question here.");
       return;
     }
     if (location.hash === "#" + e.c) dispatchEvent(new HashChangeEvent("hashchange"));   // the hash is already there (that load failed or never ran): no event would come, so ask again
     else location.hash = e.c;                                        // app.js: hashchange -> load(c)
+    if (back) update(cur); else if (hop(st, -1) >= 0) prev.disabled = false;
     say(titleOf(off().get(e.c)) || e.c);
   }
 
@@ -942,7 +958,7 @@ function init() {
     st.mock = mockNew(mockList(pool().map(c => ({ code: c, ...o.get(c) })), st.salt));
     st.hist = st.hist.slice(0, st.at + 1); save();                   // Next plays the mock, not the history ahead
     if (st.mock.list[0] && st.mock.list[0] === cur) {                // already on X3 Q1: a fresh showing of it in place (go(1) would say "only question")
-      const n = upNext(); use(n.e); pending = n.e; shown(cur, true);
+      const n = upNext(); use(n.e); commit(st, n.e);
       reload = cur; dispatchEvent(new HashChangeEvent("hashchange")); return;   // app.js fromHash reloads it (stemMock.again) in its fresh round
     }
     go(1);
@@ -999,6 +1015,15 @@ function init() {
     if (!MOCK_NIGHTS_ON && !wantMock && off() && front()) endNightMock();   // nights off: a night mock left running ends here (normal tries from this question)
     update(c);
     if (wantMock && front()) { wantMock = false; setTimeout(startMock); } });   // ?mock=1 or the night: once the first question has opened, so app.js's first load never overwrites the mock's hash
+  addEventListener("drill:stay", e => {                              // app.js dropped or failed a load: stand on the open question
+    const c = e.detail && e.detail.code, st = Q();
+    lost = e.detail && e.detail.lost;
+    if (c && all().includes(c) && stand(st, c)) {
+      use(st.hist[st.at]);
+      save();
+    }
+    if (c) update(c);
+  });
   addEventListener("drill:marks", () => { if (!nav.hidden) update(cur); });   // offline.js: a mark changed (the list ticks)
   addEventListener("drill:bank", () => update(cur));                         // a bank opened or left (app.js)
   const s = window.__drill && window.__drill.state;                   // a problem loaded before this module ran

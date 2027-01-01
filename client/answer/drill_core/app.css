@@ -100,7 +100,7 @@
   --s1: 0.25rem; --s2: 0.5rem; --s3: 0.75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2rem; --s7: 3rem;
   --gut: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
   /* size tokens: button, the fields that hold one (button + 2 x 2px border), its icon, the column. Desktop raises them (see the end of this file) */
-  --bw: 1px; --ring: 2px;   /* borders (STYLE.md 2.6): ONE line weight, dashed or solid (tone carries meaning, not width); one keyboard ring (2px, an outline) */
+  --bw: 1px; --ring: 2px; --ring-field: .1875rem;   /* borders (STYLE.md 2.6): ONE line weight, dashed or solid (tone carries meaning, not width); one keyboard ring (2px, an outline); --ring-field = the v7 answer field ring (.1875rem, rem so it follows root text) */
   --btn: 3rem; --fld: calc(var(--btn) + .25rem); --ico: 1.5rem; --col: 52rem;
   /* elevation: two-part shadow, tighter part fades as the layer rises (Refactoring UI, "Creating depth") */
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);
@@ -118,7 +118,7 @@ html.ui-v7 {
   /* CORNER-K (Tony Nov 28): ONE site-wide squircle exponent. 1 = plain round, larger = squarer. --corner-k-s (keys, fields, formula card) keeps the old 1.52/2 ratio, floor 1. */
   --corner-k: 1.5; --corner-k-s: max(1, calc(var(--corner-k) * 0.76));
   --r-opt: var(--r-card);   /* option tile radius = card radius (family A, Tony Nov 28) */
-  --r-k: 1; --r-card: calc(1.25rem * var(--r-k)); --r-tile: calc(1rem * var(--r-k)); --r-chip: calc(.375rem * var(--r-k));   /* ZOOM-C (Tony Nov 28): radii in rem, so corners grow with the text (100% at 1080 -> 110% at 1920) */
+  --r-k: 1; --r-card: calc(1.25rem * var(--r-k)); --r-tile: calc(1rem * var(--r-k)); --r-chip: calc(.375rem * var(--r-k)); --r-key-k: .35; --r-key: calc(var(--r-key-k) * 100%);   /* KEY-35 (Tony Dec 28): every submit key, its Next and verdict faces; a key that is not square takes --r-key-k of its HEIGHT on both axes. ZOOM-C (Tony Nov 28): radii in rem, so corners grow with the text (100% at 1080 -> 110% at 1920) */
   --lift: inset 0 1px 0 hsl(225 60% 90% / .08), 0 1px 2px hsl(230 80% 2% / .6), 0 6px 16px -4px hsl(230 80% 2% / .55);   /* the top bar's raise (progbar.css BAR-DEPTH) as a token */
   --lift-drop: 0 1px 2px hsl(230 80% 2% / .6), 0 6px 16px -4px hsl(230 80% 2% / .55);   /* ICK4-FLOAT: the cards float with the bar's drop only, no lit top (Tony Nov 14: a lit top on a resting tile reads as a border) */
   --shadow-soft: var(--lift-drop);   /* POPOVER-V7 (Tony Nov 19): the popover floats on --lift-drop; the alias exists because style.test's shadow allowlist names --shadow-soft, not --lift-drop */
@@ -126,14 +126,16 @@ html.ui-v7 {
   --edge-hair-ink: rgb(255 255 255 / .09);   /* the same hairline as a colour (the code block's header split) */
   --page: #02040d; --card: #0d142a; --sheet: #0d142a; --float: #141d36; --chip: #283352; --line: #556791;   /* NO-BORDER 1: --card lifted to OKLCH L 0.175 (page 0.110, +6.5; same hue/chroma as #060b1b, L 0.154) so the card separates with no edge */
   --wrong: #f0667a; --wrong-on: #ffc4c9; --correct-on: #b9efd8; --help: #ffa63e; --help-sheet: #16110d;
+  /* ICE (Tony Dec 28, TQ-74B9CD / TQ-3653F2): ONE primary for every primary button and mark; hover, tint, focus (:root --focus) and the lit top follow --action. */
+  --action: #b9d3fb; --action-ink: #0a1734; --action-on: color-mix(in oklab, var(--action) 72%, #fff); --action-fill: color-mix(in oklab, var(--action) 22%, var(--card));
   /* HINTCARD (Tony Nov 18): ONE pair for every hint on the site, .hintcard (ladder-v7.css): ink text in a small Cluck-tinted card, the duck in --hint-edge. Text is --ink (>= 4.5:1 on the fill) */
   --hint-fill: color-mix(in srgb, var(--help) 14%, var(--sheet)); --hint-edge: var(--help);
   /* DEPTH 1 (Tony Nov 14, DEPTH GRILL; ui-v7 only): light from above. --lit-top = the top edge of a raised control (a hand-picked solid, not white alpha), --shadow-raise = the small contact shadow under it, --press = pressed in,
      --well = a recessed field (dark top inset). Raised controls = a solid lit top + a tight shadow below; resting cards/tiles = colour only; never a border. */
   --lit-top: inset 0 1px 0 #141d36;   /* a hand-picked SOLID navy-700 on the navy-800 face (RUI: not semi-transparent white, that greys out and reads as a border) */   /* NAVY-MIN: --card = --sheet = navy-800 (the one resting surface), --chip = navy-600 (badge slot, empty notch), --float = navy-700 (above the page only) */
-  --lit-action: inset 0 1px 0 #74b8ff;   /* hand-picked lighter blue, same hue as --action */
+  --lit-action: inset 0 var(--bw) 0 var(--action-on);
   --shadow-raise: 0 1px 2px hsl(230 80% 2% / .6);   /* REVIEW2 --shadow-1 */
-  --action-edge: rgb(90 169 255 / .3);   /* KEYF-V7 (Tony Nov 18): the action blue as a quiet 1px frame (mock hintbox/v71 --action-edge); reuse for any blue-tinted frame */
+  --action-edge: color-mix(in srgb, var(--action) 30%, transparent);   /* KEYF-V7 (Tony Nov 18): the action blue as a quiet 1px frame (mock hintbox/v71 --action-edge); reuse for any blue-tinted frame */
   --r-sticker: 1rem;   /* TOAST-R4 (Tony Nov 27, 20; Tony Nov 28 picked 16): the toast / reward-sticker radius, a NAMED exception to --r-card (docs/design/STYLE.md §10); rewards.css --rw-r-m and the row toast (toast.css) read it */
   --duck-line: .5px;   /* TOAST-R4: the outline of the duck art inside toasts (rewards.css, toast.css) */
   --r-surface: 16px;   /* the mock surface radius (v71), kept as the token name for new ui-v7 surfaces; rules write 16px (style.test radius list) */
@@ -738,6 +740,30 @@ html:has(#cluck:not([hidden])) .q :is(.ch, .ff, .part)::after { opacity: 0; visi
 .q.closed .ff input:disabled { -webkit-text-fill-color: currentColor; opacity: 1; }
 .q.closed .nx { z-index: 1; }
 .how { margin: 0 0 var(--s2); color: var(--muted); font-size: var(--t-sm); line-height: 1.4; }
+/* the saved roll: both layers share the first text line's foot; ink, not green: a green tick right after a wrong try reads as "correct" */
+.how.how-roll { overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 12%, #000 88%, transparent); mask: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
+.how-t { display: block; }
+.how-r { display: grid; }
+.how-r > :is(.how-t, .how-ok) { grid-area: 1 / 1; align-self: first baseline; justify-self: start; }
+.how-ok { color: var(--ink); visibility: visible; }
+.how-ok .ico { display: inline-block; width: 1em; height: 1em; margin: 0 .4em 0 0; vertical-align: -.28em; }
+@keyframes how-t {
+  0% { transform: translateY(0); opacity: 1; }
+  13.3333% { transform: translateY(-100%); opacity: 0; }
+  86.6667% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes how-ok {
+  0% { transform: translateY(100%); opacity: 0; }
+  13.3333% { transform: translateY(0); opacity: 1; }
+  86.6667% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(-100%); opacity: 0; }
+}
+#how.how-roll .how-t { animation: how-t 2.7s cubic-bezier(.32,.72,0,1) both; }
+#how.how-roll .how-ok { animation: how-ok 2.7s cubic-bezier(.32,.72,0,1) both; }
+@keyframes how-t-fade { 0%, 100% { opacity: 1; } 13.3333%, 86.6667% { opacity: 0; } }
+@keyframes how-ok-fade { 0%, 100% { opacity: 0; } 13.3333%, 86.6667% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #how.how-roll .how-t { animation-name: how-t-fade; } #how.how-roll .how-ok { animation-name: how-ok-fade; } }
 .ptitle { margin: 0 0 var(--s3); color: var(--ink); font-size: var(--t-sm); font-weight: var(--w-em); line-height: 1.4; }   /* sugar: the question's title on top of the card (was the tip, docs/design/EASY.md) */
 /* a snack's changed numbers (chg.mjs, Tony Oct 5): an underline in the site yellow, no fill, so the text keeps its own contrast.
    The same mark sits on the original's numbers in "See reference solution", so the eye links the pair. */
@@ -2021,6 +2047,9 @@ html.ui-v7 .opt[aria-checked="true"] { box-shadow: none; }   /* checked = no lit
 html.ui-v7 .opt:active:not(:disabled) { box-shadow: none; }
 html.ui-v7 .btn-go:not(.waiting) { box-shadow: var(--lit-action), var(--shadow-raise); }
 html.ui-v7 .btn-go:not(.waiting):active { box-shadow: none; }
+/* ICE: ink on the primary fill is --action-ink. :where() keeps the first rule under Cluck's .ai-box orange (views.css); the second beats html.start's --field. */
+html.ui-v7 .btn-go:where(:not(.waiting)) { color: var(--action-ink); }
+html.ui-v7 .code-box .btn-go { color: var(--action-ink); }
 /* D2 question card: no shadow at all; .boxed .q stays flat */
 html.ui-v7 .p { box-shadow: none; }   /* resting card: depth = colour only (navy-800 on navy-950), no edge, no lift shadow */
 /* D3/4 Cluck box: unchanged (desk keeps its shadow-3); no rim, no lit top */
@@ -2106,7 +2135,9 @@ html.ui-v7 :is(input, textarea):focus::placeholder, html.ui-v7:is(.kb, .kbup, .m
 html.reentry :is(#q .send, #q .btn-go, #q .opt, #q .nx, #codeGo) { opacity: .55; transition: opacity .2s ease-out; }
 html.reentry #q :is(#ansGo, #mcGo, .send, .nx):not(:disabled) { opacity: .55 !important; }   /* the key skin (verdict-v7.css §key) pins opacity 1: dim it with its tiles (TQ-18F925); an empty key stays at --key-off */
 /* HOW-KB (Tony Nov 17): while the keyboard is up (html.kb) or a proof/notes pane owns the screen (html.mt), the hint line above the answer goes: the field gets the room */
-html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow), html.ui-v7 #q:has(.ans:focus, textarea:focus, input:focus) > .how:not(.phow) { display: none !important; }   /* overrides verdict-v7.css:59 ("the hint line stays"), Tony reversed it Nov 17 */
+html.ui-v7:is(.kb, .kbup, .mt) #q > .how:not(.phow) { display: none !important; }   /* overrides verdict-v7.css:59 ("the hint line stays"), Tony reversed it Nov 17 */
+/* no keyboard on the screen: the hint turns invisible but keeps its place. With display:none the press on Check blurred the box, the hint came back and moved Check away under the finger: no click (TQ-E85F9D) */
+html.ui-v7 #q:has(.ans:focus, textarea:focus, input:focus) > .how:not(.phow) { visibility: hidden; }
 
 /* SCROLL-HANDOFF 2a (Tony Nov 17): the card now hands scroll to the page; the page itself never pulls-to-refresh (a fling past the top would reload and lose state) */
 html.ui-v7 { overscroll-behavior-y: contain; }

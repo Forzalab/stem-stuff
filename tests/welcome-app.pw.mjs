@@ -109,9 +109,12 @@ async function warmFace(page, sel) {
   assert.notEqual(f.bg, raised, `${sel}: the navy --raised face`);
   assert.deepEqual([f.bg, f.line, f.ink], [help, help, ink], `${sel}: not the warm face`);
 }
+// OLD LOOK ON PURPOSE for the first six steps (one shared page) (2026-12-26): they pin the old welcome sheet's paint (warm Check / Next face, --ai-line rim, chip roles);
+// v7 repaints the ladder (client/shell/repair/ladder-v7.css). Twin for the v7 welcome flow: the reload / V3 / fits steps below, which run in v7
+let oldLook = false;
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 async function fresh(init = {}, viewport = { width: 1280, height: 860 }) {
-  const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport, serviceWorkers: "block", ...(oldLook ? { ui: "off" } : {}) });
   await ctx.addInitScript(init => { try {
     localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three", "redo"]) localStorage.setItem("stem-ob-rw-" + b, "9");
     if (!sessionStorage.getItem("wl-init")) { sessionStorage.setItem("wl-init", "1"); for (const [k, v] of Object.entries(init)) localStorage.setItem(k, v); }
@@ -121,7 +124,9 @@ async function fresh(init = {}, viewport = { width: 1280, height: 860 }) {
   return { ctx, page, errs };
 }
 try {
+  oldLook = true;   // the six steps on this one page
   const { ctx, page, errs } = await fresh();
+  oldLook = false;
   await step("fresh '/': the bank's welcome item opens first, drawn by welcome.js in place of the answer box (warm, every step shown)", async () => {
     await page.goto(BASE + "/"); await anyOpen(page);
     assert.equal(await code(page), WLC, "not the welcome item first");
@@ -307,6 +312,27 @@ try {
     assert.equal(await r.page.evaluate(() => document.querySelector("#pbTile")?.getAttribute("aria-label") || ""), pb0, "progress not reset");
     assert.equal(await r.page.evaluate(() => localStorage.getItem("stem-welcome-BANK_P2X")), "1", "welcome done remembered");
     assert.deepEqual(r.errs, [], "page errors: " + r.errs.join(" | "));
+    await r.ctx.close();
+  });
+
+  await step("unreadable input (HTTP 400) is a miss, not a lost reply: guided start and step list", async () => {
+    const r = await fresh({}, { width: 390, height: 844 });
+    await r.page.goto(BASE + "/"); await anyOpen(r.page);
+    const active = '#rpHost .rp-step[data-state="active"], #q .wl .rp-step[data-state="active"]';
+    const pick = v => r.page.click(`#q .rp-step[data-state="active"] ${v}`);
+    for (const v of ["a", "PRESSURE", "÷"]) await pick(`.rp-val-opts .rp-chip[data-v="${v}"]`);
+    await pick('.rp-why .rp-chip[data-why="0"]');
+    await r.page.fill('#q .rp-step[data-state="active"] .rp-in', "four");
+    await pick(".rp-check");
+    await r.page.waitForSelector("#q #ans", { timeout: 4000 });                // one wrong final answer ends the welcome
+    await r.page.fill("#q #ans", "123"); await r.page.press("#q #ans", "Enter");
+    const send = async v => { await r.page.fill(`:is(${active}) .rp-in`, v); await r.page.press(`:is(${active}) .rp-in`, "Enter"); };
+    await r.page.waitForSelector("#rpHost .rp-in", { timeout: 4000 });
+    await send("four");
+    await r.page.waitForSelector("#rpHost .rp-miss", { timeout: 4000 });
+    assert.doesNotMatch(await r.page.textContent("#rpHost .rp-miss"), /could not check/);
+    await send("five");
+    await r.page.waitForSelector('#rpHost .rp-step[data-id="answer"][data-state="done"]', { timeout: 4000 });   // the 2nd try was used
     await r.ctx.close();
   });
 

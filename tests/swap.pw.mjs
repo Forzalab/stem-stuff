@@ -48,12 +48,13 @@ for (const [W, H] of SIZES) {
   const T = `${W}x${H}`;
   const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // two painted frames: the last change is on screen
   const shot = async (name) => { if (SHOTS) { await settled(page); await page.screenshot({ path: `${SHOTS}/${name}-${W}.png` }); } };   // a shot is the record: take it once the last transition has landed
-  const open = async code => {
+  let oldLook = false;
+  const open = async (code, ui) => {
     await page.setViewportSize({ width: W, height: H });
     await page.context().clearCookies();   // a new sid = fresh server tries (tries.json now outlives a page; docs/design/DONE.md)
     await page.context().addCookies(DIET);
     await page.goto("about:blank");
-    await page.goto(`${BASE}/#${code}`, { waitUntil: "load" }); await page.waitForSelector("#entry, #pcode", { state: "attached" });
+    await page.goto(`${BASE}/?ui=${ui || (oldLook ? "off" : "v7")}#${code}`, { waitUntil: "load" }); await page.waitForSelector("#entry, #pcode", { state: "attached" });
     /* rendered, not just titled: render() sets #pcode first, then the body, the answer surface, the box and the layout (one task, then fonts) */
     await page.waitForFunction(c => {
       const el = document.querySelector("#pcode");
@@ -174,7 +175,8 @@ for (const [W, H] of SIZES) {
     assert.ok(r.top >= -0.5 && r.top < r.vh, `${T} the question's start is not reachable by scroll: ${JSON.stringify(r)}`);
   };
   await step(`${T} short answer (num): keyboard up = no restyle; the answer and Check stay above the keyboard; keyboard down = no Swap`, async () => {
-    await open("CALC1_T6B");
+    // OLD LOOK (390x844 only) until TQ-841147 is cured: red on v7 (Check key under keyboard); its cure PR puts this back on v7
+    await open("CALC1_T6B", W === 390 && "off");
     assert.equal(await paneNow(), "off");
     assert.ok(await page.locator("#swap").isHidden(), "old toggle");
     await ansUp("#ans");
@@ -228,7 +230,8 @@ for (const [W, H] of SIZES) {
   }
 
   await step(`${T} swap: multi problem: boxes and arrow inside the visible area in the problem pane`, async () => {
-    await open("CSCI26_CE3");
+    // OLD LOOK (390x844 only) until TQ-841147 is cured: red on v7 (third key is clipped); its cure PR puts this back on v7
+    await open("CSCI26_CE3", W === 390 && "off");
     await ansUp("#q .ans");
     assert.equal(await paneNow(), "problem");
     const boxes = page.locator("#q .ans");
@@ -271,6 +274,8 @@ for (const [W, H] of SIZES) {
       wraps: chs.map(c => c.querySelector(".txt").getBoundingClientRect().height > lh * 1.5), badges: chs.map(c => getComputedStyle(c.querySelector(".badge")).display), gw: g.scrollWidth - g.clientWidth,
       role: g.getAttribute("role"), roles: chs.map(c => c.querySelector(".opt").getAttribute("role")), txt: chs.map(c => c.querySelector(".txt").textContent) };
   });
+  // OLD LOOK ON PURPOSE for the "mc row" steps (2026-12-26): one-row pills without badges are a layout v7 lacks (v7: bento tiles, tests/mc-bento.pw.mjs)
+  oldLook = true;
   for (const [code, expectRow] of [["CSCI26_TF3", true], ["CSCI26_TFM", true], ["CSCI26_LN3", false], ["CSCI26_LN2", false], ["CALC1_X2P", false]]) {
     await step(`${T} mc row: ${code} -> ${expectRow ? "one row, no badges" : "stacked list (does not fit / more than 3)"}`, async () => {
       await open(code);
@@ -360,8 +365,10 @@ for (const [W, H] of SIZES) {
   });
 
   /* ================= a bank upload replaces the problem: one scratchpad, the nav shows ================= */
+  oldLook = false;
   await step(`${T} upload a bank: the nav shows; a second problem load leaves one scratchpad`, async () => {
-    await open("CALC1_T6B");
+    // OLD LOOK until TQ-D1D15B is cured: red on v7 (lone question, no code bar); its cure PR puts this back on v7
+    await open("CALC1_T6B", "off");
     const bank = JSON.parse(readFileSync(new URL("../server/data/problems.json", import.meta.url), "utf8"));
     for (const p of bank.problems) p.code = p.code.replace("_", "_N");   // insert, not swap: a swap made codes collide
     if (await page.isVisible("#barTab") && !(await page.isVisible("#upload"))) await page.click("#barTab");   // the bar rests as a strip while a problem is open

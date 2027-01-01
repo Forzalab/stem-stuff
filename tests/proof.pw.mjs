@@ -74,9 +74,10 @@ async function open(mode, viewport = { width: 1280, height: 860 }) {
   return { ctx, page, errs };
 }
 try {
-  await step("the box: a textarea (Enter is a new line, not a Check), Check off while empty, the how line above it", async () => {
+  await step("the box: a multiline field (Enter is a new line, not a Check), Check off while empty, the how line above it", async () => {
     const { ctx, page, errs } = await open("diet");
-    assert.equal(await page.$eval("#ans", x => x.tagName), "TEXTAREA");
+    // v7 (2026-12-26): the proof field is a multiline contenteditable with the textarea's API, not a <textarea> (app.js ICK4-WRAP, ceField)
+    assert.deepEqual(await page.$eval("#ans", x => [x.tagName, x.isContentEditable, x.getAttribute("role"), x.getAttribute("aria-multiline")]), ["DIV", true, "textbox", "true"]);
     assert.equal(await page.$eval("#ansGo", b => b.disabled), true, "Check is live on an empty box");
     assert.match(await page.textContent("#how"), /base case/i);
     await page.click("#ans"); await page.keyboard.type("Base case: n = 1."); await page.keyboard.press("Enter"); await page.keyboard.type("Assume");
@@ -176,7 +177,7 @@ for (const mode of ["diet", "sugar"]) {
     assert.equal(await page.$eval("#how", h => h.getClientRects().length), 0, "the hint stays while typing");
     await page.keyboard.type("Base case");
     await page.$eval("#ans", t => t.blur());
-    assert.ok((await rect(page, "#how")).h > 0, "the hint does not come back on blur");
+    await page.waitForFunction(() => document.querySelector("#how").getBoundingClientRect().height > 0, null, { timeout: 1000 }).catch(() => assert.fail("the hint does not come back on blur"));   // ui-v7 closes the typing layout a frame or two after the blur
     await ctx.close();
   });
 }
@@ -192,6 +193,29 @@ await step("phone touch: a tap on Check while the box has focus still sends the 
   assert.ok(before.t > 0 && before.b <= 844, "Check is on screen: " + JSON.stringify(before));
   await ctx.close();
 });
+await step("phone 390, keyboard up (the app sets html.mt): the hint gives its room away (display none), not only invisible", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
+  const page = await ctx.newPage(); await page.goto(BASE + "/?ui=v7#" + CODE); await opened(page);
+  await page.click("#ans"); await page.fill("#ans", GOOD); await settled(page, "#ansGo");
+  assert.equal(await page.$eval("#how", e => getComputedStyle(e).display), "none");
+  await ctx.close();
+});
+for (const [w, h, touch] of [[980, 800, true], [1280, 800, false]]) {
+  await step(`${w} ${touch ? "touch" : "mouse"}: one press near the top edge of Check, from inside the box, sends the proof; Check does not move`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
+    const page = await ctx.newPage(); await page.goto(BASE + "/?ui=v7#" + CODE); await opened(page);
+    await settled(page, "#ansGo"); const rest = await rect(page, "#ansGo");
+    const n = await page.evaluate(() => window.__drill.state.tries.length);
+    await page.click("#ans"); await page.fill("#ans", GOOD); await settled(page, "#ansGo");
+    assert.equal(await page.$eval("#how", e => getComputedStyle(e).visibility), "hidden", "the hint stays while typing");
+    assert.equal((await rect(page, "#ansGo")).t, rest.t, "Check moved when the box got the focus");
+    await page[touch ? "tap" : "click"]("#ansGo", { position: { x: 30, y: 8 } });
+    await page.waitForFunction(n => window.__drill.state.tries.length > n || document.querySelector("#fb .verdict.wait"), n, { timeout: 6000 });
+    await ctx.close();
+  });
+}
 /* PR2 (Nov 7): on a phone the proof column is clipped (html.mt grid, #work overflow visible): a ladder under the verdict pushed its last step and
    Skip off screen and squashed #q. Proofs get no ladder from the server now, so the test mounts the num ladder layout by hand under #fb. */
 for (const [w, h] of [[390, 700], [360, 640]]) {
@@ -262,8 +286,9 @@ await step("a non-proof item is unchanged: answer box inside the question card, 
     const page = await ctx.newPage(); await page.goto(BASE + "/#NUM_ONE"); await page.waitForSelector("#ans", { state: "attached", timeout: 8000 });
     await page.waitForFunction(() => document.querySelector("#pcode")?.textContent === "NUM_ONE"); return { ctx, page }; };
   let { ctx, page } = await mk({ width: 390, height: 844 });
-  let b = await nearestBordered(page, "#ans");
-  assert.ok(b && b.inFreeze && !b.inWork, "the number box left the card: " + JSON.stringify(b));
+  // v7 (2026-12-26): no borders (NO-BORDER, ui-v7-decisions), so "which bordered box holds it" finds none: ask where the field is
+  const home = () => page.$eval("#ans", e => ({ inFreeze: !!e.closest("#freeze"), inWork: !!e.closest("#work") }));
+  assert.deepEqual(await home(), { inFreeze: true, inWork: false }, "the number box left the card");
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("mt")), false, "phone: the split opened by itself");
   assert.equal(await page.$eval("#work", w => getComputedStyle(w).display), "none", "phone: the pad is on the page");
   await ctx.close();
