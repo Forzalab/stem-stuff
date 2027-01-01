@@ -307,14 +307,15 @@ try {
           const h = c.querySelector(".vc-ans .vc-a") || c.querySelector(".vc-hero");   // a drawn formula reads by its TeX annotation
           const tex = h && [...h.querySelectorAll("annotation")].map(x => `$${x.textContent.replace("\\displaystyle ", "")}$`).join("");
           const ans = c.querySelector(".vc-ans");
-          if (ans && (ans.scrollWidth > ans.clientWidth + 1 || ans.offsetHeight > 49)) out.push("hero box " + ans.offsetHeight);
-          return { high: c.querySelector(".vc-ans, .vc-pick") && !c.querySelector(".vc-math") && c.offsetHeight > 108.5 ? c.offsetHeight : 0, text: k.textContent, one: k.querySelector(".vc-one").textContent.trim(), line: line.getBoundingClientRect().height, hero: h ? tex || h.textContent : null, math: [...c.querySelectorAll(".vc-one .katex, .vc-hint .katex")].filter(e => e.getClientRects().length).length, out, duck: d.left >= R.left - 1 && d.right <= R.right + 1 };
+          if (ans && ans.scrollWidth > ans.clientWidth + 1) out.push("hero box " + ans.scrollWidth + " in " + ans.clientWidth);
+          return { box: ans ? ans.offsetHeight : 0, high: c.querySelector(".vc-ans, .vc-pick") && !c.querySelector(".vc-math") && c.offsetHeight > 108.5 ? c.offsetHeight : 0, text: k.textContent, one: k.querySelector(".vc-one").textContent.trim(), line: line.getBoundingClientRect().height, hero: h ? tex || h.textContent : null, math: [...c.querySelectorAll(".vc-one .katex, .vc-hint .katex")].filter(e => e.getClientRects().length).length, out, duck: d.left >= R.left - 1 && d.right <= R.right + 1 };
         });
         const miss = [];
         if (/\$|\\|\[object/.test(got.text)) miss.push("raw: " + got.text);
         if (got.out.length) miss.push("too wide: " + got.out);
         if (!got.duck) miss.push("duck outside");
         if (got.high > (want.high || 0)) miss.push("card " + got.high + "px, the multiple choice card with a 2 line hint is 108" + (want.high ? ", this one may be " + want.high : ""));
+        if (got.box > (want.high ? 84 : 49)) miss.push("answer box " + got.box + "px high");
         if (got.line > 35) miss.push("small line " + got.line);
         for (const [key, val] of Object.entries(want)) if (key !== "high" && got[key] !== val) miss.push(`${key} ${JSON.stringify(got[key])} != ${JSON.stringify(val)}`);
         if (miss.length) bad.push(`${code} ${how}: ${miss.join("; ")}`);
@@ -336,7 +337,7 @@ try {
     await run("PHYS_TALL", "wrong", pick("a", "b", "c", "d", "e", "f"), { one: "You picked A, B, C, D, E, F" });
     await run("PHYS_TALL", "right", pick("a", "c", "d", "e", "f", "g"), { hero: "A, C, D, E, F, G" });
     await run("PHYS_TALL", "nothing ticked", pick(), { one: "You picked none" });
-    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), { hero: "(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)", high: 140 });   // Tony Jan 1 2027 "card ok": a long formula keeps 1.625rem and takes a second line, never a third smaller size
+    await run("PHYS_TEXPR", "wrong, long typed", type("(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)"), { hero: "(x^3+3*x^2+3*x+1)/(3*x+1)+sqrt(x)", high: 140 });   // Tony Jan 1 2027 "card ok": a long formula keeps 1.625rem and takes more lines (3 at 360), never a third smaller size
     await run("PHYS_TEXPR", "wrong, long number: drawn smaller, not under the duck", type("0.0033333333"), { hero: "0.0033333333" });
     await run("PHYS_TTEXT", "right", type(LONGP), { hero: LONGP, one: "You got it right" });
     await run("PHYS_TPRF", "right", async page => { await page.fill("#ans", "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps."); await page.click("#ansGo"); await tried(page); }, { hero: "PROOFRIGHT a schema is a frame in the mind that sorts new facts and fills the gaps." });
