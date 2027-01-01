@@ -159,7 +159,7 @@ try {
     const r1 = await send(page, "1"); assert.equal(r1.verdict, "wrong"); assert.equal("exprMode" in r1, false);
     await page.waitForFunction(() => !document.querySelector("#ansGo").hidden || document.querySelector("#ff.bad"));
     const r2 = await send(page, "2"); assert.equal(r2.verdict, "wrong"); assert.equal(r2.triesLeft, 0); assert.equal("diag" in r2, false);
-    assert.equal(await page.$("#xline"), null);
+    assert.equal(await page.locator("#xline").count(), 0);
     await ctx.close();
   });
   /* bug 7 (Nov 6): the live preview shows a number as typed. math.js toTex printed 222222 as 2.22222·10^{+5} (upperExp 5) */
@@ -178,8 +178,8 @@ try {
   });
   /* v49 (Tony, Nov 3 18:14): Material floating label. Empty + no focus: the placeholder inside. Focus, or text in it: a SHORTER label sits on
      the top border (the placeholder goes); blur while empty: back inside */
-  await step("393 answer box: the placeholder floats onto the border as a shorter label on focus / with text, back on blur when empty", async () => {
-    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: "block", hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  await step("old look 393 answer box: the placeholder floats onto the border as a shorter label on focus / with text, back on blur when empty", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: "block", hasTouch: true, isMobile: true, reducedMotion: "reduce", ui: "off" });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
     const page = await ctx.newPage();
     await page.goto(`http://localhost:${OFFP}/#PHYS_XG2`); await opened(page, "PHYS_XG2");
@@ -206,8 +206,8 @@ try {
     await ctx.close();
   });
   /* Tony, Nov 4: the floating label IS the placeholder; the grey hint line hides while the label floats; one line, clear of Check, at 390 */
-  for (const code of ["PHYS_XH1", "PHYS_XH2"]) await step("390 floating label = placeholder, hint hides while it floats, label clear of Check: " + code, async () => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  for (const code of ["PHYS_XH1", "PHYS_XH2"]) await step("old look 390 floating label = placeholder, hint hides while it floats, label clear of Check: " + code, async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: true, isMobile: true, reducedMotion: "reduce", ui: "off" });
     await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
     const page = await ctx.newPage();
     await page.goto(`http://localhost:${OFFP}/#${code}`); await opened(page, code);
@@ -228,6 +228,25 @@ try {
     await page.fill("#ans", "12"); await labelUp(page, true); await sh("typed"); await page.fill("#ans", "");
     await page.evaluate(() => document.activeElement.blur()); await hintBack(page);
     assert.equal((await read()).howShown, true, "blur, empty: the hint is back");
+    await ctx.close();
+  });
+  /* TQ-F203BB: v7 has no floating caption (verdict-v7.css, Tony Nov 15) and an empty field (strip.css: its placeholder is transparent); the hint line under it tells what to type */
+  for (const code of ["PHYS_XH1", "PHYS_XH2"]) await step("v7 390 answer box: no floating caption, an empty field with the hint line under it, also after typing: " + code, async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("stem-ob", "done"); } catch { /* blocked */ } });
+    const page = await ctx.newPage();
+    await page.goto(`http://localhost:${OFFP}/#${code}`); await opened(page, code);
+    const read = () => page.evaluate(() => { const i = document.querySelector("#ans");
+      return { v7: document.documentElement.classList.contains("ui-v7"), fl: !!document.querySelector("#ff .fl")?.getClientRects().length, ph: i.placeholder, phColor: getComputedStyle(i, "::placeholder").color, value: i.value, how: [...document.querySelectorAll("#freeze .how, #freeze .phow, #q .how, #q .phow")].some(e => e.getClientRects().length && e.textContent.trim()) }; });
+    const rest = await read();
+    assert.ok(rest.v7, "not on v7");
+    assert.ok(!rest.fl && /rgba\(.*, 0\)|transparent/.test(rest.phColor) && rest.how, "rest: an empty field, the hint line under it " + JSON.stringify(rest));
+    await page.focus("#ans");
+    assert.equal((await read()).fl, false, "focus: a floating caption");
+    await page.fill("#ans", "12");
+    const typed = await read();
+    assert.equal(typed.fl, false, "typed: a floating caption");
+    assert.equal(typed.value, "12");
     await ctx.close();
   });
   await step("390 verdict boxes: placeholder + label gone; edit after a miss brings the label back; during the wait the x stays up and the arrow glyph steps aside", async () => {

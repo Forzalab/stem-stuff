@@ -70,7 +70,7 @@ async function cluck(vp, { hash = "", motion = "no-preference", hk = null, close
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 });
   await page.evaluate(() => { window.__ev = []; const o = window.stemT; window.stemT = (n, p) => { window.__ev.push([n, p]); return o && o(n, p); }; });
   const n = await page.evaluate(() => window.__drill.state.tries.length);
-  await page.click('.opt[data-id="b"]'); await page.click('.ch[data-id="b"] .send');
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
   await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 10000, polling: 100 });
   if (close) {
@@ -79,7 +79,7 @@ async function cluck(vp, { hash = "", motion = "no-preference", hk = null, close
       const k = await page.evaluate(() => window.__drill.state.tries.length);
       if (await page.locator(".vdrawer:not([hidden]) .vd-x").count()) await page.click(".vdrawer:not([hidden]) .vd-x");   // the tray may lie over the next row (Tony, Nov 3 19:31): dismiss it first
       if (await page.locator("#toast.on").count()) await page.click("#toast.on");                                         // the one-time tray tip
-      await page.click(`.opt[data-id="${id}"]`); await page.click(`.ch[data-id="${id}"] .send`);
+      await page.click(`.opt[data-id="${id}"]`); await page.click("#mcGo");
       await page.waitForFunction(k => window.__drill.state.tries.length > k, k, { timeout: 5000 });
     }
     await page.waitForFunction(() => window.__drill.state.finished, null, { timeout: 5000 });
@@ -178,10 +178,11 @@ await step("D 1280: the top bar's fade is there once scrolled, pointer-events no
   // Tony Dec 2: page never scrolls; .freeze is the only scroller
   await page.evaluate(() => { const s = document.createElement("div"); s.style.height = "2000px"; document.querySelector("#freezeIn").append(s); document.querySelector("#freeze").scrollTop = 300; });
   await page.waitForFunction(() => document.documentElement.classList.contains("scrolled") && document.querySelector("#freeze").scrollTop > 0, null, { timeout: 2000 });
-  const f = await page.evaluate(() => { const t = document.querySelector(".top"), cs = getComputedStyle(t, "::before"), r = t.getBoundingClientRect();
+  await page.waitForFunction(() => { const g = document.querySelector(".top > .top-glass"); return !g || getComputedStyle(g).opacity === "1"; }, null, { timeout: 2000 });   // the strip is its own element (TQ-A26C5D) and fades in over 150 ms; before that it was .top::before
+  const f = await page.evaluate(() => { const t = document.querySelector(".top"), g = t.querySelector(":scope > .top-glass"), cs = g ? getComputedStyle(g) : getComputedStyle(t, "::before"), r = t.getBoundingClientRect();
     const under = document.elementFromPoint(innerWidth / 2, r.bottom + 4);
-    return { content: cs.content, pe: cs.pointerEvents, bg: cs.backgroundImage, h: parseFloat(cs.height), bf: getComputedStyle(t).backdropFilter, underTop: !!under && !!under.closest(".top") }; });
-  assert.ok(f.content !== "none" && /gradient/.test(f.bg) && f.h > 0, "the fade is there: " + JSON.stringify(f));
+    return { shown: g ? cs.visibility === "visible" && cs.opacity === "1" : cs.content !== "none", pe: cs.pointerEvents, bg: cs.backgroundImage, h: parseFloat(cs.height), bf: getComputedStyle(t).backdropFilter, underTop: !!under && !!under.closest(".top") }; });
+  assert.ok(f.shown && /gradient/.test(f.bg) && f.h > 0, "the fade is there: " + JSON.stringify(f));
   assert.equal(f.pe, "none", "the fade never catches a click");
   assert.equal(f.underTop, false, "a tap just under the bar reaches the page");
   assert.ok(!f.bf || f.bf === "none", "no backdrop-filter");

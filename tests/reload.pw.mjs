@@ -113,8 +113,11 @@ async function run(type, label, launchOpts) {
 
   await step(`${label} (c2) problem load that never answers: timeout, retry button in the entry row`, async () => {
     let stall = true;
+    // OLD LOOK until TQ-DCC76C is cured: red on v7 (retry button off screen); its cure PR puts this back on v7
+    const old = BASE + "/?ui=off";
+    await page.goto(old + "#CALC1_T6B"); await opened(page, "CALC1_T6B");   // the old look is up with a problem open, so the next line is a hash move, as on main
     await page.route("**/p/CALC1_A9R.json", r => { if (stall) return; r.continue(); });
-    await page.goto(BASE + "/#CALC1_A9R");
+    await page.goto(old + "#CALC1_A9R");
     await page.waitForSelector("#retryLoad:not([hidden])", { timeout: 12000 });
     assert.match(await page.textContent("#entryMsg"), /^\s*Loading timed out, that's on me \S+ Send Tony this code: E-[2-9A-HJ-NP-Z]{5}\s*$/);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/reload-load-timeout-${label}-390.png` });

@@ -86,12 +86,13 @@ async function open(which, w, h) {
   const page = await ctx.newPage(); page.errs = []; page.on("pageerror", e => page.errs.push(e.message));
   await page.goto(BASE + "/#CALC1_VS1");
   await page.waitForFunction(() => location.hash === "#CALC1_VS1" && !document.querySelector("#freeze").hidden, null, { timeout: 8000 });
-  await page.click('#q .opt[data-id="a"]'); await page.click('#q .ch[data-id="a"] .send');
-  await page.waitForSelector(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta, #cluck .wtext", { timeout: 8000 });
-  if (!(await page.locator("#cluck .wtext").count())) await page.click(":is(#wish:not([hidden]), .rbox) .wchip, .cl-peek .cl-cta");
-  await page.waitForFunction(() => /once more/.test(document.querySelector("#cluck .wtext")?.textContent || "") && !document.querySelector("#cluck .wcaret"), null, { timeout: 15000 });
-  await page.waitForFunction(() => [...document.querySelectorAll("#cluck .wtext .wview")].every(f => !f.isConnected || !!f.querySelector("img.vw-static, .vw-slot.on:not(.vw-fallback) > *")), null, { timeout: 8000 }).catch(() => {});   // views.js is imported lazily: every view figure is drawn (or dropped)
-  await settled(page, "#cluck .wtext");
+  await page.click('#q .opt[data-id="a"]'); await page.click("#mcGo");
+  // v7 (2026-12-26): no verdict tray. A phone opens Cluck by the card's #cluckBtn, a wide window (.side) has his column. #clTabEP = the real reply (the ask bar's glass keeps a clone, .g-copy, of the sheet body: ask_glass)
+  if (!(await page.evaluate(() => document.documentElement.classList.contains("side")))) await page.click("#cluckBtn");
+  await page.waitForSelector("#clTabEP .wtext", { timeout: 8000 });
+  await page.waitForFunction(() => /once more/.test(document.querySelector("#clTabEP .wtext")?.textContent || "") && !document.querySelector("#clTabEP .wcaret"), null, { timeout: 15000 });
+  await page.waitForFunction(() => [...document.querySelectorAll("#clTabEP .wtext .wview")].every(f => !f.isConnected || !!f.querySelector("img.vw-static, .vw-slot.on:not(.vw-fallback) > *")), null, { timeout: 8000 }).catch(() => {});   // views.js is imported lazily: every view figure is drawn (or dropped)
+  await settled(page, "#clTabEP .wtext");
   const rot = page.getByText("Hide curated brainrot");                 // the docked players (blank: youtube is blocked here) fold away, as the vet shots had them
   if (await rot.count()) { await rot.first().click(); await settled(page, "#rot"); }
   return page;
@@ -99,7 +100,7 @@ async function open(which, w, h) {
 /* in the page: every figure of the reply: drawn marks, svg width vs its slot, findings, angle labels vs their vertex, label clearance */
 function audit() {
   const out = [];
-  for (const f of document.querySelectorAll("#cluck .wtext .wfig")) {
+  for (const f of document.querySelectorAll("#clTabEP .wtext .wfig")) {
     const svg = [...f.querySelectorAll("svg")].find(x => !x.closest("button, .btn") && !x.classList.contains("vw-mark")), slot = f.getBoundingClientRect();   // never an icon
     const r = { cls: f.className, svg: !!svg, marks: 0, share: 0, findings: [...f.querySelectorAll("[data-fig-findings]"), f].map(e => e.dataset.figFindings || "").filter(Boolean),
       img: !!f.querySelector("img.vw-static"), alt: f.classList.contains("fig-off") ? f.textContent.trim() : null, angles: [], clear: [] };
@@ -151,25 +152,25 @@ const checkFig = (r, what) => {
    "–" under the stepper's Back / Next at 1440 was the top of "Try once more." showing through the fade over the footer) and no line may be
    only a dash or blanks */
 // the fade class is state the app sets late (150 ms timer / scroll event): wait until it matches the scroll position before the fold is read
-const foldReady = page => page.waitForFunction(() => { const sc = document.querySelector("#cluck .wtext")?.closest(".cl-bd") || document.querySelector("#cluck .cl-bd"), ft = document.querySelector("#cluck .cl-ft"); if (!sc) return true; const want = !!ft && !ft.hidden && sc.scrollHeight - sc.scrollTop - sc.clientHeight > 8; return sc.classList.contains("below") === want; }, null, { timeout: 8000 });
+const foldReady = page => page.waitForFunction(() => { const sc = document.querySelector("#clTabEP .wtext")?.closest(".cl-bd") || document.querySelector("#cluck .cl-bd"), ft = document.querySelector("#cluck .cl-ft"); if (!sc) return true; const want = !!ft && !ft.hidden && sc.scrollHeight - sc.scrollTop - sc.clientHeight > 8; return sc.classList.contains("below") === want; }, null, { timeout: 8000 });
 const frame = async page => {
-  const f = page.locator("#cluck .wtext .wfig").first();
+  const f = page.locator("#clTabEP .wtext .wfig").first();
   if (await f.count()) await f.scrollIntoViewIfNeeded();
   await foldReady(page);
   await page.evaluate(() => {
-    const sc = document.querySelector("#cluck .wtext")?.closest(".cl-bd") || document.querySelector("#cluck .cl-bd"), last = document.querySelector("#cluck .wtext > :last-child");
+    const sc = document.querySelector("#clTabEP .wtext")?.closest(".cl-bd") || document.querySelector("#cluck .cl-bd"), last = document.querySelector("#clTabEP .wtext > :last-child");
     if (!sc || !last) return;
-    const S = sc.getBoundingClientRect(), L = last.getBoundingClientRect(), F = document.querySelector("#cluck .wtext .wfig")?.getBoundingClientRect();
+    const S = sc.getBoundingClientRect(), L = last.getBoundingClientRect(), F = document.querySelector("#clTabEP .wtext .wfig")?.getBoundingClientRect();
     const fold = (sc, S) => S.bottom - (sc.classList.contains("below") ? parseFloat(getComputedStyle(sc.nextElementSibling || sc, "::before").height) || 40 : 0);   // the fade over the footer hides what is under it
     if (L.bottom > fold(sc, S) && (!F || L.bottom - F.top <= S.height - 8)) sc.scrollTop = sc.scrollHeight;
   });
-  await settled(page, "#cluck .wtext");   // the scroll above is painted before the fold is measured
+  await settled(page, "#clTabEP .wtext");   // the scroll above is painted before the fold is measured
   await foldReady(page);
   const bad = await page.evaluate(() => {
-    const sc = document.querySelector("#cluck .wtext")?.closest(".cl-bd") || document.querySelector("#cluck .cl-bd"), S = sc.getBoundingClientRect(), out = [];
+    const sc = document.querySelector("#clTabEP .wtext")?.closest(".cl-bd") || document.querySelector("#cluck .cl-bd"), S = sc.getBoundingClientRect(), out = [];
     const fold = (sc, S) => S.bottom - (sc.classList.contains("below") ? parseFloat(getComputedStyle(sc.nextElementSibling || sc, "::before").height) || 40 : 0);   // the fade over the footer hides what is under it
     const B = fold(sc, S);
-    for (const e of document.querySelectorAll("#cluck .wtext > .wl:not(.wgap), #cluck .wtext .vw-cap, #cluck .wtext .vw-n")) {
+    for (const e of document.querySelectorAll("#clTabEP .wtext > .wl:not(.wgap), #clTabEP .wtext .vw-cap, #clTabEP .wtext .vw-n")) {
       const r = e.getBoundingClientRect(), t = e.textContent.trim();
       if (r.height && r.top < S.bottom - 1 && r.bottom > B + 1) out.push(`cut at the fold: "${t.slice(0, 30)}"`);
       if (r.height && t && /^[\s\-–—]+$/.test(t)) out.push(`a dash-only line: "${t}"`);
@@ -187,8 +188,8 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await step(`function-b ${w}x${h}: the derivation is one display, one row per step`, async () => {
       const page = await open("function-b", w, h);
-      assert.equal(await page.locator("#cluck .wtext .katex-display").count(), 1);
-      assert.equal(await page.locator("#cluck .wtext .katex-display .mtable").count(), 1);
+      assert.equal(await page.locator("#clTabEP .wtext .katex-display").count(), 1);
+      assert.equal(await page.locator("#clTabEP .wtext .katex-display .mtable").count(), 1);
       for (const r of await page.evaluate(audit)) checkFig(r, "function-b");
       await shot(page, "function-b", w, h);
       assert.deepEqual(page.errs, []);
@@ -196,11 +197,11 @@ try {
     });
     await step(`physics-b ${w}x${h}: the re-asked figure sits right under "Forces on the block:", drawn and finding-free`, async () => {
       const page = await open("physics-b", w, h);
-      await page.waitForSelector("#cluck .wtext .wfig svg", { timeout: 5000 });
+      await page.waitForSelector("#clTabEP .wtext .wfig svg", { timeout: 5000 });
       const figs = await page.evaluate(audit);
       assert.equal(figs.length, 1, "one figure");
       checkFig(figs[0], "physics-b");
-      const prev = await page.$eval("#cluck .wtext .wfig", f => { let e = f.previousElementSibling; while (e && e.classList.contains("wgap")) e = e.previousElementSibling; return e?.textContent.trim(); });
+      const prev = await page.$eval("#clTabEP .wtext .wfig", f => { let e = f.previousElementSibling; while (e && e.classList.contains("wgap")) e = e.previousElementSibling; return e?.textContent.trim(); });
       assert.equal(prev, "Forces on the block:", "the figure follows its line");
       await shot(page, "physics-b", w, h);
       assert.deepEqual(page.errs, []);
@@ -208,7 +209,7 @@ try {
     });
     await step(`proof-b ${w}x${h}: prose row / one centred display line, alternating`, async () => {
       const page = await open("proof-b", w, h);
-      const rows = await page.$$eval("#cluck .wtext > .wl:not(.wgap)", els => els.map(e => ({ math: e.classList.contains("wmath"), n: e.querySelectorAll(".katex-display").length, align: getComputedStyle(e).textAlign, text: e.textContent.trim() })));
+      const rows = await page.$$eval("#clTabEP .wtext > .wl:not(.wgap)", els => els.map(e => ({ math: e.classList.contains("wmath"), n: e.querySelectorAll(".katex-display").length, align: getComputedStyle(e).textAlign, text: e.textContent.trim() })));
       const at = rows.findIndex(r => /Take the case/.test(r.text));
       assert.deepEqual(rows.slice(at, at + 5).map(r => r.math), [false, true, false, true, false], JSON.stringify(rows));
       for (const r of rows.slice(at, at + 5).filter(r => r.math)) { assert.equal(r.n, 1); assert.equal(r.align, "center"); }
@@ -218,16 +219,16 @@ try {
     });
     for (const sc of ["stepper", "stepper-graph"]) await step(`${sc} ${w}x${h}: every step draws its figure (marks, >= 40% of the slot), the figure follows the step`, async () => {
       const page = await open(sc, w, h);
-      await page.waitForSelector("#cluck .wview .vw-steps .vw-cap", { timeout: 5000 });
+      await page.waitForSelector("#clTabEP .wview .vw-steps .vw-cap", { timeout: 5000 });
       const seen = [];
       for (let i = 1; i <= 3; i++) {
-        assert.match(await page.textContent("#cluck .wview .vw-n"), new RegExp(`Step ${i} of 3`));
+        assert.match(await page.textContent("#clTabEP .wview .vw-n"), new RegExp(`Step ${i} of 3`));
         const figs = await page.evaluate(audit);
         assert.equal(figs.length, 1);
         checkFig(figs[0], `${sc} step ${i}`);
-        seen.push(await page.$eval("#cluck .wview .vw-steps svg", s => [...s.querySelectorAll("g")].map(g => g.getAttribute("class")).join(" ")));
+        seen.push(await page.$eval("#clTabEP .wview .vw-steps svg", s => [...s.querySelectorAll("g")].map(g => g.getAttribute("class")).join(" ")));
         await shot(page, `${sc}-s${i}`, w, h);
-        if (i < 3) await page.click("#cluck .wview .vw-foot button:nth-child(2)");
+        if (i < 3) await page.click("#clTabEP .wview .vw-foot button:nth-child(2)");
       }
       assert.equal(new Set(seen).size, 3, "the figure changes with the step");
       assert.deepEqual(page.errs, []);
@@ -235,18 +236,18 @@ try {
     });
     await step(`stepper-plain ${w}x${h}: no figure even after the re-ask -> the steps as plain numbered lines, no stepper, no fake visual`, async () => {
       const page = await open("stepper-plain", w, h);
-      assert.equal(await page.locator("#cluck .wtext .vw-steps, #cluck .wtext .vw-foot, #cluck .wtext .wfig").count(), 0, "no stepper chrome, no figure slot");
-      assert.equal(await page.locator("#cluck .wtext .wstep").count(), 0, "plain lines, not the step widget");
-      const lines = await page.$$eval("#cluck .wtext > .wl", els => els.map(e => e.textContent.trim()).filter(t => /^\d\. /.test(t)));
+      assert.equal(await page.locator("#clTabEP .wtext .vw-steps, #clTabEP .wtext .vw-foot, #clTabEP .wtext .wfig").count(), 0, "no stepper chrome, no figure slot");
+      assert.equal(await page.locator("#clTabEP .wtext .wstep").count(), 0, "plain lines, not the step widget");
+      const lines = await page.$$eval("#clTabEP .wtext > .wl", els => els.map(e => e.textContent.trim()).filter(t => /^\d\. /.test(t)));
       assert.deepEqual(lines, ["1. Push in: the work along the ramp.", "2. Friction and gravity take their share on the way up.", "3. The spring gets what is left."]);
-      assert.doesNotMatch(await page.textContent("#cluck .wtext"), /```|Steps\(|root =/);
+      assert.doesNotMatch(await page.textContent("#clTabEP .wtext"), /```|Steps\(|root =/);
       await shot(page, "stepper-plain", w, h);
       assert.deepEqual(page.errs, []);
       await page.context().close();
     });
     await step(`mc-a ${w}x${h}: θ at A (not the square corner B), every label ${w < 500 ? 8 : 10} px off every stroke`, async () => {
       const page = await open("mc-a", w, h);
-      await page.waitForSelector("#cluck .wtext .wview .vw-geo svg", { timeout: 5000 });
+      await page.waitForSelector("#clTabEP .wtext .wview .vw-geo svg", { timeout: 5000 });
       const [r] = await page.evaluate(audit);
       checkFig(r, "mc-a");
       assert.deepEqual(r.angles.map(a => [a.t, a.at]), [["θ", "A"]]);

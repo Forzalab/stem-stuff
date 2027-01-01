@@ -32,6 +32,7 @@ function route(url, method, scope) {
     if (rel === "" || rel === "index.html" || rel === "stem-stuff.html" || rel === "privacy.html") return "shell";   // privacy.html: the footer link works offline too
     if (/^(tests|tools|schema|_vercel)\//.test(rel) || rel === "sw.js") return "pass";   // _vercel/: analytics, never cached
     if (/^client\/calc\/[\w-]+\.json$/.test(rel)) return "shell";   // Calc Coach data (cram.json loads on every item): precached in BASE, so it must route to the shell cache offline
+    if (rel === "shared/openui/library.json") return "shell";   // views-lib.js imports it: precached in BASE, so it must route to the shell cache too, or no reply view draws offline
     if (/^[\w./-]+\.(js|mjs|css|woff2|svg|png|ico)$/.test(rel) && !rel.includes("..")) return "shell";
     return "pass";
   }

@@ -153,10 +153,10 @@ try {
           const key = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check'), fld = document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-field'),
             unit = fld.querySelector(".rp-unit"), k = key.getBoundingClientRect(), f = fld.getBoundingClientRect(), u = unit && unit.getBoundingClientRect(), cs = getComputedStyle(key);
           return { kw: Math.round(k.width), kh: Math.round(k.height), gap: +(k.left - f.right).toFixed(1), fh: Math.round(f.height), arrow: !!key.querySelector("svg.ib1-go") && getComputedStyle(key.querySelector("svg.ib1-go")).display !== "none",
-            name: key.textContent.trim(), dis: key.disabled, op: cs.opacity, unitIn: !!u && u.left >= f.left && u.right <= f.right, radius: cs.borderTopLeftRadius };
+            name: key.textContent.trim(), dis: key.disabled, op: cs.opacity, bg: cs.backgroundColor, ink: cs.color, unitIn: !!u && u.left >= f.left && u.right <= f.right, radius: cs.borderTopLeftRadius };
         });
         const idle = await read();
-        assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "0.35", true], "idle key: " + JSON.stringify(idle));
+        assert.deepEqual([idle.kw, idle.kh, idle.gap, idle.fh, idle.arrow, idle.name, idle.dis, idle.op, idle.bg, idle.ink, idle.unitIn], [Math.round(60 * ZOf(w)), Math.round(60 * ZOf(w)), 13.5, Math.round(60 * ZOf(w)), true, "Check", true, "1", "rgb(20, 29, 54)", "rgb(85, 103, 145)", true], "idle key: " + JSON.stringify(idle));
         await inp.fill("3.7");
         await page.waitForFunction(() => +getComputedStyle(document.querySelector('#q section.wl .rp-step[data-state="active"] .rp-check')).opacity >= .999, null, { timeout: 3000 });
         const ready = await read();
@@ -174,7 +174,7 @@ try {
         assert.equal(m.card.radius, "16px");
         assert.notEqual(m.card.fill, "rgba(0, 0, 0, 0)", "the card is a fill");
         assert.ok(m.ctl.length >= 3, "chips + input + check shown: " + JSON.stringify(m.ctl));
-        const bad = m.ctl.filter(c => c.bw !== ZERO || c.radius.includes("%") || (c.cr != null && c.cr < 4.5) || c.h < 44 || (/\brp-chip\b/.test(c.cls) && c.w < 44));
+        const bad = m.ctl.filter(c => c.bw !== ZERO || !((c.radius.includes("%") ? parseFloat(c.radius) / 100 : parseFloat(c.radius) / c.w) < .5) || (c.cr != null && c.cr < 4.5) || c.h < 44 || (/\brp-chip\b/.test(c.cls) && c.w < 44));
         assert.deepEqual(bad, [], "a control with an edge, a circle, <4.5:1 or <44px (height or chip width, TQ-A8EE93): " + JSON.stringify(m.ctl));
         const lines = await page.evaluate(() => [...document.querySelectorAll("#q section.wl, #q section.wl *")].filter(e => !e.closest(".katex") && e.getClientRects().length && !e.matches(":focus-visible, .bad")).map(e => { const cs = getComputedStyle(e); return { cls: String(e.className).slice(0, 30) || e.tagName, bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" ") }; }).filter(x => x.bw !== "0px 0px 0px 0px"));
         assert.deepEqual(lines, [], "a border left inside the ladder card at rest: " + JSON.stringify(lines));
@@ -205,8 +205,10 @@ try {
         const d = await page.evaluate(() => { const e = document.querySelector("#q .vdrawer"); return { shown: !!e && e.getClientRects().length > 0 }; });
         const bad = await page.evaluate(() => { const e = document.querySelector("#q .ff.bad, #q .ff.rbox.cue:not(.ok)"); if (!e) return null; const cs = getComputedStyle(e), i = getComputedStyle(e.querySelector("input") || e);
           return { bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" "), bg: cs.backgroundColor, color: i.color }; });
-        const kids = await page.evaluate(() => [...document.querySelectorAll("#q .ff.bad *, #q .ff.rbox.cue:not(.ok) *")].filter(e => e.getClientRects().length).map(e => { const cs = getComputedStyle(e); return { c: String(e.className.baseVal ?? e.className).slice(0, 24) || e.tagName, bw: cs.borderTopWidth + cs.borderRightWidth + cs.borderBottomWidth + cs.borderLeftWidth }; }).filter(x => x.bw !== "0px0px0px0px"));
-        assert.deepEqual(kids, [], "a border inside the wrong box (its X button): " + JSON.stringify(kids));
+        const kids = await page.evaluate(() => [...document.querySelectorAll("#q .ff.bad *, #q .ff.rbox.cue:not(.ok) *")].filter(e => e.getClientRects().length && !e.matches(".ib4-ring, .ib3-ring")).map(e => { const cs = getComputedStyle(e); return { c: String(e.className.baseVal ?? e.className).slice(0, 24) || e.tagName, bw: cs.borderTopWidth + cs.borderRightWidth + cs.borderBottomWidth + cs.borderLeftWidth }; }).filter(x => x.bw !== "0px0px0px0px"));
+        assert.deepEqual(kids, [], "no border inside the wrong box except the verdict ring mask (its X button has none): " + JSON.stringify(kids));
+        const ringBw = await page.evaluate(() => [...document.querySelectorAll("#q .ff.bad .ib4-ring")].map(e => getComputedStyle(e).borderTopWidth));
+        assert.ok(ringBw.length > 0 && ringBw.every(w => parseFloat(w) >= 2.9), "the verdict ring is the inset 0 border mask: " + JSON.stringify(ringBw));
         const slot = await page.evaluate(() => { const ff = document.querySelector("#q .ff.bad"), b = ff.querySelector(".vk"), cs = getComputedStyle(b), r = ff.getBoundingClientRect(), hit = document.elementFromPoint(r.right - 2, r.bottom - 2);
           return { bg: cs.backgroundColor, bw: cs.borderTopWidth, dotR: getComputedStyle(ff, "::after").borderTopLeftRadius, dotOutline: getComputedStyle(ff, "::after").outlineWidth, hit: !!hit && !!hit.closest(".ff"), hitDrawer: !!hit && !!hit.closest(".vdrawer"), shadow: getComputedStyle(ff).boxShadow }; });
         assert.equal(slot.bg, "rgba(0, 0, 0, 0)", "the X slot (.vk) is no raised tile (ui-v7: glyph only)"); assert.equal(slot.bw, "0px");
@@ -320,8 +322,9 @@ try {
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await settled(page, "#q #ff.ff");
-      const read = () => page.evaluate(() => { const ff = document.querySelector("#q #ff.ff"), cs = getComputedStyle(ff);
-        return { bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" "), shadow: cs.boxShadow, bg: cs.backgroundColor, tr: cs.transform, edge: cs.borderTopColor }; });
+      const read = () => page.evaluate(() => { const ff = document.querySelector("#q #ff.ff"), cs = getComputedStyle(ff), b = getComputedStyle(ff, "::before");
+        return { bw: ["Top", "Right", "Bottom", "Left"].map(x => cs["border" + x + "Width"]).join(" "), shadow: cs.boxShadow, bg: cs.backgroundColor, tr: cs.transform, edge: cs.borderTopColor,
+          pb: { c: b.content, os: b.outlineStyle, w: parseFloat(b.outlineWidth), off: parseFloat(b.outlineOffset), col: b.outlineColor, cp: b.clipPath } }; });
       const idle = await read();
       assert.equal(idle.bw, ZERO, "idle: the SHIPPED KEY field has no edge " + JSON.stringify(idle));
       assert.match(idle.shadow, /rgba\(0, 0, 0, 0\.5\) 0px 2px 5px 0px inset/, "idle: the SINK inset dark well (Tony Nov 25, was the SOFT-LIFT §3 dish): " + idle.shadow);
@@ -332,7 +335,11 @@ try {
       const focus = await read();
       assert.equal(focus.bw, ZERO, "focus: still no border " + JSON.stringify(focus));
       assert.equal(focus.tr, "matrix(1.014, 0, 0, 1.014, 0, 0)", "focus: scale(1.014) in place (IB-2): " + focus.tr);
-      assert.match(focus.shadow, /0px 0px 0px 2px/, "focus: the 2px --action ring: " + focus.shadow);
+      assert.doesNotMatch(focus.shadow, /0px 0px 0px 2px/, "focus: the shadow ring is gone (inset ring): " + focus.shadow);
+      assert.equal(focus.pb.os, "solid", "focus: the inset ring ::before is drawn: " + JSON.stringify(focus.pb));
+      assert.equal(focus.pb.col, "rgb(185, 211, 251)", "focus ring is --focus: " + focus.pb.col);
+      assert.equal(focus.pb.cp, "border-box", "focus ring is clipped to the field edge: " + focus.pb.cp);
+      assert.ok(focus.pb.off <= -2.9 && focus.pb.w > Math.abs(focus.pb.off), "focus ring sits inside the edge: " + JSON.stringify(focus.pb));
       assert.match(focus.shadow, /0px 12px 26px -8px/, "focus: the shadow straight underneath: " + focus.shadow);
       assert.doesNotMatch(focus.shadow, /rgba\(0, 0, 0, 0\.45\) 0px 2px 3px 0px inset/, "focus: the old well is gone: " + focus.shadow);
       assert.doesNotMatch(focus.shadow, /0px 1px 0px 0px inset/, "focus: no lit top edge: " + focus.shadow);
@@ -362,14 +369,14 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 3): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait ring is on the key, beside the field); no caption; focus by mouse = no ring, by Tab = outline`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 3 + Dec 29): the cross and tick sit vertically centred, no dot or bar under them (the 10 s wait ring is on the key, beside the field); no caption; a judged field gets no extra focus ring on a mouse/tap focus (the verdict ring is .ib4-ring)`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await skipRetryWait(page); const f = page.locator("#ff :is(input, textarea)").first(); await f.fill("1.636"); await f.press("Enter");
       await page.waitForSelector("#q .ff.bad .vk", { timeout: 8000 }); await settled(page, "#q #ff.ff");
       const geo = () => page.evaluate(() => { const ff = document.querySelector("#q #ff.ff"), v = ff.querySelector(".vk"), r = ff.getBoundingClientRect(), vr = v.getBoundingClientRect();
-        const painted = [...ff.querySelectorAll("*")].filter(e => !e.closest(".vk") && e.getClientRects().length && e.getBoundingClientRect().left < r.right - 2 && e.getBoundingClientRect().right > r.right - 60 && getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)" && !e.classList.contains("send") && !e.classList.contains("btn-go")).map(e => String(e.className || e.tagName).slice(0, 30));
+        const painted = [...ff.querySelectorAll("*")].filter(e => !e.closest(".vk") && !e.matches(".ib4-ring, .ib3-ring") && e.getClientRects().length && e.getBoundingClientRect().left < r.right - 2 && e.getBoundingClientRect().right > r.right - 60 && getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)" && !e.classList.contains("send") && !e.classList.contains("btn-go")).map(e => String(e.className || e.tagName).slice(0, 30));
         const wb = ff.querySelector(".btn-go"), kb = wb && wb.getBoundingClientRect(), wd = wb && getComputedStyle(wb, "::before").display;
         return { dy: Math.abs((vr.top + vr.height / 2) - (r.top + r.height / 2)), right: Math.round(r.right - vr.right), painted, wd, waits: !!wb?.classList.contains("waiting"), keyGap: wb ? Math.round(kb.left - vr.right) : null }; });
       const wrong = await geo();
@@ -377,34 +384,44 @@ try {
       /* Tony Nov 15: nothing red under the cross. Tony Dec 9 (TQ-9D3A03): the 10 s wait must show. Both hold: the wait is a ring on the edge of the key (TQ-2E1902; its look: the first ui-v7 step and retry-wait.pw), and the key is clear of the cross */
       assert.ok(wrong.waits && wrong.wd === "block", "wrong: the 10 s wait ring shows on the key: " + JSON.stringify(wrong));
       assert.ok(wrong.keyGap >= 0, "wrong: the key, so its ring too, is beside the cross, never under it: " + JSON.stringify(wrong));
-      assert.deepEqual(wrong.painted, [], "wrong: nothing painted in the field's right 60px except the mark");
+      assert.deepEqual(wrong.painted, [], "wrong: nothing painted in the field's right 60px except the mark and the ring layer");
       await page.locator("#ff :is(input, textarea)").first().focus();
             // caption gone, mouse focus: no ring
       /* no force: a real tap waits until the field is the hit target. On a phone the fixed "Ready when you are" toast can sit over a field that CI fonts push down; a forced click then lands on the toast, focus never moves, and the next wait ran to 30 s */
       await page.locator("#q #ff.ff input").first().click();
       await page.waitForFunction(() => !!document.activeElement && !!document.activeElement.closest("#q #ff.ff"));
-      const mouse = await page.evaluate(() => { const ff = document.querySelector("#q #ff.ff"), i = ff.querySelector("input"), cs = getComputedStyle(i), fl = ff.querySelector(".fl");
-        return { ol: cs.outlineStyle, sh: getComputedStyle(ff).boxShadow, fl: fl ? getComputedStyle(fl).display : "none", ptr: ff.hasAttribute("data-ptr") }; });
-      assert.equal(mouse.fl, "none", "no caption"); assert.ok(!mouse.ol || mouse.ol === "none", "mouse focus: no outline: " + JSON.stringify(mouse));
-      assert.ok(!/0px 0px 0px 2px/.test(mouse.sh), "mouse focus: no glow ring: " + mouse.sh);
+      const mouse = await page.evaluate(() => { const ff = document.querySelector("#q #ff.ff"), i = ff.querySelector("input"), cs = getComputedStyle(i), fl = ff.querySelector(".fl"), b = getComputedStyle(ff, "::before");
+        return { ol: cs.outlineStyle, pb: { os: b.outlineStyle, col: b.outlineColor, cp: b.clipPath, off: parseFloat(b.outlineOffset), w: parseFloat(b.outlineWidth) }, sh: getComputedStyle(ff).boxShadow, fl: fl ? getComputedStyle(fl).display : "none", ptr: ff.hasAttribute("data-ptr") }; });
+      assert.equal(mouse.fl, "none", "no caption"); assert.ok(!mouse.ol || mouse.ol === "none", "mouse focus: the input itself shows no outline: " + JSON.stringify(mouse));
+      assert.equal(mouse.pb.os, "none", "judged field: no extra focus ::before ring (the verdict ring is .ib4-ring): " + JSON.stringify(mouse));
+      assert.equal(mouse.ptr, false, "judged typed field carries no [data-ptr]");
+      assert.ok(!/0px 0px 0px 2px/.test(mouse.sh), "mouse focus: no shadow ring: " + mouse.sh);
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 4): a fresh field, Tab in = the offset outline on the whole field (not the input), no glow; mouse focus = no ring`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 4 + Dec 29): a fresh field, Tab in = the inset ::before ring on the whole field (not the input), no glow; mouse/tap focus shows the same ring`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await page.evaluate(() => { document.activeElement && document.activeElement.blur(); document.body.focus(); });
       let hit = false; for (let k = 0; k < 40 && !hit; k++) { await page.keyboard.press("Tab"); hit = await page.evaluate(() => document.activeElement.tagName === "INPUT" && !!document.activeElement.closest("#q #ff.ff")); }
       assert.ok(hit, "Tab reaches the field");
-      const kb = await page.evaluate(() => { const i = document.activeElement, ff = getComputedStyle(document.querySelector("#q #ff.ff")); return { input: getComputedStyle(i).outlineStyle, ol: ff.outlineStyle, w: ff.outlineWidth, off: ff.outlineOffset, sh: ff.boxShadow }; });
-      assert.deepEqual([kb.input, kb.ol, kb.w, kb.off], ["none", "solid", "2px", "4px"], "keyboard focus: the outline wraps the field: " + JSON.stringify(kb));
+      const kb = await page.evaluate(() => { const i = document.activeElement, el = document.querySelector("#q #ff.ff"), ff = getComputedStyle(el), b = getComputedStyle(el, "::before"); return { input: getComputedStyle(i).outlineStyle, ol: ff.outlineStyle, c: b.content, os: b.outlineStyle, w: parseFloat(b.outlineWidth), off: parseFloat(b.outlineOffset), col: b.outlineColor, cp: b.clipPath, sh: ff.boxShadow }; });
+      assert.equal(kb.input, "none", "input itself has no outline: " + JSON.stringify(kb));
+      assert.equal(kb.ol, "none", "the field box carries no outline (the ring is ::before): " + kb.ol);
+      assert.equal(kb.c, '""', "keyboard focus: the ::before ring exists: " + JSON.stringify(kb));
+      assert.equal(kb.os, "solid", "keyboard focus: the inset ::before ring is drawn: " + JSON.stringify(kb));
+      assert.equal(kb.col, "rgb(185, 211, 251)", "keyboard focus ring is --focus: " + kb.col);
+      assert.equal(kb.cp, "border-box", "keyboard focus ring is clipped to the field edge: " + kb.cp);
+      assert.ok(kb.off <= -2.9 && kb.w > Math.abs(kb.off), "keyboard focus: ring drawn inside the edge, wraps the whole field: " + JSON.stringify(kb));
       assert.ok(!/0px 0px 0px 2px/.test(kb.sh), "no glow ring: " + kb.sh);
       await page.evaluate(() => document.activeElement.blur());
       await page.locator("#q #ff.ff input").first().click();
       await page.waitForFunction(() => !!document.activeElement && !!document.activeElement.closest("#q #ff.ff"));
-      const ms = await page.evaluate(() => getComputedStyle(document.querySelector("#q #ff.ff")).outlineStyle);
-      assert.ok(ms === "none", "mouse focus: no ring: " + ms);
+      const ms = await page.evaluate(() => { const el = document.querySelector("#q #ff.ff"), b = getComputedStyle(el, "::before"); return { os: b.outlineStyle, col: b.outlineColor, ptr: el.hasAttribute("data-ptr") }; });
+      assert.equal(ms.os, "solid", "mouse/tap focus: the inset ring still shows: " + JSON.stringify(ms));
+      assert.equal(ms.col, "rgb(185, 211, 251)", "mouse focus ring is --focus: " + ms.col);
+      assert.equal(ms.ptr, false, "no [data-ptr] gate on the typed field");
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
@@ -428,20 +445,20 @@ try {
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }
   });
-  for (const w of W) await step(`${w}: flag on (round 5): the Check key = --key-r-out (family A = --r-card) on the --corner-k squircle; the focused field is the Soft-lift 18px squircle on --corner-k-s (CORNER-K, IB-2)`, async () => {
+  for (const w of W) await step(`${w}: flag on (round 5): the Check key = --r-key (35%, KEY-35) on the --corner-k squircle; the focused field is the Soft-lift 18px squircle on --corner-k-s (CORNER-K, IB-2)`, async () => {
     const page = await open(w, "v7", "#PHYS_FP2");
     try {
       await page.waitForSelector("#ff input, #ff textarea", { timeout: 10000 });
       await page.locator("#ff :is(input, textarea)").first().fill("1.5");
       await page.waitForFunction(() => document.querySelector("#ff :is(input, textarea)").value === "1.5");
       const m = await page.evaluate(() => { const b = document.querySelector("#q #ff.ff .send"), ff = document.querySelector("#q #ff.ff"), cs = getComputedStyle(b), fs = getComputedStyle(ff);
-        // resolve the TOKENS (CORNER-K): a probe inside #q reads --key-r-out / --corner-k / --corner-k-s the same way the key does
-        const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--key-r-out);corner-shape:superellipse(var(--corner-k))"; b.parentElement.appendChild(pr);
+        // resolve the TOKENS (CORNER-K): a probe inside #q reads --r-key / --corner-k / --corner-k-s the same way the key does
+        const pr = document.createElement("i"); pr.style.cssText = "position:absolute;visibility:hidden;border-radius:var(--r-key);corner-shape:superellipse(var(--corner-k))"; b.parentElement.appendChild(pr);
         const pk = getComputedStyle(pr), exp = { keyR: pk.borderTopLeftRadius, keyShape: pk.cornerShape }; pr.style.cssText = "position:absolute;visibility:hidden;border-radius:calc(1.125rem * var(--r-k));corner-shape:superellipse(var(--corner-k-s))";
         exp.wellR = pk.borderTopLeftRadius; exp.wellShape = pk.cornerShape; pr.remove();
         return { supports: CSS.supports("corner-shape", "superellipse(1.52)"), btn: cs.cornerShape, btnR: cs.borderTopLeftRadius, well: fs.cornerShape, wellR: fs.borderTopLeftRadius, exp }; });
       if (m.supports) { assert.equal(m.btn, m.exp.keyShape, "key corner-shape = superellipse(--corner-k): " + JSON.stringify(m)); assert.equal(m.well, m.exp.wellShape, "well corner-shape = superellipse(--corner-k-s): " + JSON.stringify(m)); }
-      assert.equal(m.btnR, m.exp.keyR, "key radius = --key-r-out (family A: --r-card): " + JSON.stringify(m));
+      assert.equal(m.btnR, m.exp.keyR, "key radius = --r-key (35%): " + JSON.stringify(m));
       assert.equal(m.wellR, m.exp.wellR, "focused field = the Soft-lift 18 x --r-k squircle, not the tile (IB-2): " + JSON.stringify(m));
       assert.deepEqual(page.errs, [], "page errors");
     } finally { await page.context().close(); }

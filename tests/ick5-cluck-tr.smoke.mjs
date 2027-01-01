@@ -40,7 +40,7 @@ async function step(name, fn) { try { await fn(); console.log("ok  ", name); } c
 async function fresh(ui, vp) {
   const phone = vp.width < 500, ctx = await browser.newContext({ viewport: vp, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
   await ctx.addCookies([{ name: "stem-mode-v", value: "2", url: BASE }]);   // flag only: no diet cookie, so sugar
-  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : ""}`);
+  const page = await ctx.newPage(); await page.goto(`${BASE}/${ui ? "?ui=v7" : "?ui=off"}`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.click("#upload")]);
   await fc.setFiles({ name: "ick5.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
   await page.waitForFunction(() => (document.querySelector("#pcode")?.textContent || "") === "PSY_T51" && !document.querySelector("#freeze").hidden
@@ -67,7 +67,7 @@ const look = page => page.evaluate(() => { const b = document.getElementById("cl
   p.style.boxShadow = "var(--shadow-2)"; document.body.append(p); const shadow2 = getComputedStyle(p).boxShadow; p.remove();
   return { aria: b.getAttribute("aria-disabled"), bg: cs.backgroundColor, chip, shadow2, duck: getComputedStyle(b.querySelector(".cb-duck")).color, shadow: cs.boxShadow, btw: px(cs.borderTopWidth),
     rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(px) }; });
-const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_FILL = "rgb(47, 66, 104)", OFF_INK = "rgb(66, 107, 164)", near = (a, b, d) => Math.abs(a - b) <= d;   /* COLD TINT (Tony Dec 7 11:38): --action 14% wash / 50% quiet duck; 1.84:1 */
+const TANGERINE = "rgb(255, 166, 62)", INK = "rgb(2, 4, 13)", OFF_FILL = "rgb(66, 80, 113)", OFF_INK = "rgb(108, 127, 163)", near = (a, b, d) => Math.abs(a - b) <= d;   /* COLD TINT (Tony Dec 7 11:38): --action 20% wash / 50% quiet duck; 1.99:1 (ICE) */
 async function card(page, vp) {
   await step(`${vp} AC1: #cluckBtn child of #problem, not fixed, float right`, async () => {
     const g = await geo(page); assert.ok(g, "no #cluckBtn"); assert.equal(g.parent, "problem", "parent is not #problem");
@@ -241,7 +241,7 @@ try {
     assert.ok(r.innerR - r.titleR <= 24, `1280: title right ${r.titleR} vs card inner right ${r.innerR} (${r.title})`);
   });
   await dk.ctx.close();
-  await step("AC10: no ui-v7: the button does not exist or is not tangerine", async () => {
+  await step("AC10: the old look (?ui=off): the button does not exist or is not tangerine", async () => {
     const off = await fresh(false, { width: 1280, height: 800 });
     try { await off.page.waitForTimeout(300);   // keep: deferred cluckbtn.js mounts after load
       const r = await off.page.evaluate(() => { const b = document.getElementById("cluckBtn");

@@ -1108,7 +1108,7 @@ function welcomeQ(q) {
   $("#fcard")?.remove();                                                         // the Key formulas card would answer its sheet step
   const mine = S, code = S.code, saved = wlPosLoad(code);
   const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
-    credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : null, () => null);   // no answer: a hint, never a dead tap
+    credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(r => r.ok ? r.json() : r.status === 400 ? { ok: false } : null, () => null);   // 400 = unreadable input, a miss; no answer = not a try
   let w = null;
   const finishWelcome = d => {
     if (S !== mine) return;
@@ -1166,7 +1166,7 @@ function repairAfterMiss(r) {
     if (S !== mine || mine.rp !== tok) return;
     if (!rp || !rp.steps) { mine.rp = null; return; }
     const grade = (value, n) => net(`repair/${code}/check`, { method: "POST", headers: { "content-type": "application/json", traceparent: traceparent() },
-      credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(x => x.ok ? x.json() : null, () => null);
+      credentials: "same-origin", body: JSON.stringify({ value, n }) }).then(x => x.ok ? x.json() : x.status === 400 ? { ok: false } : null, () => null);
     mine.rp.m = Repair.mount(host, { ...mine.prob, repair: rp }, { variant: "repair", error: fam || null, sheet: rp.sheet, grade, on: (name, d) => { if (name === "repair_answer") repairPick(mine, d); else if (name === "repair_skip") repairSkip(mine); } });
   });
 }
@@ -2229,6 +2229,23 @@ function rubricChips(g) {
   const [, w] = PROOF_V[g] || PROOF_V.wrong;
   el.innerHTML = g ? `<span class="sr-only" data-v="${esc(g)}">${w}</span>` : "";
 }
+function hintSaved() {
+  const how = $("#how"); if (!how) return;
+  let r = how.querySelector(":scope > .how-r");
+  if (!r) {
+    r = document.createElement("span"); r.className = "how-r";
+    const t = document.createElement("span"); t.className = "how-t"; t.append(...how.childNodes);
+    r.append(t); how.append(r);
+  }
+  const old = r.querySelector(":scope > .how-ok"); if (old) old.remove();
+  how.classList.remove("how-roll");
+  void how.offsetWidth;
+  const ok = document.createElement("span"); ok.className = "how-ok"; ok.setAttribute("aria-hidden", "true");
+  ok.innerHTML = `${icon("i-ok")}${esc(window.STAGE_LINES?.saved || "")}`;
+  ok.addEventListener("animationend", e => { if (e.target !== ok || !ok.isConnected) return; ok.remove(); how.classList.remove("how-roll"); });
+  r.append(ok);
+  how.classList.add("how-roll");
+}
 async function submitProof() {
   const inp = $("#ans"), v = inp ? inp.value : "";
   if (!v.trim() || S.finished || busy) return;
@@ -2246,6 +2263,7 @@ async function submitProof() {
     if (r.verdict === "correct") { $("#ff").classList.add("ok", "done"); finish(); }
     else if (r.verdict === "locked" || (r.verdict === "wrong" && r.triesLeft <= 0)) finish();
     if (r.verdict === "invalid") { $("#fb").innerHTML = `<p class="verdict bad">${icon("i-x")}<span>Write your answer here first (up to ${PROOF_MAX} letters).</span></p>`; bridge.layoutFreeze(); return; }
+    if (st.state === "ok" && st.rows.some(x => x.stage === "record")) { st.stop(); hintSaved(); }
     feedback(r, "");
     if (r.verdict === "wrong" && r.triesLeft > 0) { const ff = $("#ff"); ff.classList.remove("bad"); vmark(ff, null); $("#ansGo").hidden = false; }   // the chips say what is wrong; the box stays open to edit, Check with it
   } finally { setBusy(false); }

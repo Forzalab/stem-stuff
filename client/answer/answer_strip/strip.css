@@ -182,36 +182,24 @@ html.ui-v7 #q:has(> .phow, > .mparts .phow) > .how:not(.phow) { display: none !i
 
 /* ===== IB-2 SOFT LIFT, FOCUS + TYPING (Tony Nov 24; SOFT-LIFT-SPEC §4; mock PICK-soft-lift.src.html). html.ui-v7 only.
    Focus = the field comes toward the viewer: scale(1.014) in place (never translateY), the dish becomes a shadow straight
-   underneath, the edge goes --action at 75%. transform + box-shadow share .42s cubic-bezier(.22,.61,.36,1). A key press only
-   nudges the edge strength (strip.js sets [data-ib2]: 90% add, 60% delete) and it eases back to 75% in ~320ms.
+   underneath. transform + box-shadow share .42s cubic-bezier(.22,.61,.36,1). The one ring is the inset ring in verdict-v7.css
+   (::before, --ring-field, inside the edge, every focus); the lift keeps only the well and the shadows.
    Judged (.ok/.bad/.cue), the reveal pill (.rbox) and the proof field never lift (they are outside every selector here).
    Escapes IB-1's verdict clash: the rules apply ONLY on :focus-within and only to the two typed fields. ===== */
 html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within,
 html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within {
-  --ib-ring: color-mix(in srgb, var(--action) 75%, transparent);   /* SHIPPED-KEY: focus is the mock's 2px ring + the lift, never a 1.5px edge */
   background: var(--ans-field);
   border: 0;
   border-radius: calc(1.125rem * var(--r-k));
   transform: scale(1.014);
-  box-shadow: inset 0 2px 5px rgb(0 0 0 / .5), 0 0 0 2px var(--ib-ring), 0 2px 4px var(--lo), 0 12px 26px -8px var(--lo);   /* SINK: the lift keeps the inset well + the focus ring */
+  box-shadow: var(--ib-well), 0 calc(2 * var(--bw)) calc(4 * var(--bw)) var(--lo), 0 calc(12 * var(--bw)) calc(26 * var(--bw)) calc(-8 * var(--bw)) var(--lo);   /* SINK: the lift keeps the inset well + the shadows (the ring is the inset ::before) */
   transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .18s cubic-bezier(.22,.61,.36,1);   /* feel-better: a lift is a response, not a scene */
 }
 @supports (corner-shape: superellipse(2)) {
   html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within,
   html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within { corner-shape: superellipse(var(--corner-k-s)); }
 }
-/* the key press: the stronger/weaker edge paints at once, then the focus colour eases back (the transition home is on the focus rule above) */
-html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2="add"],
-html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2="add"] {
-  --ib-ring: color-mix(in srgb, var(--action) 90%, transparent);
-  transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow 0s;   /* the nudge paints at once */
-}
-html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2="del"],
-html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2="del"] {
-  --ib-ring: color-mix(in srgb, var(--action) 60%, transparent);
-  transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow 0s;
-}
-/* reduced motion: no scale, no lift, no transition; the edge colour still changes (SOFT-LIFT §4, Tony) */
+/* reduced motion: no scale, no lift, no transition (the inset ring still shows the focus) */
 @media (prefers-reduced-motion: reduce) {
   html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within),
   html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):not(:focus-within) {
@@ -221,31 +209,34 @@ html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-
   }
   html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within,
   html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within {
-    --ib-ring: color-mix(in srgb, var(--action) 75%, transparent);
     transform: none;
-    box-shadow: var(--ib-well), 0 0 0 2px var(--ib-ring);   /* reduced motion: the ring is the focus cue (no lift) */
+    box-shadow: var(--ib-well);   /* reduced motion: no lift (the inset ring is the focus cue) */
     transition: none;
   }
-  html.ui-v7 #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2],
-  html.ui-v7 #q .mparts .part > .ff:not(.ok):not(.bad):not(.cue):not(.rbox):focus-within[data-ib2] { transition: none; }
 }
 
 /* radii: the box and the key are 18 (x --r-k); the multi panel 25 and the card 22.5 are separate surfaces, not concentric on purpose. */
 
 /* ===== IB-3 SOFT LIFT, THINKING (Tony Nov 24; SOFT-LIFT-SPEC §0.1 §0.4 §6; mock PICK-soft-lift.src.html "checking"). html.ui-v7 only.
    While a typed answer is being graded the box says "thinking": an aurora arc walks its outline, the box sinks back and its value softens.
-   SHIP TECHNIQUE (§0.1): a big square holding a conic gradient is rotated by TRANSFORM keyframes under a STATIC 3.5px ring mask
-   (mask-composite: exclude), the app.css "rim turns on the compositor" cure: no @property, no animated custom property, no conic repaint
+   SHIP TECHNIQUE (§0.1): a big square holding a conic gradient is rotated by TRANSFORM keyframes under a STATIC ring-field border mask
+   (mask-composite: exclude; inset 0, the field's own radius and corner-shape — same geometry as IB-4, so the verdict ring starts on top of it),
+   the app.css "rim turns on the compositor" cure: no @property, no animated custom property, no conic repaint
    per frame. The 64 rotate() keyframes are perimeter-spaced, built per field in strip.js (even px/s on all four sides), rebuilt on resize.
    The ring layer is inserted/removed by strip.js only while html.grading names this field (single typed #ff; a multi part while it is .g-on). ===== */
 html.ui-v7 #q .ib3-ring,
+html.ui-v7 #q .ib4-ring {
+  position: absolute; z-index: 2; inset: 0; border-radius: inherit; corner-shape: inherit;
+  border: var(--ring-field) solid transparent; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box; -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box;
+}
 html.ui-v7 #q .ib3-glow {
-  position: absolute; z-index: 2; inset: -1.5px; border-radius: calc(1.125rem * var(--r-k) + 1.5px); corner-shape: inherit;   /* concentric: box radius + the 1.5px outset (was inherit, a tighter ring corner) */
-  padding: 3.5px; pointer-events: none; overflow: hidden;
+  position: absolute; z-index: 2; inset: -3px; border-radius: calc(1.125rem * var(--r-k) + 3px); corner-shape: inherit;
+  padding: 6.5px; pointer-events: none; overflow: hidden; filter: blur(7px); opacity: .45;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-html.ui-v7 #q .ib3-glow { inset: -3px; border-radius: calc(1.125rem * var(--r-k) + 3px); padding: 6.5px; filter: blur(7px); opacity: .45; }
 html.ui-v7 #q .ib3-spin {
   position: absolute; left: 50%; top: 50%; width: calc(100% + 160px); aspect-ratio: 1;
   translate: -50% -50%; border-radius: 50%; pointer-events: none;   /* no permanent will-change: the WAAPI transform promotes the layer while it runs */
@@ -260,6 +251,8 @@ html.ui-v7.grading #q .mparts .part.g-on > .ff:not(.ok):not(.bad):not(.cue):not(
   outline: none;                                                     /* and no keyboard focus-visible ring: SPEC §6, the mock shows the aurora only */
   transition: transform .42s cubic-bezier(.22,.61,.36,1), box-shadow .42s cubic-bezier(.22,.61,.36,1);
 }
+html.ui-v7.grading #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox)::before,
+html.ui-v7.grading #q .mparts .part.g-on > .ff:not(.ok):not(.bad):not(.cue):not(.rbox)::before { content: none; }   /* the aurora is the only ring while thinking */
 html.ui-v7.grading #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox) > input.ans,
 html.ui-v7.grading #q > .ff#ff:not(.proof):not(.ok):not(.bad):not(.cue):not(.rbox) > :is(.lead, .unit),
 html.ui-v7.grading #q .mparts .part.g-on > .ff:not(.ok):not(.bad):not(.cue):not(.rbox) > input.ans,
@@ -283,21 +276,17 @@ html.ui-v7.grading #q .mparts .part.g-on > .ff:not(.ok):not(.bad):not(.cue):not(
 /* ===== IB-4 SOFT LIFT, VERDICT (Tony Nov 24; SOFT-LIFT-SPEC §0.3 §7; mock PICK-soft-lift.src.html right/wrong). html.ui-v7 only.
    The aurora (IB-3) freezes at its last head angle and the verdict colour starts as the SAME ~173deg arc, recoloured in place; then the
    ring closes in 440ms. COMPOSITOR RULE: no @property, no per-frame conic repaint. The three verdict arcs are fixed conic gradients
-   under the same static 3.5px mask; only their transform rotates (WAAPI, built per field in strip.js). A is the frozen aurora arc; B and
+   under the same static ring-field border mask (the shared .ib3-ring/.ib4-ring rule; the mask cuts them at the border box, not
+   overflow: hidden, which would clip them at the padding box); only their transform rotates (WAAPI, built per field in strip.js). A is the frozen aurora arc; B and
    C are the two closing arcs (172.8deg + the last 15.48deg), their extra tail always covered by the layer behind, so the union is one
    unbroken, growing arc. The ring STAYS as the final outline for right and wrong; the real .ff border is never recoloured (§0.3). The
    tick / cross waits for the close, then DRAWS on (stroke-dashoffset, pathLength 1: tick .24s, the cross 2 x .14s in sequence) with a
    subtle .9 -> 1 scale (strip.js adds .ib4-done on the finished promise). A live verdict that beat the 150 ms aurora sweeps too, from
    the arc start; a RESTORED verdict stays still. Reduced motion: the same layers at their final rotations, the icon shown with no draw
    or scale. ===== */
-html.ui-v7 #q .ib4-ring {
-  position: absolute; z-index: 2; inset: -1.5px; border-radius: calc(1.125rem * var(--r-k) + 1.5px); corner-shape: inherit;   /* concentric: box radius + the 1.5px outset (was inherit, a tighter ring corner) */
-  padding: 3.5px; pointer-events: none; overflow: hidden;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
 html.ui-v7 #q .ib4-ring[data-v="ok"] { --ib4-c: var(--correct); }
 html.ui-v7 #q .ib4-ring[data-v="bad"] { --ib4-c: var(--wrong); }
+html.ui-v7 #q .ib4-ring.ib4-done { background: var(--ib4-c); }   /* closed ring: one solid fill under the border mask, no seam between arcs */
 html.ui-v7 #q .ib4-arc {
   position: absolute; left: 50%; top: 50%; width: calc(100% + 160px); aspect-ratio: 1;
   translate: -50% -50%; border-radius: 50%; pointer-events: none; will-change: transform;   /* kept (PR #759 triage): the ring is pixel-compared to its static done render (SOFT-LIFT-SPEC §7); without the layer hint the animated end frame rasterises 175-198 edge pixels differently. The arc only exists in the verdict state, so the hint is short-lived. .ib3-spin stays without it. */
