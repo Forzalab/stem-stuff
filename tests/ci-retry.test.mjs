@@ -134,6 +134,13 @@ test("retry: raw blast-scour: scour unavailable is unfinished; ::error::blast-sc
   assert.deepEqual([isVerdict(rawDown), isVerdict(rawStop + rawDown), isVerdict(rawStop), isVerdict(low), isVerdict(low + rawDown)], [false, false, true, true, false]);
   assert.deepEqual([machineFailures([downJob, ALL]).length, again(stopJob, ALL), again(lowJob, ALL)], [1, true, false]);
 });
+test("retry: rest-states undeclared red (timestamped or raw) is a verdict; exit 2 could-not-run is a machine failure", () => {
+  const red = "RED: this PR changes screens its text does not declare. Look at the before/after pictures. If a change is meant, add to the PR text:";
+  const undeclared = { name: "rest-states", log: `${T}rest-states: 24 compared, 2 changed, 2 undeclared, 0 broken, 30 s\n${T}${red}\n${T}- q-choice@390: <why>\n` };
+  const broken = { name: "rest-states", log: `${T}GATE BROKEN q-choice@390: base: timeout | head: timeout\n${T}rest-states: 24 compared, 0 changed, 0 undeclared, 1 broken, 30 s\n` };
+  assert.deepEqual([isVerdict(undeclared.log), isVerdict(`${red}\n`), isVerdict(broken.log), machineFailures([undeclared, ALL]).length, again(undeclared, ALL), machineFailures([broken, ALL]).length, again(broken, ALL)], [true, true, false, 0, false, 1, true]);
+});
+
 test("AC6 ci-all-verdict blast-scour failure gives the STOPPED no-rerun/no-box-seat advice", () => {
   const sh = fs.readFileSync(new URL("../tools/operations/ci-all-verdict.sh", import.meta.url), "utf8");
   assert.match(sh, /STOPPED: A rerun or a box-seat scour spends the same plan, so do neither/);

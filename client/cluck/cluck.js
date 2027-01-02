@@ -2126,7 +2126,7 @@ function clKey(e, cards) {
   if (e.classList.contains("cl-thread")) return 3 * +(e.dataset.k || 0) + 1;
   if (e.classList.contains("msg")) return 3 * +(e.dataset.k || 0);
   if (e.classList.contains("cl-st")) return e.nextElementSibling ? clKey(e.nextElementSibling, cards) : -1;
-  return e.classList.contains("cl-pin-rs") ? Infinity : 0;
+  return e.classList.contains("cl-pin-rs") ? Infinity : e.classList.contains("cl-starters") ? .5 : 0;   // the chips stand under the opener (key 0), above the chat
 }
 function clPut(ep, el) {                                                  // a reply takes its status line along; nothing moves when in order
   const st = el.classList.contains("msg") && el.previousElementSibling?.matches(".cl-st") ? el.previousElementSibling : null;

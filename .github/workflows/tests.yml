@@ -234,6 +234,9 @@ jobs:
           # CI-FLAKE-LOGS: each lane keeps its spec logs + serve.log (+ each *.try1.log) in logs/lane-N/ for the upload below
           for i in "${!lane[@]}"; do SPECS="${lane[$i]}" FLAKY_FILE="flaky-$((i + 1)).txt" LOG_DIR="logs/lane-$((i + 1))" tests/run-all.sh >"lane-$((i + 1)).log" 2>&1 & pid[$i]=$!; done
           rc=0
+          # a time limit or cancel stops this step before the lines below: stop the lanes (run-all's EXIT trap then saves its spec logs), show and keep the lane logs
+          stop() { trap - INT TERM; kill "${pid[@]}" 2>/dev/null || true; wait; tail -n 5 lane-*.log || true; cp lane-*.log logs/ 2>/dev/null || true; exit 130; }
+          trap stop INT TERM
           for i in "${!lane[@]}"; do
             wait "${pid[$i]}" || rc=1
             cat "flaky-$((i + 1)).txt" >>flaky.txt 2>/dev/null || true
@@ -253,7 +256,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: upload lane logs   # CI-FLAKE-LOGS: the lane logs die with the runner otherwise
-        if: always() && steps.lanes.outputs.has_logs == 'true'
+        if: always() && (steps.lanes.outputs.has_logs == 'true' || steps.lanes.outcome == 'cancelled')
         uses: actions/upload-artifact@v7
         with:
           name: logs-block-${{ matrix.block }}
@@ -350,7 +353,7 @@ jobs:
   blast-scour:   # BLAST-SCOUR gate (brain projects/calc/topics/blast-scour-gate-spec.md): token-scan + LLM scour of what a PR's diff can break; status store = .blast/pr-<N>.jsonl committed by the PR's Claude. pull_request only; skips (green) on dependabot and on a diff with no code
     # COST (Tony Dec 22): the paid read starts only when every other job is green (live-ok waits on a hand-set label, so it is left out) and, on a
     # PR that was reviewed before, the head has been quiet for SCOUR_QUIET_MIN; a new push cancels this run. The spending caps live in blast-scour.mjs. Skipped here = `all` is red (ci-all-verdict.sh), never green.
-    needs: [decide, plan, unit, block, webkit, figure-relative]
+    needs: [decide, plan, unit, block, webkit, figure-relative, rest-states]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180  # Tony Dec 19 22:22 PST: x3 for 8000-char chunks ("i dont mind long"). Was 60 (Tony Dec 17 14:14 PST: raised from 30 for the 300k output budget (#884). Under the old 32k cap (Dec 11-17, 36 jobs): longest job 22.7 min, mean reviewer call 61 s, max 20 calls per job; per-call limit is SCOUR_RUNG_TIMEOUT_MS
@@ -497,10 +500,59 @@ jobs:
         with: { node-version: "22", cache: npm, cache-dependency-path: tests/package-lock.json }
       - run: tools/operations/ci-install.sh
       - run: node tests/figure-relative.probe.mjs
+  rest-states:   # REST-STATE gate (TQ-5765EE, TQ-74D90F): base vs head layout of a fixed list of screens; a change the PR text does not declare is red. A need of `all` (ci-all-verdict.sh REST_STATES: success on a pull_request, skipped elsewhere) and of blast-scour (the paid read waits for it)
+    needs: decide
+    if: (needs.decide.result == 'success' || needs.decide.result == 'skipped') && !cancelled() && github.event_name == 'pull_request' && needs.decide.outputs.pipe != 'fast'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { contents: read, pull-requests: read }   # the job never pushes and never comments
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 2 }   # HEAD = the merge commit of the PR, HEAD^1 = the base tip it was merged with
+      - id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          n="$(git diff --name-only HEAD^1 HEAD | grep -cE '^(client/|index\.html$|sw\.js$)' || true)"
+          echo "client files changed: $n"
+          run=false
+          if [ "$n" -gt 0 ]; then
+            # the BASE ref's copy of the gate, so a PR cannot edit its own gate
+            mkdir -p "$RUNNER_TEMP/gate"
+            if git show HEAD^1:tools/operations/rest-state-diff.mjs > "$RUNNER_TEMP/gate/rest-state-diff.mjs" 2>/dev/null; then run=true
+            else echo "::notice::rest-state-diff is not on the base ref yet: passes (bootstraps with its own PR)"; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip }
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@v7
+        with: { node-version: "22", cache: npm, cache-dependency-path: tests/package-lock.json }
+      - if: steps.scope.outputs.run == 'true'
+        run: tools/operations/ci-install.sh
+      - name: compare rest states
+        if: steps.scope.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # the PR text as it is NOW (a re-run keeps the old event payload): a declaration added after a red run counts
+          PR_BODY="$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')"
+          PR_BODY="$PR_BODY" env -u GH_TOKEN node "$RUNNER_TEMP/gate/rest-state-diff.mjs" --base HEAD^1 --head HEAD --out rest-states-out
+      - if: always() && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rest-states
+          path: rest-states-out
+          if-no-files-found: ignore
+          retention-days: 14
   # the one required check: branch protection wants a check named exactly `all`; green only if plan, unit and every block are
   # AC0.2: never skipped (`if: always()`, every pipe). Fast pipe = red "fast pipe only"; skips only for docs-only / zero-.pw (tools/operations/ci-all-verdict.sh)
   all:
-    needs: [decide, plan, unit, block, live-ok, blast-scour, webkit, figure-relative]
+    needs: [decide, plan, unit, block, live-ok, blast-scour, webkit, figure-relative, rest-states]
     if: always()
     runs-on: ubuntu-24.04
     outputs:
@@ -520,6 +572,7 @@ jobs:
       BLAST_SCOUR: ${{ needs.blast-scour.result }}
       WEBKIT: ${{ needs.webkit.result }}
       FIGURE_RELATIVE: ${{ needs.figure-relative.result }}
+      REST_STATES: ${{ needs.rest-states.result }}
       DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
       SKIP_BLOCK: ${{ needs.plan.outputs.skip_block }}
     steps:

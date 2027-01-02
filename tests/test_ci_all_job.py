@@ -29,6 +29,7 @@ def verdict(**env):
     """Run the verdict script with the given job results; returns (exit code, output)."""
     base = {"INPUT_PIPE": "", "PIPE": "full", "DECIDE": "success", "PLAN": "success", "UNIT": "success",
             "BLOCK": "success", "LIVE_OK": "success", "WEBKIT": "success", "FIGURE_RELATIVE": "success",
+            "REST_STATES": "success",
             "EVENT": "pull_request", "DOCS_ONLY": "false", "SKIP_BLOCK": "false"}
     base.update(env)
     full_env = {k: v for k, v in os.environ.items() if k not in base}
@@ -44,7 +45,7 @@ class AllJobNeverSkipped(unittest.TestCase):
 
     def test_needs_every_job_it_judges(self):
         needs = re.search(r"^    needs:\s*\[(.*)\]", all_job(), re.M).group(1)
-        self.assertEqual({n.strip() for n in needs.split(",")}, {"decide", "plan", "unit", "block", "live-ok", "blast-scour", "webkit", "figure-relative"})
+        self.assertEqual({n.strip() for n in needs.split(",")}, {"decide", "plan", "unit", "block", "live-ok", "blast-scour", "webkit", "figure-relative", "rest-states"})
 
     def test_runs_the_verdict_script(self):
         self.assertIn("tools/operations/ci-all-verdict.sh", all_job())
@@ -159,7 +160,7 @@ class Verdict(unittest.TestCase):
             if value == "missing":
                 # an old caller with FIGURE_RELATIVE unset is red: the job has no skip path
                 base = {"INPUT_PIPE": "", "PIPE": "full", "DECIDE": "success", "PLAN": "success", "UNIT": "success",
-                        "BLOCK": "success", "LIVE_OK": "success", "WEBKIT": "success", "EVENT": "push",
+                        "BLOCK": "success", "LIVE_OK": "success", "WEBKIT": "success", "EVENT": "push", "REST_STATES": "success",
                         "DOCS_ONLY": "false", "SKIP_BLOCK": "false"}
                 full = {k: v for k, v in os.environ.items() if k not in base and k != "FIGURE_RELATIVE"}
                 full.update(base)
@@ -167,6 +168,18 @@ class Verdict(unittest.TestCase):
                 self.assertEqual(p.returncode, 1, value)
             else:
                 self.assertEqual(verdict(**env)[0], 1, value)
+
+    def test_rest_states_is_blocking_on_a_pr(self):
+        self.assertEqual(verdict(REST_STATES="success")[0], 0)
+        for value in ("failure", "cancelled", "skipped", ""):
+            code, out = verdict(REST_STATES=value)
+            self.assertEqual(code, 1, value)
+            self.assertIn("rest-states", out)
+            self.assertIn("## States this PR changes", out)
+        self.assertEqual(verdict(REST_STATES="skipped", LIVE_OK="skipped", WEBKIT="skipped", EVENT="push")[0], 0)
+        self.assertEqual(verdict(REST_STATES="failure", LIVE_OK="skipped", WEBKIT="skipped", EVENT="push")[0], 1)
+        with open(WF, encoding="utf-8") as f:
+            self.assertIn("REST_STATES: ${{ needs.rest-states.result }}", f.read())
 
     def test_failed_or_cancelled_needs_are_red(self):
         for env in ({"DECIDE": "failure"}, {"PLAN": "cancelled"}, {"UNIT": "failure"}, {"BLOCK": "failure"},

@@ -2,7 +2,7 @@
 /* BLAST-SCOUR gate (brain projects/calc/topics/blast-scour-gate-spec.md; builds on blast-radius.mjs, PR #789).
    Per PR: the deterministic blast-radius hits (specs that read a changed global token) PLUS an LLM scour (DeepSeek through the
    OpenCode API: JS reading CSS vars, layout math, px asserts the token scan cannot see) become ITEMS in a committed status store
-   `.blast/pr-<N>.jsonl`. CI is red while any item is open or ask-user. Claude marks an item remedied / false-positive (non-empty
+   `.blast/pr-<N>.jsonl`. A second script seed (§movers) asks about code that moves or orders nodes. CI is red while any item is open or ask-user. Claude marks an item remedied / false-positive (non-empty
    reason) or ask-user (red until Tony answers). The CI job never pushes: it uploads the new JSONL as an artifact, the PR's Claude
    commits it.
 
@@ -27,13 +27,14 @@
           SCOUR_CACHES_JSON (CI only): the Actions caches list, for the 24 h spend; the caps are CAP_* below.
           PR_NUMBER, HEAD_SHA (the PR head, for the override), LABELS (newline list of the PR's labels), GITHUB_OUTPUT.
 
-   Item (one JSONL line): { id: sha1(file|anchor|kind), file, anchor, kind: token|literal|js-read|layout-math|assert, cause,
+   Item (one JSONL line): { id: sha1(file|anchor|kind), file, anchor, kind: token|literal|js-read|layout-math|assert|mover, cause,
    source: script|llm, cause_files, cause_hash, scoured_sha, status: open|remedied|false-positive|ask-user, reason, by, ts,
    hits: [{ line, snippet, why }] }.  Other line kinds: the meta line { meta: "blast-scour", scoured_sha, base_sha, ts, model, pr }
    and the override line { override: "scour-unavailable", head_sha, ts, by }.
    REOPEN rule ("anchor's code changed"): an item whose CAUSE changed reopens (cause_hash): a script item when its token's old -> new values
    differ, an LLM item when the PR's diff of its cause file is another one than when it was marked. The item's own file does not count: editing it to
-   fix the item does NOT reopen it (that would loop). Script items the token scan no longer finds are dropped; LLM items carry.
+   fix the item does NOT reopen it (that would loop). A mover item's cause is the text of its functions (or CSS rule body): unchanged = it stays
+   marked. Script items no script scan finds any more are dropped; LLM items carry.
    OVERRIDE (option A, Tony Nov 28): no TOTP in CI. Tony types his OTP in chat, a brain hook verifies it, the orc adds the label
    `scour-ok-tony`. The scour-unavailable path passes only if that label is present AND the override line's head_sha is this PR's
    head (or a commit whose code tree differs only under .blast/) AND its ts is at most 30 min before the run.
@@ -157,6 +158,237 @@ export function seedItems(j, sha = "") {
   return out;
 }
 
+/* == §movers == code that moves or orders nodes must name every child kind of its container (TQ-5765EE, TQ-74D90F; pure, no model) ==
+   #923: clKey gave five kinds a key and "anything else" 0; .cl-starters lived in the same list and got the opener's key.
+   SEEDS one script item (kind "mover") per child kind that lives in the container and is not named by the moving code. A "mover" is a
+   function with a changed line that (a) is a key ladder (2+ classList.contains / matches tests, 2+ numeric returns) or (b) moves nodes
+   AND reads the container's .children / .childNodes or sorts an element list; the ladder and its movers are one group. NAMED = words in
+   the group's string literals. CONTAINER = the move's receiver, followed to a querySelector / getElementById (also through arguments of
+   callers in the same file). LIVES = `<container> > .kind` (same file, css of the folder), `:scope > .kind` on it, markup in the file's
+   strings, className of a node the file puts into it. CSS: a changed `order` / `*-reverse` / `grid-template-areas` / `dense` rule.
+   LIMITS: one file (+ folder css) only; a plain prepend / before / append with no look at the children is not asked about; a new kind
+   added to an old container with no mover change is not seen; a receiver like x.parentElement is not followed; no real parser. */
+const MOVER_SKIP = /(^|\/)(tests|tools|archive|vendor|node_modules|labs)\/|\.min\.js$/;
+const MOVE_CALL = /\.\s*(insertBefore|prepend|appendChild|append|before|after|replaceChildren|insertAdjacentElement)\s*\(/g;
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const lineOf = (text, i) => text.slice(0, i).split("\n").length;
+
+// Same-length copies of a JS source: nc = comments blanked; code = comments, string text and regex text blanked. strs = [{ at, text }].
+export function jsMask(src) {
+  const nc = src.split(""), code = src.split(""), strs = [], tpl = [];
+  const blank = (arr, a, b) => { for (let k = a; k < b; k++) if (arr[k] !== "\n") arr[k] = " "; };
+  let i = 0, depth = 0, prev = "";
+  const template = (from) => {   // from = first char of template text; stops after ` or at ${
+    let k = from; while (k < src.length && src[k] !== "`" && !(src[k] === "$" && src[k + 1] === "{")) k += src[k] === "\\" ? 2 : 1;
+    strs.push({ at: from, text: src.slice(from, k) }); blank(code, from, k);
+    if (src[k] === "$") { tpl.push(depth++); prev = "{"; return k + 2; }
+    prev = "a"; return k + 1;
+  };
+  while (i < src.length) {
+    const c = src[i], d = src[i + 1];
+    if (c === "/" && (d === "/" || d === "*")) { let e = d === "/" ? src.indexOf("\n", i) : src.indexOf("*/", i + 2); e = e < 0 ? src.length : e + (d === "*" ? 2 : 0); blank(nc, i, e); blank(code, i, e); i = e; continue; }
+    if (c === "\"" || c === "'") { let k = i + 1; while (k < src.length && src[k] !== c && src[k] !== "\n") k += src[k] === "\\" ? 2 : 1; strs.push({ at: i + 1, text: src.slice(i + 1, k) }); blank(code, i + 1, k); i = k + 1; prev = "a"; continue; }
+    if (c === "`") { i = template(i + 1); continue; }
+    if (c === "/" && (!prev || "(,=:[!&|?{};+-*%<>~^".includes(prev) || /\b(return|typeof|case)\s*$/.test(src.slice(Math.max(0, i - 8), i)))) {
+      let k = i + 1, set = false; while (k < src.length && src[k] !== "\n" && (set || src[k] !== "/")) { if (src[k] === "\\") k++; else if (src[k] === "[") set = true; else if (src[k] === "]") set = false; k++; }
+      blank(code, i + 1, k); i = k + 1; prev = "a"; continue;
+    }
+    if (c === "{") depth++;
+    if (c === "}") { depth--; if (tpl.length && tpl[tpl.length - 1] === depth) { tpl.pop(); i = template(i + 1); continue; } }
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  return { nc: nc.join(""), code: code.join(""), strs };
+}
+
+// Named functions of a masked source: [{ name, from, to, params }]. Unnamed callbacks belong to the function around them.
+export function jsFunctions(code) {
+  const out = [], stack = [], params = (p) => p.split(",").map(x => x.trim().replace(/\s*=.*$/s, "")).filter(Boolean);
+  const HEAD = [/\bfunction\s*\*?\s*([\w$]+)\s*\(((?:[^()]|\([^()]*\))*)\)\s*$/, /([\w$]+)\s*[=:]\s*(?:async\s+)?(?:function\s*)?\(((?:[^()]|\([^()]*\))*)\)\s*(?:=>)?\s*$/, /([\w$]+)\s*[=:]\s*(?:async\s+)?([\w$]+)\s*=>\s*$/, /(?:^|[\n{},;])\s*(?:async\s+|static\s+)?([\w$]+)\s*\(([^()]*)\)\s*$/];
+  for (let i = 0; i < code.length; i++) {
+    if (code[i] === "{") stack.push(i);
+    else if (code[i] === "}" && stack.length) {
+      const open = stack.pop(), start = Math.max(0, open - 300), before = code.slice(start, open);
+      for (const re of HEAD) { const m = re.exec(before); if (m && !/^(if|for|while|switch|catch)$/.test(m[1])) { out.push({ name: m[1], from: start + m.index, to: i + 1, params: params(m[2]) }); break; } }
+    }
+  }
+  for (const m of code.matchAll(/\b(?:const|let)\s+([\w$]+)\s*=\s*(?:async\s+)?(?:\(([^()]*)\)|([\w$]+))\s*=>(?!\s*\{)/g)) {   // one-expression arrow
+    let k = m.index + m[0].length, d = 0;
+    for (; k < code.length; k++) { const c = code[k]; if ("([{".includes(c)) d++; else if (")]}".includes(c)) d--; if (d < 0 || (!d && (c === ";" || c === "\n"))) break; }
+    out.push({ name: m[1], from: m.index, to: k, params: params(m[2] ?? m[3]) });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+// The element a selector string lands on: "#id" or ".firstClass" of its last part.
+const keyOfSelector = (sel) => { const last = sel.replace(/\([^()]*\)|\[[^\]]*\]/g, "").split(/\s*[>+~]\s*|\s+/).filter(Boolean).pop() || ""; return (/#[\w-]+/.exec(last) || /\.[A-Za-z_][\w-]*/.exec(last) || [""])[0]; };
+
+function jsModel(src) {
+  const m = jsMask(src), fns = jsFunctions(m.code);
+  const inner = (i) => fns.filter(f => f.from <= i && i < f.to).sort((a, b) => b.from - a.from)[0] || null;
+  const own = (f, text) => fns.filter(g => g !== f && g.from > f.from && g.to <= f.to).reduce((t, g) => t.slice(0, g.from - f.from) + t.slice(g.from - f.from, g.to - f.from).replace(/[^\n]/g, " ") + t.slice(g.to - f.from), text.slice(f.from, f.to));
+  const callers = (f) => fns.filter(g => g !== f && new RegExp(`(?<![\\w$.])${reEsc(f.name)}(?![\\w$])`).test(own(g, m.code)));
+  const queryIn = (expr) => { const q = [...expr.matchAll(/(?:querySelector|closest|\$|getElementById)\s*\(\s*(["'`])((?:(?!\1).)*)\1\s*\)(?!\s*\??\.(?:parent|first|last|next|previous|children))/g)].pop(); return q ? (/getElementById/.test(q[0]) ? "#" + q[2] : keyOfSelector(q[2])) : ""; };
+  // which container(s) the variable `name` holds inside function f ("" = module level)
+  const resolve = (f, name, depth = 0) => {
+    const out = new Set(), at = new RegExp(`(?<![\\w$.])${reEsc(name)}\\s*=(?![=>])\\s*`, "g");
+    const scopes = fns.filter(g => f && g.from <= f.from && f.to <= g.to).sort((a, b) => b.from - a.from);
+    for (const g of [...scopes, null]) {
+      if (g && g.params.includes(name)) {
+        if (depth < 2) for (const c of callers(g)) for (const call of own(c, m.nc).matchAll(new RegExp(`(?<![\\w$.])${reEsc(g.name)}\\s*\\(((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*)\\)`, "g"))) {
+          const arg = (call[1].split(",")[g.params.indexOf(name)] || "").trim();
+          if (/^[\w$]+$/.test(arg)) for (const k of resolve(c, arg, depth + 1)) out.add(k); else if (queryIn(arg)) out.add(queryIn(arg));
+        }
+        return out;
+      }
+      const text = g ? m.nc.slice(g.from, g.to) : m.nc;
+      for (const a of text.matchAll(at)) { if (!g && inner(a.index)) continue; const k = queryIn(text.slice(a.index + a[0].length).split(/;|\n|,\s*[\w$]+\s*=/)[0]); if (k) out.add(k); }
+      if (out.size) return out;
+    }
+    return out;
+  };
+  // the move calls of f: { method, receiver (name or ""), keys, at }. A node made here (createElement / a string) that is appended is no move.
+  const moves = (f) => {
+    const code = own(f, m.code), nc = own(f, m.nc), made = new Set([...code.matchAll(/([\w$]+)\s*=\s*document\s*\.\s*create\w+/g)].map(x => x[1]));
+    return [...code.matchAll(MOVE_CALL)].map(x => {
+      const left = code.slice(0, x.index), receiver = (/(?<![\w$.\])])([\w$]+)\s*\??$/.exec(left) || [])[1] || "", args = nc.slice(x.index + x[0].length).split(/\)\s*(?:;|\n|$)/)[0];
+      const fresh = /^(append|appendChild|prepend|replaceChildren)$/.test(x[1]) && args.split(",").every(a => /^\s*["'`]/.test(a) || made.has(a.trim()));
+      const direct = receiver ? "" : queryIn(nc.slice(Math.max(0, x.index - 160), x.index).split(/[;{}\n]/).pop());
+      return fresh || made.has(receiver) ? null : { method: x[1], receiver, keys: direct ? new Set([direct]) : receiver ? resolve(f, receiver) : new Set(), at: f.from + x.index };
+    }).filter(Boolean);
+  };
+  const ladder = (f) => { const t = own(f, m.code); return (t.match(/(?:classList\s*\.\s*contains|\.\s*matches)\s*\(/g) || []).length >= 2 && (t.match(/\breturn\b[^;\n]*?(?<![\w$])(?:\d|Infinity)/g) || []).length >= 2; };
+  const arranges = (f) => { const mv = moves(f); if (!mv.length) return false; const t = own(f, m.code); return /(?:\.\s*children|\.\s*childNodes|querySelectorAll\s*\([^()]*\))[\s\S]{0,160}?\.\s*(?:toS|s)ort(?:ed)?\s*\(/.test(t) || mv.some(v => v.receiver && new RegExp(`(?<![\\w$.])${reEsc(v.receiver)}\\s*\\??\\.\\s*(?:children|childNodes)\\b`).test(t)); };
+  return { ...m, fns, inner, own, callers, resolve, moves, ladder, arranges };
+}
+
+// Direct child classes of the element `key` in markup written in a string of the source.
+function markupKids(text, key) {
+  const out = [], attr = key[0] === "#" ? `id=["']${reEsc(key.slice(1))}["']` : `class=["'](?:[^"']*\\s)?${reEsc(key.slice(1))}(?=[\\s"'])`;
+  for (const m of text.matchAll(new RegExp(`<[a-z][\\w-]*\\s[^<>]*?${attr}[^<>]*>`, "g"))) {
+    let depth = 0;
+    for (const t of text.slice(m.index + m[0].length, m.index + 4000).matchAll(/<(\/?)([a-z][\w-]*)([^<>]*?)(\/?)>/g)) {
+      if (t[1]) { if (!depth) break; depth--; continue; }
+      const c = /class=["']([A-Za-z_][\w-]*)/.exec(t[3]); if (!depth && c) out.push(c[1]);
+      if (!t[4] && !/^(input|br|img|hr|meta|link|source|wbr|path|circle|rect|line)$/.test(t[2])) depth++;
+    }
+  }
+  return out;
+}
+
+const childSel = (key) => new RegExp(`${reEsc(key)}(?![\\w-])(?:[.:\\[][^\\s>,{"'\`]*)*\\s*>\\s*\\.([A-Za-z_][\\w-]*)`, "g");
+
+// Child kinds that live in the container `key`.
+export function kidsOf(key, { model = null, css = [] }) {
+  const out = new Set(), add = (re, text) => { for (const x of text.matchAll(re)) out.add(x[1]); };
+  for (const c of css) add(childSel(key), c);
+  if (!model) return out;
+  add(childSel(key), model.nc);
+  for (const k of markupKids(model.nc, key)) out.add(k);
+  const holds = (f, v) => model.resolve(f, v).has(key);
+  for (const x of model.nc.matchAll(/(?<![\w$.])([\w$]+)\s*\??\.\s*querySelector(?:All)?\s*\(\s*["'`]:scope\s*>\s*\.([A-Za-z_][\w-]*)/g)) if (holds(model.inner(x.index), x[1])) out.add(x[2]);
+  const movers = new Set(model.fns.filter(model.arranges).map(f => f.name));
+  for (const x of model.nc.matchAll(/(?<![\w$.])([\w$]+)\.className\s*=\s*["'`]([A-Za-z_][\w-]*)/g)) {
+    const f = model.inner(x.index); if (!f || out.has(x[2])) continue;
+    const text = model.own(f, model.code), v = reEsc(x[1]);
+    const puts = [...text.matchAll(new RegExp(`(?<![\\w$.])([\\w$]+)\\s*\\??\\.\\s*(?:append|appendChild|prepend|insertBefore|replaceChildren)\\s*\\([^;\\n]*?(?<![\\w$.])${v}(?![\\w$.])`, "g")), ...[...text.matchAll(new RegExp(`(?<![\\w$.])([\\w$]+)\\s*\\(\\s*([\\w$]+)\\s*,\\s*${v}(?![\\w$.])`, "g"))].filter(y => movers.has(y[1])).map(y => [y[0], y[2]])];
+    if (puts.some(y => holds(f, y[1]))) out.add(x[2]);
+  }
+  return out;
+}
+
+// New-file line numbers a diff adds, plus the line a removal stands at. -> Map(file -> Set)
+export function changedLines(diff) {
+  const out = new Map();
+  for (const raw of (diff || "").split(/^(?=diff --git )/m).filter(Boolean)) {
+    const [head, ...hunks] = raw.split(/^(?=@@ )/m); if (/^deleted file /m.test(head)) continue;
+    const { newPath } = diffPaths(head), set = new Set();
+    for (const h of hunks) {
+      let n = +(/^@@ -\S+ \+(\d+)/.exec(h)?.[1] || 0);
+      for (const l of h.split("\n").slice(1)) { if (l[0] === "+") set.add(n++); else if (l[0] === "-") set.add(n); else if (l[0] === " ") n++; }
+    }
+    out.set(newPath, set);
+  }
+  return out;
+}
+
+function moverItem({ file, anchor, container, kid, fingerprint, hit, sha }) {
+  return { id: itemId(file, `${anchor}|${container}|${kid}`, "mover"), file, anchor, kind: "mover", cause: `moves children of ${container}; child kind .${kid} is not named: what key or place does it get?`,
+    source: "script", cause_files: [file], cause_hash: hash8(fingerprint), scoured_sha: sha, status: "open", reason: "", by: "", ts: "", hits: [hit] };
+}
+
+function jsMovers({ file, src, lines, css, sha }) {
+  const model = jsModel(src), { fns, own, callers, moves, ladder, arranges } = model, at = [0];
+  for (let i = src.indexOf("\n"); i >= 0; i = src.indexOf("\n", i + 1)) at.push(i + 1);
+  const changed = new Set([...lines].map(n => { const a = at[n - 1]; if (a === undefined) return null; const t = src.slice(a, at[n] ?? src.length); return model.inner(a + t.length - t.trimStart().length); }).filter(Boolean));
+  const groups = new Map();
+  for (const f of changed) {
+    const keys = ladder(f) ? [f] : fns.filter(k => ladder(k) && callers(k).includes(f));
+    if (!keys.length && !arranges(f)) continue;
+    const head = keys[0] || f, movers = keys.length ? callers(head).filter(g => moves(g).length) : [f];
+    groups.set(head.name, { head, fns: [...new Set([...keys, head, ...movers])], movers });
+  }
+  const out = [];
+  for (const [anchor, g] of groups) {
+    const named = new Set(g.fns.flatMap(f => model.strs.filter(s => s.at >= f.from && s.at < f.to).flatMap(s => s.text.match(/[A-Za-z_][\w-]*/g) || [])));
+    const seen = new Map();
+    for (const f of g.movers) for (const v of moves(f)) for (const k of v.keys) if (!seen.has(k)) seen.set(k, v);
+    const fingerprint = g.fns.map(f => src.slice(f.from, f.to)).join("\n");
+    for (const [container, v] of seen) for (const kid of [...kidsOf(container, { model, css })].filter(k => !named.has(k)).sort()) {
+      const line = lineOf(src, v.at);
+      out.push(moverItem({ file, anchor, container, kid, fingerprint, sha, hit: { line, snippet: src.split("\n")[line - 1].trim().slice(0, 200), why: `${v.method} into ${container}` } }));
+    }
+  }
+  return out;
+}
+
+// CSS rules (also inside @media): [{ sel, body, from, to }], comments blanked.
+function cssRules(src) {
+  const s = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")), out = [];
+  for (const m of s.matchAll(/([^{};]+)\{([^{}]*)\}/g)) out.push({ sel: m[1].trim(), body: m[2], from: lineOf(s, m.index + m[1].length - m[1].trimStart().length), to: lineOf(s, m.index + m[0].length) });
+  return out;
+}
+const CSS_MOVE = /(?<![\w-])(order\s*:|flex-(?:direction|flow)\s*:[^;]*-reverse|grid-template-areas\s*:|grid-auto-flow\s*:[^;]*dense)/;
+
+// One item per container and kind; the anchor is the container, its cause the bodies of every ordering rule on it in the file.
+function cssMovers({ file, src, lines, css, model, sha }) {
+  const text = src.split("\n"), all = css.flatMap(cssRules), groups = new Map();
+  for (const r of cssRules(src)) {
+    const what = CSS_MOVE.exec(r.body)?.[1]; if (!what) continue;
+    const order = what.startsWith("order"), line = [...lines].sort((a, b) => a - b).find(n => n >= r.from && n <= r.to && CSS_MOVE.test(text[n - 1] || ""));
+    for (const sel of r.sel.split(/,(?![^()]*\))/).map(x => x.trim())) {
+      const parts = sel.split(/\s*>\s*/), container = order ? (parts.length > 1 ? keyOfSelector(parts.slice(0, -1).join(" > ")) : "") : keyOfSelector(sel);
+      if (!container) continue;
+      const g = groups.get(container) || { bodies: [], order: false, area: false, hit: null };
+      g.bodies.push(`${sel}{${r.body.trim()}}`);
+      if (order) g.order = true; if (what.startsWith("grid-template")) g.area = true;
+      if (line) g.hit ||= { line, snippet: text[line - 1].trim().slice(0, 200), why: `css ${what.replace(/\s*:.*/, "")} on ${sel}` };
+      groups.set(container, g);
+    }
+  }
+  const out = [], classes = (sel) => sel.match(/(?<=\.)[A-Za-z_][\w-]*/g) || [];
+  for (const [container, g] of groups) {
+    if (!g.hit) continue;   // no changed line in any ordering rule of this container
+    const named = new Set(all.flatMap(x => (g.order && /(?<![\w-])order\s*:/.test(x.body) && x.sel.includes(container)) || (g.area && /(?<![\w-])grid-area\s*:/.test(x.body)) ? classes(x.sel) : []));
+    for (const kid of [...kidsOf(container, { model, css })].filter(k => !named.has(k)).sort())
+      out.push(moverItem({ file, anchor: container, container, kid, fingerprint: g.bodies.join("\n"), sha, hit: g.hit }));
+  }
+  return out;
+}
+
+export function moverSeeds({ diff, readFile, fileList, sha = "" }) {
+  const out = new Map(), dir = (f) => path.posix.dirname(f), read = (f) => readFile(f) || "";
+  for (const [file, lines] of changedLines(diff)) {
+    const js = /\.(m|c)?js$/.test(file), isCss = /\.css$/.test(file);
+    if ((!js && !isCss) || MOVER_SKIP.test(file) || !lines.size) continue;
+    const src = read(file), mates = (re) => (fileList || []).filter(f => dir(f) === dir(file) && re.test(f)).map(read);
+    const found = js ? jsMovers({ file, src, lines, css: mates(/\.css$/), sha })
+      : cssMovers({ file, src, lines, css: mates(/\.css$/), model: jsModel(mates(/\.(m|c)?js$/).join("\n;\n")), sha });
+    for (const i of found) out.set(i.id, i);
+  }
+  return [...out.values()];
+}
+
 /* == §merge == carry statuses, reopen on a changed cause (pure) == */
 
 // existing: items on file; seeds: fresh script items (full recompute); llm: the items of every piece read so far.
@@ -176,7 +408,7 @@ export function mergeItems({ existing, seeds, llm, causeHash = () => "", sha }) 
     out.set(l.id, prev.has(l.id) ? carry({ ...prev.get(l.id), hits: l.hits.length ? l.hits : prev.get(l.id).hits }, prev.get(l.id)) : { ...l, cause_hash: hashOf(l) });
   }
   for (const [id, old] of prev) {   // not re-found: script items are dropped (the token scan is a full recompute), LLM items carry
-    if (out.has(id) || old.source === "script") { if (!out.has(id)) notes.push(`dropped ${old.file} ${old.anchor}: the token scan no longer finds it`); continue; }
+    if (out.has(id) || old.source === "script") { if (!out.has(id)) notes.push(`dropped ${old.file} ${old.anchor}: the script scan no longer finds it`); continue; }
     out.set(id, carry(old, old));
   }
   return { items: [...out.values()], notes };
@@ -851,7 +1083,8 @@ export async function scour(ctx) {
   const ex = parseJsonl(ctx.existingText), store = unitStore(ctx.cacheDir || "", log), causeHash = causeHashes(ctx.diff);
   const onFile = new Set(ex.items.map(i => i.id));   // an open finding of an earlier run stays until it is marked in the branch or its line is gone
   const existing = [...ex.items, ...verifyItems(parseJsonl(ctx.openText).items.filter(i => i.source === "llm" && i.status === "open" && !onFile.has(i.id)), ctx.readFile).kept];
-  const seeds = seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha);
+  // Script seeds come first and are merged and written also when the model part stops (size, budget) or is down.
+  const seeds = [...seedItems(ctx.blastJson || { tokens: [], specs: [] }, ctx.headSha), ...moverSeeds({ diff: ctx.diff, readFile: ctx.readFile, fileList: ctx.fileList, sha: ctx.headSha })];
   let raw = [], unavailable = "", stopped = false, failedChunk = 0, finishedChunks = 0, packs = [];
   const prompted = [];   // the diff text of each piece, taken from the message the model gets
   const units = unitsOf(ctx.diff, max, shownBlock), effort = ctx.effort || process.env.SCOUR_EFFORT || EFFORT;
@@ -874,7 +1107,8 @@ export async function scour(ctx) {
       if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY)");
       const chunkCap = ctx.maxChunks || 30;
       if (packs.length > chunkCap) { stopped = true; throw new Error(`diff needs ${packs.length} pieces, over the ${chunkCap}-piece limit (SCOUR_MAX_CHUNKS)`); }
-      const known = existing.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
+      // mover is a script-only kind (not in KINDS): showing it to the model invites a copied kind that parseAnswer rejects.
+      const known = existing.filter(i => i.kind !== "mover").map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, pack] of packs.entries()) {
         const files = [...new Set(pack.flatMap(unitPaths))], t0 = clock();
         try {
@@ -1225,6 +1459,27 @@ async function selfTest() {
     "API reply has no message content (finish_reason=stop prompt_tokens=? completion_tokens=? reasoning_tokens=?)", "SSE with zero content + finish_reason keeps today's empty-reply error");
   for (const f of [sfile, pline.split("reasoning_file=")[1]]) { try { if (f) fs.unlinkSync(f); } catch {} }
   eq(EXCL.filter(x => /mermaid|fixtures/.test(x)), [":(exclude)api/_mermaid/vendor.mjs", ":(exclude)tests/fixtures/kind-mock/fonts.css"], "only these two whole paths of the diagrams are unread");
+  // 11. movers (synthetic shelf list): one kind without a key = 1 item; all named = 0; no mover = 0; a too-big diff still gets the item
+  const shelf = (tail) => [`const draw = (box) => { box.innerHTML = '<div id="shelf"><div class="head"></div><div class="card"></div><div class="promo"></div></div>'; };`,
+    `function rank(e) {`, `  if (e.classList.contains("head")) return 0;`, `  if (e.classList.contains("card")) return 2;`, `  return ${tail};`, `}`,
+    `function place(shelf, el) {`, `  const ref = [...shelf.children].find(x => rank(x) > rank(el));`, `  shelf.insertBefore(el, ref || null);`, `}`,
+    `function add(root, el) { const shelf = root.querySelector("#shelf"); place(shelf, el); }`, ""].join("\n");
+  const whole = (f, text) => `diff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n` + text.split("\n").map(l => "+" + l + "\n").join("");
+  const movers = (text, f = "client/s/shelf.js") => moverSeeds({ diff: whole(f, text), readFile: () => text, fileList: [f], sha: HEAD });
+  const miss = shelf("0"), named = shelf(`e.classList.contains("promo") ? 1 : 0`), found = movers(miss);
+  eq(found.map(i => [i.anchor, i.kind, i.source, i.status, /#shelf; child kind \.promo /.test(i.cause)]), [["rank", "mover", "script", "open", true]], "a sorter that misses one kind = 1 item");
+  eq(movers(named).length, 0, "every kind named = no item");
+  eq(movers("function paint(box) {\n  box.textContent = \"x\";\n}\n").length, 0, "no mover = no item");
+  eq(movers(miss, "tests/s.mjs").length, 0, "test files are not asked");
+  const bigRun = { ...base, existingText: "", blastJson: { tokens: [], specs: [] }, diff: whole("client/s/shelf.js", miss) + whole("client/s/b.js", "let b;\n"), readFile: (p) => (p === "client/s/shelf.js" ? miss : ""), chunkChars: 100, maxChunks: 1 };
+  const big1 = await scour({ ...bigRun, api: async () => { throw new Error("never called"); } });
+  eq([big1.ok, big1.stopped, big1.items.map(i => i.kind), parseJsonl(big1.text).items.length], [false, true, ["mover"], 1], "a too-big diff still gets the mover item");
+  const fp = toJsonl({ meta: null, items: big1.items.map(i => ({ ...i, status: "false-positive", reason: "promo never moves" })) });
+  eq((await scour({ ...bigRun, existingText: fp })).items.map(i => i.status), ["false-positive"], "same function text = stays closed");
+  const edited = shelf("9");
+  eq((await scour({ ...bigRun, existingText: fp, diff: whole("client/s/shelf.js", edited), readFile: () => edited })).items.map(i => i.status), ["open"], "changed function text = open again");
+  const css = "#bar > .a { order: 2; }\n#bar > .b { color: red; }\n";
+  eq(movers(css, "client/s/bar.css").map(i => [i.anchor, /\.b /.test(i.cause)]), [["#bar", true]], "css order: the unnamed kind of the container");
   console.log("blast-scour self-test: ok");
   return 0;
 }

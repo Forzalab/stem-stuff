@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, costLine, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems } from "../tools/operations/blast-scour.mjs";
+import { makeLadder, unitsOf, unitKey, packUnits, addFillers, packText, goneWords, spentToday, fuse, callCost, weekPctOf, CAP_PR, costLine, CAP_REPO, summarizeBanks, codemapGate, CODEMAP_CUTOFF, normNeed, extractNeed, codemapPages, callAnthropic, scourChunk, callOpenCode, MAX_TOKENS, UNAVAILABLE, scour, cutPieces, parseAnswer, parseJsonl, quietMs, scrubError, mergeItems, moverSeeds, toJsonl, checkItems } from "../tools/operations/blast-scour.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const okChat = (text) => ({ ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
@@ -932,4 +932,46 @@ test("CI scour step: a branch that merged the base branch is read for its own fi
     assert.equal(units("main", behind), "1", "behind main, not merged: the same list");
     assert.equal(units("gone"), "2", "no such branch: the stored base sha, as before");
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("mover seed (synthetic tray list): a missed child kind is one open item, also when the diff is too big for the model", async () => {
+  const src = (last) => [
+    'function weight(n) {', '  if (n.matches(".lid")) return 0;', '  if (n.matches(".tile")) return 5;', `  return ${last};`, '}',
+    'function sortTray() {', '  const tray = document.querySelector("#tray");', '  [...tray.children].sort((a, b) => weight(a) - weight(b)).forEach(n => tray.append(n));', '}', ""].join("\n");
+  const css = "#tray > .lid { margin: 0; }\n#tray > .tile { margin: 0; }\n#tray > .coupon { margin: 0; }\n";
+  const read = (text) => (p) => (p === "client/t/tray.js" ? text : p === "client/t/tray.css" ? css : "");
+  const diffOf = (text) => newFileDiff("client/t/tray.js", text.split("\n"));
+  const fileList = ["client/t/tray.js", "client/t/tray.css"];
+  const seeds = (text, diff = diffOf(text)) => moverSeeds({ diff, readFile: read(text), fileList });
+
+  const miss = src("0");
+  const [item, ...more] = seeds(miss);
+  assert.equal(more.length, 0);
+  assert.equal(item.anchor, "weight");
+  assert.equal(item.cause, "moves children of #tray; child kind .coupon is not named: what key or place does it get?");
+  assert.equal(item.hits[0].snippet.includes("tray.append(n)"), true);
+  assert.equal(checkItems([item]).ok, false, "--check counts it");
+  assert.equal(seeds(src('n.matches(".coupon") ? 2 : 0')).length, 0, "all kinds named");
+  assert.equal(seeds(miss, "diff --git a/client/t/tray.js b/client/t/tray.js\n@@ -40,0 +40 @@\n+let unrelated = 1;\n").length, 0, "no changed mover");
+
+  const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b".repeat(40), now: 0, model: "m", blastJson: { tokens: [], specs: [] }, diff: diffOf(miss) + newFileDiff("client/t/more.js", ["let x = 1;"]),
+    fileList, readFile: read(miss), labels: [], existingText: "", chunkChars: 100, maxChunks: 1, api: async () => assert.fail("a too-big diff must not call the model"), sleep: async () => {} });
+  assert.deepEqual([r.ok, r.stopped], [false, true]);
+  assert.deepEqual(parseJsonl(r.text).items.map(i => [i.kind, i.source, i.status]), [["mover", "script", "open"]]);
+  const closed = toJsonl({ meta: null, items: [{ ...item, status: "false-positive", reason: "the coupon is never moved" }] });
+  assert.equal(mergeItems({ existing: parseJsonl(closed).items, seeds: seeds(miss), llm: [] }).items[0].status, "false-positive");
+  assert.equal(mergeItems({ existing: parseJsonl(closed).items, seeds: seeds(src("1")), llm: [] }).items[0].status, "open", "reopens when the function text changes");
+});
+
+test("known: a stored mover item is not in the text the model gets", async () => {
+  const mover = { id: "m".repeat(40), file: "client/t/tray.js", anchor: "weight", kind: "mover", cause: "moves children of #tray", source: "script", cause_files: [], cause_hash: "", scoured_sha: "a".repeat(40), status: "open", reason: "", by: "", ts: "", hits: [{ line: 1, snippet: "x", why: "y" }] };
+  const tracked = { ...mover, id: "l".repeat(40), anchor: "paint", kind: "literal", source: "llm" };
+  const sent = [];
+  const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b".repeat(40), now: 0, model: "m", blastJson: { tokens: [], specs: [] }, diff: newFileDiff("client/t/new.js", ["let x = 1;"]),
+    fileList: ["client/t/tray.js", "client/t/new.js"], readFile: (p) => (p === "client/t/new.js" ? "let x = 1;\n" : ""), labels: [], existingText: toJsonl({ meta: null, items: [mover, tracked] }),
+    api: async (m) => { sent.push(m[1].content); return JSON.stringify({ need_files: [], items: [] }); }, sleep: async () => {} });
+  assert.equal(r.ok, true);
+  assert.equal(sent.length, 1, "one code unit sent to the model");
+  assert.match(sent[0], /client\/t\/tray\.js :: paint \(literal\)/);
+  assert.equal(sent[0].includes("weight (mover)"), false, "mover item left out of the known list");
 });
