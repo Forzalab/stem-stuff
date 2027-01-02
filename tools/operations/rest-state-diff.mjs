@@ -4,7 +4,7 @@
 // WHAT: Gate "rest-state compare": builds nothing, serves a base and a head tree on loopback, opens every rest state below in both,
 //       and is red when a screen's layout changed and the PR text does not declare it. No stored golden file: base vs head.
 // RUN: node tools/operations/rest-state-diff.mjs --base <dir|ref> --head <dir|ref> --out <dir> [--ports 8821,8822] [--only a,b]
-//      From the repo root (playwright comes from tests/node_modules of the current folder). PR_BODY = the PR text.
+//      From the repo root (playwright and tests/pw-browser.mjs come from the current folder). PR_BODY = the PR text.
 // EXIT: 0 = no undeclared change; 1 = an undeclared change; 2 = the gate could not run (a state fails on base AND head, bad args).
 // DECLARE (in the PR text):   ## States this PR changes
 //                             - <state>@<width>: <why>          (@<width> left out = both widths)
@@ -16,14 +16,15 @@
 //      parts = every state and width, from the HEAD tree ([] if not reached): [{ container, path, kinds: [..] }] = each
 //      element with 2+ visible element children; container and kinds are "#id", ".first-class" or the bare tag.
 // SECTIONS (in file order): §states · §compare · §declare · §trees · §page · §main
-// Standalone on purpose (no repo imports): CI runs the base ref's copy from a temp folder, so a PR cannot edit its own gate.
+// No static repo imports: CI runs the base ref's copy from a temp folder. Only the browser start (launchBrowser, live host closed)
+// is loaded from the current folder, like playwright, so that helper is the PR's copy.
 import { createRequire } from "node:module";
 import { spawn, execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, statSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // == §states ==
 export const WIDTHS = [390, 1280];
@@ -254,7 +255,8 @@ async function main(argv) {
   try {
     base = tree(arg.base, temps); head = tree(arg.head, temps);
     servers.push(await serve(base.dir, ports[0])); servers.push(await serve(head.dir, ports[1]));
-    browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
+    const { launchBrowser } = await import(pathToFileURL(resolve("tests", "pw-browser.mjs")).href);
+    browser = await launchBrowser(pw, { args: ["--no-sandbox"] }, "chromium");
     for (const state of states) for (const width of WIDTHS) {
       const [a, b] = await Promise.all(servers.map(s => capture(browser, s.url, state, width)));
       const r = { name: state.name, width, changed: false, declared: false, diff: [], before_png: null, after_png: null, before_sha256: null, after_sha256: null, parts: b.error ? [] : partsOf(b.skeleton) };
