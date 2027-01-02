@@ -64,6 +64,11 @@ async function mc(page, id) {
   await page.click(`.opt[data-id="${id}"]`); await page.click("#mcGo");
   await page.waitForFunction(n => window.__drill.state.tries.length > n, n, { timeout: 5000 });
 }
+/* the miss's background ask has gone out. Not read from localStorage "stem-cluck": the stubbed reply has no X-Cluck-Reveal header, so the app never stores it there (cluck.js ckOk) */
+async function asked(page) {
+  const end = Date.now() + 8000;
+  while (!page.sent.explain.length) { assert.ok(Date.now() < end, "no background /explain after the miss"); await page.evaluate(() => new Promise(requestAnimationFrame)); }
+}
 async function part(page, i, v) {
   const n = await tries(page), row = `#q .part[data-i="${i}"]`;
   await page.fill(`${row} .ans`, v); await page.press(`${row} .ans`, "Enter");
@@ -81,7 +86,7 @@ async function compare(page) {
 await step("mc: a miss, then right: Compare's reply has NO 'Why does this work?' chip (the tray's Ask Cluck is the only entry)", async () => {
   const page = await open("CALC1_WHY1");
   await mc(page, "b");
-  if (!page.sent.explain.length) await page.waitForFunction(() => /That is right/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 8000, polling: 100 });   // the miss's background ask (prefetch) has landed
+  await asked(page);
   assert.equal(page.sent.explain[0]?.answer, "b");
   assert.equal(await page.locator("#cluck .cl-why").count(), 0, "no chip on a wrong pick");
   await mc(page, "a");
@@ -101,7 +106,7 @@ await step("multi (the Oct 28 path): finished, 'See Cluck\'s steps' asks /explai
   await part(page, 0, "6");
   await part(page, 1, "10");
   await page.click("#cluckBtn");
-  if (!page.sent.explain.length) await page.waitForFunction(() => /That is right/.test(localStorage.getItem("stem-cluck") || ""), null, { timeout: 8000, polling: 100 });   // the miss's background ask (prefetch) has landed
+  await asked(page);
   assert.deepEqual([page.sent.explain.at(-1)?.answer, page.sent.explain.at(-1)?.part], ["5", 0], "the pick names the newest wrong part");
   await page.click("#cluck .wtext").catch(() => {});                    // a tap skips the typing
   assert.equal(await page.locator("#cluck .cl-why").count(), 0, "the reply explains a miss, so no 'why does this work' chip");
