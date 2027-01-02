@@ -11,7 +11,8 @@
 # webkit (WEBKIT-CI, blocking since Tony Nov 28) must be success on a pull_request; skipped elsewhere.
 # blast-scour (BLAST-SCOUR gate) must be success on a pull_request (skipped there = it never started, another job is red); skipped elsewhere; unset is ignored.
 # figure-relative (relative-size CI gate, rows TQ-453EB3/TQ-4DC3F3) must be success (runs on every pipe/event).
-# Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, FIGURE_RELATIVE, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
+# rest-states (REST-STATE gate, tools/operations/rest-state-diff.mjs) must be success on a pull_request (a PR with no client files succeeds); skipped elsewhere.
+# Inputs (env): LIVE_OK, WEBKIT, BLAST_SCOUR, FIGURE_RELATIVE, REST_STATES, EVENT, INPUT_PIPE, PIPE, DECIDE, PLAN, UNIT, BLOCK = the job results and pipe values; DOCS_ONLY, SKIP_BLOCK = plan outputs.
 set -uo pipefail
 
 if [ "${INPUT_PIPE:-}" = fast ] || [ "${PIPE:-}" = fast ]; then
@@ -68,5 +69,12 @@ case "${FIGURE_RELATIVE:-}" in
   *) fail "figure-relative: ${FIGURE_RELATIVE:-missing} (0 px / 0 bare pixel constants in figure sources + 200% root-font label growth >= 1.9; run node tests/figure-relative.probe.mjs)" ;;
 esac
 
-if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit, figure-relative all accounted for)"; fi
+# REST-STATE gate (TQ-5765EE, TQ-74D90F): base vs head screens, so the job only runs on pull_request (and does its own scope check inside).
+case "${REST_STATES:-}" in
+  success) ;;
+  skipped) [ "${EVENT:-}" != pull_request ] || fail "rest-states skipped on a pull_request (no screen was compared; PR text section '## States this PR changes'; local run: node tools/operations/rest-state-diff.mjs --base origin/main --head HEAD --out rest-states-out)" ;;
+  *) fail "rest-states: ${REST_STATES:-missing} (a screen changed that the PR text does not declare under '## States this PR changes', or the gate broke; local run: PR_BODY=\"\$(cat pr-body.md)\" node tools/operations/rest-state-diff.mjs --base origin/main --head HEAD --out rest-states-out)" ;;
+esac
+
+if [ "$bad" -eq 0 ]; then echo "all: green (decide, plan, unit, block, live-ok, blast-scour, webkit, figure-relative, rest-states all accounted for)"; fi
 exit "$bad"
