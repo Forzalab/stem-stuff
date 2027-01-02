@@ -2157,7 +2157,7 @@ function clOldBox(k) {                                                    // the
   clPut(ep, msg);
   return msg.lastChild;
 }
-const lostLine = code => `<div class="wl wlost">Cluck lost signal.${incHTML(code)}</div>`;   // a frozen or saved broken reply: no retry chip, a tap has nothing to redo
+const lostLine = code => `<div class="wl wlost">Cluck lost signal.${incHTML(code)}</div>`;   // a frozen or saved broken reply: no retry chip, a tap has nothing to redo; a code read back from storage is shown only when it looks like one (rpPaint), it goes into an attribute
 function clFreeze(p) {                                                    // the reply p showed stays where it stood; half typed: its whole lines
   if (p.done && p.failed && p.text) p.lost = true;                          // the stream itself broke (no in-band line): lost too
   const text = p.lost ? cutClean(p.text) : p.done ? p.text : cutClean(p.text) || keepShown(p.text, p.shown || 0), x = clBox();
@@ -2207,7 +2207,7 @@ function rpPaint(w) {                                                     // the
     if (e.c || (!w.idle && e.i >= w.n)) continue;
     const re = clOldBox(e.i); if (!re) continue;
     const tr = clTry(triesOk()[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
-    re.innerHTML = wishHTML(e.text, true) + (e.lost != null ? lostLine(e.lost) : ""); wishFigs(re);
+    re.innerHTML = wishHTML(e.text, true) + (e.lost != null ? lostLine(/^[\w-]{1,32}$/.test(e.lost) ? e.lost : "") : ""); wishFigs(re);
     if (e.q) re.insertAdjacentHTML("beforebegin", `<p class="cl-quack">${esc(e.q)}</p>`);
   }
 }
