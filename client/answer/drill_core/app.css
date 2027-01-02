@@ -1315,8 +1315,10 @@ html:not(.side) .cl::before { opacity: 1; }
 html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *,
 html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *::before, html:not(.side) #cluck.cl-flat *::after {
   filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-  box-shadow: none; text-shadow: none !important;
+  text-shadow: none !important;
 }
+html:not(.side) #cluck.cl-flat, html:not(.side) #cluck.cl-flat *:not(.g-rim),   /* the ask bar's rim and the pill's shadow stay: they stand still inside a layer that moves whole (TQ-C304BD); the bar's own drop shadow is off while the sheet moves (sheet-lag.smoke) */
+html:not(.side) #cluck.cl-flat::before, html:not(.side) #cluck.cl-flat *:not(.cl-more)::before, html:not(.side) #cluck.cl-flat *::after { box-shadow: none; }
 html:not(.side) .cl-dim { background: var(--scrim); opacity: var(--da, .8); }   /* 80% at the dock, 96% at full: a hard dim, no blur */
 @media (prefers-reduced-motion: no-preference) {   /* T2/T5: the dim, the sheet's corners and the full-stop safe-area shift animate toward the settle target; reduced motion keeps them instant */
   html:not(.side) .cl { transition: border-top-left-radius var(--cl-settle) var(--cl-settle-ease), border-top-right-radius var(--cl-settle) var(--cl-settle-ease); }
@@ -1334,17 +1336,16 @@ html:not(.side) .cl.cl-live .cl-bar { z-index: 2; background: var(--sheet); }   
 html:not(.side) .cl[data-state="full"] :is(.cl-grab, .cl-bar) { transform: translateY(env(safe-area-inset-top, 0px)); }   /* TQ-E1A382 (AC4): at the full stop only, the grab strip and header move below a notch / status bar by transform (no layout change; dock and peek untouched) */
 html:not(.side) .cl-bd { overscroll-behavior: contain; }
 html:not(.side) .cl.cl-flat .cl-bd { transition: none; }
-html:not(.side) #cluck.cl-flat .cl-bd { -webkit-mask-image: none; mask-image: none; }   /* TQ-F3239E: no body mask repaint while the phone sheet moves; the fade returns at rest */
+html:not(.side) #cluck.cl-flat .cl-bd { -webkit-mask-image: none; mask-image: none; }   /* TQ-F3239E: no body mask repaint while the phone sheet moves; under ui-v7 the ask bar and the header carry the same two fades then (ask-glass.css §moving fades) */
 html:not(.side) .cl.cl-live .cl-bd { display: flex; flex-direction: column; }   /* TQ-3DF127: the body is pinned by the same counter-transform as the ask bar; --cl-bt is a leading flex spacer (its rest scroll reservation), and ::before grows to take free space so a short reply sits at the bottom (content pinned to the screen bottom) */
 html:not(.side) .cl.cl-live .cl-bd > * { flex: none; }
 html:not(.side) .cl.cl-live .cl-bd::before { content: ""; flex: 1 0 calc(var(--cl-bt, 0px) + var(--cl-keep, 0px)); }
 html:not(.side) .cl.cl-live.cl-idle .cl-bd::before { flex-grow: 0; }   /* idle: the greeting + starters begin under the header; the rest spacer stays its reserved height */
 html:not(.side) .cl.cl-live .cl-bd:has(.stg-tx.stg-run)::before { flex-grow: 0; }   /* G1: only while the wait status line is running does the reply grow DOWN from its fixed top y; after it finishes the normal bottom pin returns, except in a pinned chat turn (.cl-pin, next rule), which keeps 0 until clPinReset */
-html.ui-v7:not(.side) .cl.cl-live .cl-bd:has(.stg-tx)::before { flex-grow: 0; }   /* mock 8: the line goes quiet at the first word and must not move then, nor when the reply ends */
-html.ui-v7:not(.side) .cl.cl-live.cl-glue .cl-bd:has(.stg-tx)::before { flex-grow: 1; }   /* cluck.js dropInset reads the free room of a bottom-glued reply with it; never on screen */
+html.ui-v7:not(.side) .cl.cl-live .cl-bd::before { flex-grow: 0; }   /* v7: the list starts under the header at every height, no empty room over it (Tony Dec 30; TQ-C304BD) */
 html:not(.side) .cl.cl-live.cl-pin .cl-bd::before { flex-grow: 0; }   /* cluck-pin (Q4): a pinned chat turn grows down from the pinned question; the trailing .cl-pin-rs spare block holds the bottom stop */
 .cl-pin-rs { flex: none; height: 0; pointer-events: none; }   /* cluck-pin spare-room block, last child of #clTabEP (R4); height set in rem by cluck.js */
-.cl.cl-pin .cl-bd.above.qtop { --ft: 0px; }   /* A1 review: a pinned question sits 0.4em under the header; while it overlaps the top fade band the pin turns the top fade off (the question stays opaque; the fade returns once the question scrolls away, bottom fade still guards the bar/verify) */
+.cl .cl-bd.above.qtop.qtop { --ft: 0px; }   /* A1 review: a pinned question sits 0.4em under the header; while it overlaps the top fade band the pin turns the top fade off (the question stays opaque; the fade returns once the question scrolls away, bottom fade still guards the bar/verify) */
 /* the ask field floats as a rectangular pill (V3 melt): 12px in from the sheet's edges, 14px corners; both relax to the full-width bar as the sheet goes full */
 html:not(.side) .cl-ft { padding: var(--s2) calc(12px * (1 - var(--pp, 0))) calc(12px * (1 - var(--pp, 0)) + env(safe-area-inset-bottom)) ; }
 html:not(.side) .cl-ft .ask { --ask-r: calc(14px * (1 - var(--pp, 0))); border-radius: calc(var(--ask-r)); }
@@ -1389,6 +1390,10 @@ html:not(.side) .cl-bd { padding: var(--s1) var(--cl-in) var(--s4); }
 .cl-pane[hidden] { display: none; }
 .cl-thread { display: flex; flex-direction: column; gap: 24px; margin-top: 24px; }   /* V3 compact (Tony, Oct 13): 24 between turns */
 .cl-thread:empty { display: none; }
+/* TQ-BD99C4: a reply that follows a card or chat turns keeps their gap */
+.cl #clTabEP > .vc-slot ~ .msg { margin-top: var(--s6); }
+.cl #clTabEP > .cl-thread:not(:empty) + .msg, .cl #clTabEP > .cl-thread:not(:empty) + .cl-st + .msg { margin-top: 1.5rem; }
+html.ui-v7:not(.side) .cl #clTabEP > .cl-thread:not(:empty) + .msg, html.ui-v7:not(.side) .cl #clTabEP > .cl-thread:not(:empty) + .cl-st + .msg { margin-top: .6rem; }
 /* pinfix AC6 (phone v7 only; desktop 1280 and flag-off phone keep the rules above): the mock's thread spaces and bubble shape */
 html.ui-v7:not(.side) .cl-thread { gap: 0; }   /* the side space stays --cl-in, one edge with the header (Tony, Dec 28) */
 html.ui-v7:not(.side) .cl-thread > .msg, html.ui-v7:not(.side) .cl-thread > .cl-st { margin: .3rem 0; } html.ui-v7:not(.side) .cl .msg.me { max-width: 85%; margin: .3rem 0; padding: .45rem .8rem; }
@@ -1396,7 +1401,7 @@ html.ui-v7:not(.side) #cluck .stg { margin-bottom: .6rem; }
 /* one speaker, one format (Tony, Oct 5): a reply sits on the sheet like the first answer, no card */
 .cl-ft { flex: none; padding: var(--s2) var(--s4) var(--s4); }
 .cl-ft[hidden] { display: none; }
-/* the scroll-down hint (Tony, Oct 19, variant A; app.js clMore): more text below = .cl-bd.below. A fade over the field's top edge (STYLE.md 2.7
+/* the scroll-down hint (Tony, Oct 19, variant A; cluck.js clMore): more text below = .cl-bd.below. A fade over the field's top edge (STYLE.md 2.7
    "Fades and glows": the sheet's own --sheet, 2.5rem, no taps): 12px of ramp, then solid, and the disc sits in the solid part, so it never
    covers a line you can read (the mock's disc sat on "r = 249 m"). A 28px disc in the ask field's colour, a 44px target; no loop, no pulse */
 .cl-ft::before { content: none; }   /* (was a --sheet band over the text; Tony Nov 12: "not a solid bar", the text itself fades, see .cl-bd mask below) */
@@ -1412,8 +1417,8 @@ html.ui-v7:not(.side) #cluck .stg { margin-bottom: .6rem; }
 .cl-more::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--ai-pill); }
 .cl-more .ico { position: relative; width: 20px; height: 20px; }
 .cl-more:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -4px; border-radius: 50%; }
-.cl-bd.below + .cl-ft::before, .cl-bd.below + .cl-ft .cl-more { opacity: 1; visibility: visible; }
-@media (prefers-reduced-motion: no-preference) { .cl-ft::before, .cl-ft .cl-more { transition: opacity .18s ease-out, visibility .18s; } }
+.cl-bd.below + .cl-ft .cl-more { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: no-preference) { .cl-bd.below + .cl-ft .cl-more { transition: opacity .18s ease-out; } }   /* it comes softly and leaves at once: with nothing below it has no number to show */
 /* idle starters (cluck.js clIdleSync .cl-idle): no scroll-down disc/fade over the suggestion chips */
 .cl.cl-idle .cl-ft .cl-more { display: none; }
 .cl.cl-idle .cl-bd.below { --fb: 0px; }

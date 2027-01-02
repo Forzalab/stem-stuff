@@ -92,6 +92,17 @@
         return null;
       }, "done");
     } catch (e) { /* blocked storage: the Map is this page's only copy */ }
+    let late = []; lateList(w => { late = Object.entries(w); });
+    for (const [k, { rec }] of late) { if (rec) done.set(k, rec); else done.delete(k); keep(k, rec); }   // the last page closed before these were stored
+  }
+  /* IndexedDB stores a little later (2 ms, 230 ms on a slow phone). A reload in that gap lost the try: the count came back from the
+     server, the list of tries stayed empty. So each write also stands in localStorage at once, until IndexedDB has it. */
+  const WAIT = "stem-done-wait"; let writes = 0;
+  const lateList = fn => { try { const w = JSON.parse(localStorage.getItem(WAIT) || "{}"); fn(w); if (Object.keys(w).length) localStorage.setItem(WAIT, JSON.stringify(w)); else localStorage.removeItem(WAIT); } catch (e) { /* blocked: IndexedDB alone, as before */ } };
+  function keep(k, rec) {                                 // rec null = drop
+    const id = `${performance.timeOrigin}:${++writes}`, stored = () => lateList(w => { if (w[k] && w[k].id === id) delete w[k]; });   // a newer write of the same question waits on
+    lateList(w => { w[k] = { id, rec }; });
+    idb("readwrite", s => rec ? s.put(rec, k) : s.delete(k), "done").then(stored, stored);
   }
   /* "drill:marks" { code }: a mark the list shows changed (wrong tries, done). A write that changes nothing visible (a
      server gen sync, saved hints) stays silent, so the list never re-sorts on noise (nav.js, docs/design/NAV.md). */
@@ -103,12 +114,12 @@
   api.doneGet = code => done.get(doneKey(code)) || null;
   api.donePut = (code, rec) => {
     const k = doneKey(code), before = done.get(k); done.set(k, rec);
-    idb("readwrite", s => s.put(rec, k), "done").catch(() => {});
+    keep(k, rec);
     changed(code, before, rec);
   };
   api.doneDrop = code => {
     const k = doneKey(code), before = done.get(k); done.delete(k);
-    idb("readwrite", s => s.delete(k), "done").catch(() => {});
+    keep(k, null);
     changed(code, before, null);
   };
 

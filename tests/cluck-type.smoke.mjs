@@ -110,8 +110,12 @@ try {
       const lastW = () => [...document.querySelectorAll("#clTabEP .cl-thread > .msg:not(.me) .wtext.wreply")].at(-1);
       const take = () => {
         const w = lastW(); if (!w) return null;
-        const soft = [...w.querySelectorAll(".wsoft")].map(e => ({ text: e.textContent, a0: parseFloat(e.style.getPropertyValue("--w0")), a1: parseFloat(e.style.getPropertyValue("--w1")) }));
-        return { len: clean(w.textContent).length, soft, text: clean(w.textContent) };
+        const softEls = [...w.querySelectorAll(".wsoft")], mcs = softEls[0] && getComputedStyle(softEls[0]);
+        const soft = softEls.map(e => ({ text: e.textContent, a0: parseFloat(e.style.getPropertyValue("--w0")), a1: parseFloat(e.style.getPropertyValue("--w1")) }));
+        const pr = document.createElement("span"); pr.style.cssText = "position:absolute;visibility:hidden;display:block;width:var(--w-fade)"; w.appendChild(pr);
+        const fadePx = pr.getBoundingClientRect().width; pr.remove();
+        return { len: clean(w.textContent).length, soft, text: clean(w.textContent),
+          mask: mcs ? (mcs.maskImage || mcs.webkitMaskImage || "") : "", fadeRaw: getComputedStyle(w).getPropertyValue("--w-fade").trim(), fadePx };
       };
       const ths = [160, 320, 480], out = [];
       await new Promise(resolve => {
@@ -141,6 +145,14 @@ try {
         }
         assert.ok(Math.abs(s.soft[0].a0 - 1) < 0.05 || s.soft[0].a0 > s.soft[1].a0, "older edge of ramp approaches opaque");
         assert.ok(s.soft.every(x => Number.isFinite(x.a0) && Number.isFinite(x.a1) && x.a1 >= 0.24 && x.a0 <= 1.001), "alpha bounds");
+      }
+    });
+    await step("fade CSS draws: .wsoft mask-image has a gradient and --w-fade resolves to a length (red if the CSS rule is dropped)", async () => {
+      assert.equal(snaps.out.length, 3, "3 snapshots");
+      for (const s of snaps.out) {
+        assert.ok(/^[0-9.]+(em|rem|px)$/.test(s.fadeRaw), `len ${s.len}: --w-fade resolves from CSS (got ${JSON.stringify(s.fadeRaw)})`);
+        assert.ok(s.fadePx > 8, `len ${s.len}: --w-fade yields a positive pixel length (${s.fadeRaw} -> ${s.fadePx}px)`);
+        assert.ok(/linear-gradient/.test(s.mask), `len ${s.len}: .wsoft mask-image draws a gradient (got ${JSON.stringify(s.mask)})`);
       }
     });
     await step("fade: at reply end no fade spans remain", async () => assert.equal(snaps.final?.soft.length || 0, 0, "final soft count 0"));

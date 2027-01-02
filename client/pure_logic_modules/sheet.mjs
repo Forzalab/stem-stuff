@@ -15,7 +15,8 @@ export function dimAt(pos, peek, h, base = 0.8, hard = 0.96) {
 export const sheetTop = (pos, peek, gap = 0) => peek > 0 && pos <= peek ? gap + (peek - gap) * (pos / peek) : (pos > peek ? pos : gap);
 export const sheetLift = (pos, peek, gap = 0) => sheetTop(pos, peek, gap) - gap;
 /* how far the pinned content (body + ask bar) counter-translates: equal to the lift up to the dock,
-   so the content's net shift is 0 between full and dock and pos - peek below the dock. */
+   so counter-moved content has a net shift of 0 between full and dock and pos - peek below the dock
+   (the ask bar always; the body only when it does not ride with the header: cluck.js rides()). */
 export const sheetPin = (pos, peek, gap = 0) => Math.min(sheetLift(pos, peek, gap), Math.max(0, peek - gap));
 /* body-started two-phase swipe, both ways. start = sheet pos at touchstart (0 = full), scroll0 = body
    scrollTop at touchstart, dy = finger travel from start (+ = down), h = viewport height. At full a down
@@ -49,3 +50,11 @@ export const firstStopTop = (dock, tileBottom, h) => {
   if (tileBottom == null) return Math.round(dock);
   return Math.round(Math.min(Math.max(dock, Math.ceil(tileBottom + 8)), h - minH));
 };
+/* the "N lines" hint and the list's two fades, from one frame's geometry (screen px; TQ-C304BD). The reading box runs from `head` (the header's bottom edge) to
+   `foot` - padBottom (the room above the ask bar). first / last: the top and the bottom of what is drawn in the list (last undefined: no ask bar, no hint).
+   held: [top, bottom] of the line kept under the header, never faded there. line: the height of a text line, 0 = no number.
+   below = more than 8px of the list stands under the reading box; the number is that depth in lines; above = the same at the header. */
+export function moreState({ head, foot, padTop = 0, padBottom = 0, first, last, held, band = 0, line = 0 }) {
+  const hidden = last === undefined ? 0 : last - (foot - padBottom), below = hidden > 8, n = below && line ? Math.max(1, Math.round(hidden / line)) : 0;
+  return { below, above: first !== undefined && head + padTop - first > 8, qtop: !!held && held[1] > head && held[0] < head + band, text: n ? `${n} line${n > 1 ? "s" : ""}` : "" };
+}

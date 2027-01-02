@@ -11,19 +11,20 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // SMOKES_SHARD=N/M (run-all.sh PART_ENV smokes@1..4): a part of the smokes. The heavy ones are pinned to their own part (CI, 59e5d2c: the even / odd halves took 940 s and 326 s, because
 // mc-tile-type, inputbox-static and ask-align all landed in one); the rest go round-robin by sorted position. No env = all of them.
-const PIN = { "mc-tile-type": 0, "inputbox-static": 1, "ask-align": 1, "ask-glass": 2, "mc-align": 2 };   // 0-based part of 4
+const PIN = { "mc-tile-type": 0, "inputbox-static": 1, "ask-align": 1, "ask-glass": 2, "mc-align": 2, "cluck-pin-keep": 0 };   // 0-based part of 4
+const NO_TURN = ["cluck-pin-keep"];   // pinned and not counted in the round-robin: the other smokes stay in the part their CI weight was measured in
 const [sn, sm] = (process.env.SMOKES_SHARD || "1/1").split("/").map(Number);
 const all = readdirSync(HERE).filter(f => f.endsWith(".smoke.mjs")).sort();
-const partOf = (f, i, m) => { const b = f.replace(/\.smoke\.mjs$/, ""); return b in PIN && m === 4 ? PIN[b] : i % m; };   // 0-based
+const base = f => f.replace(/\.smoke\.mjs$/, ""), turns = all.filter(f => !NO_TURN.includes(base(f)));
+const partOf = (f, m) => { const b = base(f); return b in PIN && m === 4 ? PIN[b] : Math.max(0, turns.indexOf(f)) % m; };   // 0-based
 if (process.argv[2] === "--parts") {
-  all.forEach((f, i) => console.log(`${f} ${partOf(f, i, 4) + 1}`)); process.exit(0);
+  all.forEach(f => console.log(`${f} ${partOf(f, 4) + 1}`)); process.exit(0);
 }
 if (process.argv[2] === "--part") {
-  const i = all.indexOf(process.argv[3]);
-  if (i < 0) { console.error("no such smoke: " + process.argv[3]); process.exit(2); }
-  console.log(partOf(all[i], i, 4) + 1); process.exit(0);
+  if (!all.includes(process.argv[3])) { console.error("no such smoke: " + process.argv[3]); process.exit(2); }
+  console.log(partOf(process.argv[3], 4) + 1); process.exit(0);
 }
-const shardFiles = all.filter((f, i) => sm === 1 || partOf(f, i, sm) === sn - 1);
+const shardFiles = all.filter(f => sm === 1 || partOf(f, sm) === sn - 1);
 const state = process.env.SMOKES_SHARD ? join(tmpdir(), `smokes-retry-${process.ppid}-${sn}-${sm}.txt`) : "";
 let files = shardFiles, bad = 0, failed = [];
 const want = state && existsSync(state) ? new Set(readFileSync(state, "utf8").split(/\s+/).filter(Boolean)) : null; if (want) unlinkSync(state);
