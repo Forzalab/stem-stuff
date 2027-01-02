@@ -962,3 +962,16 @@ test("mover seed (synthetic tray list): a missed child kind is one open item, al
   assert.equal(mergeItems({ existing: parseJsonl(closed).items, seeds: seeds(miss), llm: [] }).items[0].status, "false-positive");
   assert.equal(mergeItems({ existing: parseJsonl(closed).items, seeds: seeds(src("1")), llm: [] }).items[0].status, "open", "reopens when the function text changes");
 });
+
+test("known: a stored mover item is not in the text the model gets", async () => {
+  const mover = { id: "m".repeat(40), file: "client/t/tray.js", anchor: "weight", kind: "mover", cause: "moves children of #tray", source: "script", cause_files: [], cause_hash: "", scoured_sha: "a".repeat(40), status: "open", reason: "", by: "", ts: "", hits: [{ line: 1, snippet: "x", why: "y" }] };
+  const tracked = { ...mover, id: "l".repeat(40), anchor: "paint", kind: "literal", source: "llm" };
+  const sent = [];
+  const r = await scour({ pr: "1", headSha: "a".repeat(40), baseSha: "b".repeat(40), now: 0, model: "m", blastJson: { tokens: [], specs: [] }, diff: newFileDiff("client/t/new.js", ["let x = 1;"]),
+    fileList: ["client/t/tray.js", "client/t/new.js"], readFile: (p) => (p === "client/t/new.js" ? "let x = 1;\n" : ""), labels: [], existingText: toJsonl({ meta: null, items: [mover, tracked] }),
+    api: async (m) => { sent.push(m[1].content); return JSON.stringify({ need_files: [], items: [] }); }, sleep: async () => {} });
+  assert.equal(r.ok, true);
+  assert.equal(sent.length, 1, "one code unit sent to the model");
+  assert.match(sent[0], /client\/t\/tray\.js :: paint \(literal\)/);
+  assert.equal(sent[0].includes("weight (mover)"), false, "mover item left out of the known list");
+});

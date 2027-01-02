@@ -291,7 +291,7 @@ async function main(argv) {
   if (!undeclared.length) return 0;
   console.log("\nRED: this PR changes screens its text does not declare. Look at the before/after pictures. If a change is meant, add to the PR text:\n\n## States this PR changes");
   for (const r of undeclared) console.log(`- ${r.name}@${r.width}: <why>`);
-  console.log("\nthen re-run this job. If it is not meant, fix the code.");
+  console.log("\nthen take the visual or nonvisual label off and put it on again: this starts a new run. If it is not meant, fix the code.");
   return 1;
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

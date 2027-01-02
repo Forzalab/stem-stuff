@@ -35,6 +35,10 @@ tests/weights.json entry or CI fails, I7). State the honest cost/lane. -->
 - Test weight: none (no new regression test) / smoke: `<command>` ~Xs / new regression test: `<file>` weight `<Xs or unit pipe>`; RED before the fix, GREEN after
 - CI jobs deliberately not run, and why:
 
+## States this PR changes
+
+<!-- Name each screen as rest-states prints it (`- <state>@<width>: <why>`), or write none. This comment is stripped, so its example is not a declaration. -->
+
 ## Checks
 
 - [ ] No secret, token, key or password literal in the diff (`secret-scan` CI must pass; read credentials from the environment)

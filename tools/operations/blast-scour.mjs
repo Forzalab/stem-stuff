@@ -1107,7 +1107,8 @@ export async function scour(ctx) {
       if (!ctx.api) throw new Error("no scour key is set (OPENCODE_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY)");
       const chunkCap = ctx.maxChunks || 30;
       if (packs.length > chunkCap) { stopped = true; throw new Error(`diff needs ${packs.length} pieces, over the ${chunkCap}-piece limit (SCOUR_MAX_CHUNKS)`); }
-      const known = existing.map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
+      // mover is a script-only kind (not in KINDS): showing it to the model invites a copied kind that parseAnswer rejects.
+      const known = existing.filter(i => i.kind !== "mover").map(i => ({ file: i.file, anchor: i.anchor, kind: i.kind }));
       for (const [n, pack] of packs.entries()) {
         const files = [...new Set(pack.flatMap(unitPaths))], t0 = clock();
         try {

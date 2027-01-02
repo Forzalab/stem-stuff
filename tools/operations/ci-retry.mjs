@@ -37,10 +37,12 @@ export function shouldRetry(run, failedLog, failedJobs) {
   return attemptOf(r) === 1;
 }
 
-// A gate job that finished its work and said no: blast-scour findings, a codemap-gate red, a missing or wrong PR label (live-ok). A rerun
-// gives the same answer. Matched at the start of a log LINE (after the runner's timestamp), so the echoed step source never counts.
+// A gate job that finished its work and said no: blast-scour findings, a codemap-gate red, a missing or wrong PR label (live-ok), an
+// undeclared rest-states screen change (rest-state-diff.mjs prints "RED: this PR changes screens its text does not declare"; its exit 2
+// = the gate could not run stays a machine failure and is retried). A rerun gives the same answer. Matched at the start of a log LINE
+// (after the runner's timestamp), so the echoed step source never counts.
 // "scour unavailable" = the reviewer did not finish = a machine failure, also when older findings are listed next to it.
-const VERDICT = /^(?:\S+Z )?(?:blast-scour: (?:BLOCKED, \d+ problem|STOPPED, )|codemap-gate: RED: |(?:##\[error\]|::error::)(?:live-ok: |blast-scour:? STOPPED))/m;
+const VERDICT = /^(?:\S+Z )?(?:blast-scour: (?:BLOCKED, \d+ problem|STOPPED, )|codemap-gate: RED: |RED: this PR changes screens its text does not declare|(?:##\[error\]|::error::)(?:live-ok: |blast-scour:? STOPPED))/m;
 const UNFINISHED = /^(?:\S+Z )?(?:(?:##\[error\]|::error::)(?:blast-scour: )?scour unavailable|blast-scour: scour unavailable)/m;
 export function isVerdict(log) {
   const t = String(log || "");

@@ -1,6 +1,7 @@
 // Smoke of the rest-state gate (tools/operations/rest-state-diff.mjs): compare, parts, declarations. Synthetic skeletons, no browser.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { compare, partsOf, parseDeclared, judge } from "../tools/operations/rest-state-diff.mjs";
 
 const P = "body>div#tab";
@@ -41,6 +42,22 @@ test("declarations: section only, width optional, a line without a reason is rep
   assert.deepEqual(list.map(d => [d.state, d.width]), [["cluck-idle-starter", 390], ["q-choice", null]]);
   assert.deepEqual(bad, ["- no reason here"]);
   assert.deepEqual(parseDeclared(undefined), { list: [], bad: [] });
+});
+
+test("none and an empty section declare zero states; the PR template example comment is not a declaration", () => {
+  assert.deepEqual(parseDeclared("## States this PR changes\nnone\n\n## Checks\n- x\n"), { list: [], bad: [] });
+  assert.deepEqual(parseDeclared("## States this PR changes\n\n## Checks\n"), { list: [], bad: [] });
+  const tpl = fs.readFileSync(new URL("../.github/pull_request_template.md", import.meta.url), "utf8");
+  assert.equal(tpl.includes("## States this PR changes") && tpl.indexOf("## States this PR changes") < tpl.indexOf("## Checks"), true, "template has the section above Checks");
+  assert.deepEqual(parseDeclared(tpl), { list: [], bad: [] }, "template comment example is not a declaration");
+});
+
+test("red message tells the author to move the visual/nonvisual label; tests.yml has labeled + unlabeled", () => {
+  const src = fs.readFileSync(new URL("../tools/operations/rest-state-diff.mjs", import.meta.url), "utf8");
+  assert.match(src, /RED: this PR changes screens its text does not declare/);
+  assert.match(src, /take the visual or nonvisual label off and put it on again: this starts a new run/);
+  const wf = fs.readFileSync(new URL("../.github/workflows/tests.yml", import.meta.url), "utf8");
+  assert.match(wf, /types:\s*\[[^\]]*\blabeled\b[^\]]*\bunlabeled\b/);
 });
 
 test("judge: declared, undeclared, stale", () => {
