@@ -234,6 +234,9 @@ jobs:
           # CI-FLAKE-LOGS: each lane keeps its spec logs + serve.log (+ each *.try1.log) in logs/lane-N/ for the upload below
           for i in "${!lane[@]}"; do SPECS="${lane[$i]}" FLAKY_FILE="flaky-$((i + 1)).txt" LOG_DIR="logs/lane-$((i + 1))" tests/run-all.sh >"lane-$((i + 1)).log" 2>&1 & pid[$i]=$!; done
           rc=0
+          # a time limit or cancel stops this step before the lines below: stop the lanes (run-all's EXIT trap then saves its spec logs), show and keep the lane logs
+          stop() { trap - INT TERM; kill "${pid[@]}" 2>/dev/null || true; wait; tail -n 5 lane-*.log || true; cp lane-*.log logs/ 2>/dev/null || true; exit 130; }
+          trap stop INT TERM
           for i in "${!lane[@]}"; do
             wait "${pid[$i]}" || rc=1
             cat "flaky-$((i + 1)).txt" >>flaky.txt 2>/dev/null || true
@@ -253,7 +256,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: upload lane logs   # CI-FLAKE-LOGS: the lane logs die with the runner otherwise
-        if: always() && steps.lanes.outputs.has_logs == 'true'
+        if: always() && (steps.lanes.outputs.has_logs == 'true' || steps.lanes.outcome == 'cancelled')
         uses: actions/upload-artifact@v7
         with:
           name: logs-block-${{ matrix.block }}
