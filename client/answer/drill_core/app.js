@@ -2378,7 +2378,7 @@ function record(a, r) {
      improving + nearly there). Asked once, after the pick line; Jev off (no stemJev) = the plain hint. hintOf(r) reads the result */
   if (r.verdict === "wrong" && typeof r.spot === "string" && r.spot) r.shown = window.stemJev?.spot?.()?.ok === true ? "spot" : "hint";
   const mine = x => x.part === a.part;        // a multi counts wrong tries per part; the others have part undefined
-  if (r.verdict === "wrong" && hintOf(r) && !r.repeat) S.hints.push({ t, ...(a.part != null ? { part: a.part } : {}), n: S.tries.filter(x => x.v === "wrong" && mine(x)).length, kind: r.shown === "spot" ? "spot" : r.error || "nudge" });
+  if (r.verdict === "wrong" && hintOf(r) && !r.repeat) S.hints.push({ t, ...(a.part != null ? { part: a.part } : {}), n: S.tries.filter(x => x.v === "wrong" && mine(x)).length, kind: r.shown === "spot" ? "spot" : r.error || "nudge", ...(a.part != null || !ladderDue(r) ? { h: hintOf(r) } : {}) });   // h = the sentence the box shows (none under a ladder); the verdict card echoes it (TQ-14034F)
   if (typeof r.triesLeft === "number") S.triesLeft = r.triesLeft;
   if (r.verdict === "correct" || r.verdict === "wrong") saveDone(r);
   else if (r.verdict === "locked") syncServer(S);              // the server knows more than this page: ask it
@@ -2497,6 +2497,7 @@ function repaint(rec) {
   if (rec) paint(rec);
   draftRestore();
   bridge.layoutFreeze();
+  dispatchEvent(new CustomEvent("drill:repaint", { detail: { code: S.code } }));   // the tries changed with no answer: verdict_card.js draws what is true now
 }
 /* server mode: the server is the source of truth for tries, the record is a display cache. Per unit:
    server further: it wins. Cache further: stay locked, unless the server's gen is newer (Tony deleted the entry = reset). */

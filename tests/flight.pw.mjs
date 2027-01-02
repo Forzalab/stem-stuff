@@ -42,8 +42,8 @@ async function step(name, fn) {
 const browser = await launchBrowser(pw, { args: ["--no-sandbox"] });
 
 /* a page that records every request body and every stemT call (what PostHog would get) */
-async function open({ explain, chat, debug = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+async function open({ explain, chat, debug = false, viewport = { width: 1280, height: 900 } } = {}) {
+  const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
   await ctx.addInitScript(() => {
     try { localStorage.setItem("stem-ob", "done"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
     window.__stemTcalls = [];
@@ -164,6 +164,21 @@ await step("debug mode (?debug=1): the error card shows the diag line; a retry i
   const bs = await waitFor(page, x => x.where === "explain", 2);
   assert.ok(bs[1].fr && bs[1].fr.dup === bs[0].code && bs[1].fr.n === 2, "the dup names the first code: " + JSON.stringify(bs[1].fr));
   await page.screenshot({ path: join(SHOTS, "flight-debug.png") });
+  await page.context().close();
+});
+
+/* TQ-3D636A: the held verdict card was taller than the free part of a short list and lay on Cluck's Try again at every scroll place */
+await step("844x390, a short list: the verdict card starts at its own place (list at 0) and Try again after a 504 can be pressed", async () => {
+  const page = await open({ explain: r => r.fulfill({ status: 504, body: "" }), viewport: { width: 844, height: 390 } });
+  await page.evaluate(() => { location.hash = "#CALC1_FL2"; });
+  await page.waitForFunction(() => /^#CALC1_FL2/.test(location.hash) && document.querySelector('.opt[data-id="b"]'), null, { timeout: 8000 });
+  await page.click('.opt[data-id="b"]'); await page.click("#mcGo");
+  await waitFor(page, x => x.where === "explain");
+  await page.waitForSelector("#cluck .cl-bd:not(.ag-clone) .wretry", { state: "attached", timeout: 8000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.equal(await page.$eval("#cluck .cl-bd:not(.ag-clone)", b => b.scrollTop), 0, "the list rests at its start");
+  await page.click("#cluck .cl-bd:not(.ag-clone) .wretry", { timeout: 6000 });
+  assert.equal((await waitFor(page, x => x.where === "explain", 2)).length, 2, "the press asked again");
   await page.context().close();
 });
 

@@ -62,7 +62,7 @@ shell.js sections (`grep -n '== §name ==' client/shell/shell.js`): §rewards (R
 - client/shell/fx.js -[writes]-> html.ui-v7, html.fx-dim, html.fx-dim-a11y, window.stemFx; localStorage stem-ui (`?ui=v7` / `?ui=off`); event stem-fx-probe (the other fx.js = client/rewards/fx.js, the sugar FX)
 - telemetry.js -[reads]-> event stem-fx-probe; localStorage stem-codes, stem-src; -[writes]-> stem-me, stem-tid | PostHog + Clarity
 - flight.js -[writes]-> window.stemFR; localStorage stem-inc | reads stem-debug, stem-t-off
-- offline.js -[writes]-> window.stemOffline; event drill:marks, stem:incident | -[reads]-> stemCodes, stemOrder, stemRedo
+- offline.js -[writes]-> window.stemOffline; localStorage stem-done-wait; event drill:marks, stem:incident | -[reads]-> stemCodes, stemOrder, stemRedo
 - offline.js -[loads]-> sw.js | service worker registration ([build-ci](build-ci.md))
 - client/shell/repair/repair.js -[calls]-> client/cluck/figures/graph.js:Graph.tex, client/answer/navigation/nav.js:stemMock | ladder math text only (not Graph.render); no Welcome / stemJev call
 - popover.js -[writes]-> event stem:layers

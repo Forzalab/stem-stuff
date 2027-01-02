@@ -17,6 +17,7 @@ Status: **built** (Tony approved variant A, tries.json, and re-showing the old h
 - `/state/<CODE>` returns `{wrong, done, gen}`, or `{parts: [...]}` for a multi. `/check` replies carry `gen`.
 - tries.json: `{ "gen": N, "tries": { "<sid> <CODE>": {...}, "<sid> <CODE> <part>": {...} } }`, written atomically after
   every graded try; `$STEM_TRIES` overrides the path (tests). Blocked from serving, git-ignored; deploy.sh's checkout keeps it.
+- IndexedDB stores a little later. Until it has a write, the write also stands in localStorage `stem-done-wait` (`keep()`), and the next page load takes it over: a reload right after a graded try loses nothing.
 - Code: `offline.js` (store `done`, DB v2, `doneGet/donePut/doneDrop`, `drill:marks`), `app.js` (`saveDone`, `paint`,
   `syncServer`, `seedLocal`), `nav.js`/`nav.css` (marks), `serve.py` (`state`, `_load_tries/_save_tries`, gen).
 - Tests: `tests/done.pw.mjs` (starts and restarts its own server), `tests/test_serve.py` (`Persist`, `/state`).

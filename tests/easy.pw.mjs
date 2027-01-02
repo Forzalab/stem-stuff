@@ -463,7 +463,8 @@ try {
       await page.reload(); await opened(page, "CALC1_E01");
       { const c = page.locator(":is(#wish, .rbox) .wchip, .cl-peek .cl-cta, .cue-chip").first(); if (await c.isVisible()) await c.click(); }   // the box is open from load: only a restored question still has its chip
       await whole("after a reload");
-      await page.evaluate(() => { const o = JSON.parse(localStorage.getItem("stem-cluck")); for (const k of Object.keys(o)) o[k].t = Date.now() - 8 * 864e5; localStorage.setItem("stem-cluck", JSON.stringify(o)); });
+      /* 8 days on: the reply lives in two stores of this browser, the cache and the question's thread record (TQ-BD99C4), 7 days each */
+      await page.evaluate(() => { for (const store of ["stem-cluck", "stem-cluck-thread"]) { const o = JSON.parse(localStorage.getItem(store) || "{}"); for (const k of Object.keys(o)) o[k].t = Date.now() - 8 * 864e5; localStorage.setItem(store, JSON.stringify(o)); } });
       await page.reload(); await opened(page, "CALC1_E01");
       await page.waitForFunction(() => document.querySelector(":is(#wish, .rbox) .wchip") && /Explain my mistake|Ask Cluck/.test(document.querySelector(":is(#wish, .rbox) .wchip").textContent), null, { timeout: 4000 });
       assert.equal(asked, 1, "a 7-day-old entry is dropped, and a restore never calls by itself: the Explain my mistake chip");

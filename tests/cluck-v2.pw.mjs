@@ -44,11 +44,13 @@ const PROBS = [1, 2, 3].map(n => ({ code: `CALC1_CVT${n}`, title: `V2 ${n}`, typ
   saccharine: n === 3 ? { title: `V2 ${n}` } : { title: `V2 ${n}`, key: "Tick: a", slip: { b: "Half of it." } } }));   // CV3: no Cluck key
 PROBS.push({ code: "CALC1_CVT4", title: "V2 4", type: "num", answer: "42", body: txt("How many students are in the lab (4)?"),
   saccharine: { title: "V2 4", key: "Tick: 42" } });   // a numeric item: the wrong values are free text
+PROBS.push({ ...PROBS[0], code: "CALC1_CVT5", title: "V2 5", starter: "Why a ramp?" });
 writeFileSync(join(banks, "BANK_CVT.json"), JSON.stringify({ v: 20261022, problems: PROBS }));
 const SHORT = ["Only the part of gravity along the ramp speeds it up.\n", "Tick: a. Egg-cellent."];
 const stubPicks = [];
 const stub = createServer(async (req, res) => {
   let body = ""; for await (const c of req) body += c;
+  if (!body) { res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); return; }   // GET /auth/key: a failed reply makes the page ask /health
   const jb = JSON.parse(body);
   const picked = /STUDENT PICKED: ([^\n]*)/.exec(JSON.stringify(jb.messages || []).replace(/\\n/g, "\n"))?.[1];   // the try /explain was asked about
   if (picked && jb.stream) stubPicks.push(picked);
@@ -78,12 +80,24 @@ const OLD = false;
 async function open(w, hash = "#BANK_CVT", v7 = true) {
   const phone = w < 500;
   const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 852 : 800 }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
-  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ } }, v7 !== "off" && v7);
+  await ctx.addInitScript(v => { try { localStorage.setItem("stem-ob", "done"); localStorage.setItem("stem-ui", v ? "v7" : "off"); for (const b of ["right", "miss", "three"]) localStorage.setItem("stem-ob-rw-" + b, "9"); } catch { /* */ }
+    window.__idleTrace = { soft: 0, softWithChips: 0, texts: [], maxLen: 0 };
+    const note = () => {
+      const w = document.querySelector("#cluck .wtext"), st = document.querySelector("#cluck .cl-starters"); if (!w) return;
+      const txt = (w.innerText || "").replace(/\s+/g, " ").trim(), n = w.querySelectorAll(".wsoft").length;
+      if (n) { window.__idleTrace.soft += n; if (st && !st.hidden && st.querySelectorAll(".cl-starter").length >= 3) window.__idleTrace.softWithChips += n; }
+      if (txt) {
+        if (window.__idleTrace.texts.at(-1) !== txt && window.__idleTrace.texts.length < 40) window.__idleTrace.texts.push(txt);
+        if (txt.length > window.__idleTrace.maxLen) window.__idleTrace.maxLen = txt.length;
+      }
+    };
+    new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true }); note();
+  }, v7 !== "off" && v7);
   await ctx.route(/youtube|ytimg|googlevideo/, r => r.abort());
   const page = await ctx.newPage();
   page.errs = []; page.on("pageerror", e => page.errs.push(String(e)));
   page.chats = []; page.on("request", r => { if (/\/chat$/.test(r.url()) && r.method() === "POST") page.chats.push(JSON.parse(r.postData() || "{}")); });
-  await page.goto(BASE + "/" + hash);
+  await page.goto(BASE + "/?vc=0" + hash);   // vc=0: permanent-box content/budget spec, not the verdict card
   await page.waitForFunction(() => !document.getElementById("splash") && !!(window.stemBank && window.stemBank.code) && /^#CALC1_/.test(location.hash) && !document.getElementById("freeze").hidden, null, { timeout: 10000 }).catch(async e => { throw new Error(e.message.split("\n")[0] + " " + JSON.stringify(await page.evaluate(() => ({ h: location.hash, b: window.stemBank && window.stemBank.code, f: document.getElementById("freeze")?.hidden, s: !!document.getElementById("splash") })))); });
   await settled(page);
   return page;
@@ -121,6 +135,35 @@ for (const w of W.filter(w => w >= 720)) {
     assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
+  await step(`@desk ${w}: idle greeting is whole at once—no typing fade while the starter chips show`, async () => {
+    const page = await open(w);
+    const samples = await page.evaluate(async () => {
+      const out = [], t0 = performance.now();
+      while (performance.now() - t0 < 500) {
+        const st = document.querySelector("#cluck .cl-starters"), wt = document.querySelector("#cluck .wtext");
+        const txt = wt ? (wt.innerText || "").replace(/\s+/g, " ").trim() : "";
+        out.push({ t: Math.round(performance.now() - t0), chips: !!st && !st.hidden ? st.querySelectorAll(".cl-starter").length : 0,
+          wtext: txt, len: txt.length, soft: wt ? wt.querySelectorAll(".wsoft").length : 0, caret: wt ? wt.querySelectorAll(".wcaret").length : 0 });
+        await new Promise(r => requestAnimationFrame(r));
+      }
+      return out;
+    });
+    const tr = await page.evaluate(() => window.__idleTrace);
+    assert.equal(tr.soft, 0, "no typing-fade span ever appeared on the idle greeting during load: " + JSON.stringify(tr));
+    assert.equal(tr.softWithChips, 0, "no fade span ever coexisted with the 3 starter chips: " + JSON.stringify(tr));
+    assert.ok(tr.texts.length > 0 && tr.texts.every(t => t.length === tr.maxLen), "idle greeting never types in growth steps (all seen DOM texts are full length): " + JSON.stringify(tr));
+    assert.ok(samples.length >= 5, "sampled frames: " + samples.length);
+    const base = samples[0].wtext;
+    assert.ok(base.length > 0, "idle greeting text shown: " + JSON.stringify(samples[0]));
+    for (const s of samples) {
+      assert.ok(s.chips >= 3, "starter chips stay visible through the idle sample: " + JSON.stringify(s));
+      assert.equal(s.soft, 0, "idle greeting never gets typing-fade spans while chips show: " + JSON.stringify(s));
+      assert.equal(s.caret, 0, "idle greeting has no typing caret: " + JSON.stringify(s));
+      assert.equal(s.wtext, base, "idle greeting never grows/types while chips show (chip check uses the CSS ramp, not max(ramp, newest 3 words)): " + JSON.stringify(s));
+    }
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
   await step(`@desk ${w}: a starter sends through /chat and counts against the 5`, async () => {
     const page = await open(w);
     await page.click('#cluck .cl-starter:has-text("Which formula fits?")');
@@ -153,9 +196,24 @@ for (const w of W.filter(w => w >= 720)) {
     await num(page, "3"); await streamedPick(page, "3");
     await num(page, "7");
     await page.waitForFunction(() => (document.querySelector("#cluck")?.innerText || "").includes("You picked 7."), null, { timeout: 10000 });
-    const t = await boxText(page);
+    const t = await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || "");   // TQ-BD99C4: reply 1 stays, above; the live box is the new one
+    assert.match(t, /You picked 7/, "the new box has the new reply: " + t);
     assert.ok(!t.includes("You picked 3"), "the box still explains the first miss: " + t);
+    assert.match(await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg.cl-old .wtext")?.textContent || ""), /You picked 3/, "reply 1 is kept");
     assert.deepEqual(stubPicks.filter(x => /^(3|7)$/.test(x)), ["3", "7"], "/explain was asked about each miss, newest last: " + stubPicks);
+    await page.context().close();
+  });
+  await step(`@desk ${w}: a check with no verdict is no try: the reply to the next wrong one stands after a reload, no second /explain`, async () => {
+    const page = await open(w); await toNum(page);
+    let asked = 0; page.on("request", r => { if (/\/explain$/.test(r.url())) asked++; });
+    await page.route("**/check", r => r.fulfill({ status: 500, body: "" }));
+    await num(page, "7"); await page.waitForFunction(() => window.__drill.state.tries.at(-1)?.v === "pending", null, { timeout: 8000 });
+    await page.unroute("**/check"); await num(page, "7"); await streamedPick(page, "7");
+    await page.waitForFunction(() => /Egg-cellent/.test(localStorage.getItem("stem-cluck-thread") || ""), null, { timeout: 8000 });
+    await page.reload(); await page.waitForFunction(() => window.__drill?.state?.tries.length === 1, null, { timeout: 10000 }); await settled(page);
+    assert.match(await page.evaluate(() => document.querySelector("#cluck #clTabEP > .msg:not(.cl-old) .wtext")?.textContent || ""), /You picked 7/, "the reply is back");
+    assert.equal(asked, 1, "no second /explain");
+    assert.deepEqual(page.errs, [], "no page errors");
     await page.context().close();
   });
   await step(`@desk ${w}: the tray appears with the hint box, Ask Cluck in it, a tap lands in the box's ask field`, async () => {
@@ -355,6 +413,36 @@ if (dw_) await step(`@desk ${dw_}: a finished reply refocuses the ask field (des
   assert.deepEqual(page.errs, [], "no page errors");
   await page.context().close();
 });
+/* the free chip's reply ends after a graded try made a new wish: the number is still the server's (spent starter = 5, limit = closed) */
+for (const [name, want, reply] of [["fails", /5 left/, { status: 200, contentType: "text/plain", body: '\x1e{"error":"S-AAAAA","why":"upstream"}\n' }], ["is the limit", /wound down/, { status: 429, contentType: "application/json", body: '{"error": "limit"}' }]])
+  if (dw_) await step(`@desk ${dw_}: a try graded while the free chip's reply runs, then the reply ${name}: the count is the server's`, async () => {
+    const page = await open(dw_, "#BANK_CVT", true);
+    await page.evaluate(() => { location.hash = "#CALC1_CVT5"; }); await page.waitForFunction(() => document.querySelector("#cluck .cl-starter")?.textContent === "FreeWhy a ramp?", null, { timeout: 8000 }); await settled(page, "#q");
+    let end, sent; const held = new Promise(r => { end = r; }), asked = new Promise(r => { sent = r; });
+    await page.route("**/chat", async r => { sent(); await held; await r.fulfill(reply); });
+    await page.click("#cluck .cl-starter"); await asked;
+    await wrong(page); await page.waitForFunction(() => window.__drill.state.tries.length === 1, null, { timeout: 5000 });
+    end(); await page.waitForFunction(() => !document.querySelector("#cluck").classList.contains("wbusy"), null, { timeout: 8000 });
+    await settled(page, "#cluck .cl-fi");
+    assert.match(await page.evaluate(() => document.querySelector("#cluck .cl-fi").textContent), want);
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
+/* the page counts as the server does: a free ask that never left the device is not spent; one sent with no answer may be, so it stays spent */
+for (const [name, tag] of [["with no net is never sent: Free is back and the next one is free", true], ["is sent and the line breaks: no Free, as the server may have counted it", false]])
+  if (dw_) await step(`@desk ${dw_}: the free chip ${name}`, async () => {
+    const page = await open(dw_, "#BANK_CVT", true), chip = () => page.evaluate(() => document.querySelector("#cluck .cl-starters:not([hidden]) .cl-starter")?.textContent);
+    await page.evaluate(() => { location.hash = "#CALC1_CVT5"; }); await page.waitForFunction(() => document.querySelector("#cluck .cl-starter")?.textContent === "FreeWhy a ramp?", null, { timeout: 8000 }); await settled(page, "#q");
+    if (tag) await page.context().setOffline(true); else await page.route("**/chat", r => r.abort("connectionreset"));
+    await page.click("#cluck .cl-starter");
+    await page.waitForFunction(() => /Oops, didn't load/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.querySelector("#cluck").classList.contains("wbusy"), null, { timeout: 8000 });
+    await page.context().setOffline(false); await page.unroute("**/chat"); await settled(page, "#cluck .cl-fi");
+    assert.equal(await chip(), (tag ? "Free" : "") + "Why a ramp?", "the chip after the failure");
+    await page.click("#cluck .cl-starter"); await page.waitForFunction(() => /Egg-cellent/.test(document.querySelector("#cluck .cl-thread")?.textContent || "") && !document.querySelector("#cluck").classList.contains("wbusy"), null, { timeout: 10000 });
+    assert.deepEqual([!!page.chats.at(-1).starter, await page.evaluate(() => document.querySelector("#cluck .cl-fi .left").textContent)], tag ? [true, "5 left"] : [false, "4 left"], "starter sent, count");
+    assert.deepEqual(page.errs, [], "no page errors");
+    await page.context().close();
+  });
 await browser.close(); srv.kill(); stub.close();
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);

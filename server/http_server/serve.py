@@ -5495,7 +5495,7 @@ def proof_grade(p, sid, body, rnd, reveal=False, on=stage_off):
 
 def chat_history(h):
     """the turns as sent, or None when the shape is wrong: Cluck first, then turns that take turns, the student last."""
-    if not isinstance(h, list) or not 2 <= len(h) <= 2 * CHAT_TURNS + 2:      # one past the cap still parses: a 429, not a 400
+    if not isinstance(h, list) or not 2 <= len(h) <= 2 * CHAT_TURNS + 4:      # one past the cap still parses, the free starter on top: a 429, not a 400
         return None
     out = []
     for i, t in enumerate(h):
@@ -5565,6 +5565,18 @@ def starter_take(k):
     return True
 
 
+def starter_spent(k):
+    """the free starter ask of (sid, code) was used, here or on another instance: its turn in the history is not one of CHAT_TURNS"""
+    if k in _starters:
+        return True
+    if all(KV):
+        try:
+            return _kv("GET", chat_key("starter", k)) is not None
+        except (OSError, ValueError):
+            pass
+    return False
+
+
 def starter_give_back(k):
     _starters.discard(k)
     if all(KV):
@@ -5597,7 +5609,7 @@ def chat(cookie_header, body):
         if k not in _starters and not chat_count(k) and starter_free(p, nsid, b, history) and starter_take(k):
             free = True                      # the one free starter ask: first chat turn, once per browser and item (any instance)
         else:
-            over = turn > CHAT_TURNS or chat_count(k) >= CHAT_TURNS
+            over = chat_count(k) >= CHAT_TURNS or turn > CHAT_TURNS and turn > CHAT_TURNS + starter_spent(k)
             if not over:
                 over = chat_take(k) > CHAT_TURNS     # INCR: two instances at once can't both take the last turn
                 if over:

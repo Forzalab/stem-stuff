@@ -8,7 +8,7 @@
 <style>:root{color-scheme:dark}</style>
 <title>Verdict card v22 — local lab</title>
 <!-- Local lab for the locked verdict card (mock panel-v22.html = geometry truth). Component is behind the
-     default-off ?vc=1 / localStorage stem-verdict-card flag in the app; this page calls the module directly. -->
+     default-on stem-verdict-card flag in the app (?vc=0 turns it off); this page calls the module directly. -->
 <link rel="icon" href="data:,">
 <style>
 @font-face { font-family: "Schibsted Grotesk"; src: url("../vendor/fonts/schibsted-grotesk-latin-var.woff2") format("woff2"); font-weight: 400 900; }
@@ -31,7 +31,7 @@ h2 em { font-style: normal; color: var(--vc-w); margin-right: .5rem; }
 <body class="vc-root">
 <main>
   <h1>Verdict card v22</h1>
-  <p class="lede">Locked spec 2026-12-20 · mock panel-v22.html = truth for geometry · rem-only sizes · default-off flag <code>?vc=1</code> / <code>stem-verdict-card</code></p>
+  <p class="lede">Locked spec 2026-12-20 · mock panel-v22.html = truth for geometry · rem-only sizes · default-on flag, <code>?vc=0</code> / <code>stem-verdict-card</code> turns it off</p>
   <section>
     <h2><em>S</em>All states</h2>
     <div class="grid" id="states"></div>
