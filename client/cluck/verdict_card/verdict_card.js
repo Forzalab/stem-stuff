@@ -465,12 +465,11 @@ export function mountStream(scroller, opts = {}) {
 
 /* flag: default ON (Tony 2026-12-21); ?vc=0 turns it off and remembers, ?vc=1 turns it back on (same pattern as fx.js stem-ui) */
 export function flagOn() {
+  const q = new URLSearchParams(location.search).get('vc'), asked = q === '1' || q === '0';
   try {
-    const q = new URLSearchParams(location.search).get('vc');
-    if (q === '1') localStorage.setItem('stem-verdict-card', '1');
-    else if (q === '0') localStorage.setItem('stem-verdict-card', '0');
-    return localStorage.getItem('stem-verdict-card') !== '0';
-  } catch { return false; }
+    if (asked) localStorage.setItem('stem-verdict-card', q);
+    return (asked ? q : localStorage.getItem('stem-verdict-card')) !== '0';
+  } catch { return q !== '0'; }   // storage blocked or full: the address still decides, else on
 }
 
 /* best-effort app state from one graded try; unknown error family = Check your answer */
