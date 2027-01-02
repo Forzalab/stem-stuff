@@ -104,7 +104,7 @@ function wishFromCache(w) {                                                // a 
   const at = askTry(), wrong = [...S.tries].reverse().find(x => x.v === "wrong");
   const cands = [...new Set(at?.v === "wrong" ? [at] : [at, wrong, ...triesIn().reverse()].filter(Boolean))];
   for (const t of cands) {
-    const i = tryNo(t), mine = rpList(w.code).find(e => !e.c && e.i === i);
+    const i = tryNo(t), mine = rpList(w.code).find(e => !e.c && e.i === i && e.lost == null);
     if (mine) { const text = mine.text; Object.assign(w, { key: ckKey(w.code, t, i), n: i, tr: clTry(t), text, quack: mine.q, done: true, started: true, failed: 0, shown: text.length, pos: text.length, skip: true, at: 1 }); return true; }
     for (const key of [...new Set([ckKey(w.code, t, i), ckKey(w.code, t)])]) {
       if (w._thCmp?.text && key === w._thCmp.key) continue;
@@ -2157,10 +2157,12 @@ function clOldBox(k) {                                                    // the
   clPut(ep, msg);
   return msg.lastChild;
 }
+const lostLine = code => `<div class="wl wlost">Cluck lost signal.${incHTML(code)}</div>`;   // a frozen or saved broken reply: no retry chip, a tap has nothing to redo
 function clFreeze(p) {                                                    // the reply p showed stays where it stood; half typed: its whole lines
-  const text = p.done ? p.text : cutClean(p.text) || keepShown(p.text, p.shown || 0), x = clBox();
+  if (p.done && p.failed && p.text) p.lost = true;                          // the stream itself broke (no in-band line): lost too
+  const text = p.lost ? cutClean(p.text) : p.done ? p.text : cutClean(p.text) || keepShown(p.text, p.shown || 0), x = clBox();
   if (!x) return rpSave(p, p.n, text);
-  if (!text) { x.innerHTML = ""; return; }
+  if (!text && !p.lost) { x.innerHTML = ""; return; }
   if (cl.pin?.q && cl.pin.q === x.parentElement) clPinReset();            // the pin was for this reply: it moves on; a new reply pins itself (clPinReply)
   const msg = x.parentElement, st = msg.previousElementSibling?.matches(".cl-st") ? msg.previousElementSibling : null;
   rpSave(p, p.n, text);
@@ -2169,7 +2171,7 @@ function clFreeze(p) {                                                    // the
   if (st) old.parentElement.before(st);
   const q = msg.querySelector(":scope > .cl-quack"); if (q) old.before(q);
   if (p.ended && !p.lost && !p.failed) old.append(...x.childNodes);        // typed whole: the same nodes, figures and all
-  else { old.innerHTML = wishHTML(text, true); wishFigs(old); }
+  else { old.innerHTML = wishHTML(text, true) + (p.lost ? lostLine(p.inc) : ""); wishFigs(old); }
   x.innerHTML = "";
 }
 function clThreadFor(n) {                                                 // the group for turns sent after n graded tries; an empty first .cl-thread serves whichever comes first
@@ -2189,9 +2191,10 @@ const rpLive = (e, code) => e.round === rpRound(code) && !!triesOk()[e.i - 1] &&
 const rpList = code => code === S?.code ? (thGet(code)?.replies || []).filter(e => rpLive(e, code)) : [];
 function rpSave(w, i, text, cmp) {                                        // i = tries counted at the try it explains; cmp = { n: group, at: turns before it, key }
   const t = triesOk()[i - 1];
-  if (!w || w.code !== S?.code || !t || !text || !cmp && w.s && w.s !== rpSig(t)) return;   // w.s: the try the text was asked about; it never goes under another one's card
+  const lost = !cmp && w?.lost;                                             // a broken reply keeps its mark: never read back as whole
+  if (!w || w.code !== S?.code || !t || !text && !lost || !cmp && w.s && w.s !== rpSig(t)) return;   // w.s: the try the text was asked about; it never goes under another one's card
   const r = thGet(w.code) || { chat: w.chat.at(-1)?.role === "user" ? w.chat.slice(0, -1) : w.chat, spent: w.spent || 0, free: w.free || 0, out: !!w.out };
-  const e = { n: i, ...cmp, i, text, q: cmp ? "" : w.quack, round: rpRound(w.code), s: rpSig(t), c: cmp ? 1 : 0 };
+  const e = { n: i, ...cmp, i, text, q: cmp ? "" : w.quack, round: rpRound(w.code), s: rpSig(t), c: cmp ? 1 : 0, ...(lost && { lost: w.inc || "" }) };
   thPut(w.code, { ...r, replies: [...(r.replies || []).filter(x => !(x.i === e.i && x.round === e.round && x.c === e.c)), e], t: Date.now() });
 }
 function rpForget(i) {                                                   // saved replies of try i and later, this round
@@ -2204,7 +2207,7 @@ function rpPaint(w) {                                                     // the
     if (e.c || (!w.idle && e.i >= w.n)) continue;
     const re = clOldBox(e.i); if (!re) continue;
     const tr = clTry(triesOk()[e.i - 1]); if (tr) re.parentElement.before(clStatus(tr));
-    re.innerHTML = wishHTML(e.text, true); wishFigs(re);
+    re.innerHTML = wishHTML(e.text, true) + (e.lost != null ? lostLine(e.lost) : ""); wishFigs(re);
     if (e.q) re.insertAdjacentHTML("beforebegin", `<p class="cl-quack">${esc(e.q)}</p>`);
   }
 }
